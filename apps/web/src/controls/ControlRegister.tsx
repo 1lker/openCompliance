@@ -56,7 +56,7 @@ import {
   RowSections,
   SelectAllRow,
 } from "../ui/layout";
-import { focusListSearch } from "../ui/layout/useListKeyboard";
+import { focusListFilters } from "../ui/layout/useListKeyboard";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { FullPageState, Pager } from "../ui/states";
 import { viewLabel, views } from "../workspace-nav";
@@ -356,13 +356,13 @@ export default function ControlRegister({
   // The bar over the list narrows it to one group, also one the search or a filter has emptied. Folding that group is
   // for this look at it only, so the whole list keeps the groups as the member left them.
   const chosenGroup = (sections && route.health) ?? null;
-  // Releasing the group can take the bar away with the pressed button; the search under it takes the focus then.
+  // Releasing the group can take the bar away with the pressed button; the filters under it take the focus then.
   const groupReleased = useRef(false);
   const hasBar = sections !== null;
   useLayoutEffect(() => {
     if (route.health || !groupReleased.current) return;
     groupReleased.current = false;
-    if (!hasBar) focusListSearch();
+    if (!hasBar) focusListFilters();
   }, [hasBar, route.health]);
   const [foldedChoice, setFoldedChoice] = useState<ControlSectionKey | null>(null);
   if (foldedChoice && foldedChoice !== chosenGroup) setFoldedChoice(null);
