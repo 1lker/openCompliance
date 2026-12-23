@@ -475,6 +475,8 @@ export type ReviseNonconformityInput = {
 };
 
 export type RecordEffectivenessReviewInput = {
+  /** The revision the reviewer read. */
+  expectedRevision: number;
   reviewedOn: string;
   outcome: EffectivenessOutcome;
   notes: string;

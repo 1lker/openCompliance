@@ -655,6 +655,7 @@
     "settingsCount_other": "{{count}} paramètres",
     "unsetNames": "Non défini : {{names}}",
     "noPeopleRoster": "Aucune liste du personnel d’un système RH",
+    "notStated": "La source n’a pas fourni assez d’informations pour conclure",
     "noCompleteRun": "Aucune exécution complète",
     "lastRunIncomplete": "Dernière exécution incomplète",
     "theSecretFileCannotBeRead": "Impossible de lire le fichier du secret.",

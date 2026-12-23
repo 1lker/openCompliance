@@ -7,9 +7,8 @@ use sha2::{Digest, Sha256};
 
 use super::{
     AuditEngagement, AuditSelection, AuditTarget, CreateAuditEngagement, MAX_SELECTIONS,
-    applicability_statement, assurance, attach, controls, document_versions, engagement_in_scope,
-    event, export_restrictions, github_window_sample, governance_records, iso27001_soa,
-    manual_evidence,
+    applicability_statement, assurance, controls, document_versions, engagement_in_scope, event,
+    export_restrictions, github_window_sample, governance_records, iso27001_soa, manual_evidence,
     period::{self, PeriodRecord},
     policies, policy_rosters, prelock_checks_for_share, prowler, risk_snapshots, risks,
     selection_unavailable, team, validate,
@@ -326,7 +325,8 @@ pub async fn create(
         .await
         .map_err(errors::database_unavailable)?;
     }
-    period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
+    let pinned_checks =
+        period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
     let mut seen_rosters =
         std::collections::HashSet::with_capacity(input.policy_roster_selections.len());
     for selection in &input.policy_roster_selections {
@@ -348,9 +348,13 @@ pub async fn create(
             return Err(invalid());
         }
     }
-    for selection in &input.selections {
-        attach(&state, &mut tx, &member, &engagement, selection).await?;
-    }
+    super::attach_checks(&mut tx, &engagement, &pinned_checks).await?;
+    super::attach_reports(
+        &mut tx,
+        &engagement,
+        &input.selections.iter().collect::<Vec<_>>(),
+    )
+    .await?;
     for selection in &input.manual_evidence_selections {
         manual_evidence::attach(&mut tx, &engagement, selection).await?;
     }

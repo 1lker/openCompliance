@@ -111,6 +111,7 @@
     "replaceError": "Impossibile sostituire la correzione. Riprovare.",
     "recordError": "Impossibile registrare la correzione. Riprovare.",
     "verifiedClosed": "Correzione verificata. L’attività è chiusa.",
+    "fixChanged": "La correzione è stata sostituita dopo l’apertura di questa attività. Non è stato registrato nulla. Controllare la nuova correzione e decidere di nuovo.",
     "verifyError": "Impossibile verificare la correzione. Riprovare.",
     "sentBack": "Correzione restituita. L’attività è tornata all’assegnatario.",
     "sendBackError": "Impossibile restituire la correzione. Riprovare.",
@@ -225,6 +226,7 @@
     "gapOverlap": "Risolvi le sovrapposizioni nelle impostazioni e ripeti il test.",
     "gapConfirm": "Conferma l’elenco degli amministratori e verifica le differenze prima di riprovare.",
     "gapRoster": "Collega un sistema HR che fornisca l’elenco del personale e sincronizzalo.",
+    "gapNotStated": "La connessione funziona, ma nella risposta mancava un’informazione necessaria a questo test. Il record del controllo mostra che cosa mancava.",
     "gapLicense": "Verifica che il piano dell’account collegato consenta di accedere ai dati necessari.",
     "gapReconnect": "Ricollega la fonte con credenziali valide e ripeti il test.",
     "gapScope": "Controlla le risorse selezionate e autorizza il connettore a leggerle.",
@@ -548,6 +550,7 @@
     "overlappingSettings": "Impostazioni del test sovrapposte",
     "connectHr": "Collega un sistema HR",
     "noPeopleRoster": "Nessun elenco del personale da un sistema HR",
+    "notStated": "La fonte non ha fornito informazioni sufficienti per decidere",
     "connect": "Collega {{provider}}",
     "version": "Versione {{version}}",
     "onRequest": "Su richiesta",
@@ -559,6 +562,9 @@
     "unsharedAwsAccounts": "Account AWS non condivisi con te",
     "disconnected": "{{provider}} non è collegato",
     "disconnectedSince": "Dal <date/>",
+    "noCurrentResult": "Nessun risultato attuale",
+    "resultNoLongerCounts": "{{provider}} non è connesso, quindi l’ultimo risultato non conta più.",
+    "resultLapsed": "L’ultimo risultato è troppo vecchio o precede la nuova configurazione di {{provider}}, quindi non conta più.",
     "sharedEvidence": "Evidenze condivise",
     "openSettings": "Apri impostazioni del test",
     "openCheck": "Apri controllo",
@@ -1309,7 +1315,8 @@
       "closedOnTime": "È stata chiusa entro la scadenza.",
       "closedLate": "È stata chiusa dopo la scadenza.",
       "stepFixDue": "Scadenza della correzione"
-    }
+    },
+    "noReferences": "Nessun riferimento registrato per questa vulnerabilità."
   },
   "changes": {
     "hoursRule": "Inserire un numero intero positivo di ore (almeno 1).",

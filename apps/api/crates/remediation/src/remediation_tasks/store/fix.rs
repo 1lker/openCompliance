@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
 
 use super::{
@@ -7,7 +8,7 @@ use super::{
     sql::another_verifier,
     types::{Error, SourceKind},
 };
-use crate::access::Member;
+use crate::{access::Member, evidence_documents::is_readable};
 
 /// Locks the vendor finding pointing at task `id` before the task row itself, matching the
 /// finding-then-task order `open` takes them in. A no-op for non-vendor tasks.
@@ -116,6 +117,7 @@ pub(crate) async fn fix_document_owner(
 /// version, keeping every earlier fix in history. Other automated sources close only by a later
 /// complete passing run, never by a recorded fix. Only the task's assignee records or replaces it;
 /// a member whose contribution reaches only their own work names a version they uploaded.
+/// A document the member may not read answers like a missing one.
 pub(crate) async fn fix(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
@@ -157,6 +159,9 @@ pub(crate) async fn fix(
     if verified || proven_by_connector_run(tx, workspace, kind, failure_check_id.as_deref()).await?
     {
         return Err(Error::Conflict);
+    }
+    if !is_readable(&mut *tx, member, document_id).await? {
+        return Err(Error::NotFound);
     }
     sqlx::query_scalar::<_, i32>(
         "SELECT version FROM evidence_document_versions
@@ -200,6 +205,18 @@ pub(crate) async fn fix(
     task(tx, workspace, id).await
 }
 
+/// Refuses a decision that does not name the fix it was made on, or names one that was replaced since.
+fn require_fix_read(
+    fixed_at: Option<DateTime<Utc>>,
+    expected: Option<DateTime<Utc>>,
+) -> Result<(), Error> {
+    let expected = expected.ok_or(Error::FixVersionRequired)?;
+    if fixed_at != Some(expected) {
+        return Err(Error::FixChanged);
+    }
+    Ok(())
+}
+
 /// Sends a recorded fix back to the assignee with a reason so the task returns to open and the
 /// assignee can record another fix. The returned fix document and reason stay in the task's
 /// history. Refuses tasks that do not close by a fix document, have no recorded fix, or are
@@ -209,30 +226,33 @@ pub(crate) async fn send_back(
     member: &Member,
     id: i64,
     reason: &str,
+    expected_fixed_at: Option<DateTime<Utc>>,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
     lock_dsr_parent(tx, workspace, id).await?;
-    let (kind, source_id, document, version, verified, failure_check_id) = sqlx::query_as::<
-        _,
-        (
-            SourceKind,
-            String,
-            Option<i64>,
-            Option<i32>,
-            bool,
-            Option<String>,
-        ),
-    >(
-        "SELECT source_kind, source_id, fix_document_id, fix_document_version,
-                    verified_at IS NOT NULL, failure_check_id
+    let (kind, source_id, document, version, verified, fixed_at, failure_check_id) =
+        sqlx::query_as::<
+            _,
+            (
+                SourceKind,
+                String,
+                Option<i64>,
+                Option<i32>,
+                bool,
+                Option<DateTime<Utc>>,
+                Option<String>,
+            ),
+        >(
+            "SELECT source_kind, source_id, fix_document_id, fix_document_version,
+                    verified_at IS NOT NULL, fixed_at, failure_check_id
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-    )
-    .bind(workspace)
-    .bind(id)
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(Error::NotFound)?;
+        )
+        .bind(workspace)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::NotFound)?;
     if !kind.supports_fix_document_for(&source_id) {
         return Err(Error::NotEligible);
     }
@@ -243,6 +263,7 @@ pub(crate) async fn send_back(
     let (Some(document), Some(version)) = (document, version) else {
         return Err(Error::NotFixed);
     };
+    require_fix_read(fixed_at, expected_fixed_at)?;
     sqlx::query(
         "UPDATE remediation_tasks
          SET fix_document_id = NULL, fix_document_version = NULL, fixed_by = NULL, fixed_at = NULL
@@ -278,31 +299,34 @@ pub(crate) async fn verify(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     id: i64,
+    expected_fixed_at: Option<DateTime<Utc>>,
 ) -> Result<RemediationTask, Error> {
     let workspace = member.workspace_id.as_str();
     lock_vendor_finding(tx, workspace, id).await?;
     lock_dsr_parent(tx, workspace, id).await?;
-    let (kind, source_id, document, version, verified, fixer, failure_check_id) = sqlx::query_as::<
-        _,
-        (
-            SourceKind,
-            String,
-            Option<i64>,
-            Option<i32>,
-            bool,
-            Option<String>,
-            Option<String>,
-        ),
-    >(
-        "SELECT source_kind, source_id, fix_document_id, fix_document_version,
-                    verified_at IS NOT NULL, fixed_by, failure_check_id
+    let (kind, source_id, document, version, verified, fixer, fixed_at, failure_check_id) =
+        sqlx::query_as::<
+            _,
+            (
+                SourceKind,
+                String,
+                Option<i64>,
+                Option<i32>,
+                bool,
+                Option<String>,
+                Option<DateTime<Utc>>,
+                Option<String>,
+            ),
+        >(
+            "SELECT source_kind, source_id, fix_document_id, fix_document_version,
+                    verified_at IS NOT NULL, fixed_by, fixed_at, failure_check_id
              FROM remediation_tasks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-    )
-    .bind(workspace)
-    .bind(id)
-    .fetch_optional(&mut **tx)
-    .await?
-    .ok_or(Error::NotFound)?;
+        )
+        .bind(workspace)
+        .bind(id)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or(Error::NotFound)?;
     if !kind.supports_fix_document_for(&source_id) {
         return Err(Error::NotEligible);
     }
@@ -319,6 +343,7 @@ pub(crate) async fn verify(
     let (Some(document), Some(version)) = (document, version) else {
         return Err(Error::NotFixed);
     };
+    require_fix_read(fixed_at, expected_fixed_at)?;
     if fixer.as_deref() == Some(member.member_id.as_str())
         && sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
             "SELECT {}",

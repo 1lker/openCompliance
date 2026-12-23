@@ -5,6 +5,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import { hasDisplayName } from "../people/personRecord";
+import { LocalAddressBanner } from "./LocalAddressBanner";
 import { memberLabel } from "./memberText";
 import { DateText } from "../ui/DateText";
 import { Actions, SecretCard, TightStack } from "../ui/layout";
@@ -50,6 +51,7 @@ export default function OneTimeCodeDialog({ access, member, code, onClose }: {
         title={t("members.bulk.linkOnce", { count: 1 })}
         description={t("members.linkHintOnce")}
       />
+      <LocalAddressBanner />
       <SecretCard>
         <OneTimeValueField
           value={signInLink(code.code)}

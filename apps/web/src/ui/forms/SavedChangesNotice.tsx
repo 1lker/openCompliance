@@ -14,8 +14,8 @@ const VALUE_LINES = 3;
 export type SavedChangesNoticeProps = {
   /** The fields that changed in the record since the form opened; a new list moves focus to the notice. */
   changes: readonly SavedChange[];
-  /** Who saved the record last and when, where the record says so. */
-  lastChange?: { by: PersonRecord; at: string };
+  /** Who saved the record last and, where the record says so for the same change, when. */
+  lastChange?: { by: PersonRecord; at?: string };
 };
 
 /**
@@ -59,7 +59,7 @@ export function SavedChangesNotice({ changes, lastChange }: SavedChangesNoticePr
                   <Text type="supporting" color="secondary">{t("savedChanges.lastChangedBy")}</Text>
                   <Person person={lastChange.by} inline />
                 </InlineRow>,
-                <DateText key="at" value={lastChange.at} withTime />,
+                ...(lastChange.at ? [<DateText key="at" value={lastChange.at} withTime />] : []),
               ]}
             />
           )}

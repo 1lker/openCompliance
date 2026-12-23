@@ -111,7 +111,24 @@
     "classification": "Risico en toezicht",
     "denied": "Je hebt geen toegang tot deze records.",
     "revision": "Versie {{number}}",
-    "shared": "Gedeelde versie"
+    "shared": "Gedeelde versie",
+    "opening": {
+      "noStatusObligation": "De status van deze verplichting is niet vastgelegd.",
+      "noStatusSystem": "De status van dit AI-systeem is niet vastgelegd.",
+      "noReason": "Er is niet vastgelegd waarom deze verplichting niet van toepassing is.",
+      "retiredObligation": "Er is geen beoordeling nodig, omdat deze verplichting is uitgefaseerd.",
+      "retiredSystem": "Er is geen beoordeling nodig, omdat dit AI-systeem is uitgefaseerd.",
+      "reviewLateObligation": "De beoordeling van deze verplichting is te laat.",
+      "reviewLateSystem": "De beoordeling van dit AI-systeem is te laat.",
+      "wasDue": "De deadline was {{date}}.",
+      "nextReview": "De volgende beoordeling is op {{date}}.",
+      "noReview": "Er is geen beoordeling gepland.",
+      "noControl": "Er is geen maatregel aan deze verplichting gekoppeld.",
+      "notAssessed": "Het risiconiveau is niet beoordeeld.",
+      "noOversight": "Er zijn geen maatregelen voor menselijk toezicht vastgelegd.",
+      "steps": "Beoordelingen van dit record",
+      "nextReviewShared": "In deze revisie staat de volgende beoordeling gepland voor {{date}}."
+    }
   },
   "aiDraft": {
     "action": "Opstellen met AI",

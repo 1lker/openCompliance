@@ -644,6 +644,7 @@
     "settingsCount_other": "設定 {{count}} 件",
     "unsetNames": "未設定の項目：{{names}}",
     "noPeopleRoster": "人事システムの従業員名簿がありません",
+    "notStated": "取得元の回答だけでは判定できませんでした",
     "noCompleteRun": "完了した実行なし",
     "lastRunIncomplete": "前回の実行が未完了",
     "theSecretFileCannotBeRead": "シークレットファイルを読み取れません。",

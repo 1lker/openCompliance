@@ -295,8 +295,8 @@ struct RawMember {
     #[serde(default)]
     name: Option<String>,
     role: String,
-    #[serde(default, deserialize_with = "deserialize_null_default")]
-    confirmed: bool,
+    #[serde(default)]
+    confirmed: Option<bool>,
     #[serde(default, rename = "membershipSource")]
     membership_source: Option<String>,
 }

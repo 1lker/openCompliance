@@ -111,7 +111,24 @@
     "classification": "Risk and oversight",
     "denied": "You don’t have access to these records.",
     "revision": "Revision {{number}}",
-    "shared": "Shared revision"
+    "shared": "Shared revision",
+    "opening": {
+      "noStatusObligation": "The status of this obligation is not recorded.",
+      "noStatusSystem": "The status of this AI system is not recorded.",
+      "noReason": "No reason is recorded for why this obligation does not apply.",
+      "retiredObligation": "No review is due, because this obligation is retired.",
+      "retiredSystem": "No review is due, because this AI system is retired.",
+      "reviewLateObligation": "The review of this obligation is overdue.",
+      "reviewLateSystem": "The review of this AI system is overdue.",
+      "wasDue": "It was due by {{date}}.",
+      "nextReview": "The next review is on {{date}}.",
+      "noReview": "No review is scheduled.",
+      "noControl": "No control is linked to this obligation.",
+      "notAssessed": "Its risk level has not been assessed.",
+      "noOversight": "No human oversight measures are recorded.",
+      "steps": "Reviews of this record",
+      "nextReviewShared": "In this revision, the next review is set for {{date}}."
+    }
   },
   "aiDraft": {
     "action": "Draft with AI",

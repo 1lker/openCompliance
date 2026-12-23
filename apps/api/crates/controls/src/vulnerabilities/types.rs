@@ -778,6 +778,10 @@ pub struct DecideVulnerabilityAcceptance {
     pub request_id: String,
     pub decision: AcceptanceDecisionKind,
     pub reason: String,
+    /// The vulnerability's `updatedAt` as the decider read it; a decision on a record that changed since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 /// Request body for `POST /api/vulnerabilities/{id}/false-positive`.
@@ -801,6 +805,10 @@ pub struct DecideFalsePositive {
     pub request_id: String,
     pub decision: FalsePositiveDecisionKind,
     pub reason: String,
+    /// The vulnerability's `updatedAt` as the decider read it; a decision on a record that changed since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 /// Request body for `POST /api/vulnerabilities/{id}/reviewer-selections`.

@@ -14,7 +14,7 @@ use crate::{
     access::Member,
     audit_engagement::team_open,
     aws_connector,
-    checks::{self, CheckStatus},
+    checks::{self, CheckStatus, result_counts},
     connector_contract::{
         CoverageReason, CoverageState, ENTERED_SETTINGS_SQL, OVERLAPPING_SETTINGS_SQL, Provider,
         UNSET_SETTINGS_SQL, github, health::HealthState,
@@ -27,14 +27,14 @@ use crate::{
     test_catalog::{CatalogRule, DirectMappings, LibraryRule, RuleVersion, find},
 };
 
-/// Since when a member has had `provider` disconnected; `None` while it is connected and when it
-/// never was.
-pub(crate) async fn disconnected_at(
+/// Since when a member has had `provider` stopped: disconnected, turned off or without the settings
+/// it needs; `None` while it runs.
+pub(crate) async fn stopped_at(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
-    sqlx::query_scalar("SELECT connector_disconnected_at($1, $2)")
+    sqlx::query_scalar("SELECT connector_stopped_at($1, $2)")
         .bind(workspace)
         .bind(provider.as_str())
         .fetch_one(connection)
@@ -395,6 +395,10 @@ pub(crate) struct ScopeState {
     /// The most recent run that read its full scope, whatever its outcome.
     #[schema(required = true)]
     pub(crate) last_complete_run_at: Option<DateTime<Utc>>,
+    /// Present and true when the result no longer counts: it is not a failure, and it is too old or
+    /// its source was disconnected, turned off or set up again since. It counts under no result.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lapsed: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -545,7 +549,7 @@ pub struct RuleDetail {
     /// longer names it, so adopting the entry again is not possible.
     detached_controls: Vec<DetachedControl>,
     /// Since when the rule's source is disconnected, so that its runs are from before then; absent
-    /// while it is connected or when it never was, and for a reviewer.
+    /// while it is connected or when it never was.
     #[serde(skip_serializing_if = "Option::is_none")]
     source_disconnected_at: Option<DateTime<Utc>>,
     /// The settings the rule judges with, each with where its value comes from. Empty for a rule
@@ -571,6 +575,7 @@ struct ResultRow {
     overlapping_settings: Vec<String>,
     entered_settings: Vec<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
+    lapsed: bool,
 }
 
 fn coverage(value: &str) -> CoverageState {
@@ -612,6 +617,7 @@ impl ResultRow {
             entered_settings: self.entered_settings,
             run_reason: None,
             last_complete_run_at: self.last_complete_run_at,
+            lapsed: self.lapsed,
         }
     }
 }
@@ -628,6 +634,7 @@ struct ScheduledRow {
     reason: Option<String>,
     check_id: Option<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
+    lapsed: bool,
 }
 
 impl ScheduledRow {
@@ -651,6 +658,7 @@ impl ScheduledRow {
             entered_settings: Vec::new(),
             run_reason: self.reason,
             last_complete_run_at: self.last_complete_run_at,
+            lapsed: self.lapsed,
         }
     }
 }
@@ -685,7 +693,8 @@ async fn scheduled_results(
          )
          SELECT latest.target_id, latest.rule_version, latest.result, latest.checked_at,
                 latest.complete, latest.reason, latest.last_complete_run_at, shown.check_id,
-                COALESCE(shown.target_name, named.target_name, latest.target_id) AS target_name
+                COALESCE(shown.target_name, named.target_name, latest.target_id) AS target_name,
+                NOT {counts} AS lapsed
          FROM latest
          LEFT JOIN LATERAL (
              SELECT record.check_id, record.target_name
@@ -705,7 +714,13 @@ async fn scheduled_results(
              ORDER BY checks.checked_at DESC, checks.id DESC
              LIMIT 1
          ) named ON TRUE
-         ORDER BY latest.target_id"
+         ORDER BY latest.target_id",
+        counts = result_counts(
+            "$1",
+            "'github'",
+            "latest.result::text",
+            "latest.checked_at",
+        ),
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -808,16 +823,26 @@ async fn latest_results(
                                      = (record.workspace_id, record.check_id)
                                  AND link.installation_id = $5::text::numeric))
          )
-         SELECT DISTINCT ON (rule_id, target_id) *,
-                max(checked_at) FILTER (WHERE coverage = 'complete')
-                    OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
-         FROM visible
-         ORDER BY rule_id, target_id, checked_at DESC, check_id DESC",
+         SELECT latest.*, NOT {counts} AS lapsed
+         FROM (
+             SELECT DISTINCT ON (rule_id, target_id) *,
+                    max(checked_at) FILTER (WHERE coverage = 'complete')
+                        OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
+             FROM visible
+             ORDER BY rule_id, target_id, checked_at DESC, check_id DESC
+         ) latest
+         ORDER BY latest.rule_id, latest.target_id",
         left = checks::left_by_aws_account(
             "record.workspace_id",
             "record.provider",
             "record.target_id",
             "checks.checked_at",
+        ),
+        counts = result_counts(
+            "$1",
+            "latest.provider",
+            "latest.result::text",
+            "latest.checked_at",
         ),
     )))
     .bind(viewer.workspace)
@@ -845,13 +870,13 @@ async fn workspace_results(
 }
 
 /// Lists each connected AWS account the test has not read yet as insufficient evidence, once
-/// another account has a result, so the test does not pass on the accounts read so far.
+/// another account has a result that counts, so the test does not pass on the accounts read so far.
 fn add_unread_accounts(
     scopes: &mut Vec<ScopeState>,
     sources: &Sources,
     catalog_rule: &CatalogRule,
 ) {
-    if catalog_rule.provider() != Provider::Aws || scopes.is_empty() {
+    if catalog_rule.provider() != Provider::Aws || scopes.iter().all(|scope| scope.lapsed) {
         return;
     }
     for account in &sources.aws_accounts {
@@ -879,6 +904,7 @@ fn add_unread_accounts(
             entered_settings: Vec::new(),
             run_reason: None,
             last_complete_run_at: None,
+            lapsed: false,
         });
     }
 }
@@ -932,6 +958,7 @@ fn add_unshared_accounts(
             entered_settings: Vec::new(),
             run_reason: None,
             last_complete_run_at: None,
+            lapsed: false,
         });
     }
 }
@@ -1520,11 +1547,8 @@ pub async fn rule(
             detached_controls,
         )
     };
-    let source_disconnected_at = if viewer.reviewer.is_some() {
-        None
-    } else {
-        disconnected_at(connection, viewer.workspace, catalog_rule.provider()).await?
-    };
+    let source_disconnected_at =
+        stopped_at(connection, viewer.workspace, catalog_rule.provider()).await?;
     let mut entry = entry(catalog_rule, direct, sources, scopes);
     entry.needed = unfollowed_rules(connection, viewer.workspace, &[catalog_rule])
         .await?

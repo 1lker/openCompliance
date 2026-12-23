@@ -67,23 +67,20 @@ async fn incident_member(
 }
 
 /// Records that the incident changed when a record under it did, so whoever decides on it reads that change first.
+/// `updated_by` keeps naming who last changed the incident's own fields.
 async fn touch_incident(
     tx: &mut Transaction<'static, Postgres>,
     member: &Member,
     incident_id: i64,
     now: DateTime<Utc>,
 ) -> Result<(), AppError> {
-    sqlx::query(
-        "UPDATE incidents SET updated_by_member_id = $3, updated_at = $4
-         WHERE workspace_id = $1 AND id = $2",
-    )
-    .bind(&member.workspace_id)
-    .bind(incident_id)
-    .bind(&member.member_id)
-    .bind(now)
-    .execute(&mut **tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+    sqlx::query("UPDATE incidents SET updated_at = $3 WHERE workspace_id = $1 AND id = $2")
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .bind(now)
+        .execute(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     Ok(())
 }
 

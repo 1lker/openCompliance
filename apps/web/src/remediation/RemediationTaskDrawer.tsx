@@ -363,6 +363,7 @@ export default function RemediationTaskDrawer({
   const [sendBackOpen, setSendBackOpen] = useState(false);
   const [sendingBack, setSendingBack] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
+  const fixOutdated = useRef(false);
   const [closeDecisionOpen, setCloseDecisionOpen] = useState(false);
   const [closingByDecision, setClosingByDecision] = useState(false);
   const [closeDecisionError, setCloseDecisionError] = useState("");
@@ -511,7 +512,7 @@ export default function RemediationTaskDrawer({
     controller.current = current;
     setBusy(true);
     setError("");
-    verifyRemediationFix(access, task.id, withRequestTimeout(current.signal)).then(() => {
+    verifyRemediationFix(access, task, withRequestTimeout(current.signal)).then(() => {
       onFixed(translate("remediation.verifiedClosed"));
     }, (failure: unknown) => {
       if (current.signal.aborted) return;
@@ -520,6 +521,7 @@ export default function RemediationTaskDrawer({
       else if (failure instanceof ApiError && failure.status === 409) {
         setBusy(false);
         load();
+        if (failure.code === "revision_changed") setError("remediation.fixChanged");
       } else {
         setError("remediation.verifyError");
       }
@@ -538,6 +540,10 @@ export default function RemediationTaskDrawer({
     if (sendingBack) return;
     setSendBackOpen(false);
     setSendBackError("");
+    if (fixOutdated.current) {
+      fixOutdated.current = false;
+      load();
+    }
   }
 
   function sendBack(reason: string) {
@@ -546,7 +552,7 @@ export default function RemediationTaskDrawer({
     controller.current = current;
     setSendingBack(true);
     setSendBackError("");
-    sendBackRemediationFix(access, task.id, reason, withRequestTimeout(current.signal)).then(() => {
+    sendBackRemediationFix(access, task, reason, withRequestTimeout(current.signal)).then(() => {
       setSendingBack(false);
       setSendBackOpen(false);
       onFixed(translate("remediation.sentBack"));
@@ -559,6 +565,10 @@ export default function RemediationTaskDrawer({
       } else if (failure instanceof ApiError && failure.status === 404) {
         setSendBackOpen(false);
         setLoaded({ kind: "unavailable" });
+      } else if (failure instanceof ApiError && failure.code === "revision_changed") {
+        // The typed reason stays in the open dialog; closing it reads the newer fix.
+        fixOutdated.current = true;
+        setSendBackError("shell-home:savedChanges.decideAgain");
       } else if (failure instanceof ApiError && failure.status === 409) {
         setSendBackOpen(false);
         load();

@@ -111,7 +111,24 @@
     "classification": "Risk ve gözetim",
     "denied": "Bu kayıtlara erişim izniniz yok.",
     "revision": "{{number}}. revizyon",
-    "shared": "Paylaşılan revizyon"
+    "shared": "Paylaşılan revizyon",
+    "opening": {
+      "noStatusObligation": "Bu yükümlülüğün durumu kaydedilmedi.",
+      "noStatusSystem": "Bu yapay zekâ sisteminin durumu kaydedilmedi.",
+      "noReason": "Bu yükümlülüğün neden uygulanamaz olduğu kaydedilmedi.",
+      "retiredObligation": "Bu yükümlülük kullanımdan kalktığı için gözden geçirme gerekmiyor.",
+      "retiredSystem": "Bu yapay zekâ sistemi kullanımdan kalktığı için gözden geçirme gerekmiyor.",
+      "reviewLateObligation": "Bu yükümlülüğün gözden geçirmesi gecikti.",
+      "reviewLateSystem": "Bu yapay zekâ sisteminin gözden geçirmesi gecikti.",
+      "wasDue": "Son tarih {{date}} idi.",
+      "nextReview": "Sonraki gözden geçirme: {{date}}.",
+      "noReview": "Planlanmış bir gözden geçirme yok.",
+      "noControl": "Bu yükümlülüğe bağlı kontrol yok.",
+      "notAssessed": "Risk düzeyi değerlendirilmedi.",
+      "noOversight": "İnsan gözetimi önlemi kaydedilmedi.",
+      "steps": "Bu kaydın gözden geçirmeleri",
+      "nextReviewShared": "Bu revizyonda sonraki gözden geçirme tarihi {{date}}."
+    }
   },
   "aiDraft": {
     "action": "Yapay zekâyla yaz",

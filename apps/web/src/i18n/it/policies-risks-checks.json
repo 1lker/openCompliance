@@ -111,7 +111,24 @@
     "classification": "Rischio e sorveglianza",
     "denied": "Non si dispone dell’accesso a questi record.",
     "revision": "Revisione {{number}}",
-    "shared": "Revisione condivisa"
+    "shared": "Revisione condivisa",
+    "opening": {
+      "noStatusObligation": "Lo stato di questo obbligo non è registrato.",
+      "noStatusSystem": "Lo stato di questo sistema di IA non è registrato.",
+      "noReason": "Il motivo per cui questo obbligo non è applicabile non è registrato.",
+      "retiredObligation": "Nessun riesame è previsto, perché questo obbligo è ritirato.",
+      "retiredSystem": "Nessun riesame è previsto, perché questo sistema di IA è ritirato.",
+      "reviewLateObligation": "Il riesame di questo obbligo è in ritardo.",
+      "reviewLateSystem": "Il riesame di questo sistema di IA è in ritardo.",
+      "wasDue": "La scadenza era il {{date}}.",
+      "nextReview": "Il prossimo riesame è il {{date}}.",
+      "noReview": "Nessun riesame è pianificato.",
+      "noControl": "Nessun controllo è collegato a questo obbligo.",
+      "notAssessed": "Il livello di rischio non è valutato.",
+      "noOversight": "Nessuna misura di sorveglianza umana è registrata.",
+      "steps": "Riesami di questo record",
+      "nextReviewShared": "In questa revisione del record, il prossimo riesame è fissato per il {{date}}."
+    }
   },
   "aiDraft": {
     "action": "Crea bozza con IA",

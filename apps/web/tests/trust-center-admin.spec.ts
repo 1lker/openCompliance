@@ -217,7 +217,7 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
 
   // Confirming disclosure sends confirmNonPublicDisclosure: true and publishes.
   await submitButton.click();
-  await disclosureConfirm.getByRole("button", { name: "Publish publicly", exact: true }).click();
+  await disclosureConfirm.getByRole("button", { name: "Publish on request", exact: true }).click();
   await expect(drawer).toBeHidden();
   await expect(notifications(page)).toContainText("Document published");
 
@@ -229,6 +229,7 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
     version: 2,
     publicTitle: "SOC 2 Type II Report (2026)",
     publicSummary: "Independent auditor report covering the 2026 observation period.",
+    access: "on_request",
     confirmNonPublicDisclosure: true,
   });
 
@@ -244,6 +245,27 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
     "href",
     "/evidence?section=documents&document=42",
   );
+
+  // Opening a document shared on request to everyone asks for the same confirmation first.
+  const updates: unknown[] = [];
+  overview = makeOverview({ documents: [{ ...publishedDoc, access: "on_request" }] });
+  await page.route(`**/api/trust-center/documents/${publishedDoc.id}`, (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    updates.push(route.request().postDataJSON());
+    overview = makeOverview({ documents: [publishedDoc] });
+    return route.fulfill({ json: { access: operator, document: publishedDoc } });
+  });
+  await page.goto("/trust-center?section=documents");
+  await page.getByRole("button", { name: `Actions for ${publishedDoc.publicTitle}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit details", exact: true }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit published document" });
+  await editDialog.getByRole("radio", { name: "Anyone" }).check();
+  await editDialog.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(disclosureConfirm).toContainText("soc2-type-ii-2026.pdf");
+  expect(updates).toHaveLength(0);
+  await disclosureConfirm.getByRole("button", { name: "Publish publicly", exact: true }).click();
+  await expect(editDialog).toBeHidden();
+  expect(updates).toEqual([expect.objectContaining({ access: "public", confirmNonPublicDisclosure: true })]);
 });
 
 test("closes the edit dialog and shows the current list when the publication changed while its PDF was checked", async ({ page }) => {
@@ -277,6 +299,7 @@ test("closes the edit dialog and shows the current list when the publication cha
       publicTitle: publishedDoc.publicTitle,
       publicSummary: publishedDoc.publicSummary,
       access: "on_request",
+      expectedUpdatedAt: publishedDoc.publishedAt,
     },
   ]);
 });
