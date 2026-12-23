@@ -127,7 +127,8 @@
       "notAssessed": "Die Risikostufe ist nicht bewertet.",
       "noOversight": "Es sind keine Maßnahmen der menschlichen Aufsicht erfasst.",
       "steps": "Überprüfungen dieses Eintrags",
-      "nextReviewShared": "In dieser Revision ist die nächste Überprüfung für den {{date}} vorgesehen."
+      "nextReviewShared": "In dieser Revision ist die nächste Überprüfung für den {{date}} vorgesehen.",
+      "reviewToday": "Die Überprüfung ist heute fällig."
     }
   },
   "aiDraft": {

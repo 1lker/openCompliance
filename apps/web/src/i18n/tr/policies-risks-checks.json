@@ -127,7 +127,8 @@
       "notAssessed": "Risk düzeyi değerlendirilmedi.",
       "noOversight": "İnsan gözetimi önlemi kaydedilmedi.",
       "steps": "Bu kaydın gözden geçirmeleri",
-      "nextReviewShared": "Bu revizyonda sonraki gözden geçirme tarihi {{date}}."
+      "nextReviewShared": "Bu revizyonda sonraki gözden geçirme tarihi {{date}}.",
+      "reviewToday": "Gözden geçirme bugün yapılmalı."
     }
   },
   "aiDraft": {

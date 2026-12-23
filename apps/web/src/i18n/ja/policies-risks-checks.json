@@ -127,7 +127,8 @@
       "notAssessed": "リスクレベルは未評価です。",
       "noOversight": "人による監督の措置は記録されていません。",
       "steps": "この記録のレビュー",
-      "nextReviewShared": "このリビジョンでは、次回のレビュー日は{{date}}に設定されています。"
+      "nextReviewShared": "このリビジョンでは、次回のレビュー日は{{date}}に設定されています。",
+      "reviewToday": "レビュー期限は本日です。"
     }
   },
   "aiDraft": {

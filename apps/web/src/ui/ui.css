@@ -236,7 +236,7 @@ body {
 }
 
 /* A record's own sentence reads as text, not as a caption: 16 / 26 in primary ink. */
-.oc-page-regions > .oc-record-summary {
+.oc-page-regions > .oc-record-summary:not(.oc-record-summary-quiet) {
   --text-body-size: 1rem;
   --text-body-leading: 1.625;
   font-size: 1rem;
@@ -3275,6 +3275,11 @@ a:has(.oc-break-at-separators) {
   gap: var(--spacing-2);
   font-size: var(--text-body-size, 0.875rem);
   line-height: var(--spacing-5);
+}
+
+/* The tabs under the bar belong to the list below them, so they stand a step off it. */
+:has(> .oc-segmented-bar[data-lead]) + .oc-view-tabs {
+  margin-block-start: var(--spacing-3);
 }
 
 /* On the lead bar the part nobody acts on stays in the background, so the parts that changed carry the picture. */

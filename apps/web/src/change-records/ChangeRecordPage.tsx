@@ -705,6 +705,7 @@ export default function ChangeRecordPage({
         type: t(CHANGE_TYPE_LABEL_KEYS[record.changeType]),
         category: t(CHANGE_CATEGORY_SHORT_LABEL_KEYS[record.category]),
       })}
+      isSummaryQuiet
       headingRef={headingRef}
       status={<ChangeStateText state={record.state} implementedWithoutApproval={record.implementedWithoutApproval} />}
       primaryAction={primary ? (

@@ -77482,7 +77482,7 @@
             }
           },
           "400": {
-            "description": "Invalid training (see createTraining)",
+            "description": "Invalid training (see createTraining), or `expected_updated_at_required`",
             "content": {
               "application/json": {
                 "schema": {
@@ -77522,7 +77522,7 @@
             }
           },
           "409": {
-            "description": "Another active training has this title",
+            "description": "Another active training has this title, or `revision_changed`: the training changed since `expectedUpdatedAt`",
             "content": {
               "application/json": {
                 "schema": {
@@ -89997,7 +89997,7 @@
             }
           },
           "409": {
-            "description": "Another workspace already uses this custom domain",
+            "description": "Another workspace already uses this custom domain, or the settings changed since they were read",
             "content": {
               "application/json": {
                 "schema": {
@@ -217651,7 +217651,8 @@
           "title",
           "materialKind",
           "dueDays",
-          "audience"
+          "audience",
+          "expectedUpdatedAt"
         ],
         "properties": {
           "audience": {
@@ -217666,6 +217667,11 @@
           "dueDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "`updatedAt` of the training as it was read. An older one is refused with 409, so a save never\nreplaces a change its author did not see."
           },
           "materialFileId": {
             "type": [
@@ -217769,6 +217775,7 @@
         "required": [
           "workspaceId",
           "memberId",
+          "expectedUpdatedAt",
           "subprocessorsEnabled"
         ],
         "properties": {
@@ -217835,6 +217842,14 @@
                 "type": "null"
               }
             ]
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`updatedAt` of the settings the change was made on, null while they were never saved. When they changed since,\nthe update is refused with `revision_changed`; without it, with `expected_updated_at_required`."
           },
           "faqs": {
             "type": [

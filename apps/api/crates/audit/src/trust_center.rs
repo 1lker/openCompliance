@@ -247,11 +247,10 @@ pub struct TrustCenterOverview {
     email_available: bool,
 }
 
-fn deserialize_optional_nullable<'de, D>(
-    deserializer: D,
-) -> Result<Option<Option<String>>, D::Error>
+fn deserialize_optional_nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
 {
     Deserialize::deserialize(deserializer).map(Some)
 }
@@ -262,6 +261,11 @@ where
 pub struct UpdateTrustCenterSettings {
     workspace_id: String,
     member_id: String,
+    /// `updatedAt` of the settings the change was made on, null while they were never saved. When they changed since,
+    /// the update is refused with `revision_changed`; without it, with `expected_updated_at_required`.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<DateTime<Utc>>, required = true)]
+    expected_updated_at: Option<Option<DateTime<Utc>>>,
     public_visible: Option<bool>,
     indexing_enabled: Option<bool>,
     /// Administrators can opt in to public privacy intake. Omit to keep the current choice.
@@ -1053,7 +1057,7 @@ fn json_rejection(rejection: JsonRejection) -> AppError {
         (status = 400, description = "Invalid Trust Center settings", body = ApiError),
         (status = 403, description = "Changing public privacy intake requires workspace administration", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 409, description = "Another workspace already uses this custom domain", body = ApiError),
+        (status = 409, description = "Another workspace already uses this custom domain, or the settings changed since they were read", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
         (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms", body = crate::control_register::policies::pdf::MissingCharacters),
         (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
@@ -1090,6 +1094,7 @@ pub async fn update_settings(
         design: PageDesign,
         favicon: Option<Vec<u8>>,
         favicon_content_type: Option<String>,
+        updated_at: Option<DateTime<Utc>>,
     }
     // Serialize settings writes per workspace: the first save has no row to lock, and the NDA
     // version number below must not be chosen twice.
@@ -1104,7 +1109,7 @@ pub async fn update_settings(
         "SELECT s.title, s.summary, s.frameworks_enabled, n.body AS nda_text, s.nda_version,
                 s.access_days, s.contact_email, s.privacy_url, s.auto_approve_domains,
                 s.nda_exempt, s.hidden_sections, s.brand_accent, s.design, s.favicon,
-                s.favicon_content_type
+                s.favicon_content_type, s.updated_at
          FROM trust_center_settings s
          LEFT JOIN trust_center_nda_versions n
            ON (n.workspace_id, n.version) = (s.workspace_id, s.nda_version)
@@ -1115,6 +1120,13 @@ pub async fn update_settings(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+
+    let expected = input
+        .expected_updated_at
+        .ok_or_else(|| errors::invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+    if expected != existing.as_ref().and_then(|row| row.updated_at) {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
 
     let existing = existing.unwrap_or_else(|| Existing {
         title: DEFAULT_TITLE.to_owned(),
@@ -1132,6 +1144,7 @@ pub async fn update_settings(
         design: PageDesign::default(),
         favicon: None,
         favicon_content_type: None,
+        updated_at: None,
     });
     let title = match input.title.as_deref() {
         Some(raw) => text(raw, TITLE_MAX)?,
