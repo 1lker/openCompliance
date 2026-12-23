@@ -51,16 +51,16 @@ pub enum SourceError {
 }
 
 /// Maps a Linear API error to a contract [`CoverageReason`]. HTTP 401 / `AUTHENTICATION_ERROR`
-/// maps to `SourceUnavailable` and is never classified as `MissingPermission`.
+/// maps to `CredentialRefused` and is never classified as `MissingPermission`.
 pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
     match error {
         SourceError::ScopeDenied => CoverageReason::MissingPermission,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication
-        | SourceError::Unavailable
-        | SourceError::InvalidResponse
-        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
+        SourceError::Authentication => CoverageReason::CredentialRefused,
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
+            CoverageReason::SourceUnavailable
+        }
     }
 }
 

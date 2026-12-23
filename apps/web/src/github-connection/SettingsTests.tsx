@@ -49,6 +49,7 @@ const reasonText: Record<CoverageReason, string> = {
   get pagination_gap() { return connectorText("providers.github.githubDidNotReturnEveryPage"); },
   get rate_limit() { return connectorText("providers.github.githubLimitedRequests"); },
   get source_unavailable() { return connectorText("providers.github.githubCouldNotBeReadOrDidNot"); },
+  get credential_refused() { return connectorText("connectors.savedCredentialRefused"); },
   get out_of_licence() { return connectorText("providers.github.theSettingIsNotAvailableOnThePlan"); },
   get unconfirmed_roster() { return connectorText("providers.github.aRosterDifferenceIsNotYetDecided"); },
   get setting_not_set() { return connectorText("providers.github.aTestSettingIsNotSetSetIt"); },

@@ -1085,7 +1085,7 @@ mod tests {
             }));
         }
 
-        // 3. HTTP 401 on sensor-update policies -> Authentication -> SourceUnavailable + Revoked,
+        // 3. HTTP 401 on sensor-update policies -> Authentication -> CredentialRefused + Revoked,
         // NEVER classified as MissingPermission.
         {
             let fake = FakeFalcon::start().await;
@@ -1130,7 +1130,7 @@ mod tests {
             assert_eq!(assessment.outcome, Outcome::InsufficientEvidence);
             assert_eq!(
                 assessment.coverage_reasons,
-                vec![CoverageReason::SourceUnavailable]
+                vec![CoverageReason::CredentialRefused]
             );
             assert!(
                 !assessment
