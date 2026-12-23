@@ -365,7 +365,7 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         ("retire_policy", json!({"policy_id":"templates"})),
         (
             "update_change",
-            json!({"change_id":"settings","category":"cloud-console-and-iam","change_type":"normal","title":"Change"}),
+            json!({"change_id":"settings","expected_updated_at":"2027-01-15T10:00:00Z","category":"cloud-console-and-iam","change_type":"normal","title":"Change"}),
         ),
     ] {
         let (failed, text) = call(&app, writer, name, args).await;
@@ -514,14 +514,15 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         json!({"name":"Example inventory","review_due_on":review,"idempotency_key":"stock"});
     let (failed, text) = call(&app, writer, "create_asset", input.clone()).await;
     assert!(!failed, "{text}");
-    let asset = serde_json::from_str::<Value>(&text).unwrap()["asset"]["id"].clone();
+    let created = serde_json::from_str::<Value>(&text).unwrap()["asset"].clone();
+    let asset = created["id"].clone();
     let (failed, text) = call(&app, writer, "create_asset", input).await;
     assert!(!failed, "{text}");
     assert_eq!(
         serde_json::from_str::<Value>(&text).unwrap()["asset"]["id"],
         asset
     );
-    let update = json!({"asset_id":asset,"classification":[],"review_due_on":review,"description":"Tracked"});
+    let update = json!({"asset_id":asset,"expected_changed_at":created["changedAt"],"classification":[],"review_due_on":review,"description":"Tracked"});
     let (failed, text) = call(&app, writer, "update_asset", update.clone()).await;
     assert!(!failed, "{text}");
     let (failed, text) = call(

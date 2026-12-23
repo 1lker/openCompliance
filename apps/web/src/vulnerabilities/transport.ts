@@ -583,17 +583,17 @@ export async function listVulnerabilityHistory(
   };
 }
 
-/** 4. Update vulnerability editable fields (foundAt, severity, and dueDate remain immutable). */
+/** 4. Update the editable fields of `read`, the version the change was made on; foundAt, severity and dueDate stay. */
 export async function updateVulnerability(
   access: WorkspaceAccess,
-  id: string,
+  read: Pick<Vulnerability, "id" | "updatedAt">,
   input: UpdateVulnerabilityInput,
   requestId: string,
   signal?: AbortSignal,
 ): Promise<VulnerabilityWriteResult> {
   const { payload, status } = await postJson(
-    `${BASE_PATH}/${encodeURIComponent(id)}`,
-    { workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...input },
+    `${BASE_PATH}/${encodeURIComponent(read.id)}`,
+    { workspaceId: access.workspaceId, memberId: access.memberId, requestId, expectedUpdatedAt: read.updatedAt, ...input },
     signal,
   );
   requireMatchingScope(payload, access, ["operator"]);

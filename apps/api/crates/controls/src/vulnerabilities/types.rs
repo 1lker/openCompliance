@@ -719,6 +719,10 @@ pub struct UpdateVulnerability {
     #[schema(max_items = 30)]
     pub references: Vec<String>,
     pub status: EditableVulnerabilityStatus,
+    /// The vulnerability's `updatedAt` as it was read; a vulnerability that changed since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 /// Request body for `POST /api/vulnerabilities/{id}/owner`.

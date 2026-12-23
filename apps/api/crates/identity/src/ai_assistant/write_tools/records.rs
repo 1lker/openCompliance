@@ -957,6 +957,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
             path("asset_id"),
             required("classification", "classification", Array(&Text(TEXT_MAX))),
             optional("description", "description", Text(TEXT_MAX)),
+            required("expected_changed_at", "expectedChangedAt", Line(LINE_MAX)),
             optional("owner_member_id", "ownerMemberId", Line(LINE_MAX)),
             optional("review_due_on", "reviewDueOn", Date),
             optional("scope_entry_id", "scopeEntryId", Line(LINE_MAX)),
@@ -1046,6 +1047,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         path: "/changes/{change_id}",
         arguments: &[
             path("change_id"),
+            required("expected_updated_at", "expectedUpdatedAt", Line(LINE_MAX)),
             required(
                 "category",
                 "category",
@@ -2709,6 +2711,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
             optional("cvss_score", "cvssScore", Kind::Number),
             optional("cvss_vector", "cvssVector", Text(TEXT_MAX)),
             optional("description", "description", Text(TEXT_MAX)),
+            required("expected_updated_at", "expectedUpdatedAt", Line(LINE_MAX)),
             required("owner_member_id", "ownerMemberId", Line(LINE_MAX)),
             optional("references", "references", Array(&Text(TEXT_MAX))),
             required(

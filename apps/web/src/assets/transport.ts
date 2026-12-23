@@ -5,6 +5,7 @@ import type { ConnectorProvider } from "../connectors/transport";
 import { requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isRecord, isTimestamp } from "../shared/decoders";
+import { hasSavedChanges, saveOverRead } from "../shared/savedChanges";
 
 export type Asset = components["schemas"]["Asset"];
 export type AssetKind = components["schemas"]["AssetKind"];
@@ -182,8 +183,10 @@ export async function recordSystem(
   return decodeDetail(payload);
 }
 
+type Decisions = Omit<UpdateBody, "expectedChangedAt">;
+
 /** The decisions an update sends, as they stand on the asset now. */
-export function currentDecisions(asset: Asset): UpdateBody {
+function currentDecisions(asset: Asset): Decisions {
   return {
     ownerMemberId: asset.owner?.id ?? null,
     scopeEntryId: asset.scopeEntry?.id ?? null,
@@ -192,21 +195,41 @@ export function currentDecisions(asset: Asset): UpdateBody {
   };
 }
 
-/** Sends every decision on the asset with `change` applied; the server records each field that changed. */
-export async function updateAsset(
+/** Sends every decision on `read` with `change` applied; the server records each field that changed. */
+async function updateAsset(
   access: WorkspaceAccess,
-  asset: Asset,
-  change: Partial<UpdateBody>,
+  read: Asset,
+  change: Partial<Decisions>,
   signal: AbortSignal,
 ): Promise<AssetDetail> {
-  const body: UpdateBody = { ...currentDecisions(asset), ...change };
-  const { payload } = await requestControlResponse(`/api/assets/${encodeURIComponent(asset.id)}`, access, {
+  const body: UpdateBody = { ...currentDecisions(read), ...change, expectedChangedAt: read.changedAt };
+  const { payload } = await requestControlResponse(`/api/assets/${encodeURIComponent(read.id)}`, access, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
   return decodeDetail(payload);
+}
+
+/**
+ * Saves `change` on the asset as it was `opened`. A colleague's change to another decision is kept; one to the same
+ * decision stops the save with `RecordChangedError`.
+ */
+export function saveAssetChange(
+  access: WorkspaceAccess,
+  opened: Asset,
+  change: Partial<Decisions>,
+  signal: AbortSignal,
+): Promise<AssetDetail> {
+  return saveOverRead({
+    opened,
+    save: (read) => updateAsset(access, read, change, signal),
+    reload: async () => (await readAsset(access, opened.id, signal)).asset,
+    changesForm: (saved) => hasSavedChanges(
+      currentDecisions(opened), currentDecisions(saved), Object.keys(change) as (keyof Decisions)[],
+    ),
+  });
 }
 
 export async function retireAsset(access: WorkspaceAccess, asset: Asset, signal: AbortSignal): Promise<AssetDetail> {

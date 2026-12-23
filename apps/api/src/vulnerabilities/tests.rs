@@ -253,6 +253,36 @@ async fn policy_deadline_defaults_and_immutable_due_date_after_policy_change() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(err["error"], "request_id_reused");
 
+    // An edit names the version it was made on: without one, or on an older one, nothing is saved.
+    let edit_path = format!("/api/vulnerabilities/{vuln_id}");
+    let mut edit = json!({
+        "workspaceId": workspace,
+        "memberId": "op-a",
+        "requestId": "vuln-edit-1",
+        "title": "JWT signature bypass, confirmed",
+        "ownerMemberId": "op-a",
+        "severityScale": "cvss_v4",
+        "status": "open",
+    });
+    let (status, err) = call(&app, Method::POST, &edit_path, &op, Some(edit.clone())).await;
+    assert_eq!(
+        (status, err["error"].as_str()),
+        (
+            StatusCode::BAD_REQUEST,
+            Some("expected_updated_at_required")
+        )
+    );
+    edit["expectedUpdatedAt"] = created["vulnerability"]["updatedAt"].clone();
+    let (status, _) = call(&app, Method::POST, &edit_path, &op, Some(edit.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    edit["requestId"] = json!("vuln-edit-2");
+    edit["title"] = json!("Written over a colleague");
+    let (status, err) = call(&app, Method::POST, &edit_path, &op, Some(edit)).await;
+    assert_eq!(
+        (status, err["error"].as_str()),
+        (StatusCode::CONFLICT, Some("revision_changed"))
+    );
+
     // Change policy later to high = 60 days.
     let (status, _) = call(
         &app,
