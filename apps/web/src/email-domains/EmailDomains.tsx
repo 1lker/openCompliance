@@ -101,8 +101,10 @@ function DomainState({ domain }: { domain: EmailDomain }) {
   const rows = domain.results.map((item) => judge(domainResultRow(domain.name, item)));
   const needed = rows.filter((row) => !row.isUncounted);
   const shown = needed.length > 0 ? needed : rows;
-  const withheld = shown.find((row) => row.status !== undefined);
   const result = worstResult(shown.map((row) => row.result)) ?? "not_run";
+  // While nobody can say what counts, a failure stays named and the rest is withheld.
+  const isKept = result === "failed" || result === "insufficient_evidence";
+  const withheld = isKept ? undefined : shown.find((row) => row.status !== undefined);
   const lead = withheld ?? shown.find((row) => row.result === result);
   const summary = withheld ? undefined : domainOutcomeSummary(shown);
   return (

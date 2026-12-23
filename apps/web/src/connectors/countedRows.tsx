@@ -1,6 +1,6 @@
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -33,7 +33,7 @@ const isNews = (result: CheckResult, checkedAt: string | null, scopes: readonly 
  * catalogue no longer holds, such as that of a repository that left the scope and came back, does not count.
  */
 function isStanding(row: ConnectorTestRow, scopes: readonly Scope[]) {
-  if (row.result === null || scopes.length === 0) return true;
+  if (row.result === null) return true;
   const recorded = row.checkId === null ? [] : scopes.filter((scope) => scope.checkId === row.checkId);
   const behind = recorded.length > 0 ? recorded : scopes.filter((scope) => scope.result === row.result);
   return behind.length > 0 ? behind.some((scope) => !scope.lapsed) : isNews(row.result, row.checkedAt, scopes);
@@ -41,13 +41,15 @@ function isStanding(row: ConnectorTestRow, scopes: readonly Scope[]) {
 
 /** Which of the targets a row sums up still count, and whether the catalogue counts others than the row does. */
 function standingChecks(row: ConnectorTestRow, checks: NonNullable<ConnectorTestRow["checks"]>, scopes: readonly Scope[]) {
-  if (scopes.length === 0) return { standing: checks, isChanged: false };
   const byCheck = new Map(scopes.map((scope) => [scope.checkId, scope]));
   // None of them recorded yet: the run is newer than the catalogue, and the next read settles it.
   if (!checks.some(({ checkId }) => byCheck.has(checkId)) && checks.some(({ result }) => isNews(result, row.checkedAt, scopes))) {
     return { standing: checks, isChanged: false };
   }
-  const standing = checks.filter(({ checkId }) => byCheck.get(checkId)?.lapsed === false);
+  const standing = checks.filter(({ checkId }) => {
+    const scope = byCheck.get(checkId);
+    return scope !== undefined && !scope.lapsed;
+  });
   const known = new Set<string | null>(standing.map(({ checkId }) => checkId));
   return {
     standing,
@@ -122,21 +124,20 @@ export function CountedRows<Row extends ConnectorTestRow>({ rows, disconnected, 
     enabled: isReadable && rows.length > 0,
     retry: false,
   });
-  // A finished run, a disconnect and a reconnect change what counts.
+  // A finished run changes what counts. After a disconnect or a reconnect the last answer is about another connection:
+  // it is dropped, so that no pass comes back from it, here or on the next visit, before the next answer is here.
   const newest = rows.map((row) => row.checkedAt).filter((date) => date !== null).sort().at(-1);
-  const state = `${disconnected} ${newest}`;
-  const readState = useRef(state);
+  const readState = useRef({ disconnected, newest });
   const { refetch } = catalog;
-  useEffect(() => {
-    if (readState.current === state) return;
-    readState.current = state;
-    if (isReadable) void refetch();
-  }, [isReadable, refetch, state]);
-
-  // After a disconnect or a reconnect the last answer is about another connection, until the next one is here.
-  const [answered, setAnswered] = useState<{ disconnected: boolean; before: number | null }>({ disconnected, before: null });
-  if (answered.disconnected !== disconnected) setAnswered({ disconnected, before: catalog.dataUpdatedAt });
-  const isOutdated = answered.before === catalog.dataUpdatedAt || (disconnected && catalog.isError);
+  useLayoutEffect(() => {
+    const before = readState.current;
+    readState.current = { disconnected, newest };
+    if (!isReadable || !access) return;
+    if (before.disconnected !== disconnected) void queryClient.resetQueries({ queryKey: testCatalogKey(access), exact: true });
+    else if (before.newest !== newest) void refetch();
+  }, [access, disconnected, isReadable, newest, queryClient, refetch]);
+  // An answer from before the page opened may be from before the disconnect.
+  const isOutdated = disconnected && catalog.isError;
 
   const provide = (judge: (row: ConnectorTestRow) => ConnectorTestRow) => (
     <CountedRow.Provider value={judge}>{children(rows.map(judge))}</CountedRow.Provider>

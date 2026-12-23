@@ -38,8 +38,8 @@ export default function PagerDutyAuditTrailRegion({ connection }: { connection: 
     ruleId: AUDIT_TRAIL_RULE_ID,
     title: t("providers.pagerduty.auditTrail"),
     result: (audit?.outcome ?? "not_run") as CheckResult,
-    checkedAt: null,
-    checkId: null,
+    checkedAt: audit && run ? run.finishedAt : null,
+    checkId: audit && run ? run.auditTrailCheckId || null : null,
   });
 
   return (
