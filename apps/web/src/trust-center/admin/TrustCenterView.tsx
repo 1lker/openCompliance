@@ -407,7 +407,7 @@ export default function TrustCenterView({
       } else if (result.message) {
         setEditDocError(result.message);
       } else {
-        setEditDocTask(undefined);
+        stopUnlessDeferred(() => setEditDocTask(undefined));
       }
       return;
     }
