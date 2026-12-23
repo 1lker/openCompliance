@@ -11,7 +11,7 @@ use crate::{
     ApiError, AppError, AppState,
     access::{self, AccessPolicy, Member},
     collection_catch_up::is_behind,
-    errors,
+    connection_wait, errors,
     github_window_store::{RECORDED_COVERAGE_FIELDS, RecordedWindow},
 };
 
@@ -121,9 +121,7 @@ pub async fn read(
         connection(&state).filter(|connection| connection.workspace() == member.workspace_id);
     let repository = connection.and_then(repository_label);
     let installation = connection.map(|connection| connection.installation_id().to_string());
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
