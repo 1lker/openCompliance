@@ -6,12 +6,12 @@ import { DateText } from "../DateText";
 import { GroupMark } from "./GroupMark";
 import "./outcome-panel.css";
 
-/** A written date in any of our languages: "22 Mar 2027", "22. März 2027", "22 de mar. de 2027". */
-const WRITTEN_DATE = /\d{1,2}\.? (?:de )?\p{L}+\.? (?:de )?\d{4}/gu;
+/** A written date in any of our languages, or days of one month: "22 Mar 2027", "22. März 2027", "22 de mar. de 2027", "1 – 7 Oct 2026". */
+const WRITTEN_DATE = /(?:\d{1,2}\.?\s?[–-]\s?)?\d{1,2}\.? (?:de )?\p{L}+\.? (?:de )?\d{4}/gu;
 
 /** Keeps a date on one line, so a sentence never breaks between its day and its month. */
 function keepDatesWhole(sentence: string): string {
-  return sentence.replace(WRITTEN_DATE, (date) => date.replaceAll(" ", "\u00a0"));
+  return sentence.replace(WRITTEN_DATE, (date) => date.replace(/\s/g, "\u00a0").replace(/[–-]/g, "$&\u2060"));
 }
 
 /**

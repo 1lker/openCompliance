@@ -236,7 +236,7 @@ body {
 }
 
 /* A record's own sentence reads as text, not as a caption: 16 / 26 in primary ink. */
-.oc-page-regions > .oc-record-summary {
+.oc-page-regions > .oc-record-summary:not(.oc-record-summary-quiet) {
   --text-body-size: 1rem;
   --text-body-leading: 1.625;
   font-size: 1rem;
