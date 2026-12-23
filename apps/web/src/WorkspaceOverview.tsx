@@ -1,4 +1,5 @@
 import { i18n } from "./i18n";
+import { testTitle } from "./i18n/testTitles";
 import { formatCount } from "./ui/format";
 import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
@@ -125,10 +126,10 @@ export function RecentChecks({ overview }: { overview: Overview }) {
                     <Link
                       href={evidenceHref(check.id)}
                       label={check.selfReported
-                        ? `${check.title} ${check.repository} ${controls("selfReported")}`
-                        : `${check.title} ${check.repository}`}
+                        ? `${testTitle(check.title)} ${check.repository} ${controls("selfReported")}`
+                        : `${testTitle(check.title)} ${check.repository}`}
                     >
-                      {check.title}
+                      {testTitle(check.title)}
                     </Link>
                   )}
                   supporting={(

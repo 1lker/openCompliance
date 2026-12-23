@@ -53,3 +53,8 @@ for name, css_box in CROPS.items():
     for width in (DETAIL_WIDTH * 2, DETAIL_WIDTH):
         height = round(crop.height * width / crop.width)
         save(crop if crop.width == width else crop.resize((width, height), Image.LANCZOS), f"{name}-detail-{width}")
+
+# /favicon.ico, which some crawlers and older browsers ask for without reading the page.
+ICON = Path("website/public/icon-512.png")
+FAVICON_SIZES = [(16, 16), (32, 32), (48, 48)]
+Image.open(ICON).save(ICON.with_name("favicon.ico"), sizes=FAVICON_SIZES)

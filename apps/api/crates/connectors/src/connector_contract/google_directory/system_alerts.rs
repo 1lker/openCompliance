@@ -591,6 +591,7 @@ pub fn system_alert_notifications_result(
                 resources.add(
                     "policies",
                     policy.name.strip_prefix("policies/").unwrap_or_default(),
+                    None,
                 );
                 "Required alert rule non-compliant"
             }

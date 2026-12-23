@@ -7,6 +7,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A server installed with a cloud template checks who built the image before it runs it and before every update.
+  An update that fails the check leaves the running server as it is, also after a restart. A server you have
+  already keeps its setting: add `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to turn it on.
+  The check now also requires the release tag or branch that belongs to the image's version.
+- `scripts/verify-image.sh` checks who built the published image, for Docker Compose and Helm, and prints or starts
+  exactly the image it checked ([Check who built the image](docs/updates.md#check-who-built-the-image)).
+- File size limits for questionnaires and imports: the cells of a questionnaire or framework workbook may hold 64 MiB of
+  text together, and the files of a staged migration archive 256 MiB, or four times its compressed size when that is
+  more. A larger file is refused. One workbook and one archive are read at a time; a request that waits
+  longer than 5 seconds is told that the server is busy.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -338,7 +348,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The command menu finds every section of Settings, the pages inside an area, such as Questionnaires, access reviews by
   the system they cover, and open tasks.
 - To move the GitLab connection to another GitLab address after disconnecting, give that address its own token: remove
-  the connection and set GitLab up again. When the server's environment names the token file, write the file again.
+  the connection and set GitLab up again. When the server's environment names the token file, write a new token to the
+  file after disconnecting. A connected GitLab keeps running after the update, and the same address keeps its token.
+  If GitLab was already disconnected before the update, write a new token once the first attempt is refused.
+  Upgrade applies migration `0632_gitlab_disconnected_tokens`.
 - Dates no longer move by a day around midnight. A policy's **Effective from** is a UTC date, says so, and is saved
   exactly as shown. My work and Home show since when something waits, or when a check ran, in the reader's own time
   zone, like every other screen, and the failed checks file from My work carries the time of
@@ -364,7 +377,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   - Snyk: both tests read insufficient evidence while an active project names no target, because its repository is
     unknown.
   - Netlify: a site for which Netlify gives no `ssl_url` reads insufficient evidence.
-- A customer's security questionnaire goes back in the Excel file it came in. Upload the workbook, approve the
+- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
   answers, and **Download answered file** writes them into the customer's own cells, dropdowns included; everything
   else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
   embedded objects, data connections, links to other files or functions that fetch data is answered as before and
@@ -378,8 +391,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
   Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
   framework progress can drop until that run, and past days in Trends too. A control's change approval test
-  waits for such a repository only while its schedule runs. Azure subscriptions and Google Cloud projects are not covered
-  yet.
+  waits for such a repository only while its schedule runs.
 - A control whose test reads "Insufficient evidence" no longer counts as passing because a check of that test that passed
   is attached to it. The attached check stays, and the test counts beside it.
 - A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
@@ -501,12 +513,111 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
   it. Each follows the member's own choice for **Assigned to me**. My work also lists open incidents whose owner left or
   cannot open them for the members who manage the program. Upgrade applies migration `0625_member_notices`.
-- A server installed with a cloud template checks who built the image before it runs it and before every update.
-  An update that fails the check leaves the running server as it is, also after a restart. A server you have
-  already keeps its setting: add `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to turn it on.
-  The check now also requires the release tag or branch that belongs to the image's version.
-- `scripts/verify-image.sh` checks who built the published image, for Docker Compose and Helm, and prints or starts
-  exactly the image it checked ([Check who built the image](docs/updates.md#check-who-built-the-image)).
+- A linked check that passed stops counting for its control once a later result of the same test on the same target
+  failed: the failure counts in its place on the control, in framework readiness and in the reports, until a later run
+  replaces it. After the update a control or a readiness figure can go down for that reason, and Trends shows it from
+  the day of the failure. Signed statements, closed audit periods and the requests a pass linked before the failure had
+  closed stay as they were.
+- An evidence request reads **Not accepted yet** instead of **Never provided** when evidence was sent but no reviewer
+  accepted it, and the list can be filtered by it. Scripts that read `GET /api/workspace/evidence-requests` get the new
+  state `not_accepted` and its count `notAccepted`.
+- When a vendor's last review decided to end the relationship, its owner has the vendor in My work until it is
+  offboarded, instead of seeing it again at the next review date. A completed action of a treatment plan shows the
+  day it was completed.
+- The owner of an incident follow-up or of a treatment plan action now has it in My work and can complete it there,
+  whatever their presets. They read only that action, not the incident or the risk register. The owner of a treatment
+  plan action also gets a notice, and completing a follow-up is recorded on the incident's timeline.
+- An update of a large database is no longer reported as failed while it is still running: `docker compose up -d --wait`
+  waits up to 30 minutes for the app to apply its migrations, and returns within seconds once it is ready. A cloud
+  install waits as long, and `opencompliance restore` no longer stops the app while it updates an older backup.
+- A migration that fails says which one and why, where the database stopped, and which copy of the database undoes the
+  update. An older version that refuses a newer database names that copy too. The steps to
+  [undo an update](docs/workspace-recovery.md#undo-an-update) now save the version in `.env`, and the steps to
+  [restore a backup](docs/workspace-recovery.md#restore-a-backup) work as written for a server set up with
+  `scripts/setup.sh`.
+- An access review reads more account lists: a CSV may separate columns with semicolons or tabs, call the account
+  "Email" or "Username", and hold other columns, which are left out. A refused file says what is wrong and in which
+  row, and the form offers a sample file. Your own account in a review says who decides on it.
+- More people can open Home at the same time. The server opens up to 20 database connections instead of 5 (fewer on a
+  small server: 10 with 2 cores and 2 GB), and a request that still gets none after about 8 seconds answers `503
+  server_busy` instead of `500 access_unavailable`. In a large workspace that can still happen when many people open
+  Home at the same moment. A database that admits fewer than 40 connections gets half of them used, and never fewer
+  than 5. If other applications share your database, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database
+  connections](docs/self-hosting.md#database-connections)).
+- The other connectors name what failed too, instead of a provider ID: people by email or display name (Slack, Entra ID,
+  1Password, JumpCloud, Tailscale, Google Workspace, KnowBe4, BambooHR, Rippling, Deel, Vercel, Netlify, Render),
+  devices by their name (Intune, Jamf Pro, Kandji, Fleet, SentinelOne, Sophos, CrowdStrike, Microsoft Defender, Qualys,
+  Tenable), and projects, sites, services, incidents and issues by their title. A record without a name keeps its ID,
+  and accepted exceptions still match on the ID. When a Cloudflare account has no active domain, the test says so and
+  says it once.
+- When you add checks to an existing audit engagement, the Add evidence panel says that unredacted checks can show names
+  and email addresses of people. An engagement limited to redacted check copies does not show it.
+- `opencompliance update` on a cloud install that checks who built the image takes its backup before it downloads the
+  new one. A server that restarts after a failed backup then still starts the version it had.
+- Test titles are shown in your language on every screen, not only on some connector pages: Tests, Evidence, Exceptions,
+  Controls, Activity and the connector pages. So are the entries the server adds to an incident's timeline, also the
+  ones already recorded, what each Slack test covered, and why a connector's settings were refused. Records you write
+  and exports keep their wording. The search on Evidence and My work, in Activity's record filter, in the command
+  menu and in an audit's evidence picker finds a test by the title you see.
+- CSV files open in Excel on Windows with names such as Şule or Çağrı intact. This covers audit populations, vendor and
+  security questionnaires, the activity log, access review and policy acknowledgement evidence, processing activities,
+  HIPAA risk assessments, new hires, offboarding and the import templates. Exports already stored stay as they were.
+- In a vendor questionnaire, **None currently held** clears the other certifications, and picking a certification clears
+  it. An older answer that held both reads as unanswered.
+- A test on Azure or Google Cloud reads "Insufficient evidence" while a subscription or project the connector is to read
+  was never read, instead of "Passed" on the strength of the others, as for a selected repository. Of a Google
+  Cloud organization these are the projects its last complete read found, and any found since, also when the run stopped
+  before it came to one. Passed tests, control figures and framework progress can drop until the next run
+  reads it. Upgrade applies migration `0628_cloud_targets_never_read`.
+- **Run again** on GitHub also reads the pull requests merged since the last collection, for every selected
+  repository, so change approvals, coverage and the last complete run move with it. Until now only the schedule
+  read them. The next scheduled run follows one interval later. It works with the schedule off too.
+  In the panel of the change approval test, **Run again** starts the same run instead of asking for dates.
+- After GitHub is disconnected, its page no longer shows an earlier pass when the results cannot be read again, and
+  every connector's page says that it is disconnected while its results still load. On GitLab, a project taken out
+  of scope no longer keeps a test failed because its last run read its merge requests in several parts.
+- A leaver to whom no system or checklist item applies reads "Nothing to check" in Leavers, its counts and the CSV
+  export. Until now they counted as removed on time. The API has the new state `nothing_to_check`.
+- A removal of access can no longer be dated before the person's known first day, and the form points out a leaving
+  day before it. A person's own page can mark them as left and undo a departure.
+- Home, My work and the setup checklist answer faster in a workspace with many test results. Home reads only what its
+  test counts need instead of the whole list of tests, and My work reads the details of a row only for the rows it
+  shows.
+- Erasing a former member, for a privacy request or when a retention period ends, also clears the name, email and
+  department in their **People** entry. The entry stays under the member ID, because policy rounds and trainings refer
+  to it, and the next read of an HR system or directory does not fill it again. The update finishes earlier erasures:
+  migration `0630_erased_members_in_people` clears the entries of members whose details were erased before, which cannot
+  be undone. It leaves alone anyone who works here again, an entry that the last read of an HR system or directory still
+  lists as working here, and an entry under an open legal hold on people records. Such an entry keeps its details, and
+  that member cannot be erased a second time.
+  [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
+- When two people add the same HIPAA threat to the risk register, the first linked risk stays linked, and the second
+  person is told. Linking another risk to that threat through `/api` answers 409 `threat_already_linked`.
+- An encrypted PDF, such as a report its auditor locked against changes, can be shared on request in the Trust Center.
+  It cannot carry the line that names its requester, so the app asks before it shares the file as uploaded. The
+  document and its access requests say so. Upgrade applies migration `0631_trust_document_unstamped`.
+- Google Cloud accepts a service account key file only with one of Google's own token addresses in it. Key files
+  downloaded from Google have one, so nothing needs to be done for them.
+- Scheduled retention runs every 10 minutes instead of every 30 seconds. It no longer looks again at every record of a
+  class on legal hold, which kept a server with a long history busy without end, and it deletes in steps of 5,000
+  records, so a first run over a long history keeps its progress when the server restarts. What is deleted, and how
+  long it is kept, does not change.
+- Approving a Trust Center access request covers the documents the manager saw. A request that changed in the meantime is
+  not approved; the page shows the current list to look at again.
+- Some connector tests that passed before can now fail or read insufficient evidence at their next run, with nothing
+  changed on your side. Earlier results stay as recorded.
+  - Google Cloud and Azure firewall tests (SSH, RDP and all ports open to the internet) count `::/0`, every IPv6
+    address, as the internet by default. If you set `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` or
+    `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` to the former default, it reads as the new one. Any other list stays as you
+    set it.
+  - The same tests, the Cloud SQL, DigitalOcean firewall, database and Kubernetes tests, and the Supabase network
+    test also fail when the ranges of one rule or list only together hold every address, such as `0.0.0.0/1` with
+    `128.0.0.0/1`.
+  - Confluence spaces: access given to anonymous visitors by a space role counts too. A space whose permissions or
+    roles cannot be read, or name nobody, reads insufficient evidence.
+  - Azure DevOps auditing: the two auditing tests count only entries of the last 8 days, so an old entry no longer
+    shows that auditing is on. In an organization without a recent entry they read insufficient evidence and say what
+    to check.
 
 ## 0.2.0 (2026-12-23)
 

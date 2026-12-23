@@ -9,7 +9,8 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/local/bin/opencompliance up
 ExecStop=/usr/local/bin/opencompliance compose stop
-TimeoutStartSec=900
+# Longer than START_WAIT_SECONDS in install.sh.
+TimeoutStartSec=2100
 
 [Install]
 WantedBy=multi-user.target

@@ -15,6 +15,8 @@ pub(crate) const ROWS_MAX: u32 = 20_000;
 /// Most columns read from one row (A to CV).
 pub(crate) const COLUMNS_MAX: u32 = 100;
 const VISITOR_ARCHIVE_BYTES: u64 = 8 * 1024 * 1024;
+/// Most text the cells of all sheets may hold together.
+const TEXT_BYTES_MAX: usize = 64 * 1024 * 1024;
 const VISITOR_CELL_BYTES: usize = 4 * 1024 * 1024;
 const VISITOR_METADATA_BYTES: usize = 128 * 1024;
 const VISITOR_SHEETS: usize = 32;
@@ -34,7 +36,17 @@ pub(crate) struct Workbook {
     dates: Option<Dates>,
     /// The formats of the cell styles, once they were looked for.
     formats: Option<Option<Arc<[Format]>>>,
+    reach: Reach,
+}
+
+/// Where the sheets read so far went past what is read of one.
+struct Reach {
+    /// How much more text the cells may hold.
+    room: usize,
+    /// Cells past the last row or column were left out.
     is_cut: bool,
+    /// The cells of a sheet hold more text than there was room for, so none of it was kept.
+    is_too_large: bool,
 }
 
 /// The day count after 31 December 9999, the last day Excel shows.
@@ -379,7 +391,11 @@ impl Workbook {
             visitor,
             dates: None,
             formats: None,
-            is_cut: false,
+            reach: Reach {
+                room: TEXT_BYTES_MAX,
+                is_cut: false,
+                is_too_large: false,
+            },
         })
     }
 
@@ -444,7 +460,7 @@ impl Workbook {
             &self.shared,
             self.visitor,
             self.dates.as_ref(),
-            &mut self.is_cut,
+            &mut self.reach,
         )
     }
 
@@ -457,7 +473,7 @@ impl Workbook {
             &self.shared,
             self.visitor,
             self.dates.as_ref(),
-            &mut self.is_cut,
+            &mut self.reach,
         )?;
         Some((cells, self.formats(&text)))
     }
@@ -477,7 +493,12 @@ impl Workbook {
 
     /// Whether a sheet read so far has cells past the last row or column that is read.
     pub(crate) fn is_cut(&self) -> bool {
-        self.is_cut
+        self.reach.is_cut
+    }
+
+    /// Whether a sheet could not be read because the cells hold too much text.
+    pub(crate) fn is_too_large(&self) -> bool {
+        self.reach.is_too_large
     }
 }
 
@@ -585,7 +606,7 @@ fn sheet_cells(
     shared: &[String],
     visitor: bool,
     dates: Option<&Dates>,
-    is_cut: &mut bool,
+    reach: &mut Reach,
 ) -> Option<Cells> {
     let mut remaining = VISITOR_CELL_BYTES;
     let mut reader = Reader::from_str(text);
@@ -633,7 +654,6 @@ fn sheet_cells(
                         }
                         _ => &value,
                     };
-                    // A single large shared string may be referenced by every cell.
                     if visitor {
                         remaining = remaining.checked_sub(text.len() + 64)?;
                         if row > ROWS_MAX || column >= COLUMNS_MAX {
@@ -644,13 +664,20 @@ fn sheet_cells(
                         continue;
                     }
                     if row > ROWS_MAX {
-                        *is_cut = true;
+                        reach.is_cut = true;
                         return Some(cells);
                     }
                     if column < COLUMNS_MAX {
+                        if !visitor {
+                            let Some(left) = reach.room.checked_sub(text.len()) else {
+                                reach.is_too_large = true;
+                                return None;
+                            };
+                            reach.room = left;
+                        }
                         cells.entry(row).or_default().insert(column, text.clone());
                     } else {
-                        *is_cut = true;
+                        reach.is_cut = true;
                     }
                 }
                 _ => {}

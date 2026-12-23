@@ -24,7 +24,7 @@
   --oc-page-column: var(--oc-page-wide);
 }
 
-/* Settings fields share the centred header's limit, including under area tabs. */
+/* Under area tabs the frame is wide on every tab; settings fields keep the standard frame's width from its start edge. */
 .oc-page-layout-area.oc-page-type-settings .oc-page-regions {
   max-inline-size: calc(var(--oc-page-standard) - 2 * var(--spacing-6));
 }

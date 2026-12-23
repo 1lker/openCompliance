@@ -81,6 +81,7 @@
   "thisEngagementAlreadyHoldsLimitRecords": "この監査案件にはすでに{{limit}}件の記録があります",
   "eachRefusedRowIsMarkedWithTheDateThat": "拒否された各行には期間外となった日付または利用不可の表示があります。該当する行を選択から外して再試行してください。",
   "goToFirstRefusedRow": "最初に拒否された行へ移動",
+  "unredactedChecksCanNamePeople": "マスキングしていないチェックには、個人の氏名やメールアドレスが表示されることがあります",
   "soaReplacementUsesExistingSlot": "SoAの置換には既存の枠を使用します",
   "noAdditionalRecordsCanBeAddedButYouCan": "記録を追加することはできませんが、以下で選択したISO 27001適用宣言書は置き換えられます。",
   "heldcountAlreadyInThisEngagementReplacingExistingSoA": "監査案件に{{heldCount}}件追加済み · 既存のSoAを置換",
@@ -1739,7 +1740,7 @@
     "answeredRequests_one": "回答済みの依頼{{value}}件",
     "openRequests_other": "回答待ちの依頼{{value}}件",
     "answeredRequests_other": "回答済みの依頼{{value}}件",
-    "openRequestsDetail": "監査チームがこの証跡を依頼しました。",
+    "openRequestsDetail": "監査チームがこの証拠を依頼しました。",
     "answeredWaits": "監査チームによる回答の受理を待っています。",
     "answeredCheck": "回答を確認し、受理するか差し戻してください。"
   },

@@ -1445,7 +1445,7 @@ pub fn result(
                     HostStanding::ReducedFunctionality | HostStanding::Stale
                 )
             })
-            .map(|h| ("host", h.device_id.as_str())),
+            .map(|h| (("host", h.device_id.as_str()), h.hostname.as_deref())),
     )
 }
 

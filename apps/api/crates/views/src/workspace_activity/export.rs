@@ -15,8 +15,8 @@ use open_compliance_controls::{
     people_register::details::{PersonDetail, PersonDetails},
 };
 use open_compliance_core::{
-    AppError, ErrorCode, access::Role, canonical_json::sha256_prefixed, capabilities::Preset,
-    errors::unprocessable, people::PersonRef,
+    AppError, ErrorCode, access::Role, attachment::CSV_BOM, canonical_json::sha256_prefixed,
+    capabilities::Preset, errors::unprocessable, people::PersonRef,
 };
 use serde::Serialize;
 
@@ -241,7 +241,9 @@ impl<'a> ActivityExportEncoder<'a> {
         let writer = match format {
             ActivityExportFormat::Csv => {
                 let mut writer = CappedWriter::new(limit);
-                if write_csv_row(&mut writer, CSV_HEADER).is_err() {
+                if writer.write_all(CSV_BOM.as_bytes()).is_err()
+                    || write_csv_row(&mut writer, CSV_HEADER).is_err()
+                {
                     return Err(writer_error(&writer));
                 }
                 writer
@@ -945,6 +947,11 @@ fn event_summary(event: &ActivityEvent) -> String {
                 _ => "the name only",
             }
         ));
+    }
+    if event.trust_center_unstamped == Some(true) {
+        parts.push(
+            "Encrypted PDF shared as uploaded: downloads do not name the requester".to_owned(),
+        );
     }
     if let Some(ack) = &event.disclosure_acknowledgement {
         let confirmer = csv_person_name(&ack.confirmed_by.id, &ack.confirmed_by.display_name);
