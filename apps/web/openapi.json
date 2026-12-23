@@ -42554,6 +42554,88 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/documents/{id}/uses": {
+      "get": {
+        "tags": [
+          "control_register::document_uses"
+        ],
+        "operationId": "listEvidenceDocumentUses",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each evidence item the document is linked to and each control it is evidence for itself, with its newest version there and until when it counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUses"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot open the document; the attempt is recorded; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uses could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/documents/{id}/versions": {
       "post": {
         "tags": [
@@ -134668,6 +134750,106 @@
           },
           "version": {
             "$ref": "#/components/schemas/DocumentVersion"
+          }
+        }
+      },
+      "DocumentUse": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlTitle",
+          "itemName",
+          "version",
+          "isFileDeleted",
+          "evidenceOn",
+          "state",
+          "dueOn",
+          "cadence"
+        ],
+        "properties": {
+          "cadence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItemCadence",
+                "description": "How the evidence item is collected. Only `periodic` evidence can fall due. Null for\nevidence of the control itself."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day it counts, or counted when it is stale; null when no date ends it, and for\nstale evidence of the control itself, whose end no record keeps."
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The date that version is evidence for."
+          },
+          "isFileDeleted": {
+            "type": "boolean",
+            "description": "Whether that version's file was deleted; its fingerprint remains."
+          },
+          "itemName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The evidence item the document answers; null when it is evidence for the control itself."
+          },
+          "state": {
+            "$ref": "#/components/schemas/DocumentUseState"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The newest version of the document used here."
+          }
+        }
+      },
+      "DocumentUseState": {
+        "type": "string",
+        "description": "Whether the document counts today where it is used, on the server's clock.",
+        "enum": [
+          "current",
+          "due_soon",
+          "stale",
+          "other_evidence",
+          "awaiting_review",
+          "replaced",
+          "earlier_revision",
+          "file_deleted",
+          "not_applicable",
+          "item_retired",
+          "control_retired"
+        ]
+      },
+      "DocumentUses": {
+        "type": "object",
+        "required": [
+          "access",
+          "uses"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentUse"
+            }
           }
         }
       },

@@ -42,6 +42,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Open a ticket from a failed test](docs/task-sync.md#open-a-ticket-from-a-failed-test)). It follows
   the documentation of both and was not tried with a real Linear or Jira account yet. Upgrade applies migration
   `0594_test_tickets`.
+- An evidence document has its own page (**Evidence > Documents**, "Open full record"). It says which controls the
+  document is evidence for and until when, and which uses do not count today: waiting for review, replaced, recorded on
+  an earlier revision, a deleted file, or a retired item or control. Scripts can read the same with
+  `GET /api/documents/{id}/uses`.
 
 ## 0.2.0 (2026-12-23)
 
