@@ -111,7 +111,24 @@
     "classification": "リスクと監督",
     "denied": "これらの記録へのアクセス権がありません。",
     "revision": "第{{number}}版",
-    "shared": "共有された版"
+    "shared": "共有された版",
+    "opening": {
+      "noStatusObligation": "この義務のステータスは未記録です。",
+      "noStatusSystem": "このAIシステムのステータスは未記録です。",
+      "noReason": "この義務が適用されない理由は記録されていません。",
+      "retiredObligation": "この義務は廃止済みのため、レビューは不要です。",
+      "retiredSystem": "このAIシステムは廃止済みのため、レビューは不要です。",
+      "reviewLateObligation": "この義務のレビューは期限を過ぎています。",
+      "reviewLateSystem": "このAIシステムのレビューは期限を過ぎています。",
+      "wasDue": "期限は{{date}}でした。",
+      "nextReview": "次回のレビューは{{date}}です。",
+      "noReview": "レビューの予定がありません。",
+      "noControl": "この義務に関連する管理策はありません。",
+      "notAssessed": "リスクレベルは未評価です。",
+      "noOversight": "人による監督の措置は記録されていません。",
+      "steps": "この記録のレビュー",
+      "nextReviewShared": "このリビジョンでは、次回のレビュー日は{{date}}に設定されています。"
+    }
   },
   "aiDraft": {
     "action": "AI で下書きを作成",
