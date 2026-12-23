@@ -45,6 +45,9 @@ pub const RULES: [RuleIdentity; 5] = [
     accounts::SUPER_ADMINS,
 ];
 
+/// Earlier versions whose records still replay.
+pub const HISTORICAL_RULES: [RuleIdentity; 1] = [policies::PASSWORD_V1];
+
 pub const CATALOG: [CatalogRule; 5] = [
     policies::USERS_MFA_CATALOG,
     policies::PASSWORD_CATALOG,
@@ -63,13 +66,14 @@ pub const PARAMETERS: [RuleParameters; 4] = [
 pub const PARAMETER_INPUTS: &[RuleParameterInput] = &[
     policies::PASSWORD_INPUTS[0],
     policies::PASSWORD_INPUTS[1],
+    policies::PASSWORD_INPUTS[2],
     policies::SESSION_INPUTS[0],
     policies::SESSION_INPUTS[1],
     accounts::INACTIVE_INPUT,
     accounts::SUPER_ADMINS_INPUT,
 ];
 
-pub const JUDGES: [Judge; 5] = [
+pub const JUDGES: [Judge; 6] = [
     Judge {
         rule_id: policies::USERS_MFA.id,
         rule_version: policies::USERS_MFA.version,
@@ -79,6 +83,11 @@ pub const JUDGES: [Judge; 5] = [
         rule_id: policies::PASSWORD.id,
         rule_version: policies::PASSWORD.version,
         judge: policies::judge_password,
+    },
+    Judge {
+        rule_id: policies::PASSWORD_V1.id,
+        rule_version: policies::PASSWORD_V1.version,
+        judge: policies::judge_password_v1,
     },
     Judge {
         rule_id: policies::SESSION.id,
@@ -208,6 +217,8 @@ pub(super) struct Verdict {
     /// Every resource the check failed on; `None` when a failure names none.
     pub failing: Option<Vec<FailingResource>>,
     pub blocking: Vec<&'static str>,
+    /// Settings a pass rests on although Okta does not report their value.
+    pub entered: Vec<&'static str>,
 }
 
 impl Run<'_> {
@@ -257,6 +268,7 @@ impl Run<'_> {
         .with_judged(verdict.judged)
         .with_failing_resources(verdict.failing)
         .with_blocking_settings(verdict.blocking)
+        .with_entered_settings(verdict.entered)
     }
 
     /// [`Self::record`] with one fact for each item after the verdict's own, the most important
@@ -313,6 +325,7 @@ impl Run<'_> {
                 judged: json(&None::<()>),
                 failing: None,
                 blocking: Vec::new(),
+                entered: Vec::new(),
             },
         )
     }

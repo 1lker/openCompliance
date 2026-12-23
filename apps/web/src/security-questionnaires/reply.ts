@@ -1,4 +1,4 @@
-import { base64Of } from "./transport";
+import { base64Of } from "../shared/base64";
 
 /** A local, unsent MIME draft. Only the server's approved CSV goes into the attachment.
  * Keep all visitor text out of headers except for the single validated mailbox. */

@@ -11,7 +11,7 @@ use open_compliance_core::route_guard::{
 
 use crate::{
     api_status, asset_routes, check_routes, connector_coverage, connector_inventory_routes,
-    connector_settings_routes, custom_rule_view, gdpr_readiness, invitation_email,
+    connector_settings_routes, custom_rule_view, feedback, gdpr_readiness, invitation_email,
     isms_suggestions, iso27001_isms, member_handover, my_work, needs_attention, notifications,
     policy_reminders, record_comments, release_update, setup_checklist, test_catalog_routes,
     test_owners, test_selection_routes, test_settings, test_settings_routes, workspace_activity,
@@ -33,6 +33,10 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/release-update",
             route_guard::get(Members(ADMINISTER), release_update::read),
+        )
+        .route(
+            "/feedback",
+            route_guard::get(Members(ANY_MEMBER), feedback::read),
         )
         .route(
             "/invitations/email",

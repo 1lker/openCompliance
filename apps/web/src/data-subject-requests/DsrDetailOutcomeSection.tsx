@@ -10,6 +10,7 @@ import { Person } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { DsrOutcomeText } from "./DsrStatus";
 import { openSystemTaskCount } from "./format";
+import { DSR_SECTION_IDS } from "./sections";
 import type { DataSubjectRequestDetail } from "./types";
 
 const DIGEST_LIKE = /^(sha256:|[0-9a-f]{32,})/i;
@@ -46,7 +47,7 @@ export function DsrDetailOutcomeSection({
   ) : undefined;
 
   return (
-    <Region title={t("dsr.outcomeAndResponse")} meta={meta} actions={actions}>
+    <Region title={t("dsr.outcomeAndResponse")} headingId={DSR_SECTION_IDS.outcome} isFocusTarget meta={meta} actions={actions}>
       {!closed || !request.outcome ? (
         <Text color="secondary">
           {request.clockPaused

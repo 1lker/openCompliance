@@ -55,6 +55,7 @@ import {
   SYSTEM_EXECUTION_LABELS,
   todayUtcDate,
 } from "./format";
+import { DSR_SECTION_IDS } from "./sections";
 import type {
   DataSubjectRequestDetail,
   DsrAffectedSystem,
@@ -442,6 +443,8 @@ export function DsrDetailWorkflowSection({
   return (
     <Region
       title={t("dsr.workflowAndSystems")}
+      headingId={DSR_SECTION_IDS.workflow}
+      isFocusTarget
       meta={t("dsr.stepsDone", { completed: formatInlineCount(completedSteps), total: formatInlineCount(WORKFLOW_STEP_DEFS.length) })}
       actions={actions}
     >

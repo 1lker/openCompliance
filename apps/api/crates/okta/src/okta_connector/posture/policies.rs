@@ -93,7 +93,7 @@ pub const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
 
 pub const PASSWORD: RuleIdentity = RuleIdentity {
     id: "okta.password-policy",
-    version: "okta.password-policy@1",
+    version: "okta.password-policy@2",
     provider: PROVIDER,
     permissions: &POLICY_SCOPES,
     check_prefix: "okta-password-policy",
@@ -102,20 +102,38 @@ pub const PASSWORD: RuleIdentity = RuleIdentity {
     statement: "Every Okta password policy in use must ask for at least the set password length, refuse common passwords and lock an account after no more than the set number of failed attempts.",
 };
 
+/// Judged a directory's accounts without its password length, which no setting held yet.
+pub const PASSWORD_V1: RuleIdentity = RuleIdentity {
+    version: "okta.password-policy@1",
+    ..PASSWORD
+};
+
 pub const PASSWORD_CATALOG: CatalogRule = CatalogRule {
     rule: PASSWORD,
-    resource_scope: "Every active password policy of one Okta org that can apply to a user, for each authentication provider. For accounts from Active Directory or LDAP the directory sets the password length, whatever the Okta policy says, so this test cannot decide it.",
-    how_to_fix: "In the Okta Admin Console open Security > Authenticators > Password (Security > Authentication > Password on Classic Engine). In each policy named here raise the minimum length, turn on the common password check and set the lockout. Raise the minimum length in this test's Settings to 15 when a password is the only factor. For accounts from Active Directory or LDAP, keep the directory's own password policy as evidence of the length. When evidence is insufficient, grant the service app okta.policies.read and okta.groups.read and run the check again.",
-    versions: &[RuleVersion {
-        version: PASSWORD.version,
-        why_it_matters: Some(
-            "Short or common passwords are the first thing an attacker tries, and without a lockout they can keep trying.",
-        ),
-        checks: "Reads the active password policies in the order Okta applies them, leaving out a policy no user can reach because an earlier one already covers everyone, and compares the minimum length, the common password check and the lockout of each with this test's settings. The record also shows the character, history and expiry settings, which do not decide the result.",
-        passes_when: "Every password policy in use asks for at least the minimum length, refuses common passwords and locks the account after at most the set number of failed attempts.",
-        fails_when: "A password policy in use allows a shorter password, does not refuse common passwords, or locks the account later than the set number of failed attempts or never.",
-        insufficient_when: "The policy, rule or group listing could not be read in full, a scope was not granted, no password policy that covers every Okta account was found, a policy does not state one of these settings, or a policy is for accounts from Active Directory or LDAP, whose password length the directory sets.",
-    }],
+    resource_scope: "Every active password policy of one Okta org that can apply to a user, for each authentication provider. For accounts from Active Directory or LDAP the directory sets the password length, whatever the Okta policy says, so this test uses the length entered in its Settings.",
+    how_to_fix: "In the Okta Admin Console open Security > Authenticators > Password (Security > Authentication > Password on Classic Engine). In each policy named here raise the minimum length, turn on the common password check and set the lockout. Raise the minimum length in this test's Settings to 15 when a password is the only factor. For accounts from Active Directory or LDAP, enter the shortest password your directory allows in this test's Settings and keep the directory's own password policy as evidence of it. When evidence is insufficient, grant the service app okta.policies.read and okta.groups.read and run the check again.",
+    versions: &[
+        RuleVersion {
+            version: PASSWORD.version,
+            why_it_matters: Some(
+                "Short or common passwords are the first thing an attacker tries, and without a lockout they can keep trying.",
+            ),
+            checks: "Reads the active password policies in the order Okta applies them, leaving out a policy no user can reach because an earlier one already covers everyone, and compares the minimum length, the common password check and the lockout of each with this test's settings. For accounts from Active Directory or LDAP it compares the shortest password your directory allows, as entered in this test's Settings, because Okta does not report the directory's own policy. The record also shows the character, history and expiry settings, which do not decide the result.",
+            passes_when: "Every password policy in use asks for at least the minimum length, refuses common passwords and locks the account after at most the set number of failed attempts. For accounts from a directory the length is the one entered in this workspace, which Open Compliance does not check, and the result says so.",
+            fails_when: "A password policy in use allows a shorter password, does not refuse common passwords, locks the account later than the set number of failed attempts or never, or covers accounts from a directory whose entered length is shorter.",
+            insufficient_when: "The policy, rule or group listing could not be read in full, a scope was not granted, no password policy that covers every Okta account was found, a policy does not state one of these settings, or a policy is for accounts from Active Directory or LDAP and the shortest password your directory allows is not set.",
+        },
+        RuleVersion {
+            version: PASSWORD_V1.version,
+            why_it_matters: Some(
+                "Short or common passwords are the first thing an attacker tries, and without a lockout they can keep trying.",
+            ),
+            checks: "Reads the active password policies in the order Okta applies them, leaving out a policy no user can reach because an earlier one already covers everyone, and compares the minimum length, the common password check and the lockout of each with this test's settings. The record also shows the character, history and expiry settings, which do not decide the result.",
+            passes_when: "Every password policy in use asks for at least the minimum length, refuses common passwords and locks the account after at most the set number of failed attempts.",
+            fails_when: "A password policy in use allows a shorter password, does not refuse common passwords, or locks the account later than the set number of failed attempts or never.",
+            insufficient_when: "The policy, rule or group listing could not be read in full, a scope was not granted, no password policy that covers every Okta account was found, a policy does not state one of these settings, or a policy is for accounts from Active Directory or LDAP, whose password length the directory sets.",
+        },
+    ],
 };
 
 pub const SESSION: RuleIdentity = RuleIdentity {
@@ -190,6 +208,18 @@ pub const MAX_ATTEMPTS: Parameter = Parameter {
     ignore_case: false,
 };
 
+/// No default: Okta does not report the directory's own policy, so only the operator knows it.
+pub const DIRECTORY_MIN_LENGTH: Parameter = Parameter {
+    key: "directory_min_password_length",
+    label: "Shortest password your directory allows",
+    description: "The minimum length in your Active Directory or LDAP password policy, or the shortest if you have several. Open Compliance does not check it, so keep that policy as evidence. Needed only when Okta has a password policy for such accounts.",
+    kind: Kind::Count,
+    default: None,
+    valid_name: positive,
+    name_hint: "",
+    ignore_case: false,
+};
+
 pub const MAX_IDLE_MINUTES: Parameter = Parameter {
     key: "max_idle_minutes",
     label: "Longest idle time, in minutes",
@@ -222,8 +252,11 @@ pub const MAX_LIFETIME_HOURS: Parameter = Parameter {
 
 pub const PASSWORD_PARAMETERS: RuleParameters = RuleParameters {
     rule_id: PASSWORD.id,
-    parameters: &[MIN_LENGTH, MAX_ATTEMPTS],
+    parameters: &[MIN_LENGTH, MAX_ATTEMPTS, DIRECTORY_MIN_LENGTH],
 };
+
+/// The settings a [`PASSWORD_V1`] record holds.
+const PASSWORD_V1_PARAMETERS: &[Parameter] = &[MIN_LENGTH, MAX_ATTEMPTS];
 
 pub const SESSION_PARAMETERS: RuleParameters = RuleParameters {
     rule_id: SESSION.id,
@@ -247,9 +280,10 @@ const fn at_least_one(
     }
 }
 
-pub const PASSWORD_INPUTS: [RuleParameterInput; 2] = [
+pub const PASSWORD_INPUTS: [RuleParameterInput; 3] = [
     at_least_one(PASSWORD.id, MIN_LENGTH.key, Control::Count),
     at_least_one(PASSWORD.id, MAX_ATTEMPTS.key, Control::Count),
+    at_least_one(PASSWORD.id, DIRECTORY_MIN_LENGTH.key, Control::Count),
 ];
 pub const SESSION_INPUTS: [RuleParameterInput; 2] = [
     at_least_one(SESSION.id, MAX_IDLE_MINUTES.key, Control::Count),
@@ -421,12 +455,24 @@ fn reachable(mut rules: Vec<Raw>, everyone: &str) -> (Vec<Raw>, bool) {
     (rules, decided.is_some())
 }
 
+/// Which accounts a password policy for any provider can still reach.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Only {
+    Okta,
+    Directory,
+}
+
 /// What one password policy asks for, as far as the check judges it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PasswordSettings {
     /// Where the accounts under it come from, such as `OKTA` or `ACTIVE_DIRECTORY`.
     provider: String,
+    /// The accounts still left to a policy for any provider, when earlier policies already decide
+    /// for the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    only: Option<Only>,
     min_length: Option<u64>,
     refuses_common: Option<bool>,
     /// Failed attempts before lockout; zero means Okta never locks the account.
@@ -582,12 +628,12 @@ impl Okta {
             self.password_policies(&everyone, token, deadline),
             self.session_rules(&everyone, token, deadline),
         );
-        let settled = |sessions: &Sessions| {
+        let more_missing = |sessions: &Sessions| {
             let asks = |rule: &SessionRule| rule.requires_factor == Some(true);
             sessions.closed && sessions.rules.iter().all(asks)
         };
         let apps = match &sessions {
-            Ok(sessions) if engine == Some(Engine::IdentityEngine) && !settled(sessions) => {
+            Ok(sessions) if engine == Some(Engine::IdentityEngine) && !more_missing(sessions) => {
                 Some(self.app_rules(&everyone, token, deadline).await)
             }
             _ => None,
@@ -626,6 +672,14 @@ impl Okta {
             {
                 continue;
             }
+            let taken = |provider: &str| hidden(rank, decided.get(provider).copied());
+            let directories = DIRECTORY_PROVIDERS.into_iter().all(taken);
+            let only = match (provider == ANY_PROVIDER, taken(OKTA_PROVIDER), directories) {
+                (true, true, true) => continue,
+                (true, true, false) => Some(Only::Directory),
+                (true, false, true) => Some(Only::Okta),
+                _ => None,
+            };
             let rules = self.policy_rules(&policy, token, deadline).await?;
             // Okta applies a policy only through one of its rules.
             if rules.is_empty() {
@@ -644,6 +698,7 @@ impl Okta {
             found.push(PasswordPolicy {
                 settings: PasswordSettings {
                     provider,
+                    only,
                     min_length: policy.number("/password/complexity/minLength"),
                     refuses_common: policy.flag("/password/complexity/dictionary/common/exclude"),
                     max_attempts: policy.number("/password/lockout/maxAttempts"),
@@ -909,32 +964,45 @@ struct PasswordInputs {
 impl PasswordSettings {
     /// Whether accounts from a directory fall under it, whose length Okta does not enforce.
     fn covers_directory(&self) -> bool {
-        self.provider == ANY_PROVIDER || DIRECTORY_PROVIDERS.contains(&self.provider.as_str())
+        self.only != Some(Only::Okta)
+            && (self.provider == ANY_PROVIDER
+                || DIRECTORY_PROVIDERS.contains(&self.provider.as_str()))
     }
 
-    fn parts(&self, (min_length, max_attempts): (u64, u64)) -> [Option<bool>; 3] {
-        let long = self.min_length.map(|length| length >= min_length);
+    fn parts(&self, limits: PasswordLimits) -> [Option<bool>; 3] {
+        let okta = self.min_length.map(|length| length >= limits.length);
+        let directory = limits
+            .directory_length
+            .map(|length| length >= limits.length);
         [
             match self.provider.as_str() {
-                OKTA_PROVIDER => long,
-                // It covers Okta's own accounts too, so a short minimum fails for those.
-                ANY_PROVIDER => long.filter(|long| !long),
-                // The directory sets the length, whatever Okta's policy says.
+                OKTA_PROVIDER => okta,
+                ANY_PROVIDER => match self.only {
+                    None => meets(&[okta, directory]),
+                    Some(Only::Okta) => okta,
+                    Some(Only::Directory) => directory,
+                },
+                _ if self.covers_directory() => directory,
                 _ => None,
             },
             self.refuses_common,
             self.max_attempts
-                .map(|attempts| attempts != 0 && attempts <= max_attempts),
+                .map(|attempts| attempts != 0 && attempts <= limits.attempts),
         ]
     }
 
-    fn detail(&self, shown: &str) -> String {
+    fn detail(&self, shown: &str, directory_length: Option<u64>) -> String {
         let mut length = self.min_length.map_or_else(
             || "does not state a minimum length".to_owned(),
             |length| format!("asks for at least {length} characters"),
         );
-        if self.provider != OKTA_PROVIDER {
-            length.push_str(" (for accounts from a directory, the directory decides the length)");
+        if self.covers_directory() {
+            length.push_str(&match directory_length {
+                Some(entered) => format!(
+                    " (for accounts from a directory, the directory decides the length: {entered} characters, entered in this workspace and not checked by Open Compliance)"
+                ),
+                None => " (for accounts from a directory, the directory decides the length, which is not set in this test's Settings)".to_owned(),
+            });
         }
         let common = match self.refuses_common {
             Some(true) => "refuses common passwords",
@@ -966,16 +1034,35 @@ impl PasswordInputs {
     }
 }
 
-/// The minimum length and the most failed attempts.
-fn password_limits(settings: &Settings) -> Option<(u64, u64)> {
-    Some((
-        settings.count(MIN_LENGTH.key)?.into(),
-        settings.count(MAX_ATTEMPTS.key)?.into(),
-    ))
+/// What a password policy is compared with.
+#[derive(Clone, Copy, Default)]
+struct PasswordLimits {
+    /// The fewest characters a password may have.
+    length: u64,
+    /// The most failed attempts before lockout.
+    attempts: u64,
+    /// The shortest password the directory allows, once the operator entered it.
+    directory_length: Option<u64>,
+}
+
+fn password_limits(settings: &Settings) -> Option<PasswordLimits> {
+    Some(PasswordLimits {
+        length: settings.count(MIN_LENGTH.key)?.into(),
+        attempts: settings.count(MAX_ATTEMPTS.key)?.into(),
+        directory_length: settings.count(DIRECTORY_MIN_LENGTH.key).map(u64::from),
+    })
 }
 
 pub(super) fn judge_password(judged: &Judged<'_>) -> Option<Outcome> {
-    let inputs: Option<PasswordInputs> = recorded(judged, PASSWORD_PARAMETERS.parameters)?;
+    judge_password_with(judged, PASSWORD_PARAMETERS.parameters)
+}
+
+pub(super) fn judge_password_v1(judged: &Judged<'_>) -> Option<Outcome> {
+    judge_password_with(judged, PASSWORD_V1_PARAMETERS)
+}
+
+fn judge_password_with(judged: &Judged<'_>, parameters: &[Parameter]) -> Option<Outcome> {
+    let inputs: Option<PasswordInputs> = recorded(judged, parameters)?;
     Some(inputs.map_or(Outcome::InsufficientEvidence, |inputs| {
         inputs.evaluate(&judged.settings)
     }))
@@ -1008,7 +1095,14 @@ pub(super) fn password_result(
         .iter()
         .filter(|policy| judge(policy) == Some(true))
         .count();
-    let (length, attempts) = limits;
+    let PasswordLimits {
+        length,
+        attempts,
+        directory_length,
+    } = limits;
+    let directory = policies
+        .iter()
+        .any(|policy| policy.settings.covers_directory());
     let mut summary = format!(
         "{meeting} of {} password policies in use ask for at least {length} characters, refuse common passwords and lock the account after at most {attempts} failed attempts.",
         policies.len()
@@ -1016,15 +1110,45 @@ pub(super) fn password_result(
     if !closed {
         summary.push_str(NOT_CLOSED);
     }
-    let directory = policies
-        .iter()
-        .filter(|policy| policy.settings.covers_directory())
-        .count();
-    if directory > 0 {
-        summary.push_str(&format!(
-            " {directory} of the policies {} for accounts from Active Directory or LDAP, where the directory decides the password length, not Okta, so this check cannot decide it.",
-            if directory == 1 { "is" } else { "are" }
-        ));
+    let mut coverage = coverage_of(outcome, whole, !policies.is_empty());
+    let mut blocking = Vec::new();
+    let mut entered = Vec::new();
+    let mut setting = None;
+    match directory_length {
+        Some(directory_length) if directory => {
+            summary.push_str(&format!(
+                " For accounts from Active Directory or LDAP this rests on the shortest password the directory allows, {directory_length} characters, which was entered in this workspace and is not checked by Open Compliance."
+            ));
+            entered.push(DIRECTORY_MIN_LENGTH.key);
+        }
+        None if directory => {
+            summary.push_str(
+                " Okta does not enforce the length for accounts from Active Directory or LDAP; the directory does.",
+            );
+            setting = Some(run.fact(
+                "setting",
+                "Setting needed",
+                test_settings::missing_setting_detail(&DIRECTORY_MIN_LENGTH),
+            ));
+            if outcome == Outcome::InsufficientEvidence {
+                // The length may be all that is missing: then the setting is the only reason.
+                let more_missing = !*closed
+                    || policies.iter().any(|policy| {
+                        let assumed = PasswordLimits {
+                            directory_length: Some(length),
+                            ..limits
+                        };
+                        policy.settings.parts(assumed).contains(&None)
+                    });
+                coverage = if more_missing {
+                    coverage.and(true, CoverageReason::SettingNotSet)
+                } else {
+                    Coverage::interrupted(true, CoverageReason::SettingNotSet)
+                };
+                blocking.push(DIRECTORY_MIN_LENGTH.key);
+            }
+        }
+        _ => {}
     }
     let items: Vec<_> = worst_first(policies, judge)
         .into_iter()
@@ -1032,7 +1156,7 @@ pub(super) fn password_result(
             run.fact(
                 format!("policy-{}", policy.id),
                 state_label("Password policy", judge(policy), &policy.name),
-                policy.settings.detail(&policy.shown),
+                policy.settings.detail(&policy.shown, directory_length),
             )
         })
         .collect();
@@ -1040,9 +1164,12 @@ pub(super) fn password_result(
         PASSWORD,
         settings,
         Verdict {
-            coverage: coverage_of(outcome, whole, !policies.is_empty()),
+            coverage,
             outcome,
-            facts: vec![run.fact("summary", "Password policies", summary.clone())],
+            facts: [run.fact("summary", "Password policies", summary.clone())]
+                .into_iter()
+                .chain(setting)
+                .collect(),
             description: format!("Okta {}: {summary}", run.org),
             judged: json(&inputs),
             failing: failing(whole, policies, judge, |policy| {
@@ -1051,7 +1178,8 @@ pub(super) fn password_result(
                     named(&policy.name, ""),
                 )
             }),
-            blocking: Vec::new(),
+            blocking,
+            entered,
         },
         &items,
     )
@@ -1180,6 +1308,7 @@ pub(super) fn session_result(
             judged: json(&inputs),
             failing: failing(whole, rules, judge, session_resource),
             blocking: Vec::new(),
+            entered: Vec::new(),
         },
         &items,
     )
@@ -1375,6 +1504,7 @@ pub(super) fn users_mfa_result(run: &Run<'_>, readings: &Readings) -> CheckResul
             judged: json(&inputs),
             failing,
             blocking: Vec::new(),
+            entered: Vec::new(),
         },
         &items,
     )

@@ -10,6 +10,8 @@
 pub mod docx;
 pub mod pdf;
 
+use crate::control_register::policies::pdf::markdown;
+
 /// One document: its title, then blocks in reading order.
 pub struct Document {
     pub title: String,
@@ -25,8 +27,21 @@ pub enum Block {
     Field { label: String, value: String },
     /// Body text. Its line breaks are kept.
     Paragraph(String),
+    /// Text a person wrote as Markdown, read as the screens show it: headings, lists, emphasis,
+    /// tables and line breaks.
+    Markdown(String),
     /// Supporting text, smaller and lighter than body text.
     Note(String),
+}
+
+/// The blocks of a [`Block::Markdown`] text.
+fn markdown_blocks(text: &str) -> Vec<markdown::Block> {
+    let text: String = text
+        .replace("\r\n", "\n")
+        .chars()
+        .filter(|c| printable(*c))
+        .collect();
+    markdown::blocks(&text)
 }
 
 /// Characters XML 1.0 and a PDF text line can hold: control characters other than tab and line

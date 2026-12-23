@@ -7,7 +7,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { FileText, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { formatBytes } from "../../evidence-documents/transport";
+import { formatBytes } from "../../shared/fileSize";
+import { useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import {
@@ -46,6 +47,8 @@ export function AccessGrantPage({
   const [name, setName] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
+  const isSigning = state.kind === "ready" && state.grant.ndaText !== null && state.grant.ndaAcceptedAt === null;
+  useTrackUnsavedChanges(isSigning && (name !== "" || accepted), t("access.nda"));
 
   if (state.kind === "loading") {
     return (
@@ -91,7 +94,6 @@ export function AccessGrantPage({
   }
 
   const { grant } = state;
-  const termsPending = grant.ndaText !== null && grant.ndaAcceptedAt === null;
 
   function accept() {
     if (state.kind !== "ready" || state.isAccepting) return;
@@ -128,7 +130,7 @@ export function AccessGrantPage({
         )}
       </Facts>
 
-      {termsPending && (
+      {isSigning && (
         <PublicSection id="agreement" title={t("access.nda")} description={t("grant.accept")}>
           <PublicAgreement text={<WrittenText>{grant.ndaText}</WrittenText>}>
             <TextInput
