@@ -44180,6 +44180,8 @@ export interface components {
             nextBefore?: string | null;
             repositories: components["schemas"]["GitHubRepositoryRollUp"] | null;
             requiresScopeRefresh: boolean;
+            /** @description Whether a scheduled or manual run is collecting pull requests now. */
+            running: boolean;
             runs: components["schemas"]["ScheduleRun"][];
             schedule?: components["schemas"]["ScheduleSettings"] | null;
             workspaceId: string;
@@ -69577,7 +69579,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence */
+            /** @description Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence. Pull requests merged since the last collection are read after the answer; the schedule reports `running` until then */
             200: {
                 headers: {
                     [name: string]: unknown;

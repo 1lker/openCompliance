@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Run again** on GitHub also reads the pull requests merged since the last collection, for every selected
+  repository, so change approvals, coverage and the last complete run move with it. Until now only the schedule
+  read them. The next scheduled run follows one interval later. It works with the schedule off too.
+- After GitHub is disconnected, its page no longer shows an earlier pass when the results cannot be read again, and
+  every connector's page says that it is disconnected while its results still load. On GitLab, a project taken out
+  of scope no longer keeps a test failed because its last run read its merge requests in several parts.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

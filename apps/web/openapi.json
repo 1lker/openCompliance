@@ -22911,7 +22911,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence",
+            "description": "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence. Pull requests merged since the last collection are read after the answer; the schedule reports `running` until then",
             "content": {
               "application/json": {
                 "schema": {
@@ -202415,6 +202415,7 @@
           "memberId",
           "configured",
           "requiresScopeRefresh",
+          "running",
           "coverage",
           "repositories",
           "runs"
@@ -202456,6 +202457,10 @@
           },
           "requiresScopeRefresh": {
             "type": "boolean"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a scheduled or manual run is collecting pull requests now."
           },
           "runs": {
             "type": "array",
