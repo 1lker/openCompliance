@@ -24,7 +24,7 @@ fn scheduled(filter: &str) -> String {
     format!(
         "SELECT policy.id::text AS id,NULL::text AS parent_id,schedule.in_force_revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,in_force.title AS title,
-                NULL::text AS detail,schedule.next_review_on AS due_on,NULL::date AS waiting_since,
+                NULL::text AS detail,schedule.next_review_on AS due_on,NULL::timestamptz AS waiting_since,
                 policy.owner_member_id AS owner_member_id,{active} AS owner_active,
                 FALSE AS can_move_due_date
          FROM program_policies policy

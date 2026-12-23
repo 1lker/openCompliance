@@ -37,14 +37,6 @@ pub const ZONE_WAF_READ: &str = "Zone WAF Read";
 /// Optional account-scoped read-only permission for Enterprise account-level WAF managed rulesets.
 pub(crate) const ACCOUNT_WAF_READ: &str = "Account WAF Read";
 
-/// The four core read-only permissions the connector uses.
-pub const PERMISSIONS: [&str; 4] = [
-    ACCOUNT_SETTINGS_READ,
-    ZONE_READ,
-    ZONE_SETTINGS_READ,
-    ZONE_WAF_READ,
-];
-
 /// Cloudflare Managed Ruleset ID in the Ruleset Engine (`http_request_firewall_managed` phase).
 pub(crate) const CLOUDFLARE_MANAGED_RULESET_ID: &str = "efb7b8c949ac4650a09736fc376e9aee";
 /// Cloudflare OWASP Core Ruleset ID in the Ruleset Engine (`http_request_firewall_managed` phase).

@@ -334,7 +334,7 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
                     },
                     {
                         "id": "1002",
-                        "name": "win-app-1",
+                        "name": "app-1",
                         "status": "RUNNING",
                         "zone": format!("https://www.googleapis.com/compute/v1/projects/{PROJECT}/zones/{ZONE}"),
                         "networkInterfaces": [{}]
@@ -369,7 +369,7 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
             },
             {
                 "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/1002/inventory"),
-                "osInfo": { "shortName": "windows", "longName": "Microsoft Windows Server 2022", "version": "2022" },
+                "osInfo": { "shortName": "debian", "longName": "Debian GNU/Linux 12", "version": "12" },
                 "updateTime": recent_2h,
                 "items": {}
             }

@@ -12715,7 +12715,7 @@
         "file": "tests-google-cloud.json",
         "test": "gcp-osconfig-windows-inventory"
       },
-      "review": "Evidences from full VM Manager OS Config inventories that running Windows Compute Engine VMs do not have standalone Internet Explorer 11 or .NET Framework 3.5 (including 2.0 and 3.0) installed; OS Config inventory does not report Windows Optional Features such as PowerShell 2.0 (ISM-1621). For the EU and UK packs, verifying that unnecessary legacy Windows components are disabled or removed directly evidences NIS2 security-configuration monitoring (CIR-6.3.1), DORA secure configuration baselines (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials removing unnecessary software (CE-2.3).",
+      "review": "Finds standalone Internet Explorer 11 or .NET Framework 3.5 (including 2.0 and 3.0) among the installed applications in full VM Manager OS Config inventories of running Windows Compute Engine VMs. OS Config inventory does not report Windows Optional Features, so the test cannot show that either is absent from a Windows VM and passes only when no VM runs Windows; it does not cover features such as PowerShell 2.0 (ISM-1621). For the EU and UK packs, verifying that unnecessary legacy Windows components are disabled or removed directly evidences NIS2 security-configuration monitoring (CIR-6.3.1), DORA secure configuration baselines (RTS-1774-ART-11, RTS-1774-ART-35) and Cyber Essentials removing unnecessary software (CE-2.3).",
       "mappings": [
         {
           "framework": "au-essential-eight",
