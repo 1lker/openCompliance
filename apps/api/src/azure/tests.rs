@@ -1120,8 +1120,11 @@ fn settings_choose_the_credential_source_and_refuse_what_is_unsafe() {
     assert_eq!(cli.subscriptions, [SUBSCRIPTION]);
     // A list that only repeats the former default reads as today's; a changed list stays.
     for (listed, sources) in [
-        ("*, internet, 0.0.0.0/0", super::DEFAULT_INTERNET_SOURCES),
-        ("*,Internet", &["*", "Internet"]),
+        (
+            "*, internet, 0.0.0.0/0",
+            Parameters::default().internet_sources,
+        ),
+        ("*,Internet", vec!["*".into(), "Internet".into()]),
     ] {
         let set = with(
             &[("USE_AZURE_CLI", "true"), ("INTERNET_SOURCES", listed)],
