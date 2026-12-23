@@ -30,6 +30,7 @@
     "titles": "Asked for {{titles}}",
     "unstamped": "Downloads don't name the requester because the PDF is encrypted: {{titles}}",
     "unstampedOne": "Downloads don't name the requester because the PDF is encrypted.",
+    "unstampedAll": "Downloads don't name the requester because the PDFs are encrypted.",
     "automatic": "Approved on arrival for <value/>",
     "exempt": "Agreement skipped for <value/>",
     "accepted": "Agreement accepted",

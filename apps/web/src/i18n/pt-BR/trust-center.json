@@ -30,6 +30,7 @@
     "titles": "Solicitou {{titles}}",
     "unstamped": "Os downloads não identificam o solicitante porque o PDF está criptografado: {{titles}}",
     "unstampedOne": "Os downloads não identificam o solicitante porque o PDF está criptografado.",
+    "unstampedAll": "Os downloads não identificam o solicitante porque os PDFs estão criptografados.",
     "automatic": "Aprovação automática para <value/>",
     "exempt": "Acordo dispensado para <value/>",
     "accepted": "Acordo aceito",

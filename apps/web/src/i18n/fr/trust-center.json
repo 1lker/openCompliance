@@ -30,6 +30,7 @@
     "titles": "Documents demandés : {{titles}}",
     "unstamped": "Les téléchargements ne nomment pas le demandeur, car le PDF est chiffré : {{titles}}",
     "unstampedOne": "Les téléchargements ne nomment pas le demandeur, car le PDF est chiffré.",
+    "unstampedAll": "Les téléchargements ne nomment pas le demandeur, car les PDF sont chiffrés.",
     "automatic": "Approbation automatique pour <value/>",
     "exempt": "Dispense d’accord pour <value/>",
     "accepted": "Accord accepté",

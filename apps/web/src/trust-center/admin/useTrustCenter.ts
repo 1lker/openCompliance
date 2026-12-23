@@ -246,7 +246,8 @@ export function useTrustCenter(access: WorkspaceAccess) {
 
   const publishMutation = useMutation({
     mutationFn: async (input: PublishDocumentInput) => {
-      const key = JSON.stringify(input);
+      // Not part of the key: a repeat after a lost answer asks without it first, and must find the same publication.
+      const key = JSON.stringify({ ...input, allowUnstamped: undefined });
       const request = pendingPublish.current?.key === key
         ? pendingPublish.current
         : { key, id: createRequestId() };
