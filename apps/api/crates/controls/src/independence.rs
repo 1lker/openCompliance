@@ -5,7 +5,7 @@ use sqlx::PgConnection;
 
 /// All arguments are internal SQL expressions. A missing service identity
 /// cannot establish independence.
-pub(crate) fn predicate(workspace: &str, actor: &str, reviewer: &str) -> String {
+pub fn predicate(workspace: &str, actor: &str, reviewer: &str) -> String {
     format!(
         "({actor} <> {reviewer} AND ({actor} NOT LIKE 'service:%' OR EXISTS (
             SELECT 1 FROM api_tokens issuer

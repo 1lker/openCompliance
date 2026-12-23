@@ -88,6 +88,11 @@ export function generatedDetail(item: WorkItem, detail: string): string {
     const [prefix, key] = Object.entries(AUDIT_REQUEST_STATES).find(([known]) => detail.startsWith(known)) ?? [];
     return prefix && key ? translate(key, { engagement: detail.slice(prefix.length) }) : detail;
   }
+  if (item.kind === "vulnerability_decision") {
+    return translate(item.primaryAction === "confirm_false_positive"
+      ? "myWork.vulnerabilityFalsePositive"
+      : "myWork.vulnerabilityAcceptance");
+  }
   if (item.kind !== "setup_step") return detail;
   const key = setupKey(item);
   if (!key) return detail;

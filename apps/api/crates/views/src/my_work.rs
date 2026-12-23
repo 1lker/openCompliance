@@ -88,10 +88,36 @@ pub enum WorkKind {
     AccessReview,
     /// Something an auditor asked for, waiting for its owner, its sender or the auditor.
     AuditRequest,
+    /// Evidence submitted for a request, waiting for its review.
+    EvidenceReview,
+    /// A change waiting for an approver.
+    ChangeApproval,
+    /// A proposed acceptance or false positive of a vulnerability, waiting for a second person.
+    VulnerabilityDecision,
+    /// An unfinished action of a risk's treatment plan.
+    RiskTreatmentItem,
+    /// The periodic review of a policy in force.
+    PolicyReview,
+    /// An approved policy nobody published yet.
+    PolicyPublication,
+    /// A policy whose review asked for changes.
+    PolicyChanges,
+    /// A document that waits for the member's signature.
+    DocumentSignature,
+    /// The next review of an AI system.
+    AiSystemReview,
+    /// The next review of a legal or contractual obligation.
+    ObligationReview,
+    /// The next review of a data protection impact assessment.
+    DpiaReview,
+    /// The next review of a transfer assessment.
+    TransferAssessmentReview,
+    /// An open action a management review decided.
+    ManagementReviewAction,
 }
 
 impl WorkKind {
-    const ALL: [Self; 42] = [
+    const ALL: [Self; 55] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -134,6 +160,19 @@ impl WorkKind {
         Self::NewHireStep,
         Self::AccessReview,
         Self::AuditRequest,
+        Self::EvidenceReview,
+        Self::ChangeApproval,
+        Self::VulnerabilityDecision,
+        Self::RiskTreatmentItem,
+        Self::PolicyReview,
+        Self::PolicyPublication,
+        Self::PolicyChanges,
+        Self::DocumentSignature,
+        Self::AiSystemReview,
+        Self::ObligationReview,
+        Self::DpiaReview,
+        Self::TransferAssessmentReview,
+        Self::ManagementReviewAction,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -180,6 +219,19 @@ impl WorkKind {
             Self::NewHireStep => "new_hire_step",
             Self::AccessReview => "access_review",
             Self::AuditRequest => "audit_request",
+            Self::EvidenceReview => "evidence_review",
+            Self::ChangeApproval => "change_approval",
+            Self::VulnerabilityDecision => "vulnerability_decision",
+            Self::RiskTreatmentItem => "risk_treatment_item",
+            Self::PolicyReview => "policy_review",
+            Self::PolicyPublication => "policy_publication",
+            Self::PolicyChanges => "policy_changes",
+            Self::DocumentSignature => "document_signature",
+            Self::AiSystemReview => "ai_system_review",
+            Self::ObligationReview => "obligation_review",
+            Self::DpiaReview => "dpia_review",
+            Self::TransferAssessmentReview => "transfer_assessment_review",
+            Self::ManagementReviewAction => "management_review_action",
         }
     }
 
@@ -258,6 +310,17 @@ pub(crate) enum WorkAction {
     SendAuditAnswer,
     /// Accept or return the organization's answer to an audit request.
     DecideAuditAnswer,
+    ReviewEvidence,
+    ApproveChange,
+    DecideVulnerabilityAcceptance,
+    ConfirmFalsePositive,
+    OpenRiskTreatment,
+    RecordPolicyReview,
+    RevisePolicy,
+    SignDocument,
+    ReviewGovernanceRecord,
+    ReviewPrivacyAssessment,
+    CompleteManagementReviewAction,
 }
 
 impl WorkAction {
@@ -305,6 +368,17 @@ impl WorkAction {
             Self::AnswerAuditRequest => "answer_audit_request",
             Self::SendAuditAnswer => "send_audit_answer",
             Self::DecideAuditAnswer => "decide_audit_answer",
+            Self::ReviewEvidence => "review_evidence",
+            Self::ApproveChange => "approve_change",
+            Self::DecideVulnerabilityAcceptance => "decide_vulnerability_acceptance",
+            Self::ConfirmFalsePositive => "confirm_false_positive",
+            Self::OpenRiskTreatment => "open_risk_treatment",
+            Self::RecordPolicyReview => "record_policy_review",
+            Self::RevisePolicy => "revise_policy",
+            Self::SignDocument => "sign_document",
+            Self::ReviewGovernanceRecord => "review_governance_record",
+            Self::ReviewPrivacyAssessment => "review_privacy_assessment",
+            Self::CompleteManagementReviewAction => "complete_management_review_action",
         }
     }
 }
@@ -835,7 +909,7 @@ pub(crate) fn queue_sql_for(
                 } else {
                     "NULL::timestamptz"
                 },
-                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::SecurityIncident) {
+                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::ChangeApproval | WorkKind::SecurityIncident) {
                     "item.state_override"
                 } else {
                     "NULL::text"

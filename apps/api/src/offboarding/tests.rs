@@ -25,6 +25,9 @@ const BACKGROUND_CHECK_RULE: &str = "people-joins-background-check-before-start"
 const AWS_RULE: &str = "aws-identity-center-leavers-deactivated";
 /// An AWS account read beside the connection's own one.
 const ADDED_AWS_ACCOUNT: &str = "444455556666";
+/// The connection's own account, and the one its settings name later.
+const AWS_ACCOUNT: &str = "111122223333";
+const NEW_AWS_ACCOUNT: &str = "777788889999";
 
 struct Fixture {
     pool: PgPool,
@@ -279,12 +282,20 @@ impl Fixture {
             .iter()
             .map(|(order, id)| (format!("who-left-{order}-{id}"), "Leaver", "Leaver"))
             .collect();
-        self.connector_run(finished, complete, "google_workspace", GOOGLE_RULE, &facts)
-            .await
+        self.connector_run(
+            "C0example",
+            finished,
+            complete,
+            "google_workspace",
+            GOOGLE_RULE,
+            &facts,
+        )
+        .await
     }
 
     async fn connector_run(
         &self,
+        target: &str,
         finished: DateTime<Utc>,
         complete: bool,
         provider: &str,
@@ -320,11 +331,7 @@ impl Fixture {
             vec!["pagination_gap".to_owned()]
         })
         .bind(provider)
-        .bind(if provider == "aws" {
-            ADDED_AWS_ACCOUNT
-        } else {
-            "C0example"
-        })
+        .bind(target)
         .execute(&self.pool)
         .await
         .unwrap();
@@ -360,7 +367,7 @@ fn google_item(record: &Value) -> &Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|item| item["kind"] == "connector")
+        .find(|item| item["provider"] == "google_workspace")
         .expect("a connected system")
 }
 
@@ -375,7 +382,14 @@ async fn an_incomplete_run_proves_nothing() {
     fixture.run(at(left_on, 1), false, &[(3, "1003")]).await;
     // An added AWS account is no further system to confirm: the record could never be complete.
     fixture
-        .connector_run(at(left_on, 1), true, "aws", AWS_RULE, &[])
+        .connector_run(
+            ADDED_AWS_ACCOUNT,
+            at(left_on, 1),
+            true,
+            "aws",
+            AWS_RULE,
+            &[],
+        )
         .await;
     let systems = async || {
         let record = fixture.record(departure).await;
@@ -397,6 +411,28 @@ async fn an_incomplete_run_proves_nothing() {
     .await
     .unwrap();
     assert_eq!(systems().await, 1);
+    // An account that takes over as the connection's own adds no second system, and what was
+    // confirmed under the earlier one stands and is not confirmed twice.
+    let path = format!("{OFFBOARDING}/{departure}/confirmations");
+    let mut input = json!({"itemKey": "", "removedOn": left_on, "reference": "IT-100"});
+    for (account, hour, expected) in [
+        (AWS_ACCOUNT, 1, StatusCode::CREATED),
+        (NEW_AWS_ACCOUNT, 2, StatusCode::CONFLICT),
+    ] {
+        fixture
+            .connector_run(account, at(left_on, hour), true, "aws", AWS_RULE, &[])
+            .await;
+        assert_eq!(systems().await, 2);
+        input["itemKey"] = json!(format!("connector:aws/{AWS_RULE}/{account}"));
+        let (status, _) = fixture
+            .post(&path, &fixture.priya, "priya", input.clone())
+            .await;
+        assert_eq!(status, expected);
+        let record = fixture.record(departure).await;
+        let items = record["items"].as_array().unwrap();
+        let aws = items.iter().find(|item| item["key"] == input["itemKey"]);
+        assert_eq!(aws.unwrap()["evidence"], "confirmed", "{record}");
+    }
 
     let record = fixture.record(departure).await;
     let item = google_item(&record);
@@ -405,7 +441,6 @@ async fn an_incomplete_run_proves_nothing() {
     assert_eq!(item["removedOn"], Value::Null);
     assert_eq!(record["state"], "open");
 
-    let path = format!("{OFFBOARDING}/{departure}/confirmations");
     let mut input = json!({"itemKey": item["key"], "removedOn": left_on, "reference": ""});
     let (status, _) = fixture
         .post(&path, &fixture.priya, "priya", input.clone())

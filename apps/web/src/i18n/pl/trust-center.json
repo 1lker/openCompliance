@@ -44,7 +44,8 @@
     "shared": "Dokumenty udostępnione: {{name}}, {{organisation}}.",
     "sign": "Wpisz imię i nazwisko, aby podpisać.",
     "title": "Udostępnione dokumenty",
-    "withdrawn": "Udostępnione Ci dokumenty zostały wycofane. Poproś organizację o nowy link."
+    "withdrawn": "Udostępnione Ci dokumenty zostały wycofane. Poproś organizację o nowy link.",
+    "nameCharacters": "Zapis PDF nie może pokazać tych znaków z imienia i nazwiska: {{characters}}. Wpisz imię i nazwisko literami łacińskimi."
   },
   "loadHint": "Nie udało się pobrać ustawień Centrum zaufania i opublikowanych dokumentów. Spróbuj ponownie.",
   "loading": "Wczytywanie Centrum zaufania",

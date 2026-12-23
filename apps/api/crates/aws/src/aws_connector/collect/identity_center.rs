@@ -30,11 +30,11 @@ use crate::{
             IdentityCenterGroup, IdentityCenterGroupMembership, IdentityCenterInstance,
             IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
             IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus,
-            OrganizationStatus, Source,
+            Organization, OrganizationStatus, Source,
         },
     },
     connector_contract::{
-        Observation, Outcome, Provider,
+        Observation, Outcome, Provider, RuleIdentity,
         leavers::{self, Standing},
         portable,
     },
@@ -58,7 +58,7 @@ const LIST_GROUP_MEMBERSHIPS_CALL: &str = "Identity Store ListGroupMemberships";
 /// Regional evidence for an empty instance listing.
 const NO_VISIBLE_INSTANCE: &str = "No IAM Identity Center instance is visible in this Region.";
 /// Account summary when absence of permission sets could not be established.
-const UNPROVEN_ACCESS: &str = "No IAM Identity Center instance is visible in the selected Regions. The available evidence cannot rule out organization access. Connect the management account or a delegated administrator to assess the organization instance.";
+const UNPROVEN_ACCESS: &str = "No IAM Identity Center instance is visible in the selected Regions. The available evidence cannot rule out organization access. Connect the management account or a delegated administrator, and check that its Identity Center was read in full, to assess the organization instance.";
 const PRIVILEGED_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const LEAVERS_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const SESSION_SOURCE: &str = "AWS IAM Identity Center (sso-admin)";
@@ -69,6 +69,17 @@ const SESSION_SOURCE: &str = "AWS IAM Identity Center (sso-admin)";
 pub(crate) struct IdentityCenterReads {
     pub(crate) regions: Vec<RegionRead>,
     pub(crate) absence: Option<IdentityCenterAbsence>,
+    pub(crate) organization: Option<OrganizationView>,
+}
+
+/// What one account's reads say about its organization's Identity Center instance, by the
+/// organization's ID. [`settle_members`] compares it across the accounts of one run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum OrganizationView {
+    /// A member account that AWS lists no instance for, in the selected Regions or any other.
+    NotVisible(String),
+    /// The organization's instance and everything the three tests judge of it was read.
+    ReadInFull(String),
 }
 
 #[derive(Clone, Debug)]
@@ -306,12 +317,13 @@ pub(crate) async fn read<S: Source>(
 
     // A delegated administrator can see an instance owned by the management account.
     // Only complete, empty listings across all selected Regions establish absence.
-    let absence = if !listed_by_region.is_empty()
+    let none_visible = !listed_by_region.is_empty()
         && listed_by_region
             .iter()
-            .all(|(_, listed)| listed.as_ref().is_ok_and(Vec::is_empty))
-    {
-        match by(deadline, source.organization_status()).await {
+            .all(|(_, listed)| listed.as_ref().is_ok_and(Vec::is_empty));
+    let membership = by(deadline, source.organization_status()).await;
+    let absence = if none_visible {
+        match membership.as_ref().map(|answer| answer.status) {
             Ok(OrganizationStatus::Standalone) => Some(IdentityCenterAbsence::Standalone),
             Ok(OrganizationStatus::Member)
                 if matches!(
@@ -628,9 +640,111 @@ pub(crate) async fn read<S: Source>(
         });
     }
 
+    // An instance of the member account's own is visible only to it, also in a Region that is not
+    // selected, so every Region has to answer that there is none.
+    let none_in_any_region = none_visible
+        && matches!(
+            &membership,
+            Ok(answer) if answer.status == OrganizationStatus::Member
+        )
+        && match sorted_regions.first() {
+            Some(region) => by(deadline, source.sso_instances_all_regions(region))
+                .await
+                .is_ok_and(|instances| instances.is_empty()),
+            None => false,
+        };
+    let organization = membership.ok().and_then(|answer| {
+        let organization = answer.organization?;
+        if none_visible {
+            none_in_any_region.then_some(OrganizationView::NotVisible(organization.id))
+        } else {
+            organization_read_in_full(&region_reads, &organization)
+                .then_some(OrganizationView::ReadInFull(organization.id))
+        }
+    });
     IdentityCenterReads {
         regions: region_reads,
         absence,
+        organization,
+    }
+}
+
+/// Whether the reads hold the organization's own instance, the one its management account owns,
+/// with no Region, permission set, assignment, user or group left unread.
+fn organization_read_in_full(regions: &[RegionRead], organization: &Organization) -> bool {
+    let every_region_read = regions.iter().all(|region| {
+        region.instances_list.is_ok()
+            && region.non_active_instances.is_empty()
+            && region.primary_region_unselected.is_empty()
+    });
+    every_region_read
+        && regions
+            .iter()
+            .filter_map(|region| region.instances_list.as_ref().ok())
+            .flatten()
+            .filter(|read| {
+                read.instance.owner_account_id.as_deref()
+                    == Some(organization.management_account.as_str())
+            })
+            .any(InstanceRead::in_full)
+}
+
+impl InstanceRead {
+    fn in_full(&self) -> bool {
+        let PermissionSetsRead::Listed(Ok(permission_sets)) = &self.permission_sets else {
+            return false;
+        };
+        permission_sets.iter().all(PermissionSetRead::in_full)
+            && matches!(self.users, Some(Ok(_)))
+            && self.groups.as_ref().is_none_or(Result::is_ok)
+            && self.group_memberships.values().all(Result::is_ok)
+    }
+}
+
+impl PermissionSetRead {
+    fn in_full(&self) -> bool {
+        self.described.is_ok()
+            && self.managed_policies.is_ok()
+            && self.inline_policy.is_ok()
+            && self.customer_managed_refs.is_ok()
+            && self.provisioned_accounts.as_ref().is_none_or(Result::is_ok)
+            && self.assignments.values().all(Result::is_ok)
+    }
+}
+
+/// Settles the member accounts of one run that see no instance of their own: the three tests do
+/// not apply to such an account once another account of the run read its organization's instance in
+/// full, because that instance holds the access to every member account. Both accounts are of one
+/// organization only when AWS gave both the same organization ID. `accounts` are the evaluations
+/// of the accounts still connected.
+pub(crate) fn settle_members<'a>(
+    accounts: impl IntoIterator<Item = &'a mut Vec<(RuleIdentity, Evaluation)>>,
+) {
+    let mut evaluations: Vec<&mut Evaluation> = accounts
+        .into_iter()
+        .flatten()
+        .map(|(_, evaluation)| evaluation)
+        .filter(|evaluation| evaluation.organization.is_some())
+        .collect();
+    let read: BTreeSet<String> = evaluations
+        .iter()
+        .filter_map(|evaluation| match &evaluation.organization {
+            Some(OrganizationView::ReadInFull(id)) => Some(id.clone()),
+            _ => None,
+        })
+        .collect();
+    for evaluation in &mut evaluations {
+        let covered = matches!(
+            &evaluation.organization,
+            Some(OrganizationView::NotVisible(id)) if read.contains(id)
+        );
+        if covered
+            && evaluation.outcome == Outcome::InsufficientEvidence
+            && let Some(settings) = evaluation.settings.clone()
+        {
+            **evaluation =
+                absence_evaluation(&settings, IdentityCenterAbsence::OrganizationReadElsewhere);
+        }
     }
 }
 
@@ -672,6 +786,10 @@ fn absence_evaluation(settings: &Settings, absence: IdentityCenterAbsence) -> Ev
         IdentityCenterAbsence::MemberWithoutRoles => (
             "This account is in an AWS Organization but no IAM Identity Center permission set is provisioned in it. Access through IAM users is assessed separately.",
             "AWS IAM Identity Center ListInstances, AWS Organizations DescribeOrganization and IAM ListRoles",
+        ),
+        IdentityCenterAbsence::OrganizationReadElsewhere => (
+            "This account is a member of an AWS Organization and lists no IAM Identity Center instance in any Region. The same run read the organization's instance in full through another connected account, whose result judges the access to this account. Access through IAM users is assessed separately.",
+            "AWS IAM Identity Center ListInstances and AWS Organizations DescribeOrganization",
         ),
     };
     Evaluation::account(

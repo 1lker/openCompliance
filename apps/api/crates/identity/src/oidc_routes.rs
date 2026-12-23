@@ -483,10 +483,10 @@ pub async fn callback(
     let reason = match payload.code {
         Some(code) if !code.is_empty() && code.len() <= CODE_MAX => {
             match finish(&state, &headers, code, &payload.state, attempt).await {
-                Err(refusal) if refusal.status() == StatusCode::UNAUTHORIZED => {
-                    "the identity was refused"
+                Err(refusal) if refusal.answer.status() == StatusCode::UNAUTHORIZED => {
+                    refusal.reason
                 }
-                answer => return answer,
+                answer => return answer.map_err(|refusal| refusal.answer),
             }
         }
         _ => "the provider returned no code",
@@ -530,20 +530,41 @@ async fn take_attempt(
     Ok((payload, attempt))
 }
 
+/// Why an attempt did not finish: the answer to give, and a fixed reason for the server log.
+struct Refusal {
+    answer: AppError,
+    reason: &'static str,
+}
+
+impl From<AppError> for Refusal {
+    fn from(answer: AppError) -> Self {
+        Self {
+            answer,
+            reason: "the identity was refused",
+        }
+    }
+}
+
 async fn finish(
     state: &AppState,
     headers: &HeaderMap,
     code: String,
     state_token: &str,
     attempt: oidc_store::LoginAttempt,
-) -> Result<Response, AppError> {
+) -> Result<Response, Refusal> {
     let provider = state.oidc.as_ref().ok_or_else(errors::not_found)?;
     let policy = state.access.oidc.as_ref().ok_or_else(failed)?;
     let return_to = attempt.pending.0.return_to().map(str::to_owned);
     let identity = provider
         .complete(code, state_token, attempt.pending.0)
         .await
-        .map_err(|_| failed())?;
+        .map_err(|error| match error {
+            oidc_provider::Error::Transport => Refusal {
+                answer: failed(),
+                reason: "the provider could not be reached or gave no usable answer",
+            },
+            _ => failed().into(),
+        })?;
     let mut tx = state
         .pool
         .begin()
@@ -553,7 +574,7 @@ async fn finish(
         .await
         .map_err(errors::database_unavailable)?
     {
-        return Err(failed());
+        return Err(failed().into());
     }
     open_compliance_core::platform::require_active(&mut tx, &attempt.workspace_id)
         .await

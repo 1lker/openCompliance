@@ -2123,5 +2123,21 @@
     "followUpsOpenLabel": "Open",
     "followUpsOverdueLabel": "Overdue",
     "exerciseNeedsRecord": "The exercise has no record"
+  },
+  "assetOpening": {
+    "retired": "This asset needs no review, because it is retired.",
+    "removed": "{{source}} has not listed this asset for 30 days.",
+    "notSeen": "This asset has not been seen since {{date}}.",
+    "reviewLate": "The review of this asset was due on {{date}}.",
+    "noOwner": "This asset has no owner.",
+    "noScope": "No scope entry is recorded.",
+    "undecided": "This asset’s scope is not decided.",
+    "outOfScope": "This asset is out of scope.",
+    "listedOn": "{{source}} last listed this asset on {{date}}.",
+    "nextReview": "Its next review is on {{date}}.",
+    "noReview": "No review is scheduled.",
+    "steps": "Steps of this asset",
+    "stepNotSeen": "Marked as not seen",
+    "reviewToday": "The review of this asset is due today."
   }
 }

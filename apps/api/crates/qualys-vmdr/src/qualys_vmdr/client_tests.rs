@@ -8,7 +8,7 @@ use url::Url;
 use super::{
     Config, PASSWORD_FILE, PLATFORM, QualysPlatform, QualysVmdrParameters, SourceError,
     USERNAME_FILE, WORKSPACE,
-    client::{BasicCredentials, HOST_LIST_PATH, QualysClient},
+    client::{BasicCredentials, HOST_LIST_PATH, QualysClient, parse_detections_page},
     is_official_origin, observe,
     test_support::{
         FakeQualysVmdr, HOST_WEB_ID, HostSpec, Page, credential_files, detection_list_xml,
@@ -116,6 +116,20 @@ fn resolve_next_url_enforces_same_origin_and_exact_path() {
 
 #[tokio::test]
 async fn client_rejects_cross_origin_looping_and_page_cap_1980_pagination() {
+    // Only an open detection that could be a finding counts as unread; a fixed one does not.
+    let detection = |status: &str| {
+        format!(
+            "<DETECTION><QID>1</QID><TYPE>Confirmed</TYPE><STATUS>{status}</STATUS></DETECTION>"
+        )
+    };
+    let page = format!(
+        "<HOST_LIST_VM_DETECTION_OUTPUT><RESPONSE><HOST_LIST><HOST><ID>7</ID><DETECTION_LIST>{}{}</DETECTION_LIST></HOST></HOST_LIST></RESPONSE></HOST_LIST_VM_DETECTION_OUTPUT>",
+        detection("Active"),
+        detection("Fixed")
+    );
+    let parsed = parse_detections_page(page.as_bytes()).ok().unwrap();
+    assert_eq!(parsed.unread_hosts, ["7"]);
+
     let fake = FakeQualysVmdr::start().await;
     fake.cross_origin_1980();
     let (_dir, user_path, pass_path) = credential_files();

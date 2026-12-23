@@ -106,6 +106,17 @@ const workActions: readonly WorkAction[] = [
   "answer_audit_request",
   "send_audit_answer",
   "decide_audit_answer",
+  "review_evidence",
+  "approve_change",
+  "decide_vulnerability_acceptance",
+  "confirm_false_positive",
+  "open_risk_treatment",
+  "record_policy_review",
+  "revise_policy",
+  "sign_document",
+  "review_governance_record",
+  "review_privacy_assessment",
+  "complete_management_review_action",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
@@ -167,6 +178,19 @@ export const allWorkKinds: readonly WorkKind[] = [
   "new_hire_step",
   "access_review",
   "audit_request",
+  "evidence_review",
+  "change_approval",
+  "vulnerability_decision",
+  "risk_treatment_item",
+  "policy_review",
+  "policy_publication",
+  "policy_changes",
+  "document_signature",
+  "ai_system_review",
+  "obligation_review",
+  "dpia_review",
+  "transfer_assessment_review",
+  "management_review_action",
 ];
 const workKinds = allWorkKinds;
 
@@ -591,7 +615,10 @@ function mentionHref(parentId: string | null): string {
       return recordCommentsHref(kind, rest, null);
     case "evidence_request": {
       const [controlId, requestId] = rest.split(":");
-      return controlId && requestId ? recordCommentsHref(kind, requestId, controlId) : views["my-work"].href;
+      // The request's peek shows its comments, also to a member without the Controls page.
+      return controlId && requestId
+        ? workspaceHref("my-work", { peek: `evidence_request:${requestId}:${controlId}` })
+        : views["my-work"].href;
     }
     default:
       return views["my-work"].href;
@@ -724,6 +751,30 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return peopleHref({ tab: "new-hires", peek: item.id });
     case "access_review":
       return accessReviewsHref({ reviewId: item.id });
+    case "evidence_review":
+      return item.parentId ? evidenceRequestHref(item.parentId, item.id) : views.controls.href;
+    case "change_approval":
+      return changeRecordHref(item.id);
+    case "vulnerability_decision":
+      return item.parentId ? vulnerabilityFullRecordHref(item.parentId, { tab: "closure" }) : views.vulnerabilities.href;
+    // The treatment plan is on the risk's first tab.
+    case "risk_treatment_item":
+      return item.parentId ? riskRecordHref(item.parentId) : views["risk-register"].href;
+    case "ai_system_review":
+    case "obligation_review":
+      return workspaceHref("governance", { record: item.id });
+    case "dpia_review":
+      return workspaceHref("dpias", { record: item.id });
+    case "transfer_assessment_review":
+      return workspaceHref("transfer-assessments", { record: item.id });
+    case "management_review_action":
+      return item.parentId ? managementReviewHref(item.parentId, "decisions") : governanceHref({ section: "reviews" });
+    case "document_signature":
+      return workspaceHref("assigned-policies");
+    case "policy_publication":
+    case "policy_changes":
+    case "policy_review":
+      return workspaceHref("policies", { policy: item.id });
     // Requests without an owner are one row for their engagement, which opens the list they are shared out from.
     case "audit_request":
       return item.parentId

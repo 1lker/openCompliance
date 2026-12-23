@@ -1147,6 +1147,7 @@
     "remove": "Verbinding verwijderen",
     "confirmRemove": "Verbinding met {{label}} verwijderen?",
     "removeHint": "De opgeslagen sleutels en accountgegevens worden van deze server verwijderd en de tests draaien niet meer. Eerdere runs, controles en ontvangstbewijzen blijven leesbaar en exporteerbaar. Maak opnieuw verbinding om de tests weer uit te voeren.",
+    "removeAwsHint": "De opgeslagen sleutels en accountgegevens worden van deze server verwijderd en de tests draaien niet meer. Eerdere runs, controles en ontvangstbewijzen blijven leesbaar en exporteerbaar. Maak opnieuw verbinding om de tests weer uit te voeren. Ook toegevoegde accounts worden verwijderd. Voeg ze na het opnieuw verbinden toe om ze weer te lezen.",
     "removed": "Verbinding met {{label}} verwijderd.",
     "removeFailed": "Verbinding met {{label}} kon niet worden verwijderd. Probeer het opnieuw.",
     "removeServerSet": "{{label}} is ingesteld in de serveromgeving en kan hier niet worden verwijderd.",
@@ -1381,6 +1382,14 @@
       "waiting": "Wacht op eerste synchronisatie",
       "in_sync": "Gesynchroniseerd",
       "conflict": "Synchronisatieconflict"
+    },
+    "test_ticket": {
+      "open": "Open",
+      "closed": "Gesloten",
+      "removed": "Verwijderd in de tracker",
+      "unfollowed": "Status wordt niet meer gelezen",
+      "not_visible": "Niet zichtbaar voor de opgeslagen sleutel",
+      "unconfirmed": "Bestaat mogelijk in de tracker"
     }
   },
   "grants": {
@@ -1681,7 +1690,20 @@
       "offboarding_overdue": "Achterstallige uitdiensttreding",
       "new_hire_step": "Onboardingstap",
       "access_review": "Toegangsbeoordeling",
-      "audit_request": "Auditverzoek"
+      "audit_request": "Auditverzoek",
+      "evidence_review": "Te beoordelen bewijs",
+      "change_approval": "Goedkeuring van wijziging",
+      "vulnerability_decision": "Besluit over kwetsbaarheid",
+      "risk_treatment_item": "Risicobehandeling",
+      "policy_review": "Beleidsbeoordeling",
+      "policy_publication": "Te publiceren beleid",
+      "policy_changes": "Wijzigingen in beleid",
+      "document_signature": "Handtekening",
+      "ai_system_review": "Beoordeling van AI-systeem",
+      "obligation_review": "Beoordeling van verplichting",
+      "dpia_review": "DPIA-beoordeling",
+      "transfer_assessment_review": "Beoordeling van doorgiftebeoordeling",
+      "management_review_action": "Actie uit directiebeoordeling"
     },
     "scope": {
       "mine": "Van mij",
@@ -1861,7 +1883,9 @@
       "report": "1 bevinding wacht op uw rapport.",
       "latestReport": "Laatste rapport",
       "scope": "Reikwijdte: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Voorgestelde risicoacceptatie",
+    "vulnerabilityFalsePositive": "Voorgestelde fout-positieve melding"
   },
   "assistants": {
     "permission": {

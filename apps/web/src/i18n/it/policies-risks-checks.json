@@ -2361,6 +2361,7 @@
       "kandji_devices": "Dispositivi Kandji",
       "fleet_devices": "Dispositivi Fleet",
       "rippling_devices": "Dispositivi Rippling"
-    }
+    },
+    "ticket": "Ticket"
   }
 }

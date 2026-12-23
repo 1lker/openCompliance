@@ -669,6 +669,9 @@ pub(crate) struct Evaluation {
     /// Every resource a failed test failed on; `None` when any failure names no resource or any
     /// part could not be judged.
     pub(crate) failing_resources: Option<Vec<FailingResource>>,
+    /// What the account's reads say about its organization's Identity Center; only on the three
+    /// Identity Center tests, and never recorded.
+    pub(crate) organization: Option<identity_center::OrganizationView>,
 }
 
 impl Evaluation {
@@ -714,6 +717,7 @@ impl Evaluation {
             unread: Vec::new(),
             settings: None,
             blocking_settings: Vec::new(),
+            organization: None,
             judged: None,
             finding: None,
             failing_resources: None,
@@ -756,6 +760,7 @@ impl Evaluation {
             unread: Vec::new(),
             settings: None,
             blocking_settings: Vec::new(),
+            organization: None,
             judged: None,
             finding: None,
             failing_resources: None,
@@ -1075,6 +1080,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
         unread,
         settings: None,
         blocking_settings: Vec::new(),
+        organization: None,
         judged: None,
     }
 }
@@ -1147,6 +1153,7 @@ fn account_findings(
         unread: Vec::new(),
         settings: None,
         blocking_settings: Vec::new(),
+        organization: None,
         judged: None,
     }
 }
@@ -1537,6 +1544,7 @@ pub(crate) fn password_policy(
                 unread: Vec::new(),
                 settings: None,
                 blocking_settings: Vec::new(),
+                organization: None,
                 judged: None,
                 finding: None,
                 failing_resources: None,
@@ -2164,6 +2172,19 @@ pub(crate) async fn run_all<S: Source>(
         &identity_center_reads,
         &identity_center_settings.session_duration,
     );
+    let [
+        identity_center_privileged_access,
+        identity_center_leavers,
+        identity_center_session_duration,
+    ] = [
+        identity_center_privileged_access,
+        identity_center_leavers,
+        identity_center_session_duration,
+    ]
+    .map(|evaluation| Evaluation {
+        organization: identity_center_reads.organization.clone(),
+        ..evaluation
+    });
     (
         vec![
             (rules::S3_PUBLIC_ACCESS, s3),

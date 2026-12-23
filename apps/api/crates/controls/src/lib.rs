@@ -21,7 +21,7 @@ pub mod external_findings;
 pub mod framework_packs;
 pub mod governance_registers;
 pub mod hipaa_sra;
-mod independence;
+pub mod independence;
 pub mod isms_registers;
 pub mod new_hires;
 pub mod offboarding;

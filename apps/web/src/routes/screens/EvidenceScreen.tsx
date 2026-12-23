@@ -1,8 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import ExceptionList from "../../check-exceptions/ExceptionList";
+import DocumentRecordPage from "../../evidence-documents/DocumentRecordPage";
 import EvidenceDocuments from "../../evidence-documents/EvidenceDocuments";
 import { EvidenceSections } from "../../evidence-documents/EvidenceSections";
+import { documentRecordId } from "../../evidence-documents/route";
 import EvidenceRegister from "../../evidence-register/EvidenceRegister";
 import EvidenceWorkspace from "../../evidence/EvidenceWorkspace";
 import FocusedCheckException from "../../evidence/FocusedCheckException";
@@ -33,6 +35,10 @@ export default function EvidenceScreen() {
   const documentsAvailable = readsDocuments && access.workspaceId !== "demo";
   const checksTabs = documentsAvailable ? <EvidenceSections current="checks" /> : undefined;
 
+  const documentId = documentRecordId(search);
+  if (session.evidenceDocuments && readsDocuments && documentId !== null) {
+    return <DocumentRecordPage key={`${sessionKey}:${documentId}`} access={access} documentId={documentId} onAccessChange={onAccessChange} />;
+  }
   if (session.evidenceDocuments && readsDocuments) {
     return (
       <EvidenceDocuments key={sessionKey} access={access} search={search}

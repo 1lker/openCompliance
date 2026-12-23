@@ -295,6 +295,22 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     assert_eq!(finding["testerMemberId"], "tester");
     assert_eq!(finding["remediationOwnerMemberId"], "owner");
     assert!(finding["createdAt"].is_string());
+    // The tester is told once, also when the request is sent twice.
+    let told = "SELECT recipient_scope, link_path FROM notification_events
+                WHERE workspace_id = $1 AND target_kind = 'external_finding' ORDER BY id";
+    let notices: Vec<(Value, String)> = sqlx::query_as(told)
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    let link = format!(
+        "/audits/findings?finding={}",
+        finding["id"].as_str().unwrap()
+    );
+    assert_eq!(
+        notices,
+        [(json!({"kind": "members", "ids": ["tester"]}), link)]
+    );
     let mut conflicting = create.clone();
     conflicting["title"] = json!("Changed request");
     assert_eq!(

@@ -227,6 +227,15 @@ pub(crate) fn limit_fields(
                             {
                                 "detail"
                             }
+                            // Assistants cannot read documents sent for signature, and a contract's
+                            // title often names a person.
+                            Some("document_signature")
+                                if item["id"]
+                                    .as_str()
+                                    .is_some_and(|id| id.starts_with("request:")) =>
+                            {
+                                "title"
+                            }
                             // The excerpt starts with the comment author's display name.
                             Some("mention") => "detail",
                             _ => continue,
@@ -2764,6 +2773,11 @@ mod tests {
         let safe_work_request =
             json!({"kind":"audit_request","id":"7","parentId":"a","title":"Sample 7"});
         let work_requests = json!({"kind":"audit_request","id":"engagement:a","parentId":"a","title":"Audit","detail":"2 requests"});
+        let signature =
+            json!({"kind":"document_signature","id":"request:8","title":"Contract of Private"});
+        let safe_signature = json!({"kind":"document_signature","id":"request:8"});
+        let policy_signature =
+            json!({"kind":"document_signature","id":"policy:9","title":"Access policy"});
         let request_link = "/audits/engagements?engagement=a&section=requests&request=7";
         let setting_event = json!({"id":"9","testSettingBefore":{"state":"operator","value":{"kind":"names","names":["old@example.test"]}},"testSettingAfter":{"state":"operator","value":{"kind":"names","names":["new@example.test","login"]}}});
         let safe_setting_event = json!({"id":"9","testSettingBefore":{"state":"operator","value":{"kind":"names","nameCount":1}},"testSettingAfter":{"state":"operator","value":{"kind":"names","nameCount":2}}});
@@ -2796,8 +2810,8 @@ mod tests {
             ),
             (
                 "/my-work",
-                json!({"groups":{"waiting":{"items":[work_mention,task]}}}),
-                json!({"groups":{"waiting":{"items":[safe_work_mention,task]}}}),
+                json!({"groups":{"waiting":{"items":[work_mention,signature,policy_signature,task]}}}),
+                json!({"groups":{"waiting":{"items":[safe_work_mention,safe_signature,policy_signature,task]}}}),
             ),
             (
                 "/my-work/{group}",

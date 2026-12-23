@@ -361,10 +361,11 @@ impl Message {
                 let count = lines.len() as i64 + more;
                 let update_count = updates.len() as i64 + more_updates;
                 match (count, update_count) {
-                    (_, 0) => format!("{PRODUCT}: {count} items due or overdue"),
+                    (_, 0) => format!("{PRODUCT}: {} due or overdue", plural(count, "item")),
                     (0, _) => format!("{PRODUCT}: {}", plural(update_count, "update")),
                     _ => format!(
-                        "{PRODUCT}: {count} items due or overdue, {}",
+                        "{PRODUCT}: {} due or overdue, {}",
+                        plural(count, "item"),
                         plural(update_count, "update")
                     ),
                 }
@@ -405,10 +406,14 @@ impl Message {
                 let count = lines.len() as i64 + more;
                 let update_count = updates.len() as i64 + more_updates;
                 if update_count == 0 {
-                    format!("{count} items due soon or overdue in your workspace.")
+                    format!(
+                        "{} due soon or overdue in your workspace.",
+                        plural(count, "item")
+                    )
                 } else {
                     format!(
-                        "{count} items due soon or overdue and {} in your workspace.",
+                        "{} due soon or overdue and {} in your workspace.",
+                        plural(count, "item"),
                         plural(update_count, "update")
                     )
                 }

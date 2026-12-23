@@ -17,11 +17,12 @@ use super::{
 use crate::aws_connector::{
     collect::policy_match::aws_partition,
     source::{
-        CallError, IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef,
-        IdentityCenterGroup, IdentityCenterGroupMembership, IdentityCenterInstance,
-        IdentityCenterInstanceDetails, IdentityCenterInstanceRegion, IdentityCenterInstanceStatus,
-        IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterPrincipalType,
-        IdentityCenterUser, IdentityCenterUserStatus, OrganizationStatus, Page,
+        AccountOrganization, CallError, IdentityCenterAssignment,
+        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup, IdentityCenterGroupMembership,
+        IdentityCenterInstance, IdentityCenterInstanceDetails, IdentityCenterInstanceRegion,
+        IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
+        IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, Organization,
+        OrganizationStatus, Page,
     },
 };
 
@@ -327,7 +328,7 @@ fn classify_parameterized_probe(answer: Result<Value, AwsHttpError>) -> Result<(
 /// https://docs.aws.amazon.com/organizations/latest/APIReference/API_DescribeOrganization.html
 pub(super) async fn organization_status(
     session: &Session,
-) -> Result<OrganizationStatus, CallError> {
+) -> Result<AccountOrganization, CallError> {
     let partition = aws_partition(session.home_region());
     let &(_, region) = ORGANIZATIONS_REGIONS
         .iter()
@@ -354,7 +355,7 @@ pub(super) async fn organization_status(
 fn classify_organization(
     account: &str,
     answer: Result<Value, AwsHttpError>,
-) -> Result<OrganizationStatus, CallError> {
+) -> Result<AccountOrganization, CallError> {
     match answer {
         Ok(body) => {
             let management = body
@@ -362,20 +363,44 @@ fn classify_organization(
                 .and_then(Value::as_str)
                 .filter(|id| crate::aws_connector::account_id_shape(id))
                 .ok_or(CallError::Unavailable)?;
-            Ok(if management == account {
-                OrganizationStatus::Management
-            } else {
-                OrganizationStatus::Member
+            let id = body
+                .pointer("/Organization/Id")
+                .and_then(Value::as_str)
+                .filter(|id| organization_id_shape(id));
+            Ok(AccountOrganization {
+                status: if management == account {
+                    OrganizationStatus::Management
+                } else {
+                    OrganizationStatus::Member
+                },
+                organization: id.map(|id| Organization {
+                    id: id.to_owned(),
+                    management_account: management.to_owned(),
+                }),
             })
         }
         Err(error)
             if error.status == reqwest::StatusCode::BAD_REQUEST.as_u16()
                 && error.code.as_deref() == Some(NOT_IN_USE) =>
         {
-            Ok(OrganizationStatus::Standalone)
+            Ok(AccountOrganization {
+                status: OrganizationStatus::Standalone,
+                organization: None,
+            })
         }
         Err(error) => Err(error.classify()),
     }
+}
+
+/// Whether `id` is an organization ID: `o-` and 10 to 32 lowercase letters or digits
+/// (<https://docs.aws.amazon.com/organizations/latest/APIReference/API_Organization.html>).
+fn organization_id_shape(id: &str) -> bool {
+    id.strip_prefix("o-").is_some_and(|rest| {
+        (10..=32).contains(&rest.len())
+            && rest
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+    })
 }
 
 fn unavailable_http_error() -> AwsHttpError {
@@ -555,12 +580,14 @@ fn parse_instances_page(body: &Value) -> Result<Page<IdentityCenterInstance>, Ca
         let entry = require_object(entry)?;
         let arn = require_non_empty_string(entry, "InstanceArn")?;
         let identity_store_id = require_non_empty_string(entry, "IdentityStoreId")?;
+        let owner_account_id = optional_string(entry, "OwnerAccountId")?;
         let name = optional_string(entry, "Name")?;
         let status = parse_instance_status(require_non_empty_string(entry, "Status")?);
         let regions = parse_instance_regions(entry)?;
         let primary_region = resolve_primary_region(entry, &regions)?;
         items.push(IdentityCenterInstance {
             arn,
+            owner_account_id,
             identity_store_id,
             name,
             status,
@@ -1255,18 +1282,31 @@ mod tests {
         use super::OrganizationStatus;
         const MEMBER: &str = "111122223333";
         const MANAGEMENT: &str = "444455556666";
-        let organization = serde_json::json!({"Organization":{"MasterAccountId": MANAGEMENT}});
-        assert_eq!(
-            super::classify_organization(MEMBER, Ok(organization.clone())),
-            Ok(OrganizationStatus::Member)
-        );
-        assert_eq!(
-            super::classify_organization(MANAGEMENT, Ok(organization)),
-            Ok(OrganizationStatus::Management)
-        );
+        const ORGANIZATION: &str = "o-exampleorg1";
+        // Both accounts of one organization read the same ID; without one, nothing is shared.
+        for (id, named) in [(ORGANIZATION, true), ("exampleorg", false)] {
+            let answer = serde_json::json!({
+                "Organization": {"Id": id, "MasterAccountId": MANAGEMENT}
+            });
+            for (account, status) in [
+                (MEMBER, OrganizationStatus::Member),
+                (MANAGEMENT, OrganizationStatus::Management),
+            ] {
+                assert_eq!(
+                    super::classify_organization(account, Ok(answer.clone())),
+                    Ok(super::AccountOrganization {
+                        status,
+                        organization: named.then(|| super::Organization {
+                            id: ORGANIZATION.to_owned(),
+                            management_account: MANAGEMENT.to_owned(),
+                        }),
+                    })
+                );
+            }
+        }
         assert!(super::classify_organization(MEMBER, Ok(serde_json::json!({}))).is_err());
         assert_eq!(
-            super::classify_organization(MEMBER, Err(standalone)),
+            super::classify_organization(MEMBER, Err(standalone)).map(|answer| answer.status),
             Ok(OrganizationStatus::Standalone)
         );
         assert!(super::classify_organization(MEMBER, Err(denied_err.clone())).is_err());
@@ -1278,6 +1318,7 @@ mod tests {
         let now = chrono::Utc.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
         let reads = collect_idc::IdentityCenterReads {
             absence: None,
+            organization: None,
             regions: vec![
                 collect_idc::RegionRead {
                     region: "eu-west-1".to_owned(),

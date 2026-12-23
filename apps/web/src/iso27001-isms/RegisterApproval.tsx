@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { WorkspaceAccess } from "../api";
 import { isTransientFailure } from "../data/queryClient";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, TEXT_MAX } from "../shared/limits";
@@ -66,6 +67,7 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
   const [approving, setApproving] = useState(false);
   const [showingChanges, setShowingChanges] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const incompletePdf = useIncompletePdf();
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   const toast = useActionToast();
@@ -76,14 +78,14 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
   const approval = data?.approval ?? null;
   const canApprove = reachesSection(access, "approveIsmsRegister");
 
-  async function download(format: RegisterFormat, approvalId: string | null) {
+  async function download(format: RegisterFormat, approvalId: string | null, allowMissingCharacters = false) {
     if (downloading) return;
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
     setDownloading(true);
     try {
-      const file = await downloadRegister(access, kind, format, approvalId, current.signal);
+      const file = await downloadRegister(access, kind, format, approvalId, current.signal, allowMissingCharacters);
       if (current.signal.aborted) return;
       saveBlob(file.blob, file.filename);
       toast.done(t("downloaded", { filename: file.filename }));
@@ -93,7 +95,9 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
         onAccessChange(failure);
         return;
       }
-      toast.failed(t("couldNotDownloadTheRegisterTryAgain"));
+      if (!incompletePdf.offer(failure, () => void download(format, approvalId, true))) {
+        toast.failed(t("couldNotDownloadTheRegisterTryAgain"));
+      }
     } finally {
       if (controller.current === current) {
         controller.current = null;
@@ -144,6 +148,7 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
           isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
       )}
       {line}
+      {incompletePdf.dialog}
       {approving && data && (
         <ApproveDialog access={access} kind={kind} state={data} onAccessChange={onAccessChange}
           onClose={() => setApproving(false)} />

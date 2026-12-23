@@ -13,6 +13,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { isConnectorProvider, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
+import { useFileTitle } from "../controls/fileTitle";
 import { DSR_RIGHT_TYPES } from "../data-subject-requests/format";
 import { dsrDetailHref } from "../data-subject-requests/route";
 import type { DsrRightType } from "../data-subject-requests/types";
@@ -356,6 +357,7 @@ export default function RemediationTaskDrawer({
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
+  const titleForFile = useFileTitle();
   const [classification, setClassification] = useState<Classification>("internal");
   const [replacing, setReplacing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -839,7 +841,7 @@ export default function RemediationTaskDrawer({
                 const chosen = Array.isArray(next) ? next[0] ?? null : next;
                 setFile(chosen);
                 requestId.current = undefined;
-                if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
+                setTitle(titleForFile(title, chosen));
               }}
             />
             <TextInput
