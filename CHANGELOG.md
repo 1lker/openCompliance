@@ -7,11 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- Files downloaded in Safari stay available while it asks whether to allow downloads from the site, also the private key
-  of a new GitHub App and the import templates for changes and vulnerabilities.
-- Closing the panel of a new GitHub App, or leaving it with **Install the App**, asks first until its
-  private key is saved to the connection or the person says they stored it. A click on **Download key** or **Copy key**
-  no longer counts as stored.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -457,6 +452,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   screen reader hears the column name before each fact in a list, and which questionnaire fields are optional.
 - Files downloaded in Safari stay available while it asks whether to allow downloads from the site, also the private key
   of a new GitHub App and the import templates for changes and vulnerabilities.
+- A new audit engagement for a period that already runs, or is over, no longer starts with a plan that is late: a
+  planning phase that would be over begins on the day the plan is made. A closed engagement no longer
+  says that its report is done, and marks dates it never reached as planned.
+- Only when nobody else may send it can the person who prepared an answer to an audit request send it themselves; a
+  member who has not signed in yet does not count. The audit team list gives a reviewer a new sign-in link, an
+  auditor's email address needs a complete domain, and a handoff package that is too large says what to do next.
+- The setup checklist on Home counts finished training and approved risk acceptances, once a workspace assigns training
+  or accepts a risk. A checklist that read complete can open again for them.
+- Closing the panel of a new GitHub App, or leaving it with **Install the App**, asks first until its
+  private key is saved to the connection or the person says they stored it. A click on **Download key** or **Copy key**
+  no longer counts as stored.
 
 ## 0.2.0 (2026-12-23)
 

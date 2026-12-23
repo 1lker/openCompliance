@@ -379,6 +379,8 @@
     "tierVendors": "Anbieter einstufen",
     "addVendors": "Anbieter hinzufügen",
     "assessRisks": "Risiken bewerten",
+    "reviewTrainings": "Schulungen prüfen",
+    "reviewAcceptedRisks": "Akzeptierte Risiken prüfen",
     "inviteAnAuditor": "Auditor einladen",
     "createAnEngagement": "Auditauftrag erstellen",
     "noFrameworkActive": "Kein Regelwerk aktiv",
@@ -962,6 +964,10 @@
     "vendors_tiered_other": "{{done}} von {{total}} Anbietern eingestuft",
     "risks_assessed_one": "{{done}} von {{total}} Risiko bewertet und behandelt",
     "risks_assessed_other": "{{done}} von {{total}} Risiken bewertet und behandelt",
+    "training_completed_one": "{{done}} von {{total}} zugewiesener Schulung abgeschlossen",
+    "training_completed_other": "{{done}} von {{total}} zugewiesenen Schulungen abgeschlossen",
+    "risks_approved_one": "{{done}} von {{total}} akzeptierten Risiko freigegeben",
+    "risks_approved_other": "{{done}} von {{total}} akzeptierten Risiken freigegeben",
     "auditor_invited_one": "{{done}} von {{total}} Auditauftrag mit Auditor",
     "auditor_invited_other": "{{done}} von {{total}} Auditaufträgen mit Auditor"
   },
@@ -979,6 +985,8 @@
     "connectors_working": "Noch kein Konnektor eingerichtet",
     "vendors_tiered": "Noch kein Anbieter aufgeführt",
     "risks_assessed": "Noch kein Risiko erfasst",
+    "training_completed": "Noch keine Schulung zugewiesen",
+    "risks_approved": "Noch kein Risiko akzeptiert",
     "auditor_invited": "Noch kein Auditauftrag"
   },
   "noneMapped": {
