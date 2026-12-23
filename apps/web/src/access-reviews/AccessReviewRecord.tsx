@@ -28,7 +28,7 @@ import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { ReviewStatus } from "./AccessReviewList";
 import { AddEvidenceDrawer } from "./AddEvidenceDrawer";
-import { DecideAccountDialog, RecordCompletionDialog } from "./AccountDialogs";
+import { DecideAccountDialog, DecideSeveralDialog, RecordCompletionDialog } from "./AccountDialogs";
 import { accountLabel } from "./accountText";
 import { DecideAccounts, type AccountAction } from "./DecideAccounts";
 import { FinishedReview, FinishedReviewFacts } from "./FinishedReview";
@@ -237,6 +237,20 @@ export default function AccessReviewRecord({
                 initialDecision={active.decision}
                 onClose={() => setOpened(null)}
                 onSaved={(next) => saved(next, [active.account.id])}
+                onAuthFailure={onAccessChange}
+                onStale={stale}
+              />
+            )}
+          </OverlayPresence>
+          <OverlayPresence value={opened?.kind === "several" ? opened : null}>
+            {(active) => (
+              <DecideSeveralDialog
+                access={access}
+                review={review}
+                accounts={active.accounts}
+                decision={active.decision}
+                onClose={() => setOpened(null)}
+                onSaved={(next) => saved(next, active.accounts.map(({ id }) => id))}
                 onAuthFailure={onAccessChange}
                 onStale={stale}
               />

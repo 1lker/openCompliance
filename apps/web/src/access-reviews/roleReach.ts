@@ -3,7 +3,7 @@ import type { AccessReview, AccessReviewAccount } from "./transport";
 /**
  * How far a role reaches: `high` where the system's own role model says it can change everything or who has access,
  * `usual` where it names a role that cannot, and `unknown` where a name is all there is (a group, a custom role, a
- * pasted list). A name is never read for words such as "admin": "Read-only administrators" would count as high.
+ * pasted list). A name is never called high for words such as "admin": "Read-only administrators" would count as high.
  */
 export type RoleReach = "high" | "usual" | "unknown";
 
@@ -49,4 +49,29 @@ export function roleReach(account: AccessReviewAccount, source: AccessReview["so
   if (names.some((name) => known.high.includes(name))) return "high";
   if (isWorkspace && account.role?.includes(CUSTOM_ROLE)) return "unknown";
   return names.every((name) => known.usual.includes(name)) ? "usual" : "unknown";
+}
+
+/**
+ * Words a name carries when its role may reach far, in the app's languages. They settle nothing about the role, and an
+ * account they catch by mistake is only decided on its own.
+ */
+const FAR_REACHING_WORDS = new RegExp([
+  "adm[iİ]n", "amministrat", "verwalter", "beheer", "yönet", "管理",
+  "owner", "eigent[üu]mer", "inhaber", "besitzer", "propri[eé]t", "propiet", "eigenaar", "\\bdono\\b", "sahi[pb]", "オーナー", "所有者",
+  "privil[eé]g", "bevoorrecht", "ayrıcalık", "特権",
+  "power[-_ ]?user", "s[uü]per[-_ ]?(user|usu|util|utente|gebruiker|kullanıcı)", "スーパーユーザー",
+  "full[-_ ]?(access|control)", "vollzugriff", "acceso total", "acc[eè]s complet", "accesso completo", "acesso total",
+  "volledige toegang", "tam erişim", "フルアクセス",
+  "root", "sudo", "wheel", "break[-_ ]?glass",
+].join("|"), "i");
+
+/**
+ * Whether a role whose reach is unknown reads like one that can change everything, such as an AWS group "admins". The
+ * screen never says so, because a name proves nothing: it only keeps the account out of a decision for several. A
+ * custom role of this workspace can hold any permission, whatever its name.
+ */
+export function mayReachFar(account: AccessReviewAccount, source: AccessReview["source"]): boolean {
+  return roleReach(account, source) === "unknown"
+    && [account.role, ...(account.groups ?? [])].some((name) => name != null
+      && (FAR_REACHING_WORDS.test(name) || (source === "workspace_members" && name.includes(CUSTOM_ROLE))));
 }

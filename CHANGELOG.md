@@ -226,6 +226,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database connections](docs/self-hosting.md#database-connections)).
 - A "No DPIA needed" screening that waits for approval without a reason leaves My work once its activity becomes large
   scale with special categories, because nobody can approve it any more. The activity then asks to be screened again.
+- In an open access review several accounts can be selected and decided together, with one reason that is recorded on
+  each of them. In the app, service accounts, members with a custom role, and accounts with a warning, with high access
+  or with a role whose name reads like it are still decided on their own. For scripts:
+  `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
 
 ## 0.2.0 (2026-12-23)
 
