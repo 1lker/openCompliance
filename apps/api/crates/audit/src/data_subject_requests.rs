@@ -319,7 +319,7 @@ pub async fn requester(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Privacy capability required", body = ApiError),
         (status = 404, description = "Data subject request, owner, or affected system not found", body = ApiError),
-        (status = 409, description = "Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)", body = ApiError),
+        (status = 409, description = "Request already closed or changed since it was read, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)", body = ApiError),
         (status = 500, description = "Data subject request could not be updated", body = ApiError)
     )
 )]
@@ -349,6 +349,7 @@ pub async fn update(
         &member,
         dsr_id,
         store::UpdateParams {
+            expected_updated_at: input.expected_updated_at,
             intake_channel: input.intake_channel,
             processing_role: input.processing_role,
             requester_type: input.requester_type,

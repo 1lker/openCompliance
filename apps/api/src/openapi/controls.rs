@@ -76,6 +76,8 @@ define_openapi! {
         control_register::policies::links::for_control,
         control_register::policies::audience::list_people,
         control_register::policies::audience::create_person,
+        control_register::policies::audience::import::preview,
+        control_register::policies::audience::import::apply,
         control_register::policies::audience::sync_people,
         control_register::policies::audience::mark_person_left,
         control_register::policies::audience::list_groups,

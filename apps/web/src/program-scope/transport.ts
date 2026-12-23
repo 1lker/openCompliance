@@ -365,8 +365,10 @@ export async function removeScopeLink(
 export async function reviseScopeEntry(
   access: WorkspaceAccess, entry: ScopeRegisterEntry, input: Pick<ScopeDefinition, "name" | "description">, requestId: string, signal: AbortSignal,
 ) {
+  // The form's input also carries the entry's kind, which a revision cannot change and the server refuses.
+  const { name, description } = input;
   const { payload } = await post(entryPath(entry.id, "/revisions"), access, {
-    ...input, requestId, expectedRevision: entry.revision, workspaceId: access.workspaceId, memberId: access.memberId,
+    name, description, requestId, expectedRevision: entry.revision, workspaceId: access.workspaceId, memberId: access.memberId,
   }, signal);
   const saved = decodeRegisterEntry(payload.entry);
   if (saved.id !== entry.id || saved.name !== input.name || saved.description !== input.description) throw new ControlScopeError();
