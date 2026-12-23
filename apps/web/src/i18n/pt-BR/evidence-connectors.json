@@ -3987,7 +3987,7 @@
       "checkTheProjectMergeRequestIIDApproverUsername": "Confira o projeto, o IID do merge request, o nome de usuário do aprovador e o motivo.",
       "checkTheProjectSelectionDetailsAndTryAgain": "Confira os detalhes da seleção do projeto e tente novamente.",
       "chooseAGitLabProject": "Escolha um projeto do GitLab.",
-      "chooseConnectGitLabAboveToVerifyTheServer": "Selecione Conectar o GitLab acima para verificar o token read_api e detectar grupos e projetos acessíveis.",
+      "chooseConnectGitLabAboveToVerifyTheServer": "Selecione “Conectar GitLab” acima para verificar o token read_api e detectar grupos e projetos acessíveis.",
       "chooseWhetherThisProjectIsSelectedOrOut": "Escolha se o projeto está selecionado ou fora do escopo.",
       "chooseWhichDiscoveredGitLabProjectsAreInScope": "Escolha quais projetos detectados do GitLab estão no escopo e qual branch verificar como produção. Projetos fora do escopo têm o motivo registrado e são ignorados na coleta.",
       "collectMergeRequestApprovalAndBranchRuleEvidence": "Coletar evidências de aprovação de merge requests e regras de branch para este projeto.",

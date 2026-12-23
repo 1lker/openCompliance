@@ -16382,13 +16382,6 @@
           ]
         },
         {
-          "framework": "tr-big-rehberi",
-          "edition": "1.1-2026-03",
-          "requirements": [
-            "3.1.12.15"
-          ]
-        },
-        {
           "framework": "au-essential-eight",
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
@@ -21530,7 +21523,7 @@
         "file": "tests-supabase.json",
         "test": "supabase-org-members-mfa"
       },
-      "review": "Evidences that every member of the Supabase organization has multi-factor authentication enabled. Organization-wide member MFA directly evidences SOC 2 CC6.1, ISO/IEC 27001 A.8.5, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Turkish guide MFA enrolment (3.1.12.15), Essential Eight online-service user MFA (ISM-1679), NIS2 MFA (ART-21(2)(j), CIR-11.7.1), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials cloud MFA (CE-4.4).",
+      "review": "Evidences that every member of the Supabase organization has multi-factor authentication enabled. Organization-wide member MFA directly evidences SOC 2 CC6.1, ISO/IEC 27001 A.8.5, EU GDPR Article 32, KVKK MADDE-12-1, UK GDPR Article 32, Essential Eight online-service user MFA (ISM-1679), NIS2 MFA (ART-21(2)(j), CIR-11.7.1), DORA access control (RTS-1774-ART-21, RTS-1774-ART-33) and UK Cyber Essentials cloud MFA (CE-4.4).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -21558,13 +21551,6 @@
           "edition": "6698-2024",
           "requirements": [
             "MADDE-12-1"
-          ]
-        },
-        {
-          "framework": "tr-big-rehberi",
-          "edition": "1.1-2026-03",
-          "requirements": [
-            "3.1.12.15"
           ]
         },
         {
