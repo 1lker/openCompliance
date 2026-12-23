@@ -63,7 +63,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Region } from "../ui/Region";
 import { useEngagementProcessingExportsQuery } from "../processing-activities/queries";
 import { DispositionText } from "../ui/status/DispositionText";
-import { lacksViewCapability, meets } from "../workspace-session/capabilities";
+import { lacksViewCapability, meets, reachesSection } from "../workspace-session/capabilities";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
 import type { OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
@@ -673,7 +673,7 @@ export function EngagementDetailSheet({
       })),
     [access, engagementId],
   );
-  // Program management opens this page; corrective actions ask for more.
+  // Program management opens this page; internal audits and their corrective actions ask for more.
   const readsCorrectiveActions = !lacksViewCapability(access, "internal-audits");
   const engagementNonconformities = useEveryGovernanceRecord(
     governanceKeys.engagementNonconformities(access, engagementId),
@@ -2455,7 +2455,7 @@ export function EngagementDetailSheet({
             internalAudits={detail.internalAudits ?? []}
             managementReviews={detail.managementReviews ?? []}
             nonconformities={detail.nonconformities ?? []}
-            opensCorrectiveActions={readsCorrectiveActions}
+            opensInternalAudits={readsCorrectiveActions}
           />
         )}
 
@@ -2495,10 +2495,10 @@ export function EngagementDetailSheet({
             onLoadOlder={() => void loadOlderFeedback()}
             onInspectSelection={inspectFeedbackTarget}
             onOpenFollowUp={onOpenFollowUp}
-            onRaiseNonconformity={(entry) => {
+            onRaiseNonconformity={reachesSection(access, "assignableMembers") ? (entry) => {
               clearActiveDrawers();
               setRaisingException(entry);
-            }}
+            } : undefined}
           />
         )}
 

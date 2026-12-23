@@ -25,7 +25,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in that of the members who can assign them, and such assets count as assets without an owner. A corrective
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - An audit engagement opens for a custom role that manages the program without contributing to it. The page leaves out
-  what that role cannot read: corrective actions raised from exceptions, and the evidence document picker in answers.
+  what that role cannot read: corrective actions raised from exceptions, the evidence document picker in answers, and
+  the owner picker of a request with the action that raises a corrective action. Checks that it cannot add say why.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
 - PDFs print Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi, Armenian and Georgian, in names too: policies,
   signature documents and their certificates, ISMS registers, SOC 2 documents, and the record of accepted Trust Center

@@ -331,9 +331,9 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       error={write.error || undefined}
     >
       <Text as="p" color="secondary">{auditT("theOwnerPreparesTheAnswerTheAuditTeamSees")}</Text>
-      <PersonPicker access={access} role="operator" capability="program_management" reach="workspace" label={auditT("owner")} value={owner} isOptional
+      {reachesSection(access, "assignableMembers") && <PersonPicker access={access} role="operator" capability="program_management" reach="workspace" label={auditT("owner")} value={owner} isOptional
         knownPeople={request.owner ? [request.owner] : undefined}
-        onChange={setOwner} onAuthFailure={onAuthFailure} isDisabled={write.busy} />
+        onChange={setOwner} onAuthFailure={onAuthFailure} isDisabled={write.busy} />}
       <DateField label={auditT("internalDueDate")} value={toDateValue(dueOn)} isOptional isDisabled={write.busy}
         onChange={(value) => setDueOn(value ?? "")} />
     </FormDrawer>

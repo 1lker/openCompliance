@@ -51,11 +51,11 @@ function PinnedText({ label, children }: { label: string; children: ReactNode })
 function PinnedAudit({
   audit,
   engagementId,
-  opensCorrectiveActions,
+  opensInternalAudits,
 }: {
   audit: SelectedInternalAudit;
   engagementId: string;
-  opensCorrectiveActions: boolean;
+  opensInternalAudits: boolean;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const auditorLabel = audit.auditor ? personName(audit.auditor) : (audit.auditorName || translate("unknownMember"));
@@ -63,7 +63,9 @@ function PinnedAudit({
     <ContentStack>
       <TightStack>
         <RowSummary
-          title={<Link href={internalAuditHref(audit.id, { revision: audit.revision, engagementId })} color="inherit" weight="semibold">{audit.title}</Link>}
+          title={opensInternalAudits
+            ? <Link href={internalAuditHref(audit.id, { revision: audit.revision, engagementId })} color="inherit" weight="semibold">{audit.title}</Link>
+            : <Text weight="semibold">{audit.title}</Text>}
           status={<AuditStatusText status={audit.status} />}
         />
         <InlineFacts
@@ -99,7 +101,7 @@ function PinnedAudit({
                       <WrittenText as="p"><bdi>{finding.description}</bdi></WrittenText>
                       {finding.nonconformityIds.length > 0 && (
                         <InlineRow>
-                          {finding.nonconformityIds.map((ncId) => (opensCorrectiveActions
+                          {finding.nonconformityIds.map((ncId) => (opensInternalAudits
                             ? <TextLink key={ncId} href={nonconformityHref(ncId, { engagementId })}>{auditT("ncReference", { id: ncId })}</TextLink>
                             : <Text key={ncId} type="supporting">{auditT("ncReference", { id: ncId })}</Text>))}
                         </InlineRow>
@@ -119,16 +121,20 @@ function PinnedAudit({
 function PinnedReview({
   review,
   engagementId,
+  opensInternalAudits,
 }: {
   review: SelectedManagementReview;
   engagementId: string;
+  opensInternalAudits: boolean;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   return (
     <ContentStack>
       <TightStack>
         <RowSummary
-          title={<Link href={managementReviewHref(review.id, { revision: review.revision, engagementId })} color="inherit" weight="semibold">{review.title}</Link>}
+          title={opensInternalAudits
+            ? <Link href={managementReviewHref(review.id, { revision: review.revision, engagementId })} color="inherit" weight="semibold">{review.title}</Link>
+            : <Text weight="semibold">{review.title}</Text>}
           status={<ReviewStatusText status={review.status} />}
         />
         <InlineFacts
@@ -191,18 +197,18 @@ function PinnedReview({
 function PinnedNonconformity({
   nc,
   engagementId,
-  opensCorrectiveActions,
+  opensInternalAudits,
 }: {
   nc: SelectedNonconformity;
   engagementId: string;
-  opensCorrectiveActions: boolean;
+  opensInternalAudits: boolean;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   return (
     <ContentStack>
       <TightStack>
         <RowSummary
-          title={opensCorrectiveActions
+          title={opensInternalAudits
             ? <Link href={nonconformityHref(nc.id, { revision: nc.revision, engagementId })} color="inherit" weight="semibold">{nc.title}</Link>
             : <Text weight="semibold">{nc.title}</Text>}
           status={<NonconformityStatusText status={nc.status} />}
@@ -264,14 +270,14 @@ export default function PinnedGovernanceRecords({
   internalAudits,
   managementReviews,
   nonconformities,
-  opensCorrectiveActions,
+  opensInternalAudits,
 }: {
   engagementId: string;
   internalAudits: readonly SelectedInternalAudit[];
   managementReviews: readonly SelectedManagementReview[];
   nonconformities: readonly SelectedNonconformity[];
-  /** Whether the member may open a corrective action's own page; without it the records show here only. */
-  opensCorrectiveActions: boolean;
+  /** Whether the member may open the internal audits view; without it these records show here only. */
+  opensInternalAudits: boolean;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const total = internalAudits.length + managementReviews.length + nonconformities.length;
@@ -290,7 +296,7 @@ export default function PinnedGovernanceRecords({
               {(shown) => (
                 <DividerRows aria-label={auditT("selectedInternalAudits")}>
                   {shown.map((audit) => (
-                    <PinnedAudit key={audit.id} audit={audit} engagementId={engagementId} opensCorrectiveActions={opensCorrectiveActions} />
+                    <PinnedAudit key={audit.id} audit={audit} engagementId={engagementId} opensInternalAudits={opensInternalAudits} />
                   ))}
                 </DividerRows>
               )}
@@ -304,7 +310,7 @@ export default function PinnedGovernanceRecords({
               {(shown) => (
                 <DividerRows aria-label={auditT("selectedManagementReviews")}>
                   {shown.map((review) => (
-                    <PinnedReview key={review.id} review={review} engagementId={engagementId} />
+                    <PinnedReview key={review.id} review={review} engagementId={engagementId} opensInternalAudits={opensInternalAudits} />
                   ))}
                 </DividerRows>
               )}
@@ -318,7 +324,7 @@ export default function PinnedGovernanceRecords({
               {(shown) => (
                 <DividerRows aria-label={auditT("selectedCorrectiveActions")}>
                   {shown.map((nc) => (
-                    <PinnedNonconformity key={nc.id} nc={nc} engagementId={engagementId} opensCorrectiveActions={opensCorrectiveActions} />
+                    <PinnedNonconformity key={nc.id} nc={nc} engagementId={engagementId} opensInternalAudits={opensInternalAudits} />
                   ))}
                 </DividerRows>
               )}

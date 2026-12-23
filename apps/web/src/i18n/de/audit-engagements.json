@@ -438,6 +438,7 @@
   "unrated": "Nicht bewertet",
   "complete": "Vollständig",
   "alreadyInThisEngagement": "Bereits in diesem Auditauftrag enthalten.",
+  "yourRoleCannotOpenChecksSoItCannotAdd": "Mit Ihrer Rolle können Sie Prüfungen nicht öffnen und daher nicht hinzufügen.",
   "thisDocumentVersionIsAlreadySelected": "Diese Dokumentversion ist bereits ausgewählt.",
   "thisEngagementAlreadyHoldsAnApplicabilityStatement": "Dieser Auditauftrag enthält bereits eine Erklärung zur Anwendbarkeit.",
   "anEngagementCanIncludeOnlyOneApplicabilityStatement": "Ein Auditauftrag kann nur eine Erklärung zur Anwendbarkeit enthalten.",
