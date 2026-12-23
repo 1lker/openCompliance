@@ -51517,7 +51517,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cannot confirm own account; or the route does not admit the member's role */
+            /** @description Cannot confirm own account, or somebody else has to decide this account or record its change (second_person_required); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
