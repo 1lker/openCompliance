@@ -13,12 +13,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Offboarding no longer counts an account as removed when a later run finds it active again.
 - The answer to a data subject request and a breach notice can no longer be dated in the future.
 - Checks no longer pass on what a source did not show. This covers Tenable servers scanned more than 30 days ago,
-  Cloudflare lists that came back short, DigitalOcean and Render checks whose chosen scope matches nothing,
-  CrowdStrike hosts that never state whether they face the internet, AWS Windows servers without a role inventory,
-  Azure servers whose last update assessment did not succeed, Azure storage that never states its anonymous access setting, and Snowflake
-  users without an email address when someone has left. Some of these can now read as insufficient evidence.
+  DigitalOcean and Render checks whose chosen scope matches nothing, CrowdStrike hosts that never state whether they
+  face the internet and were not seen lately, AWS Windows servers without a role or application inventory, Azure
+  servers whose last update assessment did not finish, Azure storage that never states its anonymous access setting,
+  and Snowflake users without an email address when someone has left. Some of these can now read as insufficient
+  evidence.
 - Controls, scope and ISO 27001 traceability no longer count a control as evidenced while its own connector test
   fails, or while a required evidence item is missing, out of date or its document was deleted.
+- Manual evidence for a period that ends in the future is refused.
+- In an audit, the time after a member disconnected GitHub reads as not connected, in the continuity of its checks and
+  in the gaps of a change population.
 - A connector that a member disconnected no longer asks to be repaired.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are

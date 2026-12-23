@@ -819,10 +819,6 @@ impl Cloudflare {
                         // `total_pages`
                         // (`https://developers.cloudflare.com/api/resources/accounts/subresources/members/methods/list/`,
                         // `https://developers.cloudflare.com/api/resources/iam/subresources/user_groups/methods/list/`).
-                        let total_count = envelope
-                            .result_info
-                            .as_ref()
-                            .and_then(|info| info.total_count);
                         let done = match envelope.result_info {
                             Some(ResultInfo {
                                 total_pages: Some(total_pages),
@@ -857,13 +853,7 @@ impl Cloudflare {
                             _ => true,
                         };
                         if done {
-                            // The last page was read. Fewer rows than Cloudflare counts means some
-                            // were left out, so the list is not complete.
-                            let read = u64::try_from(items.len()).unwrap_or(u64::MAX);
-                            let error = total_count
-                                .is_some_and(|total| read < total)
-                                .then_some(SourceError::PaginationGap);
-                            return Listing { items, error };
+                            return Listing { items, error: None };
                         }
                         if page >= MAX_PAGES {
                             SourceError::PaginationGap

@@ -92,7 +92,7 @@ pub const CATALOG: [CatalogRule; 2] = [
             checks: "Verifies Snowflake database role coverage, reads SNOWFLAKE.ACCOUNT_USAGE.USERS, and matches every leaver on the latest HR people roster by email (case-insensitive) against active and disabled/deleted Snowflake accounts.",
             passes_when: "All required Snowflake database roles and USERS were read in full, a fresh complete HR people roster is present with Maximum people roster age configured, at least one leaver was evaluated, and every leaver past grace days has no Snowflake account or a disabled/deleted one.",
             fails_when: "All required Snowflake views and a fresh complete HR roster were read, and a leaver still holds an active Snowflake account after their end date plus Leaver grace days.",
-            insufficient_when: "Any Snowflake database role or USERS read is incomplete or denied, the HR people roster is missing, incomplete, conflicting, or older than Maximum people roster age, Leaver grace days or Maximum people roster age is unset when required, or a leaver lacks work email, end date, or unique email match. Also when a leaver has no matched account while an active Snowflake user who is a person (TYPE is PERSON or not set) has no email address.",
+            insufficient_when: "Any Snowflake database role or USERS read is incomplete or denied, the HR people roster is missing, incomplete, conflicting, or older than Maximum people roster age, Leaver grace days or Maximum people roster age is unset when required, or a leaver lacks work email, end date, or unique email match. Also when a leaver has no matched account while an active Snowflake user who is a person (TYPE is PERSON or not set) has no email address; the users Snowflake creates for itself do not count.",
             ..RuleVersion::BASE
         }],
     },
@@ -1086,6 +1086,11 @@ impl shared_leavers::Account for SnowflakeAccount<'_> {
     }
 }
 
+/// The users Snowflake creates in an account for itself. They have neither a type nor an email
+/// address, belong to nobody and cannot be changed by the customer.
+const SNOWFLAKE_OWN_USERS: [&str; 3] =
+    ["SNOWFLAKE", "SNOWFLAKE_MARKETPLACE", "WORKSHEETS_APP_USER"];
+
 /// The active people's accounts with no email address. Any of them could belong to a leaver no
 /// account was matched to, so that leaver's access is not proven removed.
 fn active_people_without_email(accounts: &[SnowflakeAccount<'_>]) -> usize {
@@ -1094,6 +1099,7 @@ fn active_people_without_email(accounts: &[SnowflakeAccount<'_>]) -> usize {
         .filter(|account| {
             account.0.is_active()
                 && account.0.user_type.is_person()
+                && !SNOWFLAKE_OWN_USERS.contains(&account.0.name.as_str())
                 && account.0.matchable_email().is_none()
         })
         .count()

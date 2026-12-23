@@ -176,26 +176,8 @@ pub enum EvidenceItemState {
 /// The one rule for an item's state: not applicable first, then missing without evidence. A
 /// periodic item with an interval is stale once its newest evidence is older than one interval
 /// and due soon when it falls due within `due_soon_days`; any other item with evidence is
-/// current. Returns the state and, for periodic evidence, the date it falls due.
-pub fn item_state(
-    definition: &EvidenceItemDefinition,
-    status: EvidenceItemStatus,
-    latest_evidence_on: Option<NaiveDate>,
-    today: NaiveDate,
-    due_soon_days: Option<u16>,
-) -> (EvidenceItemState, Option<NaiveDate>) {
-    item_state_with_fallback(
-        definition,
-        None,
-        status,
-        latest_evidence_on,
-        today,
-        due_soon_days,
-    )
-}
-
-/// Like [`item_state`], but falls back to `control_interval` when a periodic item has no interval
-/// of its own set yet.
+/// current. A periodic item with no interval of its own yet takes `control_interval`. Returns the
+/// state and, for periodic evidence, the date it falls due.
 pub fn item_state_with_fallback(
     definition: &EvidenceItemDefinition,
     control_interval: Option<EvidenceInterval>,

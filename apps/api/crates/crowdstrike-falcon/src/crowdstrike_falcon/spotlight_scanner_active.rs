@@ -187,9 +187,9 @@ pub const CATALOG: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Reads active Falcon hosts (last_seen, reduced_functionality_mode, internet_exposure, groups, tags) from GET /devices/combined/devices/v1 and bounded Falcon Spotlight vulnerability evaluations (open/reopened and newest closed records with host_info facet: updated_timestamp, created_timestamp, status, host_info) from GET /spotlight/combined/vulnerabilities/v1. Partial coverage: Falcon Spotlight is a cloud-managed zero-scan vulnerability engine with no local database file and no public standalone vulnerability-database version endpoint, covering Falcon-sensor hosts only.",
-        passes_when: "Both host and Spotlight listings completed in full, required settings are configured, at least one active Falcon host and at least one Spotlight vulnerability record exist, every host has reduced_functionality_mode != yes, known internet exposure, and non-future last_seen within its cadence (internet_facing_max_seen_hours for internet-facing hosts, internal_max_seen_days for internal hosts), and the newest non-expired, non-future Spotlight updated_timestamp is within max_evaluation_age_days with zero unknown-status or far-future vulnerability records.",
+        passes_when: "Both host and Spotlight listings completed in full, required settings are configured, at least one active Falcon host and at least one Spotlight vulnerability record exist, every host has reduced_functionality_mode != yes and non-future last_seen within its cadence (internet_facing_max_seen_hours for internet-facing hosts, internal_max_seen_days for internal hosts, the stricter of the two when internet exposure is unknown), and the newest non-expired, non-future Spotlight updated_timestamp is within max_evaluation_age_days with zero unknown-status or far-future vulnerability records.",
         fails_when: "Listings completed in full, required settings are configured, active hosts and Spotlight records exist, and any host is in reduced_functionality_mode = yes or stale beyond its cadence, or Spotlight evaluations are older than max_evaluation_age_days while open or reopened vulnerabilities exist and no unknown-status or far-future records obscure freshness.",
-        insufficient_when: "Hosts: READ or Vulnerabilities: READ is missing, Falcon Spotlight is unlicensed (HTTP 403), credentials are refused or expired (HTTP 401), HTTP 429 exceeded retries, pagination truncated, zero active hosts or zero open/closed Spotlight records were returned (making activation indistinguishable), required settings are unset, any host has missing/future last_seen, unknown/pending internet exposure, or unknown reduced_functionality_mode, or Spotlight evaluations contain unknown statuses, far-future timestamps, missing updated_timestamp, expired-only records, or stale evaluations with zero open vulnerabilities.",
+        insufficient_when: "Hosts: READ or Vulnerabilities: READ is missing, Falcon Spotlight is unlicensed (HTTP 403), credentials are refused or expired (HTTP 401), HTTP 429 exceeded retries, pagination truncated, zero active hosts or zero open/closed Spotlight records were returned (making activation indistinguishable), required settings are unset, any host has missing/future last_seen, unknown/pending internet exposure while last seen between the two cadences, or unknown reduced_functionality_mode, or Spotlight evaluations contain unknown statuses, far-future timestamps, missing updated_timestamp, expired-only records, or stale evaluations with zero open vulnerabilities.",
         ..RuleVersion::BASE
     }],
 };
@@ -488,7 +488,12 @@ impl JudgedInputs {
             .is_some_and(|last_seen| observed_at - last_seen > max_host_window);
         let host_failed =
             self.rfm_hosts > 0 || internet_stale || internal_stale || unknown_exposure_stale;
-        let host_undecided = self.hosts_unknown_exposure > 0
+        // A host seen within the stricter window meets both, whichever kind it is.
+        let min_host_window = internet_window.min(internal_window);
+        let unknown_exposure_undecided = self
+            .oldest_unknown_exposure_last_seen
+            .is_some_and(|last_seen| observed_at - last_seen > min_host_window);
+        let host_undecided = unknown_exposure_undecided
             || self.hosts_missing_last_seen > 0
             || self.hosts_future_last_seen > 0
             || self.hosts_unknown_rfm > 0;
@@ -805,6 +810,8 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     let mut internal_hosts = 0u32;
     let mut unknown_exposure_hosts = 0u32;
 
+    // A host seen within this window meets the cadence whether or not it faces the internet.
+    let stricter_window = internet_window.zip(internal_window).map(|(a, b)| a.min(b));
     for host in &hosts {
         if overflow {
             break;
@@ -955,14 +962,19 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
                                     ),
                                 )
                             }
-                            Some(_) if exposure == HostExposure::Unknown => {
+                            Some(_)
+                                if exposure == HostExposure::Unknown
+                                    && stricter_window.is_none_or(|limit| {
+                                        inputs.observed_at - last_seen > limit
+                                    }) =>
+                            {
                                 if !checked_inc(&mut undecided_hosts) {
                                     overflow = true;
                                     break;
                                 }
                                 (
                                     HostStanding::ExposureUnknown,
-                                    "Host internet exposure is pending or unrecognized, so cadence tier cannot be judged."
+                                    "Host internet exposure is not stated, pending or unrecognized, and the host was last seen too long ago for an internet-facing one, so its cadence cannot be judged."
                                         .to_owned(),
                                 )
                             }
@@ -1415,7 +1427,10 @@ pub fn result(
         workspace,
         result,
         assessment.spotlight_api_status == SpotlightApiStatus::Active
-            && judged_inputs.hosts_unknown_exposure == 0
+            && assessment
+                .hosts
+                .iter()
+                .all(|host| host.standing != HostStanding::ExposureUnknown)
             && judged_inputs.hosts_missing_last_seen == 0
             && judged_inputs.hosts_future_last_seen == 0
             && judged_inputs.hosts_unknown_rfm == 0

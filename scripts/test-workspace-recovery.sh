@@ -68,7 +68,8 @@ def build_legacy_release():
         finally:
             archive.stdout.close()
         archive_status = archive.wait()
-    require(image.returncode == 0, "Docker could not build the pinned legacy release")
+    require(image.returncode == 0, "Docker could not build the pinned legacy release. "
+            "Set OPEN_COMPLIANCE_RECOVERY_TEST_LEGACY_IMAGE to a published image of it to skip the build")
     require(archive_status == 0, "Could not stream the pinned legacy release from Git")
     return image.stdout.decode().strip()
 

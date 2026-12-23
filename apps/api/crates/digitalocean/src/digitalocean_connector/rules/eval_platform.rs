@@ -745,6 +745,12 @@ pub(super) fn database_backups_present(
     }
 }
 
+/// Whether one of a resource's `tags` is a production tag.
+fn has_tag(tags: &[String], production: &BTreeSet<&str>) -> bool {
+    tags.iter()
+        .any(|tag| production.contains(tag.trim().to_ascii_lowercase().as_str()))
+}
+
 /// Rule 17: `digitalocean-database-high-availability`.
 pub(super) fn database_high_availability(
     rule: RuleIdentity,
@@ -986,9 +992,20 @@ pub(super) fn database_high_availability(
         }
     }
 
-    // Production was named and none of the clusters is it: a typo or a rebuilt cluster. A recorded
-    // `@1` run keeps the verdict it had.
-    if !is_v1 && evaluated_count == 0 && (!inputs.databases.is_empty() || !prod_ids.is_empty()) {
+    // Production was named and none of the clusters is it: a typo or a rebuilt cluster. A tag that
+    // marks a DOKS cluster is no typo: production then has no database. A recorded `@1` run keeps
+    // the verdict it had.
+    let only_doks_is_production = prod_ids.is_empty()
+        && prod_projects.is_empty()
+        && inputs
+            .doks_clusters
+            .iter()
+            .any(|cluster| has_tag(&cluster.tags, &prod_tags));
+    if !is_v1
+        && evaluated_count == 0
+        && !only_doks_is_production
+        && (!inputs.databases.is_empty() || !prod_ids.is_empty())
+    {
         undetermined = true;
         coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
         observations.push(obs(
@@ -1463,9 +1480,16 @@ pub(super) fn doks_ha_and_surge_upgrade(
         }
     }
 
-    // Production was named and none of the clusters is it: a typo or a rebuilt cluster.
-    let scope_unmatched =
-        evaluated_count == 0 && (!inputs.doks_clusters.is_empty() || !prod_ids.is_empty());
+    // Production was named and none of the clusters is it: a typo or a rebuilt cluster. A tag that
+    // marks a database is no typo: production then has no DOKS cluster.
+    let only_databases_are_production = prod_ids.is_empty()
+        && inputs
+            .databases
+            .iter()
+            .any(|database| has_tag(&database.tags, &prod_tags));
+    let scope_unmatched = evaluated_count == 0
+        && !only_databases_are_production
+        && (!inputs.doks_clusters.is_empty() || !prod_ids.is_empty());
     if scope_unmatched {
         coverage = coverage.and(true, CoverageReason::UnconfirmedRoster);
         observations.push(obs(

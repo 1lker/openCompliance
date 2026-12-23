@@ -4581,15 +4581,17 @@ fn defender_vulnerability_scanning_coverage(
     }
 
     let mut latest_patch_scan: HashMap<String, DateTime<Utc>> = HashMap::new();
-    for record in snapshot
-        .patch_assessment_results
-        .items
-        .iter()
-        .filter(|record| patch_assessment_ran(record))
-    {
+    // Machines whose assessment is still running or did not finish: it neither shows a scan nor
+    // proves there is none.
+    let mut unfinished_patch_scan: HashSet<String> = HashSet::new();
+    for record in &snapshot.patch_assessment_results.items {
         let Some(vm_id) = record["id"].as_str().and_then(vm_id_from_patch_resource) else {
             continue;
         };
+        if !patch_assessment_ran(record) {
+            unfinished_patch_scan.insert(vm_id);
+            continue;
+        }
         let ts = parse_rfc3339(&properties(record)["lastModifiedDateTime"])
             .or_else(|| parse_rfc3339(&properties(record)["startDateTime"]));
         if let Some(ts) = ts {
@@ -4606,6 +4608,7 @@ fn defender_vulnerability_scanning_coverage(
 
     if !vm_coverage.any_paid_defender_plan
         && latest_patch_scan.is_empty()
+        && unfinished_patch_scan.is_empty()
         && vm_coverage.unhealthy_assessments.is_empty()
         && vm_coverage.healthy_va_vms.is_empty()
     {
@@ -4696,6 +4699,16 @@ fn defender_vulnerability_scanning_coverage(
                     "VM scan not verified",
                     format!(
                         "{vm_name}: vulnerability scan coverage could not be verified because a source was not read in full."
+                    ),
+                );
+            }
+            None if unfinished_patch_scan.contains(&vm_id) => {
+                eval.undecided();
+                eval.fact(
+                    obs_key,
+                    "VM scan not finished",
+                    format!(
+                        "{vm_name}: the latest Update Manager assessment has not finished successfully, so it does not show whether the machine was scanned within {cadence_label}."
                     ),
                 );
             }

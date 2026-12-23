@@ -5214,8 +5214,17 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
             })
             .collect()
     };
-    // Production was named and no service belongs to it: a typo or a rebuilt service.
-    if in_scope.is_empty() && git_service_count > 0 {
+    // Production was named and no service belongs to it: a typo or a rebuilt service. Production
+    // that runs from images only does belong to it, and has nothing to deploy from a branch.
+    let production_runs_from_images = ctx.inputs.services.iter().any(|svc| {
+        svc.is_active()
+            && (prod_svcs.contains(svc.id.as_str())
+                || svc
+                    .environment_id
+                    .as_deref()
+                    .is_some_and(|env_id| prod_envs.contains(env_id)))
+    });
+    if in_scope.is_empty() && git_service_count > 0 && !production_runs_from_images {
         facts.push(
             "scope-unmatched",
             "Production scope matches no service",

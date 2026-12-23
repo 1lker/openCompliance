@@ -942,6 +942,13 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
                         inst.id
                     ));
                 }
+                // Internet Explorer 11 is looked for among the applications only.
+                if apps.as_ref().is_some_and(Vec::is_empty) {
+                    unproven.push(format!(
+                        "Windows managed instance {} has no SSM Application inventory collected.",
+                        inst.id
+                    ));
+                }
                 if let Some(role_entries) = roles {
                     for entry in &role_entries {
                         let Some(name_raw) = entry_field(entry, "Name") else {
