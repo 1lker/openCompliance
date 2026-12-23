@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 
 use super::{
     PublicPage, PublicTrustCenter, branding, extras::FrameworkStatus, has_public_content,
-    listed_subprocessor_condition, load_public, public_url,
+    is_public_sql, listed_subprocessor_condition, load_public, public_url,
 };
 use crate::{
     AppState, access,
@@ -757,11 +757,12 @@ async fn sitemap_entries(
              FROM trust_center_updates GROUP BY workspace_id
          ) u ON u.workspace_id = w.id
          WHERE w.id <> $1
-           AND COALESCE(s.public_visible AND s.indexing_enabled, true)
+           AND {public} AND COALESCE(s.indexing_enabled, true)
            AND (s.workspace_id IS NOT NULL OR d.workspace_id IS NOT NULL OR u.workspace_id IS NOT NULL)
            AND (w.id = ANY($2)) = $3
          ORDER BY w.id",
         listed = listed_subprocessor_condition("w.id"),
+        public = is_public_sql("w.id"),
     );
     let mut candidates = sqlx::query_as::<_, (String, bool, bool, Option<DateTime<Utc>>)>(
         sqlx::AssertSqlSafe(&statement[..]),

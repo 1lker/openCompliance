@@ -19,7 +19,7 @@ import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useTranslation } from "react-i18next";
-import { RecordNavigation, useRecordPanel, type PanelSection } from "../ui/layout/RecordNavigation";
+import { RecordNavigation, type PanelSection } from "../ui/layout/RecordNavigation";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -880,7 +880,6 @@ export function EngagementDetailSheet({
   }, [detail, requestedSection]);
 
   const { t } = useTranslation("recordNavigation");
-  const panel = useRecordPanel();
   useRecordTitle(detail?.engagement.title);
 
   const crumbs = (
@@ -1885,8 +1884,7 @@ export function EngagementDetailSheet({
   ];
 
   const navigation = (
-    <RecordNavigation key={engagement.id} target={panel} title={engagement.title}
-      back={{ href: engagementHref(register), label: t("engagements") }}
+    <RecordNavigation key={engagement.id}
       label={t("engagementSections")} current={activeSection}
       sections={availableSections.map((section) => ({
         ...section,
@@ -1952,7 +1950,7 @@ export function EngagementDetailSheet({
         title={engagement.title}
         headingId="engagement-detail-heading"
         headingRef={headingRef}
-        tabs={!panel && navigation}
+        tabs={navigation}
         status={(
           <InlineRow>
             <EngagementLifecycleState engagement={engagement} />
@@ -1968,7 +1966,7 @@ export function EngagementDetailSheet({
         notice={notice}
         facts={facts}
         plainFacts
-        overlays={<>{panel && navigation}{overlays}</>}
+        overlays={overlays}
       >
         {(isOverview || hasReviewSummary) && (
           <EngagementOutcome

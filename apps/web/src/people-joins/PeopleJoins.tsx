@@ -1,5 +1,3 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useTranslation } from "react-i18next";
@@ -88,22 +86,6 @@ function testRows(latestRun: PeopleJoinsRunSummary | null, answered: PeopleJoins
       checkId: latestRun ? latestRun[test.checkIdKey] : null,
     };
   });
-}
-
-function TestsTable({ rows }: { rows: readonly TestRow[] }) {
-  const { t } = useTranslation("people");
-  return (
-    <ConnectorTestsTable
-      label={t("peopleJoins.peopleJoinsTests")}
-      labels={{
-        test: t("peopleJoins.test"), result: t("peopleJoins.result"),
-        checked: t("peopleJoins.checked"), openCheck: t("peopleJoins.openCheck"),
-      }}
-      running={false}
-      rows={rows.map(({ why, ...row }) => ({ ...row, explicitCoverage: { detail: why ?? undefined } }))}
-      checkAction="always"
-    />
-  );
 }
 
 type RecordsSource = {
@@ -291,6 +273,8 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
           title={t("peopleJoins.theLatestResultsCouldNotBeLoaded")}
           onRetry={() => void status.refetch()}
         />
+      ) : latestRun && state.importsAfterLatestRun.length > 0 ? (
+        <Text as="p" color="secondary" role="status">{importedAfterRunText(state.importsAfterLatestRun)}</Text>
       ) : undefined}
       facts={(
         <Facts placement="page">
@@ -329,19 +313,12 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
           />
         </>
       )}
+      results={{
+        rows: testRows(latestRun, lastRun).map(({ why, ...row }) => ({ ...row, summary: why })),
+        connection: { disconnected: false, running: run.isPending, latestRun: null },
+        gap: latestRun && !latestRun.complete ? t("peopleJoins.incompleteInputs") : null,
+      }}
     >
-      <ConnectorTestsRegion title={t("peopleJoins.tests")}>
-        {latestRun && state.importsAfterLatestRun.length > 0 && (
-          <Text as="p" color="secondary" role="status">{importedAfterRunText(state.importsAfterLatestRun)}</Text>
-        )}
-        {latestRun && !latestRun.complete && (
-          <Text as="p" color="secondary" role="status">
-            {t("peopleJoins.incompleteInputs")}
-          </Text>
-        )}
-        <TestsTable rows={testRows(latestRun, lastRun)} />
-      </ConnectorTestsRegion>
-
       <Region
         title={t("peopleJoins.screeningRecords")}
         actions={(

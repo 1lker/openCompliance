@@ -58,6 +58,8 @@ export function testRow(test: AwsTest, connection: AwsConnection): ConnectorTest
   // An account no run has read yet is missing evidence too, once another account has a result.
   const undecided = test.result === null ? [] : test.accounts
     .filter((account) => !account.check || account.check.outcome === "insufficient_evidence")
+    // The page's opening sentence and the account's own row say that no run could read it.
+    .filter(({ accountId }) => !accounts.get(accountId)?.latestRun?.failure)
     .map(({ accountId }) => accountId);
   const notRead = test.accounts.flatMap(({ accountId, check: read }) => {
     if (!read || read.unreadRegions.length === 0) return [];
@@ -67,7 +69,8 @@ export function testRow(test: AwsTest, connection: AwsConnection): ConnectorTest
   return {
     ruleId: test.ruleId,
     title: test.title,
-    summary: test.statement,
+    // The rule reads as a fact, so it stands only where nothing contradicts it.
+    summary: test.result === "failed" || test.result === "insufficient_evidence" ? null : test.statement,
     coverageReasons: check?.coverageReasons,
     coverage: test.accounts.some((account) => account.check?.coverage === "partial") ? "partial" : null,
     result: (test.result ?? "not_run") as CheckResult,

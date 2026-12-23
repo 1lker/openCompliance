@@ -48558,7 +48558,7 @@
             }
           },
           "400": {
-            "description": "Invalid status or note",
+            "description": "Invalid status or note, or no version named (expected_updated_at_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -48598,7 +48598,7 @@
             }
           },
           "409": {
-            "description": "The newest version is completed (assessment_version_completed)",
+            "description": "The newest version is completed (assessment_version_completed), or the answer changed since it was read (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -48669,7 +48669,7 @@
             }
           },
           "400": {
-            "description": "Invalid rating, or an applicable threat without likelihood and impact",
+            "description": "Invalid rating, an applicable threat without likelihood and impact, or no version named (expected_updated_at_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -48709,7 +48709,7 @@
             }
           },
           "409": {
-            "description": "The newest version is completed (assessment_version_completed)",
+            "description": "The newest version is completed (assessment_version_completed), or the rating changed since it was read (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -50545,7 +50545,7 @@
             }
           },
           "400": {
-            "description": "Invalid exercise record, or a result with both a measurement and a reason",
+            "description": "Invalid exercise record, a result with both a measurement and a reason, or no version named (expected_updated_at_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -50585,7 +50585,7 @@
             }
           },
           "409": {
-            "description": "The record is not an exercise, is closed, or the request ID conflicts",
+            "description": "The record is not an exercise, is closed, changed since it was read (revision_changed), or the request ID conflicts",
             "content": {
               "application/json": {
                 "schema": {
@@ -52702,7 +52702,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -52881,7 +52881,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -53426,7 +53426,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "post": {
         "tags": [
@@ -53708,7 +53708,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | approval:workspace"
       },
       "put": {
         "tags": [
@@ -108239,9 +108239,18 @@
       "AnswerHipaaSafeguard": {
         "type": "object",
         "required": [
-          "status"
+          "status",
+          "expectedUpdatedAt"
         ],
         "properties": {
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`answeredAt` of the answer that was read, or null when there was none; required."
+          },
           "note": {
             "type": "string",
             "description": "Up to 2,000 characters after trimming; may be empty.",
@@ -189344,11 +189353,20 @@
       "RateHipaaThreat": {
         "type": "object",
         "required": [
-          "applicable"
+          "applicable",
+          "expectedUpdatedAt"
         ],
         "properties": {
           "applicable": {
             "type": "boolean"
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "`ratedAt` of the rating that was read, or null when there was none; required."
           },
           "impact": {
             "type": [
@@ -219207,7 +219225,8 @@
           "requestId",
           "exerciseType",
           "scenario",
-          "startedAt"
+          "startedAt",
+          "expectedUpdatedAt"
         ],
         "properties": {
           "endedAt": {
@@ -219219,6 +219238,11 @@
           },
           "exerciseType": {
             "$ref": "#/components/schemas/ExerciseType"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The incident's `updatedAt` that was read; a save over an incident that changed since is refused."
           },
           "memberId": {
             "type": "string"

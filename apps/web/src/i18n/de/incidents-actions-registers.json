@@ -1126,6 +1126,7 @@
   "clauseLiveMetrics": "Aktuelle Kennzahlen für Abschnitt {{clause}}",
   "clauseRecords": "Datensätze zu Abschnitt {{clause}}",
   "annexARegisters": "Register zu Anhang A",
+  "ismsRegisters": "ISMS-Register",
   "allGapKinds": "Alle Lückenarten",
   "gap": "Lücke",
   "reference": "Verweis",

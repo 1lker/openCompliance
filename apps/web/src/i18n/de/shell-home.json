@@ -653,7 +653,6 @@
     "digestOff": "Keine Zusammenfassung. Mitteilungen mit der Einstellung „Per E-Mail in der Zusammenfassung“ werden nicht gesendet.",
     "emailNotConfigured": "Ihr Posteingang ist verfügbar. Der E-Mail-Versand ist auf diesem Server noch nicht eingerichtet. Sobald das geschehen ist, gelten Ihre E-Mail-Einstellungen.",
     "noContact": "Es ist keine Kontakt-E-Mail-Adresse hinterlegt. Sie können daher noch keine E-Mails empfangen. Ein Administrator kann die Adresse unter „Mitglieder“ hinzufügen.",
-    "inTheAppDefault": "In der App (Standard)",
     "inTheApp": "In der App",
     "unsavedChanges": "Ungespeicherte Änderungen",
     "discard": "Verwerfen",

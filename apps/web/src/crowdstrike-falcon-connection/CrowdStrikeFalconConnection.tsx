@@ -1,8 +1,6 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -195,11 +193,6 @@ function buildTestRows(
   return rows;
 }
 
-function FalconTestsTable({ rows, running }: { rows: readonly FalconTestRow[]; running: boolean }) {
-  const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.crowdstrikeFalcon.crowdstrikeFalconTests")} rows={rows} running={running} />;
-}
-
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   if (error instanceof ApiError) {
     if (error.code === "connector_disconnected") return connectorText("providers.crowdstrikeFalcon.crowdstrikeFalconIsDisconnected");
@@ -385,13 +378,8 @@ export default function CrowdStrikeFalconConnection({ access }: {
       notice={<CrowdStrikeFalconNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows, connection }}
     >
-      <ConnectorTestsRegion
-        running={running}
-      >
-        <FalconTestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <CrowdStrikeFalconComputersRegion connection={connection} />
 
       <CrowdStrikeFalconAccessRegion

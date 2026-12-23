@@ -657,7 +657,6 @@
     "digestOff": "Özet yok. Özet e-postasına eklemeyi seçtiğiniz güncellemeler gönderilmez.",
     "emailNotConfigured": "Gelen kutunuz etkin. Bu sunucuda henüz e-posta kurulmadı. Kurulduğunda e-posta tercihleriniz geçerli olacak.",
     "noContact": "Kayıtlı bir iletişim e-postanız olmadığı için henüz e-posta alamazsınız. Yönetici, Üyeler bölümünden adresinizi ekleyebilir.",
-    "inTheAppDefault": "Uygulamada (varsayılan)",
     "inTheApp": "Uygulamada",
     "unsavedChanges": "Kaydedilmemiş değişiklikler",
     "discard": "Vazgeç",

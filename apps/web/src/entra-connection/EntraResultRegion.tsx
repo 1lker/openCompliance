@@ -1,16 +1,13 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { Facts } from "../ui/layout";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
-import type { EntraCatalogState } from "./useEntraConnection";
 import { timestampMs } from "../connectors/latestScope";
+import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 
 const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
   complete: "covered",
@@ -101,47 +98,11 @@ export function EntraAccountCounts({ evidence }: { evidence: EntraEvidence }) {
   );
 }
 
-/** The Tests table (DESIGN.md pattern 18) for Microsoft Entra ID and Microsoft 365 checks. */
-export default function EntraResultRegion({
-  connection,
-  catalogEntries,
-  catalogState = "ready",
-}: {
-  connection: EntraConnection;
-  catalogEntries?: readonly TestCatalogEntry[];
-  catalogState?: EntraCatalogState;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  const running = connection.lastRun?.running ?? false;
-  const rows = buildTestRows(connection, catalogEntries);
-
-  const scheduleOn = connection.schedule?.enabled ?? false;
-  const anyOutcome = rows.some((row) => row.outcome !== null);
-  return (
-    <ConnectorTestsRegion
-      isDescriptionShown
-      running={running}
-      description={!anyOutcome
-        ? running
-          ? t("providers.common.theFirstRunIsInProgressResultsAppear")
-          : scheduleOn
-            ? t("providers.entra.noResultYetTheFirstScheduledRunRecords3")
-            : t("providers.entra.noResultYetRunNowOrEnableThe3")
-        : t("providers.entra.theLatestResultsForTheTenantOpenA")}
-    >
-      <ConnectorTestsTable
-        label={t("providers.entra.microsoftEntraIDTests")}
-        labels={{ openCheck: t("providers.common.openCheck2") }}
-        running={running}
-        rows={rows.map(({ ruleId, title, outcome }) => ({
-          ruleId, title, result: outcome?.result ?? "not_run",
-          checkedAt: outcome?.checkedAt ?? null, checkId: outcome?.checkId ?? null,
-          coverage: outcome?.coverage, coverageReasons: outcome?.coverageReasons, unsetSettings: outcome?.unsetSettings,
-        }))}
-      />
-      {catalogState === "loading" && (
-        <RegionSkeleton label={t("providers.entra.loadingAdditionalMicrosoftEntraIDAndMicrosoft365")} />
-      )}
-    </ConnectorTestsRegion>
-  );
+/** The Microsoft Entra ID and Microsoft 365 tests as the page shows them; the catalogue's follow once it has loaded. */
+export function entraTestRows(connection: EntraConnection, catalogEntries?: readonly TestCatalogEntry[]): ConnectorTestRow[] {
+  return buildTestRows(connection, catalogEntries).map(({ ruleId, title, outcome }) => ({
+    ruleId, title, result: outcome?.result ?? "not_run",
+    checkedAt: outcome?.checkedAt ?? null, checkId: outcome?.checkId ?? null,
+    coverage: outcome?.coverage, coverageReasons: outcome?.coverageReasons, unsetSettings: outcome?.unsetSettings,
+  }));
 }

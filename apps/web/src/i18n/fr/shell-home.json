@@ -667,7 +667,6 @@
     "digestOff": "Aucun récapitulatif. Les mises à jour réservées au récapitulatif ne seront pas envoyées.",
     "emailNotConfigured": "Votre boîte de réception fonctionne déjà. Vos préférences d’e-mail s’appliqueront dès que le serveur sera configuré pour envoyer des e-mails.",
     "noContact": "Vous ne pouvez pas encore recevoir d’e-mails. Un administrateur doit ajouter votre adresse de contact dans Membres.",
-    "inTheAppDefault": "Dans l’application (par défaut)",
     "inTheApp": "Dans l’application",
     "unsavedChanges": "Modifications non enregistrées",
     "discard": "Abandonner",

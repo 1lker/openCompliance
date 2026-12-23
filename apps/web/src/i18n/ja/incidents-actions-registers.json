@@ -1126,6 +1126,7 @@
   "clauseLiveMetrics": "箇条{{clause}}の最新指標",
   "clauseRecords": "箇条{{clause}}の記録",
   "annexARegisters": "附属書 A の台帳",
+  "ismsRegisters": "ISMS の台帳",
   "allGapKinds": "すべてのギャップ種別",
   "gap": "ギャップ",
   "reference": "参照先",

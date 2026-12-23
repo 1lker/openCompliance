@@ -2907,6 +2907,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
                 "exerciseType",
                 OneOf(&["tabletop", "technical_restore", "failover"]),
             ),
+            required("expected_updated_at", "expectedUpdatedAt", Line(LINE_MAX)),
             optional("participants", "participants", Array(&Text(TEXT_MAX))),
             optional(
                 "restore_verification_output",

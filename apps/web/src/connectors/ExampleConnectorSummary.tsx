@@ -1,8 +1,7 @@
 import { AWS_ACCOUNT_ID } from "./constants";
-import { ConnectorTestsRegion } from "./ConnectorTestsRegion";
-import { ConnectorTestsTable } from "./ConnectorTestsTable";
+import { ConnectorOutcome, ConnectorTestGroups } from "./ConnectorResults";
 import { useTranslation } from "react-i18next";
-import { connectorCount, connectorText } from "./connectorText";
+import { connectorText } from "./connectorText";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -12,8 +11,8 @@ import { reasonText, testEntryResult } from "../test-catalog/display";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ActionLink, ContentStack, Facts, MachineText, PageFailure, PageSlot } from "../ui/layout";
-import { SegmentedBar } from "../ui/SegmentedBar";
-import { CHECK_RESULT_FORMS, type CheckResult } from "../ui/status/CheckResultBadge";
+import { OutcomeBody } from "../ui/layout/OutcomePanel";
+import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { runNeedsSettings } from "./runCoverage";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { Notice } from "../ui/states/Notice";
@@ -157,7 +156,6 @@ export function ExampleConnectorSummary({ provider, access }: {
     })
     // Catalog order within each result: `sort` is stable.
     .sort((a, b) => RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result));
-  const count = (result: CheckResult) => rows.filter((row) => row.result === result).length;
 
   return (
     <>
@@ -180,37 +178,22 @@ export function ExampleConnectorSummary({ provider, access }: {
           </Facts>
         </ContentStack>
       </PageSlot>
-      <ConnectorTestsRegion
-        title={t("connectors.testsDetail")}
-        meta={connectorText("connectors.testsTotal", { count: entries.length, number: connectorCount(entries.length) })}
-        actions={entries.length > 0 ? <ActionLink href={workspaceHref("tests", { provider })} label={t("connectors.openOnTests")} /> : undefined}
-      >
-        {entries.length === 0 ? (
-          <Text color="secondary">{t("connectors.thisConnectorHasNoBuiltInTest")}</Text>
-        ) : (
-          <ContentStack>
-            <SegmentedBar
-              total={entries.length}
-              tone="muted"
-              segments={([
-                ["failed", "error"],
-                ["insufficient_evidence", "info"],
-                ["passed", "success"],
-                ["not_run", "neutral"],
-              ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
-                .filter((segment) => segment.count > 0)}
-            />
-            <ConnectorTestsTable
-              relativeTime
-              checkAction="date"
-              rows={rows}
-              label={t("connectors.providerTests", { provider: display.label })}
-              labels={{ notRun: noRunYet }}
-              running={false}
-            />
-          </ContentStack>
-        )}
-      </ConnectorTestsRegion>
+      <ConnectorOutcome
+        rows={rows}
+        reads={{
+          name: display.label,
+          disconnected: Boolean(connector?.disconnected),
+          running: false,
+          lastRunFailed: connector?.health === "failing",
+          nextRunAt: connector?.nextRunAt ?? null,
+        }}
+      />
+      <OutcomeBody>
+        <ConnectorTestGroups
+          rows={rows}
+          action={entries.length > 0 ? <ActionLink href={workspaceHref("tests", { provider })} label={t("connectors.openOnTests")} /> : undefined}
+        />
+      </OutcomeBody>
     </>
   );
 }
