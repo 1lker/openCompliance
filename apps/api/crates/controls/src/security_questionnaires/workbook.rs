@@ -639,11 +639,18 @@ fn ask(
             sheet: sheet.to_owned(),
             cell: cell_name(row, column),
             comment_cell: comment.map(|(row, column)| cell_name(row, column)),
-            replaces: text((row, column))
-                .map(|text| text.trim().chars().take(REPLACED_TEXT_MAX).collect()),
+            replaces: text((row, column)).map(|text| shortened(text.trim())),
         }),
         choices,
     })
+}
+
+/// The start of a text, with a mark where it goes on.
+fn shortened(text: &str) -> String {
+    match text.char_indices().nth(REPLACED_TEXT_MAX) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_owned(),
+    }
 }
 
 /// What one cell gets.

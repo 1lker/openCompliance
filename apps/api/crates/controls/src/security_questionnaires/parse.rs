@@ -203,17 +203,22 @@ fn header_names(cell: &str, words: &[String], alone: bool) -> bool {
     })
 }
 
-/// A header without the hint in brackets at its end: "Answer (Yes/No/N/A)" is "Answer", and
-/// "Question (1): Do you test backups?" stays what it is.
+/// A header without the hints in brackets at its end: "Answer (Yes/No/N/A)" is "Answer", and
+/// "Question (1): Describe your backups (how often)" does not become "Question".
 fn without_brackets(cell: &str) -> &str {
-    if !cell
-        .trim_end_matches(|character: char| character.is_whitespace() || character == ':')
-        .ends_with([')', '）', ']'])
-    {
-        return cell;
+    let mut name = cell;
+    loop {
+        let shown =
+            name.trim_end_matches(|character: char| character.is_whitespace() || character == ':');
+        let open = shown
+            .ends_with([')', '）', ']'])
+            .then(|| shown.rfind(['(', '（', '[']))
+            .flatten();
+        match open {
+            Some(open) if !shown[..open].trim().is_empty() => name = &shown[..open],
+            _ => return name,
+        }
     }
-    let name = cell.split(['(', '（', '[']).next().unwrap_or_default();
-    if name.trim().is_empty() { cell } else { name }
 }
 
 /// The questions in `bytes`, an Excel workbook (a ZIP archive) or UTF-8 CSV text.
@@ -938,8 +943,8 @@ mod tests {
             [(2, 1, Some(2)), (3, 1, Some(2))]
         );
         assert_eq!(
-            places("Question,Answer\nQuestion (1): Is it encrypted?,\n"),
-            [(2, 0, Some(1))]
+            places("Question,Type,Answer\nQuestion (1): Describe it (how often),Yes/No + notes,\n"),
+            [(2, 0, Some(2))]
         );
         assert_eq!(
             places("Question,Response due,Not applicable\nA?,,\n\u{feff},,\n"),
