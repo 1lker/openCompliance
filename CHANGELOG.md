@@ -373,6 +373,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
   and what it means first, then the observations and the rule, with the facts of the shared revision beside them. It
   says how much was read and whether the check still needs review, and leads to the previous and the next shared check.
+- The app opens faster. The server no longer holds back small answers on a connection that is already in use, about
+  40 ms for each one. The code most screens share is one file that arrives after the first page's own code, a screen
+  loads ahead when you point at its link, and the sidebar's screens load while the browser is idle (not when the
+  browser saves data or the connection is slow).
 
 ## 0.2.0 (2026-12-23)
 

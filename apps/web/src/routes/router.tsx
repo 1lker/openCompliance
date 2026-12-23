@@ -43,6 +43,7 @@ import { installWorkspaceScrollRestoration } from "./scrollRestoration";
 import { embeddedHref, embeddedParent } from "./embedded";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
 import { START_SCREEN_LOADERS } from "./startScreens";
+import { leaveFailureToScreen } from "../shared/newVersion";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
 
 /** The verified session access the routes check before they load; the workspace shell keeps it current. */
@@ -71,6 +72,7 @@ function guardView(view: WorkspaceView) {
  */
 function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
   return () => load().catch((cause: unknown) => {
+    leaveFailureToScreen(cause);
     throw new ScreenLoadError(view, cause);
   });
 }
