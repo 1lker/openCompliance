@@ -640,11 +640,9 @@ pub async fn save(
             }
         }
     }
-    let configured = saved_settings::configured(
-        &saved_settings::current(&mut *tx, scope, connection)
-            .await
-            .map_err(errors::database_unavailable)?,
-    );
+    let configured = saved_settings::is_configured(&mut *tx, scope, connection)
+        .await
+        .map_err(errors::database_unavailable)?;
     if removing {
         remove_sealed(&mut tx, &member, scope, connection, &changes).await?;
     }

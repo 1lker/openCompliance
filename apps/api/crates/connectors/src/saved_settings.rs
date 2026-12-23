@@ -765,9 +765,43 @@ pub async fn current<'e>(
         .collect())
 }
 
+/// The credentials of a connector that only the server's environment gives and its form does not
+/// show: a switch for the server's own identity, or a file.
+const ENVIRONMENT_CREDENTIALS: &[(Provider, &str)] = &[
+    (
+        Provider::AzureDevops,
+        "OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY",
+    ),
+    (
+        Provider::AzureDevops,
+        "OPEN_COMPLIANCE_AZURE_DEVOPS_DELEGATED_TOKEN_FILE",
+    ),
+];
+
+/// Whether `connection` has what it needs to connect now ([`configured`]).
+pub async fn is_configured<'e>(
+    executor: impl PgExecutor<'e>,
+    scope: Scope<'_>,
+    connection: &'static Connection,
+) -> Result<bool, sqlx::Error> {
+    let from_environment = scope == Scope::Installation
+        && environment_credential(connection.provider, &config::environment);
+    Ok(from_environment || configured(&current(executor, scope, connection).await?))
+}
+
+/// Whether the environment gives `provider` a credential its form does not show. A switch set to
+/// `false` or `0` gives none.
+fn environment_credential(provider: Provider, lookup: config::Lookup<'_>) -> bool {
+    ENVIRONMENT_CREDENTIALS
+        .iter()
+        .filter(|(of, _)| *of == provider)
+        .filter_map(|(_, key)| lookup(key))
+        .any(|value| !value.trim().eq_ignore_ascii_case("false") && value.trim() != "0")
+}
+
 /// Whether `fields` hold what the connector needs to connect: every required setting, one of the
 /// form's alternatives, and, of a form that names neither, a secret.
-pub fn configured(fields: &[Current]) -> bool {
+fn configured(fields: &[Current]) -> bool {
     let set = |field: &&Current| field.source != Source::Unset;
     let required = |field: &&Current| !field.field.optional && !field.field.alternative;
     let one_of = |choice: fn(&Field) -> bool| {
@@ -794,7 +828,7 @@ pub async fn record_removal(
     before: bool,
 ) -> Result<(), sqlx::Error> {
     let provider = connection.provider.as_str();
-    let after = configured(&current(&mut *tx, scope, connection).await?);
+    let after = is_configured(&mut *tx, scope, connection).await?;
     if after {
         return sqlx::query(
             "UPDATE connector_settings_removals SET restored_at = statement_timestamp()
@@ -836,7 +870,7 @@ async fn end_removals(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
         else {
             continue;
         };
-        if configured(&current(pool, Scope::Installation, connection).await?) {
+        if is_configured(pool, Scope::Installation, connection).await? {
             sqlx::query(
                 "UPDATE connector_settings_removals SET restored_at = statement_timestamp()
                  WHERE provider = $1 AND restored_at IS NULL",
@@ -1140,6 +1174,22 @@ pub async fn switch(
     member_id: &str,
 ) -> Result<bool, sqlx::Error> {
     let changed = if on {
+        // What was read before counts no more: the connector may now read another account.
+        sqlx::query(
+            "INSERT INTO connector_settings_removals
+                 (workspace_id, provider, removed_at, removed_by_member_id, restored_at)
+             SELECT workspace.id, off.provider, off.updated_at, off.updated_by_member_id,
+                    statement_timestamp()
+             FROM connector_switches off
+             JOIN workspaces workspace
+               ON off.workspace_id IS NULL OR workspace.id = off.workspace_id
+             WHERE off.provider = $1 AND off.workspace_id IS NOT DISTINCT FROM $2
+             ON CONFLICT (workspace_id, provider, removed_at) DO NOTHING",
+        )
+        .bind(provider.as_str())
+        .bind(scope.workspace_id())
+        .execute(&mut *tx)
+        .await?;
         sqlx::query(
             "DELETE FROM connector_switches
               WHERE provider = $1 AND workspace_id IS NOT DISTINCT FROM $2",

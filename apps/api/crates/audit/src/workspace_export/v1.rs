@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0584. Every identifier is explicit.
+//! Snapshot boundary at migration 0588. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -335,6 +335,11 @@ pub(super) const TABLES: &[Table] = &[
             started_at, finished_at, outcome, complete, failure, check_id],
         Export(Project) => [receipt],
     ),
+    table!(aws_accounts, Export(Workspace),
+        Export(Portable) => [workspace_id, account_id, name, role_arn, regions,
+            added_by_member_id, added_at, removed_by_member_id, removed_at],
+        Never(Secret) => [external_id],
+    ),
     table!(aws_check_schedules, Export(Workspace),
         Export(Portable) => [workspace_id, interval_hours, enabled, updated_by_member_id,
             updated_at],
@@ -342,7 +347,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(aws_runs, Export(Workspace),
         Export(Portable) => [id, workspace_id, account_id, trigger, requested_by_member_id,
-            started_at, finished_at, complete, failure],
+            started_at, finished_at, complete, failure, collection_complete],
         Export(Project) => [regions, unread_regions, checks],
     ),
     table!(azure_check_schedules, Export(Workspace),
