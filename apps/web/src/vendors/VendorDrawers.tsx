@@ -68,6 +68,7 @@ import {
   type VendorRiskScores,
   type VendorTier,
 } from "./transport";
+import { applicableTierQuestions, baselineTierOf, higherTier } from "./tierQuestions";
 import { RISK_SCORES, treatmentStrategies } from "../risk-register/transport";
 import { useCatalogPick } from "./useCatalogPick";
 import { VendorCatalogPicker } from "./VendorCatalogPicker";
@@ -518,20 +519,6 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   );
 }
 
-const TIER_RANK: Record<VendorTier, number> = { low: 0, medium: 1, high: 2 };
-
-function higherTier(left: VendorTier, right: VendorTier): VendorTier {
-  return TIER_RANK[right] > TIER_RANK[left] ? right : left;
-}
-
-/** The tier questions that can still raise the tier above what the data shared already sets. */
-function applicableTierQuestions(vendor: Vendor, tiering: Tiering) {
-  const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
-  return tiering.questions.filter((question) =>
-    question.options.some((option) => TIER_RANK[option.tier] > TIER_RANK[baselineTier]),
-  );
-}
-
 type ScoreDraft = { likelihood: string | null; impact: string | null };
 
 function scoreDraft(scores: VendorRiskScores | null | undefined): ScoreDraft {
@@ -627,7 +614,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
   const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(vendor.tierAnswers ?? {}) }));
   const queryClient = useQueryClient();
   const write = useWrite(onAccessChange);
-  const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
+  const baselineTier = baselineTierOf(vendor, tiering);
   const applicableQuestions = applicableTierQuestions(vendor, tiering);
   const unanswered = applicableQuestions.find((question) => !answers[question.id]);
   const { showMissing, missingStatus } = useMissingInput(unanswered ? [unanswered.id, t("allQuestionsRequired")] : null);

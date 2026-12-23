@@ -7,7 +7,8 @@ import { formatCount } from "../ui/format";
 import { formatInlineCount, translate } from "./labels";
 import { Field } from "@astryxdesign/core/Field";
 import { ChoiceGrid, CurrentSelector, DocumentSelection, QuestionGroup } from "../ui/forms/ReviewFields";
-import { VendorNavigation, type VendorRecordProps } from "./VendorRecord";
+import { applicableTierQuestions } from "./tierQuestions";
+import { tierTaskLabel, VendorNavigation, type VendorRecordProps } from "./VendorRecord";
 import { VendorStatusText } from "./VendorFacts";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -857,9 +858,9 @@ function LoadedQuestionnairePage({
         <EmptyState
           headingLevel={2}
           title={tVendor("tierRequired")}
-          description={tVendor("tierFirst")}
+          description={tVendor(applicableTierQuestions(vendor, detail.tiering).length > 0 ? "tierFirst" : "tierScopeHint")}
           actions={!isVendorEnded
-            ? <Button label={tVendor("answerTierQuestions")} variant="secondary" onClick={() => setOverlay({ kind: "tier" })} />
+            ? <Button label={tierTaskLabel(vendor, detail.tiering)} variant="secondary" onClick={() => setOverlay({ kind: "tier" })} />
             : undefined}
         />
       ) : effectivePhase === "missing" ? (

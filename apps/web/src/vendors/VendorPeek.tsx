@@ -80,7 +80,7 @@ export function VendorPeek({
   const startsAtQuestionnaire = vendor !== null && primary === "review" && awaitsFirstReview(vendor)
     && canReadReviewQuestions(access) && vendor.tier !== null;
   const menuItems: MoreMenuProps["items"] = vendor && detail && canManage
-    ? vendorMenuItems(vendor, primary, { canApprove, startsAtQuestionnaire }, onTask)
+    ? vendorMenuItems(vendor, detail.tiering, primary, { canApprove, startsAtQuestionnaire }, onTask)
     : [];
 
   const footer = vendor ? (
@@ -92,17 +92,17 @@ export function VendorPeek({
           href={vendorRecordHref(route, vendor.id)}
         />
       </NavigationRoot>
-      {primary && vendor && (startsAtQuestionnaire ? (
+      {primary && vendor && detail && (startsAtQuestionnaire ? (
         <NavigationRoot onClick={onNavigate}>
           <Button
-            label={primaryLabel(primary, vendor)}
+            label={primaryLabel(primary, vendor, detail.tiering)}
             variant="primary"
             href={vendorQuestionnaireHref(route, vendor.id)}
           />
         </NavigationRoot>
       ) : (
         <Button
-          label={primaryLabel(primary, vendor)}
+          label={primaryLabel(primary, vendor, detail.tiering)}
           variant="primary"
           onClick={() => onTask(primary)}
         />
