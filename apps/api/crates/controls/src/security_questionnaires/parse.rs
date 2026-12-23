@@ -138,6 +138,7 @@ struct HeaderWords {
     ours: BTreeMap<String, Vec<String>>,
     lower: BTreeMap<String, Vec<String>>,
     closed: BTreeMap<String, Vec<String>>,
+    titles: BTreeMap<String, Vec<String>>,
 }
 
 /// The words of every language that name each column, folded.
@@ -157,6 +158,8 @@ struct Words {
     lower: Vec<String>,
     /// Phrases that say a block or a sheet is not ours to fill.
     closed: Vec<String>,
+    /// More of them, for a line of its own in a document.
+    titles: Vec<String>,
 }
 
 static WORDS: LazyLock<Words> = LazyLock::new(|| {
@@ -180,6 +183,7 @@ static WORDS: LazyLock<Words> = LazyLock::new(|| {
         ours,
         lower: fold_all(words.lower),
         closed: fold_all(words.closed),
+        titles: fold_all(words.titles),
     }
 });
 
@@ -1021,12 +1025,22 @@ fn is_theirs(cell: &str) -> bool {
 
 /// Whether a title, a header or the name of a sheet says that the customer fills in what stands
 /// below: "For internal use only", but not "For vendor use only".
-pub(super) fn is_closed(title: &str) -> bool {
+fn is_closed(title: &str) -> bool {
+    has_phrase(title, &WORDS.closed)
+}
+
+/// The same for a line of its own in a document.
+pub(super) fn is_closing_line(line: &str) -> bool {
+    is_closed(line) || has_phrase(line, &WORDS.titles)
+}
+
+/// Whether a title has one of `phrases` with no word beside it that says it is ours.
+fn has_phrase(title: &str, phrases: &[String]) -> bool {
     if title.len() > 4 * TITLE_MAX {
         return false;
     }
     let title = fold(title);
-    WORDS.closed.iter().any(|phrase| {
+    phrases.iter().any(|phrase| {
         title
             .split_once(phrase.as_str())
             .is_some_and(|(before, after)| {
@@ -1899,15 +1913,19 @@ fn questions(
                 TEXT_MAX,
             )?
             // "Answer:" beside the cell for the question in the row above.
-            .filter(|question| layout.header_row.is_some() || !names_answer(question))
-            {
+            .filter(|question| {
+                !(about.in_document && layout.header_row.is_none() && names_answer(question))
+            }) {
                 let spot = columns
                     .answer_column
                     .filter(|_| is_ours && is_certain && doubt == Doubt::None)
                     .filter(|_| about.closed_from.is_none_or(|from| *number < from))
                     // "Auditor signature" beside an empty cell, with no header above.
                     .filter(|_| {
-                        layout.header_row.is_some() || !is_short(&question) || !is_theirs(&question)
+                        !about.in_document
+                            || layout.header_row.is_some()
+                            || !is_short(&question)
+                            || !is_theirs(&question)
                     })
                     .map(|answer_column| Spot {
                         sheet: sheet.to_owned(),

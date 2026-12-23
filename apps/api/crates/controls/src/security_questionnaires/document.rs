@@ -3,7 +3,7 @@
 //!
 //! Each table reads like a sheet, named after the short line above it. Questions written as
 //! paragraphs, each ending in a question mark, read as one more sheet with no name; their answers
-//! go into the empty paragraph below, or into a new one, where nothing but the next question or
+//! go into the empty paragraph below, or into a new one, where nothing but the next question or a
 //! heading follows. Below a title such as "For internal use only" nothing is filled up to the next
 //! heading of its level. The document is never rebuilt: only the
 //! answered cells and paragraphs change in its XML, and every other part is copied as it is. A
@@ -18,13 +18,16 @@ use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 
 use super::active::{Kind, is_inert};
-use super::parse::{ParsedQuestion, Row, Spot, asks, heads_question, is_closed, names_answer};
+use super::parse::{
+    ParsedQuestion, Row, Spot, asks, heads_question, is_closing_line, names_answer,
+};
 use super::workbook::{
     AnswerPlace, Asked, CHOICES_BYTES_MAX, Filling, repack, shortened, storable, trial, usable,
 };
 use crate::framework_packs::publisher::archive::Archive;
 use crate::framework_packs::publisher::xlsx::{COLUMNS_MAX, ROWS_MAX};
 use crate::framework_packs::publisher::xml::{attribute, reference};
+use crate::limits::TEXT_MAX;
 
 const MAIN_PART: &str = "word/document.xml";
 const STYLES_PART: &str = "word/styles.xml";
@@ -38,7 +41,7 @@ const DEPTH_MAX: usize = 128;
 const TABLES_MAX: usize = 500;
 /// The longest line above a table that names it.
 const TABLE_NAME_MAX: usize = 100;
-/// The most words a line has that closes what stands below it; a longer one is an instruction.
+/// The most words a sentence has that closes what stands below it; a longer one is an instruction.
 const CLOSING_WORDS_MAX: usize = 8;
 /// How many styles one may be based on in turn, as in Word.
 const STYLE_CHAIN_MAX: usize = 11;
@@ -84,6 +87,8 @@ const MARKERS: [&str; 7] = [
     "permEnd",
     "proofErr",
 ];
+/// What a hint may have in its look that an answer in its place must not take over.
+const HINT_LOOK: [&str; 3] = ["vanish", "webHidden", "color"];
 /// What Google Docs puts before the tag of the controls it keeps its own notes in.
 const GOOGLE_TAG: &str = "goog_rdk_";
 /// Tracked changes to the end of a paragraph, which a run does not have.
@@ -270,21 +275,37 @@ impl Node {
         })
     }
 
-    /// Whether a paragraph has a field in it. The controls of Google Docs' own notes are none.
+    /// Whether a content control is one of Google Docs' own notes.
+    fn is_note(&self, xml: &str) -> bool {
+        self.child(xml, "sdtPr")
+            .and_then(|properties| properties.child(xml, "tag")?.attribute(xml, "val"))
+            .is_some_and(|tag| tag.starts_with(GOOGLE_TAG))
+    }
+
+    /// Whether a paragraph has a field in it.
     fn has_field(&self, xml: &str) -> bool {
-        self.children.iter().any(|child| {
-            let is_note = || {
-                child
-                    .child(xml, "sdtPr")
-                    .and_then(|properties| properties.child(xml, "tag")?.attribute(xml, "val"))
-                    .is_some_and(|tag| tag.starts_with(GOOGLE_TAG))
-            };
-            match child.name(xml) {
-                "fldChar" | "fldSimple" => true,
-                "sdt" if !is_note() => true,
-                _ => child.has_field(xml),
-            }
+        self.children.iter().any(|child| match child.name(xml) {
+            "fldChar" | "fldSimple" => true,
+            "sdt" if !child.is_note(xml) => true,
+            _ => child.has_field(xml),
         })
+    }
+
+    /// How many more fields start in it than end.
+    fn open_fields(&self, xml: &str) -> i32 {
+        self.children
+            .iter()
+            .map(|child| {
+                if child.name(xml) != "fldChar" {
+                    return child.open_fields(xml);
+                }
+                match child.attribute(xml, "fldCharType").as_deref() {
+                    Some("begin") => 1,
+                    Some("end") => -1,
+                    _ => 0,
+                }
+            })
+            .sum()
     }
 
     /// Whether a paragraph is an item of a list.
@@ -452,6 +473,10 @@ struct Cell<'n> {
     is_merged: bool,
     /// One of several cells under one header.
     is_split: bool,
+    /// Goes on with the cell above.
+    is_continued: bool,
+    /// No cell before it in its row leaves the row to the customer.
+    is_open: bool,
 }
 
 impl Cell<'_> {
@@ -509,28 +534,27 @@ impl<'n> Document<'n> {
         };
         let mut names = HashSet::new();
         let mut line = String::new();
-        // The level of the title that closes what stands below it.
-        let mut closed: Option<u32> = None;
+        let mut closing = Closing::default();
+        // How many fields are open: a table of contents is one field over many paragraphs.
+        let mut fields = 0_i32;
         for (index, block) in blocks.iter().enumerate() {
             match block.node.name(xml) {
                 "p" => {
+                    let before = fields;
+                    fields += block.node.open_fields(xml);
                     let text = block.text(xml);
-                    if text.is_empty() {
+                    if text.is_empty() || before > 0 || fields > 0 {
                         continue;
                     }
                     let level = source.heading(block.node);
-                    if level.is_some_and(|level| closed.is_some_and(|closed| level <= closed)) {
-                        closed = None;
-                    }
+                    closing.pass(&text, level);
                     if asks(&text) {
-                        let below = if closed.is_some() {
+                        let below = if closing.is_closed() {
                             Below::Unclear
                         } else {
                             below(source, *block, &blocks[index + 1..])
                         };
                         document.questions.push((*block, below));
-                    } else if closed.is_none() && closes(&text) {
-                        closed = Some(level.unwrap_or(u32::MAX));
                     }
                     line = text;
                 }
@@ -551,7 +575,19 @@ impl<'n> Document<'n> {
                     } else {
                         format!("{UNNAMED}{}", document.tables.len() + 1)
                     };
-                    let table = Table::read(xml, name, block, closed.is_some());
+                    let table = Table::read(xml, name, block, closing.is_closed());
+                    // A banner drawn as a table of one cell.
+                    if let [row] = table.rows.as_slice()
+                        && let [cell] = row.as_slice()
+                    {
+                        let text = cell.text(xml);
+                        closing.pass(&text, None);
+                        // A long box holds instructions.
+                        if text.chars().count() > TEXT_MAX {
+                            continue;
+                        }
+                    }
+                    closing.is_first = false;
                     if table.is_card {
                         for cells in &table.rows {
                             if let [name, question] = cells.as_slice()
@@ -584,6 +620,55 @@ impl<'n> Document<'n> {
     }
 }
 
+/// Which part of a document its titles leave to the customer.
+struct Closing {
+    /// The level of the title that closes what stands below it.
+    level: Option<u32>,
+    /// The level of the last heading.
+    heading: u32,
+    /// A line that is no heading has just closed: the heading right below it is closed too.
+    is_fresh: bool,
+    /// Nothing but text has come yet.
+    is_first: bool,
+}
+
+impl Default for Closing {
+    fn default() -> Self {
+        Self {
+            level: None,
+            heading: u32::MAX,
+            is_fresh: false,
+            is_first: true,
+        }
+    }
+}
+
+impl Closing {
+    fn is_closed(&self) -> bool {
+        self.level.is_some()
+    }
+
+    /// Takes in the next line, a heading of `level` or a plain one.
+    fn pass(&mut self, text: &str, level: Option<u32>) {
+        if let Some(level) = level {
+            self.heading = level;
+            if self.is_fresh {
+                self.level = Some(level);
+            } else if self.level.is_some_and(|closed| level <= closed) {
+                self.level = None;
+            }
+        }
+        self.is_fresh = false;
+        // "Classification: internal use only" at the top is about the document.
+        let is_label = self.is_first && level.is_none() && text.contains([':', '：']);
+        if self.level.is_none() && !is_label && closes(text, level.is_some()) {
+            self.level = Some(level.unwrap_or(self.heading));
+            self.is_fresh = level.is_none();
+        }
+        self.is_first &= level.is_none() && !asks(text);
+    }
+}
+
 impl<'n> Table<'n> {
     fn cell(&self, row: u32, column: u32) -> Option<&Cell<'n>> {
         let cells = self.rows.get(usize::try_from(row).ok()?.checked_sub(1)?)?;
@@ -596,19 +681,34 @@ impl<'n> Table<'n> {
         let mut closed_from = is_closed.then_some(1);
         // How many columns the text that starts in each one stands over.
         let mut spans: HashMap<u32, u32> = HashMap::new();
+        // The columns whose last cell closes the rows it stands beside.
+        let mut sides: HashSet<u32> = HashSet::new();
         for (number, cells) in (1..).zip(&mut rows) {
             if let [cell] = cells.as_slice() {
-                if is_wide && closed_from.is_none() && closes(&cell.text(xml)) {
+                if is_wide && closed_from.is_none() && closes(&cell.text(xml), true) {
                     closed_from = Some(number);
                 }
                 continue;
             }
-            for cell in cells {
+            for cell in cells.iter_mut() {
                 let above = spans.entry(cell.column).or_insert(1);
                 cell.is_split = cell.span < *above;
                 if cell.span > *above && !cell.text(xml).is_empty() {
                     *above = cell.span;
                 }
+            }
+            // "For internal use only" at the side of its rows, in a cell joined over them.
+            let mut is_ours = true;
+            for cell in cells.iter_mut() {
+                if cell.is_continued {
+                    is_ours &= !sides.contains(&cell.column);
+                } else if closes(&cell.text(xml), true) {
+                    sides.insert(cell.column);
+                    is_ours = false;
+                } else {
+                    sides.remove(&cell.column);
+                }
+                cell.is_open = is_ours;
             }
         }
         let is_card = is_card(xml, &rows);
@@ -638,14 +738,23 @@ fn is_card(xml: &str, rows: &[Vec<Cell<'_>>]) -> bool {
         && names_answer(&answer.text(xml))
 }
 
-/// Whether a line is a title that leaves what stands below it to the customer.
-fn closes(line: &str) -> bool {
-    line.split_whitespace().count() <= CLOSING_WORDS_MAX && is_closed(line) && !asks(line)
+/// Whether a line leaves what stands below it to the customer: a title of any length, or a short
+/// sentence.
+fn closes(line: &str, is_title: bool) -> bool {
+    if asks(line) {
+        return false;
+    }
+    if is_title {
+        return is_closing_line(line);
+    }
+    line.split(['.', '!', '\n', '。', '！']).any(|sentence| {
+        sentence.split_whitespace().count() <= CLOSING_WORDS_MAX && is_closing_line(sentence)
+    })
 }
 
 /// Where the answer to a written question goes, from what stands after it. Only the next question,
-/// a heading or the end make a place sure: options, an instruction or a label such as "Answer:"
-/// belong to the question.
+/// a heading or the end make a place sure: options, an instruction or a label such as "Answer:",
+/// also as a heading, belong to the question.
 fn below<'n>(source: &Source, question: Block<'n>, rest: &[Block<'n>]) -> Below<'n> {
     let xml = source.main.as_str();
     // A field in the question's own line is the place, and one that ends a section has the next
@@ -689,42 +798,28 @@ fn below<'n>(source: &Source, question: Block<'n>, rest: &[Block<'n>]) -> Below<
     let is_sure = next.is_none_or(|next| match next.node.name(xml) {
         "sectPr" => true,
         "p" => {
-            asks(&next.text(xml)) || source.heading(next.node).is_some() || is_title(xml, next.node)
+            let text = next.text(xml);
+            let own = source.heading(question.node).unwrap_or(u32::MAX);
+            let is_heading = source.heading(next.node).is_some_and(|level| level <= own);
+            asks(&text)
+                || is_heading
+                    && !names_answer(&text)
+                    && !has_form(&text)
+                    && !next.node.has_field(xml)
         }
         _ => false,
     });
     match empty {
         _ if !is_sure => Below::Unclear,
         Some(empty) => Below::Into(empty),
-        None if question.access == Access::Free => Below::New,
+        // A control around the question holds nothing but the question.
+        None if question.access == Access::Free
+            && question.control.is_none_or(|control| control.is_note(xml)) =>
+        {
+            Below::New
+        }
         None => Below::Unclear,
     }
-}
-
-/// Whether a paragraph is a short line all in bold, as headings without a style are, and no label
-/// of an answer or an item of a list.
-fn is_title(xml: &str, paragraph: &Node) -> bool {
-    let text = paragraph.trimmed(xml);
-    let is_bold = |run: &Node| {
-        run.child(xml, "rPr")
-            .and_then(|look| look.child(xml, "b"))
-            .is_some_and(|bold| {
-                !matches!(
-                    bold.attribute(xml, "val").as_deref(),
-                    Some("0" | "false" | "off")
-                )
-            })
-    };
-    text.chars().count() <= TABLE_NAME_MAX
-        && !text.ends_with([':', '：'])
-        && !names_answer(&text)
-        && !has_form(&text)
-        && !paragraph.is_item(xml)
-        && paragraph
-            .children
-            .iter()
-            .filter(|child| child.name(xml) == "r" && !child.trimmed(xml).is_empty())
-            .all(is_bold)
 }
 
 /// How a line to write on is drawn.
@@ -795,6 +890,14 @@ fn rows<'n>(xml: &str, table: &Block<'n>) -> Vec<Vec<Cell<'n>>> {
                         span,
                         is_merged,
                         is_split: false,
+                        is_continued: block
+                            .node
+                            .child(xml, "tcPr")
+                            .and_then(|properties| properties.child(xml, "vMerge"))
+                            .is_some_and(|joined| {
+                                joined.attribute(xml, "val").as_deref() != Some("restart")
+                            }),
+                        is_open: true,
                     }
                 })
                 .take_while(|cell| cell.column < COLUMNS_MAX)
@@ -916,11 +1019,12 @@ impl Slot<'_> {
                 }
             },
         };
-        let run = run(
-            prefix,
-            look.map_or("", |look| &xml[look.whole.clone()]),
-            text,
-        );
+        let look = match look {
+            Some(look) if !self.node.trimmed(xml).is_empty() => own_look(xml, look),
+            Some(look) => xml[look.whole.clone()].to_owned(),
+            None => String::new(),
+        };
+        let run = run(prefix, &look, text);
         let paragraph = |of: &Node| {
             let properties = of
                 .first(xml, "p")
@@ -956,6 +1060,19 @@ impl Slot<'_> {
             }
         }
     }
+}
+
+/// The look of the text an answer replaces, without what makes a hint grey or hides it.
+fn own_look(xml: &str, look: &Node) -> String {
+    let mut out = String::new();
+    let mut copied = look.whole.start;
+    for child in &look.children {
+        if HINT_LOOK.contains(&child.name(xml)) {
+            out.push_str(&xml[copied..child.whole.start]);
+            copied = child.whole.end;
+        }
+    }
+    out + &xml[copied..look.whole.end]
 }
 
 /// The bookmarks other places in the document may point to.
@@ -1169,7 +1286,7 @@ fn cell_slot<'n>(xml: &str, table: &Table<'n>, row: u32, column: u32) -> Option<
         return None;
     }
     let cell = table.cell(row, column)?;
-    if cell.is_merged || cell.is_split {
+    if cell.is_merged || cell.is_split || !cell.is_open {
         return None;
     }
     cell.block.slot(xml)
