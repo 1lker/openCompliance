@@ -114,6 +114,10 @@ pub(super) async fn still_open(
             Some(peek) => work_item_open(connection, member, peek).await,
             None => Ok(true),
         },
+        "corrective-actions" => match link.get("nonconformity") {
+            Some(id) => nonconformity_open(connection, member, id).await,
+            None => Ok(MANAGE_PROGRAM.admits(member)),
+        },
         "assigned-policies" => Ok(true),
         "audits" if record == Some("questionnaires") => Ok(MANAGE_PROGRAM.admits(member)),
         "audits" if record == Some("engagements") => match link.get("engagement") {
@@ -246,6 +250,30 @@ async fn work_item_open(
         "SELECT EXISTS (SELECT 1 FROM {table}
                         WHERE workspace_id=$1 AND id::text=$2 AND owner_member_id=$3)"
     )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+}
+
+/// A corrective action opens for members who manage the program and for its current owner.
+async fn nonconformity_open(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: &str,
+) -> Result<bool, sqlx::Error> {
+    if MANAGE_PROGRAM.admits(member) {
+        return Ok(true);
+    }
+    if !ASSIGNED_WORK.admits(member) {
+        return Ok(false);
+    }
+    sqlx::query_scalar(
+        "SELECT COALESCE((SELECT owner_member_id = $3 FROM nonconformity_revisions
+                          WHERE workspace_id = $1 AND nonconformity_id::text = $2
+                          ORDER BY revision DESC LIMIT 1), FALSE)",
+    )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)
