@@ -30,6 +30,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
 - A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
   in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
+- The Controls list opens with a bar of how the controls stand, and each row says why in words ("2 of 18 checks
+  failed") instead of a status badge. The filters are together behind one button, which can also show retired controls.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
