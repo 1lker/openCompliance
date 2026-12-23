@@ -432,6 +432,18 @@ async fn a_member_whose_digest_is_off_gets_no_digest() {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["digest"], "off");
+        // The change is in Activity once: saving the same choices again is no change.
+        let (status, _) = put(&app, MINE, &cookie, json!({ "categories": [], "digest": "off" })).await;
+        assert_eq!(status, StatusCode::OK);
+        let recorded: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM access_events
+             WHERE workspace_id = $1 AND member_id = 'priya' AND kind = 'member_notifications_changed'",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(recorded, 1);
 
         worker::prepare_digests(&app_state(&pool, None), &config)
             .await

@@ -466,6 +466,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A cloud install's update removes the Open Compliance images that earlier updates replaced, except the last
   one. A server that follows `main` with automatic updates kept all of them until its disk was full and the app
   stopped.
+- The Activity log says more about each change. Reviews of a control and changes of a member's own notification choices
+  are recorded now, the review on the control's own Activity tab too. A row about a member names that member, and
+  shows the role, the name or the holder before and after where it was recorded. Turning AI assistant access on or
+  off, and creating, editing or completing a task, each has its own entry, and a task's entry opens the task. Events
+  from before the update keep the words they had. A link to one event opens it however many newer events there are.
 
 ## 0.2.0 (2026-12-23)
 

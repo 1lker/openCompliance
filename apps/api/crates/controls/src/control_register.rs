@@ -1211,6 +1211,8 @@ pub(crate) enum ControlActivity {
     EvidenceRequestReassigned,
     /// A request's due date changed; the change by its ID.
     EvidenceRequestDueDateChanged(i64),
+    /// A review was recorded; the review by its ID.
+    Reviewed(i64),
 }
 
 pub(crate) async fn record_activity(
@@ -1246,9 +1248,12 @@ async fn record_activity_through(
         ControlActivity::EvidenceRequestDueDateChanged(_) => {
             "control_evidence_request_due_date_changed"
         }
+        ControlActivity::Reviewed(_) => "control_reviewed",
     };
     let item = match activity {
-        ControlActivity::EvidenceRequestDueDateChanged(change) => Some(change.to_string()),
+        ControlActivity::EvidenceRequestDueDateChanged(item) | ControlActivity::Reviewed(item) => {
+            Some(item.to_string())
+        }
         _ => None,
     };
     sqlx::query(
