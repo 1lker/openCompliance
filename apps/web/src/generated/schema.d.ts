@@ -40818,6 +40818,8 @@ export interface components {
             readByDefault: boolean;
             /** Format: int32 */
             sectionColumn: number | null;
+            /** @description How many of them have no cell for their answer in the file, when it can be given back. */
+            withoutCell: number;
         };
         /**
          * @description Why a sheet gives no questions.

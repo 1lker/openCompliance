@@ -190725,6 +190725,7 @@
           "hidden",
           "columns",
           "questionCount",
+          "withoutCell",
           "problem",
           "readByDefault"
         ],
@@ -190805,6 +190806,11 @@
               "null"
             ],
             "format": "int32",
+            "minimum": 0
+          },
+          "withoutCell": {
+            "type": "integer",
+            "description": "How many of them have no cell for their answer in the file, when it can be given back.",
             "minimum": 0
           }
         }

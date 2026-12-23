@@ -877,6 +877,8 @@ struct AnswerCells<'a> {
     /// How many rows have a question, and how many of them have text in the answer cell.
     questions: usize,
     filled: usize,
+    /// The same two numbers for the rows above each row from `first` on.
+    above: Vec<(usize, usize)>,
 }
 
 impl<'a> AnswerCells<'a> {
@@ -908,8 +910,12 @@ impl<'a> AnswerCells<'a> {
         let mut texts = HashMap::new();
         let mut known = HashSet::new();
         let (mut questions, mut filled) = (0, 0);
-        for (number, row) in asked().filter(|(row, _)| !has_own_questions || !is_like_header(*row))
-        {
+        let mut before = Vec::with_capacity(end - first);
+        for (number, row) in &rows[first..end] {
+            before.push((questions, filled));
+            if !row.contains_key(&question) || has_own_questions && is_like_header(*number) {
+                continue;
+            }
             questions += 1;
             *looks.entry(look(*number, answer)).or_default() += 1;
             if let Some(cell) = row.get(&answer) {
@@ -942,6 +948,7 @@ impl<'a> AnswerCells<'a> {
             texts,
             questions,
             filled,
+            above: before,
         })
     }
 
@@ -1021,7 +1028,11 @@ impl<'a> AnswerCells<'a> {
                 let look = |row: u32| formats.look(row, self.question);
                 above.len() < 2 && (look(*before) != look(*number) || is_after_gap(index - 1))
             };
-        (is_first && self.times(cell) < SHARED_ANSWERS_MIN || self.filled == 1)
+        // Where most questions above have an answer already, this is one more.
+        let (questions, filled) = self.above[index - self.first];
+        let is_answered = filled > 1 && 2 * filled >= questions;
+        let is_known = is_answered || self.times(cell) >= SHARED_ANSWERS_MIN;
+        (is_first && !is_known || self.filled == 1)
             && asked.is_none_or(|asked| !is_sentence(asked))
             && is_short(cell)
     }
@@ -1703,6 +1714,8 @@ mod tests {
         assert_eq!(answered(earlier), [false; 3]);
         let score = "Question,Answer,Score\nMFA is on,Yes,5\nLogs are kept,In part,3\n";
         assert_eq!(formatted(score, &[1]), [true; 2]);
+        let sections = "Question,Answer\nMFA is on,Yes\nLogs are kept,In part\nAccess,\nReviews happen,Yearly\n";
+        assert_eq!(formatted(sections, &[1, 4]), [true; 4]);
         let hint = "Question,Answer\n,Yes/No/NA\nLogs are kept,\n";
         assert_eq!(formatted(hint, &[1, 2]), [true]);
         let narrow =
