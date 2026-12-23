@@ -595,19 +595,20 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     assert_eq!(ledger(&pool).await, applied);
 
     // A host-issued sign-in code is only for an administrator who exists; asking never makes one.
-    let (exit, _, stderr) = run(&["sign-in-code"], Some(&url), &[]);
+    let release = [("OPEN_COMPLIANCE_RELEASE", "0.1.1")];
+    let (exit, _, stderr) = run(&["sign-in-code"], Some(&url), &release);
     assert_ne!(exit, 0);
     assert!(stderr.contains("no administrator yet"), "{stderr}");
     let (exit, _, stderr) = run(
         &["issue-access", "default", "alex", "operator"],
         Some(&url),
-        &[],
+        &release,
     );
     assert_eq!(exit, 0, "{stderr}");
-    let (exit, code, stderr) = run(&["sign-in-code"], Some(&url), &[]);
+    let (exit, code, stderr) = run(&["sign-in-code"], Some(&url), &release);
     assert_eq!(exit, 0, "{stderr}");
     assert!(code.contains("Sign in as alex") && code.lines().count() == 2);
-    let (exit, code, stderr) = run(&["sign-in-code", "default", "owner"], Some(&url), &[]);
+    let (exit, code, stderr) = run(&["sign-in-code", "default", "owner"], Some(&url), &release);
     assert_ne!(exit, 0);
     assert!(
         code.is_empty() && stderr.contains("sign-in-code default alex"),
