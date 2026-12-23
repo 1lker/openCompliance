@@ -109,6 +109,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a change someone else made while it was open. The form keeps what was typed and shows what changed. Scripts that update
   a training through `/api` must send its `updatedAt` as `expectedUpdatedAt`, or get a 400 that names the field.
   The assistant tool `update_training` takes the same value as `expected_updated_at`.
+- Form fields no longer say there is nothing to choose while their choices load, or after they failed to load: lead
+  reviewer, framework pack, ISO 27001 version, risk snapshots and vendors of an audit, and the systems of a change and
+  of a privacy request. The approver of an impact assessment can be searched once the people have loaded, and the
+  document field shows all documents again after a search is cleared.
 
 ## 0.2.0 (2026-12-23)
 

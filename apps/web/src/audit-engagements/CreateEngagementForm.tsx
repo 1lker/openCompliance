@@ -193,7 +193,7 @@ function CreateEngagementIso27001Choices({
       )}
       <Selector
         label={auditT("approvedISO27001StatementOfApplicability")}
-        placeholder={soaLoading ? auditT("loadingApprovedVersions") : soaOptions.length > 0 ? auditT("chooseAnApprovedVersion") : auditT("noApprovedVersionsYet")}
+        placeholder={soaLoading ? auditT("loadingApprovedVersions") : soaVersions.page && soaOptions.length === 0 ? auditT("noApprovedVersionsYet") : auditT("chooseAnApprovedVersion")}
         options={soaOptions}
         value={iso27001SoaVersionId}
         onChange={(nextId) => {
@@ -222,7 +222,7 @@ function CreateEngagementIso27001Choices({
       <MultiSelector
         triggerDisplay="labels"
         label={auditT("frozenRiskAssessmentSnapshots")}
-        placeholder={snapLoading ? auditT("loadingFrozenSnapshots") : snapshotOptions.length > 0 ? auditT("chooseFrozenSnapshots") : auditT("noFrozenSnapshotsYet")}
+        placeholder={snapLoading ? auditT("loadingFrozenSnapshots") : snapshots.page && snapshotOptions.length === 0 ? auditT("noFrozenSnapshotsYet") : auditT("chooseFrozenSnapshots")}
         options={snapshotOptions}
         value={riskSnapshotIds}
         onChange={(nextIds) => {
@@ -1163,7 +1163,11 @@ function CreateEngagementForm({
               description={reviewerDirectory.status === "error"
                 ? auditT("reviewersCouldNotBeLoadedInviteTheAuditTeam")
                 : auditT("canCompleteTheEngagement")}
-              placeholder={reviewerOptions.length > 0 ? auditT("searchByName") : auditT("noReviewersInThisWorkspaceYet")}
+              placeholder={reviewerDirectory.status === "loading"
+                ? auditT("loadingReviewers")
+                : reviewerDirectory.status === "ready" && reviewerOptions.length === 0
+                  ? auditT("noReviewersInThisWorkspaceYet")
+                  : auditT("searchByName")}
               people={reviewerOptions}
               value={leadMemberId ?? ""}
               onChange={(value) => setLeadMemberId(value || undefined)}
