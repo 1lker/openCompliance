@@ -204,7 +204,7 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
                     THEN 'github' END
            ),
            -- A connector removed from Open Compliance (migration 0573) counts as disconnected.
-           CASE WHEN task.source_kind='connector_check' AND task.failure_run_id IS NULL
+           CASE WHEN task.source_kind IN ('connector_check','github_scheduled_check')
                 THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
                       WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END
            ) AS connector_disconnected_at
@@ -299,7 +299,7 @@ pub(crate) fn expired_exceptions(org_rules_param: &str, installation_param: &str
                   OR check_exception_subject($1,later.check_id)=check_exception_subject($1,proposal.check_id))
              AND later.id>proposal.id AND later_decision.decision='approved'
        )",
-        left = crate::checks::left_by_aws_account(
+        left = crate::checks::left_behind(
             "record.workspace_id",
             "record.provider",
             "record.target_id",

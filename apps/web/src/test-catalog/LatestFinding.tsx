@@ -43,20 +43,23 @@ export function LatestFinding({
   primary?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
-  const scope = entry.scopes.find((item) => item.result === "failed" && item.checkId)
-    ?? entry.scopes.find((item) => item.result === "insufficient_evidence" && item.checkId);
+  // A result that no longer counts can still be read, but nothing can be proposed or sent about it.
+  const counted = entry.scopes.filter((item) => !item.lapsed);
+  const worst = (scopes: TestCatalogEntry["scopes"]) => scopes.find((item) => item.result === "failed" && item.checkId)
+    ?? scopes.find((item) => item.result === "insufficient_evidence" && item.checkId);
+  const scope = worst(counted) ?? worst(entry.scopes);
   const checkId = readsChecks(access) ? scope?.checkId : undefined;
-  const mayPropose = scope?.result === "failed" && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
-  const roster = entry.state !== "never_run" && entry.scopes.some((item) =>
+  const mayPropose = scope?.result === "failed" && !scope.lapsed && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
+  const roster = entry.state !== "never_run" && counted.some((item) =>
     item.result !== "passed" && item.coverageReasons.includes("no_people_roster"))
     ? rosterAction(access) : undefined;
-  const settingsLink = settingsHref && entry.scopes.some((scope) =>
+  const settingsLink = settingsHref && counted.some((scope) =>
     scope.coverageReasons.includes("setting_not_set") || scope.coverageReasons.includes("overlapping_settings"))
     ? settingsHref
     : undefined;
   // A gap the connection causes (a refused permission, an unreachable source) is fixed on the connector's screen.
   // A missing people roster is fixed by connecting an HR system, not here.
-  const fixLink = fix && entry.scopes.some((scope) =>
+  const fixLink = fix && counted.some((scope) =>
     scope.result !== "passed" && scope.coverageReasons.some((reason) =>
       reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster"))
     ? fix
@@ -65,7 +68,7 @@ export function LatestFinding({
   const recovery = entry.state === "never_run" ? undefined
     : settingsLink ? { href: settingsLink, label: t("tests.openSettings") } : fixLink;
 
-  const failing = entry.scopes.some((item) => item.result === "failed");
+  const failing = counted.some((item) => item.result === "failed");
   const rosterFirst = roster && (!checkId || scope?.result !== "failed");
   return (
     <ContentStack>
