@@ -52,6 +52,12 @@ const REFUSED_KINDS: &[&[u8]] = &[
     b"PS",
 ];
 
+/// What an `AA` entry's actions wait for (ISO 32000-1, 12.6.3).
+const TRIGGERS: &[&[u8]] = &[
+    b"E", b"X", b"D", b"U", b"Fo", b"Bl", b"PO", b"PC", b"PV", b"PI", b"O", b"C", b"K", b"F", b"V",
+    b"WC", b"WS", b"DS", b"WP", b"DP",
+];
+
 /// What a link a person clicks may open.
 const LINKS: &[&[u8]] = &[b"http://", b"https://", b"mailto:", b"tel:"];
 
@@ -206,11 +212,12 @@ fn is_inert_dictionary(document: &Document, dictionary: &Dictionary, depth: usiz
                 })
         })
     };
-    // Actions that start by themselves. A button's state may have the same name, and is a stream.
-    let starts_something = || {
-        dictionary
-            .get_deref(b"AA", document)
-            .is_ok_and(|actions| actions.as_dict().is_ok())
+    // Actions that start by themselves. The look of a button's state may have the same name: a
+    // stream, whose dictionary some readers take for the actions when it has any.
+    let starts_something = || match dictionary.get_deref(b"AA", document) {
+        Ok(Object::Dictionary(_)) => true,
+        Ok(Object::Stream(look)) => TRIGGERS.iter().any(|trigger| look.dict.has(trigger)),
+        _ => false,
     };
     !REFUSED_KEYS.iter().any(|key| dictionary.has(key))
         && !starts_something()
