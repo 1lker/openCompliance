@@ -113,6 +113,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   reviewer, framework pack, ISO 27001 version, risk snapshots and vendors of an audit, and the systems of a change and
   of a privacy request. The approver of an impact assessment can be searched once the people have loaded, and the
   document field shows all documents again after a search is cleared.
+- An open access review lists the accounts to look at first, then those with high access, those a system left something
+  out about, and those with nothing unusual. Each is decided on its row, and the last group can be kept in one press.
+- On a finished access review, an AWS account kept without a console sign-in for more than 90 days is flagged.
 
 ## 0.2.0 (2026-12-23)
 
