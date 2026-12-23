@@ -104,7 +104,7 @@
     "pickNone": "Geen overeenkomende records.",
     "pickMore": "Typ meer om de resultaten te verfijnen.",
     "pickFailure": "Records konden niet worden geladen.",
-    "open": "Record openen",
+    "openFullRecord": "Volledig record openen",
     "clear": "Filters wissen",
     "notRecorded": "Niet vastgelegd",
     "data": "Gegevens en personen",

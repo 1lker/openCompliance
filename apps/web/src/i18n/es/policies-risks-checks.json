@@ -104,7 +104,7 @@
     "pickNone": "No hay registros coincidentes.",
     "pickMore": "Escriba más para acotar los resultados.",
     "pickFailure": "No se pudieron cargar los registros.",
-    "open": "Abrir registro",
+    "openFullRecord": "Abrir registro completo",
     "clear": "Borrar filtros",
     "notRecorded": "Sin registrar",
     "data": "Datos y personas",

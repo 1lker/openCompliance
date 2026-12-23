@@ -104,7 +104,7 @@
     "pickNone": "Keine passenden Datensätze.",
     "pickMore": "Geben Sie mehr ein, um die Ergebnisse einzugrenzen.",
     "pickFailure": "Datensätze konnten nicht geladen werden.",
-    "open": "Datensatz öffnen",
+    "openFullRecord": "Vollständigen Datensatz öffnen",
     "clear": "Filter zurücksetzen",
     "notRecorded": "Nicht erfasst",
     "data": "Daten und Personen",

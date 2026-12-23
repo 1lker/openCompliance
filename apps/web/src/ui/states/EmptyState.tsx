@@ -1,6 +1,7 @@
 import { i18n } from "../../i18n";
 import { Inbox, Lock, SearchX, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { isValidElement, type ReactNode } from "react";
+import { useOffersCreateAction } from "../layout/PageSlot";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -22,7 +23,9 @@ type EmptyStateBase = {
   /**
    * The one action. A first-run empty register shows the page's create action as a secondary `Button` for members
    * who may create (product owner, 18 Dec 2026); a filtered or paged-out empty state shows its own way out
-   * (`Clear filters`, the first page). Pass a secondary `Button` or an `ActionLink`.
+   * (`Clear filters`, the first page). Pass a secondary `Button` or an `ActionLink`. A button marked
+   * `data-create-action="true"` is the page's create action: while it shows, the page header leaves its own out, so
+   * the same button never stands on the page twice (product owner, 23 Dec 2026).
    */
   action?: ReactNode;
   /**
@@ -40,6 +43,8 @@ export type EmptyStateProps = EmptyStateBase & (
     children: ReactNode;
     /** An optional second, muted line. Two lines are the most a first-use state shows. */
     hint?: ReactNode;
+    /** Leaves the filter row above as the screen drew it, where `page.css` would hide its search and filters. */
+    keepsFilters?: boolean;
   }
   | {
     /** A search or filter that matched nothing. The toolbar stays where it is and stays usable. */
@@ -77,8 +82,11 @@ export function EmptyState(props: EmptyStateProps) {
   const hint = props.variant === "first-use" ? props.hint : undefined;
   const Sign = SIGNS[variant];
   const hasAction = action !== undefined && action !== null && action !== false;
+  useOffersCreateAction(variant === "first-use"
+    && isValidElement<{ "data-create-action"?: string }>(action) && action.props["data-create-action"] === "true");
   return (
-    <div className="oc-empty-state" data-placement={placement} data-oc-empty-state={variant}>
+    <div className="oc-empty-state" data-placement={placement} data-oc-empty-state={variant}
+      data-oc-keeps-filters={props.variant === "first-use" && props.keepsFilters ? "true" : undefined}>
       <div className="oc-empty-state-sign" aria-hidden="true"><Sign size={20} strokeWidth={1.75} /></div>
       <div className="oc-empty-state-text" role="status">
         <div className="oc-empty-state-title" role="heading" aria-level={headingLevel}>

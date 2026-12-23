@@ -190,6 +190,11 @@
     "in_progress": "In progress"
   },
   "document": {
+    "column": {
+      "access": "Access",
+      "published": "Published",
+      "downloads": "Downloads"
+    },
     "edit": "Edit published document",
     "subtitle": "{{title}} · Version {{version}}",
     "title": "Public title",

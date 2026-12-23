@@ -104,7 +104,7 @@
     "pickNone": "Nessun record corrispondente.",
     "pickMore": "Digitare altro testo per restringere i risultati.",
     "pickFailure": "Impossibile caricare i record.",
-    "open": "Apri record",
+    "openFullRecord": "Apri record completo",
     "clear": "Cancella filtri",
     "notRecorded": "Non registrato",
     "data": "Dati e persone",

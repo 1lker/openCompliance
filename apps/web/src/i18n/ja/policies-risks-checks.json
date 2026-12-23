@@ -104,7 +104,7 @@
     "pickNone": "一致する記録はありません。",
     "pickMore": "さらに入力すると、結果を絞り込めます。",
     "pickFailure": "記録を読み込めませんでした。",
-    "open": "記録を開く",
+    "openFullRecord": "記録全体を開く",
     "clear": "フィルターをクリア",
     "notRecorded": "未記録",
     "data": "データと人",
