@@ -66,7 +66,7 @@ pub const RULE_V1: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "The devices of one Rippling company that Rippling IT manages.",
-    how_to_fix: "Turn on disk encryption for the listed devices through Rippling device management (FileVault on macOS, BitLocker on Windows). When evidence is insufficient, give the API token the devices.read and workers.read scopes, set Platforms in scope and Device management sync window in this test's Settings section, and run the check again.",
+    how_to_fix: "Turn on disk encryption for the listed devices through Rippling device management (FileVault on macOS, BitLocker on Windows). Where a device's last contact is dated in the future, correct that device's clock and let it report again. When evidence is insufficient, give the API token the devices.read and workers.read scopes, set Platforms in scope and Device management sync window in this test's Settings section, and run the check again.",
     versions: &[
         RuleVersion {
             version: RULE_VERSION,

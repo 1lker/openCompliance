@@ -77,7 +77,7 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "The managed computers of the workspace's recorded device roster matched against the hosts of one CrowdStrike Falcon tenant.",
-    how_to_fix: "Install the CrowdStrike Falcon sensor on the listed computers, for example through device management, and confirm each host appears in the Falcon console. When evidence is insufficient, grant the API client the Hosts: READ scope, connect a device connector with a complete device listing, configure this test's settings, and run the check again.",
+    how_to_fix: "Install the CrowdStrike Falcon sensor on the listed computers, for example through device management, and confirm each host appears in the Falcon console. Where a device's last contact is dated in the future, correct that device's clock and let it report again. When evidence is insufficient, grant the API client the Hosts: READ scope, connect a device connector with a complete device listing, configure this test's settings, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Lists every host in the CrowdStrike Falcon tenant (GET /devices/combined/devices/v1) and joins them against the managed computers in the workspace's latest device roster by serial number, falling back to exact hostname, checking each matched host's last_seen timestamp against the operator's window.",
