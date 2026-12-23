@@ -370,7 +370,7 @@ function DifferencesRegion({
       const rolesText = formatEntraRoles(row.roles);
       return (
         <TightStack>
-          <InlineRow justify="between" vAlign="start">
+          <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
             <EntraAccountIdentity
               objectId={row.userId}
               displayName={row.displayName}
@@ -614,7 +614,7 @@ function RosterTable({
       const layer3 = [rolesText, reasonText].filter((part): part is string => Boolean(part));
       return (
         <TightStack>
-          <InlineRow justify="between" vAlign="start">
+          <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
             <EntraAccountIdentity
               objectId={row.objectId}
               displayName={row.resolvedDisplayName}

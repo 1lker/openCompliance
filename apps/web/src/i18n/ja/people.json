@@ -33,6 +33,7 @@
     "couldNotLoadDevices": "デバイスを読み込めませんでした。",
     "clearFilters": "フィルターをクリア",
     "noDevicesMatchTheFilters": "条件に一致するデバイスはありません。",
+    "emptyTitle": "デバイスはまだありません",
     "connectDevices": "<connection>コネクタ</connection>でFleet、Intune、Jamf Pro、Kandji、JumpCloudのいずれかを接続すると、各人のデバイスと管理ツールが報告したディスク暗号化状態がここに表示されます。",
     "devices": "デバイス",
     "devicePages": "デバイスのページ",
@@ -209,6 +210,7 @@
     "loading": "新入社員を読み込んでいます",
     "couldNotLoad": "新入社員を読み込めませんでした。",
     "noMatch": "条件に一致する新入社員はいません。",
+    "emptyTitle": "新入社員はまだいません",
     "empty": "人員の情報源に新しい人が加わると、入社手続きのチェックリストとともにここに表示されます。すでに在籍していた人は表示されません。",
     "pages": "新入社員のページ",
     "loadingOne": "新入社員を読み込んでいます",
@@ -708,6 +710,7 @@
     "loadingTrainings": "研修を読み込み中",
     "couldNotLoadTrainings": "研修を読み込めませんでした。",
     "newTraining": "新規研修",
+    "emptyTitle": "研修はまだありません",
     "emptyTrainings": "研修をリンク、動画、ファイルとして追加し、全員またはグループに割り当てます。各人が「自分の作業」から受講して修了します。",
     "couldNotRefreshTrainings": "研修を更新できませんでした。",
     "trainings": "研修"

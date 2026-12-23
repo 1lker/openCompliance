@@ -207,7 +207,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "afterResult", "renew", "propose", "section", "document",
       "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification",
-      "scope", "runs"),
+      "scope", "runs", "engagement", "digest"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({
