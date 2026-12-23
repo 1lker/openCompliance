@@ -39160,7 +39160,7 @@ export interface components {
          * @description Why a finding reads as it does.
          * @enum {string}
          */
-        PrecheckReason: "text_read" | "text_partly_read" | "no_text" | "file_unreadable" | "subject_fits" | "subject_differs" | "subject_unclear" | "date_found" | "date_in_future" | "date_not_found" | "date_unclear" | "period_covered" | "period_partly_covered" | "period_outside" | "period_not_stated" | "asked_part_not_found" | "text_addresses_model";
+        PrecheckReason: "text_read" | "text_partly_read" | "no_text" | "file_unreadable" | "subject_fits" | "subject_differs" | "subject_unclear" | "date_found" | "date_in_future" | "date_not_found" | "date_unclear" | "period_found" | "period_covered" | "period_partly_covered" | "period_outside" | "period_not_stated" | "asked_part_not_found" | "text_addresses_model";
         /** @description The words of the file a finding relies on, and where they stand. */
         PrecheckSource: {
             place: components["schemas"]["PrecheckPlace"];

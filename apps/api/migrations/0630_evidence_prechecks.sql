@@ -40,10 +40,6 @@ CREATE TABLE evidence_prechecks (
 );
 CREATE INDEX evidence_prechecks_document ON evidence_prechecks (workspace_id, document_id, document_version);
 CREATE INDEX evidence_prechecks_started ON evidence_prechecks (started_at);
--- The worker asks often for what was given lately.
-CREATE INDEX control_document_pins_pinned_at ON control_document_pins (workspace_id, pinned_at);
-CREATE INDEX control_evidence_request_submissions_submitted_at
-    ON control_evidence_request_submissions (workspace_id, submitted_at);
 
 -- A note quotes the file, so it goes with the file, whichever path deletes it.
 CREATE FUNCTION evidence_prechecks_follow_file() RETURNS trigger LANGUAGE plpgsql AS $$
