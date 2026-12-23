@@ -86,7 +86,8 @@ pub(crate) struct PublicFramework {
     pub(crate) certificate: Option<PublicCertificate>,
 }
 
-/// One framework entry of a settings update.
+/// One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as
+/// `compliant` while another part is.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FrameworkSetting {
@@ -475,22 +476,11 @@ pub(crate) async fn load_public_frameworks(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
-    // One status is stated for a whole framework, so an expired part takes it from every part. A part without the
-    // status does so only while no part has a valid proof.
-    let family_name = |row: &Row| family_of(row.origin, &row.framework).map(|family| family.name);
-    let proven_families: Vec<&'static str> = rows
-        .iter()
-        .filter(|row| row.certificate_id.is_some() && !row.expired)
-        .filter_map(family_name)
-        .collect();
+    // One status is stated for a whole framework, so an expired part takes it from every part.
     let expired_families: Vec<&'static str> = rows
         .iter()
-        .filter(|row| row.expired)
-        .filter_map(|row| family_name(row).map(|name| (row.status, name)))
-        .filter(|(status, name)| {
-            *status == Some(FrameworkStatus::Compliant) || !proven_families.contains(name)
-        })
-        .map(|(_, name)| name)
+        .filter(|row| row.expired && row.status == Some(FrameworkStatus::Compliant))
+        .filter_map(|row| family_of(row.origin, &row.framework).map(|family| family.name))
         .collect();
     let frameworks = rows
         .into_iter()
@@ -791,6 +781,22 @@ pub(crate) async fn store_frameworks(
     distinct_cited.dedup();
     if active != pack_ids.len() as i64 || published != distinct_cited.len() as i64 {
         return Err(invalid());
+    }
+    // The status is stated for a whole framework, so a part that only names a document shares "Compliant" with the
+    // others. The day that document ends or is withdrawn then counts for the framework.
+    for index in 0..pack_ids.len() {
+        if statuses[index].is_some() || !statuses.contains(&Some("compliant")) {
+            continue;
+        }
+        let parts =
+            framework_parts(&mut *connection, workspace_id, &pack_ids[index..=index]).await?;
+        if pack_ids
+            .iter()
+            .zip(&statuses)
+            .any(|(id, status)| *status == Some("compliant") && parts.contains(id))
+        {
+            statuses[index] = Some("compliant");
+        }
     }
     // A proof past its last day had taken "Compliant" off the page for the whole framework. The word comes back only
     // with a valid document on one of its parts.

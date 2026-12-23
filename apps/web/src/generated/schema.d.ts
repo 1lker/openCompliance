@@ -28530,7 +28530,10 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
-        /** @description One framework entry of a settings update. */
+        /**
+         * @description One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as
+         *     `compliant` while another part is.
+         */
         FrameworkSetting: {
             /** @description A currently published Trust Center document; omitted or null cites none. */
             certificateId?: string | null;

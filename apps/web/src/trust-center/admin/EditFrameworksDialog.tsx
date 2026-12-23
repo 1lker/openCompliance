@@ -56,6 +56,7 @@ export default function EditFrameworksDialog({
     })),
   ];
   const [entered, setEntered] = useState(() => formState(overview));
+  const [edited, setEdited] = useState(false);
   const form = useOpenedSettings<FormState>(overview, {
     values: formState,
     fields: (saved) => groupTrustFrameworks(saved.frameworks).map((group) => ({
@@ -92,8 +93,8 @@ export default function EditFrameworksDialog({
     && !row.endedProofs.includes(row.certificateId)
     && (row.certificateId === NONE || ended.has(row.certificateId));
   const proofNeeded = t("framework.proofNeeded");
-  /** Read again after a refusal, the form marks the framework itself. */
-  const refusal = error === proofNeeded && rows.some(needsProof) ? "" : error;
+  /** Read again after a refusal, the form marks the framework itself; an edit answers the refusal. */
+  const refusal = error === proofNeeded && (edited || rows.some(needsProof)) ? "" : error;
   const certificateOptions = [
     { value: NONE, label: t("framework.none") },
     ...published.map((doc) => ({
@@ -105,6 +106,7 @@ export default function EditFrameworksDialog({
   ];
 
   function update(key: string, change: Partial<{ status: string; certificateId: string }>) {
+    setEdited(true);
     setEntered((current) => ({ ...current, [key]: { ...(current[key] ?? { status: NONE, certificateId: NONE }), ...change } }));
   }
 
@@ -122,6 +124,7 @@ export default function EditFrameworksDialog({
       onClose={onClose}
       onSubmit={() => {
         if (busy) return;
+        setEdited(false);
         const settings = rows.flatMap((row) => row.packIds.map((packId) => ({
           packId,
           status: row.status === NONE ? null : row.status as FrameworkStatus,

@@ -1602,7 +1602,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     .execute(&fx.pool)
     .await
     .unwrap();
-    // The settings can't bring the word back by leaving out the part whose proof ended. Kept without a
+    // The settings can't bring the word back by leaving out the part whose proof ended. Named without a
     // status, that proof still takes the word off the page. The last save puts the parts back.
     let part = async |framework: &str| -> String {
         sqlx::query_scalar(
@@ -1657,6 +1657,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
                 && listed.iter().all(|entry| entry["status"] != "compliant"),
             "{page}"
         );
+        assert_eq!(withdraw(None).await.0, StatusCode::CONFLICT);
     }
     let (status, withdrawn) = withdraw(Some("unset")).await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
