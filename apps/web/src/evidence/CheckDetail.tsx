@@ -35,6 +35,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatCount, formatDateTime, formatTime, parseInstant, displayTimeZone } from "../ui/format";
 import { formatDate, i18n } from "../i18n";
+import { testTitle } from "../i18n/testTitles";
 import { Identifier } from "../ui/Identifier";
 import { truncateMiddle } from "../ui/truncate";
 import {
@@ -467,7 +468,7 @@ export function CheckDetail({
       <InfoDialog
         isOpen={recordDigest !== null}
         title={t("evidence.connectorRecordDownloaded")}
-        subtitle={<bdi>{check.title}</bdi>}
+        subtitle={<bdi>{testTitle(check.title)}</bdi>}
         onClose={() => setRecordDigest(null)}
       >
         <Text as="p" color="secondary">
@@ -503,7 +504,7 @@ export function CheckDetail({
           isOpen={creatingRedaction}
           access={access}
           checkId={check.id}
-          checkTitle={check.title}
+          checkTitle={testTitle(check.title)}
           revisionDigest={revisionDigest}
           onClose={() => setCreatingRedaction(false)}
           onCreated={() => setCreatingRedaction(false)}
@@ -515,7 +516,7 @@ export function CheckDetail({
         <ViewCheckRedactionDrawer
           access={access}
           checkId={check.id}
-          checkTitle={check.title}
+          checkTitle={testTitle(check.title)}
           revisionDigest={revisionDigest}
           redaction={viewingRedaction}
           onClose={() => setViewingRedaction(null)}
@@ -529,9 +530,9 @@ export function CheckDetail({
     <Page
       type="record"
       keepsHeaderEmbedded
-      title={check.title}
+      title={testTitle(check.title)}
       headingRef={headingRef}
-      breadcrumbs={checkCrumbs(checksHref, check.title, () => rememberReturnFocus(check.id))}
+      breadcrumbs={checkCrumbs(checksHref, testTitle(check.title), () => rememberReturnFocus(check.id))}
       status={(
         <>
           <CheckResultBadge result={check.status} />
@@ -646,7 +647,7 @@ export function CheckDetail({
             key={`exception:${JSON.stringify([...sessionScopeKey(access), check.id, review.state.review.evidenceRevisionDigest])}`}
             access={access}
             checkId={check.id}
-            checkTitle={check.title}
+            checkTitle={testTitle(check.title)}
             digest={review.state.review.evidenceRevisionDigest}
             factsPlacement="peek"
             level={2}

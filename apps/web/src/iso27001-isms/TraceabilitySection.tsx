@@ -1,4 +1,5 @@
 import { overflowLabels, formatCount } from "../i18n/incidents-actions-registers";
+import { testTitle } from "../i18n/testTitles";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -579,7 +580,7 @@ export default function TraceabilitySection({
                                   key={chk.checkId}
                                   lead={(
                                     <Link href={workspaceHref("evidence", { check: chk.checkId })} color="inherit">
-                                      {chk.title}
+                                      {testTitle(chk.title)}
                                     </Link>
                                   )}
                                   supporting={(
