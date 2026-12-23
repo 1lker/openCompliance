@@ -769,6 +769,10 @@ pub struct ControlQuery {
     pub before: Option<String>,
 }
 
+/// Most records one page of the controls or risks list may hold. Both registers read their whole list, to group it by
+/// health or to draw the matrix, and pages of [`PAGE_SIZE`] made that 50 requests for 1,500 records.
+const LARGEST_PAGE: usize = 300;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ControlListQuery {
@@ -782,6 +786,7 @@ pub struct ControlListQuery {
     review: Option<ReviewFilter>,
     sort: Option<ControlSort>,
     page: Option<String>,
+    page_size: Option<usize>,
     include_retired: Option<bool>,
 }
 
@@ -816,11 +821,12 @@ pub struct ControlPage {
         ("review" = inline(Option<ReviewFilter>), Query, description = "Only controls whose next review is in this time state, by the rule My work uses"),
         ("sort" = inline(Option<ControlSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, next_review_asc or next_review_desc"),
         ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
+        ("pageSize" = Option<usize>, Query, minimum = 1, maximum = 300, description = "Controls in one page; 30 when omitted"),
         ("includeRetired" = Option<bool>, Query, description = "Include retired controls; omitted or false returns active controls only")
     ),
     responses(
-        (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, ordered by sort (newest first by default)", body = ControlPage),
-        (status = 400, description = "Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort or page", body = ApiError),
+        (status = 200, description = "Current definitions for up to pageSize controls in the active operator workspace, ordered by sort (newest first by default)", body = ControlPage),
+        (status = 400, description = "Invalid page cursor, search, applicability, evidence type, evidence state, framework, owner, review state, sort, page or page size", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Controls unavailable in this scope", body = ApiError),
         (status = 500, description = "Controls could not be read", body = ApiError)
@@ -841,9 +847,13 @@ pub async fn list(
     if before.is_some() && (page.is_some() || sort != ControlSort::Newest) {
         return Err(invalid());
     }
+    let page_size = query.page_size.unwrap_or(PAGE_SIZE);
+    if !(1..=LARGEST_PAGE).contains(&page_size) {
+        return Err(invalid());
+    }
     let offset = match page {
         Some(number) => (number - 1)
-            .checked_mul(PAGE_SIZE as i64)
+            .checked_mul(page_size as i64)
             .ok_or_else(invalid)?,
         None => 0,
     };
@@ -961,7 +971,7 @@ pub async fn list(
     )))
     .bind(&member.workspace_id)
     .bind(before)
-    .bind((PAGE_SIZE + 1) as i64)
+    .bind((page_size + 1) as i64)
     .bind(cadence_filter)
     .bind(query.owner.as_deref())
     .bind(review_filter)
@@ -975,9 +985,9 @@ pub async fn list(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let has_more = controls.len() > PAGE_SIZE;
+    let has_more = controls.len() > page_size;
     if has_more {
-        controls.truncate(PAGE_SIZE);
+        controls.truncate(page_size);
     }
     let next_before = (has_more && sort == ControlSort::Newest)
         .then(|| controls.last().map(|control| control.id.clone()))

@@ -55,14 +55,19 @@ export function isAuthError(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
 }
 
+/** Refusals of one record or one choice. The member's role still includes the view. */
+const RECORD_LEVEL_REFUSALS = new Set([
+  "audit_record_withdrawn", "unredacted_export_restricted", "independent_approver_required", "not_named_approver",
+]);
+
 /**
- * Whether `error` is a record-level audit refusal (`403 audit_record_withdrawn` or
- * `403 unredacted_export_restricted`) that renders inline without revalidating or ending the session.
+ * Whether `error` is a record-level refusal (`403 audit_record_withdrawn`, `403 unredacted_export_restricted`, or one of
+ * who may approve a record: `403 independent_approver_required`, `403 not_named_approver`) that renders inline without revalidating or ending the session.
  */
 export function isRecordLevelForbiddenError(error: unknown): error is ApiError {
   return error instanceof ApiError
     && error.status === 403
-    && (error.code === "audit_record_withdrawn" || error.code === "unredacted_export_restricted");
+    && RECORD_LEVEL_REFUSALS.has(error.code ?? "");
 }
 
 /**

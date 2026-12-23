@@ -1,7 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { packsQuery } from "../framework-packs/queries";
+import { usePackActivation } from "../framework-packs/queries";
 import { reachesSection } from "../workspace-session/capabilities";
 import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { requirementsByFramework } from "./display";
@@ -23,10 +22,7 @@ export function useActiveFrameworks(
   onAccessChange: (error?: ApiError) => void,
 ): ReadonlySet<string> | null {
   const canRead = access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts");
-  const packs = useQuery({
-    ...packsQuery(access),
-    enabled: canRead,
-  });
+  const packs = usePackActivation(access, { enabled: canRead });
   const refused = packs.error instanceof ApiError && (packs.error.status === 401 || packs.error.status === 403)
     ? packs.error
     : undefined;

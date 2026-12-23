@@ -58,9 +58,25 @@ async function loadVisitorPage() {
   return page.default;
 }
 
+/**
+ * Fetches the workspace's code without running it, while its words are still on their way. The build lists the files in
+ * `index.html` (`workspaceFiles` in `vite.config.ts`); one that cannot be fetched here is asked for again by the import.
+ */
+function fetchWorkspaceFiles() {
+  const files = document.querySelector<HTMLMetaElement>('meta[name="workspace-files"]')?.content.split(" ") ?? [];
+  for (const file of files) {
+    const link = document.createElement("link");
+    link.rel = "modulepreload";
+    link.href = `/${file}`;
+    document.head.append(link);
+  }
+}
+
 /** The workspace's words come first: some of its modules read messages as they load (`connectors/providerDisplay.ts`). */
 async function loadWorkspace() {
-  await loadFirstLanguage("all");
+  const words = loadFirstLanguage("all");
+  fetchWorkspaceFiles();
+  await words;
   return (await import("./App")).default;
 }
 

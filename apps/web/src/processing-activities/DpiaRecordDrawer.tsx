@@ -37,7 +37,7 @@ import {
   MAX_ENGAGEMENT_SELECTIONS,
   POLICY_CONTENT_MAX,
   dpiaDecisionKeys,
-  matchingCurrentDpia,
+  editableDpia,
   errorStatus,
   processingActivityErrorKey,
   processingActivityErrorKeys,
@@ -215,7 +215,7 @@ function DpiaRecordDrawer({
         : latestDpia !== undefined
           ? latestDpia
           : detailQuery.detail
-            ? matchingCurrentDpia(detailQuery.detail.latestScreening, detailQuery.detail.latestDpia)
+            ? editableDpia(detailQuery.detail)
             : null
     ),
     [detailQuery.detail, latestDpia, reread],
@@ -420,7 +420,7 @@ function DpiaRecordDrawer({
         }),
         reload: async () => {
           const latest = await getProcessingActivity(access, resolvedActivity.id, withRequestTimeout(controller.signal));
-          const record = matchingCurrentDpia(latest.latestScreening, latest.latestDpia);
+          const record = editableDpia(latest);
           return { version: record?.version ?? 0, record };
         },
         changesForm: (saved) => hasSavedChanges(
@@ -429,7 +429,7 @@ function DpiaRecordDrawer({
       });
       if (controller.signal.aborted) return;
       requestTracker.current = null;
-      toast.done(t("processing.dpiaSaved"));
+      toast.done(t(result.record.awaitingApproval ? "approval.sent" : "processing.dpiaSaved"));
       onSaved?.(result.activity);
       onClose();
     } catch (failure) {
@@ -475,7 +475,7 @@ function DpiaRecordDrawer({
       onClose={onClose}
       onSubmit={() => void submit()}
       cancelLabel={t("actions.cancel")}
-      submitLabel={t("processing.saveDpiaRecord")}
+      submitLabel={t(soloOperator ? "processing.saveDpiaRecord" : "approval.send")}
       isSubmitting={busy}
       isSubmitDisabled={!detailReady}
       isDirty={dirty}
@@ -630,7 +630,7 @@ function DpiaRecordDrawer({
           />
 
           <RadioList
-            label={t("processing.decision")}
+            label={t(soloOperator ? "processing.decision" : "assessment.opening.proposedDecision")}
             value={draft.decision}
             isDisabled={busy}
             status={errorStatus(errors.decision)}
@@ -666,7 +666,7 @@ function DpiaRecordDrawer({
             <DpiaApproverPicker
               approvers={approvers}
               label={t("processing.approver")}
-              description={t("processing.approverHint")}
+              description={t("approval.approverHint")}
               value={draft.approverMemberId}
               onChange={(memberId) => {
                 setDraft((prev) => ({ ...prev, approverMemberId: memberId }));

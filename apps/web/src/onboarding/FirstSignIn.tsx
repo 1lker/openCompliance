@@ -264,7 +264,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
             await activatePacks(access, activate, requestIds.current, signal());
           } finally {
             await Promise.all([
-              queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
+              queryClient.invalidateQueries({ queryKey: packKeys.list(access) }),
               queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true }),
             ]);
           }
