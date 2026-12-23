@@ -218,6 +218,8 @@ export default function WorkspaceActivity({
   // The event is read on its own once the list answered without it, also when the list could not be read.
   const listRead = !activity.unavailable && (activity.data !== undefined || activity.failure !== null);
   const linked = useLinkedActivityEvent(access, parsed.peekId, listedPeek, listRead);
+  // Reading a failed event again resets its error, so the count keeps the panel open meanwhile.
+  const linkedFailed = linked.data === undefined && linked.errorUpdateCount > 0;
   const actorChoices = useActivityActors(access, events, parsed.actors, Boolean(activity.data));
   const actorLabelMap = useMemo(
     () => new Map(actorChoices.map((choice) => [choice.value, choice.label])),
@@ -628,8 +630,8 @@ export default function WorkspaceActivity({
       <ActivityEventPeek
         peekId={parsed.peekId}
         event={peekEvent}
-        isSettled={listRead && !linked.isPending}
-        failure={linked.isError ? { isRetrying: linked.isFetching, onRetry: () => void linked.refetch() } : null}
+        isSettled={listRead && (!linked.isPending || linkedFailed)}
+        failure={linkedFailed ? { isRetrying: linked.isFetching, onRetry: () => void linked.refetch() } : null}
         onClose={() => {
           cancelPendingSearch();
           commitFilters({ ...parsed, peekId: null }, { unwindPeek: true, settled: true });
