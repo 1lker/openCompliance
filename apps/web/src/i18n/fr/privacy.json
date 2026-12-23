@@ -2518,12 +2518,14 @@
     "choiceOnly": "Le fichier n’accepte que le choix",
     "choiceOnlyHint": "Il n’a pas de cellule de commentaire pour votre texte. Le texte reste ici et dans le CSV.",
     "goesInto": "Va dans {{sheet}}, cellule {{cell}}",
+    "goesIntoBoth": "Va dans {{sheet}} : le choix en {{cell}}, le texte en {{comment}}",
     "noCell": "Le fichier du client n’a pas de cellule pour cette réponse. Elle figure uniquement dans le CSV.",
     "downloadFile": "Télécharger le fichier rempli",
     "fileFilled": "Toutes les réponses sont dans le fichier.",
-    "filePartlyFilled": "{{written}} réponses sur {{total}} sont dans le fichier. Les autres ne sont pas approuvées ou n’y ont pas de cellule.",
+    "filePartlyFilled": "{{written}} réponses sur {{total}} figurent en entier dans le fichier. Le CSV contient toutes les réponses approuvées.",
     "fillFailed": "Impossible de remplir le fichier du client. Exportez plutôt les réponses en CSV.",
     "originalFile": "Fichier du client",
-    "messageFile": "Veuillez trouver nos réponses dans la copie jointe de votre fichier."
+    "messageFile": "Veuillez trouver nos réponses dans la copie jointe de votre fichier.",
+    "messageBoth": "Veuillez trouver nos réponses dans la copie jointe de votre fichier. Le fichier CSV contient toutes les réponses en entier, y compris celles pour lesquelles votre fichier n’a pas de cellule."
   }
 }

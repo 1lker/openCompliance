@@ -186,7 +186,9 @@ export default function AnswerQuestionDrawer({
         {hasFile && (
           <Text type="supporting" color="secondary">
             {answerPlace
-              ? t("questionnaires.goesInto", { sheet: answerPlace.sheet, cell: answerPlace.cell })
+              ? choices.length > 0 && answerPlace.commentCell
+                ? t("questionnaires.goesIntoBoth", { sheet: answerPlace.sheet, cell: answerPlace.cell, comment: answerPlace.commentCell })
+                : t("questionnaires.goesInto", { sheet: answerPlace.sheet, cell: answerPlace.cell })
               : t("questionnaires.noCell")}
           </Text>
         )}

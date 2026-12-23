@@ -789,6 +789,9 @@ pub async fn read(
     Ok(Json(detail))
 }
 
+/// What a kept file is called when its own name can't be used.
+const UNNAMED_FILE: &str = "questionnaire.xlsx";
+
 struct ValidCreate {
     request_id: String,
     title: String,
@@ -808,7 +811,8 @@ impl CreateSecurityQuestionnaire {
         let requester =
             validation::single_line_text(&self.requester, TITLE_MAX).ok_or_else(errors::invalid)?;
         let name = match &self.file_name {
-            Some(name) => validate_file_name(name).map_err(|_| errors::invalid())?,
+            // A name no file may be given back under does not stop the upload.
+            Some(name) => validate_file_name(name).unwrap_or_else(|_| UNNAMED_FILE.to_owned()),
             None => title.clone(),
         };
         let bytes = base64::engine::general_purpose::STANDARD
@@ -952,9 +956,16 @@ pub async fn create(
     headers: HeaderMap,
     payload: Result<Json<CreateSecurityQuestionnaire>, JsonRejection>,
 ) -> Result<(StatusCode, Json<SecurityQuestionnaireDetail>), AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    // The file is read before the write transaction opens: a large one takes a while.
+    let member = access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let valid = input.validate(&member).await?;
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    access::require_same_member(&mut tx, &state, &headers, &member).await?;
 
     let earlier = sqlx::query_as::<_, (i64, String, String, Option<NaiveDate>, String)>(
         "SELECT id, title, requester, due_on, file_digest
@@ -1266,7 +1277,13 @@ fn render_csv(questions: &[SecurityQuestion]) -> Result<Vec<u8>, AppError> {
         .map_err(fail)?;
     for question in questions {
         let answer = match (question.state, question.answer.as_deref()) {
-            (SecurityQuestionState::Approved, Some(answer)) => csv_safe_cell(answer),
+            (SecurityQuestionState::Approved, Some(answer)) => match question.choice.as_deref() {
+                // The choice for the customer's dropdown is part of the answer.
+                Some(choice) if !answer.starts_with(choice) => {
+                    csv_safe_cell(&format!("{choice}\n{answer}"))
+                }
+                _ => csv_safe_cell(answer),
+            },
             _ => String::new(),
         };
         writer

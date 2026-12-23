@@ -2518,12 +2518,14 @@
     "choiceOnly": "Il file accetta solo la scelta",
     "choiceOnlyHint": "Non ha una cella di commento per il testo. Il testo resta qui e nel CSV.",
     "goesInto": "Va in {{sheet}}, cella {{cell}}",
+    "goesIntoBoth": "Va in {{sheet}}: la scelta in {{cell}}, il testo in {{comment}}",
     "noCell": "Il file del cliente non ha una cella per questa risposta. Compare solo nel CSV.",
     "downloadFile": "Scarica il file compilato",
     "fileFilled": "Tutte le risposte sono nel file.",
-    "filePartlyFilled": "{{written}} risposte su {{total}} sono nel file. Le altre non sono approvate o non vi hanno una cella.",
+    "filePartlyFilled": "{{written}} risposte su {{total}} sono complete nel file. Il CSV contiene tutte le risposte approvate.",
     "fillFailed": "Impossibile compilare il file del cliente. Esportare invece le risposte in CSV.",
     "originalFile": "File del cliente",
-    "messageFile": "In allegato le nostre risposte nella copia del vostro file."
+    "messageFile": "In allegato le nostre risposte nella copia del vostro file.",
+    "messageBoth": "In allegato le nostre risposte nella copia del vostro file. Il file CSV contiene tutte le risposte complete, anche quelle per cui il vostro file non ha una cella."
   }
 }

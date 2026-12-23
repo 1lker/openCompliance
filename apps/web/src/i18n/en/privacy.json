@@ -2465,12 +2465,14 @@
     "choiceOnly": "The file takes only the choice",
     "choiceOnlyHint": "It has no comment cell for your text. The text stays here and in the CSV.",
     "goesInto": "Goes into {{sheet}}, cell {{cell}}",
+    "goesIntoBoth": "Goes into {{sheet}}: the choice in {{cell}}, the text in {{comment}}",
     "noCell": "The customer's file has no cell for this answer. It goes only into the CSV.",
     "downloadFile": "Download answered file",
     "fileFilled": "Every answer is in the file.",
-    "filePartlyFilled": "{{written}} of {{total}} answers are in the file. The others are not approved or have no cell in it.",
+    "filePartlyFilled": "{{written}} of {{total}} answers are complete in the file. The CSV has every approved answer.",
     "fillFailed": "Could not fill in the customer's file. Export the answers as CSV instead.",
     "originalFile": "Customer's file",
-    "messageFile": "Please find our answers in the attached copy of your file."
+    "messageFile": "Please find our answers in the attached copy of your file.",
+    "messageBoth": "Please find our answers in the attached copy of your file. The CSV file has every answer in full, including those your file has no cell for."
   }
 }

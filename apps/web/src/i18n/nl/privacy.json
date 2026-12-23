@@ -2465,12 +2465,14 @@
     "choiceOnly": "Het bestand accepteert alleen de keuze",
     "choiceOnlyHint": "Er is geen opmerkingencel voor je tekst. De tekst blijft hier en in het CSV-bestand.",
     "goesInto": "Komt in {{sheet}}, cel {{cell}}",
+    "goesIntoBoth": "Komt in {{sheet}}: de keuze in {{cell}}, de tekst in {{comment}}",
     "noCell": "Het klantbestand heeft geen cel voor dit antwoord. Het staat alleen in het CSV-bestand.",
     "downloadFile": "Ingevuld bestand downloaden",
     "fileFilled": "Alle antwoorden staan in het bestand.",
-    "filePartlyFilled": "{{written}} van {{total}} antwoorden staan in het bestand. De andere zijn niet goedgekeurd of hebben er geen cel.",
+    "filePartlyFilled": "{{written}} van {{total}} antwoorden staan volledig in het bestand. Het CSV-bestand bevat alle goedgekeurde antwoorden.",
     "fillFailed": "Kan het klantbestand niet invullen. Exporteer de antwoorden als CSV.",
     "originalFile": "Klantbestand",
-    "messageFile": "Onze antwoorden vind je in de bijgevoegde kopie van je bestand."
+    "messageFile": "Onze antwoorden vind je in de bijgevoegde kopie van je bestand.",
+    "messageBoth": "Onze antwoorden vind je in de bijgevoegde kopie van je bestand. Het CSV-bestand bevat alle antwoorden volledig, ook die waarvoor je bestand geen cel heeft."
   }
 }

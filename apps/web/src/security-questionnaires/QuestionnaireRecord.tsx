@@ -190,8 +190,9 @@ export default function QuestionnaireRecord({
 
   const { questionnaire, questions } = detail;
   const hasFile = questionnaire.originalName !== null;
-  /** Answers the customer's file gets: approved, with a cell of their own. */
-  const written = questions.filter((question) => question.state === "approved" && question.answerPlace).length;
+  /** Answers the customer's file gets, whole: approved, with a cell for the choice and for the text beside it. */
+  const placed = questions.filter((question) => question.state === "approved" && question.answerPlace);
+  const written = placed.filter((question) => !question.choice || question.choice === question.answer || question.answerPlace?.commentCell).length;
   const open = questionnaire.status === "open";
   const visitor = questionnaire.createdBy.id === TRUST_CENTER_ACTOR;
   const ready = questionnaire.questionCount > 0 && questionnaire.approvedCount === questionnaire.questionCount;
@@ -215,8 +216,8 @@ export default function QuestionnaireRecord({
       label={t("questionnaires.downloadFile")}
       variant={variant}
       isLoading={exporting === "file"}
-      isDisabled={written === 0 || exporting === "csv"}
-      tooltip={written === 0 ? t("questionnaires.approveOne") : undefined}
+      isDisabled={placed.length === 0 || exporting === "csv"}
+      tooltip={placed.length === 0 ? t("questionnaires.approveOne") : undefined}
       onClick={() => void download("file")}
     />
   );
@@ -280,10 +281,15 @@ export default function QuestionnaireRecord({
     if (exporting) return;
     setExporting(format);
     try {
-      const { blob, filename } = await exportQuestionnaire(access, questionnaireId, format, withRequestTimeout());
+      const signal = withRequestTimeout();
+      const { blob, filename } = await exportQuestionnaire(access, questionnaireId, format, signal);
       if (reply && !open && questionnaire.requesterEmail) {
-        const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"),
-          t(format === "file" ? "questionnaires.messageFile" : "questionnaires.message"), blob, format);
+        const attachments = [{ format, answers: blob }];
+        // What the customer's file has no cell for goes along as CSV.
+        const partly = format === "file" && written < questions.length;
+        if (partly) attachments.push({ format: "csv", answers: (await exportQuestionnaire(access, questionnaireId, "csv", signal)).blob });
+        const message = format === "csv" ? "questionnaires.message" : partly ? "questionnaires.messageBoth" : "questionnaires.messageFile";
+        const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"), t(message), attachments);
         saveBlob(draft, t("questionnaires.draftName"));
         toast.done(t("questionnaires.verifyRecipient"));
       } else {

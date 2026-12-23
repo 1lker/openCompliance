@@ -18,13 +18,17 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::parse::{ParsedQuestion, Spot};
-use crate::framework_packs::publisher::xlsx::{ROWS_MAX, Workbook, cell_position};
+use crate::framework_packs::publisher::xlsx::{Cells, ROWS_MAX, Workbook, cell_position};
 use crate::framework_packs::publisher::xml::{attribute, reference};
 use crate::limits::TITLE_MAX;
 
 /// Most choices read from one dropdown, and the longest one.
 const CHOICES_MAX: usize = 100;
 const CHOICE_TEXT_MAX: usize = TITLE_MAX;
+/// Most bytes of choices kept for one questionnaire; each question holds its own copy.
+const CHOICES_BYTES_MAX: usize = 1024 * 1024;
+/// The longest list, reference or name read from a dropdown. Excel allows 255 characters in a list.
+const LIST_LENGTH_MAX: usize = 1024;
 /// Most merged areas, validations and array formulas looked at in one sheet. A sheet with more is
 /// not filled in.
 const RANGES_MAX: usize = 5_000;
@@ -172,6 +176,7 @@ impl Rules {
                     "sqref" => in_areas = false,
                     "dataValidation" => {
                         if let Some(mut found) = validation.take() {
+                            ranges += 1;
                             for area in areas.split_ascii_whitespace() {
                                 ranges += 1;
                                 if ranges > RANGES_MAX {
@@ -248,7 +253,11 @@ fn defined_names(workbook: &str) -> Option<HashMap<String, String>> {
                 current = Some((attribute(&element, "name")?.to_lowercase(), String::new()));
             }
             Event::End(element) if element.local_name().as_ref() == "definedName" => {
-                names.extend(current.take());
+                names.extend(
+                    current
+                        .take()
+                        .filter(|(_, area)| area.len() <= LIST_LENGTH_MAX),
+                );
             }
             Event::Text(text) => {
                 if let Some((_, area)) = &mut current {
@@ -288,10 +297,29 @@ fn corner(text: &str, (down, right): (u32, u32)) -> Option<(u32, u32)> {
     ))
 }
 
-/// Reads the choices of dropdowns, each list once.
+/// The area of a list: `$A$1:$A$9`, one row of cells, or whole columns such as `$A:$A`.
+fn list_area(cells: &str, moved: (u32, u32)) -> Option<Area> {
+    let (from, to) = cells.split_once(':').unwrap_or((cells, cells));
+    let is_column = |text: &str| !text.contains(|character: char| character.is_ascii_digit());
+    let ((top, left), (bottom, right)) = if is_column(from) && is_column(to) {
+        (
+            corner(&format!("{from}$1"), moved)?,
+            corner(&format!("{to}${ROWS_MAX}"), moved)?,
+        )
+    } else {
+        (corner(from, moved)?, corner(to, moved)?)
+    };
+    (top <= bottom && left <= right && (top == bottom || left == right)).then_some(Area {
+        rows: (top, bottom),
+        columns: (left, right),
+    })
+}
+
+/// Reads the choices of dropdowns, each sheet and each list once.
 struct Lists<'a> {
     book: &'a mut Workbook,
     names: HashMap<String, String>,
+    sheets: HashMap<String, Option<Cells>>,
     read: HashMap<(String, Area), Option<Vec<String>>>,
 }
 
@@ -299,6 +327,9 @@ impl Lists<'_> {
     /// The choices of a dropdown in `sheet`, or `None` when they cannot be read.
     fn choices(&mut self, sheet: &str, formula: &str, moved: (u32, u32)) -> Option<Vec<String>> {
         let formula = formula.trim().trim_start_matches('=');
+        if formula.len() > LIST_LENGTH_MAX {
+            return None;
+        }
         if let Some(listed) = formula
             .strip_prefix('"')
             .and_then(|text| text.strip_suffix('"'))
@@ -318,25 +349,21 @@ impl Lists<'_> {
             None if named.is_some() => return None,
             None => (sheet.to_owned(), target),
         };
-        let (from, to) = cells.split_once(':').unwrap_or((cells, cells));
-        let (top, left) = corner(from, moved)?;
-        let (bottom, right) = corner(to, moved)?;
-        if top > bottom || left != right || bottom - top >= ROWS_MAX {
-            return None;
-        }
-        let area = Area {
-            rows: (top, bottom),
-            columns: (left, right),
-        };
+        let area = list_area(cells, moved)?;
         let key = (source, area);
         if let Some(known) = self.read.get(&key) {
             return known.clone();
         }
-        let found = self.book.cells(&key.0).and_then(|cells| {
+        if !self.sheets.contains_key(&key.0) {
+            let cells = self.book.cells(&key.0);
+            self.sheets.insert(key.0.clone(), cells);
+        }
+        let found = self.sheets.get(&key.0)?.as_ref().and_then(|cells| {
             usable(
                 cells
-                    .range(top..=bottom)
-                    .filter_map(|(_, row)| row.get(&left).cloned()),
+                    .range(area.rows.0..=area.rows.1)
+                    .flat_map(|(_, row)| row.range(area.columns.0..=area.columns.1))
+                    .map(|(_, choice)| choice.clone()),
             )
         });
         self.read.insert(key, found.clone());
@@ -393,8 +420,10 @@ pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Ve
     let mut lists = Lists {
         book: &mut book,
         names,
+        sheets: HashMap::new(),
         read: HashMap::new(),
     };
+    let mut kept = 0;
     let mut sheets: BTreeMap<&str, Vec<(usize, &Spot)>> = BTreeMap::new();
     for (index, question) in questions.iter().enumerate() {
         if let Some(spot) = &question.spot {
@@ -402,21 +431,57 @@ pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Ve
         }
     }
     for (sheet, spots) in sheets {
-        let Some(rules) = lists
-            .book
-            .sheet_part(sheet)
-            .and_then(|(_, xml)| Rules::read(&xml))
-        else {
+        let Some((_, xml)) = lists.book.sheet_part(sheet) else {
+            continue;
+        };
+        let Some(rules) = Rules::read(&xml) else {
             continue;
         };
         let question_rows: HashSet<u32> = spots.iter().map(|(_, spot)| spot.row).collect();
+        let mut found = Vec::new();
         for (index, spot) in spots {
-            if let Some(found) = ask(&mut lists, &rules, sheet, spot, &question_rows) {
-                asked[index] = found;
+            let Some(asks) = ask(&mut lists, &rules, sheet, spot, &question_rows) else {
+                continue;
+            };
+            kept += asks.choices.iter().map(String::len).sum::<usize>();
+            if kept > CHOICES_BYTES_MAX {
+                break;
+            }
+            found.push((index, asks));
+        }
+        // A sheet that cannot be written, however its rows are laid out, is found out now and not
+        // when the answers are ready.
+        if can_fill(
+            &xml,
+            found.iter().filter_map(|(_, asks)| asks.place.as_ref()),
+        ) {
+            for (index, asks) in found {
+                asked[index] = asks;
             }
         }
     }
     asked
+}
+
+/// Whether every one of `places`, all in the sheet `xml`, can be written.
+fn can_fill<'a>(xml: &str, places: impl Iterator<Item = &'a AnswerPlace>) -> bool {
+    let mut changes = Changes::new();
+    for place in places {
+        let AnswerPlace::Cell {
+            cell, comment_cell, ..
+        } = place;
+        for cell in std::iter::once(cell).chain(comment_cell) {
+            let Some((column, row)) = cell_position(cell) else {
+                return false;
+            };
+            let content = Content::Number("0".to_owned());
+            let earlier = changes.entry(row).or_default().insert(column, content);
+            if earlier.is_some() {
+                return false;
+            }
+        }
+    }
+    fill_sheet(xml, &changes).is_some()
 }
 
 fn ask(
@@ -788,6 +853,8 @@ fn fill_sheet(xml: &str, changes: &Changes) -> Option<String> {
     let mut row_style = None;
     let mut row_prefix = String::new();
     let mut left: BTreeMap<u32, Content> = BTreeMap::new();
+    // The last cell read in an answered row: cells out of order could hide one that is there.
+    let mut last_column = None;
     // The answered cell being read: where its content goes and its style.
     let mut replacing: Option<(u32, String, Option<String>)> = None;
     loop {
@@ -830,6 +897,7 @@ fn fill_sheet(xml: &str, changes: &Changes) -> Option<String> {
                     // A row with a question is never empty.
                     if !is_empty && let Some(answers) = changes.remove(&row_number) {
                         left = answers;
+                        last_column = None;
                         out.push_str(&xml[copied..start]);
                         // A height nobody set by hand is measured again, so a long answer shows.
                         let removed: &[&str] = if is_set("customHeight") {
@@ -843,9 +911,10 @@ fn fill_sheet(xml: &str, changes: &Changes) -> Option<String> {
                 }
                 "c" if !left.is_empty() => {
                     let (column, row) = cell_position(&attribute(&element, "r")?)?;
-                    if row != row_number {
+                    if row != row_number || last_column.is_some_and(|last| column <= last) {
                         return None;
                     }
+                    last_column = Some(column);
                     out.push_str(&xml[copied..start]);
                     copied = start;
                     write_before(

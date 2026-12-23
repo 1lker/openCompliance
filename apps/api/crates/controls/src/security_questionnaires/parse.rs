@@ -460,21 +460,28 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
                 **column != question && header_names(cell, &words.section, false)
             })
             .map(|(column, _)| *column);
-        // Of several answer columns ("Answer options", "Answer"), the emptiest: it is the one left
-        // for the answers. The same for comments. A hint in brackets is no part of the name.
-        let to_fill = |names: &[String], taken: &[Option<u32>]| {
-            row.iter()
-                .filter(|(column, cell)| {
-                    !taken.contains(&Some(**column))
-                        && header_names(without_brackets(cell), names, false)
-                })
-                .map(|(column, _)| (text_below(*column), *column))
-                .min()
-                .map(|(_, column)| column)
+        // The customer's own text in a question's row is never taken for a place to write, unless
+        // the header says nothing but "Answer": "Response type" and "Details" may hold guidance.
+        // The person can still choose such a column. Of several columns the empty one is left for
+        // the answers, then the one with the plainer name. A hint in brackets is no part of it.
+        let has_text = |column: u32| {
+            rows.iter()
+                .filter(|(below, row)| below > number && row.contains_key(&question))
+                .any(|(_, row)| row.contains_key(&column))
         };
-        let answer = to_fill(&words.answer, &[Some(question), section]);
+        let to_fill = |names: &[String], over_text: bool, taken: &[Option<u32>]| {
+            row.iter()
+                .filter(|(column, _)| !taken.contains(&Some(**column)))
+                .map(|(column, cell)| (*column, without_brackets(cell)))
+                .filter(|(_, name)| header_names(name, names, false))
+                .map(|(column, name)| (has_text(column), !names.contains(&fold(name)), column))
+                .filter(|(has_text, longer, _)| !has_text || (over_text && !longer))
+                .min()
+                .map(|(.., column)| column)
+        };
+        let answer = to_fill(&words.answer, true, &[Some(question), section]);
         let comment =
-            answer.and_then(|_| to_fill(&words.comment, &[Some(question), section, answer]));
+            answer.and_then(|_| to_fill(&words.comment, false, &[Some(question), section, answer]));
         return Layout {
             header_row: Some(*number),
             question_column: Some(question),
@@ -833,6 +840,13 @@ mod tests {
                 header: Some("Antwort".into()),
                 sample: None
             }
+        );
+        // The customer's guidance is no place for a comment, and the plainer header gets the answer.
+        let guided = "Question,Details,Response date,Response\nBackups?,Say how often,,\n";
+        let guided = preview(guided.into()).unwrap()[0].layout;
+        assert_eq!(
+            (guided.answer_column, guided.comment_column),
+            (Some(3), None)
         );
         let choose = |name: &str, layout| SheetChoice {
             name: name.into(),

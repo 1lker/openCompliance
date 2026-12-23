@@ -2465,12 +2465,14 @@
     "choiceOnly": "Dosya yalnızca seçimi alıyor",
     "choiceOnlyHint": "Metniniz için yorum hücresi yok. Metin burada ve CSV'de kalır.",
     "goesInto": "Yazılacağı yer: {{sheet}}, {{cell}} hücresi",
+    "goesIntoBoth": "Yazılacağı yer: {{sheet}}; seçim {{cell}}, metin {{comment}} hücresine",
     "noCell": "Müşterinin dosyasında bu yanıt için hücre yok. Yanıt yalnızca CSV'ye yazılır.",
     "downloadFile": "Yanıtlanmış dosyayı indir",
     "fileFilled": "Tüm yanıtlar dosyada.",
-    "filePartlyFilled": "{{total}} yanıttan {{written}} tanesi dosyada. Diğerleri onaylanmadı veya dosyada hücresi yok.",
+    "filePartlyFilled": "{{total}} yanıttan {{written}} tanesi dosyada eksiksiz. Onaylı yanıtların tümü CSV'de.",
     "fillFailed": "Müşterinin dosyası doldurulamadı. Yanıtları CSV olarak dışa aktarın.",
     "originalFile": "Müşterinin dosyası",
-    "messageFile": "Yanıtlarımızı dosyanızın ekteki kopyasında bulabilirsiniz."
+    "messageFile": "Yanıtlarımızı dosyanızın ekteki kopyasında bulabilirsiniz.",
+    "messageBoth": "Yanıtlarımızı dosyanızın ekteki kopyasında bulabilirsiniz. Dosyanızda hücresi olmayanlar dahil tüm yanıtların tam metni ekteki CSV dosyasındadır."
   }
 }

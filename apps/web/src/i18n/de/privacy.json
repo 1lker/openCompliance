@@ -2465,12 +2465,14 @@
     "choiceOnly": "Die Datei nimmt nur die Auswahl auf",
     "choiceOnlyHint": "Für Ihren Text gibt es keine Kommentarzelle. Der Text bleibt hier und in der CSV-Datei.",
     "goesInto": "Kommt in {{sheet}}, Zelle {{cell}}",
+    "goesIntoBoth": "Kommt in {{sheet}}: Auswahl in {{cell}}, Text in {{comment}}",
     "noCell": "Die Kundendatei hat keine Zelle für diese Antwort. Sie steht nur in der CSV-Datei.",
     "downloadFile": "Beantwortete Datei herunterladen",
     "fileFilled": "Alle Antworten stehen in der Datei.",
-    "filePartlyFilled": "{{written}} von {{total}} Antworten stehen in der Datei. Die übrigen sind nicht genehmigt oder haben dort keine Zelle.",
+    "filePartlyFilled": "{{written}} von {{total}} Antworten stehen vollständig in der Datei. Die CSV-Datei enthält alle freigegebenen Antworten.",
     "fillFailed": "Die Kundendatei konnte nicht ausgefüllt werden. Exportieren Sie die Antworten stattdessen als CSV.",
     "originalFile": "Kundendatei",
-    "messageFile": "Unsere Antworten finden Sie in der angehängten Kopie Ihrer Datei."
+    "messageFile": "Unsere Antworten finden Sie in der angehängten Kopie Ihrer Datei.",
+    "messageBoth": "Unsere Antworten finden Sie in der angehängten Kopie Ihrer Datei. Die CSV-Datei enthält alle Antworten vollständig, auch die, für die Ihre Datei keine Zelle hat."
   }
 }
