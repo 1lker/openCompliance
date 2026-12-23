@@ -14,22 +14,17 @@ export function ResultActions({ children }: { children: ReactNode }) {
 }
 
 /** Keep the result, the evidence behind it and its actions in one named section. */
-export function ResultSection({ result, showHeading, children }: {
-  result: CheckResult | null;
-  showHeading?: boolean;
+function ResultSection({ result, children }: {
+  result: CheckResult;
   children: ReactNode;
 }) {
   const { t } = useTranslation("security-operations");
-  const title = t("tests.latestResult");
-  const headingId = useId();
   return (
     <section
       className="oc-result-card"
-      data-result={result ?? undefined}
-      aria-label={showHeading ? undefined : title}
-      aria-labelledby={showHeading ? headingId : undefined}
+      data-result={result}
+      aria-label={t("tests.latestResult")}
     >
-      {showHeading && <h2 id={headingId} className="oc-result-title">{title}</h2>}
       {children}
     </section>
   );
@@ -65,7 +60,10 @@ export function ResultCard({ result, word, ran, lastComplete, sentence, items, r
             )}
             {lastComplete && (
               <span className="oc-result-complete">
-                <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={lastComplete} withTime /> }} />
+                {ran
+                  ? <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <DateText value={lastComplete} withTime /> }} />
+                  // No run stands behind the result shown: it no longer counts, or a target not read yet decides it.
+                  : <>{t("tests.lastCompleteRun")} · <DateText value={lastComplete} withTime /></>}
               </span>
             )}
           </div>

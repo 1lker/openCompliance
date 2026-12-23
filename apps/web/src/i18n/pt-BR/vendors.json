@@ -705,6 +705,8 @@
     "noneSince": "Nenhuma mudança confirmada desde",
     "lastRead": "Última consulta:",
     "someUnread": "Alguns sinais não foram consultados.",
+    "securityTxtNotCompared": "O security.txt de {{domain}} não foi comparado.",
+    "pageUnread": "Página de segurança não consultada:",
     "notCompared": "Nem todos os sinais têm ainda uma consulta anterior para comparar.",
     "breachOn": "Vazamento em",
     "expiredOn": "Expirou em",
