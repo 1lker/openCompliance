@@ -507,6 +507,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
   it. Each follows the member's own choice for **Assigned to me**. My work also lists open incidents whose owner left or
   cannot open them for the members who manage the program. Upgrade applies migration `0625_member_notices`.
+- A linked check that passed stops counting for its control once a later result of the same test on the same target
+  failed: the failure counts in its place on the control, in framework readiness and in the reports, until a later run
+  replaces it. After the update a control or a readiness figure can go down for that reason, and Trends shows it from
+  the day of the failure. Signed statements, closed audit periods and the requests a pass linked before the failure had
+  closed stay as they were.
+- An evidence request reads **Not accepted yet** instead of **Never provided** when evidence was sent but no reviewer
+  accepted it, and the list can be filtered by it. Scripts that read `GET /api/workspace/evidence-requests` get the new
+  state `not_accepted` and its count `notAccepted`.
 - When a vendor's last review decided to end the relationship, its owner has the vendor in My work until it is
   offboarded, instead of seeing it again at the next review date. A completed action of a treatment plan shows the
   day it was completed.
