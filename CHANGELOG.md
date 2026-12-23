@@ -161,8 +161,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   notice. Settings already listed these notices, but nothing sent them.
 - My work lists what it left out: evidence submitted for review, changes waiting for an approver, proposed
   acceptances and false positives of vulnerabilities, unfinished actions of a risk's treatment plan, policies whose
-  periodic review is due, policies approved but not published or sent back for changes, and documents that wait for
-  a signature. Each reaches only the people who can act on it.
+  periodic review is due, policies approved but not published or sent back for changes, documents that wait for
+  a signature, due reviews of AI systems, obligations, data protection impact assessments and transfer
+  assessments, and open actions of a management review. Each reaches only the people who can act on it. Two
+  evidence requests on one control show what each asks for, and a mention in a request's comments opens in My
+  work, where its assignee can answer.
+- Records whose owner left, or cannot open them, no longer wait on nobody: vendors, vulnerabilities, processing
+  activities, incident follow-ups, breach deadlines and data subject requests are in the program managers' My work,
+  and such assets count as assets without an owner. A corrective action leaves its owner's queue once they report it
+  completed, because only someone else may verify it.
+- A message on an audit request that is sent twice, for example after a lost connection, is stored once.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.
