@@ -60,6 +60,7 @@ import {
 } from "./definition";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 import { latestScope, timestampMs } from "../connectors/latestScope";
+import { CountedRows } from "../connectors/countedRows";
 
 type ScheduleChange = { intervalHours: number; enabled: boolean };
 type CatalogLoadState = "loading" | "error" | "ready";
@@ -660,8 +661,9 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       plainFacts
       overlays={overlays}
     >
+      <CountedRows rows={testRows} disconnected={disconnected}>{(rows) => (<>
       <ConnectorOutcome
-        rows={testRows}
+        rows={rows}
         reads={{
           name: label,
           disconnected,
@@ -672,7 +674,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       />
       <OutcomeBody>
       <ConnectorTestGroups
-        rows={testRows}
+        rows={rows}
         reasonOf={(row) => rowReason(row as ScreenTestRow, settingsNamedFor.has(row.ruleId), sourceNamed)}
       />
       {Details && (
@@ -691,6 +693,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         />
       )}
       </OutcomeBody>
+      </>)}</CountedRows>
     </ConnectorScreen>
   );
 }

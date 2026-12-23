@@ -190,6 +190,7 @@ test("lists every connector with its state, and its name opens its own page", as
   };
   await openInventory(page, [github, azure, googleCloud]);
   await page.route(googleCloudPath, (route) => route.fulfill({ json: googleCloudPage }));
+  await page.route("**/api/test-catalog", (route) => route.fulfill({ json: { access: operator, entries: [], unknown: [] } }));
   const table = connectorTables(page);
   const row = (name: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   const state = (name: string) => row(name).locator("[data-status-form]").first();

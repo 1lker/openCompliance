@@ -19,6 +19,8 @@ export type ConnectorTestRow = {
   result: CheckResult | null;
   /** The test ran, but its result is too old or from an earlier connection, so it stands without one (`not_run`). */
   isLapsed?: boolean;
+  /** The workspace does not follow the test, because no active framework needs it: its result counts nowhere. */
+  isUncounted?: boolean;
   /** Why the result is what it is, where the page works it out itself (`rowReason`). */
   reason?: string | null;
   coverage?: Coverage | null;
