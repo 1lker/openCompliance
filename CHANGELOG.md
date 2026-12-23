@@ -129,9 +129,8 @@ the update stay as they are, and most of the changes appear with the next run.
 
 - **Sources that were never read.** A test no longer passes while a selected repository or project of GitHub, GitLab,
   Bitbucket or Azure DevOps, an Azure subscription or a Google Cloud project has not been read yet. The next run that
-  reads it settles it. Past days in Trends
-  follow the same rule. A control no longer counts as passing on an attached check while the test itself reads
-  insufficient evidence.
+  reads it settles it. Past days in Trends follow the same rule. A control no longer counts as passing on an attached
+  check while the test itself reads insufficient evidence.
 - **Sources that are no longer read.** Results of a repository out of scope, of an Azure subscription or Google Cloud
   project that is no longer read, of a removed email domain, or of an account, host, workspace or organization the
   connector was moved away from stop counting, failures included. So the number of failed tests can drop as well. The
@@ -291,14 +290,11 @@ the update stay as they are, and most of the changes appear with the next run.
 - *Restored copies:* until an administrator confirms a restored copy, it sends no AI drafts, contacts no vendor,
   approves no Trust Center request by itself and creates no workspace from a sign-up. Unsent invitations wait up to 24
   hours.
-- *Document access:* the size, fingerprint and download of a file show only to people who may open it, on evidence
-  requests, accepted evidence and change records. An auditor sees in a record's history only what was selected for them.
 - *Connections:* removing a connection ends the passes read with it on every connector, and removing AWS also removes
   the accounts added beside it. A connection moved to another GitLab address needs that address's own token. An Okta key
   that cannot be used is refused when it is saved. When a result could not be saved, the source is read again within the
-  hour. Closing a new GitHub App asks first until its private key is stored. A Google Cloud key file is accepted only
-  with one of Google's own token addresses in it, as files downloaded from Google have. A disconnected GitHub no longer
-  shows an earlier pass when its results cannot be read.
+  hour. Closing a new GitHub App asks first until its private key is stored. A disconnected GitHub no longer shows an
+  earlier pass when its results cannot be read.
 - *Busy server:* the app says that the server is busy and to try again, instead of naming a source as unreadable. When
   an answer was lost it says "Not confirmed", because the change may have been saved. Trouble in one workspace no longer
   holds up the others. An access review keeps the reason you typed when a decision could not be saved.
@@ -319,9 +315,7 @@ the update stay as they are, and most of the changes appear with the next run.
   Somebody added again with the same email address counts as the same person in an access review. A removal of access
   can no longer be dated before the person's known first day, and the form points out a leaving day before it.
 - *File sizes:* the cells of a questionnaire or framework workbook may hold 64 MiB of text together, and the files of a
-  staged migration archive 256 MiB, or four times its compressed size when that is more. A larger file is refused. One
-  workbook and one archive are read at a time, and a request that waits longer than 5 seconds is told that the server is
-  busy.
+  staged migration archive at least 256 MiB. A larger file is refused.
 - *Vendor questionnaire:* **None currently held** clears the other certifications. An older answer that held both reads
   as unanswered.
 - *HIPAA:* when two people add the same threat to the risk register, the first linked risk stays linked and the second
@@ -337,8 +331,7 @@ the update stay as they are, and most of the changes appear with the next run.
   built the image takes its backup before it downloads the new image.
 - *Downloads:* files stay available while Safari asks whether to allow them.
 - *Trust Center:* public mail services such as gmail.com can no longer be added to **Approve on arrival**. One saved
-  before keeps working and is marked. Approving an access request covers the documents the manager saw. A request that
-  changed in the meantime is not approved, and the page shows the current list.
+  before keeps working and is marked.
 - *Activity:* a record the server cannot read is marked as unreadable instead of closing the whole page.
 - *Phones, keyboard and screen readers:* lists and records stay readable with text at 200%, the focus is no longer lost
   after saving, and a screen reader hears column names. Chips, tabs, menus and switches keep their place, and fields say
