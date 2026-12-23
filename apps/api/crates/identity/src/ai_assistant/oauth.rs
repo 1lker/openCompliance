@@ -61,7 +61,8 @@ const CODE_SECONDS: i64 = 5 * 60;
 const CLIENTS_PER_HOUR: i64 = 100;
 /// How long a client that did not get the answer to a refresh may ask for it again.
 const REFRESH_RETRY_SECONDS: i64 = 60;
-/// How long a used refresh token is remembered.
+/// How long a used refresh token is remembered at least: a later refresh of the connection forgets
+/// older ones.
 const USED_REFRESH_DAYS: i32 = 30;
 const REDIRECT_URIS_MAX: usize = 5;
 const REDIRECT_URI_MAX: usize = 2000;

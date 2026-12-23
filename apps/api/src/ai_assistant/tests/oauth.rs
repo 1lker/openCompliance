@@ -495,7 +495,7 @@ async fn chatgpt_signs_a_participant_in_reads_as_them_refreshes_and_loses_access
         rpc(&app, &bought_access, 8, "ping", json!({})).await.status,
         StatusCode::UNAUTHORIZED
     );
-    // Activity says so: the member's revoke and the replay's.
+    // Activity says so: the used refresh token's, the member's revoke and the replay's.
     let revocations: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'api_token_revoked'",
     )
