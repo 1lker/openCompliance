@@ -184,7 +184,8 @@ test("every view hides by the capability its route requires in the contract", ()
   for (const [section, requirement] of Object.entries(sectionRequirements)) {
     expect(contractRequirement(requirement.route), `${section}: ${requirement.route}`).toBe(requirement.requires);
   }
-  expect(EVIDENCE_CLASS_READ_REQUIRES.uploaded_documents).toBe(contractRequirement("GET /api/documents"));
+  expect(EVIDENCE_CLASS_READ_REQUIRES.uploaded_documents)
+    .toBe(`${contractRequirement("GET /api/documents")} & program_management:workspace`);
   expect(EVIDENCE_CLASS_READ_REQUIRES.people_records).toBe(contractRequirement("GET /api/members"));
   expect(EVIDENCE_CLASS_READ_REQUIRES.activity_log).toBe(contractRequirement("GET /api/workspace/activity"));
 });

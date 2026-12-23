@@ -9,6 +9,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
+import { changesEveryControl } from "../workspace-session/capabilities";
 import { addAccessReviewEvidence, type AccessReviewDetail } from "./transport";
 
 /** The stored document has one version, the review as it was signed off. */
@@ -28,7 +29,9 @@ export function AddEvidenceDrawer({ access, detail, isOpen, onClose, onSaved, on
   const toast = useActionToast();
   const linked = detail.evidence?.controls ?? [];
   const isLinked = (id: string) => linked.some((control) => control.id === id);
-  const suggested = detail.suggestedControl && !isLinked(detail.suggestedControl.id) ? detail.suggestedControl : null;
+  // The suggested control names no owner, so it is offered only to a member who may change every control.
+  const changesAll = changesEveryControl(access);
+  const suggested = changesAll && detail.suggestedControl && !isLinked(detail.suggestedControl.id) ? detail.suggestedControl : null;
   const [control, setControl] = useState<NamedControl | null>(suggested);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -93,6 +96,7 @@ export function AddEvidenceDrawer({ access, detail, isOpen, onClose, onSaved, on
         label={t("evidenceControl")}
         isRequired
         isDisabled={busy}
+        ownerId={changesAll ? undefined : access.memberId}
         value={control}
         onChange={setControl}
         unavailableReason={(id) => (isLinked(id) ? t("evidenceAlready") : undefined)}
