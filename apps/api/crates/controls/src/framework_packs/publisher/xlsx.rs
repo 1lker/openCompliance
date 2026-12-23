@@ -2,6 +2,7 @@
 //! the cells of a sheet. Formulas are not evaluated; a cell reads as its stored value.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use super::xml::{attribute, reference};
 use quick_xml::Reader;
@@ -32,7 +33,7 @@ pub(crate) struct Workbook {
     visitor: bool,
     dates: Option<Dates>,
     /// The formats of the cell styles, once they were looked for.
-    formats: Option<Option<Vec<Format>>>,
+    formats: Option<Option<Arc<[Format]>>>,
     is_cut: bool,
 }
 
@@ -138,7 +139,7 @@ struct Format {
 
 /// How the cells of a sheet are formatted.
 pub(crate) struct Formats {
-    styles: Vec<Format>,
+    styles: Arc<[Format]>,
     cells: HashMap<(u32, u32), usize>,
     rows: HashMap<u32, usize>,
     /// The first and last column, from 0, with their style.
@@ -171,7 +172,7 @@ impl Formats {
         self.of(row, column).is_none_or(|format| format.is_locked)
     }
 
-    fn read(sheet: &str, styles: Vec<Format>) -> Option<Self> {
+    fn read(sheet: &str, styles: Arc<[Format]>) -> Option<Self> {
         let mut reader = Reader::from_str(sheet);
         let mut formats = Self {
             styles,
@@ -453,8 +454,12 @@ impl Workbook {
     /// How the cells of a sheet, given as its XML, are formatted.
     pub(crate) fn formats(&mut self, sheet: &str) -> Option<Formats> {
         if self.formats.is_none() {
-            let styles = self.archive.text("xl/styles.xml");
-            self.formats = Some(styles.and_then(|styles| cell_formats(&styles)));
+            let styles = self.archive.text_apart("xl/styles.xml");
+            self.formats = Some(
+                styles
+                    .and_then(|styles| cell_formats(&styles))
+                    .map(Arc::from),
+            );
         }
         Formats::read(sheet, self.formats.clone()??)
     }

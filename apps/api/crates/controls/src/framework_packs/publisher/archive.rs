@@ -60,6 +60,15 @@ impl Archive {
         Some(bytes)
     }
 
+    /// The text of an entry that has the whole limit to itself, so that reading it leaves the
+    /// others as much as they had.
+    pub(crate) fn text_apart(&mut self, name: &str) -> Option<String> {
+        let read = std::mem::take(&mut self.read);
+        let text = self.text(name);
+        self.read = read;
+        text
+    }
+
     /// The entry's text, or `None` when it is missing, too large or not UTF-8.
     pub(crate) fn text(&mut self, name: &str) -> Option<String> {
         let text = String::from_utf8(self.bytes(name)?).ok()?;

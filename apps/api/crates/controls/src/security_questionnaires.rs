@@ -899,11 +899,24 @@ pub async fn preview(
             .flat_map(|sheet| std::mem::take(&mut sheet.found))
             .collect();
         let mut asked = if problem.is_none() {
-            workbook::locate(bytes, false, &found)
+            workbook::locate(bytes.clone(), false, &found)
         } else {
             Vec::new()
+        };
+        // An upload keeps no cell of a file whose sheets cannot all be filled in.
+        let is_read = sheets.iter().flat_map(|sheet| {
+            std::iter::repeat_n(sheet.read_by_default, sheet.questions.unwrap_or(0))
+        });
+        let read: Vec<_> = asked
+            .iter()
+            .zip(is_read)
+            .filter(|(_, is_read)| *is_read)
+            .map(|(asked, _)| asked.clone())
+            .collect();
+        if problem.is_none() && !workbook::can_fill(bytes, &read) {
+            asked.fill(workbook::Asked::default());
         }
-        .into_iter();
+        let mut asked = asked.into_iter();
         let sheets: Vec<_> = sheets
             .into_iter()
             .map(|sheet| {

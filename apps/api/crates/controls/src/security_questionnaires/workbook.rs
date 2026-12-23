@@ -579,15 +579,17 @@ pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Ve
         };
         let question_rows: HashSet<u32> = spots.iter().map(|(_, spot)| spot.row).collect();
         // In a protected sheet the customer leaves the cells to fill in open. Where every answer
-        // cell is closed, the protection says nothing about them.
-        let formats = lists
-            .book
-            .formats(&xml)
-            .filter(|_| rules.is_protected)
+        // and comment cell is closed, the protection says nothing about them.
+        let formats = rules
+            .is_protected
+            .then(|| lists.book.formats(&xml))
+            .flatten()
             .filter(|formats| {
-                spots
-                    .iter()
-                    .any(|(_, spot)| !formats.is_locked(spot.row, spot.answer_column))
+                spots.iter().any(|(_, spot)| {
+                    std::iter::once(spot.answer_column)
+                        .chain(spot.comment_column)
+                        .any(|column| !formats.is_locked(spot.row, column))
+                })
             });
         let is_closed = |row: u32, column: u32| {
             formats
