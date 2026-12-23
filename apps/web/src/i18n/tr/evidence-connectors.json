@@ -2062,6 +2062,9 @@
       "runFailed": "Son çalıştırma {{name}} verilerini okuyamadı.",
       "resultsFrom": "Aşağıdaki sonuçların tarihi: {{date}}.",
       "noResults": "Henüz sonuç yok.",
+      "noCurrent_one": "{{value}} testin güncel sonucu yok.",
+      "noCurrent_other": "{{value}} testin güncel sonucu yok.",
+      "noCurrentResult": "Güncel sonuç yok",
       "noneApplies": "Okunan verilere uygulanan test yok.",
       "noApplicableResults": "Uygulanan testlerin henüz sonucu yok.",
       "noTests": "Bu bağlayıcının kendi testi yok.",
@@ -2825,7 +2828,6 @@
       "onTheServerThenRunAgain": "sunucuda kontrol edip tekrar çalıştırın.",
       "open": "{{v0}} açık",
       "openCheck": "Doğrulamayı aç",
-      "openCheck2": "Doğrulamayı aç",
       "openConnectors": "Entegrasyonları aç",
       "or": "veya",
       "organization": "Kuruluş",
@@ -2833,6 +2835,7 @@
       "other": "Diğer",
       "outOfScope": "Kapsam dışı",
       "outcome": "Sonuç",
+      "outOfDate": "{{v0}} güncel değil",
       "passed2": "{{v0}} geçti",
       "people": "Kişiler",
       "people2_one": "{{amount}} kişi",
@@ -3442,7 +3445,6 @@
       "thisDomainNeverSendsMail": "Bu alan adı hiç e-posta göndermiyor",
       "thisIsNotAPassALookupFailed": "Test geçilemedi. Bir sorgu başarısız oldu veya zaman aşımına uğradı ya da sonraki bir çalıştırmada tüm kayıtlar okunana kadar karar verilemiyor.",
       "validated": "Doğrulandı",
-      "dnsRecords": "DNS kayıtları",
       "viewRecords": "Kayıtları görüntüle"
     },
     "entra": {

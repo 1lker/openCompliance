@@ -63,7 +63,6 @@ function CoverageCell({ repository }: { repository: Repository }) {
 function WindowSummary({ repository }: { repository: Repository }) {
   const { t } = useTranslation("evidence-connectors");
   const { lastWindow, checkpoint } = repository;
-  if (repository.decision !== "selected" && !lastWindow && !checkpoint) return null;
   return (
     <TightStack>
       {!lastWindow && <Text type="supporting">{t("providers.github.noWindowRecorded")}</Text>}

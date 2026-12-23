@@ -17,6 +17,8 @@ export type ConnectorTestRow = {
   facts?: readonly (string | null)[];
   status?: "ready" | "loading" | "unavailable";
   result: CheckResult | null;
+  /** The test ran, but its result is too old or from an earlier connection, so it stands without one (`not_run`). */
+  isLapsed?: boolean;
   coverage?: Coverage | null;
   coverageReasons?: readonly CoverageReason[];
   unsetSettings?: readonly string[];

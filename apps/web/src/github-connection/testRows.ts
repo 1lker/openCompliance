@@ -1,7 +1,7 @@
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { connectorText } from "../connectors/connectorText";
 import { summarizeTargets } from "../connectors/targetResults";
-import { featureOffReason, reasonText as catalogReasonText } from "../test-catalog/display";
+import { featureOffReason, reasonText as catalogReasonText, testEntryNotNeeded } from "../test-catalog/display";
 import type { TestCatalogEntry } from "../test-catalog/transport";
 import { permissionName, type CoverageReason, type SettingsReport, type SettingsTest, type TestTarget } from "./testResults";
 
@@ -37,56 +37,70 @@ function testGap(test: SettingsTest) {
   return offReason ? `${offReason}.` : null;
 }
 
-/** The tests of one repository or of the organization. */
+/** The tests of one repository. */
 export function targetRows(target: TestTarget): ConnectorTestRow[] {
   return target.tests.map((test) => ({
     ruleId: test.ruleId,
     title: test.title,
     result: test.outcome,
+    coverageReasons: test.coverageReasons,
     checkedAt: test.checkedAt,
     checkId: test.checkId,
     checkLabel: connectorText("providers.github.openTheCheck", { v0: test.title }),
   }));
 }
 
-/** Why a row is short of decided: said once for all its targets, and left out where they differ. */
-export function gapOf(tests: readonly SettingsTest[], entries: readonly TestCatalogEntry[] = []) {
+/** Why a row has insufficient evidence: each reason once, in the settings run's words where that run read the test. */
+export function gapOf(tests: readonly SettingsTest[]) {
   return (row: ConnectorTestRow): string | null => {
-    const gaps = new Set(tests
-      .filter((test) => test.ruleId === row.ruleId && test.outcome === "insufficient_evidence")
-      .map(testGap));
-    if (gaps.size > 0) return gaps.size === 1 ? [...gaps][0]! : null;
-    const reasons = entries.find((entry) => entry.ruleId === row.ruleId)?.scopes.flatMap((scope) => scope.coverageReasons) ?? [];
-    return tests.some((test) => test.ruleId === row.ruleId) || reasons.length === 0 ? null : catalogReasonText([...new Set(reasons)]);
+    if (row.result !== "insufficient_evidence") return null;
+    const read = tests.filter((test) => test.ruleId === row.ruleId && test.outcome === "insufficient_evidence");
+    const gaps = [...new Set(read.map(testGap))].filter((gap) => gap !== null);
+    if (gaps.length > 0) return gaps.join(" ");
+    return row.coverageReasons?.length ? catalogReasonText([...row.coverageReasons]) : null;
   };
 }
 
+/** The tests that read the organization once, not each repository. */
+const ORGANIZATION_TESTS: ReadonlySet<string> = new Set([
+  "github.org-2fa-required",
+  "github.members-without-2fa",
+  "github.outside-collaborators-without-2fa",
+  "github.org-owners-approved",
+  "github.accounts-linked-to-current-people",
+  "github.default-code-security-configuration",
+]);
+
 /**
- * Every GitHub test once, over the organization and the selected repositories: the settings tests of the last run, and
- * from the catalogue what that run does not cover (the change approvals) or has not read yet.
+ * Every GitHub test the workspace follows, once, over the organization and the selected repositories. The catalogue
+ * decides what counts, so this page and Tests agree: a pass lapses with age or a disconnect, and a selected repository
+ * without a current result keeps a test from passing.
  */
 export function githubTestRows(report: SettingsReport | undefined, entries: readonly TestCatalogEntry[]): ConnectorTestRow[] {
-  const targets = report ? [...report.repositories, ...(report.organization ? [report.organization] : [])] : [];
-  const rows = new Map<string, ConnectorTestRow>();
-  for (const { ruleId, title } of targets.flatMap((target) => target.tests)) {
-    if (rows.has(ruleId)) continue;
-    const read = targets.filter((target) => target.tests.some((test) => test.ruleId === ruleId));
-    const only = read.length === 1 ? read[0] : undefined;
-    // An organization's test has one target; a repository's test is still owed by every selected repository.
-    const owed = only && only === report?.organization ? 1 : report!.repositories.length;
-    rows.set(ruleId, only && owed === 1
-      ? { ...targetRows(only).find((row) => row.ruleId === ruleId)!, facts: [only.name] }
-      : summarizeTargets({ ruleId, title }, read.flatMap((target) => target.tests)
-        .filter((test) => test.ruleId === ruleId)
-        .map((test) => ({ result: test.outcome, checkedAt: test.checkedAt })), owed));
-  }
-  for (const { provider, ruleId, title, scopes } of entries) {
-    if (provider !== "github" || rows.has(ruleId)) continue;
-    const counted = scopes.filter((scope) => !scope.lapsed);
-    const only = counted.length === 1 ? counted[0] : undefined;
-    rows.set(ruleId, only
-      ? { ruleId, title, result: only.result, checkedAt: only.checkedAt, checkId: only.checkId }
-      : summarizeTargets({ ruleId, title }, counted, counted.length));
-  }
-  return [...rows.values()];
+  const selected = report && new Set(report.repositories.map((repository) => repository.targetId));
+  return entries.filter((entry) => entry.provider === "github" && !testEntryNotNeeded(entry)).map(({ ruleId, title, scopes }) => {
+    const owed = ORGANIZATION_TESTS.has(ruleId) ? undefined : selected;
+    // The old result of a repository that was deselected since asks for nothing.
+    const relevant = scopes.filter((scope) => !scope.lapsed || !owed || owed.has(scope.targetId));
+    const targets = owed ? new Set([...owed, ...relevant.map((scope) => scope.targetId)]).size : Math.max(relevant.length, 1);
+    const [only] = relevant;
+    const insufficient = relevant.filter((scope) => !scope.lapsed && scope.result === "insufficient_evidence");
+    const reasons = {
+      coverageReasons: [...new Set(insufficient.flatMap((scope) => scope.coverageReasons))],
+      unsetSettings: [...new Set(insufficient.flatMap((scope) => scope.unsetSettings ?? []))],
+      overlappingSettings: [...new Set(insufficient.flatMap((scope) => scope.overlappingSettings ?? []))],
+    };
+    if (!only || targets > 1) return { ...summarizeTargets({ ruleId, title }, relevant, targets), ...reasons };
+    return {
+      ruleId,
+      title,
+      result: only.lapsed ? "not_run" : only.result,
+      isLapsed: only.lapsed,
+      facts: [only.targetName],
+      ...reasons,
+      checkedAt: only.checkedAt,
+      checkId: only.checkId,
+      checkLabel: connectorText("providers.github.openTheCheck", { v0: title }),
+    };
+  });
 }

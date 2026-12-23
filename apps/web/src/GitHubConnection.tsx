@@ -263,9 +263,18 @@ function ConfiguredView({
   const { t } = useTranslation("evidence-connectors");
   const { onAccessChange } = useWorkspaceRoute();
   const schedule = useGitHubSchedule(access, onAccessChange);
-  const settingsTests = useSettingsTests(connection, signal, onAccessFailure, onHealthChanged);
   const catalog = useQuery(githubCatalogQuery(access));
-  const repositories = useRepositories(connection, signal, onAccessFailure, onHealthChanged, settingsTests.reload);
+  // What changes the connection's health also changes which results count.
+  const healthChanged = () => {
+    onHealthChanged();
+    void catalog.refetch();
+  };
+  const settingsTests = useSettingsTests(connection, signal, onAccessFailure, healthChanged);
+  const reloadResults = () => {
+    settingsTests.reload();
+    void catalog.refetch();
+  };
+  const repositories = useRepositories(connection, signal, onAccessFailure, healthChanged, reloadResults);
   const toast = useActionToast();
   const repositoriesHeading = useId();
   const [decidingRepositoryId, setDecidingRepositoryId] = useState<string>();
@@ -294,6 +303,7 @@ function ConfiguredView({
       const updated = await setConnected(operatorAccess, "github", false);
       if (signal.aborted) return;
       onConnectorChange(updated);
+      void catalog.refetch();
       setConfirmingDisconnect(false);
       toast.done(t("providers.github.githubIsDisconnected"));
     } catch (failure) {
@@ -404,20 +414,30 @@ function ConfiguredView({
   );
 
   const report = settingsTests.state.kind === "ready" ? settingsTests.state.report : undefined;
-  const entries = catalog.data?.entries ?? [];
-  const rows = githubTestRows(report, entries);
+  const rows = githubTestRows(report, catalog.data?.entries ?? []);
   const readTests = report ? [...report.repositories, ...(report.organization ? [report.organization] : [])].flatMap((target) => target.tests) : [];
   const isReadingResults = catalog.isPending || settingsTests.state.kind === "loading";
-  // Until both reads are in, or when one failed, the page has no sentence to say.
-  const hasResults = catalog.isSuccess && (report !== undefined || settingsTests.state.kind === "unavailable");
+  // Until both reads are in the page has no sentence to say. A later read that fails keeps the last results.
+  const hasResults = catalog.data !== undefined && (report !== undefined || settingsTests.state.kind === "unavailable");
 
   const collectionNotice = connector && block ? <CollectionNotice connector={connector} /> : undefined;
-  const notice = refreshNotice && collectionNotice ? (
+  const catalogFailure = catalog.isError ? (
+    <PageFailure
+      kind={catalog.data ? "refresh" : "load"}
+      title={t("providers.github.couldNotLoadTheTestResults")}
+      loadedAt={catalog.data && new Date(catalog.dataUpdatedAt).toISOString()}
+      isRetrying={catalog.isFetching}
+      onRetry={() => void catalog.refetch()}
+    />
+  ) : undefined;
+  const resultsNotice = catalog.data && catalogFailure;
+  const notice = refreshNotice || resultsNotice || collectionNotice ? (
     <ContentStack>
       {refreshNotice}
+      {resultsNotice}
       {collectionNotice}
     </ContentStack>
-  ) : (refreshNotice ?? collectionNotice);
+  ) : undefined;
 
   return (
     <ConnectorScreen
@@ -429,7 +449,7 @@ function ConfiguredView({
       overlays={overlays}
       results={hasResults ? {
         rows,
-        reasonOf: gapOf(readTests, entries),
+        reasonOf: gapOf(readTests),
         connection: {
           disconnected,
           running: settingsTests.running,
@@ -439,9 +459,7 @@ function ConfiguredView({
       } : undefined}
     >
       {isReadingResults && <RegionSkeleton label={t("connectors.say.loading")} />}
-      {catalog.isError && (
-        <PageFailure kind="load" title={t("providers.github.couldNotLoadTheTestResults")} onRetry={() => void catalog.refetch()} />
-      )}
+      {!catalog.data && catalogFailure}
       <GitHubRepositories
         repositories={repositories}
         headingId={repositoriesHeading}
@@ -456,7 +474,7 @@ function ConfiguredView({
         signal={signal}
         disconnected={disconnected}
         onAccessFailure={onAccessFailure}
-        onHealthChanged={onHealthChanged}
+        onHealthChanged={healthChanged}
       />
       <CapturePullRequest
         connection={connection}
@@ -464,7 +482,7 @@ function ConfiguredView({
         blocked={blocked}
         selected={selected}
         onAccessFailure={onAccessFailure}
-        onHealthChanged={onHealthChanged}
+        onHealthChanged={healthChanged}
       />
       <GitHubWindow
         workspaceId={connection.workspaceId}
@@ -473,7 +491,7 @@ function ConfiguredView({
         blocked={blocked}
         repositories={selected}
         onAccessFailure={onAccessFailure}
-        onHealthChanged={onHealthChanged}
+        onHealthChanged={healthChanged}
       />
     </ConnectorScreen>
   );

@@ -2062,6 +2062,9 @@
       "runFailed": "The last run could not read {{name}}.",
       "resultsFrom": "The results below are from {{date}}.",
       "noResults": "There are no results yet.",
+      "noCurrent_one": "{{value}} has no current result.",
+      "noCurrent_other": "{{value}} have no current result.",
+      "noCurrentResult": "No current result",
       "noneApplies": "No test applies to what was read.",
       "noApplicableResults": "No test that applies has a result yet.",
       "noTests": "This connector has no tests of its own.",
@@ -2825,7 +2828,6 @@
       "onTheServerThenRunAgain": "on the server, then run again.",
       "open": "{{v0}} open",
       "openCheck": "Open check",
-      "openCheck2": "Open check",
       "openConnectors": "Open Connectors",
       "or": "or",
       "organization": "Organization",
@@ -2833,6 +2835,7 @@
       "other": "Other",
       "outOfScope": "Out of scope",
       "outcome": "Outcome",
+      "outOfDate": "{{v0}} out of date",
       "passed2": "{{v0}} passed",
       "people": "People",
       "people2_one": "{{amount}} person",
@@ -3442,7 +3445,6 @@
       "thisDomainNeverSendsMail": "This domain never sends mail",
       "thisIsNotAPassALookupFailed": "This is not a pass. A lookup failed or timed out, or the records could not be decided until a later run reads every record.",
       "validated": "Validated",
-      "dnsRecords": "DNS records",
       "viewRecords": "View records"
     },
     "entra": {

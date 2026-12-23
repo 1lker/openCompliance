@@ -59,10 +59,7 @@ export function useSettingsTests(
   });
   const runMutation = useMutation({
     mutationFn: () => runSettingsTests(scope, withRequestTimeout(signal, VERIFICATION_TIMEOUT_MS)),
-    onSuccess: (report) => {
-      queryClient.setQueryData(keyRef.current, report);
-      void queryClient.invalidateQueries({ queryKey: githubConnectionKeys.catalog(access), exact: true });
-    },
+    onSuccess: (report) => queryClient.setQueryData(keyRef.current, report),
   });
 
   const failure = query.error;
