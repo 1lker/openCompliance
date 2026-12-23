@@ -188,9 +188,9 @@ function retryable(failure: unknown) {
   return isOutcomeUnknown(failure) || (failure instanceof ApiError && failure.status >= 500);
 }
 
-/** The change a dialog asks for, whatever the count or the step a run of it has reached. */
+/** The change a dialog asks for, whatever the order of its rows, the count or the step a run of it has reached. */
 function changeKey(input: BulkInput, requests: readonly RegisterRequest[], matching?: RegisterFilters) {
-  return JSON.stringify([input, matching ?? requests.map(requestKey)]);
+  return JSON.stringify([input, matching ?? requests.map(requestKey).sort()]);
 }
 
 function failureMessage(failure: unknown, unconfirmed: boolean, input: BulkInput, run: MatchingRun | null) {
@@ -377,10 +377,15 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const requestId = useRef<{ key: string; id: string } | null>(null);
   // The run's progress as its calls answer, for the failure message of the call that stops it.
   const runProgress = useRef<MatchingRun | null>(null);
-  // Whether a call of the open dialog lost its answer, so its change may have been saved. The change and request ID of
-  // that call outlive the dialog: the same change tried from a dialog opened again is still unconfirmed.
-  const unconfirmed = useRef(false);
-  const lostCall = useRef<{ change: string; id?: string } | null>(null);
+  // The calls that lost their answer, by request ID: the change of each may have been saved, until that call or its whole
+  // change succeeds, or that call is refused. They outlive the dialog, so the same change tried from a dialog opened
+  // again is still unconfirmed.
+  const lostCalls = useRef(new Map<string, { change: string; thisDialog: boolean }>());
+  const isUnconfirmed = (change: string) =>
+    [...lostCalls.current.values()].some((lost) => lost.thisDialog || lost.change === change);
+  const leaveLostCalls = () => {
+    for (const lost of lostCalls.current.values()) lost.thisDialog = false;
+  };
   const inflight = useRef<AbortController | null>(null);
   const rowSubmitInflight = useRef<AbortController | null>(null);
   const rowSubmissionKeys = useRef<SubmissionIds | undefined>(undefined);
@@ -434,29 +439,36 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       input: BulkInput; requests: RegisterRequest[]; filters?: RegisterFilters; from: MatchingRun | null; signal: AbortSignal;
     }): Promise<BulkResult> => {
       const change = changeKey(input, requests, matching);
-      if (lostCall.current?.change === change) unconfirmed.current = true;
-      const confirm = () => {
-        unconfirmed.current = false;
-        if (lostCall.current?.change === change) lostCall.current = null;
+      const settleChange = () => {
+        for (const [id, lost] of lostCalls.current) if (lost.change === change) lostCalls.current.delete(id);
       };
       // Each call has its own time limit and request ID; an exact retry of a call that failed reuses its ID.
-      const send = (target: BulkTarget) => {
+      const send = async (target: BulkTarget) => {
         const key = JSON.stringify([target, input]);
         if (requestId.current?.key !== key) requestId.current = { key, id: createRequestId() };
-        return "assigneeMemberId" in input
-          ? reassignRequests(access, target, input.assigneeMemberId, input.reason, requestId.current.id, withRequestTimeout(signal))
-          : changeDueDates(access, target, input.dueOn, input.reason, requestId.current.id, withRequestTimeout(signal));
+        const { id } = requestId.current;
+        try {
+          const outcome = await ("assigneeMemberId" in input
+            ? reassignRequests(access, target, input.assigneeMemberId, input.reason, id, withRequestTimeout(signal))
+            : changeDueDates(access, target, input.dueOn, input.reason, id, withRequestTimeout(signal)));
+          lostCalls.current.delete(id);
+          return outcome;
+        } catch (failure) {
+          if (isOutcomeUnknown(failure)) lostCalls.current.set(id, { change, thisDialog: true });
+          else if (!isAuthError(failure) && !isOutcomeStillUnknown(failure, true)) lostCalls.current.delete(id);
+          throw failure;
+        }
       };
       if (!matching || !from) {
-        const outcome = await send({ requests: requests.map((row): RequestKey => ({ controlId: row.controlId, id: row.id })) });
-        confirm();
+        const named = requests.map((row): RequestKey => ({ controlId: row.controlId, id: row.id }));
+        const outcome = await send({ requests: named });
+        settleChange();
         return outcome;
       }
       let reached = from;
       while (reached.expected > 0) {
         signal.throwIfAborted();
         const outcome = await send({ matching, count: reached.expected, cursor: reached.cursor });
-        confirm();
         reached = {
           ...reached,
           expected: outcome.remaining ?? 0,
@@ -467,6 +479,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         runProgress.current = reached;
         setRun(reached);
       }
+      settleChange();
       return reached;
     },
     onSuccess: (outcome, { input, requests }) => {
@@ -495,19 +508,12 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       const reached = from ? runProgress.current : null;
       // Stopped because the person left the screen or its query: the dialog is gone, so nothing is said.
       const stopped = signal.aborted;
-      if (isOutcomeUnknown(err)) {
-        unconfirmed.current = true;
-        lostCall.current = { change: changeKey(input, requests, matching), id: requestId.current?.id };
-      } else if (!isOutcomeStillUnknown(err, true) && requestId.current?.id === lostCall.current?.id) {
-        // Only a refusal of the very call that lost its answer says that its change was not saved.
-        unconfirmed.current = false;
-        lostCall.current = null;
-      }
+      const unconfirmed = isUnconfirmed(changeKey(input, requests, matching));
       if (stopped) setRun(null);
-      else setError(failureMessage(err, unconfirmed.current, input, reached));
+      else setError(failureMessage(err, unconfirmed, input, reached));
       // What a run changed before it stopped is real, and a call whose answer never arrived may have changed more: the
       // register and those requests are read again.
-      const unknown = stopped || unconfirmed.current;
+      const unknown = stopped || unconfirmed;
       for (const target of reached ? reached.updated : unknown ? requests : []) {
         void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
       }
@@ -548,7 +554,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
 
   function openForRequests(kind: "reassign" | "due", requests: RegisterRequest[]) {
     if (requests.length === 0) return;
-    unconfirmed.current = false;
+    leaveLostCalls();
     setError("");
     setRun(null);
     setDialog({ kind, requests });
@@ -560,7 +566,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       openForRequests(kind, chosen);
       return;
     }
-    unconfirmed.current = false;
+    leaveLostCalls();
     setError("");
     setRun(null);
     setDialog({ kind, requests: [], matching: { filters, count: awaitingMatching } });
