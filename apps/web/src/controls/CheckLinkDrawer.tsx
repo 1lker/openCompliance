@@ -173,7 +173,7 @@ export function CheckLinkDrawer({
       )}
       {stage === "confirm" && preview && (
         <Facts placement="stack">
-          <MetadataListItem label={t("check")}>{preview.title}</MetadataListItem>
+          <MetadataListItem label={t("check")}>{testTitle(preview.title)}</MetadataListItem>
           {preview.selfReported ? (
             <SelfReportedSubject subject={preview.repository} source={preview.selfReported} />
           ) : (

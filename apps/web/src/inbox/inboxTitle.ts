@@ -1,5 +1,4 @@
-import { i18n } from "../i18n";
-import english from "../i18n/en/shell-home.json";
+import { englishMessage, i18n } from "../i18n";
 import { formatCount, formatDate } from "../ui/format";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { vendorSignalSummary } from "../vendors/signalSummary";
@@ -10,8 +9,8 @@ const t = i18n.getFixedT(null, "shell-home");
 
 // The inbox API stores a rendered digest line, not the record title separately.
 // Only unwrap the known template for that event. Preserve custom and older lines.
-function headlineSubject(key: keyof typeof english.headline, line: string) {
-  const [before, after] = english.headline[key].split("{{title}}");
+function headlineSubject(key: string, line: string) {
+  const [before, after] = (englishMessage("shell-home", `headline.${key}`) ?? "").split("{{title}}");
   if (before === undefined || after === undefined || !line.startsWith(before) || !line.endsWith(after)) return;
   return line.slice(before.length, line.length - after.length) || undefined;
 }
@@ -19,7 +18,7 @@ function headlineSubject(key: keyof typeof english.headline, line: string) {
 /** The lines whose title is a check's: the server writes it in English. */
 const isCheckHeadline = (key: string) => key === "check_failed" || key === "check_undecided";
 
-function headline(key: keyof typeof english.headline, line: string) {
+function headline(key: string, line: string) {
   const title = headlineSubject(key, line);
   if (title) return t(`headline.${key}`, { title: isCheckHeadline(key) ? testTitle(title) : title });
 }
@@ -111,7 +110,5 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
       return match[2] ? t("inbox.updates", { count, value, updates: formatCount(count) }) : t("inbox.digest", { value });
     }
   }
-  return Object.hasOwn(english.headline, event)
-    ? headline(event as keyof typeof english.headline, title) ?? title
-    : title;
+  return headline(event, title) ?? title;
 }

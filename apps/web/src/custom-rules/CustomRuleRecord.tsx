@@ -284,6 +284,8 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           onRetry={detail.retry}
         />
       ) : undefined}
+      plainFacts
+      leadFacts={[t("rules.latest"), test ? t("customTests.owner") : t("rules.state")]}
       facts={(
         <Facts placement="page">
           {loaded.sourceDisconnectedAt && !rule.retirement && (
