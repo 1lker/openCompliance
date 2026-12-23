@@ -28534,7 +28534,10 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
-        /** @description One framework entry of a settings update. */
+        /**
+         * @description One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as
+         *     `compliant` while another part is.
+         */
         FrameworkSetting: {
             /** @description A currently published Trust Center document; omitted or null cites none. */
             certificateId?: string | null;
@@ -50699,6 +50702,11 @@ export interface components {
              * @description UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
              */
             waitingSince: string | null;
+            /**
+             * Format: date-time
+             * @description The instant behind `waiting_since`, so a reader sees the day it was in their own time zone; left out with it.
+             */
+            waitingSinceAt?: string | null;
         };
         /**
          * @description Identifies one open work item in a bulk request or outcome. `parentId` names the owning control

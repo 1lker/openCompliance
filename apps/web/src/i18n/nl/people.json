@@ -33,6 +33,7 @@
     "couldNotLoadDevices": "Kan apparaten niet laden.",
     "clearFilters": "Filters wissen",
     "noDevicesMatchTheFilters": "Geen apparaten die aan de filters voldoen.",
+    "emptyTitle": "Nog geen apparaten",
     "connectDevices": "Koppel Fleet, Intune, Jamf Pro, Kandji of JumpCloud via <connection>Connectors</connection>. Hier zie je per persoon de apparaten met de schijfversleuteling die de apparaatbeheerder meldt.",
     "devices": "Apparaten",
     "devicePages": "Apparaatpagina’s",
@@ -209,6 +210,7 @@
     "loading": "Nieuwe medewerkers laden",
     "couldNotLoad": "Nieuwe medewerkers konden niet worden geladen.",
     "noMatch": "Geen nieuwe medewerkers voldoen aan de filters.",
+    "emptyTitle": "Nog geen nieuwe medewerkers",
     "empty": "Als iemand in je personenbron bijkomt, zie je die persoon hier met de onboardingchecklist. Wie hier al werkte, staat er niet bij.",
     "pages": "Pagina’s met nieuwe medewerkers",
     "loadingOne": "Nieuwe medewerker laden",
@@ -708,6 +710,7 @@
     "loadingTrainings": "Trainingen laden",
     "couldNotLoadTrainings": "Kan trainingen niet laden.",
     "newTraining": "Nieuwe training",
+    "emptyTitle": "Nog geen trainingen",
     "emptyTrainings": "Voeg een training toe als link, video of bestand en wijs deze toe aan iedereen of aan groepen. Elke deelnemer rondt de training af via Mijn werk.",
     "couldNotRefreshTrainings": "Kan trainingen niet vernieuwen.",
     "trainings": "Trainingen"

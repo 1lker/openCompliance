@@ -368,13 +368,15 @@
 }
 .oc-lead-facts > div {
   display: flex;
-  align-items: center;
+  /* A value can take two lines (a date and how late it is); its label stays beside the first. */
+  align-items: start;
   gap: var(--spacing-2);
   min-inline-size: 0;
 }
 .oc-lead-facts dt {
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
+  line-height: var(--spacing-5);
 }
 .oc-lead-facts dd { margin: 0; min-inline-size: 0; }
 /* A value over its quiet second line keeps its label beside the first line, not between the two. */
@@ -494,6 +496,16 @@
     min-inline-size: 0;
     overflow: clip;
     overflow-clip-margin: var(--spacing-1-5);
+  }
+
+  /* A secondary row's grey track ends with its last segment, also when the others have folded into the menu. */
+  .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-list {
+    max-inline-size: max-content;
+  }
+
+  /* The label's hidden copy sets the pill's width, not its height: where it wrapped and the label did not, the pill was two lines high. */
+  .oc-area-nav-list:not([data-measuring]) .oc-area-nav-link[aria-current="page"] .oc-area-nav-label::before {
+    block-size: 0;
   }
 
   /* A long translation can need two lines even with only the current pill and the menu. */
