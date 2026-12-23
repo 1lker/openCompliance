@@ -3,15 +3,20 @@ import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type RefObject } from "react";
+import type { WorkspaceAccess } from "../api";
 import { memberInSentence, memberLabel } from "../people/personRecord";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { clearToasts } from "../ui/feedback";
 import { formatCount, formatDate, isOpenEnded } from "../ui/format";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { isValidIsoDate } from "./helpers";
+import { auditEngagementKeys } from "./queries";
+import { isActive, listRequests } from "./requestsTransport";
 import type { AuditEngagement, EngagementReviewer, ReviewSummary } from "./types";
 
 export type EngagementDialog = "release" | "extend" | "reopen" | "complete" | "revoke";
@@ -217,19 +222,22 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
 }
 
 /** What releasing shows the audit team, and when. */
-function releaseConsequence({ accessStartsOn, accessEndsOn }: AuditEngagement) {
+function releaseConsequence({ accessStartsOn, accessEndsOn }: AuditEngagement, reviewers: readonly EngagementReviewer[] | undefined) {
   const when = accessStartsOn && accessEndsOn
     ? isOpenEnded(accessEndsOn)
       ? translate("fromAccessStartsOnWithNoEndDate", { accessStartsOn: formatDate(accessStartsOn) })
       : translate("fromAccessStartsOnToAccessEndsOn", { accessStartsOn: formatDate(accessStartsOn), accessEndsOn: formatDate(accessEndsOn) })
     : "";
-  return translate("everyReviewerOnTheAuditTeamCanOpenThe", { when });
+  const consequence = translate("everyReviewerOnTheAuditTeamCanOpenThe", { when });
+  const hasReviewer = reviewers === undefined || reviewers.some((reviewer) => reviewer.removedAt === null);
+  return hasReviewer ? consequence : translate("releaseWithoutReviewer", { consequence });
 }
 
 /** Live consequence copy for completing an engagement, naming any unresolved work before locking. */
 function completeConsequence(
   engagement: AuditEngagement,
   reviewSummary: ReviewSummary | undefined,
+  openRequests: number,
   isReviewer: boolean,
 ): string {
   const flagged = reviewSummary?.flagged ?? engagement.flaggedItems ?? 0;
@@ -241,6 +249,9 @@ function completeConsequence(
   }
   if (openFollowUps > 0) {
     outstanding.push(translate("counts.openFollowUp", { count: openFollowUps, value: inlineCount(openFollowUps) }));
+  }
+  if (openRequests > 0) {
+    outstanding.push(translate("counts.openRequest", { count: openRequests, value: inlineCount(openRequests) }));
   }
   if (unreviewed > 0) {
     outstanding.push(translate("counts.unreviewedItem", { count: unreviewed, value: inlineCount(unreviewed) }));
@@ -258,7 +269,8 @@ function completeConsequence(
  * The dialogs behind the engagement's header and More menu. Releasing, destructive and locking actions confirm with
  * their consequence.
  */
-export function EngagementCommandDialogs({ open, engagement, reviewers, reviewSummary, isReviewer = false, menuTriggerRef, busy, error, onClose, onRelease, onExtend, onReopen, onComplete, onRevoke }: {
+export function EngagementCommandDialogs({ access, open, engagement, reviewers, reviewSummary, isReviewer = false, menuTriggerRef, busy, error, onClose, onRelease, onExtend, onReopen, onComplete, onRevoke }: {
+  access: WorkspaceAccess;
   open?: EngagementDialog;
   engagement: AuditEngagement;
   reviewers?: readonly EngagementReviewer[];
@@ -275,6 +287,11 @@ export function EngagementCommandDialogs({ open, engagement, reviewers, reviewSu
   onRevoke: () => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
+  const requests = useQuery({
+    queryKey: auditEngagementKeys.requests(access, engagement.id),
+    queryFn: ({ signal }) => listRequests(engagement.id, withRequestTimeout(signal)),
+    enabled: open === "complete",
+  });
   useEffect(() => {
     if (open) clearToasts();
   }, [open]);
@@ -285,7 +302,7 @@ export function EngagementCommandDialogs({ open, engagement, reviewers, reviewSu
         isOpen={open === "release"}
         onClose={onClose}
         title={auditT("releaseTitleToTheAuditTeam", { title: engagement.title })}
-        description={releaseConsequence(engagement)}
+        description={releaseConsequence(engagement, reviewers)}
         actionLabel={auditT("release")}
         actionVariant="primary"
         isBusy={busy}
@@ -304,7 +321,7 @@ export function EngagementCommandDialogs({ open, engagement, reviewers, reviewSu
         isOpen={open === "complete"}
         onClose={onClose}
         title={auditT("completeTitle", { title: engagement.title })}
-        description={completeConsequence(engagement, reviewSummary, isReviewer)}
+        description={completeConsequence(engagement, reviewSummary, requests.data?.requests.filter(isActive).length ?? 0, isReviewer)}
         error={open === "complete" && error ? error : undefined}
         actionLabel={auditT("completeEngagement")}
         actionVariant="primary"

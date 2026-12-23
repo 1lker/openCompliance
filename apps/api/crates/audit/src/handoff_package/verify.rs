@@ -353,10 +353,11 @@ pub(super) fn verify_with_pins(
             manifest.engagement.title,
             match manifest.engagement.as_of_on {
                 Some(as_of_on) => format!("as of {}", as_of_on.format("%-d %b %Y")),
+                // The manifest holds the first day after the period, as the database does.
                 None => format!(
                     "{} to {}",
                     manifest.engagement.period_from.format("%-d %b %Y"),
-                    manifest.engagement.period_until.format("%-d %b %Y")
+                    (manifest.engagement.period_until - chrono::Days::new(1)).format("%-d %b %Y")
                 ),
             },
             manifest.engagement.state_at_export,

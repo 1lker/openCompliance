@@ -24,7 +24,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { WorkspaceAccess } from "../api";
+import { loadSession, type WorkspaceAccess } from "../api";
 import { SELF_REPORTED } from "../evidence/CheckSourceFacts";
 import { captureExpandedMenuTrigger, restoreTriggerFocus } from "../shared/formFocus";
 import { setupChecklistKeys } from "../home/setupChecklist";
@@ -1070,6 +1070,8 @@ export function EngagementDetailSheet({
   }
   async function runCommand(name: "release" | "complete" | "reopen" | "access", body?: { reason?: string; accessEndsOn?: string }, done?: string) {
     if (await team.command(name, body)) {
+      // Completing ends the reviewer's own access: reading the session once more tells the sign-in screen why.
+      if (name === "complete" && access.role === "reviewer") await loadSession().catch(() => undefined);
       setDialog(undefined);
       if (done) toast.done(done);
       scheduleDrawerFocus(() => headingRef.current);
@@ -1252,6 +1254,7 @@ export function EngagementDetailSheet({
   const overlays = (
     <>
       <EngagementCommandDialogs
+        access={access}
         open={revokeOpen ? "revoke" : dialog}
         engagement={engagement}
         reviewers={detail.reviewers}

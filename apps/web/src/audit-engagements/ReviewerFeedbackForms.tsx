@@ -20,6 +20,7 @@ import {
 } from "./types";
 import { useStableRequestId } from "./useStableRequestId";
 import { TEXT_MAX } from "../shared/limits";
+import { codePointLength } from "../shared/decoders";
 
 export type FeedbackDrawerKind = "disposition" | "follow_up" | null;
 
@@ -271,7 +272,9 @@ export function ReviewerFeedbackDrawers({
         isDirty={disposition !== null || rationale.trim().length > 0}
         disabledReason={disposition === null
           ? auditT("chooseADisposition")
-          : !isValidFeedbackText(rationale) ? auditT("addARationaleBeforeRecordingADisposition") : undefined}
+          : codePointLength(rationale.trim()) > TEXT_MAX
+            ? auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })
+            : !isValidFeedbackText(rationale) ? auditT("addARationaleBeforeRecordingADisposition") : undefined}
         error={dispositionError || undefined}
       >
         <RadioList
@@ -295,6 +298,7 @@ export function ReviewerFeedbackDrawers({
           labelTooltip={auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })}
           value={rationale}
           onChange={setRationale}
+          maxLength={TEXT_MAX}
           isRequired
           isDisabled={dispositionBusy}
           rows={4}
@@ -310,7 +314,9 @@ export function ReviewerFeedbackDrawers({
         submitLabel={auditT("openFollowUp")}
         isSubmitting={followUpBusy}
         isDirty={prompt.trim().length > 0}
-        disabledReason={!isValidFeedbackText(prompt) ? auditT("enterAQuestionBeforeOpeningAFollowUp") : undefined}
+        disabledReason={codePointLength(prompt.trim()) > TEXT_MAX
+          ? auditT("upToLimitCharacters", { limit: formatCount(TEXT_MAX) })
+          : !isValidFeedbackText(prompt) ? auditT("enterAQuestionBeforeOpeningAFollowUp") : undefined}
         error={followUpError || undefined}
       >
         <TextArea
@@ -318,6 +324,7 @@ export function ReviewerFeedbackDrawers({
           labelTooltip={followUpSubtitle}
           value={prompt}
           onChange={setPrompt}
+          maxLength={TEXT_MAX}
           isRequired
           isDisabled={followUpBusy}
           hasAutoFocus
