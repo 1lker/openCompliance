@@ -495,6 +495,7 @@ fn message_for(
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")
             }
+            K::RequestedTaskFinished => format!("The task you asked for is done: {title}"),
             K::WorkDigest => format!("Your work digest: {title}"),
         };
         (headline, first.link_path.clone(), Vec::new(), 0)

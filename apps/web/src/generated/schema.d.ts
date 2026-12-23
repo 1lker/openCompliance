@@ -63408,7 +63408,7 @@ export interface operations {
                     "application/json": components["schemas"]["Comment"];
                 };
             };
-            /** @description Comment added; each mentioned member is asked in My work and notified, and the author's open mentions on the record are done */
+            /** @description Comment added; each mentioned member is asked in My work and notified, the others who wrote in the thread are told of a reply, and the author's open mentions on the record are done */
             201: {
                 headers: {
                     [name: string]: unknown;

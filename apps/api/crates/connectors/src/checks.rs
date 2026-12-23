@@ -756,8 +756,8 @@ pub fn left_by_aws_account(
 }
 
 /// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
-/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a subscription,
-/// project, email domain or account no longer read ([`note_run_targets`]). Its callers ask
+/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a repository,
+/// subscription, project, email domain or account no longer read ([`note_run_targets`]). Its callers ask
 /// about results that did not pass: back in scope, such a result of a GitHub pull request counts at once and
 /// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
@@ -885,6 +885,23 @@ pub async fn note_targets_read(
         .map(|_| ())
 }
 
+/// Records that no run reads these targets any more: their results count no more ([`left_behind`]),
+/// and an open task on one can be closed without proof.
+pub async fn note_targets_gone(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT connector_targets_gone($1, $2, $3)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
 /// Records which subscriptions, projects or accounts a connector reads, at the end of a run that began
 /// at `read_from` and read all of `targets`. The results of one it no longer reads count no more
 /// ([`left_behind`]); one that is back counts from this run. When a run that began later read something
@@ -939,8 +956,8 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// of them expressions. The one rule every screen, total and export reads: a failure and insufficient
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
 /// while no member has disconnected its source, turned it off, removed its settings or switched it to
-/// another account since. No result counts while its repository is out of scope, or its subscription,
-/// project, email domain or account is no longer read. Back in scope the repository counts from its
+/// another account since. No result counts while its repository is out of scope, or its repository,
+/// subscription, project, email domain or account is no longer read. Back in scope the repository counts from its
 /// next run, and a GitHub pull request that did not pass at once.
 pub fn result_counts(
     workspace: &str,

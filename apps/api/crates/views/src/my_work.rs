@@ -1070,6 +1070,8 @@ pub struct DueItem {
     pub leaver: bool,
     /// Whether the title is a new hire's name.
     pub new_hire: bool,
+    /// Whether nothing reads what the task is about any more, so it can be closed without proof.
+    pub source_gone: bool,
 }
 
 /// The first page of a member's overdue and due soon work, and how many items did not fit.
@@ -1102,6 +1104,7 @@ impl DueWork {
                         WorkKind::OffboardingOverdue | WorkKind::LeaverMembership
                     ),
                     new_hire: item.kind == WorkKind::NewHireStep,
+                    source_gone: item.connector_disconnected,
                 })
             }));
         }

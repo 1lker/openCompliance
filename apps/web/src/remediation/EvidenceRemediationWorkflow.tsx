@@ -4,6 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
+import { isScopeDecision } from "../connectors/providerDisplay";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Actions, ContentStack, InlineRow, PageFailure } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -225,7 +226,7 @@ export function EvidenceRemediationWorkflow({
 
           {canRenderPanels && ready && (
             <ContentStack>
-              {outOfScope && !task && <Text as="p" color="secondary">{t("controls-frameworks:outOfScopeNoFix")}</Text>}
+              {outOfScope && !task && <Text as="p" color="secondary">{t(isScopeDecision(check) ? "controls-frameworks:outOfScopeNoFix" : "controls-frameworks:sourceLeftNoFix")}</Text>}
               <RemediationOwnerPanel
                 task={task}
                 access={access}
