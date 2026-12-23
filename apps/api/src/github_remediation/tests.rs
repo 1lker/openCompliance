@@ -559,8 +559,8 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     .unwrap();
     assert_eq!(total, 31);
 
-    // A task no run can close, because its repository was taken out of scope, closes with a note;
-    // back in scope, a run has to close it again, and nothing new opens on the old failure.
+    // A task no run can close, because its repository was taken out of scope, can change hands and
+    // closes with a note; back in scope, a run has to close it again.
     let third = |request: &str| {
         json!({
             "workspaceId": workspace, "memberId": "alice", "requestId": request,
@@ -595,11 +595,27 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "connector_connected");
     decide("out_of_scope").await.unwrap();
-    let (status, refused) = call(&app, HISTORY, cookie, Some(third("again"))).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+    crate::members::codes::issue_code(&pool, &workspace, "erin", Role::Operator, None)
+        .await
+        .unwrap();
+    let mut to_erin = third("to-erin");
+    to_erin["ownerMemberId"] = "erin".into();
+    let (status, moved) = call(&app, HISTORY, cookie, Some(to_erin)).await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved["ownerMemberId"], "erin");
+    let back = json!({
+        "workspaceId": workspace, "memberId": "alice", "requestId": "back-to-alice",
+        "sourceKind": "connector_check", "sourceId": left_behind, "ownerMemberId": "alice",
+    });
+    let (status, moved) = call(&app, "/api/remediations", cookie, Some(back)).await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved["id"], open["id"]);
+    assert_eq!(moved["ownerMemberId"], "alice");
     let (status, closed) = call(&app, &close_path, cookie, Some(close)).await;
     assert_eq!(status, StatusCode::OK, "{closed}");
     assert_eq!(closed["status"], "closed_without_proof");
+    let (status, refused) = call(&app, HISTORY, cookie, Some(third("again"))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
 }
 
 mod exception_retest;

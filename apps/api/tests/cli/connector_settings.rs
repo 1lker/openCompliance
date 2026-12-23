@@ -1817,6 +1817,41 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     .await
     .unwrap();
     assert_eq!(ended, [(None, true)]);
+    // One organization more, or a renamed subdomain, is not another account.
+    for (provider, known, answer, replaced) in [
+        (Provider::Snyk, "org-a,org-b", "org-a,org-b,org-c", false),
+        (Provider::Snyk, "org-a,org-b", "org-c", true),
+        (Provider::Pagerduty, "northwind", "northwind-ops", false),
+    ] {
+        let request: i64 = sqlx::query_scalar(
+            "INSERT INTO connector_account_identities AS known
+                 (workspace_id, provider, generation, account_id, verified_at)
+             VALUES ('globex', $1, 0, $2, now())
+             ON CONFLICT (workspace_id, provider) DO UPDATE
+             SET pending = true, conflicted = false, account_id = excluded.account_id,
+                 verified_at = excluded.verified_at
+             RETURNING request_id",
+        )
+        .bind(provider.as_str())
+        .bind(known)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(
+            finish(pool, "globex", provider, request, Some(answer))
+                .await
+                .unwrap()
+        );
+        let ended: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM connector_settings_removals
+                            WHERE workspace_id = 'globex' AND provider = $1)",
+        )
+        .bind(provider.as_str())
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(ended, replaced, "{provider:?}: {known} to {answer}");
+    }
     sqlx::query("SELECT request_connector_identity('globex','datadog',false)")
         .execute(pool)
         .await

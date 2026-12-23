@@ -249,17 +249,13 @@ pub(crate) struct CheckSource {
     /// Latest recorded connection health of the provider; null when none is recorded.
     #[schema(required = true)]
     health: Option<HealthState>,
-    /// Present while the repository the result was read from is out of scope: the result no longer
-    /// counts, whatever it says.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    out_of_scope: Option<OutOfScope>,
 }
 
 /// The decision that keeps a repository out of scope.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = RepositoryOutOfScope)]
-pub(crate) struct OutOfScope {
+pub struct OutOfScope {
     since: DateTime<Utc>,
     #[schema(required = true)]
     decided_by: Option<PersonRef>,
@@ -553,6 +549,48 @@ pub async fn read_retention_due_at(
     .map(Option::flatten)
 }
 
+/// Reads the decision that keeps the repository of one authorized check out of scope, if one does,
+/// without altering `Check` serialization, like [`read_retention_due_at`]: a scope decision does not
+/// change what the check recorded. A check of the GitHub schedule from before connector records names
+/// its repository through its run.
+pub async fn read_out_of_scope(
+    connection: &mut PgConnection,
+    member: Option<&Member>,
+    check_id: &str,
+) -> Result<Option<OutOfScope>, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(member) else {
+        return Ok(None);
+    };
+    sqlx::query_scalar::<_, Json<OutOfScope>>(sqlx::AssertSqlSafe(format!(
+        // Auditors read it too, and a person's membership status is for operators only.
+        "SELECT jsonb_build_object('since', known.left_at, 'decidedBy', ({person}) - 'active')
+         FROM checks
+         JOIN connector_repositories_left known
+           ON known.workspace_id = checks.workspace_id AND known.returned_at IS NULL
+         WHERE {check_scope} AND checks.id = $3
+           AND (EXISTS (
+                    SELECT 1 FROM connector_check_records record
+                    WHERE (record.workspace_id, record.check_id) = (checks.workspace_id, checks.id)
+                      AND (record.provider, split_part(record.target_id, '#', 1))
+                          = (known.provider, known.repository_id))
+                OR (known.provider = 'github' AND EXISTS (
+                    SELECT 1 FROM github_scheduled_check_run_checks link
+                    JOIN github_scheduled_check_runs run
+                      ON (run.workspace_id, run.id) = (link.workspace_id, link.run_id)
+                    WHERE (link.workspace_id, link.check_id) = (checks.workspace_id, checks.id)
+                      AND run.repository_id::text = known.repository_id)))
+         LIMIT 1",
+        person = person_json("checks.workspace_id", "known.left_by_member_id"),
+        check_scope = check_scope(),
+    )))
+    .bind(workspace)
+    .bind(reviewer)
+    .bind(check_id)
+    .fetch_optional(connection)
+    .await
+    .map(|found| found.map(|Json(decision)| decision))
+}
+
 /// Reads one check of a workspace as its operators see it, for a writer that records the check's
 /// evidence revision without a signed-in member.
 pub async fn read_for_operators(
@@ -611,8 +649,7 @@ async fn read_scoped(
                        WHERE health.workspace_id = checks.workspace_id
                          AND health.provider = record.provider
                        ORDER BY health.id DESC LIMIT 1
-                   ),
-                   'outOfScope', {out_of_scope}
+                   )
                ) END AS source,
                {self_reported} AS self_reported
         FROM checks
@@ -638,11 +675,6 @@ async fn read_scoped(
         unset_settings = UNSET_SETTINGS_SQL,
         overlapping_settings = OVERLAPPING_SETTINGS_SQL,
         entered_settings = ENTERED_SETTINGS_SQL,
-        out_of_scope = out_of_scope_json(
-            "record.workspace_id",
-            "record.provider",
-            "record.target_id"
-        ),
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
     )))
@@ -671,31 +703,21 @@ pub fn left_by_aws_account(
 }
 
 /// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
-/// AWS account ([`left_by_aws_account`]) or a repository a member took out of scope, until a run
-/// reads the repository back in scope. It asks nothing of anyone any more.
+/// AWS account ([`left_by_aws_account`]) or a repository a member took out of scope. Its callers ask
+/// about results that did not pass: back in scope, such a result of a pull request counts at once and
+/// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
     let account = left_by_aws_account(workspace, provider, target, checked_at);
     format!(
-        "({account} OR connector_repository_left({workspace}, {provider}, {target}, {checked_at}, \
-         statement_timestamp()))"
+        "({account} OR connector_repository_left({workspace}, {provider}, {target}, 'failed', \
+         {checked_at}, statement_timestamp()))"
     )
 }
 
-/// SQL: since when, and by whose decision, the repository `target` of `provider` is out of scope, as
-/// an [`OutOfScope`] object, or NULL while it is not.
-fn out_of_scope_json(workspace: &str, provider: &str, target: &str) -> String {
-    // Auditors read it too, and a person's membership status is for operators only.
-    let person = format!(
-        "({}) - 'active'",
-        person_json(workspace, "known.left_by_member_id")
-    );
-    format!(
-        "(SELECT jsonb_build_object('since', known.left_at, 'decidedBy', {person})
-          FROM connector_repositories_left known
-          WHERE (known.workspace_id, known.provider, known.repository_id)
-                = ({workspace}, {provider}, split_part({target}, '#', 1))
-            AND known.returned_at IS NULL)"
-    )
+/// SQL condition: a repository is back in scope that `rule` has not read since. The rule's result on
+/// the other repositories does not speak for it.
+pub fn repository_unread(workspace: &str, provider: &str, rule: &str) -> String {
+    format!("connector_repository_unread({workspace}, {provider}, {rule})")
 }
 
 /// SQL condition: an AWS account is connected that no run of `rule` has read since it was added.
@@ -753,8 +775,8 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// of them expressions. The one rule every screen, total and export reads: a failure and insufficient
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
 /// while no member has disconnected its source, turned it off, removed its settings or switched it to
-/// another account since. No result counts while its repository is out of scope, and back in scope the
-/// repository counts from its next run.
+/// another account since. No result counts while its repository is out of scope. Back in scope the
+/// repository counts from its next run, and a pull request that did not pass at once.
 pub fn result_counts(
     workspace: &str,
     provider: &str,

@@ -94,6 +94,9 @@ pub(super) struct Source {
     /// complete pass: where the problem was found, which may be before the run the task is
     /// opened from.
     pub(super) first_failure: Option<String>,
+    /// The account or repository the failure was found in is no longer read ([`left_behind`]): no
+    /// run could prove a fix, so nothing opens on it. A task that is already open can change hands.
+    pub(super) left_behind: bool,
 }
 
 /// SQL: whether the failed connector check `check_alias` (whose subject is `subject_sql`) in
@@ -167,8 +170,8 @@ pub(super) async fn source(
                     (COALESCE(first.checked_at, c.checked_at) AT TIME ZONE 'UTC')::date, COALESCE(first.id, c.id),
                     c.status = 'failed' AND connector_check_fixed_by($1, c.id) IS NULL
                     AND NOT {check_settled}
-                    AND NOT COALESCE({left}, FALSE)
-                    AND (record.check_id IS NULL OR {current_record})
+                    AND (record.check_id IS NULL OR {current_record}),
+                    COALESCE({left}, FALSE)
              FROM checks c
              LEFT JOIN connector_check_records record
                ON (record.workspace_id, record.check_id) = (c.workspace_id, c.id)
@@ -215,10 +218,10 @@ pub(super) async fn source(
             current_earlier =
                 github_inventory::current_organization_record("earlier_record", "$3", "$4"),
         );
-        let (subject, discovered_on, first_failure, eligible) =
-            sqlx::query_as::<_, (String, NaiveDate, Option<String>, bool)>(sqlx::AssertSqlSafe(
-                &sql[..],
-            ))
+        let (subject, discovered_on, first_failure, eligible, left_behind) =
+            sqlx::query_as::<_, (String, NaiveDate, Option<String>, bool, bool)>(
+                sqlx::AssertSqlSafe(&sql[..]),
+            )
             .bind(workspace)
             .bind(source)
             .bind(&organization_rules)
@@ -231,6 +234,7 @@ pub(super) async fn source(
                 subject,
                 discovered_on,
                 first_failure,
+                left_behind,
             })
         } else {
             Err(Error::NotEligible)
@@ -324,6 +328,7 @@ pub(super) async fn source(
             subject,
             discovered_on,
             first_failure,
+            left_behind: false,
         })
     } else {
         Err(Error::NotEligible)
@@ -339,6 +344,9 @@ pub(crate) async fn due_date_defaults(
     github_installation: Option<NonZeroU64>,
 ) -> Result<DueDateDefaults, Error> {
     let found = source(tx, workspace, kind, id, github_installation).await?;
+    if found.left_behind {
+        return Err(Error::NotEligible);
+    }
     let today =
         sqlx::query_scalar::<_, NaiveDate>(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
             .fetch_one(&mut **tx)

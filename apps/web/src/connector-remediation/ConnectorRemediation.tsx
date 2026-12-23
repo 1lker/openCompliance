@@ -190,7 +190,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
 
   const canInlineOwner = Boolean(mayAssign && open);
   // The server opens no task on a repository out of scope: no run could prove its fix.
-  const outOfScope = Boolean(check.source?.outOfScope);
+  const outOfScope = Boolean(check.outOfScope);
   const showAssign = Boolean(mayAssign && !outOfScope && tasks !== undefined && (task === null || failedAgain));
   const openRetrospectiveActions = [
     ...(canRecordFix ? [{ id: "record-fix", label: t("connectors.recordFix"), onClick: () => setFixDrawerOpen(true) }] : []),

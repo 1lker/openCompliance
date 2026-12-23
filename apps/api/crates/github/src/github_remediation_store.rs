@@ -247,10 +247,16 @@ pub(crate) async fn assign(
          WHERE link.workspace_id = $1 AND link.run_id = $2 AND link.check_id = $3
            AND run.outcome = 'failed' AND c.status = 'failed'
            AND c.tombstoned_at IS NULL
-           -- No run could prove a fix in a repository out of scope.
-           AND NOT connector_repository_left(
-               run.workspace_id, 'github', run.repository_id::text, c.checked_at,
-               statement_timestamp())
+           -- No run could prove a fix in a repository out of scope, so no task opens there. One
+           -- that is open can still change hands until it is closed.
+           AND (NOT connector_repository_left(
+                    run.workspace_id, 'github', run.repository_id::text || '#', 'failed',
+                    c.checked_at, statement_timestamp())
+                OR EXISTS (
+                    SELECT 1 FROM github_remediations task
+                    WHERE (task.workspace_id, task.failure_run_id, task.failure_check_id)
+                          = (link.workspace_id, link.run_id, link.check_id)
+                      AND task.verified_at IS NULL))
          FOR SHARE OF c",
     )
     .bind(workspace)

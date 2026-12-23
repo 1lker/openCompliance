@@ -400,6 +400,9 @@ pub(crate) struct ScopeState {
     /// out of scope. It counts under no result.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     lapsed: bool,
+    /// Since when the scope's repository is back in scope without a run ([`hold_back_unread`]).
+    #[serde(skip)]
+    unread_since: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -577,6 +580,7 @@ struct ResultRow {
     entered_settings: Vec<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
     lapsed: bool,
+    unread_since: Option<DateTime<Utc>>,
 }
 
 fn coverage(value: &str) -> CoverageState {
@@ -619,6 +623,7 @@ impl ResultRow {
             run_reason: None,
             last_complete_run_at: self.last_complete_run_at,
             lapsed: self.lapsed,
+            unread_since: self.unread_since,
         }
     }
 }
@@ -636,6 +641,7 @@ struct ScheduledRow {
     check_id: Option<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
     lapsed: bool,
+    unread_since: Option<DateTime<Utc>>,
 }
 
 impl ScheduledRow {
@@ -660,6 +666,7 @@ impl ScheduledRow {
             run_reason: self.reason,
             last_complete_run_at: self.last_complete_run_at,
             lapsed: self.lapsed,
+            unread_since: self.unread_since,
         }
     }
 }
@@ -695,8 +702,14 @@ async fn scheduled_results(
          SELECT latest.target_id, latest.rule_version, latest.result, latest.checked_at,
                 latest.complete, latest.reason, latest.last_complete_run_at, shown.check_id,
                 COALESCE(shown.target_name, named.target_name, latest.target_id) AS target_name,
-                NOT {counts} AS lapsed
+                NOT counted.counts AS lapsed,
+                CASE WHEN NOT counted.counts THEN (
+                    SELECT known.returned_at FROM connector_repositories_left known
+                    WHERE (known.workspace_id, known.provider, known.repository_id) = ($1, 'github', latest.target_id)
+                      AND latest.checked_at <= known.returned_at
+                ) END AS unread_since
          FROM latest
+         CROSS JOIN LATERAL (SELECT {counts} AS counts) counted
          LEFT JOIN LATERAL (
              SELECT record.check_id, record.target_name
              FROM github_scheduled_check_run_checks link
@@ -719,7 +732,8 @@ async fn scheduled_results(
         counts = result_counts(
             "$1",
             "'github'",
-            "latest.target_id",
+            // The run says what its pull requests do, so a failure counts as theirs.
+            "latest.target_id || '#'",
             "latest.result::text",
             "latest.checked_at",
         ),
@@ -732,7 +746,7 @@ async fn scheduled_results(
     Ok(rows.into_iter().map(|row| row.scope(rules)).collect())
 }
 
-/// The latest result of the rule in each place it reads, where that result failed.
+/// The latest result of the rule in each place it reads, where that result failed and still counts.
 pub(crate) async fn failed_checks(
     connection: &mut PgConnection,
     viewer: Viewer<'_>,
@@ -743,14 +757,14 @@ pub(crate) async fn failed_checks(
         let scopes = scheduled_results(connection, viewer, crate::test_catalog::SHIPPED).await?;
         return Ok(scopes
             .into_iter()
-            .filter(|scope| scope.result == CheckStatus::Failed)
+            .filter(|scope| scope.result == CheckStatus::Failed && !scope.lapsed)
             .filter_map(|scope| scope.check_id)
             .collect());
     }
     let rows = latest_results(connection, viewer, github_installation, Some(rule.rule.id)).await?;
     Ok(rows
         .into_iter()
-        .filter(|row| row.result == CheckStatus::Failed)
+        .filter(|row| row.result == CheckStatus::Failed && !row.lapsed)
         .map(|row| row.check_id)
         .collect())
 }
@@ -825,7 +839,12 @@ async fn latest_results(
                                      = (record.workspace_id, record.check_id)
                                  AND link.installation_id = $5::text::numeric))
          )
-         SELECT latest.*, NOT {counts} AS lapsed
+         SELECT latest.*, NOT counted.counts AS lapsed,
+                CASE WHEN NOT counted.counts THEN (
+                    SELECT known.returned_at FROM connector_repositories_left known
+                    WHERE (known.workspace_id, known.provider, known.repository_id) = ($1, latest.provider, latest.target_id)
+                      AND latest.checked_at <= known.returned_at
+                ) END AS unread_since
          FROM (
              SELECT DISTINCT ON (rule_id, target_id) *,
                     max(checked_at) FILTER (WHERE coverage = 'complete')
@@ -833,6 +852,7 @@ async fn latest_results(
              FROM visible
              ORDER BY rule_id, target_id, checked_at DESC, check_id DESC
          ) latest
+         CROSS JOIN LATERAL (SELECT {counts} AS counts) counted
          ORDER BY latest.rule_id, latest.target_id",
         left = checks::left_by_aws_account(
             "record.workspace_id",
@@ -908,7 +928,31 @@ fn add_unread_accounts(
             run_reason: None,
             last_complete_run_at: None,
             lapsed: false,
+            unread_since: None,
         });
+    }
+}
+
+/// Shows each repository that is back in scope and was not read since as insufficient evidence, once
+/// another place has a result that counts, so the test does not pass on the repositories read so far.
+fn hold_back_unread(scopes: &mut [ScopeState]) {
+    if scopes.iter().all(|scope| scope.lapsed) {
+        return;
+    }
+    for scope in scopes {
+        let Some(returned_at) = scope.unread_since else {
+            continue;
+        };
+        scope.result = CheckStatus::InsufficientEvidence;
+        scope.check_id = None;
+        scope.checked_at = returned_at;
+        scope.coverage = CoverageState::Unknown;
+        scope.coverage_reasons = vec![CoverageReason::SourceUnavailable];
+        scope.unset_settings.clear();
+        scope.overlapping_settings.clear();
+        scope.entered_settings.clear();
+        scope.run_reason = None;
+        scope.lapsed = false;
     }
 }
 
@@ -962,6 +1006,7 @@ fn add_unshared_accounts(
             run_reason: None,
             last_complete_run_at: None,
             lapsed: false,
+            unread_since: None,
         });
     }
 }
@@ -1161,7 +1206,7 @@ pub(crate) async fn results<'r>(
     let mut entries = Vec::with_capacity(rules.len());
     for catalog_rule in rules {
         let rows = by_rule.remove(catalog_rule.rule.id).unwrap_or_default();
-        let scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
+        let mut scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
             scheduled_results(connection, viewer, rules).await?
         } else {
             let mut scopes = rows.into_iter().map(|row| row.scope(rules)).collect();
@@ -1175,6 +1220,7 @@ pub(crate) async fn results<'r>(
             }
             scopes
         };
+        hold_back_unread(&mut scopes);
         if viewer.reviewer.is_some()
             && scopes.is_empty()
             && !selected.contains(catalog_rule.rule.id)
@@ -1422,7 +1468,7 @@ pub async fn rule(
     after: Option<&str>,
 ) -> Result<RuleDetail, DetailError> {
     let catalog_rule = find(rules, rule_id).ok_or(DetailError::NotFound)?;
-    let scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
+    let mut scopes: Vec<ScopeState> = if catalog_rule.scheduled() {
         scheduled_results(connection, viewer, rules).await?
     } else {
         let mut scopes = latest_results(
@@ -1447,6 +1493,7 @@ pub async fn rule(
         }
         scopes
     };
+    hold_back_unread(&mut scopes);
     if viewer.reviewer.is_some()
         && scopes.is_empty()
         && !any_visible(connection, viewer, rule_id).await?

@@ -208,7 +208,15 @@ export function CheckSourceFacts({
       {noun.identifier ? <MachineText>{check.repository}</MachineText> : <Text>{source?.targetName ?? check.repository}</Text>}
     </MetadataListItem>
   );
-  if (!source) return location;
+  const scopeDecision = check.outOfScope && (
+    <>
+      <MetadataListItem label={t("outOfScope")}>
+        <Text><Trans ns="controls-frameworks" i18nKey="outOfScopeSince" components={{ date: <DateText value={check.outOfScope.since} /> }} /></Text>
+      </MetadataListItem>
+      <MetadataListItem label={t("outOfScopeBy")}><Person person={check.outOfScope.decidedBy ?? null} inline /></MetadataListItem>
+    </>
+  );
+  if (!source) return <>{location}{scopeDecision}</>;
   const gaps = omitGaps ? "" : source.coverageReasons
     .map((reason) => formatReason(reason, source.unsetSettings, source.overlappingSettings))
     .join(", ");
@@ -223,14 +231,7 @@ export function CheckSourceFacts({
   return (
     <>
       {location}
-      {source.outOfScope && (
-        <>
-          <MetadataListItem label={t("outOfScope")}>
-            <Text><Trans ns="controls-frameworks" i18nKey="outOfScopeSince" components={{ date: <DateText value={source.outOfScope.since} /> }} /></Text>
-          </MetadataListItem>
-          <MetadataListItem label={t("outOfScopeBy")}><Person person={source.outOfScope.decidedBy ?? null} inline /></MetadataListItem>
-        </>
-      )}
+      {scopeDecision}
       {source.health && !omitHealth && (
         <MetadataListItem label={t("connection")}>
           <ConnectorHealthText state={source.health} />

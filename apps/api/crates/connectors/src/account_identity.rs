@@ -25,9 +25,12 @@ pub async fn claim(
 }
 
 /// Do not infer an identity from a label or change accounts silently. A conflicting
-/// answer clears the verification, and what the connection read until then no longer counts as a
-/// pass (`connector_result_counts`): it was read from the account verified before. A failed read
-/// does not affect the connection.
+/// answer clears the verification. When it is certainly another account, what the connection read
+/// until then also no longer counts as a pass (`connector_result_counts`): it was read from the
+/// account verified before. It is not certain when the answers share an account (Snyk without a
+/// pinned organization answers with every organization it can read, joined with commas), nor for
+/// PagerDuty, whose answer is a subdomain its owner can rename. A failed read does not affect the
+/// connection.
 pub async fn finish(
     pool: &PgPool,
     workspace: &str,
@@ -42,7 +45,9 @@ pub async fn finish(
                 .all(|b| b.is_ascii_alphanumeric() || b"-_.,:".contains(&b))
     });
     sqlx::query_scalar(
-        "WITH finished AS (UPDATE connector_account_identities a
+        "WITH before AS (SELECT account_id FROM connector_account_identities
+            WHERE workspace_id=$1 AND provider=$2),
+         finished AS (UPDATE connector_account_identities a
             SET pending=false, lease_until=NULL,
                 conflicted=($4::text IS NOT NULL AND account_id IS NOT NULL AND account_id<>$4),
                 account_id=CASE WHEN $4::text IS NULL THEN account_id
@@ -56,9 +61,12 @@ pub async fn finish(
                             AND (disconnected_at IS NOT NULL OR connection_generation<>a.generation))
           RETURNING a.conflicted),
          left_behind AS (INSERT INTO connector_settings_removals (workspace_id, provider, restored_at)
-            SELECT $1, $2, statement_timestamp() FROM finished WHERE conflicted)
+            SELECT $1, $2, statement_timestamp() FROM finished CROSS JOIN before
+            WHERE finished.conflicted AND $5
+              AND NOT string_to_array(before.account_id, ',') && string_to_array($4, ','))
          SELECT EXISTS (SELECT 1 FROM finished)")
-        .bind(workspace).bind(provider.as_str()).bind(request).bind(account).fetch_one(pool).await
+        .bind(workspace).bind(provider.as_str()).bind(request).bind(account)
+        .bind(provider != Provider::Pagerduty).fetch_one(pool).await
 }
 
 pub fn tracked(provider: Provider) -> bool {

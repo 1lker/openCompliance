@@ -495,8 +495,8 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 .unwrap();
         }
 
-        // A repository taken out of scope takes its results along, a failure too, on every code host,
-        // and does not bring them back into scope with it.
+        // A repository taken out of scope takes its results along, a failure too, on every code host.
+        // Back in scope only a pull request's failure returns: no run reads a merged one again.
         for (host, target, table, decide) in [
             (
                 "github",
@@ -536,6 +536,9 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             read_from(&pool, &workspace, host, target).await;
             let before = counted_everywhere(&app, &operator, &ungranted).await;
             assert!(before.iter().all(|(_, count)| *count > 0), "{before:?}");
+            let path = format!("/api/checks/{winner}");
+            let recorded = get(&app, &path, Some(&operator)).await.1;
+            assert!(recorded.get("outOfScope").is_none(), "{host}: {recorded}");
             sqlx::query(decide)
                 .bind(&workspace)
                 .execute(&pool)
@@ -545,10 +548,10 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             for ((reader, count), (_, left)) in before.iter().zip(&after) {
                 assert_eq!(*left, count - 1, "{reader} on {host}");
             }
-            let read = get(&app, &format!("/api/checks/{winner}"), Some(&operator))
-                .await
-                .1;
-            let out = &read["check"]["source"]["outOfScope"];
+            let read = get(&app, &path, Some(&operator)).await.1;
+            // The decision is no part of the check, whose digest names the evidence revision.
+            assert_eq!(read["check"], recorded["check"], "{host}");
+            let out = &read["outOfScope"];
             assert!(out["since"].is_string(), "{host}: {read}");
             assert_eq!(out["decidedBy"]["id"], "operator", "{host}: {read}");
             sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -563,11 +566,65 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             .execute(&pool)
             .await
             .unwrap();
+            let back = if target.contains('#') && winner == "run-a" {
+                &before
+            } else {
+                &after
+            };
             assert_eq!(
-                counted_everywhere(&app, &operator, &ungranted).await,
-                after,
+                &counted_everywhere(&app, &operator, &ungranted).await,
+                back,
                 "{host}"
             );
+            if winner == "run-b" && host == "gitlab" {
+                // Until a run reads it again, a pass elsewhere does not speak for the repository.
+                for (statement, held) in [
+                    (
+                        "WITH records AS (
+                             UPDATE connector_check_records SET target_id = '43'
+                             WHERE workspace_id = $1 AND check_id = 'run-b'
+                         )
+                         UPDATE live_connector_heads SET target_id = '43'
+                         WHERE workspace_id = $1 AND check_id = 'run-b'",
+                        true,
+                    ),
+                    (
+                        "WITH read AS (
+                             UPDATE checks SET checked_at = now(), status = 'passed'
+                             WHERE workspace_id = $1 AND id = 'run-a'
+                         )
+                         UPDATE live_connector_heads SET checked_at = now()
+                         WHERE workspace_id = $1 AND check_id = 'run-a'",
+                        false,
+                    ),
+                ] {
+                    sqlx::query(statement)
+                        .bind(&workspace)
+                        .execute(&pool)
+                        .await
+                        .unwrap();
+                    let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+                    let health = &controls["controls"][0]["health"];
+                    assert_eq!(health["passedChecks"] == 0, held, "{health}");
+                    let tests = get(&app, "/api/test-catalog", Some(&operator)).await.1;
+                    let unread = tests["entries"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .flat_map(|rule| rule["scopes"].as_array().unwrap())
+                        .any(|scope| {
+                            scope["targetId"] == "42" && scope["result"] == "insufficient_evidence"
+                        });
+                    assert_eq!(unread, held);
+                }
+                sqlx::query(
+                    "UPDATE checks SET status = 'failed' WHERE workspace_id = $1 AND id = 'run-a'",
+                )
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
         }
         sqlx::query(
             "WITH github AS (DELETE FROM github_repositories WHERE workspace_id = $1),

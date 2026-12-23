@@ -20443,6 +20443,7 @@ export interface components {
              */
             blockers?: components["schemas"]["RetentionBlocker"][] | null;
             check: components["schemas"]["Check"];
+            outOfScope?: components["schemas"]["RepositoryOutOfScope"] | null;
             /**
              * Format: date-time
              * @description Scheduled deletion date under the `connector_receipts` retention rule, when configured.
@@ -20585,7 +20586,6 @@ export interface components {
              */
             enteredSettings?: string[];
             health: components["schemas"]["ConnectorHealth"] | null;
-            outOfScope?: components["schemas"]["RepositoryOutOfScope"] | null;
             /**
              * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
              *     coverage reasons.

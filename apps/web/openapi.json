@@ -119557,6 +119557,17 @@
           "check": {
             "$ref": "#/components/schemas/Check"
           },
+          "outOfScope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryOutOfScope",
+                "description": "The decision that keeps the check's repository out of scope, while it does. Its result then\ncounts nowhere."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "retentionDueAt": {
             "type": [
               "string",
@@ -120036,17 +120047,6 @@
               {
                 "$ref": "#/components/schemas/ConnectorHealth",
                 "description": "Latest recorded connection health of the provider; null when none is recorded."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "outOfScope": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/RepositoryOutOfScope",
-                "description": "Present while the repository the result was read from is out of scope: the result no longer\ncounts, whatever it says."
               },
               {
                 "type": "null"

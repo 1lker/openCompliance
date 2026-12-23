@@ -89,7 +89,7 @@ export function EvidenceRemediationWorkflow({
   const suppressProofRunsError = hasTopAlert || hasDialogAlert || runsRetryMode === "reload";
   const feedbackRetryAction = feedback?.retryAction;
   // The server opens no task on a repository out of scope: no run could prove its fix.
-  const outOfScope = Boolean(check.source?.outOfScope);
+  const outOfScope = Boolean(check.outOfScope);
   const refreshAction = isOperator && state.kind !== "unavailable" ? (
     <Button
       label={t("common.refresh")}
@@ -232,7 +232,7 @@ export function EvidenceRemediationWorkflow({
               <RemediationOwnerPanel
                 task={task}
                 access={access}
-                canAssign={Boolean(failureRunId) && !outOfScope && !reloading}
+                canAssign={Boolean(failureRunId) && (!outOfScope || task !== null) && !reloading}
                 editing={editing}
                 busy={busyMutation === "assign"}
                 feedback={dialogFeedback}

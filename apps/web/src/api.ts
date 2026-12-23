@@ -22,11 +22,12 @@ export type AuditMilestoneKind = components["schemas"]["AuditMilestoneKind"];
 export type NextAuditMilestone = components["schemas"]["NextAuditMilestone"];
 export type CollectionPauseNotice = components["schemas"]["CollectionPauseNotice"];
 export type CheckSummary = components["schemas"]["CheckSummary"];
-export type CheckDetail = CheckDetailResponse;
+export type CheckDetail = Omit<CheckDetailResponse, "check" | "outOfScope"> & { check: Check };
 export type CheckCursor = components["schemas"]["CheckCursor"];
 export type CheckPage = CheckPageResponse;
 export type WorkspaceAccess = NonNullable<CheckPageResponse["access"]> & { embeddedOrigin?: string };
-export type Check = CheckDetailResponse["check"];
+/** A check with the decision that keeps its repository out of scope, which the response carries beside it. */
+export type Check = CheckDetailResponse["check"] & Pick<CheckDetailResponse, "outOfScope">;
 export type CheckStatus = Check["status"];
 export type Observation = Check["observations"][number];
 export type CheckSource = components["schemas"]["CheckSource"];
@@ -218,7 +219,6 @@ export function decodeCheckSource(value: unknown): CheckSource {
     || (value.enteredSettings !== undefined
       && (!Array.isArray(value.enteredSettings) || !value.enteredSettings.every((item) => typeof item === "string")))
     || (value.health !== null && !isConnectorHealth(value.health))
-    || (value.outOfScope !== undefined && value.outOfScope !== null && !isOutOfScope(value.outOfScope))
   ) {
     throw new Error("Invalid check source payload");
   }
@@ -239,12 +239,11 @@ export function decodeCheckSource(value: unknown): CheckSource {
       ? { enteredSettings: value.enteredSettings as string[] }
       : {}),
     health: value.health as CheckSource["health"],
-    ...(isOutOfScope(value.outOfScope) ? { outOfScope: value.outOfScope } : {}),
   };
 }
 
 /** The decision that keeps the check's repository out of scope. */
-function isOutOfScope(value: unknown): value is NonNullable<CheckSource["outOfScope"]> {
+function isOutOfScope(value: unknown): value is NonNullable<Check["outOfScope"]> {
   return isRecord(value)
     && isTimestamp(value.since)
     && (value.decidedBy === null || (isRecord(value.decidedBy) && typeof value.decidedBy.id === "string" && isPersonOf(value.decidedBy, value.decidedBy.id)));
@@ -488,6 +487,7 @@ function decodeCheckDetail(value: unknown): CheckDetail {
     || (value.retentionDueAt !== undefined
       && value.retentionDueAt !== null
       && !isTimestamp(value.retentionDueAt))
+    || (value.outOfScope !== undefined && value.outOfScope !== null && !isOutOfScope(value.outOfScope))
     || (value.blockers !== undefined && value.blockers !== null && !Array.isArray(value.blockers))
   ) {
     throw new Error("Invalid check detail payload");
@@ -496,7 +496,7 @@ function decodeCheckDetail(value: unknown): CheckDetail {
   const access = decodeOptionalAccess(value.access);
 
   return {
-    check: decodeCheck(value.check),
+    check: { ...decodeCheck(value.check), ...(isOutOfScope(value.outOfScope) ? { outOfScope: value.outOfScope } : {}) },
     ...(access !== undefined ? { access } : {}),
     ...(value.retentionDueAt !== undefined ? { retentionDueAt: value.retentionDueAt } : {}),
     ...(Array.isArray(value.blockers) ? { blockers: value.blockers as NonNullable<CheckDetail["blockers"]> } : {}),

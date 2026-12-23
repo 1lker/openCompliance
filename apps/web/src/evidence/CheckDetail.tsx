@@ -458,7 +458,7 @@ export function CheckDetail({
     ? check.description
     : undefined;
   const noticeText = check.finding ? [headline, explanation].filter(Boolean).join(" ") : explanation;
-  const outOfScope = check.source?.outOfScope;
+  const outOfScope = check.outOfScope;
   const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;
   const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
   const roster = sourceGap && check.source?.coverageReasons.includes("no_people_roster")

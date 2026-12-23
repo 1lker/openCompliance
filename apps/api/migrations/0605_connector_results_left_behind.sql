@@ -5,7 +5,8 @@ ALTER TABLE connector_settings_removals ALTER COLUMN removed_by_member_id DROP N
 
 -- Since when a member has a repository out of scope, and until when, for its latest such decision.
 -- Its results stay readable and count no more, a failure included: no run reads the repository, so
--- none could ever replace it. Back in scope, it counts again from its next run.
+-- none could ever replace it. Back in scope, it counts again from its next run, and a pull request
+-- that did not pass counts at once.
 CREATE TABLE connector_repositories_left (
     workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     provider text NOT NULL,
@@ -94,35 +95,34 @@ CREATE TRIGGER azure_devops_repositories_scope
     AFTER INSERT OR UPDATE OF decision ON azure_devops_repositories
     FOR EACH ROW EXECUTE FUNCTION note_connector_repository_scope('azure_devops', 'repository_id');
 
--- The repositories that are out of scope today. One reached through a second GitHub installation
--- that selected it is in scope.
+-- The repositories that are out of scope today, by the latest decision on each: one reached through
+-- two GitHub installations has a decision for each.
 INSERT INTO connector_repositories_left
     (workspace_id, provider, repository_id, left_at, left_by_member_id)
-SELECT DISTINCT ON (workspace_id, provider, repository_id)
-       workspace_id, provider, repository_id, COALESCE(decided_at, statement_timestamp()),
+SELECT workspace_id, provider, repository_id, COALESCE(decided_at, statement_timestamp()),
        decided_by_member_id
 FROM (
-    SELECT workspace_id, 'github' AS provider, repository_id::text, decision, decided_at,
-           decided_by_member_id
-    FROM github_repositories repository
-    WHERE NOT EXISTS (
-        SELECT 1 FROM github_repositories other
-        WHERE (other.workspace_id, other.repository_id)
-              = (repository.workspace_id, repository.repository_id)
-          AND other.decision = 'selected'
-    )
-    UNION ALL
-    SELECT workspace_id, 'gitlab', project_id::text, decision, decided_at, decided_by_member_id
-    FROM gitlab_projects
-    UNION ALL
-    SELECT workspace_id, 'bitbucket', repository_uuid, decision, decided_at, decided_by_member_id
-    FROM bitbucket_repositories
-    UNION ALL
-    SELECT workspace_id, 'azure_devops', repository_id, decision, decided_at, decided_by_member_id
-    FROM azure_devops_repositories
-) known
-WHERE decision = 'out_of_scope'
-ORDER BY workspace_id, provider, repository_id, decided_at;
+    SELECT DISTINCT ON (workspace_id, provider, repository_id) *
+    FROM (
+        SELECT workspace_id, 'github' AS provider, repository_id::text, decision, decided_at,
+               decided_by_member_id
+        FROM github_repositories
+        UNION ALL
+        SELECT workspace_id, 'gitlab', project_id::text, decision, decided_at, decided_by_member_id
+        FROM gitlab_projects
+        UNION ALL
+        SELECT workspace_id, 'bitbucket', repository_uuid, decision, decided_at,
+               decided_by_member_id
+        FROM bitbucket_repositories
+        UNION ALL
+        SELECT workspace_id, 'azure_devops', repository_id, decision, decided_at,
+               decided_by_member_id
+        FROM azure_devops_repositories
+    ) decided
+    WHERE decision IS NOT NULL
+    ORDER BY workspace_id, provider, repository_id, decided_at DESC NULLS LAST
+) latest
+WHERE decision = 'out_of_scope';
 
 INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
 SELECT known.workspace_id, waiting.check_id, known.provider, known.left_at
@@ -132,17 +132,47 @@ CROSS JOIN LATERAL connector_repository_task_checks(
 ) waiting
 ON CONFLICT (workspace_id, check_id) DO NOTHING;
 
--- Whether, at a moment, a result read from a repository is one the repository left behind. A pull
--- request's target is its repository's ID, a mark and its number.
+-- Whether, at a moment, a result read from a repository is one the repository left behind. While the
+-- repository is out of scope that is every result. Once it is back, it is what was read before,
+-- except a pull request that did not pass: its target is the repository's ID, a mark and its number,
+-- and no later run reads a merged pull request again.
 CREATE FUNCTION connector_repository_left(
-    workspace text, provider_name text, target text, read_at timestamptz, at_time timestamptz
+    workspace text, provider_name text, target text, result text, read_at timestamptz,
+    at_time timestamptz
 ) RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT EXISTS (
         SELECT 1 FROM connector_repositories_left known
         WHERE known.workspace_id = workspace AND known.provider = provider_name
           AND known.repository_id = split_part(target, '#', 1)
           AND known.left_at <= at_time
-          AND (known.returned_at IS NULL OR read_at <= known.returned_at)
+          AND (known.returned_at IS NULL OR known.returned_at > at_time
+               OR (read_at <= known.returned_at
+                   AND NOT (position('#' IN target) > 0
+                            AND result IN ('failed', 'insufficient_evidence'))))
+    )
+$$;
+
+-- Whether a repository is back in scope that this test read before and has not read since, so the
+-- test's passes on the other repositories do not speak for it. The approval test has read a
+-- repository when its schedule has: one pull request says nothing about the others.
+CREATE FUNCTION connector_repository_unread(
+    workspace text, provider_name text, rule text
+) RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM connector_repositories_left known
+        CROSS JOIN LATERAL (
+            SELECT max(run.recorded_at) AS read_at FROM github_scheduled_check_runs run
+            WHERE provider_name = 'github' AND rule = 'github.change-approval'
+              AND run.workspace_id = workspace AND run.repository_id::text = known.repository_id
+        ) scheduled
+        CROSS JOIN LATERAL (
+            SELECT max(head.checked_at) AS read_at FROM live_connector_heads head
+            WHERE (head.workspace_id, head.provider, head.rule_id) = (workspace, provider_name, rule)
+              AND split_part(head.target_id, '#', 1) = known.repository_id
+        ) recorded
+        WHERE known.workspace_id = workspace AND known.provider = provider_name
+          AND known.returned_at IS NOT NULL
+          AND COALESCE(scheduled.read_at, recorded.read_at) <= known.returned_at
     )
 $$;
 
@@ -156,5 +186,6 @@ CREATE FUNCTION connector_result_counts(
     SELECT (result IN ('failed', 'insufficient_evidence')
             OR (read_at >= at_time - make_interval(days => max_days)
                 AND NOT connector_source_gone(workspace, provider_name, read_at, at_time)))
-        AND NOT connector_repository_left(workspace, provider_name, target, read_at, at_time)
+        AND NOT connector_repository_left(
+            workspace, provider_name, target, result, read_at, at_time)
 $$;
