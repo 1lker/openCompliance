@@ -17,6 +17,7 @@ import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   readAgainAfterConnectorReload,
+  readAgainNow,
   connectorSettingsKey,
   connectorSettingsQueryOptions,
   isMultilineSecret,
@@ -238,7 +239,22 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   });
 
   const turn = useMutation({
-    mutationFn: (on: boolean) => switchConnector(access, provider, on),
+    mutationFn: async (on: boolean) => {
+      // Already on, turned on from another page: the server then loads nothing again, so there is nothing to wait for.
+      const before = on ? await queryClient.fetchQuery({ ...connectorSettingsQueryOptions(access, provider), staleTime: 0 }).catch(() => undefined) : undefined;
+      const next = await switchConnector(access, provider, on);
+      if (!on || missingOf(next.fields, {}, new Set()).length > 0) return next;
+      if (before && !before.turnedOff) {
+        await readAgainNow(queryClient);
+        return next;
+      }
+      // It still has what it needs to connect. The page waits until it can show the connection, instead of offering
+      // Connect for a moment and closing the form somebody opened meanwhile.
+      waiting.current = new AbortController();
+      const reloaded = await settingsAfterReload(access, provider, next.loadedAt, waiting.current.signal);
+      if (reloaded) await readAgainNow(queryClient);
+      return reloaded ?? next;
+    },
     onSuccess: (next, on) => {
       readAgainAfterReload(next);
       toast.done(on ? t("connectors.turnedOn", { name: label }) : t("connectors.turnedOffItsTestsStopRunning", { name: label }));
@@ -249,7 +265,8 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const setActions = useContext(SetupActionsContext);
   const { mutate: switchConnectorState, isPending: switching } = turn;
   const fields = settings.status === "success" ? settings.data.fields : undefined;
-  const turnedOff = settings.data?.turnedOff;
+  const turningOn = switching && turn.variables === true;
+  const turnedOff = settings.data?.turnedOff || turningOn;
   const connectLabel = t("connectors.connectDetail");
   const connectName = t("connectors.connect", { name: label });
   const turnOffLabel = t("connectors.turnOff");
@@ -297,6 +314,10 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
       .map((field) => ({ ...field, optional: false, alternative: false })),
   } : settings.data;
 
+  // The form leaves the account fields out when it only replaces a key, so it says how to change the account.
+  const keepsAccount = replacing && settings.data.fields.some((field) => field.source === "app" && !field.secret
+    && !current.fields.some((shown) => shown.key === field.key));
+
   function submit() {
     setSubmitted(true);
     if (save.isPending || missingOf(current.fields, draft, removed).length > 0) return;
@@ -313,7 +334,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
     save.mutate(changes);
   }
 
-  if (current.turnedOff) {
+  if (turnedOff) {
     return (
       <ContentStack>
         <Banner
@@ -380,7 +401,9 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
             <Code>{redirectAddress}</Code>
           </ContentStack>
         )}
-        <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
+        <FormSection title={t("providers.common.credentials")} isDescriptionShown={keepsAccount} description={keepsAccount
+          ? `${t("connectors.keysAreEncryptedOnTheServerAnd")} ${t("connectors.accountStaysOnReplacement")}`
+          : t("connectors.keysAreEncryptedOnTheServerAnd")}>
         {zendeskSetup && (
           <InlineRow role="group" aria-label={t("connectors.zendeskMethod")}>
             {["oauth", "token"].map((value) => (

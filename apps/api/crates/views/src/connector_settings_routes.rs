@@ -510,7 +510,7 @@ pub async fn save(
     if payload.changes.is_empty() || payload.changes.len() > 16 {
         return Err(errors::invalid());
     }
-    let changes: Vec<(String, Change)> = payload
+    let mut changes: Vec<(String, Change)> = payload
         .changes
         .into_iter()
         .map(|change| {
@@ -529,6 +529,9 @@ pub async fn save(
     }
     if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
         return Err(errors::invalid());
+    }
+    if connection.provider == Provider::Okta {
+        crate::okta_connector::use_org_address(&mut changes);
     }
     // Saved, a text that is no key would only fail at the first run, a screen and a day later.
     if connection.provider == Provider::Okta && !crate::okta_connector::valid_private_key(&changes)
