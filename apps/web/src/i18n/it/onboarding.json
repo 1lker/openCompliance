@@ -114,7 +114,6 @@
     "finish": "Completa configurazione"
   },
   "saving": {
-    "title": "Configurazione di {{name}}",
     "failed": "Configurazione interrotta",
     "failedDetail": "I dati salvati rimangono disponibili. Riprovare per completare la configurazione.",
     "readOnly": "Questa area di lavoro di esempio è in sola lettura. Nessun dato salvato.",

@@ -1999,6 +1999,37 @@ ol.oc-rows {
   --oc-row-column-size: 7.5rem;
 }
 
+/* A person who can be changed in the row: the name and the selector's chevron. The place keeps room for a long surname. */
+.oc-list-row-column[data-size="owner"] {
+  --oc-row-column-size: 10.5rem;
+
+  min-inline-size: 8.75rem;
+}
+
+/* A long name or "No longer an operator" takes more lines and the trigger grows with it. No word breaks: one too long for
+   the place counts as cut (`RegisterTable`), and the list keeps its two-line rows. */
+.oc-list-row-column[data-size="owner"] .oc-owner-field-bounded {
+  block-size: auto;
+  min-block-size: var(--size-element-md);
+}
+
+.oc-list-row-column[data-size="owner"] :is(.oc-person-text, .oc-person-text *) {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.oc-list-row-column[data-size="owner"] .oc-facts-line {
+  inline-size: auto;
+  flex-wrap: wrap;
+}
+
+/* One word on a scale (High). Its sortable heading is the longer text, so the place never shrinks: `Önem derecesi` and the sort arrows. */
+.oc-list-row-column[data-size="level"] {
+  --oc-row-column-size: 9rem;
+
+  flex-shrink: 0;
+}
+
 /* Two requirement codes as tags and the count of the rest. */
 .oc-list-row-column[data-size="reference"] {
   --oc-row-column-size: 9.75rem;
@@ -2006,6 +2037,17 @@ ol.oc-rows {
 
 .oc-list-row-column[data-size="text"] {
   --oc-row-column-size: 9rem;
+}
+
+/* A few words of any length (a source, a system's name): they wrap in the place, between words only. */
+.oc-list-row-column[data-size="phrase"] {
+  --oc-row-column-size: 9rem;
+}
+
+.oc-list-row-column[data-size="phrase"] * {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 /* Keep a rating chip and both inputs together, including the icon and its padding. */
@@ -2016,6 +2058,20 @@ ol.oc-rows {
 /* Wide enough for the longest dated fact, `Review overdue, 10 Dec 2026`. */
 .oc-list-row-column[data-size="date"] {
   --oc-row-column-size: 12rem;
+}
+
+/* A day with its state, `Overdue · due 14 Dec 2026`: the day takes a second line in the place, and is never cut. */
+.oc-list-row-column[data-size="due"] {
+  --oc-row-column-size: 9.75rem;
+
+  flex-shrink: 0;
+}
+
+.oc-list-row-column[data-size="due"] > *,
+.oc-list-row-column[data-size="due"] :is(.oc-facts-line, .oc-status-facts) {
+  inline-size: auto;
+  flex-wrap: wrap;
+  white-space: normal;
 }
 
 /* A dated fact with its time and zone: `Planned 19 Dec 2026, 13:00 GMT+3`. */
