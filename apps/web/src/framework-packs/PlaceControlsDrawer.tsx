@@ -3,6 +3,7 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { formatCount } from "../ui/format";
@@ -42,15 +43,10 @@ export default function PlaceControlsDrawer({ access, pack, requirements, sectio
 }) {
   const { t } = useTranslation("controls-frameworks");
   const targets = requirementsInside(requirements, section.identifier);
-  const alreadyMapped = (controlId: string) => targets
-    .filter((target) => target.controls.some((control) => control.controlId === controlId))
-    .map((target) => target.identifier);
   const [controls, setControls] = useState<MappedControl[]>(section.controls);
-  // A sub-clause the control is mapped to already starts chosen, and stays so.
-  const [initial] = useState<Choices>(() => Object.fromEntries(
-    section.controls.map((control) => [control.controlId, alreadyMapped(control.controlId)]),
-  ));
-  const [choices, setChoices] = useState<Choices>(initial);
+  const [choices, setChoices] = useState<Choices>({});
+  /** Choices saved before a later one failed. They stay chosen, so the next attempt finishes the same move. */
+  const [saved, setSaved] = useState<Choices>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requests = useRef(new Map<string, string>());
@@ -73,14 +69,20 @@ export default function PlaceControlsDrawer({ access, pack, requirements, sectio
     try {
       for (const { controlId } of placing) {
         for (const identifier of chosenFor(choices, controlId)) {
-          if (chosenFor(initial, controlId).includes(identifier)) continue;
+          if (chosenFor(saved, controlId).includes(identifier)) continue;
+          const target = targets.find((requirement) => requirement.identifier === identifier);
+          if (target?.controls.some((control) => control.controlId === controlId)) continue;
           const key = `${identifier}:${controlId}`;
           const requestId = requests.current.get(key) ?? createRequestId();
           requests.current.set(key, requestId);
           await mapControl(access, pack, identifier, controlId, requestId, withRequestTimeout(signal));
+          setSaved((current) => ({ ...current, [controlId]: [...chosenFor(current, controlId), identifier] }));
         }
         // The clause lets go of the control only once every chosen sub-clause holds it.
-        await unmapControl(access, pack, section.identifier, controlId, withRequestTimeout(signal));
+        await unmapControl(access, pack, section.identifier, controlId, withRequestTimeout(signal)).catch((failure: unknown) => {
+          // Already off the clause: an earlier attempt whose answer was lost, or a colleague, removed it.
+          if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
+        });
         placed.add(controlId);
       }
       const identifiers = targets.map((target) => target.identifier)
@@ -106,7 +108,7 @@ export default function PlaceControlsDrawer({ access, pack, requirements, sectio
       submitLabel={placing.length > 1 ? t("map1Controls", { value: formatCount(placing.length) }) : t("mapControl")}
       isSubmitting={busy}
       disabledReason={placing.length === 0 ? t("chooseAtLeastOneSubClause") : undefined}
-      isDirty={controls.some(({ controlId }) => chosenFor(choices, controlId).length !== chosenFor(initial, controlId).length)}
+      isDirty={controls.some(({ controlId }) => chosenFor(choices, controlId).length > 0)}
       error={error || undefined}
     >
       <FormLayout>
@@ -119,7 +121,7 @@ export default function PlaceControlsDrawer({ access, pack, requirements, sectio
             options={targets.map((target) => ({
               value: target.identifier,
               label: `${target.identifier} ${target.title}`,
-              disabled: chosenFor(initial, controlId).includes(target.identifier),
+              disabled: chosenFor(saved, controlId).includes(target.identifier),
             }))}
             value={chosenFor(choices, controlId)}
             onChange={(identifiers) => setChoices((current) => ({ ...current, [controlId]: identifiers }))}

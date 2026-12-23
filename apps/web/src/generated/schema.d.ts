@@ -49197,10 +49197,7 @@ export interface components {
             controlTitle: string;
             edition: string;
             referenceCode: string;
-            /**
-             * @description The pack requirement whose identifier matches the citation, if any; none for a section,
-             *     which controls are not mapped to.
-             */
+            /** @description The pack requirement whose identifier matches the citation, if any. */
             requirementIdentifier: string | null;
         };
         /** @description An account with no unique active directory match. An account may have no enrollments. */

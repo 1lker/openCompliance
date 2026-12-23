@@ -143,8 +143,7 @@ pub(crate) struct UnmappedCitation {
     control_title: String,
     edition: String,
     reference_code: String,
-    /// The pack requirement whose identifier matches the citation, if any; none for a section,
-    /// which controls are not mapped to.
+    /// The pack requirement whose identifier matches the citation, if any.
     #[schema(required = true)]
     requirement_identifier: Option<String>,
 }
@@ -293,8 +292,7 @@ pub async fn requirements(
         sqlx::query_as::<_, UnmappedCitation>(sqlx::AssertSqlSafe(format!(
             "SELECT DISTINCT c.id::text AS control_id,
                     COALESCE(latest.definition->>'title', c.title) AS control_title,
-                    f.edition, f.reference_code,
-                    CASE WHEN NOT {REQUIREMENT_IS_SECTION} THEN r.identifier END AS requirement_identifier
+                    f.edition, f.reference_code, r.identifier AS requirement_identifier
              FROM framework_packs p
              JOIN control_framework_references f
                ON f.workspace_id = p.workspace_id AND f.framework = p.legacy_framework
@@ -705,7 +703,23 @@ pub async fn map(
     let Some((requirement_id, is_section)) = requirement else {
         return Err(not_found());
     };
-    if is_section {
+    // A section takes no new mapping. One made before a release divided it, which a member then
+    // removed, can be restored.
+    if is_section
+        && !sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (
+                 SELECT 1 FROM framework_requirement_mappings
+                 WHERE (workspace_id, requirement_id, control_id) = ($1, $2, $3)
+                   AND unmapped_by_member_id IS NOT NULL
+             )",
+        )
+        .bind(&member.workspace_id)
+        .bind(requirement_id)
+        .bind(control_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database_unavailable)?
+    {
         return Err(conflict(ErrorCode::RequirementIsSection));
     }
     require_control(&mut tx, &member, control_id, true).await?;

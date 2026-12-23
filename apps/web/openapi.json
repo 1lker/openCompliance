@@ -219282,7 +219282,7 @@
               "string",
               "null"
             ],
-            "description": "The pack requirement whose identifier matches the citation, if any; none for a section,\nwhich controls are not mapped to."
+            "description": "The pack requirement whose identifier matches the citation, if any."
           }
         }
       },

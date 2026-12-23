@@ -403,7 +403,8 @@ pub async fn read(
                  {LATEST_CONTROL_REVISION}
                  WHERE m.workspace_id = $1 AND p.origin = 'shipped'
                    AND m.unmapped_at IS NULL AND c.retired_at IS NULL
-                 GROUP BY p.framework, p.edition, wanted.identifier, c.id, latest.definition
+                 GROUP BY p.framework, p.edition, wanted.identifier, c.workspace_id, c.id,
+                          latest.definition
                  ORDER BY min(m.id)"
             )))
             .bind(&member.workspace_id)

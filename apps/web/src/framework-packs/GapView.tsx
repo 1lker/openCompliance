@@ -758,6 +758,15 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const hasMappableCitation = !view.superseded && view.unmappedCitations.some((citation) => Boolean(citation.requirementIdentifier));
+  /** A citation of a whole section names no single requirement, so the person chooses one inside it. */
+  const citationAction = ({ controlId, requirementIdentifier }: Gaps["unmappedCitations"][number]) => {
+    const cited = requirements.find((item) => item.identifier === requirementIdentifier);
+    const target = cited && cited.state !== "section" ? cited.identifier : null;
+    return {
+      label: target ? t("mapTo1", { value: target }) : t("mapControl"),
+      onClick: () => startMapping({ requirement: target, controlId }),
+    };
+  };
   const unmappedCitations = view.unmappedCitations.length > 0 ? (
     <Region title={t("unmappedCitations")} level={2} headingId="framework-citations-heading"
       description={t("freeTextCitationsOnControlsNotYetMapped")}>
@@ -789,10 +798,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
                 <MoreMenu
                   label={t("actionsFor1", { value: citation.controlTitle })}
                   alignment="end"
-                  items={[{
-                    label: t("mapTo1", { value: citation.requirementIdentifier }),
-                    onClick: () => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId }),
-                  }]}
+                  items={[citationAction(citation)]}
                 />
               </RowHoverActions>
             ) : null,
@@ -821,10 +827,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
                 <MoreMenu
                   label={t("actionsFor1", { value: citation.controlTitle })}
                   alignment="end"
-                  items={[{
-                    label: t("mapTo1", { value: citation.requirementIdentifier }),
-                    onClick: () => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId }),
-                  }]}
+                  items={[citationAction(citation)]}
                 />
               </RowHoverActions>
             ) : null,

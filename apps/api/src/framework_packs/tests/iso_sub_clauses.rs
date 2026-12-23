@@ -200,4 +200,18 @@ pub(super) async fn check(app: &axum::Router, operator: &str, [starter, own]: Co
     let (status, removed) =
         delete_call(app, &format!("{ISO}/mappings/8/{own}"), Some(operator)).await;
     assert_eq!(status, StatusCode::OK, "{removed}");
+    let restore = |request: &str, clause: &str| {
+        json!({
+            "workspaceId": "legacy", "memberId": "operator", "requestId": request,
+            "requirementIdentifier": clause, "controlId": own.to_string()
+        })
+    };
+    let mappings = format!("{ISO}/mappings");
+    let (status, restored) = call(app, &mappings, Some(operator), Some(restore("undo", "8"))).await;
+    assert_eq!(status, StatusCode::CREATED, "{restored}");
+    let (status, refused) = call(app, &mappings, Some(operator), Some(restore("new", "9"))).await;
+    assert_eq!(
+        (status, &refused["error"]),
+        (StatusCode::CONFLICT, &json!("requirement_is_section"))
+    );
 }

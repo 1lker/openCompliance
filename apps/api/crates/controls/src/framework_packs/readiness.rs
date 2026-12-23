@@ -725,7 +725,11 @@ async fn judge_packs(
         .await
         .map_err(database_unavailable)?;
     let mut requirements_by_pack: HashMap<i64, Vec<(i64, String, String, bool)>> = HashMap::new();
+    let mut sections: HashSet<i64> = HashSet::new();
     for (pack_id, id, identifier, title, is_section) in requirement_rows {
+        if is_section {
+            sections.insert(id);
+        }
         requirements_by_pack
             .entry(pack_id)
             .or_default()
@@ -753,6 +757,10 @@ async fn judge_packs(
     let mut mappings_by_pack: HashMap<i64, Vec<(i64, i64)>> = HashMap::new();
     let mut retired_by_pack: HashMap<i64, HashMap<i64, i64>> = HashMap::new();
     for (pack_id, requirement_id, control_id, retired) in mapping_rows {
+        // A control left on a section counts for no requirement, so it is not judged either.
+        if sections.contains(&requirement_id) {
+            continue;
+        }
         if retired {
             *retired_by_pack
                 .entry(pack_id)

@@ -122,7 +122,7 @@ Validation rejects the whole pack and names each problem: the rule (`code`), the
 
 A section groups requirements, is not counted and cannot be mapped; every other requirement is either `No control` or `Mapped`. The framework list and the framework header show the same requirement count. Mapping a control to a section answers `409 requirement_is_section`.
 
-When a release divides a requirement that controls were mapped to, as it did with ISO/IEC 27001 clauses 4 to 10, the requirement becomes a section. Controls adopted from the starter library move to the requirements the library names for them. Any other control stays on the section, counts for none of the requirements inside it, and is listed there with **Choose sub-clauses**. The days before the update, a closed audit period's last day included, are still judged on the requirements of that time.
+When a release divides a requirement that controls were mapped to, as it did with ISO/IEC 27001 clauses 4 to 10, the requirement becomes a section. Controls adopted from the starter library move to the requirements the library names for them. Any other control stays on the section, counts for none of the requirements inside it, and is listed there with **Choose sub-clauses**. If someone removes it from the section, they can undo that. The days before the update, a closed audit period's last day included, are still judged on the requirements of that time.
 
 ## Custom packs
 
