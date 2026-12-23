@@ -1,11 +1,14 @@
 //! Runtime access policy, PostgreSQL connection, and evidence directory configuration.
 
-use std::{env, fs, io, time::Duration};
+use std::{env, fs, io};
 
-use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{
+    PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 
 use crate::{access::AccessPolicy, approval_example, config, evidence_store::EvidenceStore};
-use open_compliance_core::trust_center_site;
+use open_compliance_core::{connection_wait::CONNECTION_WAIT, trust_center_site};
 
 pub(crate) const DEFAULT_BIND: &str = "127.0.0.1:3000";
 
@@ -96,16 +99,12 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
 /// Environment variable setting the most PostgreSQL connections one server process opens.
 const DATABASE_CONNECTIONS_SETTING: &str = "OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS";
 
-/// Connections one server opens at most when the setting is unset. PostgreSQL admits 100 by
-/// default, so this leaves room for backups, operator commands and a second server.
+/// Connections one server opens at most when the setting is unset and the database admits enough
+/// ([`within_database_limit`]).
 const DEFAULT_DATABASE_CONNECTIONS: u32 = 20;
 
 /// Fewest connections the setting allows, so scheduled work leaves some for people's requests.
 const MIN_DATABASE_CONNECTIONS: u32 = 5;
-
-/// How long a request waits for a free connection before it answers `503 server_busy`: a little
-/// less than the 10 seconds after which the web app gives up on a read (`REQUEST_TIMEOUT_MS`).
-const DATABASE_CONNECTION_WAIT: Duration = Duration::from_secs(8);
 
 /// The most connections the pool opens: the setting, or its default.
 fn database_connections(lookup: config::Lookup<'_>) -> io::Result<u32> {
@@ -125,6 +124,12 @@ fn database_connections(lookup: config::Lookup<'_>) -> io::Result<u32> {
         })
 }
 
+/// Whether [`DATABASE_CONNECTIONS_SETTING`] is unset or a value the server starts with.
+pub(crate) fn check_database_connections() -> io::Result<Option<u32>> {
+    let connections = database_connections(&config::environment)?;
+    Ok(config::environment(DATABASE_CONNECTIONS_SETTING).map(|_| connections))
+}
+
 /// The server's connection pool. It opens connections as requests need them and closes idle ones.
 /// A request that waits longer than the acquire timeout for a connection fails, so no request may
 /// hold one while a client is still sending.
@@ -132,7 +137,7 @@ pub(crate) fn database_pool() -> io::Result<PgPoolOptions> {
     let connections = database_connections(&config::environment)?;
     Ok(PgPoolOptions::new()
         .max_connections(connections)
-        .acquire_timeout(DATABASE_CONNECTION_WAIT)
+        .acquire_timeout(CONNECTION_WAIT)
         // The screens read through large queries that touch few rows. PostgreSQL would compile one
         // for up to fifteen seconds before running it for a fraction of a second. A statement and
         // not a startup option, which PgBouncer refuses: there the connection would fail.
@@ -144,6 +149,73 @@ pub(crate) fn database_pool() -> io::Result<PgPoolOptions> {
                     .map(|_| ())
             })
         }))
+}
+
+/// Fits `pool` to what the database admits. When PostgreSQL refuses a pool that is below its own
+/// maximum, the request keeps asking for a new connection and never takes one that becomes free
+/// meanwhile, so a maximum the database does not admit is worse than a small one. Without the setting, the server
+/// takes at most half of what the database admits, which leaves the rest to backups, commands and
+/// a second server during an update. A value someone set is kept, with a warning.
+pub(crate) async fn within_database_limit(
+    pool: PgPoolOptions,
+    options: &PgConnectOptions,
+) -> Result<PgPoolOptions, sqlx::Error> {
+    let reader = PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(CONNECTION_WAIT)
+        .connect_with(options.clone())
+        .await?;
+    let admitted = admitted_connections(&reader).await;
+    reader.close().await;
+    let asked = pool.get_max_connections();
+    let is_set = config::environment(DATABASE_CONNECTIONS_SETTING).is_some();
+    let Ok(admitted) = admitted else {
+        tracing::warn!("Could not read how many connections the database admits");
+        return Ok(if is_set {
+            pool
+        } else {
+            pool.max_connections(MIN_DATABASE_CONNECTIONS)
+        });
+    };
+    if is_set {
+        if asked > admitted {
+            tracing::warn!(
+                asked,
+                admitted,
+                "{DATABASE_CONNECTIONS_SETTING} is higher than the database admits; lower it"
+            );
+        }
+        return Ok(pool);
+    }
+    let share = (admitted / 2)
+        .clamp(MIN_DATABASE_CONNECTIONS, asked)
+        .min(admitted);
+    if share < asked {
+        tracing::warn!(
+            connections = share,
+            admitted,
+            "The database admits few connections, so this server opens fewer than its default"
+        );
+    }
+    Ok(pool.max_connections(share))
+}
+
+/// Connections PostgreSQL admits for this role on this database, at least one: the lowest of the
+/// server's limit without its reserved places, the database's and the role's.
+async fn admitted_connections(pool: &PgPool) -> Result<u32, sqlx::Error> {
+    let admitted: i32 = sqlx::query_scalar(
+        "SELECT GREATEST(1, LEAST(
+             current_setting('max_connections')::integer
+                 - current_setting('superuser_reserved_connections')::integer
+                 - COALESCE(current_setting('reserved_connections', true)::integer, 0),
+             NULLIF(db.datconnlimit, -1),
+             NULLIF(role.rolconnlimit, -1)))
+         FROM pg_database db, pg_roles role
+         WHERE db.datname = current_database() AND role.rolname = session_user",
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(admitted.unsigned_abs())
 }
 
 pub(crate) fn database_options() -> io::Result<PgConnectOptions> {

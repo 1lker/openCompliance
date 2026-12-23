@@ -109,13 +109,18 @@ The overlay mounts the URL as a read-only Compose secret and leaves the bundled 
 
 ## Database connections
 
-Each server process opens PostgreSQL connections as requests need them, up to 20, and closes the ones that stay idle. Set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` to a whole number of at least 5 to change that. Any other value stops startup.
+Each server process opens PostgreSQL connections as requests need them, up to 20, and closes the ones that stay idle. At startup it reads how many connections PostgreSQL admits for its role and database, and opens at most half of them when that is fewer than 20. The log then says how many it uses.
 
-A request that gets no connection within 8 seconds answers `503` with `{"error":"server_busy"}` and a `Retry-After` header, and the app reads the page once more by itself. If people see this often, raise the setting. A server with few processor cores gains little from more than the default, because the queries then wait for each other.
+Set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` to a whole number of at least 5 to choose the number yourself. Any other value stops startup, and `check-deployment` reports it as `databaseConnections: invalid`. The server keeps your number even when PostgreSQL admits fewer, and logs a warning.
 
-The bundled PostgreSQL accepts 100 connections, which leaves room for backups and commands. A shared or managed database has a limit of its own, which can be far lower on a small plan. Keep this sum below the database's `max_connections`:
+A request waits up to 8 seconds in total for connections. One that gets none answers `503` with `{"error":"server_busy"}` and a `Retry-After` header. The app repeats a read once by itself. If people see this, look at PostgreSQL's log first:
 
-- the setting, for every server process that uses the database
+- It says `too many clients already` or `too many connections`: **lower** the setting. PostgreSQL refuses connections the server still expects to open, and a higher number makes that worse.
+- It says neither: raise the setting. A server with few processor cores gains little from more than the default, because the queries then wait for each other.
+
+The bundled PostgreSQL accepts 100 connections, which leaves room for backups and commands. A shared or managed database has a limit of its own, which can be far lower on a small plan, and other applications use part of it without the server knowing. Keep this sum below the database's `max_connections`:
+
+- the setting, for every server process that uses the database, and twice during an update that starts the new server before the old one stops
 - about 5 for backups, `docker compose run` commands and your own tools
 - what other applications on the same database use
 

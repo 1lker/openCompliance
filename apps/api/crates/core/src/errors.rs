@@ -198,14 +198,22 @@ const SERVER_BUSY_RETRY_AFTER: HeaderValue = HeaderValue::from_static("5");
 /// others held them all or PostgreSQL refused more. Access was not refused, and a later request
 /// may succeed. `None` for every other error.
 fn server_busy(error: &sqlx::Error) -> Option<AppError> {
-    if !matches!(error, sqlx::Error::PoolTimedOut) {
+    if !no_free_connection(error) {
         return None;
     }
     tracing::warn!("A request found no free database connection");
-    Some(
-        AppError::service_unavailable(ErrorCode::ServerBusy)
-            .with_header(header::RETRY_AFTER, SERVER_BUSY_RETRY_AFTER),
-    )
+    Some(server_busy_error())
+}
+
+/// Whether a request waited its full time and got no database connection.
+pub fn no_free_connection(error: &sqlx::Error) -> bool {
+    matches!(error, sqlx::Error::PoolTimedOut)
+}
+
+/// `503 server_busy` with the time to ask again.
+pub fn server_busy_error() -> AppError {
+    AppError::service_unavailable(ErrorCode::ServerBusy)
+        .with_header(header::RETRY_AFTER, SERVER_BUSY_RETRY_AFTER)
 }
 
 impl IntoResponse for AppError {
