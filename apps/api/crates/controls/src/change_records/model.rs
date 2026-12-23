@@ -500,6 +500,10 @@ pub struct UpdateChangeRecord {
     pub linked_ticket_ref: Option<String>,
     #[serde(default)]
     pub checklist: Option<Vec<bool>>,
+    /// The record's `updatedAt` as it was read; a record that changed since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize, ToSchema)]

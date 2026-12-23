@@ -86,7 +86,7 @@ export interface VulnerabilityListFilters {
 type WriteEnvelope = "workspaceId" | "memberId" | "requestId";
 
 export type CreateVulnerabilityInput = Omit<Schemas["CreateVulnerability"], WriteEnvelope>;
-export type UpdateVulnerabilityInput = Omit<Schemas["UpdateVulnerability"], WriteEnvelope>;
+export type UpdateVulnerabilityInput = Omit<Schemas["UpdateVulnerability"], WriteEnvelope | "expectedUpdatedAt">;
 export type FixVulnerabilityInput = Omit<Schemas["FixVulnerability"], WriteEnvelope>;
 export type ReopenVulnerabilityInput = Omit<Schemas["ReopenVulnerability"], WriteEnvelope>;
 export type ProposeAcceptanceInput = Omit<Schemas["ProposeVulnerabilityAcceptance"], WriteEnvelope>;

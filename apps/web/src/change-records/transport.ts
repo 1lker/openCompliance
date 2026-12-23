@@ -564,16 +564,17 @@ export async function createChangeRecord(
   return decodeChangeRecord(payload.change);
 }
 
+/** Saves an edit of `read`, the version it was made on; a record that changed since answers `revision_changed`. */
 export async function updateChangeRecord(
   access: WorkspaceAccess,
-  changeId: string,
+  read: Pick<ChangeRecord, "id" | "updatedAt">,
   input: UpdateChangeInput,
   signal: AbortSignal,
 ): Promise<ChangeRecord> {
-  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(changeId)}`, access, {
+  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(read.id)}`, access, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, expectedUpdatedAt: read.updatedAt }),
     signal,
   });
   return decodeChangeRecord(payload.change);

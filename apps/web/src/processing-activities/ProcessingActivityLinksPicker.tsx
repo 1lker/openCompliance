@@ -634,7 +634,8 @@ export function DpiaApproverPicker({
         knownPeople={knownPeople}
         isRequired={isRequired}
         isOptional={isOptional}
-        isDisabled={isDisabled}
+        // A list opened before the people arrive stays closed, and a search in it finds nobody.
+        isDisabled={isDisabled || approvers.loading}
         status={status}
       />
     </TightStack>
