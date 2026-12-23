@@ -1,13 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
-import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import type { QueryKey } from "@tanstack/react-query";
-import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
 import { ControlScopeError } from "../../controls/transport";
@@ -17,16 +14,8 @@ import { EmptyState } from "../states/EmptyState";
 import { Notice } from "../states/Notice";
 import { useDebouncedSearch } from "../forms/useDebouncedSearch";
 import { FormDialog } from "../overlay/Dialogs";
-import { isPlainLinkClick } from "../plainLinkClick";
-import { BackLink } from "./BackLink";
+import { AreaNav } from "./AreaNav";
 import { ListRow, RowGoEnd, Rows } from "./Rows";
-
-// Portal the live section list so counts, permissions and callbacks stay in the record's React tree.
-export const RecordPanelContext = createContext<HTMLElement | null>(null);
-
-export function useRecordPanel() {
-  return useContext(RecordPanelContext);
-}
 
 export type PanelSection<Id extends string = string> = {
   id: Id;
@@ -103,61 +92,22 @@ function RecordSwitcher({ source, close }: { source: RecordSource; close: () => 
   );
 }
 
-export function RecordNavigation({ target, title, back, sections, current, label, source }: {
-  target?: HTMLElement | null;
-  title: string;
-  back: { label: string; href: string };
+/** A record's sections as tabs under its title, and the button that opens another record on the same section. */
+export function RecordNavigation({ sections, current, label, source }: {
   sections: readonly SectionLink[];
   current: string;
   label: string;
   source: RecordSource;
 }) {
   const [open, setOpen] = useState(false);
-  const selected = sections.find((section) => section.id === current);
-  const follow = (section: SectionLink) => (event: MouseEvent) => {
-    if (!isPlainLinkClick(event)) return;
-    event.preventDefault();
-    section.onSelect();
-  };
-  const switcher = (
-    <Button label={target ? title : source.switchLabel} aria-label={target ? `${source.switchLabel}, ${title}` : source.switchLabel}
-      tooltip={target ? undefined : source.switchLabel} variant="secondary" isIconOnly={!target}
-      icon={<Icon icon="arrowsUpDown" size="sm" />} onClick={() => setOpen(true)} />
-  );
+  const select = (id: string) => sections.find((section) => section.id === id)?.onSelect();
   return (
     <>
-      {target ? createPortal(
-        <nav aria-label={label}>
-          <VStack gap={1} paddingInlineStart={3} paddingBlock={1}>
-            <HStack align="center" gap={1}>
-              <BackLink isIconOnly label={back.label} href={back.href} />
-              {switcher}
-            </HStack>
-            <ul className="oc-sb-menu">
-              {sections.map((section) => (
-                <li key={section.id}>
-                  <a className="oc-sb-sub-btn" href={section.href} onClick={follow(section)}
-                    aria-current={current === section.id ? "page" : undefined}>
-                    <span className="oc-sb-label" title={section.label}>{section.label}</span>
-                    {section.endContent}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </VStack>
-        </nav>, target,
-      ) : (
-        <HStack gap={2} align="center">
-          <DropdownMenu button={{ label: selected?.label ?? label, "aria-label": selected ? `${selected.label}, ${label}` : label, variant: "secondary" }}>
-            {sections.map((section) => (
-              <DropdownMenuItem key={section.id} label={section.label} href={section.href}
-                aria-current={current === section.id ? "page" : undefined}
-                endContent={section.endContent} onClick={follow(section)} />
-            ))}
-          </DropdownMenu>
-          {switcher}
-        </HStack>
-      )}
+      <HStack gap={2} align="center">
+        <AreaNav label={label} items={sections} currentId={current} onSelect={select} />
+        <Button label={source.switchLabel} tooltip={source.switchLabel} variant="ghost" isIconOnly
+          icon={<Icon icon="arrowsUpDown" size="sm" />} onClick={() => setOpen(true)} />
+      </HStack>
       {open && <RecordSwitcher source={source} close={() => setOpen(false)} />}
     </>
   );

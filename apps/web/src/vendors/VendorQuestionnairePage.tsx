@@ -6,7 +6,6 @@ import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { formatInlineCount, translate } from "./labels";
 import { Field } from "@astryxdesign/core/Field";
-import { useRecordPanel } from "../ui/layout/RecordNavigation";
 import { ChoiceGrid, CurrentSelector, DocumentSelection, QuestionGroup } from "../ui/forms/ReviewFields";
 import { VendorNavigation, type VendorRecordProps } from "./VendorRecord";
 import { VendorStatusText } from "./VendorFacts";
@@ -632,7 +631,6 @@ function LoadedQuestionnairePage({
     && !vm.data.reviewMustExamineOneOf.includes("questionnaire"),
   );
 
-  const panel = useRecordPanel();
   const navigation = (
     <VendorNavigation route={route} detail={detail} access={access} current="questionnaire"
       onTab={onTab} onAccessChange={onAccessChange} />
@@ -839,13 +837,13 @@ function LoadedQuestionnairePage({
       title={vendor.name}
       mark={vendorMark(vendor.catalogVendorId) ?? undefined}
       status={<VendorStatusText status={vendor.status} />}
-      tabs={!panel && navigation}
+      tabs={navigation}
       headingRef={headingRef}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
       facts={summaryFacts}
       notice={notice}
-      overlays={<>{panel && navigation}{overlays}</>}
+      overlays={overlays}
     >
       <VisuallyHidden as="div" role="status" aria-live="polite" aria-atomic="true" aria-label={tVendor("questionnaireUpdates")}>
         {liveAnnouncement}

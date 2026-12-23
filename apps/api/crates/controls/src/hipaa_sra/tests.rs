@@ -73,6 +73,7 @@ fn answer_input(status: SafeguardStatus, note: &str) -> AnswerHipaaSafeguard {
     AnswerHipaaSafeguard {
         status,
         note: note.to_owned(),
+        expected_updated_at: Some(None),
     }
 }
 
@@ -82,6 +83,7 @@ fn rating_input(applicable: bool, likelihood: Option<i16>, impact: Option<i16>) 
         likelihood,
         impact,
         note: String::new(),
+        expected_updated_at: Some(None),
     }
 }
 
@@ -205,7 +207,7 @@ async fn a_risk_link_and_an_assessment_read_only_within_the_workspace() {
         refused(unrated),
         (StatusCode::CONFLICT, ErrorCode::ThreatNotApplicable)
     );
-    call!(pool, |db| store::rate(
+    let rated = call!(pool, |db| store::rate(
         db,
         &priya,
         id,
@@ -223,7 +225,10 @@ async fn a_risk_link_and_an_assessment_read_only_within_the_workspace() {
         &priya,
         id,
         LAPTOP,
-        &rating_input(true, Some(2), Some(2))
+        &RateHipaaThreat {
+            expected_updated_at: Some(Some(rated.rated_at)),
+            ..rating_input(true, Some(2), Some(2))
+        }
     ))
     .unwrap();
 
@@ -294,6 +299,7 @@ async fn the_export_lists_every_safeguard_and_threat_and_neutralises_formulas() 
             likelihood: Some(5),
             impact: Some(4),
             note: "@SUM(A1)".to_owned(),
+            expected_updated_at: Some(None),
         }
     ))
     .unwrap();

@@ -1128,6 +1128,7 @@
   "clauseLiveMetrics": "Indicateurs actuels de la clause {{clause}}",
   "clauseRecords": "Fiches de la clause {{clause}}",
   "annexARegisters": "Registres de l’annexe A",
+  "ismsRegisters": "Registres du SMSI",
   "allGapKinds": "Tous les types de lacunes",
   "gap": "Lacune",
   "reference": "Référence",

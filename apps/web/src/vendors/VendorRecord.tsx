@@ -12,7 +12,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { useTranslation } from "react-i18next";
-import { RecordNavigation, useRecordPanel, type PanelSection } from "../ui/layout/RecordNavigation";
+import { RecordNavigation, type PanelSection } from "../ui/layout/RecordNavigation";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, type ReactNode } from "react";
@@ -54,7 +54,7 @@ import { CatalogFacts } from "./CatalogFacts";
 import { FindingRemediation } from "./FindingRemediation";
 import { catalogQuery, vendorKeys } from "./queries";
 import { canReadReviewQuestions } from "./questionnaireRules";
-import { buildVendorSearch, vendorListHref, vendorRecordHref, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
+import { buildVendorSearch, vendorRecordHref, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
 import {
   listVendors,
   changeVendor,
@@ -194,7 +194,6 @@ export function VendorNavigation({ route, detail, access, current, onTab, onAcce
   }) {
   const { t } = useTranslation("recordNavigation");
   const { t: tVendor } = useTranslation("vendors");
-  const panel = useRecordPanel();
   const { vendor } = detail;
   const canManage = reachesSection(access, "manageVendors");
   const signals = useQuery({ ...vendorPublicSignalsQuery(access, vendor.id), enabled: canManage });
@@ -216,8 +215,7 @@ export function VendorNavigation({ route, detail, access, current, onTab, onAcce
   const href = (vendorId: string, tab: VendorTab | "questionnaire") =>
     tab === "questionnaire" ? vendorQuestionnaireHref(route, vendorId) : vendorRecordHref(route, vendorId, tab);
   return (
-    <RecordNavigation key={vendor.id} target={panel} title={vendor.name}
-      back={{ href: vendorListHref(route), label: t("vendors") }} label={t("vendorSections")} current={current}
+    <RecordNavigation key={vendor.id} label={t("vendorSections")} current={current}
       sections={sections.map((section) => ({
         ...section, href: href(vendor.id, section.id), onSelect: () => onTab(section.id),
       }))}
@@ -246,7 +244,6 @@ export function VendorRecord({
   const canApprove = reachesSection(access, "approveVendor");
   const detail = state.data;
   const vendorId = detail?.vendor.id;
-  const panel = useRecordPanel();
   useRecordTitle(detail?.vendor.name);
   const reviewId = route.tab === "reviews" ? route.reviewId : null;
   const reviewShown = !!reviewId && !!detail?.reviews.some((review) => review.id === reviewId);
@@ -392,12 +389,12 @@ export function VendorRecord({
         </>
       )}
       secondaryActions={secondaryActions}
-      tabs={!panel && navigation}
+      tabs={navigation}
       facts={summaryFacts}
       plainFacts
       leadFacts={[tVendor("owner"), tVendor("nextReview")]}
       notice={notice}
-      overlays={<>{panel && navigation}{overlays}</>}
+      overlays={overlays}
     >
       {tab === "reviews" && (
         <>

@@ -28,6 +28,15 @@ use crate::{
 };
 pub use catalogue::HipaaSraCatalogue;
 
+/// Keeps a field that was left out apart from one sent as `null`.
+fn nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
 /// What a safeguard's answer says about it.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
@@ -197,6 +206,10 @@ pub struct AnswerHipaaSafeguard {
     #[serde(default)]
     #[schema(max_length = 2000)]
     note: String,
+    /// `answeredAt` of the answer that was read, or null when there was none; required.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<DateTime<Utc>>, required = true)]
+    expected_updated_at: Option<Option<DateTime<Utc>>>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -215,6 +228,10 @@ pub struct RateHipaaThreat {
     #[serde(default)]
     #[schema(max_length = 2000)]
     note: String,
+    /// `ratedAt` of the rating that was read, or null when there was none; required.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schema(value_type = Option<DateTime<Utc>>, required = true)]
+    expected_updated_at: Option<Option<DateTime<Utc>>>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -396,11 +413,11 @@ pub async fn read_version(
     request_body = AnswerHipaaSafeguard,
     responses(
         (status = 200, description = "Answer recorded on the open version", body = SafeguardAnswer),
-        (status = 400, description = "Invalid status or note", body = ApiError),
+        (status = 400, description = "Invalid status or note, or no version named (expected_updated_at_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 404, description = "Assessment or safeguard unavailable", body = ApiError),
-        (status = 409, description = "The newest version is completed (assessment_version_completed)", body = ApiError),
+        (status = 409, description = "The newest version is completed (assessment_version_completed), or the answer changed since it was read (revision_changed)", body = ApiError),
         (status = 500, description = "Answer could not be stored", body = ApiError)
     )
 )]
@@ -430,11 +447,11 @@ pub async fn answer_safeguard(
     request_body = RateHipaaThreat,
     responses(
         (status = 200, description = "Rating recorded on the open version; a linked risk stays linked", body = ThreatRating),
-        (status = 400, description = "Invalid rating, or an applicable threat without likelihood and impact", body = ApiError),
+        (status = 400, description = "Invalid rating, an applicable threat without likelihood and impact, or no version named (expected_updated_at_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 404, description = "Assessment or threat unavailable", body = ApiError),
-        (status = 409, description = "The newest version is completed (assessment_version_completed)", body = ApiError),
+        (status = 409, description = "The newest version is completed (assessment_version_completed), or the rating changed since it was read (revision_changed)", body = ApiError),
         (status = 500, description = "Rating could not be stored", body = ApiError)
     )
 )]
