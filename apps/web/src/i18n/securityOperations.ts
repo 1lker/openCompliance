@@ -6,7 +6,7 @@ export const translate = i18n.getFixedT(null, "security-operations");
 
 /** Keep the original ungrouped English counts in inline text. */
 export function formatInlineCount(value: number) {
-  return formatNumber(value, { useGrouping: i18n.language !== "en" });
+  return formatNumber(value);
 }
 
 /** Match DateText where a selector or tooltip accepts only plain text. */

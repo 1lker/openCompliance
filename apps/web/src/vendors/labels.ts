@@ -1,4 +1,4 @@
-import { formatNumber, i18n } from "../i18n";
+import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 
 // Resolve labels outside React (including exports and enum getters) in the current language.
@@ -6,7 +6,7 @@ export const translate = i18n.getFixedT(null, "vendors");
 
 /** Inline figures were ungrouped in English before localization. */
 export function formatInlineCount(value: number) {
-  return i18n.language === "en" ? formatNumber(value, { useGrouping: false }) : formatCount(value);
+  return formatCount(value);
 }
 
 export function signalCount({ met, total }: { met: number; total: number }) {
