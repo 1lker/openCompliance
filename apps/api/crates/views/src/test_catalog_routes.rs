@@ -603,6 +603,7 @@ pub(crate) async fn sources(
     let aws_configured = aws
         .as_ref()
         .is_some_and(|Extension(config)| config.workspace() == workspace);
+    let aws_config = aws;
     let aws =
         match connector_inventory::collection_state(tx, workspace, Provider::Aws, aws_configured)
             .await
@@ -619,6 +620,14 @@ pub(crate) async fn sources(
                 HealthState::NotConfigured
             }
         };
+    let aws_accounts = match aws_config.as_ref() {
+        Some(Extension(config)) if aws != HealthState::NotConfigured => {
+            aws_connector::accounts::connected(tx, config)
+                .await
+                .map_err(errors::database_unavailable)?
+        }
+        _ => Vec::new(),
+    };
     let aws_interval_hours = if aws != HealthState::NotConfigured {
         sqlx::query_scalar::<_, i32>(
             "SELECT interval_hours FROM aws_check_schedules WHERE workspace_id = $1 AND enabled",
@@ -1635,6 +1644,7 @@ pub(crate) async fn sources(
         google_cloud_interval_hours,
         email_domain_interval_hours,
         azure_interval_hours,
+        aws_accounts,
         aws_interval_hours,
         entra_interval_hours,
         okta_interval_hours,

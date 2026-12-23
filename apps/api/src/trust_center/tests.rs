@@ -1055,7 +1055,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         &doc_a_id,
         "two-op-a-v2",
         "doc-a-v2.pdf",
-        b"%PDF-1.7 doc-a-v2",
+        &one_page_pdf("doc-a-v2"),
     )
     .await;
 
@@ -1126,8 +1126,9 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     assert_eq!(status, StatusCode::CREATED, "{pub_b}");
     let pub_b_id = pub_b["document"]["id"].as_str().unwrap().to_owned();
 
-    // Omar bumps Priya's Doc A to v2. Because published_by_member_id and request_id stay on Priya,
-    // this does not collide with Omar's (workspace, 'omar', 'pub-1') row.
+    // Omar bumps Priya's Doc A to v2 and shares it on request only. Because
+    // published_by_member_id and request_id stay on Priya, this does not collide with Omar's
+    // (workspace, 'omar', 'pub-1') row.
     let (status, bumped_a) = call_json(
         &fx.app,
         Method::PUT,
@@ -1138,6 +1139,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             "memberId": "omar",
             "version": 2,
             "expectedUpdatedAt": pub_a["document"]["publishedAt"],
+            "access": "on_request",
             "confirmNonPublicDisclosure": true
         })),
     )
@@ -1285,7 +1287,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     assert_eq!(doc_a_event["documentVersion"], 2);
     assert_eq!(
         doc_a_event["trustCenterDocumentUpdate"],
-        json!({ "changedFields": ["version"], "previousDocumentVersion": 1 })
+        json!({ "changedFields": ["version", "access"], "previousDocumentVersion": 1 })
     );
     assert_eq!(
         doc_a_event["disclosureAcknowledgement"],
