@@ -136,6 +136,8 @@
   "outOfScopeSince": "Sinds <date/>",
   "outOfScopeResult": "Dit resultaat telt niet meer. De repository is sinds <date/> buiten het bereik.",
   "outOfScopeNoFix": "Deze repository is buiten het bereik, dus deze fout hoeft niet te worden opgelost.",
+  "sourceLeftNoFix": "Deze bron wordt niet meer gelezen, dus deze fout hoeft niet te worden opgelost.",
+  "sourceLeftResult": "Dit resultaat telt sinds <date/> niet meer, omdat de bron niet meer wordt gelezen.",
   "outOfScopeBy": "Besloten door",
   "connection": "Verbinding",
   "pastChecksStayReadableNewChecksNeedA": "Eerdere controles blijven leesbaar. Voor nieuwe controles is een verbinding nodig.",
