@@ -2127,17 +2127,17 @@
   "assetOpening": {
     "retired": "Dit bedrijfsmiddel heeft geen beoordeling nodig, omdat het is uitgefaseerd.",
     "removed": "{{source}} vermeldt dit bedrijfsmiddel al 30 dagen niet.",
-    "notSeen": "Dit bedrijfsmiddel ontbreekt in de laatste lijst van {{source}}.",
-    "reviewLate": "De beoordeling van dit bedrijfsmiddel is te laat.",
+    "notSeen": "Dit bedrijfsmiddel is sinds {{date}} niet meer gezien.",
+    "reviewLate": "De beoordeling van dit bedrijfsmiddel had op {{date}} klaar moeten zijn.",
     "noOwner": "Dit bedrijfsmiddel heeft geen eigenaar.",
-    "noScope": "Er is geen vermelding in het toepassingsgebied vastgelegd.",
-    "undecided": "Over het toepassingsgebied is nog niet besloten.",
+    "noScope": "Er is geen onderdeel van het toepassingsgebied vastgelegd.",
+    "undecided": "Over het toepassingsgebied van dit bedrijfsmiddel is nog niet besloten.",
     "outOfScope": "Dit bedrijfsmiddel valt buiten het toepassingsgebied.",
-    "lastListed": "Het is voor het laatst vermeld op {{date}}.",
     "listedOn": "{{source}} vermeldde dit bedrijfsmiddel voor het laatst op {{date}}.",
-    "wasDue": "De deadline was {{date}}.",
     "nextReview": "De volgende beoordeling is op {{date}}.",
     "noReview": "Er is geen beoordeling gepland.",
-    "steps": "Stappen van dit bedrijfsmiddel"
+    "steps": "Stappen van dit bedrijfsmiddel",
+    "stepNotSeen": "Gemarkeerd als niet gezien",
+    "reviewToday": "De beoordeling van dit bedrijfsmiddel moet vandaag klaar zijn."
   }
 }

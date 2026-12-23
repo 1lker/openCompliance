@@ -2172,17 +2172,17 @@
   "assetOpening": {
     "retired": "Este activo no necesita revisión, porque está retirado.",
     "removed": "{{source}} no incluye este activo desde hace 30 días.",
-    "notSeen": "Este activo falta en la última lista de {{source}}.",
-    "reviewLate": "La revisión de este activo está fuera de plazo.",
+    "notSeen": "Este activo no se ha visto desde el {{date}}.",
+    "reviewLate": "La revisión de este activo vencía el {{date}}.",
     "noOwner": "Este activo no tiene responsable.",
     "noScope": "No hay ninguna entrada de alcance registrada.",
-    "undecided": "Su alcance está sin decidir.",
+    "undecided": "El alcance de este activo está sin decidir.",
     "outOfScope": "Este activo está fuera del alcance.",
-    "lastListed": "Apareció por última vez el {{date}}.",
     "listedOn": "{{source}} incluyó este activo por última vez el {{date}}.",
-    "wasDue": "El plazo terminó el {{date}}.",
     "nextReview": "La próxima revisión es el {{date}}.",
     "noReview": "No hay ninguna revisión programada.",
-    "steps": "Pasos de este activo"
+    "steps": "Pasos de este activo",
+    "stepNotSeen": "Marcado como no visto",
+    "reviewToday": "La revisión de este activo vence hoy."
   }
 }

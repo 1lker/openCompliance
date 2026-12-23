@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
+import { todayUtc } from "../shared/reviewDates";
 import { OutcomePanel, OutcomeSteps, type OutcomeStep } from "../ui/layout/OutcomePanel";
 import { assetOpening } from "./openingSentence";
-import { eventLabel, isManual, stateLabels, type Asset, type AssetEvent } from "./transport";
+import { eventLabel, isManual, type Asset, type AssetEvent } from "./transport";
 
 /** What ended or interrupted an asset, drawn as its last step from the history entry that says when. */
 const LAST_EVENTS: readonly string[] = ["not_seen", "removed", "retired"];
@@ -21,12 +22,12 @@ export function AssetOutcome({ asset, history }: { asset: Asset; history: readon
   const ended = LAST_EVENTS.includes(asset.state) ? history.find((event) => event.event === asset.state) : undefined;
   if (ended) {
     steps.push({
-      key: "ended", label: eventLabel(ended.event), state: isRetired ? "done" : "late", date: ended.at,
-      note: isRetired ? undefined : stateLabels[asset.state],
+      key: "ended", label: asset.state === "not_seen" ? t("assetOpening.stepNotSeen") : eventLabel(ended.event),
+      state: isRetired ? "done" : "now", date: ended.at,
     });
   } else if (isManual(asset) && !isRetired) {
     steps.push({
-      key: "review", label: t("nextReview"), state: asset.reviewOverdue ? "late" : "todo",
+      key: "review", label: t("nextReview"), state: asset.reviewOverdue ? "late" : asset.reviewDueOn === todayUtc() ? "now" : "todo",
       date: asset.reviewDueOn, note: asset.reviewDueOn ? undefined : t("noDate"),
     });
   }

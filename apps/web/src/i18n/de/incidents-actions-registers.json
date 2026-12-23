@@ -2127,17 +2127,17 @@
   "assetOpening": {
     "retired": "Dieses Asset braucht keine Überprüfung, weil es stillgelegt ist.",
     "removed": "{{source}} führt dieses Asset seit 30 Tagen nicht mehr auf.",
-    "notSeen": "Dieses Asset fehlt in der letzten Auflistung von {{source}}.",
-    "reviewLate": "Die Überprüfung dieses Assets ist überfällig.",
+    "notSeen": "Dieses Asset wurde seit dem {{date}} nicht mehr gesehen.",
+    "reviewLate": "Die Überprüfung dieses Assets war am {{date}} fällig.",
     "noOwner": "Für dieses Asset ist niemand verantwortlich.",
-    "noScope": "Es ist kein Eintrag im Geltungsbereich erfasst.",
-    "undecided": "Über den Geltungsbereich ist nicht entschieden.",
+    "noScope": "Es ist kein Eintrag zum Geltungsbereich erfasst.",
+    "undecided": "Über den Geltungsbereich dieses Assets ist nicht entschieden.",
     "outOfScope": "Dieses Asset liegt außerhalb des Geltungsbereichs.",
-    "lastListed": "Es wurde zuletzt am {{date}} aufgeführt.",
     "listedOn": "{{source}} hat dieses Asset zuletzt am {{date}} aufgeführt.",
-    "wasDue": "Sie war am {{date}} fällig.",
     "nextReview": "Die nächste Überprüfung ist am {{date}}.",
     "noReview": "Es ist keine Überprüfung geplant.",
-    "steps": "Schritte dieses Assets"
+    "steps": "Schritte dieses Assets",
+    "stepNotSeen": "Als nicht gesehen markiert",
+    "reviewToday": "Die Überprüfung dieses Assets ist heute fällig."
   }
 }

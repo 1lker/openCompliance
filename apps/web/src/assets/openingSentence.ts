@@ -1,4 +1,5 @@
 import { formatDate, translate } from "../i18n/incidents-actions-registers";
+import { todayUtc } from "../shared/reviewDates";
 import { isManual, scopedOnGitHub, sourceLabel, type Asset } from "./transport";
 
 /** The calm half says what waits; more than two reads as a list, which the facts beside it already are. */
@@ -23,25 +24,21 @@ function scopeSentence(asset: Asset): string | null {
   return asset.connectorScope.decision === "out_of_scope" ? say("outOfScope") : null;
 }
 
-export function assetOpening(asset: Asset): AssetOpening {
-  const source = sourceLabel(asset) ?? "";
-  if (asset.state === "retired") return { strong: say("retired"), calm: [] };
-  if (asset.state === "removed" || asset.state === "not_seen") {
-    return {
-      strong: say(asset.state === "removed" ? "removed" : "notSeen", { source }),
-      calm: [say("lastListed", { date: formatDate(asset.lastSeenAt) })],
-    };
-  }
+/** What happened to the asset, or null. "Not seen" gives no reason: its source left it out, or its account is no longer read. */
+function newsSentence(asset: Asset): string | null {
+  if (asset.state === "removed") return say("removed", { source: sourceLabel(asset) ?? "" });
+  if (asset.state === "not_seen") return say("notSeen", { date: formatDate(asset.lastSeenAt) });
+  if (!asset.reviewDueOn) return null;
+  if (asset.reviewOverdue) return say("reviewLate", { date: formatDate(asset.reviewDueOn) });
+  return asset.reviewDueOn === todayUtc() ? say("reviewToday") : null;
+}
 
-  const { reviewDueOn } = asset;
-  const known = isManual(asset)
-    ? reviewDueOn ? say("nextReview", { date: formatDate(reviewDueOn) }) : say("noReview")
-    : say("listedOn", { source, date: formatDate(asset.lastSeenAt) });
-  const isLate = asset.reviewOverdue && reviewDueOn;
-  const [strong, ...calm] = [
-    ...(isLate ? [say("reviewLate"), say("wasDue", { date: formatDate(reviewDueOn) })] : []),
-    ...[asset.owner ? null : say("noOwner"), scopeSentence(asset)].filter((sentence) => sentence !== null),
-    ...(isLate ? [] : [known]),
-  ];
+export function assetOpening(asset: Asset): AssetOpening {
+  if (asset.state === "retired") return { strong: say("retired"), calm: [] };
+  const news = newsSentence(asset);
+  const known = !isManual(asset) ? say("listedOn", { source: sourceLabel(asset) ?? "", date: formatDate(asset.lastSeenAt) })
+    : asset.reviewDueOn ? say("nextReview", { date: formatDate(asset.reviewDueOn) }) : say("noReview");
+  const [strong, ...calm] = [news, asset.owner ? null : say("noOwner"), scopeSentence(asset), news ? null : known]
+    .filter((sentence) => sentence !== null);
   return { strong: strong ?? known, calm: calm.slice(0, WAITING_MAX) };
 }
