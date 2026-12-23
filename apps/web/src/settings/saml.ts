@@ -44,6 +44,9 @@ export function deleteSaml(access: WorkspaceAccess, input: components["schemas"]
   });
 }
 
+/** The fragment a connection test comes back with when it did not finish. */
+export const SAML_TEST_NOT_FINISHED = "#saml-test=not_finished";
+
 export async function testSaml(access: WorkspaceAccess) {
   const { location } = await requestControlPayload("/api/workspace/saml/test", access, {
     method: "POST", signal: withRequestTimeout(),

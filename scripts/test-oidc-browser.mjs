@@ -9,6 +9,8 @@ for await (const chunk of stdin) input += chunk;
 const { project, origin, issuer, assurance, users, sessionFd, sessionUser } = JSON.parse(input);
 const { chromium, webkit } = createRequire(join(project, 'apps/web/package.json'))('@playwright/test');
 const demand = (condition, rule) => { if (!condition) throw new Error(rule); };
+// Where a callback leads that opened no session.
+const notFinished = '/?signIn=not_finished';
 const authorizationPath = `${issuer}/protocol/openid-connect/auth?`;
 
 function otp(secret) {
@@ -104,8 +106,8 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
 
     stage = 'app authorization decision';
     if (!accepted) {
-      demand(response.status() === 401, `denied callback HTTP ${response.status()}`);
-      demand((await response.json()).error === 'identity_sign_in_failed', 'generic denied callback failure');
+      demand(response.status() === 303, `denied callback HTTP ${response.status()}`);
+      demand(response.headers().location === notFinished, 'denied callback leads to the sign-in screen');
       demand((await context.request.get(`${origin}/api/check-summaries`)).status() === 401, 'denied session absent');
       return;
     }
@@ -118,8 +120,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
       try {
         await replayContext.addCookies([flowCookie]);
         const replay = await replayContext.request.get(response.url(), { maxRedirects: 0 });
-        demand(replay.status() === 401, 'replayed callback must be refused');
-        demand((await replay.json()).error === 'identity_sign_in_failed', 'generic replay failure');
+        demand(replay.status() === 303 && replay.headers().location === notFinished, 'replayed callback must be refused');
         demand((await replayContext.request.get(`${origin}/api/check-summaries`)).status() === 401, 'replay session absent');
       } finally {
         await replayContext.close();

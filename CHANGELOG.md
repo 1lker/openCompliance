@@ -184,6 +184,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
   records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
   it. Upgrade applies migration `0587_trust_access_intake`.
+- A single sign-on that is cancelled at the identity provider, or refused, leads back to the sign-in screen with a
+  message instead of ending on an error answer. An administrator's SAML connection test leads back to the
+  workspace settings.
+- Trust Center: publishing an internal document on request now says that only people whose request is approved can
+  download it, and a waiting request whose documents were all withdrawn says so instead of offering an approval
+  the server refuses. Changing a non-public document from on request to anyone asks for the same confirmation as
+  publishing it, and Activity records who gave it. A change to a published document is refused when someone else
+  changed it after the dialog opened; API clients send `expectedUpdatedAt` with a confirmed disclosure. Upgrade
+  applies migration `0591_trust_document_access_confirmation`.
 
 ## 0.1.5 (2026-12-20)
 
