@@ -181,6 +181,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   must send `expectedUpdatedAt`, or get a 400 that names the field: the answer's `answeredAt` or the rating's `ratedAt`
   (`null` when there was none), and the incident's `updatedAt` for its exercise record. The assistant tool
   `update_incident_exercise` takes it as `expected_updated_at`.
+- A vendor's and an audit's sections are tabs under its title, no longer a second menu inside the sidebar. The button
+  that switches to another vendor or audit stands at the end of the tabs.
 
 ## 0.2.0 (2026-12-23)
 
