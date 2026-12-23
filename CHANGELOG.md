@@ -573,6 +573,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
 - When two people add the same HIPAA threat to the risk register, the first linked risk stays linked, and the second
   person is told. Linking another risk to that threat through `/api` answers 409 `threat_already_linked`.
+- An encrypted PDF, such as a report its auditor locked against changes, can be shared on request in the Trust Center.
+  It cannot carry the line that names its requester, so the app asks before it shares the file as uploaded. The
+  document and its access requests say so. Upgrade applies migration `0631_trust_document_unstamped`.
 
 ## 0.2.0 (2026-12-23)
 

@@ -16336,6 +16336,11 @@ export interface components {
             /** @description Whether the publication is still on the Trust Center. */
             published: boolean;
             title: string;
+            /**
+             * @description Whether the grant's downloads do not name the requester, because the PDF is encrypted and is
+             *     sent as stored; before a decision, whether they would not.
+             */
+            unstamped: boolean;
         };
         /**
          * @description Response to a visitor's request. The same answer is given whether the address already had a
@@ -16969,6 +16974,11 @@ export interface components {
              *     `in_progress`, or the name only (`unset`). Absent when it proved none.
              */
             trustCenterUnprovenStatus?: string | null;
+            /**
+             * @description True when the member accepted that an encrypted PDF shared on request is downloaded as uploaded, without the
+             *     line that names its requester. Absent otherwise.
+             */
+            trustCenterUnstamped?: boolean | null;
             /** @description A self-declared name, never a verified workspace member. */
             typedName?: string | null;
             /** @description Name of the vendor an audit reviewer's vendor read is about. */
@@ -40633,6 +40643,11 @@ export interface components {
             /** @description Who may download it; defaults to anyone. */
             access?: components["schemas"]["TrustCenterDocumentAccess"];
             /**
+             * @description Accepts that a PDF shared on request is downloaded as stored, without the line that names
+             *     its requester, when it is encrypted and cannot carry one. Any other PDF is still stamped.
+             */
+            allowUnstamped?: boolean;
+            /**
              * @description Explicit operator acknowledgement required before publishing an `internal`, `confidential`,
              *     or `restricted` evidence document publicly on the Trust Center.
              */
@@ -49130,6 +49145,11 @@ export interface components {
             /** Format: int64 */
             sizeBytes: number;
             status: components["schemas"]["TrustCenterDocumentStatus"];
+            /**
+             * @description Whether it is shared on request as stored: it is an encrypted PDF, so its downloads do not
+             *     name their requester, and an operator accepted that.
+             */
+            unstamped: boolean;
             /** Format: date-time */
             updatedAt?: string | null;
             updatedBy?: components["schemas"]["PersonRef"] | null;
@@ -49723,6 +49743,11 @@ export interface components {
          */
         UpdateTrustCenterDocument: {
             access?: components["schemas"]["TrustCenterDocumentAccess"] | null;
+            /**
+             * @description Accepts that a PDF this update shares on request is downloaded as stored, without the line
+             *     that names its requester, when it is encrypted and cannot carry one.
+             */
+            allowUnstamped?: boolean;
             /**
              * @description Explicit operator acknowledgement required before switching to a different version of an
              *     `internal`, `confidential`, or `restricted` evidence document, or before one shared on
@@ -115640,7 +115665,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file. A HEAD request answers as a GET would and is not recorded */
+            /** @description The version pinned at approval, verified against its digest; the download is recorded. A PDF carries a line naming the requester, the day and the Trust Center on every page, appended after the stored file, unless it is encrypted and an operator accepted that it goes out as stored. A HEAD request answers as a GET would and is not recorded */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -124128,7 +124153,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large) */
+            /** @description A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -124227,7 +124252,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large) */
+            /** @description A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted, unless allowUnstamped accepts that), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large) */
             422: {
                 headers: {
                     [name: string]: unknown;
