@@ -254,10 +254,10 @@ async fn check(
     // A file dated today where it was made can be dated tomorrow in UTC.
     let today = Utc::now().date_naive();
     let latest = today.checked_add_days(Days::new(1)).unwrap_or(today);
-    let findings = reply
-        .ok()
-        .and_then(Result::ok)
-        .and_then(|reply| judge::findings(&reply, &asked, &text, latest));
+    let findings = reply.ok().and_then(Result::ok).and_then(|reply| {
+        let names = [claimed.document_title.as_str(), claimed.file_name.as_str()];
+        judge::findings(&reply, &asked, names, &text, latest)
+    });
     Ok(match findings {
         Some(findings) => Ended::Done(Some(model.name().to_owned()), findings),
         None => Ended::Failed(Some(model.name().to_owned())),

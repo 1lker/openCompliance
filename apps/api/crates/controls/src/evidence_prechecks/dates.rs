@@ -35,6 +35,10 @@ const FISCAL: [&str; 9] = [
     "geschäftsjahr",
     "boekjaar",
 ];
+/// Those of them that mean such a year wherever they stand.
+const FISCAL_ALONE: [&str; 5] = ["fy", "fiscal", "fiscale", "geschäftsjahr", "boekjaar"];
+/// Words for a year that follow the others, as in `financial year` and `mali yıl`.
+const YEAR_WORDS: [&str; 5] = ["year", "years", "yıl", "yıllar", "yılı"];
 const YEAR_DIGITS: usize = 4;
 /// A year written with two digits is one of this century.
 const CENTURY: u32 = 2000;
@@ -298,9 +302,20 @@ pub(super) fn has_date(text: &str) -> bool {
     has_month_and_year || !named(text).is_empty()
 }
 
-/// Whether the text speaks of a fiscal year, whose quarters start on days it may not say.
-pub(super) fn is_fiscal(text: &str) -> bool {
-    Tokens(tokens(text)).is_fiscal()
+/// Whether the text speaks of a fiscal year, whose quarters start on days it may not say. A word
+/// such as `financial` counts only beside a year, because most texts use it for other things.
+pub(super) fn has_fiscal_year(text: &str) -> bool {
+    let tokens = Tokens(tokens(text));
+    (0..tokens.0.len()).any(|at| {
+        tokens.word(at).is_some_and(|word| {
+            FISCAL_ALONE.contains(&word)
+                || FISCAL.contains(&word)
+                    && (tokens.year(at + 1).is_some()
+                        || tokens
+                            .word(at + 1)
+                            .is_some_and(|next| YEAR_WORDS.contains(&next)))
+        })
+    })
 }
 
 /// Whether the text names a quarter, as in `Q3 2026`.

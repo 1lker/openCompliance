@@ -228,7 +228,10 @@ fn is_unseen(character: char) -> bool {
 
 /// Characters that only change how text is shown could make a quote read as something else.
 pub(super) fn shown(text: &str) -> String {
-    text.chars()
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
         .filter(|character| !character.is_control() && !is_unseen(*character))
         .take(QUOTE_CHARS)
         .collect::<String>()
@@ -415,6 +418,7 @@ pub(super) fn steered(title: &str, file_name: &str, text: &FileText) -> Option<V
 pub(super) fn findings(
     reply: &str,
     asked: &Asked,
+    [title, file_name]: [&str; 2],
     text: &FileText,
     today: NaiveDate,
 ) -> Option<Vec<Finding>> {
@@ -451,7 +455,17 @@ pub(super) fn findings(
     }
     found.push(subject_finding(reply.subject.as_ref(), &pages));
     found.push(date_finding(reply.date.as_ref(), &pages, today));
-    found.push(period_finding(reply.period.as_ref(), &pages, asked));
+    // The file may say anywhere that its quarters are those of a fiscal year.
+    let is_fiscal = [title, file_name]
+        .into_iter()
+        .chain(text.parts.iter().map(|part| part.text.as_str()))
+        .any(dates::has_fiscal_year);
+    found.push(period_finding(
+        reply.period.as_ref(),
+        &pages,
+        asked,
+        is_fiscal,
+    ));
     // What is missing from the part that was read may stand in the rest.
     if !text.is_partial {
         found.extend(missing_findings(&reply.missing.unwrap_or_default(), asked));
@@ -506,14 +520,17 @@ fn date_finding(dated: Option<&Dated>, pages: &Pages, today: NaiveDate) -> Findi
     }
 }
 
-fn period_finding(period: Option<&Period>, pages: &Pages, asked: &Asked) -> Finding {
+fn period_finding(
+    period: Option<&Period>,
+    pages: &Pages,
+    asked: &Asked,
+    is_fiscal: bool,
+) -> Finding {
     let read = period.and_then(|period| {
         let from = day(period.from.as_deref())?;
         let to = day(period.to.as_deref())?;
         let source = pages.find(period.quote.as_deref())?;
-        // The file may say anywhere that its quarters are those of a fiscal year.
-        let is_unclear = dates::has_quarter(&source.quote)
-            && (pages.text.parts.iter()).any(|part| dates::is_fiscal(&part.text));
+        let is_unclear = is_fiscal && dates::has_quarter(&source.quote);
         (!is_unclear && dates::period(&source.quote) == Some((from, to)))
             .then_some((from, to, source))
     });
