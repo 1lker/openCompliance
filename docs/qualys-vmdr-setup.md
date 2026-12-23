@@ -1,5 +1,7 @@
 # Qualys VMDR setup
 
+The full guide to the Qualys VMDR connector: the read-only API user, paging and error handling, deployment settings, the schedule and findings in the vulnerabilities register.
+
 The Qualys VMDR connector reads host inventory (`GET /api/2.0/fo/asset/host/?action=list&truncation_limit=1000&details=Basic`) and host VM detections (`GET /api/2.0/fo/asset/host/vm/detection/?action=list&truncation_limit=1000&show_qds=1&show_results=0&status=New,Active,Re-Opened,Fixed`) from one configured official Qualys regional platform pod using read-only **Reader** API credentials (`Authorization: Basic` + `X-Requested-With: Open Compliance`). Each run evaluates two automated checks:
 
 - **In-scope hosts recently scanned by Qualys VMDR** (`qualys-vmdr.hosts-scanned@1`)

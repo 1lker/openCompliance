@@ -50,6 +50,7 @@ use open_compliance_cloudflare::cloudflare;
 use open_compliance_confluence::confluence;
 use open_compliance_connectors::{
     checks, connector_contract, connector_inventory, device_roster, test_settings,
+    test_title_search,
 };
 use open_compliance_controls::{
     check_review, check_review_store, control_register, evidence_documents, framework_packs,

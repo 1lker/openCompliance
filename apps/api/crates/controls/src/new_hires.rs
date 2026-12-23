@@ -717,7 +717,7 @@ fn left_between_sql(known: &str, start: &str) -> String {
 
 /// SQL: the first day of `person`: the one their source gives, else a day recorded here that is
 /// known. Null when neither is.
-fn known_start_sql(person: &str) -> String {
+pub(crate) fn known_start_sql(person: &str) -> String {
     format!(
         "COALESCE({person}.source_start_on,
                   CASE WHEN {person}.joined_on_known THEN {person}.joined_on END)"
@@ -3858,7 +3858,11 @@ fn evidence_text(step: &NewHireStep) -> String {
 fn render_csv(records: &[NewHireRecord]) -> Result<Vec<u8>, AppError> {
     let mut writer = csv::WriterBuilder::new()
         .terminator(csv::Terminator::CRLF)
-        .from_writer(Vec::new());
+        .from_writer(
+            open_compliance_core::attachment::CSV_BOM
+                .as_bytes()
+                .to_vec(),
+        );
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
     writer
         .write_record([

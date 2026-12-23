@@ -7,6 +7,7 @@ import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
 import { isReviewState, reviewFilterHref } from "../controls/reviewFilter";
 import { dsrDetailHref } from "../data-subject-requests/route";
+import { i18n } from "../i18n";
 import { buildFindingsSearch } from "../external-findings/helpers";
 import { packKey, parsePackKey } from "../framework-packs/transport";
 import type { components } from "../generated/schema";
@@ -407,7 +408,10 @@ function decodeMyWorkPage(
 
 function queueSearchParams(filter?: MyWorkFilter, cursor?: string | null): URLSearchParams {
   const params = new URLSearchParams();
-  if (filter?.q) params.set("q", filter.q);
+  if (filter?.q) {
+    params.set("q", filter.q);
+    params.set("language", i18n.language);
+  }
   if (cursor) params.set("cursor", cursor);
   if (filter?.scope && filter.scope !== "mine") params.set("scope", filter.scope);
   if (filter?.kinds && filter.kinds.length > 0) params.set("kind", filter.kinds.join(","));

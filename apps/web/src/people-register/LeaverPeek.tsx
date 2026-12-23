@@ -20,6 +20,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
+import { formatDate } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -170,6 +171,8 @@ export default function LeaverPeek({
     const task = opened?.item.kind === "checklist";
     if (code === "offboarding_removal_date_invalid") {
       setError(t("leaverPeek.invalidDate"));
+    } else if (code === "offboarding_removal_before_start") {
+      setError(t("leaverPeek.beforeStart"));
     } else if (code === "offboarding_self_confirmation") {
       setError(t(task ? "leaverPeek.ownDeparture" : "leaverPeek.ownRemoval"));
     } else if (code === "offboarding_already_confirmed") {
@@ -212,7 +215,7 @@ export default function LeaverPeek({
     onError: (failure) => fail(failure, t("leaverPeek.couldNotWithdrawTheConfirmationTryAgain")),
   });
 
-  const order: Record<OffboardingItem["state"], number> = { overdue: 0, open: 1, late: 2, on_time: 3 };
+  const order: Record<OffboardingItem["state"], number> = { overdue: 0, open: 1, late: 2, on_time: 3, nothing_to_check: 4 };
   const hasChecklist = record?.items.some((item) => item.kind === "checklist");
   const items = record ? [...record.items].sort((a, b) => order[a.state] - order[b.state]) : [];
   // Connected systems no complete run has listed this person in yet all carry one reason: it is said once above the
@@ -366,11 +369,14 @@ export default function LeaverPeek({
             onMissing={showMissing}
             error={error || undefined}
           >
-            <DateField status={missingStatus("day")}
+            <DateField
               label={item.kind === "checklist" ? t("leaverPeek.completedOn") : item.kind === "shared_account" ? t("leaverPeek.rotatedOn") : t("leaverPeek.removedOn")}
               value={removedOn}
               onChange={setRemovedOn}
               isDisabled={confirm.isPending}
+              status={missingStatus("day") ?? (item.kind !== "checklist" && record && removedOn && removedOn < record.leftOn
+                ? { type: "warning", message: t("leaverPeek.beforeLastDay", { date: formatDate(record.leftOn) }) }
+                : undefined)}
             />
             <TextInput status={missingStatus("reference")}
               label={item.kind === "checklist" && !item.evidenceRequired ? t("leaverPeek.referenceOptional") : t("leaverPeek.reference")}
