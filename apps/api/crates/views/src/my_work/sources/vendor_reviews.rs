@@ -2,7 +2,10 @@ use super::{
     super::{Source, WorkAction, WorkKind},
     current_owner, owned_or_stuck,
 };
-use crate::{route_guard::MANAGE_PROGRAM, vendors::attention::review_due_on};
+use crate::{
+    route_guard::MANAGE_PROGRAM,
+    vendors::attention::{review_due_on, scheduled},
+};
 
 /// What a row says when the vendor's last review decided to end the relationship.
 const RELATIONSHIP_TO_END: &str = "Relationship to end";
@@ -23,6 +26,7 @@ pub(super) const SOURCE: Source = Source {
 fn query(extra: &str) -> String {
     let active = current_owner("v.owner_member_id");
     let due_on = review_due_on("v");
+    let in_use = scheduled("v");
     format!(
         "SELECT v.vendor_id::text AS id,NULL::text AS parent_id,NULL::int AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,v.name AS title,
@@ -39,7 +43,8 @@ fn query(extra: &str) -> String {
                  ORDER BY r.reviewed_on DESC,r.id DESC LIMIT 1) last_review
            WHERE last_review.decision='end_relationship'
          ) ending ON TRUE
-         WHERE v.workspace_id=$1 AND {due_on} IS NOT NULL{extra}"
+         WHERE v.workspace_id=$1 AND {in_use}
+           AND ({due_on} IS NOT NULL OR ending.reviewed_on IS NOT NULL){extra}"
     )
 }
 
