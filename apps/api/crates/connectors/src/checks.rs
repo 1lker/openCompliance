@@ -31,9 +31,27 @@ pub const REMEDIATION_OWNERS: open_compliance_core::route_guard::Admits =
 /// target. `$1` is the workspace.
 pub fn follows_check(check: &str) -> String {
     format!(
+        "({names} OR {same_subject})",
+        names = names_check(check),
+        same_subject = follows_check_subject(check),
+    )
+}
+
+/// SQL: the part of [`follows_check`] that compares check IDs: the task `task` was opened from the
+/// check `check` or from the auditor's disposition on it.
+pub fn names_check(check: &str) -> String {
+    format!(
         "(task.failure_check_id = {check}
-          OR (task.source_kind = 'review_disposition' AND task.source_id = {check})
-          OR (task.source_kind = 'connector_check' AND task.source_id = connector_check_subject($1, {check})))"
+          OR (task.source_kind = 'review_disposition' AND task.source_id = {check}))"
+    )
+}
+
+/// SQL: the part of [`follows_check`] that reads the check's rule and target. A query over many
+/// checks tests it in an `EXISTS` of its own, apart from [`names_check`]: PostgreSQL then hashes
+/// the tasks and reads each check's subject once, instead of once for every task.
+pub fn follows_check_subject(check: &str) -> String {
+    format!(
+        "(task.source_kind = 'connector_check' AND task.source_id = connector_check_subject($1, {check}))"
     )
 }
 

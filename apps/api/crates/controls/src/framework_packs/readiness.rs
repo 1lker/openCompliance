@@ -631,6 +631,35 @@ pub(crate) async fn compute_many(
     window: Option<DueSoonWindow>,
     on: Option<NaiveDate>,
 ) -> Result<HashMap<i64, Judged>, AppError> {
+    judge_packs(
+        connection,
+        member,
+        targets,
+        window,
+        on,
+        ControlReads::Evidence,
+    )
+    .await
+}
+
+/// What a judgement reads of each mapped control.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ControlReads {
+    /// Everything the report needs: its definition, freshness and checks.
+    Evidence,
+    /// Its definition alone, which is all the policies and evidence documents parts depend on.
+    /// Every other part of the judgement is then meaningless and must not leave this module.
+    Definition,
+}
+
+async fn judge_packs(
+    connection: &mut PgConnection,
+    member: &Member,
+    targets: &[PackTarget<'_>],
+    window: Option<DueSoonWindow>,
+    on: Option<NaiveDate>,
+    control_reads: ControlReads,
+) -> Result<HashMap<i64, Judged>, AppError> {
     if targets.is_empty() {
         return Ok(HashMap::new());
     }
@@ -722,6 +751,7 @@ pub(crate) async fn compute_many(
             mappings_by_pack,
             retired_by_pack,
             include_excluded_policies: false,
+            control_reads,
         },
     )
     .await
@@ -763,6 +793,7 @@ pub(crate) async fn compute_with_preloaded(
             mappings_by_pack,
             retired_by_pack,
             include_excluded_policies,
+            control_reads: ControlReads::Evidence,
         },
     )
     .await?
@@ -781,6 +812,7 @@ struct BatchInput<'a> {
     mappings_by_pack: HashMap<i64, Vec<(i64, i64)>>,
     retired_by_pack: HashMap<i64, HashMap<i64, i64>>,
     include_excluded_policies: bool,
+    control_reads: ControlReads,
 }
 
 async fn finish_batch(
@@ -799,6 +831,7 @@ async fn finish_batch(
         mut mappings_by_pack,
         mut retired_by_pack,
         include_excluded_policies,
+        control_reads,
     } = input;
     let workspace = &member.workspace_id;
     let mapped_all: Vec<i64> = mappings_by_pack
@@ -815,14 +848,18 @@ async fn finish_batch(
             day: &day,
             recorded_before: Some("$4::timestamptz"),
         };
-        sqlx::query_as::<_, ControlRow>(sqlx::AssertSqlSafe(format!(
-            "SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
-                    {owner} AS owner,
-                    COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded,
-                    CASE WHEN latest.definition IS NOT NULL THEN latest.definition->>'evidenceInterval'
-                         ELSE c.evidence_interval::text END AS evidence_interval,
-                    jsonb_build_object('state', freshness.freshness, 'date', freshness.freshness_on) AS freshness,
-                    COALESCE((
+        let (control_freshness, freshness_join, checks) = match control_reads {
+            ControlReads::Evidence => (
+                "jsonb_build_object('state', freshness.freshness, 'date', freshness.freshness_on)",
+                freshness_join_on(
+                "c.workspace_id",
+                "c.id",
+                "COALESCE(latest.revision, 1)",
+                &format!("COALESCE(latest.definition, {ORIGINAL_DEFINITION})"),
+                on_day,
+            ),
+                format!(
+                    "COALESCE((
                         SELECT jsonb_agg(jsonb_build_object('checkId', pinned.check_id, 'title', pinned.check_title,
                                                             'result', pinned.result, 'checkedAt', pinned.checked_at,
                                                             'selfReported', pinned.self_reported,
@@ -855,25 +892,7 @@ async fn finish_batch(
                               WHERE (linked.workspace_id, linked.control_id, linked.control_revision, linked.check_id)
                                   = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
                           )
-                    ), '[]'::jsonb) AS checks
-             FROM program_controls c
-             {revision}
-             {freshness}
-             WHERE c.workspace_id = $1 AND c.id = ANY($2)
-               AND ($4::timestamptz IS NULL OR c.created_at < $4)
-               AND (c.retired_at IS NULL OR ($4::timestamptz IS NOT NULL AND c.retired_at >= $4))",
-            revision = control_revision_then("$4::timestamptz"),
-            owner = person_json(
-                "c.workspace_id",
-                "COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id)"
-            ),
-            freshness = freshness_join_on(
-                "c.workspace_id",
-                "c.id",
-                "COALESCE(latest.revision, 1)",
-                &format!("COALESCE(latest.definition, {ORIGINAL_DEFINITION})"),
-                on_day,
-            ),
+                    ), '[]'::jsonb)",
             own_results = control_test_results("c.workspace_id", "c.id"),
             self_reported = self_reported_json("link.workspace_id", "link.check_id"),
             not_reported = check_not_reported(
@@ -881,6 +900,33 @@ async fn finish_batch(
                 "link.check_id",
                 "COALESCE($4::timestamptz, statement_timestamp())",
                 Some("$4::timestamptz"),
+            ),
+                ),
+            ),
+            ControlReads::Definition => (
+                "jsonb_build_object('state', 'never_provided', 'date', NULL)",
+                String::new(),
+                "'[]'::jsonb".to_owned(),
+            ),
+        };
+        sqlx::query_as::<_, ControlRow>(sqlx::AssertSqlSafe(format!(
+            "SELECT c.id, COALESCE(latest.definition->>'title', c.title) AS title,
+                    {owner} AS owner,
+                    COALESCE(latest.definition->>'applicability', c.applicability::text) = 'excluded' AS excluded,
+                    CASE WHEN latest.definition IS NOT NULL THEN latest.definition->>'evidenceInterval'
+                         ELSE c.evidence_interval::text END AS evidence_interval,
+                    {control_freshness} AS freshness,
+                    {checks} AS checks
+             FROM program_controls c
+             {revision}
+             {freshness_join}
+             WHERE c.workspace_id = $1 AND c.id = ANY($2)
+               AND ($4::timestamptz IS NULL OR c.created_at < $4)
+               AND (c.retired_at IS NULL OR ($4::timestamptz IS NOT NULL AND c.retired_at >= $4))",
+            revision = control_revision_then("$4::timestamptz"),
+            owner = person_json(
+                "c.workspace_id",
+                "COALESCE(latest.definition->>'ownerMemberId', c.owner_member_id)"
             ),
         )))
         .bind(workspace)
@@ -1723,6 +1769,53 @@ pub async fn of_pack(
         _ => Ok(None),
     }
 }
+
+/// The policies and evidence documents parts of today's readiness of an active framework, as
+/// [`FrameworkReadiness::policies_in_force`] and [`FrameworkReadiness::documents_collected`] count
+/// them, by the same rule. Neither part depends on a control's freshness or checks, so those, by
+/// far the slowest reads of [`of_pack`], are left out. `None` as [`of_pack`] answers it.
+pub async fn policies_and_documents(
+    connection: &mut PgConnection,
+    member: &Member,
+    origin: Origin,
+    framework: &str,
+    edition: &str,
+    window: Option<DueSoonWindow>,
+) -> Result<Option<PolicyAndDocumentCounts>, AppError> {
+    let path = PackPath {
+        origin,
+        framework: framework.to_owned(),
+        edition: edition.to_owned(),
+    };
+    let Some(pack) = super::recorded_pack(connection, member, &path, false)
+        .await?
+        .filter(|pack| pack.active)
+    else {
+        return Ok(None);
+    };
+    let target = [PackTarget {
+        id: pack.id,
+        path: &path,
+    }];
+    let judged = judge_packs(
+        connection,
+        member,
+        &target,
+        window,
+        None,
+        ControlReads::Definition,
+    )
+    .await?
+    .remove(&pack.id)
+    .ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))?;
+    Ok(Some((
+        judged.report.policies_in_force(),
+        judged.report.documents_collected(),
+    )))
+}
+
+/// Policies in force and evidence documents collected, each out of its total.
+pub type PolicyAndDocumentCounts = ((i64, i64), (i64, i64));
 
 /// A closed audit period of the framework: an engagement judged against its pack, not revoked,
 /// whose period ended before today. The figure can be read as of its last day.
