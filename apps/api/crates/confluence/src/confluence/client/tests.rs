@@ -95,12 +95,11 @@ async fn a_space_opened_to_anonymous_visitors_by_a_role_never_reads_as_closed() 
         ),
         // Role assignments that could not be read, and listings that name nobody.
         (Some("ROLES"), administrator.clone(), None, None),
+        (None, administrator.clone(), None, None),
         (None, json!([]), None, None),
         (Some("ROLES"), json!([]), Some(json!([])), None),
         (Some("PRE_ROLES"), json!([]), None, None),
-        // A site without roles, by its own word or because it has no such addresses, is decided by
-        // its permission assignments.
-        (None, administrator.clone(), None, Some(false)),
+        // A site that says it has no roles is decided by its permission assignments.
         (Some("PRE_ROLES"), administrator, None, Some(false)),
     ] {
         assert_eq!(
