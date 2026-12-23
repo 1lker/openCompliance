@@ -452,6 +452,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   screen reader hears the column name before each fact in a list, and which questionnaire fields are optional.
 - Files downloaded in Safari stay available while it asks whether to allow downloads from the site, also the private key
   of a new GitHub App and the import templates for changes and vulnerabilities.
+- A new audit engagement for a period that already runs, or is over, no longer starts with a plan that is late: a
+  planning phase that would be over begins on the day the plan is made. A closed engagement no longer
+  says that its report is done, and marks dates it never reached as planned.
+- Only when nobody else may send it can the person who prepared an answer to an audit request send it themselves; a
+  member who has not signed in yet does not count. The audit team list gives a reviewer a new sign-in link, an
+  auditor's email address needs a complete domain, and a handoff package that is too large says what to do next.
 
 ## 0.2.0 (2026-12-23)
 

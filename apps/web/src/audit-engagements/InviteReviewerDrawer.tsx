@@ -4,6 +4,7 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { translate } from "../i18n/workspaceAdmin";
 import { validateDraft } from "../members/validation";
 import { memberInSentence, memberLabel, memberOptionDescription } from "../people/personRecord";
 import { createRequestId } from "../shared/requestId";
@@ -15,6 +16,9 @@ import type { EngagementReviewer, InvitedPerson } from "./types";
 import { useReviewerDirectory } from "./useReviewerDirectory";
 
 type Mode = "member" | "new";
+
+/** The invitation goes to a mailbox outside the organization, so its domain has an ending, as the server requires. */
+const DOMAIN_WITH_ENDING = /@[^@]+\.[^@.]+$/;
 
 function fieldStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;
@@ -104,8 +108,10 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
       }
       const generatedId = generated.current.id;
       const result = validateDraft({ memberId: generatedId, displayName, contactEmail, role: "reviewer", presets: [], oidcSubject }, method);
-      if (result.errors) {
-        setErrors({ displayName: result.errors.displayName, contactEmail: result.errors.contactEmail, oidcSubject: result.errors.oidcSubject });
+      const contactEmailError = result.errors?.contactEmail
+        ?? (contactEmail.trim() && !DOMAIN_WITH_ENDING.test(contactEmail.trim()) ? translate("members.validation.email") : undefined);
+      if (result.errors || contactEmailError) {
+        setErrors({ displayName: result.errors?.displayName, contactEmail: contactEmailError, oidcSubject: result.errors?.oidcSubject });
         window.requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
         return;
       }
