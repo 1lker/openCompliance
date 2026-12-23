@@ -618,7 +618,7 @@ async fn before_reading(
     params(("id" = String, Path, description = "Vendor ID")), request_body = RecordVendorReview,
     responses(
         (status = 200, description = "Original review for the exact request", body = VendorReviewResponse),
-        (status = 201, description = "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed", body = VendorReviewResponse),
+        (status = 201, description = "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, except on a restored or drill copy whose collection is paused, and the review keeps what their signals showed", body = VendorReviewResponse),
         (status = 400, description = "Invalid fields, a review date after today (review_date_in_future), or a review that does not examine what the vendor's tier requires (review_evidence_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),

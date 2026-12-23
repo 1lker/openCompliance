@@ -503,6 +503,8 @@ pub(super) async fn store_read(
                  THEN $5::jsonb || jsonb_build_object(
                      'breaches', signals->'breaches',
                      'breachesReadAt', COALESCE(signals->'breachesReadAt', signals->'readAt'))
+                     || jsonb_strip_nulls(jsonb_build_object(
+                         'breachesUnreadable', signals->'breachesUnreadable'))
                  ELSE $5::jsonb
              END
          WHERE (workspace_id, vendor_id, domain) = ($1, $2, $3)",
@@ -702,6 +704,17 @@ pub async fn remove_domain(
     if removed.rows_affected() == 0 {
         return Err(not_found());
     }
+    // A person's removal closes the domain's changes, also one that outlived a corrected website.
+    sqlx::query(
+        "UPDATE vendor_signal_changes SET outlives_domain = false
+         WHERE (workspace_id, vendor_id, domain) = ($1, $2, $3) AND outlives_domain",
+    )
+    .bind(&member.workspace_id)
+    .bind(vendor_id)
+    .bind(&domain)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     settle_domain(&mut tx, &member.workspace_id, vendor_id).await?;
     let response = respond(&mut tx, member, vendor_id, scope, schedule).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

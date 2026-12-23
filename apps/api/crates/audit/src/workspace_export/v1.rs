@@ -2661,7 +2661,7 @@ pub(super) const TABLES: &[Table] = &[
     table!(vendors, Export(Workspace),
         Export(Portable) => [workspace_id, id, created_by_member_id, created_at, request_id,
             catalog_vendor_id, signal_domain_settled_at],
-        Never(Operational) => [website_looked_up_at],
+        Never(Operational) => [website_lookup_due_at],
     ),
     table!(vercel_check_schedules, Export(Workspace),
         Export(Portable) => [workspace_id, interval_hours, enabled, updated_by_member_id,

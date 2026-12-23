@@ -108,6 +108,7 @@ problem: restore the file before you rely on a backup.
 Every restored or cloned database starts with **collection paused** (`mode = unconfirmed`), recording the source backup timestamp (`restoredFromBackupAt`) and digest (`sourceBackupDigest`). While paused:
 - Every background connector schedule, catch-up loop, evidence-schedule job, AI reading of new evidence, and notification delivery worker skips work and makes **zero provider requests**.
 - Every interactive connector run, verification, capture, secret validation, and live connector setup probe refuses or skips with `collection_paused` (`HTTP 409`) so a drill copy or unconfirmed restore cannot collect alongside production.
+- **Add domain**, **Read again** and **Check website** on a vendor refuse the same way, and a recorded vendor review keeps the [public signals](vendor-register.md#public-signals) read before.
 - Even if a database is cloned or restored outside `scripts/workspace-recovery.sh` (for example, via managed cloud snapshots or raw `pg_restore` into a new database, cluster, or `APP_ORIGIN`), startup detects the environment fingerprint change and automatically transitions the instance into `unconfirmed` paused mode before starting any scheduler.
 
 ### Restore a backup

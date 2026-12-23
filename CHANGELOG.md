@@ -247,6 +247,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
   server now contacts vendors' domains and the breach catalogue on its own; set
   `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+- On a restored or drill copy whose collection is paused, **Add domain**, **Read again** and **Check website** on a
+  vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
 
 ## 0.2.0 (2026-12-23)
 

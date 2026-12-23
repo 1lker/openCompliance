@@ -57,10 +57,12 @@ const WEBSITES_PER_TICK: i64 = 20;
 /// How long the address lookup of a website may take before the vendor is left for a later look.
 const LOOKUP_BUDGET: Duration = Duration::from_secs(3);
 
-/// A vendor whose website's domain could not be listed is looked up again after this long.
+/// A website that is not public is looked up again after this long; one without an answer after
+/// [`RETRY_SECONDS`].
 const LOOKUP_AGAIN_SECONDS: f64 = 86_400.0;
 
-/// When a claimed domain is due again if its read is never stored, because the server stopped.
+/// When a claimed domain or website is due again if nothing is stored for it, because the server
+/// stopped or the lookup had no answer.
 const RETRY_SECONDS: f64 = 3600.0;
 
 /// After a first sign that a signal was lost, the domain is read again this soon to confirm it.
@@ -306,36 +308,43 @@ async fn read_pages(
 /// Lists the domain of a vendor's website when nobody listed or removed one: otherwise a vendor
 /// would be read only once somebody had opened its signals. An address with a path can belong to a
 /// profile on somebody else's site, so it counts only for a vendor from the catalogue. A host that
-/// is not public, or has no address now, is looked up again a day later; workspaces take turns and
-/// vendors never looked up come first, so such hosts never hold up the rest.
+/// is not public is looked up again a day later, one without an address an hour later; workspaces
+/// take turns and vendors never looked up come first, so such hosts never hold up the rest.
 async fn list_websites(
     pool: &PgPool,
     reader: &Arc<dyn PublicSignalReader>,
 ) -> Result<(), AppError> {
     let vendors: Vec<(String, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "UPDATE vendors looked_up SET website_looked_up_at = statement_timestamp()
-         FROM (SELECT vendor.workspace_id, vendor.vendor_id, vendor.website,
-                      row_number() OVER (
-                          PARTITION BY vendor.workspace_id
-                          ORDER BY base.website_looked_up_at NULLS FIRST, random()) AS place
-               FROM vendor_current vendor
-               JOIN vendors base ON (base.workspace_id, base.id) = (vendor.workspace_id, vendor.vendor_id)
-               WHERE base.signal_domain_settled_at IS NULL AND vendor.status <> 'ended'
-                 AND vendor.website IS NOT NULL
-                 AND (base.catalog_vendor_id IS NOT NULL OR vendor.website ~* '^https://[^/?#]+/?$')
-                 AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains listed
-                                 WHERE (listed.workspace_id, listed.vendor_id)
-                                     = (vendor.workspace_id, vendor.vendor_id))
-                 AND (base.website_looked_up_at IS NULL
-                      OR base.website_looked_up_at < statement_timestamp() - make_interval(secs => $2))
-                 AND {}
-               ORDER BY place, random() LIMIT $1) turn
-         WHERE (looked_up.workspace_id, looked_up.id) = (turn.workspace_id, turn.vendor_id)
-         RETURNING turn.workspace_id, turn.vendor_id, turn.website",
+        "UPDATE vendors looked_up
+         SET website_lookup_due_at = statement_timestamp() + make_interval(secs => $2)
+         FROM (SELECT base.workspace_id, base.id, turn.website
+               FROM (SELECT vendor.workspace_id, vendor.vendor_id, vendor.website,
+                            row_number() OVER (
+                                PARTITION BY vendor.workspace_id
+                                ORDER BY waiting.website_lookup_due_at NULLS FIRST, random()) AS place
+                     FROM vendor_current vendor
+                     JOIN vendors waiting ON (waiting.workspace_id, waiting.id)
+                                           = (vendor.workspace_id, vendor.vendor_id)
+                     WHERE waiting.signal_domain_settled_at IS NULL AND vendor.status <> 'ended'
+                       AND vendor.website IS NOT NULL
+                       AND (waiting.catalog_vendor_id IS NOT NULL OR vendor.website ~* '^https://[^/?#]+/?$')
+                       AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains listed
+                                       WHERE (listed.workspace_id, listed.vendor_id)
+                                           = (vendor.workspace_id, vendor.vendor_id))
+                       AND (waiting.website_lookup_due_at IS NULL
+                            OR waiting.website_lookup_due_at <= statement_timestamp())
+                       AND {}) turn
+               JOIN vendors base ON (base.workspace_id, base.id) = (turn.workspace_id, turn.vendor_id)
+               WHERE base.website_lookup_due_at IS NULL
+                  OR base.website_lookup_due_at <= statement_timestamp()
+               ORDER BY turn.place, random()
+               LIMIT $1 FOR UPDATE OF base SKIP LOCKED) due
+         WHERE (looked_up.workspace_id, looked_up.id) = (due.workspace_id, due.id)
+         RETURNING due.workspace_id, due.id, due.website",
         is_read("vendor.workspace_id"),
     )))
     .bind(WEBSITES_PER_TICK)
-    .bind(LOOKUP_AGAIN_SECONDS)
+    .bind(RETRY_SECONDS)
     .fetch_all(pool)
     .await
     .map_err(errors::database_unavailable)?;
@@ -347,13 +356,15 @@ async fn list_websites(
                 if is_paused(pool).await.unwrap_or(true) {
                     return;
                 }
-                let Some(domain) = public_domain(reader, &website).await else {
-                    return;
-                };
                 // One vendor that cannot be stored must not hold up the others, nor the messages.
-                if let Err(error) =
-                    list_website(pool, &workspace, vendor_id, &website, &domain).await
-                {
+                let stored = match look_up(reader, &website).await {
+                    Website::Public(domain) => {
+                        list_website(pool, &workspace, vendor_id, &website, &domain).await
+                    }
+                    Website::NotPublic => leave_website(pool, &workspace, vendor_id).await,
+                    Website::Unanswered => Ok(()),
+                };
+                if let Err(error) = stored {
                     tracing::warn!(?error, "A vendor's website domain was not listed");
                 }
             },
@@ -362,15 +373,40 @@ async fn list_websites(
     Ok(())
 }
 
-/// The first of the website's domains that is public, when the address lookup says so in time.
-async fn public_domain(reader: &Arc<dyn PublicSignalReader>, website: &str) -> Option<String> {
+/// What the address lookup says of a vendor's website.
+enum Website {
+    /// The first of its domains that is public.
+    Public(String),
+    NotPublic,
+    /// No address was found in time, as while the network is down.
+    Unanswered,
+}
+
+async fn look_up(reader: &Arc<dyn PublicSignalReader>, website: &str) -> Website {
+    let mut answer = Website::NotPublic;
     for domain in website_domains(website) {
-        let answer = tokio::time::timeout(LOOKUP_BUDGET, reader.is_public(&domain)).await;
-        if answer.unwrap_or(false) {
-            return Some(domain);
+        match tokio::time::timeout(LOOKUP_BUDGET, reader.is_public(&domain)).await {
+            Ok(Some(true)) => return Website::Public(domain),
+            Ok(Some(false)) => {}
+            Ok(None) | Err(_) => answer = Website::Unanswered,
         }
     }
-    None
+    answer
+}
+
+/// Leaves a website that is not public for a day, unless somebody corrected it meanwhile.
+async fn leave_website(pool: &PgPool, workspace: &str, vendor_id: i64) -> Result<(), AppError> {
+    sqlx::query(
+        "UPDATE vendors SET website_lookup_due_at = statement_timestamp() + make_interval(secs => $3)
+         WHERE (workspace_id, id) = ($1, $2) AND website_lookup_due_at IS NOT NULL",
+    )
+    .bind(workspace)
+    .bind(vendor_id)
+    .bind(LOOKUP_AGAIN_SECONDS)
+    .execute(pool)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
 }
 
 async fn list_website(
@@ -438,8 +474,8 @@ pub(super) async fn follow_website(
     website: Option<&str>,
 ) -> Result<(), AppError> {
     sqlx::query(
-        "UPDATE vendors SET website_looked_up_at = NULL
-         WHERE (workspace_id, id) = ($1, $2) AND website_looked_up_at IS NOT NULL
+        "UPDATE vendors SET website_lookup_due_at = NULL
+         WHERE (workspace_id, id) = ($1, $2) AND website_lookup_due_at IS NOT NULL
            AND (SELECT vendor.website FROM vendor_current vendor
                 WHERE (vendor.workspace_id, vendor.vendor_id) = ($1, $2)) IS DISTINCT FROM $3",
     )

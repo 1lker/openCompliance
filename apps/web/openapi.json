@@ -98053,7 +98053,7 @@
             }
           },
           "201": {
-            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed",
+            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, except on a restored or drill copy whose collection is paused, and the review keeps what their signals showed",
             "content": {
               "application/json": {
                 "schema": {
@@ -137233,6 +137233,15 @@
             ],
             "format": "date-time",
             "description": "When `breaches` was read, set only when a later read could not read the catalogue and the\nstored notices were kept."
+          },
+          "breachesUnreadable": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many breaches the catalogue lists for the domain that could not be read, so they are\nnot among `breaches`. Absent when there are none.",
+            "minimum": 0
           },
           "email": {
             "$ref": "#/components/schemas/EmailSignal"

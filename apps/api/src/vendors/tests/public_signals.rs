@@ -31,6 +31,7 @@ fn signals(domain: &str) -> DomainSignals {
     DomainSignals {
         website: None,
         breaches: None,
+        breaches_unreadable: None,
         breaches_read_at: None,
         email: EmailSignal {
             state: if weak {
@@ -71,8 +72,8 @@ fn signals(domain: &str) -> DomainSignals {
 }
 
 impl PublicSignalReader for Recorded {
-    fn is_public<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, bool> {
-        Box::pin(std::future::ready(!domain.starts_with("internal.")))
+    fn is_public<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, Option<bool>> {
+        Box::pin(std::future::ready(Some(!domain.starts_with("internal."))))
     }
 
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals> {
@@ -158,6 +159,17 @@ impl Signals {
             Some(json!({"workspaceId":self.fx.workspace,"memberId":"priya","domain":domain})),
         )
         .await
+    }
+
+    async fn remove(&self, vendor: &Value, domain: &str) {
+        let path = self.path(vendor, &format!("/domains/{domain}"));
+        let request = Request::delete(path)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, &self.fx.operator)
+            .body(Body::empty())
+            .unwrap();
+        let removed = self.app.clone().oneshot(request).await.unwrap();
+        assert_eq!(removed.status(), StatusCode::OK);
     }
 
     async fn read_again(&self, vendor: &Value) -> (StatusCode, Value) {
@@ -265,14 +277,7 @@ async fn the_schedule_tells_of_a_change_once() {
         assert_eq!((&changes[0]["kind"], messages), (&json!("email_lost"), 1));
 
         // Listed again after it was removed, the domain starts without its old changes.
-        let path = s.path(&vendor, "/domains/relecloud.example");
-        let removed = Request::delete(path)
-            .header(header::ORIGIN, ORIGIN)
-            .header(header::COOKIE, &s.fx.operator)
-            .body(Body::empty())
-            .unwrap();
-        let removed = s.app.clone().oneshot(removed).await.unwrap();
-        assert_eq!(removed.status(), StatusCode::OK);
+        s.remove(&vendor, "relecloud.example").await;
         let (status, again) = s.add(&vendor, "relecloud.example").await;
         assert_eq!(status, StatusCode::OK, "{again}");
         assert!(
@@ -353,6 +358,13 @@ async fn only_a_public_website_is_listed(s: &Signals) {
             assert_eq!(change["open"], true, "{body}");
         }
     }
+
+    // Only a person's removal closes the notice.
+    let (status, body) = s.add(&vendor, "old.example").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    s.remove(&vendor, "old.example").await;
+    let (_, body) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
+    assert_eq!(body["changes"][0]["open"], false, "{body}");
 }
 
 /// `vendor` lists more domains than one look of the schedule reads.
@@ -499,8 +511,8 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
 struct Silent;
 
 impl PublicSignalReader for Silent {
-    fn is_public<'a>(&'a self, _: &'a str) -> BoxFuture<'a, bool> {
-        Box::pin(std::future::ready(false))
+    fn is_public<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Option<bool>> {
+        Box::pin(std::future::ready(Some(false)))
     }
 
     fn read<'a>(&'a self, _domain: &'a str) -> BoxFuture<'a, DomainSignals> {
