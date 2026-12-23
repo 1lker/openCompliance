@@ -238,7 +238,6 @@
     "revisionFingerprint": "Revision fingerprint",
     "revisionFingerprintLabel": "revision fingerprint",
     "activeHolders": "Active holders",
-    "moreEvidenceActions": "More evidence actions",
     "couldNotSignOutTryAgain": "Could not sign out. Try again.",
     "noneOfTheSelectedFieldsChangedThe": "None of the selected fields changed the check copy. Choose at least one field present on this check.",
     "thisCheckRecordWasDeletedUnderRetention": "This check record was deleted under retention and cannot be redacted.",

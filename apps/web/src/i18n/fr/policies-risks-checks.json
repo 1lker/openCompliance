@@ -1693,8 +1693,6 @@
     "scored": "{{label}} ({{score}})",
     "noLikelihood": "Vraisemblance non évaluée",
     "noImpact": "impact non évalué",
-    "levelLikelihood": "Vraisemblance : {{level}}",
-    "levelImpact": "Impact {{level}}",
     "likelihoodScore": "Vraisemblance {{score}}",
     "impactScore": "Impact {{score}}",
     "controlsCount_one": "{{value}} mesure",

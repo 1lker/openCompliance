@@ -1140,7 +1140,6 @@
   "controltitleControlControlId": "{{controlTitle}}（管理策 {{controlId}}）",
   "controlControlId": "管理策 {{controlId}}",
   "revisionControlRevision": "第{{controlRevision}}版",
-  "scannerReportedVerdictCollectionCoverageAndFreshnessAtImport": "スキャナーの判定、収集の網羅範囲、インポート時の鮮度は、管理策の準備状況やレビュー担当者の処置とは別に扱います。",
   "prowlerResultID": "Prowler結果ID",
   "dispositionRecorded": "処置を記録しました。",
   "thisEngagementRequiresARedactedCopyBeforeADisposition": "この監査案件では処置の記録前にマスキング済みのコピーが必要です。",

@@ -1140,7 +1140,6 @@
   "controltitleControlControlId": "{{controlTitle}} (controle {{controlId}})",
   "controlControlId": "Controle {{controlId}}",
   "revisionControlRevision": "Revisão {{controlRevision}}",
-  "scannerReportedVerdictCollectionCoverageAndFreshnessAtImport": "O resultado do scanner, a cobertura da coleta e a atualidade na importação permanecem separados da preparação do controle e da decisão do revisor.",
   "prowlerResultID": "ID do resultado do Prowler",
   "dispositionRecorded": "Decisão registrada.",
   "thisEngagementRequiresARedactedCopyBeforeADisposition": "Este trabalho exige uma cópia com ocultações antes do registro de uma decisão.",

@@ -248,7 +248,6 @@
     "revisionFingerprint": "Huella digital de la revisión",
     "revisionFingerprintLabel": "huella digital de la revisión",
     "activeHolders": "Retenciones activas",
-    "moreEvidenceActions": "Más acciones de evidencia",
     "couldNotSignOutTryAgain": "No se pudo cerrar la sesión. Inténtelo de nuevo.",
     "noneOfTheSelectedFieldsChangedThe": "Ningún campo seleccionado modificó la copia de la comprobación. Seleccione al menos un campo presente en ella.",
     "thisCheckRecordWasDeletedUnderRetention": "Este registro de comprobación se eliminó según la política de conservación y ya no se pueden ocultar sus datos.",

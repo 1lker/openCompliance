@@ -1140,7 +1140,6 @@
   "controltitleControlControlId": "{{controlTitle}} (Maßnahme {{controlId}})",
   "controlControlId": "Maßnahme {{controlId}}",
   "revisionControlRevision": "Version {{controlRevision}}",
-  "scannerReportedVerdictCollectionCoverageAndFreshnessAtImport": "Das vom Scanner gemeldete Ergebnis, die Erfassungsabdeckung und die Aktualität beim Import bleiben vom Vorbereitungsstand der Maßnahmen und der Bewertung durch den Prüfer getrennt.",
   "prowlerResultID": "Prowler-Ergebnis-ID",
   "dispositionRecorded": "Bewertung erfasst.",
   "thisEngagementRequiresARedactedCopyBeforeADisposition": "Für diesen Auditauftrag ist vor der Erfassung einer Bewertung eine geschwärzte Kopie erforderlich.",

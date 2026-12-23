@@ -248,7 +248,6 @@
     "revisionFingerprint": "Impressão digital da revisão",
     "revisionFingerprintLabel": "impressão digital da revisão",
     "activeHolders": "Motivos de retenção ativos",
-    "moreEvidenceActions": "Mais ações da evidência",
     "couldNotSignOutTryAgain": "Não foi possível sair. Tente novamente.",
     "noneOfTheSelectedFieldsChangedThe": "Nenhum dos campos selecionados alterou a cópia da verificação. Escolha pelo menos um campo presente nesta verificação.",
     "thisCheckRecordWasDeletedUnderRetention": "A política de retenção excluiu este registro de verificação. Não é possível ocultar campos.",

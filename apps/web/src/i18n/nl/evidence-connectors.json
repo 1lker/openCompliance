@@ -238,7 +238,6 @@
     "revisionFingerprint": "Vingerafdruk van versie",
     "revisionFingerprintLabel": "vingerafdruk van versie",
     "activeHolders": "Wat verwijdering blokkeert",
-    "moreEvidenceActions": "Meer acties voor bewijs",
     "couldNotSignOutTryAgain": "Kan niet uitloggen. Probeer het opnieuw.",
     "noneOfTheSelectedFieldsChangedThe": "Geen van de geselecteerde velden heeft de kopie van de controle gewijzigd. Kies ten minste één veld dat in deze controle voorkomt.",
     "thisCheckRecordWasDeletedUnderRetention": "Dit controlerecord is op grond van de bewaartermijn gewist en kan niet worden afgeschermd.",

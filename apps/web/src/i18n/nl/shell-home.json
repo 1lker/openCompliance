@@ -475,8 +475,6 @@
     "openEvidence": "Bewijs openen",
     "frameworkCountsLoaded": "Aantallen per normenkader geladen",
     "frameworkCountsNotAvailable": "Aantallen per normenkader niet beschikbaar",
-    "checkCoverageAndRecentChecksFor": "Dekking van controles en recente controles voor deze werkruimte.",
-    "whatNeedsAttentionProgramCoverageAnd": "Aandachtspunten, programmadekking en recente activiteit.",
     "preparation": "Voorbereiding",
     "auditPeriod": "Auditperiode",
     "auditorReview": "Beoordeling door auditor",
@@ -1914,21 +1912,13 @@
     "not_applicable": "Niet van toepassing"
   },
   "milestone": {
-    "asOfTitle": "{{title}} per {{date}}",
     "asOf": "Per {{date}}",
-    "startsTitle": "Periode {{title}} begint op {{date}}",
     "starts": "Periode begint op {{date}}",
-    "endsTitle": "Periode {{title}} eindigt op {{date}}",
     "ends": "Periode eindigt op {{date}}",
-    "accessStartsTitle": "Audittoegang voor {{title}} begint op {{date}}",
     "accessStarts": "Audittoegang begint op {{date}}",
-    "accessEndsTitle": "Audittoegang voor {{title}} eindigt op {{date}}",
     "accessEnds": "Audittoegang eindigt op {{date}}",
-    "next": "Volgende auditmijlpaal: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}",
     "phase": "Fase",
-    "phaseEnds": "{{phase}} eindigt op {{date}}",
-    "phaseEndsTitle": "{{title}} · {{phase}} eindigt op {{date}}"
+    "phaseEnds": "{{phase}} eindigt op {{date}}"
   },
   "roles": {
     "administrator": "Beheerder",

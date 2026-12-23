@@ -478,8 +478,6 @@
     "openEvidence": "Ouvrir les preuves",
     "frameworkCountsLoaded": "Chiffres des référentiels chargés",
     "frameworkCountsNotAvailable": "Chiffres des référentiels indisponibles",
-    "checkCoverageAndRecentChecksFor": "Consultez la couverture et les dernières vérifications de cet espace de travail.",
-    "whatNeedsAttentionProgramCoverageAnd": "Points à examiner, couverture du programme et activité récente.",
     "preparation": "Préparation",
     "auditPeriod": "Période d’audit",
     "auditorReview": "Examen par l’auditeur",
@@ -1956,21 +1954,13 @@
     "not_applicable": "Sans objet"
   },
   "milestone": {
-    "asOfTitle": "{{title}} au {{date}}",
     "asOf": "Au {{date}}",
-    "startsTitle": "{{title}} · Début de période le {{date}}",
     "starts": "Début de période le {{date}}",
-    "endsTitle": "{{title}} · Fin de période le {{date}}",
     "ends": "Fin de période le {{date}}",
-    "accessStartsTitle": "{{title}} · Début de l’accès à l’audit le {{date}}",
     "accessStarts": "Début de l’accès à l’audit le {{date}}",
-    "accessEndsTitle": "{{title}} · Fin de l’accès à l’audit le {{date}}",
     "accessEnds": "Fin de l’accès à l’audit le {{date}}",
-    "next": "Prochaine étape de l’audit : {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}",
     "phase": "Phase",
-    "phaseEnds": "{{phase}} : fin le {{date}}",
-    "phaseEndsTitle": "{{title}} · {{phase}} : fin le {{date}}"
+    "phaseEnds": "{{phase}} : fin le {{date}}"
   },
   "roles": {
     "administrator": "Administrateur",

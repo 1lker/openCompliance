@@ -144,11 +144,6 @@ export interface AccessRequestDecisionResult {
   accessUrl?: string;
 }
 
-export const documentAccessLabels: Record<TrustCenterDocumentAccess, string> = {
-  public: "document.anyone",
-  on_request: "document.request",
-};
-
 export const TRUST_CENTER_NDA_MAX_CHARS = 10_000;
 export const TRUST_CENTER_ACCESS_DAYS_MAX = 365;
 

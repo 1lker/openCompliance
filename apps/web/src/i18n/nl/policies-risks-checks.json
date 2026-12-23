@@ -1630,8 +1630,6 @@
     "scored": "{{label}} ({{score}})",
     "noLikelihood": "Waarschijnlijkheid niet beoordeeld",
     "noImpact": "impact niet beoordeeld",
-    "levelLikelihood": "Waarschijnlijkheid: {{level}}",
-    "levelImpact": "Impact: {{level}}",
     "likelihoodScore": "Waarschijnlijkheid {{score}}",
     "impactScore": "Impact {{score}}",
     "controlsCount_one": "{{value}} maatregel",

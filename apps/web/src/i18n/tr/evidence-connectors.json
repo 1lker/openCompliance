@@ -238,7 +238,6 @@
     "revisionFingerprint": "Revizyon parmak izi",
     "revisionFingerprintLabel": "revizyon parmak izi",
     "activeHolders": "Silmeyi engelleyen etkin kayıtlar",
-    "moreEvidenceActions": "Diğer kanıt işlemleri",
     "couldNotSignOutTryAgain": "Oturum kapatılamadı. Tekrar deneyin.",
     "noneOfTheSelectedFieldsChangedThe": "Seçilen alanların hiçbiri doğrulama kopyasını değiştirmedi. Bu doğrulamada bulunan en az bir alan seçin.",
     "thisCheckRecordWasDeletedUnderRetention": "Bu doğrulama kaydı saklama politikası gereği silindiği için maskelenemez.",

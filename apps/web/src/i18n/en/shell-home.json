@@ -475,8 +475,6 @@
     "openEvidence": "Open Evidence",
     "frameworkCountsLoaded": "Framework counts loaded",
     "frameworkCountsNotAvailable": "Framework counts not available",
-    "checkCoverageAndRecentChecksFor": "Check coverage and recent checks for this workspace.",
-    "whatNeedsAttentionProgramCoverageAnd": "What needs attention, program coverage and recent activity.",
     "preparation": "Preparation",
     "auditPeriod": "Audit period",
     "auditorReview": "Auditor review",
@@ -1914,21 +1912,13 @@
     "not_applicable": "Not applicable"
   },
   "milestone": {
-    "asOfTitle": "{{title}} as of {{date}}",
     "asOf": "As of {{date}}",
-    "startsTitle": "{{title}} period starts {{date}}",
     "starts": "Period starts {{date}}",
-    "endsTitle": "{{title}} period ends {{date}}",
     "ends": "Period ends {{date}}",
-    "accessStartsTitle": "{{title}} audit access starts {{date}}",
     "accessStarts": "Audit access starts {{date}}",
-    "accessEndsTitle": "{{title}} audit access ends {{date}}",
     "accessEnds": "Audit access ends {{date}}",
-    "next": "Next audit milestone: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}",
     "phase": "Phase",
-    "phaseEnds": "{{phase}} ends {{date}}",
-    "phaseEndsTitle": "{{title}}: {{phase}} ends {{date}}"
+    "phaseEnds": "{{phase}} ends {{date}}"
   },
   "roles": {
     "administrator": "Administrator",

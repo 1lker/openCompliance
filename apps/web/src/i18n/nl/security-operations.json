@@ -62,7 +62,6 @@
     "failedCheckId": "mislukte controle",
     "observed": "Waargenomen",
     "scheduledRun": "Geplande uitvoering",
-    "coverageWindow": "Dekkingsperiode",
     "laterProof": "Later bewijs van slagen",
     "passingCheck": "Geslaagde controle",
     "passingRun": "Geslaagde geplande uitvoering",
@@ -174,7 +173,6 @@
     "assignedTo": "Toegewezen aan <owner/>",
     "window": "Periode van <start/> tot <end/>",
     "observedAt": "waargenomen op <date/>",
-    "coverageDates": "<start/> tot <end/>",
     "noPassingRun": "Nog geen geslaagde uitvoering na <date/>.",
     "selfReported": "Zelf gerapporteerd via het API-token <token/>",
     "right": {

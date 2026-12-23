@@ -238,7 +238,6 @@
     "revisionFingerprint": "版のフィンガープリント",
     "revisionFingerprintLabel": "版のフィンガープリント",
     "activeHolders": "削除を保留している記録",
-    "moreEvidenceActions": "証拠のその他の操作",
     "couldNotSignOutTryAgain": "サインアウトできませんでした。再度お試しください。",
     "noneOfTheSelectedFieldsChangedThe": "選択したフィールドではチェックのコピーに変更がありません。このチェックにあるフィールドを1つ以上選択してください。",
     "thisCheckRecordWasDeletedUnderRetention": "このチェックの記録は保存期間の規定に従って削除されたため、マスキングできません。",

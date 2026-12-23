@@ -238,7 +238,6 @@
     "revisionFingerprint": "Fingerabdruck der Version",
     "revisionFingerprintLabel": "Fingerabdruck der Version",
     "activeHolders": "Aktive Löschsperren",
-    "moreEvidenceActions": "Weitere Nachweisaktionen",
     "couldNotSignOutTryAgain": "Abmeldung fehlgeschlagen. Versuchen Sie es erneut.",
     "noneOfTheSelectedFieldsChangedThe": "Keines der ausgewählten Felder hat die Kopie der Prüfung verändert. Wählen Sie mindestens ein Feld aus, das in dieser Prüfung vorkommt.",
     "thisCheckRecordWasDeletedUnderRetention": "Dieser Prüfdatensatz wurde gemäß der Aufbewahrungsrichtlinie gelöscht und kann nicht mehr geschwärzt werden.",

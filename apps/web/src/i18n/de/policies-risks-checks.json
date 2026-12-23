@@ -1630,8 +1630,6 @@
     "scored": "{{label}} ({{score}})",
     "noLikelihood": "Eintrittswahrscheinlichkeit nicht bewertet",
     "noImpact": "Auswirkung nicht bewertet",
-    "levelLikelihood": "Eintrittswahrscheinlichkeit: {{level}}",
-    "levelImpact": "Auswirkung: {{level}}",
     "likelihoodScore": "Eintrittswahrscheinlichkeit {{score}}",
     "impactScore": "Auswirkung {{score}}",
     "controlsCount_one": "{{value}} Maßnahme",

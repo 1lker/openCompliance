@@ -62,7 +62,6 @@
     "failedCheckId": "vérification en échec",
     "observed": "Observation",
     "scheduledRun": "Exécution planifiée",
-    "coverageWindow": "Période couverte",
     "laterProof": "Preuve de réussite ultérieure",
     "passingCheck": "Vérification réussie",
     "passingRun": "Exécution planifiée réussie",
@@ -174,7 +173,6 @@
     "assignedTo": "Attribution à <owner/>",
     "window": "Période du <start/> au <end/>",
     "observedAt": "observé le <date/>",
-    "coverageDates": "du <start/> au <end/>",
     "noPassingRun": "Aucune exécution réussie après le <date/> pour le moment.",
     "selfReported": "Autodéclaration via le jeton API <token/>",
     "right": {

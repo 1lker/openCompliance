@@ -478,8 +478,6 @@
     "openEvidence": "Abrir Evidências",
     "frameworkCountsLoaded": "Contagens dos referenciais carregadas",
     "frameworkCountsNotAvailable": "Contagens dos referenciais indisponíveis",
-    "checkCoverageAndRecentChecksFor": "Cobertura das verificações e verificações recentes deste espaço de trabalho.",
-    "whatNeedsAttentionProgramCoverageAnd": "Pendências, cobertura do programa e atividade recente.",
     "preparation": "Preparação",
     "auditPeriod": "Período da auditoria",
     "auditorReview": "Análise do auditor",
@@ -1956,21 +1954,13 @@
     "not_applicable": "Não se aplica"
   },
   "milestone": {
-    "asOfTitle": "{{title}} em {{date}}",
     "asOf": "Em {{date}}",
-    "startsTitle": "O período de {{title}} começa em {{date}}",
     "starts": "O período começa em {{date}}",
-    "endsTitle": "O período de {{title}} termina em {{date}}",
     "ends": "O período termina em {{date}}",
-    "accessStartsTitle": "O acesso à auditoria de {{title}} começa em {{date}}",
     "accessStarts": "O acesso à auditoria começa em {{date}}",
-    "accessEndsTitle": "O acesso à auditoria de {{title}} termina em {{date}}",
     "accessEnds": "O acesso à auditoria termina em {{date}}",
-    "next": "Próximo marco da auditoria: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}",
     "phase": "Fase",
-    "phaseEnds": "{{phase}}: termina em {{date}}",
-    "phaseEndsTitle": "{{title}} · {{phase}}: termina em {{date}}"
+    "phaseEnds": "{{phase}}: termina em {{date}}"
   },
   "roles": {
     "administrator": "Administrador",
