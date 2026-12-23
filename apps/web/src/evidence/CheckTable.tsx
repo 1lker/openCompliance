@@ -80,7 +80,7 @@ function CheckTitle({ check, children }: { check: CheckSummary; children: ReactN
     : children;
 }
 
-/** The mark each result group's heading carries, the one its rows' chips have. */
+/** The mark each result group's heading carries. */
 const RESULT_TONES: Record<CheckStatus, GroupTone> = {
   failed: "danger",
   insufficient_evidence: "gap",
