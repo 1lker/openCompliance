@@ -350,6 +350,26 @@ async fn idempotency_backdated_leaver_sync_draft_roster_dedup_csv_and_cross_work
         .unwrap();
     assert_eq!(p2_hist["state"], "not_required");
 
+    // Somebody marked by mistake never left, so undoing it gives their entry no new due date.
+    let (status, undone) = call(
+        &f.app,
+        &format!("/api/program/people/{p2_person_id}/departure/undo"),
+        Some(&f.operator),
+        Some(json!({ "workspaceId": f.workspace, "memberId": "operator" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{undone}");
+    let (due_on, closed): (chrono::NaiveDate, Option<String>) = sqlx::query_as(
+        "SELECT due_on, closed_state FROM policy_distribution_recipients
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(p2_rec_id.parse::<i64>().unwrap())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!((due_on, closed), (today - Days::new(15), None));
+
     // 8. CSV neutralization of leading whitespace/newline and hyphen-prefixed member_id.
     use open_compliance_controls::control_register::policies::roster::csv_safe_cell;
     assert_eq!(csv_safe_cell(" =SUM(A1:A2)"), "' =SUM(A1:A2)");

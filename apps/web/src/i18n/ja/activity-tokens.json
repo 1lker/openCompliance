@@ -641,6 +641,7 @@
     "people_person_added": "人を追加",
     "people_person_left": "退職済みとして記録",
     "people_departure_undone": "退職の取り消し",
+    "people_membership_kept": "退職後もアプリのメンバーシップを維持",
     "people_manager_changed": "上司を変更",
     "scope_entry_added": "適用範囲の項目を追加",
     "scope_entry_revised": "適用範囲の項目を変更",
