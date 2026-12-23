@@ -288,7 +288,7 @@ export default function PolicyAcknowledgements({
   const [confirmRenewal, setConfirmRenewal] = useState(false);
   const [renewalBusy, setRenewalBusy] = useState(false);
   const [renewalErrorKey, setRenewalErrorKey] = useState("");
-  const renewalError = renewalErrorKey && t(renewalErrorKey);
+  const renewalError = renewalErrorKey && t(renewalErrorKey, { action: t("ack.assignPolicy") });
 
   const [reassignTarget, setReassignTarget] = useState<PolicyDistributionRecipient | null>(null);
   const [excludeTarget, setExcludeTarget] = useState<PolicyDistributionRecipient | null>(null);
@@ -1645,7 +1645,7 @@ export default function PolicyAcknowledgements({
             description={
               inForceRevision && !retired
                 ? canManage
-                  ? t("ack.assignHint")
+                  ? t("ack.assignHint", { action: t("ack.assignPolicy") })
                   : t("ack.noPolicyRounds")
                 : t("ack.acknowledgementsOpen")
             }
