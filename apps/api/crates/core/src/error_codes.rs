@@ -131,6 +131,7 @@ define_error_codes! {
     ConnectorDisconnected => "connector_disconnected",
     ConnectorExportUnavailable => "connector_export_unavailable",
     ConnectorRepositoryNotSelected => "connector_repository_not_selected",
+    ConnectorPrivateKeyUnusable => "connector_private_key_unusable",
     ConnectorScopeChanged => "connector_scope_changed",
     ConnectorScopeSetByRepositorySelection => "connector_scope_set_by_repository_selection",
     ConnectorSecretRequired => "connector_secret_required",

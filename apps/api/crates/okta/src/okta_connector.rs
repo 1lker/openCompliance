@@ -22,6 +22,8 @@ use sqlx::{PgConnection, PgPool, types::Json};
 use url::Url;
 use utoipa::ToSchema;
 
+use open_compliance_connectors::saved_settings;
+
 use self::{
     client::{Okta, PrivateKey, TokenFailure},
     rules::{Inputs, Receipt, SourceError},
@@ -86,6 +88,19 @@ fn org_origin(value: &str) -> Option<Url> {
         && url.query().is_none()
         && url.fragment().is_none())
     .then_some(url)
+}
+
+/// Whether a private key among the entered settings signs as Okta needs it: RSA or P-256, in PEM.
+/// Settings that carry no key pass, as when only the address changes.
+pub fn valid_private_key(changes: &[(String, saved_settings::Change)]) -> bool {
+    use saved_settings::Change;
+
+    changes.iter().all(|(key, change)| match change {
+        Change::Set(pem) if key == PRIVATE_KEY_FILE => {
+            PrivateKey::new(pem.trim().to_owned()).signs()
+        }
+        _ => true,
+    })
 }
 
 impl Config {
