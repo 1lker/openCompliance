@@ -460,6 +460,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   auditor's email address needs a complete domain, and a handoff package that is too large says what to do next.
 - The setup checklist on Home counts finished training and approved risk acceptances, once a workspace assigns training
   or accepts a risk. A checklist that read complete can open again for them.
+- Closing the panel of a new GitHub App, or leaving it with **Install the App**, asks first until its
+  private key is saved to the connection or the person says they stored it. A click on **Download key** or **Copy key**
+  no longer counts as stored.
 
 ## 0.2.0 (2026-12-23)
 
