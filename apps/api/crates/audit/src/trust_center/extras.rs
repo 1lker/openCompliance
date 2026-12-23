@@ -771,6 +771,27 @@ pub(crate) async fn store_frameworks(
     if active != pack_ids.len() as i64 || published != distinct_cited.len() as i64 {
         return Err(invalid());
     }
+    // A proof past its last day had taken "Compliant" off the page: removing it must not bring the word back
+    // with nothing behind it.
+    let removes_expired: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (
+             SELECT 1 FROM unnest($2::bigint[], $3::text[], $4::text[]) AS next(pack_id, status, certificate)
+             JOIN trust_center_frameworks f ON (f.workspace_id, f.pack_id) = ($1, next.pack_id)
+             JOIN trust_center_documents t
+               ON (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
+             WHERE next.status = 'compliant' AND next.certificate IS NULL AND t.withdrawn_at IS NULL AND {EXPIRED}
+         )"
+    )))
+    .bind(workspace_id)
+    .bind(&pack_ids)
+    .bind(&statuses)
+    .bind(&certificates)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if removes_expired {
+        return Err(conflict(ErrorCode::FrameworkStatusUndecided));
+    }
     sqlx::query("DELETE FROM trust_center_frameworks WHERE workspace_id = $1")
         .bind(workspace_id)
         .execute(&mut *connection)

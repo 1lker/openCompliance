@@ -177,6 +177,7 @@
     "none": "Nenhum documento",
     "noProof": "Sem documento de apoio",
     "proofExpired": "Foi válido até {{date}}. Os visitantes veem apenas o nome.",
+    "proofNeeded": "“Conformidade declarada” precisa aqui de um documento ainda válido, porque o que você removeu já venceu.",
     "edit": "Editar status dos referenciais",
     "hint": "Exibido ao lado de cada referencial na Central de Confiança pública.",
     "status": "Status de {{name}}",
