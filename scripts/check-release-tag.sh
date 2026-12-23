@@ -26,8 +26,8 @@ case "$status" in
 esac
 
 # matching-refs answers every tag that starts with v at once; a pre-release never takes a moving tag.
-releases="$(gh api --paginate "repos/$repo/git/matching-refs/tags/v" --jq '.[].ref | sub("^refs/tags/"; "")' \
-    | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)" || releases=""
+tags="$(gh api --paginate "repos/$repo/git/matching-refs/tags/v" --jq '.[].ref | sub("^refs/tags/"; "")')"
+releases="$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$tags" | sort -V || true)"
 newest() { [ "$(tail -n 1 <<<"$1")" = "$tag" ] && echo true || echo false; }
 echo "latest=$(newest "$releases")"
 echo "line=$(newest "$(grep -F "${tag%.*}." <<<"$releases" || true)")"
