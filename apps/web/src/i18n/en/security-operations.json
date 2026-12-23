@@ -111,6 +111,7 @@
     "replaceError": "Could not replace the fix. Try again.",
     "recordError": "Could not record the fix. Try again.",
     "verifiedClosed": "Fix verified. The task is closed.",
+    "fixChanged": "The fix was replaced after you opened this task. Nothing was recorded. Check the new fix, then decide again.",
     "verifyError": "Could not verify the fix. Try again.",
     "sentBack": "Fix sent back. The task returned to its assignee.",
     "sendBackError": "Could not send the fix back. Try again.",

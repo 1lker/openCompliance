@@ -111,6 +111,7 @@
     "replaceError": "Kan de oplossing niet vervangen. Probeer het opnieuw.",
     "recordError": "Kan de oplossing niet vastleggen. Probeer het opnieuw.",
     "verifiedClosed": "Oplossing geverifieerd. De taak is gesloten.",
+    "fixChanged": "De oplossing is vervangen nadat u deze taak opende. Er is niets vastgelegd. Controleer de nieuwe oplossing en beslis opnieuw.",
     "verifyError": "Kan de oplossing niet verifiëren. Probeer het opnieuw.",
     "sentBack": "Oplossing teruggestuurd. De taak ligt weer bij de toegewezen persoon.",
     "sendBackError": "Kan de oplossing niet terugsturen. Probeer het opnieuw.",
