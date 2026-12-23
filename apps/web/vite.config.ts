@@ -116,7 +116,7 @@ function workspaceFiles(): Plugin {
 const SHARED_ROOTS = /\/src\/(?:routes\/(?:PublicPageRoot|publicTrustCenterRoutes)|trust-center\/public\/PublicTrustCenterPage)\.tsx$/;
 /** What else a visitor's page and the workspace both use, kept out of the file above so the first paint does not wait for it. */
 const COMMON_ROOTS = [
-  /\/src\/(?:data\/queryClient|example-roles\/readOnlyRefusals|shared\/loadingAhead)\.ts$/,
+  /\/src\/(?:data\/queryClient|example-roles\/readOnlyRefusals|shared\/(?:newVersion|unsavedChanges))\.ts$/,
   /\/src\/routes\/screens\/PublicTrustCenter(?:Access)?Screen\.tsx$/,
   /\/src\/trust-center\/public\/PublicTrustCenter(?:Shell|Skeleton)\.tsx$/,
   /\/node_modules\/@tanstack\/react-router\//,

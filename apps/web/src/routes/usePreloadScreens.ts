@@ -1,7 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
-import { loadAhead } from "../shared/loadingAhead";
 import { resolveCanonicalRailHref } from "../workspace-session/useWorkspaceNavigation";
 import { parseView } from "../workspace-session/selectors";
 import { viewSearchForLocation } from "./paths";
@@ -51,7 +50,8 @@ export function usePreloadScreens(active: boolean, access: WorkspaceAccess | und
       const route = router.getMatchedRoutes(pathname)[0].at(-1);
       if (!route || asked.has(route.id)) return;
       asked.add(route.id);
-      return loadAhead(() => router.loadRouteChunk(route));
+      // A failure is forgotten here: opening the screen loads its code again and shows its own failure.
+      return Promise.resolve(router.loadRouteChunk(route)).then(() => undefined, () => undefined);
     };
 
     const onIntent = (event: Event) => {
