@@ -976,7 +976,7 @@ export function EngagementEvidencePicker({
       if (detail.kind === "check" || detail.kind === "prowler_finding") {
         if (checked) {
           if (!heldCheckIdSet.has(detail.checkId)) {
-            checkTargets.push({ rowKey: candidateRowKey(item), checkId: detail.checkId, title: item.title });
+            checkTargets.push({ rowKey: candidateRowKey(item), checkId: detail.checkId, title: testTitle(item.title) });
           }
         } else {
           checkIdsToRemove.push(detail.checkId);

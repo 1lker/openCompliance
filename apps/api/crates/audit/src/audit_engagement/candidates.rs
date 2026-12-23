@@ -583,8 +583,10 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                               OR {shown_title}
                               OR strpos(lower(c.repository), lower(${p})) > 0
                               OR strpos(lower(c.id), lower(${p})) > 0)",
-                        shown_title =
-                            test_title_search::title_is_one_of("c.title", &format!("${}", p + 1)),
+                        shown_title = test_title_search::starts_with_one_of(
+                            "c.title",
+                            &format!("${}", p + 1)
+                        ),
                     )
                 })
                 .unwrap_or_default();

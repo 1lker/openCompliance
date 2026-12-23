@@ -55,6 +55,8 @@ const REFUSALS: readonly ServerSentence[] = [
     connectorText("serverText.refusedBothSet", { first, second: `${id} + ${secret}` })],
   [new RegExp(`^set exactly one of ${SETTING} and ${SETTING}$`), ([first, second]) =>
     connectorText("serverText.refusedOneOf", { first, second })],
+  [new RegExp(`^${SETTING} or ${SETTING} must be set, and not both$`), ([first, second]) =>
+    connectorText("serverText.refusedOneOf", { first, second })],
   [new RegExp(`^${SETTING} or ${SETTING} must name .+$`), ([first, second]) =>
     connectorText("serverText.refusedEitherFile", { first, second })],
   [new RegExp(`^${SETTING} must name the (?:private )?workspace that owns the .+$`), ([setting]) =>
@@ -64,10 +66,10 @@ const REFUSALS: readonly ServerSentence[] = [
     connectorText("serverText.refusedFileUnfit", { setting })],
   [new RegExp(`^${SETTING} must name (?:.+ file on the server|the regular file holding .+)$`), ([setting]) =>
     connectorText("serverText.refusedFile", { setting })],
-  [new RegExp(`^${SETTING} could not be read(?: or is (?:not a valid regular file|empty|invalid))?$`), ([setting]) =>
+  [new RegExp(`^${SETTING} (?:could not be read(?: or is (?:not a valid regular file|empty|invalid))?|names a file that does not exist)$`), ([setting]) =>
     connectorText("serverText.refusedUnread", { setting })],
   [new RegExp(`^${SETTING} does not (?:hold|contain) a .+$`), ([setting]) => connectorText("serverText.refusedCredential", { setting })],
-  [new RegExp(`^${SETTING} is (?:missing or (?:invalid|has the wrong shape)|required)$`), ([setting]) => connectorText("serverText.refusedMissing", { setting })],
+  [new RegExp(`^${SETTING} (?:is (?:missing or (?:invalid|has the wrong shape)|required(?: (?:when|to|for) .+)?))$`), ([setting]) => connectorText("serverText.refusedMissing", { setting })],
   // What the value must look like names the provider's own terms and examples, so it stays in the server's words.
   [new RegExp(`^${SETTING} ((?:must|is|cannot) .+)$`), ([setting, detail]) =>
     connectorText("serverText.refusedValue", { setting, detail })],

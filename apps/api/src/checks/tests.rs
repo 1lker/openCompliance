@@ -367,34 +367,56 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     }
 
     // A search in the reader's language finds a built-in test by its title there, in their own
-    // workspace only. Turkish lower case pairs I with ı and İ with i.
-    sqlx::query("UPDATE checks SET title = 'Change approval #712' WHERE id = 'fourth' AND workspace_id = $1")
-        .bind(&workspace).execute(&pool).await.unwrap();
-    for (cookie, search, found) in [
+    // workspace only: typed with either Turkish i, a straight apostrophe or part of the number.
+    sqlx::query(
+        "UPDATE checks SET title = shown.title
+         FROM (VALUES ('fourth', 'Change approval #712'), ('third', 'MFA for IAM administrators'),
+                      ('fifth', 'Jira Cloud access request approvals')) AS shown(id, title)
+         WHERE checks.workspace_id = $1 AND checks.id = shown.id",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (cookie, language, search, found) in [
         (
             &operator,
-            "language=tr&search=DE%C4%9E%C4%B0%C5%9E%C4%B0KL%C4%B0K%20ONAYI",
+            "tr",
+            "DE\u{11e}\u{130}\u{15e}\u{130}KL\u{130}K ONAYI",
             1,
         ),
-        (&operator, "language=tr&search=onay%C4%B1%20%23712", 1),
-        (&operator, "language=tr&search=onay%C4%B1%20%23713", 0),
-        (&operator, "language=tr&search=change%20approval", 1),
-        (&operator, "language=de&search=onay%C4%B1", 0),
-        (&operator, "search=onay%C4%B1", 0),
-        (&foreign, "language=tr&search=onay%C4%B1", 0),
+        (&operator, "tr", "iam y\u{f6}netici", 1),
+        (&operator, "tr", "onay\u{131} #71", 1),
+        (&operator, "tr", "onay\u{131} #713", 0),
+        (&operator, "tr", "change approval", 1),
+        (&operator, "fr", "demandes d'acc\u{e8}s jira", 1),
+        (&operator, "de", "onay\u{131}", 0),
+        (&operator, "en", "onay\u{131}", 0),
+        (&foreign, "tr", "onay\u{131}", 0),
     ] {
+        let typed = search
+            .bytes()
+            .map(|byte| format!("%{byte:02X}"))
+            .collect::<String>();
         for (path, rows) in [
-            ("/api/check-summaries", "checks"),
-            ("/api/audit-engagements/evidence-candidates", "items"),
+            ("/api/check-summaries?search", "checks"),
+            ("/api/audit-engagements/evidence-candidates?search", "items"),
+            (
+                "/api/workspace/activity/records?recordType=check&search",
+                "records",
+            ),
         ] {
-            let (status, page) = get(&app, &format!("{path}?{search}"), Some(cookie)).await;
+            let uri = format!("{path}={typed}&language={language}");
+            let (status, page) = get(&app, &uri, Some(cookie)).await;
             assert_eq!(status, StatusCode::OK, "{page}");
             assert_eq!(
                 page[rows].as_array().unwrap().len(),
                 found,
-                "{path} {search}"
+                "{path} {language} {search}"
             );
         }
+        let uri = format!("/api/my-work?q={typed}&language={language}");
+        assert_eq!(get(&app, &uri, Some(cookie)).await.0, StatusCode::OK);
     }
 
     sqlx::query("DELETE FROM review_grants WHERE workspace_id = $1 AND member_id = 'auditor' AND check_id = 'recent-b'")

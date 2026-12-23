@@ -10,8 +10,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Test titles are shown in your language on every screen, not only on some connector pages: Tests, Evidence, Exceptions,
   Controls, Activity and the connector pages. So are the entries the server adds to an incident's timeline, also the
   ones already recorded, what each Slack test covered, and why a connector's settings were refused. Records you write
-  and exports keep their wording. The search on Evidence, in the command menu and in an audit's evidence picker
-  finds a test by the title you see.
+  and exports keep their wording. The search on Evidence and My work, in Activity's record filter, in the command
+  menu and in an audit's evidence picker finds a test by the title you see.
 - CSV files open in Excel on Windows with names such as Şule or Çağrı intact. This covers audit populations, vendor and
   security questionnaires, the activity log, access review and policy acknowledgement evidence, processing activities,
   HIPAA risk assessments, new hires, offboarding and the import templates. Exports already stored stay as they were.

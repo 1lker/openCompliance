@@ -19231,6 +19231,8 @@ export interface components {
         AzureDevopsAuthKind: "entra_client_secret" | "entra_client_certificate" | "entra_managed_identity" | "pat" | "delegated_token";
         AzureDevopsConnectConflictError: components["schemas"]["AzureDevopsOrganizationConflictError"] | components["schemas"]["ApiError"];
         AzureDevopsConnectRequest: {
+            /** @description Test-only loopback override; absent in production builds. */
+            apiBaseUrl?: string | null;
             /** @description Optional operator confirmation that organisation auditing policy is turned `"off"`. */
             auditingPolicyConfirmed?: string | null;
             /**
@@ -19247,6 +19249,8 @@ export interface components {
              *     verified Entra domain).
              */
             tenantId?: string | null;
+            /** @description Test-only loopback override; absent in production builds. */
+            tokenEndpointUrl?: string | null;
         };
         AzureDevopsConnectionDetails: {
             auditingPolicyConfirmed: string | null;
@@ -19690,6 +19694,8 @@ export interface components {
         BitbucketConnectRequest: {
             /** @description Optional Atlassian account email for Basic authentication with the scoped API token. */
             accountEmail?: string | null;
+            /** @description Test-only loopback origin override; absent from production builds. */
+            apiBaseUrl?: string | null;
             /** @description Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID). */
             bbWorkspace: string;
             /**
@@ -97669,6 +97675,8 @@ export interface operations {
                 kind?: string;
                 /** @description Case-insensitive substring of the work title */
                 q?: string;
+                /** @description Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it. */
+                language?: string;
             };
             header?: never;
             path?: never;
@@ -97926,6 +97934,8 @@ export interface operations {
                 kind?: string;
                 /** @description Case-insensitive substring of the work title */
                 q?: string;
+                /** @description Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it. */
+                language?: string;
             };
             header?: never;
             path: {
@@ -133279,6 +133289,11 @@ export interface operations {
                  *     ID, ignoring case; at most 160 characters. Cannot be combined with `recordId`.
                  */
                 search?: string;
+                /**
+                 * @description Interface language code, for example tr. With it, a search for a test or a check also matches a
+                 *     built-in test's title as that language shows it.
+                 */
+                language?: string;
                 /** @description Answers this one record, to name a record that is already selected. */
                 recordId?: string;
             };

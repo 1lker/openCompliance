@@ -1066,7 +1066,7 @@ pub async fn summaries(
         check_scope = check_scope(),
         current = current_check(),
         latest_runs = latest_runs(),
-        shown_title = test_title_search::title_is_one_of("checks.title", "$10"),
+        shown_title = test_title_search::starts_with_one_of("checks.title", "$10"),
     );
     let provider_names = filters.providers.map(|list| {
         list.iter()

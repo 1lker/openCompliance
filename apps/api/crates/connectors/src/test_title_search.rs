@@ -35,34 +35,35 @@ static TRANSLATED: LazyLock<HashMap<&'static str, Titles>> = LazyLock::new(|| {
     ])
 });
 
-/// Lower case as the reader's language writes it: Turkish pairs I with ı and İ with i.
-fn folded(text: &str, language: &str) -> String {
-    if language == "tr" {
-        text.replace('I', "ı").replace('İ', "i").to_lowercase()
-    } else {
-        text.to_lowercase()
-    }
+/// One spelling for what a reader may type and what a title holds: lower case, the four Turkish
+/// letters i as one (so "iam" finds "IAM" and "ilk" finds "İlk"), and a straight apostrophe for a
+/// curly one.
+fn folded(text: &str) -> String {
+    text.replace(['İ', 'ı'], "i")
+        .replace('’', "'")
+        .to_lowercase()
 }
 
-/// The English titles whose wording in `language` contains `search`, ignoring case. A pull request
-/// check ends with its number, so "Değişiklik onayı #712" answers "Change approval #712". Empty for
-/// English, whose titles the query matches itself, and for a language without a catalogue.
+/// The English titles whose wording in `language` contains `search`, ignoring case, for
+/// [`starts_with_one_of`]. A pull request check ends with its number, so "Değişiklik onayı #71"
+/// answers "Change approval #71". Empty for English, whose titles the query matches itself, and for
+/// a language without a catalogue.
 pub fn english_titles(search: Option<&str>, language: Option<&str>) -> Vec<String> {
-    let (Some(search), Some(language)) = (search, language) else {
+    let (Some(search), Some(language)) = (search.map(str::trim), language) else {
         return Vec::new();
     };
-    let Some(translated) = TRANSLATED.get(language) else {
+    let Some(translated) = TRANSLATED.get(language).filter(|_| !search.is_empty()) else {
         return Vec::new();
     };
-    let needle = folded(search, language);
-    let numbered = needle.rsplit_once(" #").filter(|(_, number)| {
-        !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())
-    });
+    let needle = folded(search);
+    let numbered = needle
+        .rsplit_once(" #")
+        .filter(|(_, number)| number.bytes().all(|digit| digit.is_ascii_digit()));
     translated
         .iter()
         .filter_map(|(key, title)| {
             let english = ENGLISH.get(key)?;
-            let title = folded(title, language);
+            let title = folded(title);
             if title.contains(&needle) {
                 return Some(english.clone());
             }
@@ -74,8 +75,9 @@ pub fn english_titles(search: Option<&str>, language: Option<&str>) -> Vec<Strin
         .collect()
 }
 
-/// SQL condition: the check title `title` is one of the [`english_titles`] bound at `titles`, with
-/// or without the pull request number behind it.
-pub fn title_is_one_of(title: &str, titles: &str) -> String {
-    format!("({title} = ANY({titles}) OR regexp_replace({title}, ' #[0-9]+$', '') = ANY({titles}))")
+/// SQL condition: the check title `title` starts with one of the [`english_titles`] bound at
+/// `titles`. No shipped title starts with another one, so what follows can only be the number of a
+/// pull request.
+pub fn starts_with_one_of(title: &str, titles: &str) -> String {
+    format!("{title} ^@ ANY({titles}::text[])")
 }
