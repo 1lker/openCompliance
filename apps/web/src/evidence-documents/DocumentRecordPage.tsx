@@ -8,7 +8,6 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
-import { INTERVAL_LABELS } from "../controls/evidenceType";
 import { evidenceText } from "../evidence/messages";
 import { MemberPerson } from "../people/useMemberPeople";
 import { isProgramRecordId } from "../program-scope/transport";
@@ -21,6 +20,7 @@ import { useActionToast } from "../ui/feedback";
 import { formatCount, formatDate } from "../ui/format";
 import { Actions, ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, Rows } from "../ui/layout";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
+import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
@@ -28,7 +28,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { reachesSection } from "../workspace-session/capabilities";
 import { canPinDocumentToControl } from "./controlPinning";
 import { DocumentDrawers, DocumentParts, isStored } from "./DocumentPeek";
-import { countsNow, documentSentence } from "./documentSentence";
+import { isEvidence, documentSentence } from "./documentSentence";
 import { DocumentUploadDrawer } from "./DocumentUploadDrawer";
 import { evidenceDocumentKeys } from "./queries";
 import { documentsSearch } from "./route";
@@ -54,9 +54,12 @@ type Opened =
 function UseState({ use }: { use: DocumentUse }) {
   const { t } = useTranslation("evidence-connectors");
   switch (use.state) {
+    case "other_evidence": return <StatusMark form="plain" label={t("evidence.record.otherEvidence")} />;
+    case "awaiting_review": return <StatusMark form="progress" label={t("evidence.record.awaiting")} />;
     case "replaced": return <StatusMark form="plain" label={t("evidence.record.replaced")} />;
     case "earlier_revision": return <StatusMark form="plain" label={t("evidence.record.earlierRevision")} />;
-    case "retired": return <StatusMark form="plain" label={t("evidence.record.retired")} />;
+    case "item_retired": return <StatusMark form="plain" label={t("evidence.record.retired")} />;
+    case "control_retired": return <StatusMark form="plain" label={t("evidence.record.controlRetired")} />;
     default:
       return <EvidenceItemStateText state={use.state} required evidenceOn={use.evidenceOn} dueOn={use.dueOn} />;
   }
@@ -64,18 +67,17 @@ function UseState({ use }: { use: DocumentUse }) {
 
 /** Until when a use counts and why: its own date, or what stands in for one. A use due soon says its date in its state. */
 function untilText(use: DocumentUse): string | null {
+  if (use.state === "due_soon") return null;
+  if (use.state === "other_evidence") return evidenceText("evidence.record.stillCovers", { date: formatDate(use.evidenceOn) });
   if (use.dueOn) {
-    if (use.state === "due_soon") return null;
     return evidenceText(use.state === "stale" ? "evidence.record.wasDue" : "evidence.record.countsUntil", { date: formatDate(use.dueOn) });
   }
   switch (use.cadence) {
     case "when_it_happens": return evidenceText("evidence.record.whenItHappens");
     case "kept_current": return evidenceText("evidence.record.keptUpToDate");
     case "periodic": return evidenceText("evidence.record.noSchedule");
-    case "continuous": return evidenceText("evidence.record.noEndDate");
-    case null: return use.controlInterval
-      ? evidenceText("evidence.record.controlSchedule", { interval: INTERVAL_LABELS[use.controlInterval] })
-      : null;
+    case "continuous":
+    case null: return evidenceText("evidence.record.noEndDate");
   }
 }
 
@@ -91,9 +93,10 @@ function UseRows({ uses, label, newestVersion }: { uses: readonly DocumentUse[];
           wrapMeta
           meta={<InlineFacts items={[
             use.itemName && <bdi>{use.controlTitle}</bdi>,
-            use.state !== "current" && use.state !== "stale" && <>{t("evidence.evidenceDate")} <DateText value={use.evidenceOn} /></>,
+            !["current", "stale", "other_evidence"].includes(use.state) && <>{t("evidence.evidenceDate")} <DateText value={use.evidenceOn} /></>,
             use.version < newestVersion && t("evidence.record.olderVersion", { version: use.version, newest: newestVersion }),
-            countsNow(use) && untilText(use),
+            isEvidence(use) && untilText(use),
+            use.isFileDeleted && t("evidence.record.fileDeletedHere"),
           ]} />}
           status={<UseState use={use} />}
         />
@@ -104,7 +107,8 @@ function UseRows({ uses, label, newestVersion }: { uses: readonly DocumentUse[];
 
 /** Late evidence first, then what falls due next, then the rest. */
 const USE_ORDER: Record<DocumentUse["state"], number> = {
-  stale: 0, due_soon: 1, current: 2, replaced: 3, earlier_revision: 3, not_applicable: 3, retired: 3,
+  stale: 0, due_soon: 1, current: 2, other_evidence: 3,
+  awaiting_review: 4, replaced: 5, earlier_revision: 5, not_applicable: 5, item_retired: 5, control_retired: 5,
 };
 
 /**
@@ -122,6 +126,7 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [opened, setOpened] = useState<Opened>(null);
+  const [isPinned, setPinned] = useState(false);
   const isValidId = isProgramRecordId(documentId);
   const versions = useInfiniteQuery({
     queryKey: evidenceDocumentKeys.versions(access, documentId),
@@ -146,6 +151,16 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
   useEffect(() => {
     if (isSignedOut) onAccessChange(failure);
   }, [isSignedOut]);
+  // The first pin takes the empty state's button away, so focus goes to the uses that replaced it.
+  const hasUses = (uses.data?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!isPinned || opened !== null || !hasUses) return;
+    setPinned(false);
+    return focusAfterClosingModals(() => {
+      const page = globalThis.document;
+      return page.activeElement === page.body ? page.getElementById(USES_SECTION) : null;
+    });
+  }, [isPinned, opened, hasUses]);
   const isMissing = !isValidId
     || (versions.error instanceof ApiError && (versions.error.status === 404 || versions.error.status === 400));
   useRecordTitle(isMissing ? t("evidence.documentNotFound") : detail?.document.title);
@@ -181,10 +196,10 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
   const isStorageSetUp = limits !== null;
   const newest = detail.versions.find(isStored) ?? null;
   const ordered = uses.data && [...uses.data].sort((a, b) => USE_ORDER[a.state] - USE_ORDER[b.state]);
-  const counting = ordered?.filter(countsNow) ?? [];
-  const ended = ordered?.filter((use) => !countsNow(use)) ?? [];
+  const counting = ordered?.filter(isEvidence) ?? [];
+  const ended = ordered?.filter((use) => !isEvidence(use)) ?? [];
   const late = counting.filter((use) => use.state === "stale").length;
-  const older = counting.filter((use) => use.version < document.currentVersion.version).length;
+  const older = counting.filter((use) => use.state !== "other_evidence" && use.version < document.currentVersion.version).length;
   const target = { sectionId: USES_SECTION };
   const open = [
     ...(late > 0 ? [{ key: "late", target, label: t("evidence.record.lateUses", { count: late, formattedCount: formatCount(late) }) }] : []),
@@ -193,6 +208,12 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
   const canPin = canPinDocumentToControl(access) && newest !== null;
   const canHold = reachesSection(access, "manageLegalHolds") && newest !== null;
   const close = () => setOpened(null);
+  // A pin changes what uses the document and which required documents are missing, not the document itself.
+  const pinned = () => {
+    setPinned(true);
+    void queryClient.invalidateQueries({ queryKey: evidenceDocumentKeys.uses(access, documentId) });
+    void queryClient.invalidateQueries({ queryKey: evidenceDocumentKeys.required(access) });
+  };
   const refresh = () => void queryClient.invalidateQueries({ queryKey: evidenceDocumentKeys.all(access) });
 
   return (
@@ -243,7 +264,7 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
             onRedactingClose={close}
             onHoldingClose={close}
             onPinningClose={close}
-            onPinned={refresh}
+            onPinned={pinned}
             onAccessChange={onAccessChange}
           />
           <DocumentUploadDrawer
@@ -292,8 +313,8 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
             </OutcomeSection>
           )}
           {ended.length > 0 && (
-            <OutcomeSection title={t("evidence.record.noLongerCounts")}>
-              <UseRows uses={ended} label={t("evidence.record.noLongerCounts")} newestVersion={document.currentVersion.version} />
+            <OutcomeSection title={t("evidence.record.notToday")}>
+              <UseRows uses={ended} label={t("evidence.record.notToday")} newestVersion={document.currentVersion.version} />
             </OutcomeSection>
           )}
           <DocumentParts
@@ -302,6 +323,7 @@ export default function DocumentRecordPage({ access, documentId, onAccessChange 
             detail={detail}
             isStorageSetUp={isStorageSetUp}
             isLoadingMoreVersions={versions.isFetchingNextPage}
+            hasVersionsFailed={versions.isFetchNextPageError}
             onLoadMoreVersions={() => void versions.fetchNextPage()}
             onCreateRedaction={(version) => setOpened({ kind: "redaction", version })}
             onAccessChange={onAccessChange}

@@ -274,6 +274,7 @@ export function DocumentParts({
   detail,
   isStorageSetUp,
   isLoadingMoreVersions,
+  hasVersionsFailed = false,
   onLoadMoreVersions,
   onCreateRedaction,
   createRedactionButtonRef,
@@ -285,6 +286,8 @@ export function DocumentParts({
   detail: DocumentDetail;
   isStorageSetUp: boolean;
   isLoadingMoreVersions: boolean;
+  /** Whether the last read of older versions failed; the side panel says so at its top instead. */
+  hasVersionsFailed?: boolean;
   onLoadMoreVersions: () => void;
   onCreateRedaction: (version: DocumentVersion) => void;
   createRedactionButtonRef?: RefObject<HTMLButtonElement | null>;
@@ -325,7 +328,11 @@ export function DocumentParts({
             />
           ))}
         </Rows>
-        {detail.nextBefore !== null && (
+        {hasVersionsFailed && (
+          <PageFailure kind="load" headingLevel={3} title={t("evidence.record.couldNotLoadVersions")}
+            isRetrying={isLoadingMoreVersions} onRetry={onLoadMoreVersions} />
+        )}
+        {detail.nextBefore !== null && !hasVersionsFailed && (
           <Actions stretchBelow="narrow">
             <Button label={t("evidence.showMore")} variant="secondary" isLoading={isLoadingMoreVersions} onClick={onLoadMoreVersions} />
           </Actions>

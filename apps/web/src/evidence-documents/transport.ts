@@ -234,9 +234,9 @@ export async function loadDocument(id: string, before: string | null, signal: Ab
 }
 
 const DOCUMENT_USE_STATES = [
-  "current", "due_soon", "stale", "replaced", "earlier_revision", "not_applicable", "retired",
+  "current", "due_soon", "stale", "other_evidence", "awaiting_review", "replaced", "earlier_revision", "not_applicable",
+  "item_retired", "control_retired",
 ] as const satisfies readonly components["schemas"]["DocumentUseState"][];
-const INTERVALS = ["monthly", "quarterly", "half_yearly", "yearly"] as const satisfies readonly components["schemas"]["EvidenceInterval"][];
 const CADENCES = ["when_it_happens", "kept_current", "continuous", "periodic"] as const satisfies readonly components["schemas"]["EvidenceItemCadence"][];
 export type DocumentUse = components["schemas"]["DocumentUse"];
 
@@ -244,8 +244,7 @@ function isDocumentUse(value: unknown): value is DocumentUse {
   return isRecord(value) && isNonEmptyString(value.controlId) && typeof value.controlTitle === "string"
     && isNullableString(value.itemName) && isPositiveSafeInteger(value.version) && isControlDate(value.evidenceOn)
     && isOneOf(DOCUMENT_USE_STATES, value.state) && (value.dueOn === null || isControlDate(value.dueOn))
-    && (value.cadence === null || isOneOf(CADENCES, value.cadence))
-    && (value.controlInterval === null || isOneOf(INTERVALS, value.controlInterval));
+    && (value.cadence === null || isOneOf(CADENCES, value.cadence)) && typeof value.isFileDeleted === "boolean";
 }
 
 /** The controls and evidence items that use the document. */

@@ -322,4 +322,74 @@ async fn a_participant_uploads_only_for_an_open_request_of_their_own_and_submits
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{own}");
+
+    // The document's own page says what it is evidence for as the control does. A submission is
+    // evidence once it is accepted, and the answer names no request, prompt or member.
+    let uses = async || {
+        let id = uploaded[1].as_str().unwrap();
+        let path = format!("/api/documents/{id}/uses");
+        let (status, body) = call(&fixture.app, &path, Some(&operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let uses = body["uses"].as_array().unwrap().clone();
+        let text = body["uses"].to_string();
+        assert!(!text.contains("March access review export") && !text.contains("engineer"));
+        uses.into_iter()
+            .map(|found| (found["itemName"].clone(), found["state"].clone()))
+            .collect::<Vec<_>>()
+    };
+    let write = async |path: String, request_id: &str, mut body: Value| {
+        body["workspaceId"] = json!(fixture.workspace);
+        body["memberId"] = json!("operator");
+        body["requestId"] = json!(request_id);
+        let (status, answer) = call(&fixture.app, &path, Some(&operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{answer}");
+        answer
+    };
+    let on_control = |state: &str| (Value::Null, json!(state));
+    assert_eq!(uses().await, [on_control("awaiting_review")]);
+    write(
+        format!("{requests}/{}/review", ids[1]),
+        "accept",
+        json!({"attempt":1,"review":{"kind":"accepted","reason":"Complete."}}),
+    )
+    .await;
+    assert_eq!(uses().await, [on_control("current")]);
+    write(
+        format!("{CONTROLS}/{control}/revisions"),
+        "schedule",
+        json!({"expectedRevision":1,"title":"Quarterly access review",
+            "objective":"Review who can reach production.","scope":"Production",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2030-03-01",
+            "evidenceCadence":"periodic_manual","evidenceInterval":"quarterly"}),
+    )
+    .await;
+    assert_eq!(uses().await, [on_control("earlier_revision")]);
+
+    // A pin on the control itself stays a use beside an item that holds the document, and counts
+    // only for the quarter it covers.
+    let pins = format!("{CONTROLS}/{control}/document-pins");
+    let pin = |evidence_on: Value| json!({"expectedRevision":2,"documentId":uploaded[1],"version":1,"evidenceOn":evidence_on});
+    write(pins.clone(), "old-pin", pin(json!("2026-03-15"))).await;
+    assert_eq!(uses().await, [on_control("stale")]);
+    let items = format!("{CONTROLS}/{control}/evidence-items");
+    let item = write(
+        items.clone(),
+        "item",
+        json!({"name":"Visitor log","description":"Who visited.","type":"record",
+            "cadence":"when_it_happens","interval":null,"providingRole":"Office",
+            "need":"suggested","requiredWhen":null,"rule":null}),
+    )
+    .await;
+    let today = chrono::Utc::now().date_naive();
+    write(
+        format!("{items}/{}/documents", item["item"]["id"].as_str().unwrap()),
+        "link",
+        json!({"documentId":uploaded[1],"version":1,"evidenceOn":today}),
+    )
+    .await;
+    let on_item = (json!("Visitor log"), json!("current"));
+    let used = uses().await;
+    assert_eq!((used.len(), &used[0]), (2, &on_item));
+    write(pins, "new-pin", pin(json!(today))).await;
+    assert_eq!(uses().await, [on_item, on_control("current")]);
 }

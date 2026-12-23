@@ -18,7 +18,7 @@ import { evidenceDocumentKeys } from "./queries";
 
 export function useRequiredDocuments(access: WorkspaceAccess, search: string, onAccessChange: (error?: ApiError) => void) {
   const queryClient = useQueryClient();
-  const key = [...evidenceDocumentKeys.lists(access), "required", { search }];
+  const key = [...evidenceDocumentKeys.required(access), { search }];
   const records = usePagedRecordsQuery<RequiredDocument>(
     key,
     (after, signal) => listRequiredDocuments(access, search, after, signal),
