@@ -3669,6 +3669,8 @@
       "chooseAnEntryThatIsInScopeToday": "Bugün kapsamda olan bir kayıt seçin.",
       "closeWithoutKey": "Anahtarı almadan kapat",
       "closeWithoutTheKey": "Anahtarı almadan kapatılsın mı?",
+      "continueWithoutKey": "Anahtarı almadan devam et",
+      "goToGitHubWithoutTheKey": "Anahtarı almadan GitHub'a gidilsin mi?",
       "codeScanningAlerts": "Kod tarama uyarıları",
       "collectItAsPartOfAProgramScope": "Program kapsamı kaydı kapsamında veri topla.",
       "collectionCadence": "Veri toplama sıklığı",

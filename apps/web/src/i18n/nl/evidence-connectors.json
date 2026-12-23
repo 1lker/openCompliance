@@ -3669,6 +3669,8 @@
       "chooseAnEntryThatIsInScopeToday": "Kies een onderdeel dat vandaag binnen het toepassingsgebied valt.",
       "closeWithoutKey": "Sluiten zonder sleutel",
       "closeWithoutTheKey": "Sluiten zonder de sleutel?",
+      "continueWithoutKey": "Doorgaan zonder sleutel",
+      "goToGitHubWithoutTheKey": "Naar GitHub gaan zonder de sleutel?",
       "codeScanningAlerts": "Code scanning alerts",
       "collectItAsPartOfAProgramScope": "Verzamel gegevens als onderdeel van het toepassingsgebied van het programma.",
       "collectionCadence": "Verzamelinterval",

@@ -3748,6 +3748,8 @@
       "chooseAnEntryThatIsInScopeToday": "Choisissez une entrée dans le périmètre aujourd’hui.",
       "closeWithoutKey": "Fermer sans la clé",
       "closeWithoutTheKey": "Fermer sans la clé ?",
+      "continueWithoutKey": "Continuer sans la clé",
+      "goToGitHubWithoutTheKey": "Aller sur GitHub sans la clé ?",
       "codeScanningAlerts": "Alertes d’analyse du code",
       "collectItAsPartOfAProgramScope": "Collecter les données de ce dépôt dans le cadre d’une entrée du périmètre du programme.",
       "collectionCadence": "Fréquence de collecte",

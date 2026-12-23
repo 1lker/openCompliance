@@ -3669,6 +3669,8 @@
       "chooseAnEntryThatIsInScopeToday": "Wählen Sie einen Eintrag, der heute im Geltungsbereich liegt.",
       "closeWithoutKey": "Ohne Schlüssel schließen",
       "closeWithoutTheKey": "Ohne Schlüssel schließen?",
+      "continueWithoutKey": "Ohne Schlüssel fortfahren",
+      "goToGitHubWithoutTheKey": "Ohne Schlüssel zu GitHub wechseln?",
       "codeScanningAlerts": "Code scanning alerts",
       "collectItAsPartOfAProgramScope": "Als Teil eines Eintrags im Geltungsbereich des Programms erfassen.",
       "collectionCadence": "Erfassungsintervall",

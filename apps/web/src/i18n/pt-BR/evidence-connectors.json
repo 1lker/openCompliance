@@ -3748,6 +3748,8 @@
       "chooseAnEntryThatIsInScopeToday": "Escolha um item que esteja no escopo hoje.",
       "closeWithoutKey": "Fechar sem chave",
       "closeWithoutTheKey": "Fechar sem a chave?",
+      "continueWithoutKey": "Continuar sem chave",
+      "goToGitHubWithoutTheKey": "Ir para o GitHub sem a chave?",
       "codeScanningAlerts": "Alertas de varredura de código",
       "collectItAsPartOfAProgramScope": "Coletar como parte de um item de escopo do programa.",
       "collectionCadence": "Frequência de coleta",

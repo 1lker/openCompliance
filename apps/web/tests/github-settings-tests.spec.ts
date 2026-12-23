@@ -110,6 +110,10 @@ test("creates the GitHub App from the shipped manifest, shows its key once, and 
   expect((await download).suggestedFilename()).toBe("open-compliance-northwind.private-key.pem");
   await created.getByRole("button", { name: /close/i }).first().click();
   await question.getByRole("button", { name: "Cancel" }).click();
+  // Leaving for GitHub ends the panel too, so it asks the same.
+  await created.getByRole("link", { name: "Install the App" }).click();
+  await expect(question.getByRole("button", { name: "Continue without key" })).toBeVisible();
+  await question.getByRole("button", { name: "Cancel" }).click();
   await created.getByRole("checkbox", { name: "I stored this private key" }).check();
   await created.getByRole("button", { name: /close/i }).first().click();
   await expect(created).toHaveCount(0);

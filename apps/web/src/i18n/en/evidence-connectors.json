@@ -3669,6 +3669,8 @@
       "chooseAnEntryThatIsInScopeToday": "Choose an entry that is in scope today.",
       "closeWithoutKey": "Close without key",
       "closeWithoutTheKey": "Close without the key?",
+      "continueWithoutKey": "Continue without key",
+      "goToGitHubWithoutTheKey": "Go to GitHub without the key?",
       "codeScanningAlerts": "Code scanning alerts",
       "collectItAsPartOfAProgramScope": "Collect it as part of a Program scope entry.",
       "collectionCadence": "Collection cadence",

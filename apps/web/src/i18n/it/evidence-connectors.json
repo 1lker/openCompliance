@@ -3748,6 +3748,8 @@
       "chooseAnEntryThatIsInScopeToday": "Selezionare una voce che oggi rientra nell’ambito.",
       "closeWithoutKey": "Chiudi senza chiave",
       "closeWithoutTheKey": "Chiudere senza la chiave?",
+      "continueWithoutKey": "Continua senza chiave",
+      "goToGitHubWithoutTheKey": "Andare su GitHub senza la chiave?",
       "codeScanningAlerts": "Avvisi di scansione del codice",
       "collectItAsPartOfAProgramScope": "Includerlo nella raccolta per una voce dell’ambito del programma.",
       "collectionCadence": "Frequenza di raccolta",

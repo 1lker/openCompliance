@@ -3669,6 +3669,8 @@
       "chooseAnEntryThatIsInScopeToday": "本日時点で適用範囲内の項目を選択してください。",
       "closeWithoutKey": "鍵を保存せずに閉じる",
       "closeWithoutTheKey": "鍵を保存せずに閉じますか？",
+      "continueWithoutKey": "鍵を保存せずに続ける",
+      "goToGitHubWithoutTheKey": "鍵を保存せずに GitHub に移動しますか？",
       "codeScanningAlerts": "Code scanning alerts",
       "collectItAsPartOfAProgramScope": "プログラムの適用範囲の項目に含めて収集します。",
       "collectionCadence": "収集間隔",

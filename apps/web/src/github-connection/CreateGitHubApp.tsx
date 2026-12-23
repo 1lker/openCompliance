@@ -9,7 +9,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   connectorSettingsKey,
   connectorSettingsQueryOptions,
@@ -32,6 +32,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import {
   convertManifest,
   findInstallations,
@@ -79,15 +80,16 @@ function saveFailure(failure: unknown): string {
 /**
  * The App's details and private key, shown once. The App ID and key are saved to the workspace's GitHub connection,
  * where the server keeps the key encrypted; the App is then installed and its installation ID entered in the page's
- * Connect form. The server settings stay folded below for a server that sets GitHub itself. Closing before the key
- * is saved there, or the person says they stored it, asks first, because the key cannot be shown again. A click on
- * download or copy does not count: a browser that asks first (Safari) or blocks the download leaves no file.
+ * Connect form. The server settings stay folded below for a server that sets GitHub itself. Until the key
+ * is saved there, or the person says they stored it, closing the panel or leaving it to install the App asks first,
+ * because the key cannot be shown again. A click on download or copy does not count: a browser that asks first
+ * (Safari) or blocks the download leaves no file.
  */
 function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: RepositoryScope; onClose: () => void }) {
   const { t } = useTranslation("evidence-connectors");
   const keyFile = `${app.slug}.private-key.pem`;
   const [stored, setStored] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<"close" | "install">();
   const { copy, isCopied } = useClipboard({ announce: t("providers.github.copiedPrivateKey") });
   const queryClient = useQueryClient();
   const toast = useActionToast();
@@ -118,6 +120,12 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
   }
   const installHref = githubAppInstallUrl(app.htmlUrl);
   const connected = connect.isSuccess;
+  /** GitHub opens in this tab, which ends the panel. A click that opens a new tab or window keeps it. */
+  function askBeforeInstall(event: MouseEvent<HTMLElement>) {
+    if (stored || !isPlainLinkClick(event)) return;
+    event.preventDefault();
+    setConfirming("install");
+  }
   return (
     <>
       <InfoDrawer
@@ -126,12 +134,13 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
         subtitle={app.name}
         isOpen
         isBusy={connect.isPending}
-        onClose={() => (stored || connected ? onClose() : setConfirming(true))}
+        onClose={() => (stored || connected ? onClose() : setConfirming("close"))}
         footer={connected ? (
           <Button label={t("providers.github.installTheApp")} variant="primary" href={installHref} />
         ) : (
           <>
-            <Button label={t("providers.github.installTheApp")} variant="secondary" href={installHref} />
+            <Button label={t("providers.github.installTheApp")} variant="secondary" href={installHref}
+              isDisabled={connect.isPending} onClick={askBeforeInstall} />
             <Button label={t("providers.github.saveToTheConnection")} variant="primary"
               isLoading={connect.isPending} onClick={() => connect.mutate()} />
           </>
@@ -188,16 +197,19 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
         </FoldedRows>
       </InfoDrawer>
       <OverlayPresence value={confirming}>
-        <ConfirmDialog
-          onClose={() => setConfirming(false)}
-          title={t("providers.github.closeWithoutTheKey")}
-          description={t("providers.github.thePrivateKeyIsNotSavedAnywhereAnd")}
-          actionLabel={t("providers.github.closeWithoutKey")}
-          onConfirm={() => {
-            setConfirming(false);
-            onClose();
-          }}
-        />
+        {(leaving) => (
+          <ConfirmDialog
+            onClose={() => setConfirming(undefined)}
+            title={t(leaving === "install" ? "providers.github.goToGitHubWithoutTheKey" : "providers.github.closeWithoutTheKey")}
+            description={t("providers.github.thePrivateKeyIsNotSavedAnywhereAnd")}
+            actionLabel={t(leaving === "install" ? "providers.github.continueWithoutKey" : "providers.github.closeWithoutKey")}
+            onConfirm={() => {
+              setConfirming(undefined);
+              if (leaving === "install") window.location.assign(installHref);
+              else onClose();
+            }}
+          />
+        )}
       </OverlayPresence>
     </>
   );

@@ -9,8 +9,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Files downloaded in Safari stay available while it asks whether to allow downloads from the site, also the private key
   of a new GitHub App and the import templates for changes and vulnerabilities.
-- Closing the panel of a new GitHub App asks first until its private key is saved to the connection or the person says
-  they stored it. A click on **Download key** or **Copy key** no longer counts as stored.
+- Closing the panel of a new GitHub App, or leaving it with **Install the App**, asks first until its
+  private key is saved to the connection or the person says they stored it. A click on **Download key** or **Copy key**
+  no longer counts as stored.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
