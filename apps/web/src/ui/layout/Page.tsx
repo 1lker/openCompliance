@@ -3,6 +3,7 @@ import { i18n } from "../../i18n";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListProps, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
+import { HStack } from "@astryxdesign/core/HStack";
 import { VStack } from "@astryxdesign/core/VStack";
 import { cloneElement, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useIsNarrow, useMediaQuery } from "../breakpoints";
@@ -618,6 +619,9 @@ function WorkspacePage({
   const phoneLeadFacts = narrow && plainFacts && !embedded && facts ? leadFacts : undefined;
 
   const headerRef = useRef<HTMLDivElement>(null);
+  const headerStatus = status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined);
+  // An embedded page leaves its title to the page around it, which does not know the record's state.
+  const embeddedStatus = embedded && !pendingHeader ? headerStatus : undefined;
   const mobileRegister = narrow && isAutoHeight && effectiveType === "register" && type === "register"
     && trailTarget !== undefined && !resolvedArrivalBack && !resolvedMark && !status && !slotClaims.status
     && showHeader && !pendingHeader && !phoneActions;
@@ -635,7 +639,7 @@ function WorkspacePage({
       frame.style.removeProperty("--oc-register-clearance");
     };
   }, [registerBar]);
-  const headerSlot = showHeader && (!embedded || hasTools) ? (
+  const headerSlot = showHeader && (!embedded || hasTools || embeddedStatus) ? (
     <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
       padding={6}
@@ -650,7 +654,7 @@ function WorkspacePage({
           registerActions={mobileRegister ? registerBar : undefined}
           title={resolvedTitle}
           mark={resolvedMark}
-          status={status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined)}
+          status={headerStatus}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
           primaryAction={primaryAction}
@@ -661,6 +665,7 @@ function WorkspacePage({
           titleSize={narrow ? "page" : activeHost?.titleSize}
           areaRefs={areaRefs}
         />))}
+        {embeddedStatus && <HStack>{embeddedStatus}</HStack>}
         {phoneLeadFacts && <FactShareContext.Provider value={{ share: "lead", labels: phoneLeadFacts }}>{facts}</FactShareContext.Provider>}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
