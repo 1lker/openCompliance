@@ -122,7 +122,7 @@ pub enum NotificationEventKind {
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
