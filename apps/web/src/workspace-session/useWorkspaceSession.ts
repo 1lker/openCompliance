@@ -335,13 +335,14 @@ export function useWorkspaceSession() {
   }, []);
 
   const resetScopeWatermarks = useCallback(() => {
+    // First, so what waits for the ended session finds its scope gone when the forms are cleared below.
+    scopeRevision.current += 1;
     clearToasts();
     deferredRefusalRef.current = undefined;
     clearDeferredFormAuthFailures();
     clearRefusal();
     sameScopeGateRef.current = false;
     verifiedSessionScopesRef.current.clear();
-    scopeRevision.current += 1;
     inFlightDataControllerRef.current?.abort();
     inFlightDataControllerRef.current = undefined;
     inFlightDataSeq.current = 0;
@@ -584,6 +585,7 @@ export function useWorkspaceSession() {
     sessionScopeName,
     gatedNavigation: sessionNavGated,
     attempt,
+    setAttempt,
     navRevision,
     scopeRevision,
     authClock,

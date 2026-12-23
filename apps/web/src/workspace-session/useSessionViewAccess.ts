@@ -1,9 +1,9 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { loadSession, type WorkspaceAccess } from "../api";
-import { sameAccess } from "../shared/access";
+import { sameAccess, sameMember } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { deferFormAuthFailure } from "../ui/overlay/formAuthGuard";
+import { deferFormAuthFailure, deferFormSessionChange, onSessionEndReleased } from "../ui/overlay/formAuthGuard";
 import { accessFailure } from "./selectors";
 import type { WorkspaceState } from "./types";
 
@@ -12,6 +12,7 @@ export function useSessionViewAccess({
   sessionScopeName,
   gatedNavigation,
   attempt,
+  setAttempt,
   navRevision,
   scopeRevision,
   authClock,
@@ -31,6 +32,7 @@ export function useSessionViewAccess({
   sessionScopeName: string;
   gatedNavigation: boolean;
   attempt: number;
+  setAttempt: Dispatch<SetStateAction<number>>;
   navRevision: number;
   scopeRevision: RefObject<number>;
   authClock: RefObject<number>;
@@ -81,6 +83,13 @@ export function useSessionViewAccess({
         latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, requestSeq);
         const landed = landAfterSignIn(next, attempt);
         const unchanged = accessRef.current !== undefined && sameAccess(accessRef.current, next);
+        // A changed role or scope of the same member waits for a form with typed input, and is read again when it closes.
+        if (!landed && !unchanged && accessRef.current && sameMember(accessRef.current, next) && deferFormSessionChange(() => {
+          if (revision === scopeRevision.current) setAttempt((value) => value + 1);
+        })) {
+          setVerifiedNavRevision((current) => Math.max(current, startedNav));
+          return;
+        }
         if (!landed) onScopeVerified(next, startedScope);
         setAccess((current) => current && sameAccess(current, next) ? current : next);
         setSessionResolved(true);
@@ -110,7 +119,16 @@ export function useSessionViewAccess({
               if (revision === scopeRevision.current) discardScope(failure);
             },
             signInSince: requestSeq,
-          })) return;
+          })) {
+            // The step this check was for is still unconfirmed, so it is checked again once the member is back.
+            if (wasGated) {
+              const stopWaiting = onSessionEndReleased(() => {
+                stopWaiting();
+                if (revision === scopeRevision.current) setAttempt((value) => value + 1);
+              });
+            }
+            return;
+          }
           discardScope(failure);
         } else if (requestSeq >= latestSession200SeqRef.current) {
           setSessionResolved(true);
@@ -126,6 +144,7 @@ export function useSessionViewAccess({
   }, [
     sessionView,
     attempt,
+    setAttempt,
     navRevision,
     scopeRevision,
     authClock,
