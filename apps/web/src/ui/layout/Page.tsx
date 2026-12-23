@@ -609,9 +609,9 @@ function WorkspacePage({
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
   // Keep the connector title and content aligned before and after setup adds Properties.
   const useRecordColumns = Boolean(asideFacts) || isConnector;
-  // Settings keep their own measure under area tabs so actions and fields share both edges.
-  const wideArea = resolvedAreaTabs && effectiveType !== "settings";
-  const frame = wideArea || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
+  // Every page under area tabs has the same frame, so the title and tabs stay put from tab to tab. Settings fields
+  // keep their readable width inside it (`page.css`).
+  const frame = resolvedAreaTabs || useRecordColumns ? "wide" : FRAME_BY_TYPE[effectiveType];
   const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
     <div className="oc-record-summary">{pending.summary}</div>
   ) : showHeader && isRecord && summary ? (
