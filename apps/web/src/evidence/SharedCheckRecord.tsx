@@ -39,14 +39,12 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DispositionText } from "../ui/status/DispositionText";
 import { WrittenText } from "../ui/WrittenText";
 import { checkCrumbs } from "./CheckDetail";
+import { REDACTED_VALUE } from "./checkFinding";
 import { CheckOutcome } from "./CheckOutcome";
 import { CheckSourceFacts, CheckSubject, sourceNoun } from "./CheckSourceFacts";
 import { ObservationDetailText } from "./ObservationDetailText";
 import { observationIdentifierItems } from "./observationIdentifiers";
 import type { SharedCheckItem } from "./sharedChecks";
-
-/** What a redacted copy holds in place of a hidden value. */
-const REDACTED_VALUE = "[REDACTED]";
 
 /** Reads an optional part of a stored receipt; one written in an older shape is left out. */
 function optionalPart<T>(value: unknown, decode: (value: unknown) => T): T | undefined {
@@ -60,13 +58,19 @@ function optionalPart<T>(value: unknown, decode: (value: unknown) => T): T | und
 
 /**
  * The check as the shared revision recorded it. A redacted copy hides named fields only, so what repeats a hidden
- * value elsewhere in the receipt (the source's target, the finding's records) is never shown from it. The state of the
+ * value elsewhere in the receipt (the source's target, the finding's records, a script's reason for a gap) is never shown from it. The state of the
  * connection is the operator's and stays out too.
  */
 function sharedCheckOf({ evidence, redacted }: AuditCheckEvidence): Check | undefined {
   const check = parsePinnedCheckEvidence(evidence);
   if (!check) return undefined;
-  if (redacted) return check.description === REDACTED_VALUE ? { ...check, description: "" } : check;
+  if (redacted) {
+    return {
+      ...check,
+      ...(check.description === REDACTED_VALUE && { description: "" }),
+      ...(check.selfReported && { selfReported: { ...check.selfReported, coverageReason: null } }),
+    };
+  }
   const { source: storedSource, finding: storedFinding } = evidence as Record<string, unknown>;
   const source = optionalPart(storedSource, decodeCheckSource);
   const finding = optionalPart(storedFinding, decodeFinding);
@@ -321,7 +325,7 @@ export function SharedCheckRecord({
             </OutcomeSection>
 
             {evidence?.exception
-              ? <PinnedException exception={evidence.exception} />
+              ? <PinnedException exception={evidence.exception} level={2} />
               : evidence?.coveredBy && <CoveredBy covering={evidence.coveredBy} linked={false} />}
 
             {(prowler || identifiers.length > 0) && (

@@ -28,7 +28,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { checkCrumbs } from "./CheckDetail";
 import { clearReturnFocus, pendingReturnFocus, rememberReturnFocus } from "./returnFocus";
-import { evidencePageSearch, openCheckSearch } from "./route";
+import { evidencePageSearch, openCheckSearch, SHARED_CHECK_ENGAGEMENT_PARAM } from "./route";
 import { SharedCheckRecord } from "./SharedCheckRecord";
 import { loadSharedChecks, type PinnedCheckSelection, type SharedCheckFollowUp, type SharedCheckItem } from "./sharedChecks";
 
@@ -51,6 +51,13 @@ function rowFollowUpFact(followUps: readonly SharedCheckFollowUp[]): string | nu
   if (answered > 0) return evidenceCount("answered", answered);
   if (waitingOp === 0) return null;
   return evidenceCount("waiting", waitingOp);
+}
+
+/** The Evidence URL of one shared check, in its engagement. */
+function sharedCheckSearch({ engagement, selection }: SharedCheckItem): string {
+  const params = new URLSearchParams(openCheckSearch(evidencePageSearch(null), { id: selection.checkId }));
+  params.set(SHARED_CHECK_ENGAGEMENT_PARAM, engagement.id);
+  return `?${params}`;
 }
 
 type EngagementChecks = { engagement: AuditEngagement; items: SharedCheckItem[] };
@@ -82,17 +89,19 @@ function checkLoadErrorText(error: unknown): string {
 export default function ReviewerSharedEvidence({
   access,
   requestedCheckId,
+  requestedEngagementId,
   onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   requestedCheckId?: string;
+  /** The engagement whose copy of the check is meant; a link without it opens the first one. */
+  requestedEngagementId?: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
-  const [selectedKey, setSelectedKey] = useState<string | undefined>(undefined);
   const [feedbackDrawer, setFeedbackDrawer] = useState<FeedbackDrawerKind>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -121,12 +130,12 @@ export default function ReviewerSharedEvidence({
   const groups = useMemo(() => groupByEngagement(items), [items]);
   const ordered = useMemo(() => groups.flatMap((group) => group.items), [groups]);
 
-  /** The check the URL names; the pressed row tells apart one check shared in two engagements. */
+  /** The check the URL names, in the engagement it names: one check can be shared in two. */
   const activeItem = useMemo(() => {
     if (!requestedCheckId) return undefined;
     const matches = ordered.filter((item) => item.selection.checkId === requestedCheckId);
-    return matches.find((item) => item.key === selectedKey) ?? matches[0];
-  }, [ordered, requestedCheckId, selectedKey]);
+    return matches.find((item) => item.engagement.id === requestedEngagementId) ?? matches[0];
+  }, [ordered, requestedCheckId, requestedEngagementId]);
 
   const missingRequestedCheck = Boolean(requestedCheckId && sharedQuery.isSuccess && !activeItem);
   const canInspectActive = Boolean(activeItem && isReviewerInspectableSelection(activeItem.selection));
@@ -175,9 +184,8 @@ export default function ReviewerSharedEvidence({
 
   const handleSelectItem = useCallback(
     (item: SharedCheckItem) => {
-      setSelectedKey(item.key);
       setFeedbackDrawer(null);
-      onNavigateSearch(openCheckSearch("?view=evidence", { id: item.selection.checkId }), { settled: true });
+      onNavigateSearch(sharedCheckSearch(item), { settled: true });
     },
     [onNavigateSearch],
   );
@@ -265,9 +273,9 @@ export default function ReviewerSharedEvidence({
           />
         ) : undefined}
         metaTitle={[reviewState, followUp, item.selection.repository].filter(Boolean).join(", ")}
-        href={hrefForViewSearch(openCheckSearch("?view=evidence", { id: item.selection.checkId }))}
+        href={hrefForViewSearch(sharedCheckSearch(item))}
         onActivate={() => handleSelectItem(item)}
-        triggerRef={item.selection.checkId === pendingReturnFocus() ? focusReturnRow : undefined}
+        triggerRef={item.key === pendingReturnFocus() ? focusReturnRow : undefined}
       />
     );
   };
@@ -308,13 +316,13 @@ export default function ReviewerSharedEvidence({
       <SharedCheckRecord
         key={activeItem.key}
         item={activeItem}
-        evidence={canInspectActive ? checkQuery.data : undefined}
+        evidence={canInspectActive && !checkQuery.isError ? checkQuery.data : undefined}
         isPending={canInspectActive && checkQuery.isPending}
         loadError={canInspectActive && checkQuery.isError ? checkLoadErrorText(checkQuery.error) : undefined}
         onRetry={() => void checkQuery.refetch()}
         onOpenFeedback={setFeedbackDrawer}
         checksHref={checksHref}
-        onLeave={() => rememberReturnFocus(activeItem.selection.checkId)}
+        onLeave={() => rememberReturnFocus(activeItem.key)}
         headingRef={headingRef}
         notice={partialFailureNotice}
         overlays={overlays}
