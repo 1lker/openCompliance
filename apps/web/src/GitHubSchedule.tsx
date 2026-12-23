@@ -30,6 +30,7 @@ import { reachesSection } from "./workspace-session/capabilities";
 import { sameAccess } from "./shared/access";
 import { isAuthError } from "./shared/apiError";
 import { isRecord, isTimestamp } from "./shared/decoders";
+import { REVALIDATE_INTERVAL_MS } from "./shared/queryTiming";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { TextLink } from "./ui/layout/TextLink";
 
@@ -67,7 +68,7 @@ function isRun(value: unknown): value is Run {
   );
 }
 
-async function readSummary(signal: AbortSignal, before?: string, update?: Update): Promise<Summary> {
+export async function readSummary(signal: AbortSignal, before?: string, update?: Update): Promise<Summary> {
   const path = before ? `${schedulePath}?${new URLSearchParams({ before })}` : schedulePath;
   const response = await fetch(path, {
     signal,
@@ -99,6 +100,7 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
     memberId: payload.memberId,
     configured: payload.configured,
     requiresScopeRefresh: payload.requiresScopeRefresh,
+    running: payload.running === true,
     schedule: payload.schedule,
     coverage: payload.coverage ?? null,
     repositories: decodeRollUp(payload.repositories),
@@ -173,7 +175,12 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
  * The GitHub schedule's read and its writes, shared by Home's region (roles without the GitHub page) and the GitHub page,
  * where the schedule is a fact with its actions beside it and the runs are their own region.
  */
-export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useGitHubSchedule(
+  access: WorkspaceAccess,
+  onAccessChange: (error?: ApiError) => void,
+  /** A run that was under way has ended. */
+  onRunEnded?: () => void,
+) {
   const { t } = useTranslation("evidence-connectors");
   const { workspaceId, memberId } = access;
   // The session this schedule was opened with, presets included: a change of presets alone is a new session.
@@ -188,8 +195,15 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
   const toast = useActionToast();
   const [attempt, setAttempt] = useState(0);
   const [older, setOlder] = useState(false);
+  const olderRef = useRef(older);
+  const runEnded = useRef(onRunEnded);
+  useLayoutEffect(() => {
+    olderRef.current = older;
+    runEnded.current = onRunEnded;
+  });
   const [backfill, setBackfill] = useState<Run>();
   const pending = useRef(false);
+  const requests = useRef(0);
   const scheduleOpener = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
   const revalidation = useRef<object | null>(null);
@@ -276,6 +290,42 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
     return () => controller.abort();
   }, [attempt, memberId, onAccessChange, revalidateAccess, workspaceId]);
 
+  /** Reads the schedule again without a word, and says whether a run is under way. A failed read keeps what stands. */
+  const refresh = useCallback(async (): Promise<boolean> => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return false;
+    const asked = requests.current;
+    try {
+      const next = await readSummary(withRequestTimeout(signal, SESSION_TIMEOUT_MS));
+      if (signal.aborted) return false;
+      if (!sameScope(next, workspaceId, memberId)) {
+        onAccessChange();
+        return false;
+      }
+      // A save or another page of runs that answered meanwhile is newer.
+      if (asked !== requests.current) return next.running;
+      // Older runs that someone is reading stay in place.
+      setSummary((current) => (current && olderRef.current ? { ...next, runs: current.runs, nextBefore: current.nextBefore } : next));
+      return next.running;
+    } catch (failure) {
+      if (!signal.aborted && isAuthError(failure)) void revalidateAccess(failure, signal, "action");
+      return false;
+    }
+  }, [memberId, onAccessChange, revalidateAccess, workspaceId]);
+
+  const running = summary?.running === true;
+  useEffect(() => {
+    if (!running) return;
+    const interval = window.setInterval(() => void refresh(), REVALIDATE_INTERVAL_MS);
+    return () => window.clearInterval(interval);
+  }, [refresh, running]);
+
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running) runEnded.current?.();
+    wasRunning.current = running;
+  }, [running]);
+
   async function run(action: Action, intervalHours?: number) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || !summary || pending.current) return;
@@ -291,6 +341,7 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
           ? { workspaceId, memberId, intervalHours: summary.schedule.intervalHours, enabled: false }
           : undefined;
     pending.current = true;
+    requests.current += 1;
     setBusy(action);
     setError("");
     try {
@@ -339,9 +390,9 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
   }
 
   return {
-    workspaceId, memberId, summary, enabled, changesSchedule, editing, busy, initialError, error, older, backfill,
-    setBackfill, canBackfill, backfillSignal, scheduleOpener, lifetime, revalidateAccess, run, retryInitial, openEditor,
-    closeEditor,
+    workspaceId, memberId, summary, enabled, running, changesSchedule, editing, busy, initialError, error, older, backfill,
+    setBackfill, canBackfill, backfillSignal, scheduleOpener, lifetime, revalidateAccess, run, refresh, retryInitial,
+    openEditor, closeEditor,
   };
 }
 

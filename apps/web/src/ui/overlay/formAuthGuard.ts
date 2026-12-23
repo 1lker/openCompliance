@@ -1,11 +1,20 @@
-import type { ApiError } from "../../shared/apiError";
+import { isAuthError, type ApiError } from "../../shared/apiError";
+import { signedOutOnPurpose } from "../../workspace-session/sessionHint";
 
 export type FormAuthErrorKind = 401 | 403;
 
+/** On the document while `SessionLock` is up: `panel.css` hides everything but the lock. */
+export const SESSION_LOCKED_ATTR = "data-oc-session-locked";
+
+/** Whether the page is hidden because the session ended while a form held typed input. */
+export function isSessionLocked(): boolean {
+  return document.documentElement.hasAttribute(SESSION_LOCKED_ATTR);
+}
+
 export type FormAuthDeferred = {
-  /** Runs if the member closes or dismisses the drawer without a successful retry. */
+  /** Runs if the member closes or dismisses the form without a successful retry. */
   onDismiss: () => void;
-  /** Runs if a subsequent retry saves cleanly and closes the drawer. */
+  /** Runs if a subsequent retry saves cleanly and closes the form. */
   onCancel?: () => void;
   /**
    * For a deferred sign-in: the session clock when the session was found ended. A session check started after it
@@ -15,15 +24,15 @@ export type FormAuthDeferred = {
 };
 
 type GuardEntry = {
-  /** True while this drawer is saving or holds a refused save. */
+  /** True while this form is saving or holds a refused save. */
   isGuardingSave: () => boolean;
-  /** True while this drawer is saving or holds typed input whose save was refused because the session ended. */
+  /** True while this form is saving, holds typed input or waits for the sign-in, and holds no password, token or key. */
   isGuardingSessionEnd: () => boolean;
-  /** True while this drawer holds typed input, is saving, or holds a refused save. */
+  /** True while this form holds typed input, is saving, or holds a refused save. */
   isGuardingDraft: () => boolean;
-  /** Shows the recovery banner inside the drawer and defers teardown until the drawer closes. */
+  /** Shows the refusal (403) or hides the page (401), and defers teardown until the form closes. */
   defer: (kind: FormAuthErrorKind, deferred: FormAuthDeferred, options?: { updateOnly?: boolean }) => void;
-  /** Applies the same member's new session when the drawer closes, ahead of any teardown the drawer defers. */
+  /** Applies the same member's new session when the form closes, ahead of any teardown it defers. */
   holdSessionChange: (apply: () => void) => void;
   /** Ends a deferred sign-in once a session check started after `sessionSeq`'s failure confirms the same member. */
   releaseSignIn: (sessionSeq: number) => void;
@@ -51,36 +60,53 @@ function activeEntry(guards: (entry: GuardEntry) => boolean): GuardEntry | undef
 
 const guardsSave = (entry: GuardEntry) => entry.isGuardingSave();
 
+/** The form that a refusal of this kind waits for. A sign-out made on purpose in this browser waits for none. */
+function guardFor(kind: FormAuthErrorKind): GuardEntry | undefined {
+  if (kind === 403) return activeEntry(guardsSave);
+  return signedOutOnPurpose() ? undefined : activeEntry((entry) => entry.isGuardingSessionEnd());
+}
+
 /**
- * Keeps an open `FormDrawer` mounted with its typed input when a 401 or 403 reaches the session, deferring the
- * sign-in or view refusal until the member dismisses the drawer without a successful retry. A 403 is held while the
- * drawer saves or holds a refused save; a 401 only while it saves or holds typed input whose save was refused
- * because the session ended, so a sign-out found any other way still reaches the sign-in at once.
+ * Whether an ended session waits for an open form. A read behind that form waits too instead of failing, because a
+ * screen that shows its refusal takes the form away with what was typed.
+ */
+export function isSessionEndHeld(): boolean {
+  return guardFor(401) !== undefined;
+}
+
+/**
+ * Keeps an open form drawer or dialog mounted with its typed input when a 401 or 403 reaches the session, deferring the
+ * sign-in or view refusal until the member dismisses the form without a successful retry. A 403 is held while the form
+ * saves or holds a refused save. A 401 is held while it saves or holds typed input, with the whole page hidden
+ * (`SessionLock`) until the same member signs in again; a sign-out made on purpose in this browser holds nothing.
  */
 export function deferFormAuthFailure(kind: FormAuthErrorKind, deferred: FormAuthDeferred): boolean {
-  const entry = activeEntry(kind === 401 ? (candidate) => candidate.isGuardingSessionEnd() : guardsSave);
+  const entry = guardFor(kind);
   if (!entry) return false;
   entry.defer(kind, deferred);
   return true;
 }
 
 /**
- * Updates an already-deferred `FormDrawer`'s recovery banner and dismissal callback (for example,
- * when a background session recheck after a 403 save discovers the session ended with 401).
+ * Changes the refusal a form already holds (for example, when the session check after a refused save finds the session
+ * ended). False when no form may hold it: the caller then applies the refusal itself.
  */
 export function updateDeferredFormAuthFailure(
   kind: FormAuthErrorKind,
   deferred: FormAuthDeferred,
 ): boolean {
-  const entry = activeEntry(guardsSave);
-  if (!entry) return false;
+  if (kind === 401 && signedOutOnPurpose()) return false;
+  const entry = activeEntry((candidate) =>
+    candidate.isGuardingSave() && (kind === 403 || candidate.isGuardingSessionEnd()));
+  // The form that held the refusal may not be kept past its session, while another one that is open may.
+  if (!entry) return deferFormAuthFailure(kind, deferred);
   entry.defer(kind, deferred, { updateOnly: true });
   return true;
 }
 
 /**
- * Holds a changed role or scope of the same member until the drawer that holds typed input, saves or holds a refused
- * save closes: applying it now would unmount the drawer with what was typed.
+ * Holds a changed role or scope of the same member until the form that holds typed input, saves or holds a refused
+ * save closes: applying it now would unmount the form with what was typed.
  */
 export function deferFormSessionChange(apply: () => void): boolean {
   const entry = activeEntry((candidate) => candidate.isGuardingDraft());
@@ -89,7 +115,7 @@ export function deferFormSessionChange(apply: () => void): boolean {
   return true;
 }
 
-/** Whether an open drawer holds a refused save, so the screen behind it stays mounted. */
+/** Whether an open form holds a refused save, so the screen behind it stays mounted. */
 function isFormAuthFailureDeferred(): boolean {
   return activeEntry(guardsSave) !== undefined;
 }
@@ -111,12 +137,36 @@ export function stopUnlessDeferred(stop: () => void): void {
   if (!isFormAuthFailureDeferred()) stop();
 }
 
+/**
+ * For a form or a screen that closes on any failure of scope, once the session knows of it: a 401 or 403 that an open
+ * form holds leaves it, any other failure closes it. False when it stays.
+ */
+export function closeAfterRefusal(failure: unknown, close: () => void): boolean {
+  if (isAuthError(failure) && isFormAuthFailureDeferred()) return false;
+  close();
+  return true;
+}
+
+const releaseListeners = new Set<() => void>();
+
+/** Calls back once a session that ended is settled: the same member is back, or what was kept is dropped. */
+export function onSessionEndReleased(listener: () => void): () => void {
+  releaseListeners.add(listener);
+  return () => { releaseListeners.delete(listener); };
+}
+
+function notifyReleased(): void {
+  for (const listener of [...releaseListeners]) listener();
+}
+
 /** Ends deferred sign-ins once a session check started after `sessionSeq` confirms the same member again. */
 export function releaseDeferredFormSignIns(sessionSeq: number): void {
   for (const entry of entries) entry.releaseSignIn(sessionSeq);
+  notifyReleased();
 }
 
 /** Drops deferred auth teardowns when the member explicitly signs out or replaces the session. */
 export function clearDeferredFormAuthFailures(): void {
   for (const entry of entries) entry.clearDeferred();
+  notifyReleased();
 }

@@ -13,6 +13,7 @@ use base64::{
 };
 use chrono::Utc;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use open_compliance_google_workspace::alert_center::{ALLOWED_TOKEN_URIS, TOKEN_URI};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -26,7 +27,6 @@ pub(crate) const READ_ONLY_SCOPES: &[&str] = &[
 /// allow policy only under this one. The service account's roles keep these calls read-only.
 pub(crate) const PLATFORM_SCOPES: &[&str] = &["https://www.googleapis.com/auth/cloud-platform"];
 
-const TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
 const IAM_CREDENTIALS: &str = "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts";
 const METADATA_TOKEN: &str =
     "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
@@ -218,15 +218,18 @@ pub async fn scope_metadata_urls<F: std::future::Future>(
         .await
 }
 
-fn effective_token_uri(explicit: Option<&str>) -> String {
-    if let Some(uri) = explicit {
-        return uri.to_owned();
-    }
+/// Where a signed assertion or refresh token is exchanged. `None` when the credential file names an
+/// address that is not Google's.
+fn effective_token_uri(explicit: Option<&str>) -> Option<String> {
     #[cfg(any(test, feature = "test-support"))]
     if let Ok(uri) = TEST_TOKEN_URI.try_with(Clone::clone) {
-        return uri;
+        return Some(uri);
     }
-    TOKEN_URI.to_owned()
+    let uri = explicit
+        .map(str::trim)
+        .filter(|uri| !uri.is_empty())
+        .unwrap_or(TOKEN_URI);
+    ALLOWED_TOKEN_URIS.contains(&uri).then(|| uri.to_owned())
 }
 
 fn effective_iam_credentials() -> String {
@@ -317,7 +320,7 @@ async fn signed_assertion(
     token_uri: Option<&str>,
     scopes: &[&str],
 ) -> Result<String, AuthError> {
-    let uri = effective_token_uri(token_uri);
+    let uri = effective_token_uri(token_uri).ok_or(AuthError::Unreadable)?;
     let now = Utc::now().timestamp();
     let claims = Claims {
         iss: email,
@@ -364,7 +367,7 @@ async fn adc_token_with_identity(
             refresh_token,
             ..
         } => {
-            let uri = effective_token_uri(None);
+            let uri = effective_token_uri(None).ok_or(AuthError::Unreadable)?;
             let token = exchange(
                 client,
                 &uri,

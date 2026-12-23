@@ -687,16 +687,25 @@ impl ReturnedRepository {
     }
 }
 
-/// A repository the workspace listed, and since when it is selected. A test that passes on the
-/// others does not speak for a selected one while no run has read it (`checks::target_never_read`).
+/// A repository the workspace listed, and since when it is selected, or a subscription or project,
+/// since when it is to be read and until when it was. A test that passes on the others does not speak
+/// for a selected one while no run has read it (`checks::target_never_read`).
 #[derive(FromRow)]
 struct ChosenTarget {
     provider: String,
     target_id: String,
     since: Option<DateTime<Utc>>,
+    removed_at: Option<DateTime<Utc>>,
 }
 
-/// Whether a target chosen by `end` is in none of a test's latest `runs`, while another one is.
+impl ChosenTarget {
+    /// Whether the connector was to read it at `end`.
+    fn is_chosen(&self, end: DateTime<Utc>) -> bool {
+        self.since.is_some_and(|since| since < end) && self.removed_at.is_none_or(|at| at >= end)
+    }
+}
+
+/// Whether a target chosen at `end` is in none of a test's latest `runs`, while another one is.
 fn misses_target(
     chosen: &[ChosenTarget],
     provider: &str,
@@ -709,8 +718,7 @@ fn misses_target(
         .collect();
     let is_read = |target: &ChosenTarget| read.contains(target.target_id.as_str());
     let mut own = chosen.iter().filter(|target| target.provider == provider);
-    own.clone().any(is_read)
-        && own.any(|target| target.since.is_some_and(|since| since < end) && !is_read(target))
+    own.clone().any(is_read) && own.any(|target| target.is_chosen(end) && !is_read(target))
 }
 
 /// The latest run on every target, by the test's provider and rule.
@@ -721,8 +729,8 @@ type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>
 /// leaving out the passes that no longer counted then and a run that was not applicable.
 /// A pull request's pass reads as insufficient evidence while a repository's window was `unread`,
 /// a pass on AWS while one of the `accounts` was not read, any pass while one of the `chosen`
-/// repositories was never read, and any pass while one of the `repositories` was not read again, for the pull requests by the `scheduled` runs. That
-/// repository's own old result reads the same.
+/// targets was never read, and any pass while one of the `repositories` was not read again, for the
+/// pull requests by the `scheduled` runs. That repository's own old result reads the same.
 #[allow(clippy::too_many_arguments)]
 fn recorded_tests(
     latest: &LatestRuns<'_>,
@@ -1295,10 +1303,14 @@ async fn compute(
     .await
     .map_err(database_unavailable)?;
     let chosen: Vec<ChosenTarget> = sqlx::query_as(
-        "SELECT asked.provider, known.target_id, chosen.since
+        "SELECT asked.provider, known.target_id, chosen.since, NULL::timestamptz AS removed_at
          FROM unnest($2::text[]) AS asked(provider)
          CROSS JOIN LATERAL connector_known_targets($1, asked.provider) known
-         LEFT JOIN LATERAL connector_chosen_targets($1, asked.provider) chosen USING (target_id)",
+         LEFT JOIN LATERAL connector_chosen_targets($1, asked.provider) chosen USING (target_id)
+         UNION ALL
+         -- A past day keeps what it said of a never read subscription or project taken off since.
+         SELECT provider, target_id, since, removed_at FROM connector_read_targets
+         WHERE workspace_id = $1 AND removed_at IS NOT NULL",
     )
     .bind(workspace)
     .bind(

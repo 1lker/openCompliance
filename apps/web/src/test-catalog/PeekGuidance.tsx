@@ -3,7 +3,6 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { TightStack } from "../ui/layout";
 import { PeekBand } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
-import { CHANGE_APPROVAL_TEST } from "./constants";
 import { heldBackByUnsharedAccounts, isUnreadTarget, isUnshared } from "./display";
 import { gapStep } from "./gapSteps";
 import type { TestCatalogEntry } from "./transport";
@@ -24,9 +23,11 @@ function scheduledStep(reason: string | null) {
 }
 
 /** The catalog's remediation describes a failure. An incomplete read needs its own next step. */
-export function PeekGuidance({ entry, result }: {
+export function PeekGuidance({ entry, result, mayRun }: {
   entry: TestCatalogEntry;
   result: string | null;
+  /** The result card above offers "Run again". */
+  mayRun: boolean;
 }) {
   const { t } = useTranslation("security-operations");
   const title = t("tests.peekHowToFix");
@@ -39,25 +40,26 @@ export function PeekGuidance({ entry, result }: {
 
   return (
     <PeekBand title={title}>
-      <GapGuidance entry={entry} showScope />
+      <GapGuidance entry={entry} showScope mayRun={mayRun} />
     </PeekBand>
   );
 }
 
 /**
  * The steps that settle a test's gaps, as text keys: only steps for a gap the collector named. Where nothing beside
- * them says which target was not read (`standsAlone`), the step for it says so itself.
+ * them says which target was not read (`standsAlone`), the step for it says so itself; below a button that runs the
+ * test (`mayRun`), it names the button.
  */
-export function gapActions(entry: TestCatalogEntry, standsAlone = false): ReadonlySet<string> {
+export function gapActions(entry: TestCatalogEntry, standsAlone = false, mayRun = false): ReadonlySet<string> {
   const actions = new Set<string>();
-  const [nextRun, nextScheduledRun] = standsAlone
-    ? ["tests.gapUnreadRun", "tests.gapUnreadScheduledRun"] : ["tests.gapNextRun", "tests.gapNextScheduledRun"];
+  const unread = standsAlone ? "tests.gapUnreadRun" : "tests.gapNextRun";
+  const nextRun = mayRun ? "tests.gapPeekRun" : unread;
   for (const scope of entry.scopes) {
     if (scope.lapsed || scope.result !== "insufficient_evidence") continue;
     const scheduled = scheduledStep(scope.runReason);
     if (scheduled) actions.add(scheduled);
     if (isUnreadTarget(scope)) {
-      actions.add(entry.ruleId === CHANGE_APPROVAL_TEST ? nextScheduledRun : nextRun);
+      actions.add(nextRun);
       continue;
     }
     for (const reason of scope.coverageReasons) actions.add(gapStep(reason, entry.ruleId));
@@ -65,15 +67,18 @@ export function gapActions(entry: TestCatalogEntry, standsAlone = false): Readon
   return actions;
 }
 
-export function GapGuidance({ entry, showScope = false, stepsSaid = false }: {
+export function GapGuidance({ entry, showScope = false, stepsSaid = false, mayRun = false }: {
   entry: TestCatalogEntry;
   showScope?: boolean;
   /** The page's opening sentence already names the steps. */
   stepsSaid?: boolean;
+  mayRun?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
+  const { t: connector } = useTranslation("evidence-connectors");
   // The page counts several targets above the steps, and a panel names the one it speaks of.
-  const actions = gapActions(entry, !showScope && entry.scopes.length > 1);
+  const actions = gapActions(entry, !showScope && entry.scopes.length > 1, mayRun);
+  const action = connector("providers.common.runAgain");
   const provider = providerDisplay[entry.provider].label;
   const permissions = actions.has(gapStep("missing_permission")) ? entry.permissions : [];
   // Nothing was assessed in part where no run has read the target yet, and a lapsed result has no step here.
@@ -84,7 +89,7 @@ export function GapGuidance({ entry, showScope = false, stepsSaid = false }: {
   return (
     <TightStack>
       {showScope && scope && <WrittenText>{t("tests.gapRead", { provider, scope })}</WrittenText>}
-      {!stepsSaid && [...actions].map((key) => <WrittenText key={key}>{t(key, { provider })}</WrittenText>)}
+      {!stepsSaid && [...actions].map((key) => <WrittenText key={key}>{t(key, { provider, action })}</WrittenText>)}
       {permissions.length > 0 && (
         <WrittenText>{t("tests.permissionsTitle")} · {permissions.join(", ")}</WrittenText>
       )}

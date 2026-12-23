@@ -160,6 +160,10 @@ async fn production_base_url_blocks_loopback_unspecified_and_link_local_while_al
     for allowed in [
         ("https://gitlab.com/", "https://gitlab.com"),
         (
+            "HTTPS://GitLab.Corp.Example:443/",
+            "https://gitlab.corp.example",
+        ),
+        (
             "https://gitlab.corp.example/gitlab/",
             "https://gitlab.corp.example/gitlab",
         ),
@@ -751,14 +755,14 @@ async fn db_disconnect_stops_collection_wipes_token_records_not_configured_and_i
     .await
     .unwrap();
     assert!(
-        routes::finish_disconnect(&mut tx, &workspace, "op-1", true)
+        routes::finish_disconnect(&mut tx, &workspace, "op-1", true, &None)
             .await
             .unwrap()
     );
     // 325-38: Second disconnect when both connection and inventory are already disconnected
     // returns false and emits no duplicate event.
     assert!(
-        !routes::finish_disconnect(&mut tx, &workspace, "op-1", false)
+        !routes::finish_disconnect(&mut tx, &workspace, "op-1", false, &None)
             .await
             .unwrap()
     );
@@ -771,7 +775,7 @@ async fn db_disconnect_stops_collection_wipes_token_records_not_configured_and_i
         .await
         .unwrap();
     assert!(
-        routes::finish_disconnect(&mut tx2, &workspace, "op-1", true)
+        routes::finish_disconnect(&mut tx2, &workspace, "op-1", true, &None)
             .await
             .unwrap()
     );
@@ -887,7 +891,7 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
     // Disconnect then switch to target B: purges instance-bound tables while preserving historical
     // `checks` and `gitlab_runs`.
     assert!(
-        store::disconnect_by_ids(&mut tx, &workspace, "op-1")
+        store::disconnect_by_ids(&mut tx, &workspace, "op-1", None)
             .await
             .unwrap()
     );

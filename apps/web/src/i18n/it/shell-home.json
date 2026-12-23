@@ -9,7 +9,9 @@
   "refusedSave": {
     "expired": "La sessione è terminata",
     "denied": "Non si dispone dell’autorizzazione per salvare",
-    "signIn": "Copiare ciò che serve oppure accedere in un’altra scheda e salvare di nuovo.",
+    "kept": "Ciò che ha scritto è ancora qui. Acceda di nuovo come la stessa persona nella nuova scheda, poi torni a questa.",
+    "signIn": "Accedi",
+    "discardBody": "La sessione è terminata e ciò che ha scritto andrà perso.",
     "checkRole": "Copiare ciò che serve prima di chiudere oppure chiedere a un amministratore di verificare il ruolo.",
     "back": "Indietro non è disponibile finché il salvataggio è rifiutato. {{submit}} riprova e {{cancel}} chiude il pannello.",
     "saving": "Salvataggio"

@@ -46,6 +46,7 @@ import { useAzureConnection, type AzureVerificationState } from "./useAzureConne
 import { ConnectorTestList } from "../connectors/ConnectorResults";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { summarizeTargets } from "../connectors/targetResults";
+import { testTitle } from "../i18n/testTitles";
 
 const credentialLabels: Record<AzureCredentialSource, string> = {
   get client_secret() { return connectorText("providers.common.clientSecretFile"); },
@@ -235,7 +236,7 @@ function NotConfigured({ connection, access }: {
     >
       <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
         <Rows aria-label={t("providers.azure.azureTests")}>
-          {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{test.title}</Text>} />)}
+          {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{testTitle(test.title)}</Text>} />)}
         </Rows>
       </ConnectorTestsRegion>
     </ConnectorScreen>

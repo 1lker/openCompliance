@@ -433,9 +433,10 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass that no longer counts,
 /// `result_counts`, left out as no result; a pass while a connected AWS account was never read, or a
-/// repository not since it was selected or is back in scope, counts as insufficient evidence, and so does that repository's own old
-/// result; a failing or insufficient run holds the control back until a later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
-/// time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
+/// repository, subscription or project not since it was added or is back, counts as insufficient
+/// evidence, and so does that repository's own old result; a failing or insufficient run
+/// holds the control back until a later run on its target replaces it), with that run's `check_id`,
+/// `title` and `checked_at`, the time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
 /// that was not applicable and a test the workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day reads the ones its caller recorded ([`recorded_test_results`]),
 /// or the checks attached to the control alone.

@@ -518,7 +518,25 @@ struct Document<'n> {
     tables: Vec<Table<'n>>,
     /// The paragraphs outside tables that are questions, and the questions in cards and in table
     /// rows of one joined cell.
-    questions: Vec<(Block<'n>, Below<'n>)>,
+    questions: Vec<Written<'n>>,
+}
+
+/// A question outside the rows of a table with an answer column.
+struct Written<'n> {
+    block: Block<'n>,
+    below: Below<'n>,
+    /// The heading it stands under.
+    heading: Option<String>,
+}
+
+impl<'n> Written<'n> {
+    fn without_place(block: Block<'n>) -> Self {
+        Self {
+            block,
+            below: Below::Unclear,
+            heading: None,
+        }
+    }
 }
 
 impl<'n> Document<'n> {
@@ -534,6 +552,8 @@ impl<'n> Document<'n> {
         };
         let mut names = HashSet::new();
         let mut line = String::new();
+        // The open headings and their levels, the closest one last.
+        let mut headings: Vec<(u32, String)> = Vec::new();
         let mut closing = Closing::default();
         // How many fields are open: a table of contents is one field over many paragraphs.
         let mut fields = 0_i32;
@@ -548,13 +568,23 @@ impl<'n> Document<'n> {
                     }
                     let level = source.heading(block.node);
                     closing.pass(&text, level);
+                    if let Some(level) = level {
+                        headings.retain(|(above, _)| *above < level);
+                    }
                     if asks(&text) {
                         let below = if closing.is_closed() {
                             Below::Unclear
                         } else {
                             below(source, *block, &blocks[index + 1..])
                         };
-                        document.questions.push((*block, below));
+                        document.questions.push(Written {
+                            block: *block,
+                            below,
+                            heading: headings.last().map(|(_, heading)| heading.clone()),
+                        });
+                    }
+                    if let Some(level) = level {
+                        headings.push((level, shortened(&text)));
                     }
                     line = text;
                 }
@@ -596,7 +626,9 @@ impl<'n> Document<'n> {
                                 && heads_question(&name.text(xml))
                                 && !question.text(xml).is_empty()
                             {
-                                document.questions.push((question.block, Below::Unclear));
+                                document
+                                    .questions
+                                    .push(Written::without_place(question.block));
                             }
                         }
                     }
@@ -605,7 +637,7 @@ impl<'n> Document<'n> {
                             if let [cell] = cells.as_slice()
                                 && asks(&cell.text(xml))
                             {
-                                document.questions.push((cell.block, Below::Unclear));
+                                document.questions.push(Written::without_place(cell.block));
                             }
                         }
                     }
@@ -1338,8 +1370,11 @@ pub fn each_sheet<E>(
     if !document.questions.is_empty() {
         let rows: Vec<(u32, Row)> = (1..=ROWS_MAX)
             .zip(&document.questions)
-            .map(|(number, (question, _))| {
-                (number, Row::from([(WRITTEN_QUESTION, question.text(xml))]))
+            .map(|(number, question)| {
+                (
+                    number,
+                    Row::from([(WRITTEN_QUESTION, question.block.text(xml))]),
+                )
             })
             .collect();
         if let Err(failure) = read(Part {
@@ -1399,12 +1434,15 @@ pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Ve
 
 fn ask(xml: &str, document: &Document<'_>, spot: &Spot) -> Option<Asked> {
     if spot.sheet.is_empty() {
-        let (_, below) = written(document, spot.row)?;
+        let Written { below, heading, .. } = written(document, spot.row)?;
         if spot.answer_column != WRITTEN_ANSWER || matches!(below, Below::Unclear) {
             return None;
         }
         return Some(Asked {
-            place: Some(AnswerPlace::Below { question: spot.row }),
+            place: Some(AnswerPlace::Below {
+                question: spot.row,
+                heading: heading.clone(),
+            }),
             choices: match below {
                 Below::Into(next) => next.slot(xml)?.choices.unwrap_or_default(),
                 _ => Vec::new(),
@@ -1441,7 +1479,7 @@ fn ask(xml: &str, document: &Document<'_>, spot: &Spot) -> Option<Asked> {
     })
 }
 
-fn written<'d, 'n>(document: &'d Document<'n>, number: u32) -> Option<&'d (Block<'n>, Below<'n>)> {
+fn written<'d, 'n>(document: &'d Document<'n>, number: u32) -> Option<&'d Written<'n>> {
     document
         .questions
         .get(usize::try_from(number).ok()?.checked_sub(1)?)
@@ -1507,8 +1545,12 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
                     put(comment, &filling.answer, &mut edits)?;
                 }
             }
-            AnswerPlace::Below { question } => {
-                let (question, below) = written(&document, question)?;
+            AnswerPlace::Below { question, .. } => {
+                let Written {
+                    block: question,
+                    below,
+                    ..
+                } = written(&document, question)?;
                 match below {
                     Below::Unclear => return None,
                     Below::Into(next) => put(next.slot(xml)?, chosen, &mut edits)?,
@@ -1605,7 +1647,10 @@ pub(super) mod tests {
             comment_header: None,
             replaces: None,
         };
-        let below = |question| AnswerPlace::Below { question };
+        let below = |question| AnswerPlace::Below {
+            question,
+            heading: None,
+        };
         // A tick box, a cell joined with the one below, what the customer fills in and a question
         // with its options below take no answer.
         assert_eq!(
