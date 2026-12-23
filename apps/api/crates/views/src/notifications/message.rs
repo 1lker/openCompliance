@@ -198,8 +198,9 @@ fn consequence(kind: NotificationEventKind) -> Option<&'static str> {
     }
 }
 
-/// The headline of an event with what follows from it, without the last full stop.
+/// The headline of an event with what follows from it, without the last full stop. A title may bring its own.
 fn full_line(kind: NotificationEventKind, headline: &str) -> String {
+    let headline = headline.trim_end_matches('.');
     match consequence(kind) {
         Some(sentence) => format!("{headline}. {sentence}"),
         None => headline.to_owned(),

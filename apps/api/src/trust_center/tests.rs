@@ -1553,9 +1553,45 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             assert_eq!(events, told[..told.len() - usize::from(!listed)]);
         }
     }
+    // Past its day, the answer covers every part of a shipped framework, also a part without a document.
+    sqlx::query(
+        "WITH part (framework, status, proof) AS (
+             VALUES ('aicpa-soc2-security', 'compliant', $2),
+                 ('aicpa-soc2-availability', 'compliant', NULL),
+                 ('aicpa-soc2-privacy', 'in_progress', NULL)
+         ), pack AS (
+             INSERT INTO framework_packs (workspace_id, origin, framework, edition, name, source_note,
+                 licence_note, content_digest, recorded_by_member_id, request_id)
+             SELECT $1, 'shipped', framework, '1', framework, 'Northwind', 'Internal use',
+                 repeat('c', 64), 'priya', framework FROM part RETURNING id, framework
+         ), active AS (
+             INSERT INTO framework_pack_activations
+                 (workspace_id, pack_id, active, recorded_by_member_id, request_id)
+             SELECT $1, id, true, 'priya', framework FROM pack
+         ), ended AS (
+             UPDATE trust_center_documents SET valid_until = current_date - 3
+             WHERE workspace_id = $1 AND id = $2
+         )
+         INSERT INTO trust_center_frameworks
+             (workspace_id, pack_id, status, certificate_publication_id)
+         SELECT $1, pack.id, part.status, part.proof FROM pack JOIN part USING (framework)",
+    )
+    .bind(&fx.workspace)
+    .bind(&pub_c_id)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
     let (status, withdrawn) = withdraw(Some("unset")).await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
     assert_eq!(shown().await, (true, None));
+    let left: (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(status) FROM trust_center_frameworks WHERE workspace_id = $1",
+    )
+    .bind(&fx.workspace)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, (2, 0));
     let path = "/api/workspace/activity?kind=trust_center_document_withdrawn";
     let (_, activity) = call_json(&fx.app, Method::GET, path, Some(&fx.operator), None).await;
     assert_eq!(
@@ -1570,7 +1606,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         "UPDATE trust_center_frameworks SET status = 'compliant' WHERE workspace_id = $1",
         "INSERT INTO framework_pack_activations
              (workspace_id, pack_id, active, recorded_by_member_id, request_id)
-         SELECT $1, id, false, 'priya', 'dormant' FROM framework_packs WHERE workspace_id = $1",
+         SELECT $1, id, false, 'priya', 'dormant-' || id FROM framework_packs WHERE workspace_id = $1",
     ] {
         sqlx::query(statement)
             .bind(&fx.workspace)

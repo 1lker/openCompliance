@@ -468,6 +468,7 @@ pub struct WithdrawTrustCenterDocument {
     member_id: String,
     /// What the frameworks shown as compliant with this document as their proof read from now on.
     /// Required while there is one. `keep` is refused once the document's last valid day has passed.
+    /// From then on the answer covers every part of such a framework, not only the part this document proves.
     framework_status: Option<UnprovenStatus>,
 }
 

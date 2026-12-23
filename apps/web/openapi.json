@@ -224034,7 +224034,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/UnprovenStatus",
-                "description": "What the frameworks shown as compliant with this document as their proof read from now on.\nRequired while there is one. `keep` is refused once the document's last valid day has passed."
+                "description": "What the frameworks shown as compliant with this document as their proof read from now on.\nRequired while there is one. `keep` is refused once the document's last valid day has passed.\nFrom then on the answer covers every part of such a framework, not only the part this document proves."
               },
               {
                 "type": "null"

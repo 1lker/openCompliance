@@ -665,8 +665,8 @@ pub(crate) async fn restate_unproven(
 }
 
 /// Gives every part of the frameworks that packs `proven` belong to the status `next`, once their proof
-/// ended. The page had dropped "Compliant" for the whole framework, and the proof of another part must
-/// not bring it back.
+/// ended, also a part "In progress": the member gave one answer for the whole framework. The page had
+/// dropped "Compliant" for it, and the proof of another part must not bring it back.
 async fn restate_ended_families(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -695,9 +695,21 @@ async fn restate_ended_families(
         })
         .map(|(id, ..)| *id)
         .collect();
+    // A row says a status, a document or both: a part left with neither has nothing to say.
+    if next.is_none() {
+        sqlx::query(
+            "DELETE FROM trust_center_frameworks
+             WHERE workspace_id = $1 AND pack_id = ANY($2) AND certificate_publication_id IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(&packs)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_input)?;
+    }
     sqlx::query(
         "UPDATE trust_center_frameworks SET status = $3
-         WHERE workspace_id = $1 AND pack_id = ANY($2) AND status = 'compliant'",
+         WHERE workspace_id = $1 AND pack_id = ANY($2) AND status IS NOT NULL",
     )
     .bind(workspace_id)
     .bind(&packs)
