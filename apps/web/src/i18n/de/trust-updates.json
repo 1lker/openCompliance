@@ -1,7 +1,7 @@
 {
   "searchUpdates": "Geladene Updates durchsuchen",
   "uploads": "Sicherheitsfragebögen",
-  "uploadsHint": "Erlauben Sie Besuchern, CSV- oder XLSX-Dateien zu senden. Das Team erhält jeden Fragebogen im Posteingang.",
+  "uploadsHint": "Erlauben Sie Besuchern, CSV-, XLSX- oder DOCX-Dateien oder PDF-Formulare zu senden. Das Team erhält jeden Fragebogen im Posteingang.",
   "uploadsAdmin": "Nur Administratoren des Arbeitsbereichs können ändern, wer Fragebögen senden darf.",
   "uploadsEnabled": "Fragebogen-Uploads aktiviert",
   "uploadsDisabled": "Fragebogen-Uploads deaktiviert",

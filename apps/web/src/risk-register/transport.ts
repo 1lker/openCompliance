@@ -34,6 +34,7 @@ type ProposeAcceptanceEndpoint = paths["/api/program/risks/{id}/acceptances"];
 type WithdrawAcceptanceEndpoint = paths["/api/program/risks/{id}/acceptances/{acceptance_id}/withdraw"];
 type TreatmentItemsEndpoint = paths["/api/program/risks/{id}/treatment-items"];
 type TreatmentItemUpdateEndpoint = paths["/api/program/risks/{id}/treatment-items/{item_id}"];
+type TreatmentItemCompleteEndpoint = paths["/api/program/risks/{id}/treatment-items/{item_id}/complete"];
 type TreatmentItemCancelEndpoint = paths["/api/program/risks/{id}/treatment-items/{item_id}/cancel"];
 type RecordRiskReviewRequest = components["schemas"]["RecordProgramRiskReview"];
 type CloseRiskEndpoint = paths["/api/program/risks/{id}/close"];
@@ -43,6 +44,7 @@ type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
 type CloseRiskRequest = CloseRiskEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ReopenRiskRequest = ReopenRiskEndpoint["post"]["requestBody"]["content"]["application/json"];
+type CompleteTreatmentItemRequest = TreatmentItemCompleteEndpoint["post"]["requestBody"]["content"]["application/json"];
 type CancelTreatmentItemRequest = TreatmentItemCancelEndpoint["post"]["requestBody"]["content"]["application/json"];
 type BulkReassignRiskOwner = BulkReassignRiskOwnerEndpoint["post"]["requestBody"]["content"]["application/json"];
 export type ReassignedRisk = components["schemas"]["ReassignedRisk"];
@@ -1290,6 +1292,47 @@ export async function updateRiskTreatmentItem(
   if (item.id !== itemId || item.revision !== expectedRevision + 1) {
     throw new ControlScopeError();
   }
+  return item;
+}
+
+/** One item of a treatment plan, for its owner too when they cannot read the risk. */
+export async function readRiskTreatmentItem(
+  access: WorkspaceAccess,
+  riskId: string,
+  itemId: string,
+  signal: AbortSignal,
+): Promise<RiskTreatmentItem> {
+  if (!isProgramRecordId(riskId) || !isProgramRecordId(itemId)) throw new ControlScopeError();
+  const path = `${treatmentItemsPath(riskId)}/${encodeURIComponent(itemId)}`;
+  const { payload } = await requestControlResponse(path, access, { signal });
+  const item = decodeTreatmentItem(payload.item, riskId);
+  if (item.id !== itemId) throw new ControlScopeError();
+  return item;
+}
+
+/** Completes an item as read at `expectedRevision`; completing it again changes nothing. */
+export async function completeRiskTreatmentItem(
+  access: WorkspaceAccess,
+  riskId: string,
+  itemId: string,
+  expectedRevision: number,
+  signal: AbortSignal,
+): Promise<RiskTreatmentItem> {
+  if (!isProgramRecordId(riskId) || !isProgramRecordId(itemId)) throw new ControlScopeError();
+  const body: CompleteTreatmentItemRequest = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    expectedRevision,
+  };
+  const path = `${treatmentItemsPath(riskId)}/${encodeURIComponent(itemId)}/complete`;
+  const { payload } = await requestControlResponse(path, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  const item = decodeTreatmentItem(payload.item, riskId);
+  if (item.id !== itemId || item.status !== "completed") throw new ControlScopeError();
   return item;
 }
 

@@ -2214,6 +2214,19 @@ fn writers() -> [Writer; 281] {
             event: Some("risk_treatment_item_updated"),
         },
         Writer {
+            name: "complete a risk treatment plan item",
+            method: Method::POST,
+            path: "/api/program/risks/1/treatment-items/1/complete",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "expectedRevision": 1,
+                })
+            },
+            event: Some("risk_treatment_item_updated"),
+        },
+        Writer {
             name: "create a frozen risk assessment snapshot",
             method: Method::POST,
             path: "/api/program/risks/snapshots",

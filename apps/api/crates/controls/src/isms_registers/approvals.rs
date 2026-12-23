@@ -861,6 +861,9 @@ async fn overtaken_by(
     approval: &IsmsRegisterApproval,
     approved: &[FrozenRecord],
 ) -> Result<Option<Overtaken>, AppError> {
+    // The records are read first: an approval saved between the two reads is then found as the later
+    // one, never mistaken for changes nobody approved.
+    let current = current_records(db, &member.workspace_id, kind).await?;
     if let Some((latest, _)) = read_approval(db, member, kind, None).await?
         && latest.sequence > approval.sequence
     {
@@ -869,7 +872,6 @@ async fn overtaken_by(
             at: latest.approved_at,
         }));
     }
-    let current = current_records(db, &member.workspace_id, kind).await?;
     let changes = changes_since(approved, &current);
     Ok((!changes.is_empty()).then_some(Overtaken::Changed))
 }
