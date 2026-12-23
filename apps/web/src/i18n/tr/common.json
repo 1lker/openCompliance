@@ -513,5 +513,11 @@
       "docx": "Word belgesi",
       "pptx": "PowerPoint"
     }
+  },
+  "pdfCharacters": {
+    "title": "Bu PDF'te bazı karakterler eksik",
+    "description": "PDF, gösteremediği her karakterin yerine bir işaret basar: {{characters}}",
+    "download": "Yine de indir",
+    "refused": "PDF bazı karakterleri gösteremiyor. Bunları değiştirip yeniden deneyin: {{characters}}"
   }
 }

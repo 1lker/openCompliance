@@ -28,6 +28,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::PAGE_SIZE,
+    control_register::policies::pdf::MissingCharacters,
     document_files::{self, Block, Document},
     errors::{conflict, database_input, database_unavailable, forbidden, invalid, not_found},
     limits,
@@ -670,6 +671,10 @@ pub struct ExportIsmsRegister {
     /// export the register's records as they are now.
     #[serde(default)]
     approval_id: Option<String>,
+    /// Take a PDF with a mark in the place of each character it cannot show. Without it such a file
+    /// is refused with those characters named.
+    #[serde(default)]
+    allow_missing_characters: bool,
 }
 
 #[utoipa::path(
@@ -691,6 +696,7 @@ pub struct ExportIsmsRegister {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Access denied", body = ApiError),
         (status = 404, description = "Approval unavailable in this register", body = ApiError),
+        (status = 422, description = "The PDF cannot show some characters of the text", body = MissingCharacters),
         (status = 500, description = "Export unavailable", body = ApiError)
     )
 )]
@@ -736,19 +742,21 @@ pub async fn export(
     tx.commit().await.map_err(database_unavailable)?;
     let document = register_document(kind, &records, &named, approval.as_ref(), as_of);
     let format = input.format;
+    let allow_missing_characters = input.allow_missing_characters;
     let bytes = tokio::task::spawn_blocking(move || {
         // Decoded here, with the transaction ended.
         let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
         match format {
-            IsmsRegisterExportFormat::Pdf => document_files::pdf::render(&document, logo.as_ref()),
+            IsmsRegisterExportFormat::Pdf => document_files::pdf::render(&document, logo.as_ref())
+                .map(|file| file.accepted(allow_missing_characters)),
             IsmsRegisterExportFormat::Docx => {
-                document_files::docx::render(&document, logo.as_ref())
+                document_files::docx::render(&document, logo.as_ref()).map(Ok)
             }
         }
     })
     .await
     .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
-    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))??;
     let (content_type, extension) = match format {
         IsmsRegisterExportFormat::Pdf => ("application/pdf", "pdf"),
         IsmsRegisterExportFormat::Docx => (DOCX, "docx"),

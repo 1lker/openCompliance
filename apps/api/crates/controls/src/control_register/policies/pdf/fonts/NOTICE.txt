@@ -4,7 +4,7 @@ Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto
 Licensed under the SIL Open Font License, Version 1.1; see OFL.txt in this
 directory for the full text.
 
-The policy PDF export embeds a subset of these faces in each file it writes, so
+Every PDF the app writes embeds a subset of the faces it uses, so
 a self-hosted server needs no font from the network or the operating system:
 
   Roboto-Regular.ttf       body text
@@ -29,5 +29,32 @@ The subset covers Turkish, every Western and Central European language,
 Cyrillic, Vietnamese, typographic punctuation and Greek. Roboto has no glyph for
 most arrows and check marks; the export writes the common ones as plain text
 (-> and <- for arrows, [x] for a check mark or a ticked box, [ ] for an empty
-box, x for a cross). Any other character the faces do not carry is drawn as
-U+FFFD.
+box, x for a cross).
+
+Noto Sans CJK JP
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name
+'Source' (https://github.com/notofonts/noto-cjk)
+
+Licensed under the SIL Open Font License, Version 1.1; see OFL.txt in this
+directory for the full text.
+
+  NotoSansCJKjp-Regular.otf    Chinese, Japanese and Korean, in every style
+
+It prints what Roboto has no glyph for: kana, the Han characters of Chinese and
+Japanese (rare ones in names included) and Hangul. Han characters are drawn in
+their Japanese form. Bold text is drawn with an outline around the same glyphs,
+and italic text upright, as these scripts have no italics, so one face is enough.
+
+Source: Noto Sans CJK 2.004, the "Noto Sans CJK JP" face of
+NotoSansCJK-Regular.ttc, cut with fontTools to the glyphs a character maps to,
+without hinting, layout tables and vertical metrics, which this export does not
+use, and with every name record kept:
+
+  pyftsubset NotoSansCJK-Regular.ttc --font-number=0 --unicodes='*' --no-hinting \
+    --layout-features='' --name-IDs='*' --notdef-outline \
+    --drop-tables+=BASE,GDEF,GPOS,GSUB,VORG,vhea,vmtx --no-recalc-timestamp \
+    --output-file=NotoSansCJKjp-Regular.otf
+
+A character neither font carries (Thai, Arabic, Hebrew and Indic scripts, and
+emoji) is drawn as U+FFFD. The app names such characters before a person takes
+the file, and refuses them in a document that is signed.

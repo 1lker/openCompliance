@@ -263,6 +263,7 @@ define_error_codes! {
     FalsePositiveAlreadyDecided => "false_positive_already_decided",
     FalsePositivePending => "false_positive_pending",
     FleetRunInProgress => "fleet_run_in_progress",
+    PdfCharactersMissing => "pdf_characters_missing",
     PeopleSourceChanged => "people_source_changed",
     PeopleSourceNotConnected => "people_source_not_connected",
     PersonioRunInProgress => "personio_run_in_progress",

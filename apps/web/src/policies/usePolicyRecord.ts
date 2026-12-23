@@ -5,6 +5,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { missingCharactersRefusal } from "../pdf-characters/missingCharacters";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -94,7 +95,9 @@ export function usePolicyRecord(
   const [action, setAction] = useState<PolicyAction>();
   const [writing, setWriting] = useState(false);
   const [errorKey, setErrorKey] = useState("");
-  const error = errorKey && t(errorKey);
+  /** Names the characters the document to sign cannot show, in place of the message of `errorKey`. */
+  const [charactersError, setCharactersError] = useState<string>();
+  const error = charactersError ?? (errorKey && t(errorKey));
   const [errorCode, setErrorCode] = useState("");
   /** The placeholders the server listed when it refused to submit the open draft. */
   const [refusal, setRefusal] = useState<string[]>();
@@ -128,6 +131,7 @@ export function usePolicyRecord(
     setWriting(false);
     setAction(undefined);
     setErrorKey("");
+    setCharactersError(undefined);
     setErrorCode("");
     setRefusal(undefined);
   }, []);
@@ -161,6 +165,7 @@ export function usePolicyRecord(
     writePending.current = mutation;
     setWriting(mutation);
     setErrorKey("");
+    setCharactersError(undefined);
     setErrorCode("");
     setRefusal(undefined);
     void operation(controller.signal).catch((failure: unknown) => {
@@ -268,6 +273,7 @@ export function usePolicyRecord(
       }
       const code = apiErrorCode(failure);
       setErrorCode(code ?? "");
+      setCharactersError(missingCharactersRefusal(failure));
       const placeholders = refusedPlaceholders(failure);
       if (placeholders) {
         setRefusal(placeholders);
@@ -354,6 +360,7 @@ export function usePolicyRecord(
         return;
       }
       setErrorKey("");
+      setCharactersError(undefined);
       setErrorCode("");
       setRefusal(undefined);
       setAction(next);
@@ -361,6 +368,7 @@ export function usePolicyRecord(
     cancel: () => {
       if (writePending.current) return;
       setErrorKey("");
+      setCharactersError(undefined);
       setErrorCode("");
       setRefusal(undefined);
       setAction(undefined);

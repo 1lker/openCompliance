@@ -1,38 +1,24 @@
-//! Lays policy documents out on A4 pages and writes them as one PDF. Each face of the bundled
-//! Roboto (OFL, see `fonts/NOTICE.txt`) that a file uses is embedded as a subset with a ToUnicode
-//! map, so every character the faces carry prints offline and can be searched and copied. The
-//! common arrows and check marks the faces lack print as plain text; any other character they do
-//! not carry prints as U+FFFD.
+//! Lays policy documents out on A4 pages and writes them as one PDF, in the bundled faces of
+//! [`super::faces`]. A character no face carries prints as U+FFFD and is reported with the file.
 
-use std::{borrow::Cow, collections::BTreeMap, io::Write};
+use std::io::Write;
 
 use flate2::{Compression, write::ZlibEncoder};
 use open_compliance_core::workspace_logo::PrintLogo;
 use pdf_writer::{
     Content, Filter, Name, Pdf, Rect, Ref, Str, TextStr,
-    types::{CidFontType, FontFlags, SystemInfo, UnicodeCmap},
+    types::{CidFontType, FontFlags, TextRenderingMode},
 };
-use sha2::{Digest, Sha256};
-use subsetter::GlyphRemapper;
-use ttf_parser::{Face, GlyphId};
 
-use super::markdown::{self, Block, Cell, Span, Style};
+use super::{
+    Rendered,
+    faces::{FACES, Fonts, Outlines, RenderError, SYNTHETIC_BOLD, Subsets, identity},
+    line_break,
+    markdown::{self, Block, Cell, Span, Style},
+};
 
-const FONT_FILES: [&[u8]; 4] = [
-    include_bytes!("fonts/Roboto-Regular.ttf"),
-    include_bytes!("fonts/Roboto-Bold.ttf"),
-    include_bytes!("fonts/Roboto-Italic.ttf"),
-    include_bytes!("fonts/Roboto-BoldItalic.ttf"),
-];
-const FONT_NAMES: [&str; 4] = [
-    "Roboto-Regular",
-    "Roboto-Bold",
-    "Roboto-Italic",
-    "Roboto-BoldItalic",
-];
-const FONT_KEYS: [&[u8]; 4] = [b"F0", b"F1", b"F2", b"F3"];
+const FONT_KEYS: [&[u8]; FACES] = [b"F0", b"F1", b"F2", b"F3", b"F4"];
 const LOGO_KEY: &[u8] = b"L0";
-const REPLACEMENT: char = '\u{FFFD}';
 
 // Page geometry in PDF points: A4 with 20 mm margins and the footer 10 mm above the bottom edge.
 pub(crate) const PAGE_WIDTH: f32 = 595.28;
@@ -77,147 +63,6 @@ pub(in crate::control_register::policies) struct Document {
     pub(in crate::control_register::policies) facts: Vec<(&'static str, String)>,
     pub(in crate::control_register::policies) content: String,
     pub(in crate::control_register::policies) footer: String,
-}
-
-/// The bundled faces could not be read or cut down; the file is not written.
-#[derive(Debug)]
-pub struct RenderError;
-
-/// What a PDF needs to embed one bundled face as a subset (ISO 32000-1, 9.6.4 and 9.7): a Type 0
-/// font with Identity-H codes over a CIDFontType2 font of these widths and this descriptor, and a
-/// ToUnicode map so that its text can be searched and copied.
-pub struct EmbeddedFont {
-    /// The subset's name, its tag first: `ABCDEF+Roboto-Regular`.
-    pub base_font: String,
-    /// The width of each code from 0, in thousandths of the font size.
-    pub widths: Vec<f32>,
-    /// The descriptor's flags (ISO 32000-1, 9.8.2).
-    pub flags: u32,
-    /// The descriptor's box as left, bottom, right and top, in thousandths of the font size, as
-    /// are its ascent, descent and cap height.
-    pub bbox: [f32; 4],
-    pub italic_angle: f32,
-    pub ascent: f32,
-    pub descent: f32,
-    pub cap_height: f32,
-    pub stem_v: f32,
-    /// The subset face as a TrueType file, not compressed.
-    pub font_file: Vec<u8>,
-    /// The ToUnicode CMap.
-    pub to_unicode: Vec<u8>,
-}
-
-/// One line of text in the bundled regular face, for a PDF another writer adds it to.
-pub struct EmbeddedLine {
-    /// The text as the two-byte codes of `font`.
-    pub codes: Vec<u8>,
-    /// How wide the line is at a font size of 1.
-    pub width: f32,
-    pub font: EmbeddedFont,
-}
-
-/// `text` in the bundled regular face, embedded as a subset of only the glyphs it uses. Every
-/// character the face carries prints as itself, as in a policy PDF.
-pub fn embedded_line(text: &str) -> Result<EmbeddedLine, RenderError> {
-    let face = Style::Regular.index();
-    let font = Font::load(FONT_FILES[face])?;
-    let mut remapper = GlyphRemapper::new();
-    let mut to_unicode = BTreeMap::new();
-    let codes = encode(&font, &mut remapper, &mut to_unicode, text);
-    Ok(EmbeddedLine {
-        codes,
-        width: font.width(text, 1.0),
-        font: embed(&font, face, &remapper, &to_unicode)?,
-    })
-}
-
-/// The plain text that prints for a character the faces lack: the arrows and check marks a
-/// policy uses in its lists and tables.
-fn stand_in(character: char) -> Option<&'static str> {
-    Some(match character {
-        '\u{2192}' => "->",
-        '\u{2190}' => "<-",
-        '\u{2713}' | '\u{2714}' | '\u{2611}' | '\u{2612}' => "[x]",
-        '\u{2610}' => "[ ]",
-        '\u{2717}' | '\u{2718}' => "x",
-        _ => return None,
-    })
-}
-
-pub(crate) struct Font<'a> {
-    face: Face<'a>,
-    scale: f32,
-    replacement: u16,
-}
-
-impl<'a> Font<'a> {
-    fn load(data: &'a [u8]) -> Result<Self, RenderError> {
-        let face = Face::parse(data, 0).map_err(|_| RenderError)?;
-        let scale = 1.0 / f32::from(face.units_per_em().max(1));
-        let replacement = face.glyph_index(REPLACEMENT).map_or(0, |glyph| glyph.0);
-        Ok(Self {
-            face,
-            scale,
-            replacement,
-        })
-    }
-
-    /// `text` as the face prints it: a character the face lacks is written as its stand-in when
-    /// it has one.
-    fn printable<'t>(&self, text: &'t str) -> Cow<'t, str> {
-        let replaced = |character: char| {
-            stand_in(character).filter(|_| self.face.glyph_index(character).is_none())
-        };
-        if !text.chars().any(|character| replaced(character).is_some()) {
-            return Cow::Borrowed(text);
-        }
-        let mut printable = String::with_capacity(text.len());
-        for character in text.chars() {
-            match replaced(character) {
-                Some(stand_in) => printable.push_str(stand_in),
-                None => printable.push(character),
-            }
-        }
-        Cow::Owned(printable)
-    }
-
-    fn glyph(&self, character: char) -> u16 {
-        self.face
-            .glyph_index(character)
-            .map_or(self.replacement, |glyph| glyph.0)
-    }
-
-    fn advance(&self, glyph: u16) -> f32 {
-        f32::from(self.face.glyph_hor_advance(GlyphId(glyph)).unwrap_or(0)) * self.scale
-    }
-
-    pub(crate) fn width(&self, text: &str, size: f32) -> f32 {
-        self.printable(text)
-            .chars()
-            .filter(|character| !character.is_control())
-            .map(|character| self.advance(self.glyph(character)))
-            .sum::<f32>()
-            * size
-    }
-}
-
-pub(crate) struct Fonts<'a>([Font<'a>; 4]);
-
-impl Fonts<'static> {
-    pub(crate) fn load() -> Result<Self, RenderError> {
-        Ok(Self([
-            Font::load(FONT_FILES[0])?,
-            Font::load(FONT_FILES[1])?,
-            Font::load(FONT_FILES[2])?,
-            Font::load(FONT_FILES[3])?,
-        ]))
-    }
-}
-
-impl Fonts<'_> {
-    pub(crate) fn get(&self, style: Style) -> &Font<'_> {
-        &self.0[style.index()]
-    }
 }
 
 pub(crate) enum Op {
@@ -298,7 +143,8 @@ enum Token<'t> {
     Break,
 }
 
-/// Splits text at spaces and line breaks. A no-break space stays inside its word.
+/// Splits text at spaces and line breaks, and where Chinese and Japanese, which are written
+/// without spaces, may break. A no-break space stays inside its word.
 fn tokens(text: &str) -> Vec<Token<'_>> {
     let mut tokens = Vec::new();
     let mut start = 0;
@@ -308,11 +154,11 @@ fn tokens(text: &str) -> Vec<Token<'_>> {
         let space = !breaks && character.is_whitespace() && character != '\u{00A0}';
         if (breaks || space != in_space) && index > start {
             let piece = &text[start..index];
-            tokens.push(if in_space {
-                Token::Space(piece)
+            if in_space {
+                tokens.push(Token::Space(piece));
             } else {
-                Token::Word(piece)
-            });
+                tokens.extend(line_break::parts(piece).map(Token::Word));
+            }
             start = index;
         }
         if breaks {
@@ -325,18 +171,18 @@ fn tokens(text: &str) -> Vec<Token<'_>> {
     }
     if start < text.len() {
         let piece = &text[start..];
-        tokens.push(if in_space {
-            Token::Space(piece)
+        if in_space {
+            tokens.push(Token::Space(piece));
         } else {
-            Token::Word(piece)
-        });
+            tokens.extend(line_break::parts(piece).map(Token::Word));
+        }
     }
     tokens
 }
 
 /// Fills lines no wider than `max` with the spans' words, breaking a word only when it is wider
 /// than a whole line. Always returns at least one line.
-fn wrap(fonts: &Fonts<'_>, spans: &[Span], size: f32, max: f32) -> Vec<Line> {
+fn wrap(fonts: &Fonts, spans: &[Span], size: f32, max: f32) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut line = Line::default();
     let mut pending: Vec<Piece> = Vec::new();
@@ -418,7 +264,7 @@ fn baseline(top: f32, size: f32) -> f32 {
 }
 
 struct Composer<'f> {
-    fonts: &'f Fonts<'f>,
+    fonts: &'f Fonts,
     pages: Vec<Vec<Op>>,
     y: f32,
     /// The lowest point text may reach.
@@ -426,7 +272,7 @@ struct Composer<'f> {
 }
 
 impl<'f> Composer<'f> {
-    fn new(fonts: &'f Fonts<'f>) -> Self {
+    fn new(fonts: &'f Fonts) -> Self {
         Self {
             fonts,
             pages: vec![Vec::new()],
@@ -788,7 +634,7 @@ impl<'f> Composer<'f> {
 /// `bottom`, adding pages as they fill. Returns where the next line starts. For a document that
 /// lays the rest of its pages out itself.
 pub(crate) fn flow(
-    fonts: &Fonts<'_>,
+    fonts: &Fonts,
     pages: &mut Vec<Vec<Op>>,
     y: f32,
     bottom: f32,
@@ -842,109 +688,13 @@ fn column_widths(natural: &[f32], available: f32) -> Vec<f32> {
     widths
 }
 
-/// `text` as the codes `remapper` gives the glyphs that print it, noting in `to_unicode` the
-/// character each code prints.
-fn encode(
-    font: &Font<'_>,
-    remapper: &mut GlyphRemapper,
-    to_unicode: &mut BTreeMap<u16, char>,
-    text: &str,
-) -> Vec<u8> {
-    let mut codes = Vec::with_capacity(text.len() * 2);
-    let printable = font.printable(text);
-    for character in printable
-        .chars()
-        .filter(|character| !character.is_control())
-    {
-        let glyph = font.glyph(character);
-        let code = remapper.remap(glyph);
-        codes.extend_from_slice(&code.to_be_bytes());
-        let shown = if glyph == font.replacement && character != REPLACEMENT {
-            REPLACEMENT
-        } else {
-            character
-        };
-        to_unicode.entry(code).or_insert(shown);
-    }
-    codes
-}
-
-fn identity() -> SystemInfo<'static> {
-    SystemInfo {
-        registry: Str(b"Adobe"),
-        ordering: Str(b"Identity"),
-        supplement: 0,
-    }
-}
-
-/// The subset of face `face` that holds the glyphs `remapper` gave codes to.
-fn embed(
-    font: &Font<'_>,
-    face: usize,
-    remapper: &GlyphRemapper,
-    to_unicode: &BTreeMap<u16, char>,
-) -> Result<EmbeddedFont, RenderError> {
-    let font_file = subsetter::subset(FONT_FILES[face], 0, remapper).map_err(|_| RenderError)?;
-    let units = |value: i16| f32::from(value) * 1000.0 * font.scale;
-    let data = &font.face;
-    let bbox = data.global_bounding_box();
-    let mut flags = FontFlags::NON_SYMBOLIC;
-    if data.is_italic() {
-        flags |= FontFlags::ITALIC;
-    }
-    let mut cmap = UnicodeCmap::new(Name(b"Custom"), identity());
-    for (code, character) in to_unicode {
-        cmap.pair(*code, *character);
-    }
-    Ok(EmbeddedFont {
-        base_font: format!(
-            "{}+{}",
-            subset_tag(FONT_NAMES[face], remapper),
-            FONT_NAMES[face]
-        ),
-        widths: remapper
-            .remapped_gids()
-            .map(|glyph| font.advance(glyph) * 1000.0)
-            .collect(),
-        flags: flags.bits(),
-        bbox: [
-            units(bbox.x_min),
-            units(bbox.y_min),
-            units(bbox.x_max),
-            units(bbox.y_max),
-        ],
-        italic_angle: data.italic_angle(),
-        ascent: units(data.ascender()),
-        descent: units(data.descender()),
-        cap_height: units(data.capital_height().unwrap_or(data.ascender())),
-        stem_v: 10.0 + 0.244 * (f32::from(data.weight().to_number()) - 50.0),
-        font_file,
-        to_unicode: cmap.finish().into_vec(),
-    })
-}
-
 fn deflate(data: &[u8]) -> Result<Vec<u8>, RenderError> {
     let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
     encoder.write_all(data).map_err(|_| RenderError)?;
     encoder.finish().map_err(|_| RenderError)
 }
 
-/// The six capital letters PDF puts before the name of a subset font, taken from the glyphs it
-/// holds so the same text always gives the same file.
-fn subset_tag(name: &str, remapper: &GlyphRemapper) -> String {
-    let mut hash = Sha256::new();
-    hash.update(name.as_bytes());
-    for glyph in remapper.remapped_gids() {
-        hash.update(glyph.to_be_bytes());
-    }
-    hash.finalize()
-        .iter()
-        .take(6)
-        .map(|byte| char::from(b'A' + byte % 26))
-        .collect()
-}
-
-fn footer(fonts: &Fonts<'_>, text: &str, page: usize, pages: usize) -> Vec<Op> {
+fn footer(fonts: &Fonts, text: &str, page: usize, pages: usize) -> Vec<Op> {
     let number = format!("Page {page} of {pages}");
     let regular = fonts.get(Style::Regular);
     let number_width = regular.width(&number, FOOTER_SIZE);
@@ -987,7 +737,7 @@ pub(in crate::control_register::policies) fn render(
     title: &str,
     documents: &[Document],
     logo: Option<&PrintLogo>,
-) -> Result<Vec<u8>, RenderError> {
+) -> Result<Rendered, RenderError> {
     let fonts = Fonts::load()?;
     let mut pages = Vec::new();
     for document in documents {
@@ -1008,14 +758,12 @@ pub(in crate::control_register::policies) fn render(
 /// Writes the pages as a PDF. `logo` is the picture every [`Op::Logo`] places; it is embedded
 /// once, as the server's own pixels, and only when a page places it.
 pub(crate) fn write(
-    fonts: &Fonts<'_>,
+    fonts: &Fonts,
     title: &str,
     pages: &[Vec<Op>],
     logo: Option<&PrintLogo>,
-) -> Result<Vec<u8>, RenderError> {
-    let mut remappers: [GlyphRemapper; 4] = std::array::from_fn(|_| GlyphRemapper::new());
-    let mut to_unicode: [BTreeMap<u16, char>; 4] = Default::default();
-    let mut used = [false; 4];
+) -> Result<Rendered, RenderError> {
+    let mut subsets = Subsets::default();
     let mut placed_logo = false;
     let mut contents = Vec::with_capacity(pages.len());
     for page in pages {
@@ -1030,19 +778,21 @@ pub(crate) fn write(
                     gray,
                     text,
                 } => {
-                    let face = style.index();
-                    used[face] = true;
-                    let codes = encode(
-                        fonts.get(*style),
-                        &mut remappers[face],
-                        &mut to_unicode[face],
-                        text,
-                    );
                     content.begin_text();
                     content.set_fill_gray(*gray);
-                    content.set_font(Name(FONT_KEYS[face]), *size);
                     content.set_text_matrix([1.0, 0.0, 0.0, 1.0, *x, *y]);
-                    content.show(Str(&codes));
+                    for run in subsets.encode(fonts.get(*style), text) {
+                        content.set_font(Name(FONT_KEYS[run.face]), *size);
+                        if run.is_bold_drawn {
+                            content.set_stroke_gray(*gray);
+                            content.set_line_width(*size * SYNTHETIC_BOLD);
+                            content.set_text_rendering_mode(TextRenderingMode::FillStroke);
+                        }
+                        content.show(Str(&run.codes));
+                        if run.is_bold_drawn {
+                            content.set_text_rendering_mode(TextRenderingMode::Fill);
+                        }
+                    }
                     content.end_text();
                 }
                 Op::Line { x1, y1, x2, y2 } => {
@@ -1086,10 +836,9 @@ pub(crate) fn write(
     let tree = next.bump();
     let info = next.bump();
     let page_refs: Vec<(Ref, Ref)> = pages.iter().map(|_| (next.bump(), next.bump())).collect();
-    let font_refs: Vec<Option<[Ref; 5]>> = used
-        .iter()
-        .map(|&used| {
-            used.then(|| {
+    let font_refs: Vec<Option<[Ref; 5]>> = (0..FACES)
+        .map(|face| {
+            subsets.uses(face).then(|| {
                 [
                     next.bump(),
                     next.bump(),
@@ -1137,47 +886,65 @@ pub(crate) fn write(
         let Some([type0, cid, descriptor, cmap_ref, file]) = *refs else {
             continue;
         };
-        let embedded = embed(&fonts.0[face], face, &remappers[face], &to_unicode[face])?;
+        let embedded = subsets.embed(face)?;
         let base = Name(embedded.base_font.as_bytes());
+        let is_cff = matches!(embedded.outlines, Outlines::Cff);
 
         pdf.type0_font(type0)
-            .base_font(base)
+            .base_font(Name(embedded.type0_name().as_bytes()))
             .encoding_predefined(Name(b"Identity-H"))
             .descendant_font(cid)
             .to_unicode(cmap_ref);
         {
             let mut cid_font = pdf.cid_font(cid);
             cid_font
-                .subtype(CidFontType::Type2)
+                .subtype(if is_cff {
+                    CidFontType::Type0
+                } else {
+                    CidFontType::Type2
+                })
                 .base_font(base)
                 .system_info(identity())
                 .font_descriptor(descriptor)
-                .default_width(0.0)
-                .cid_to_gid_map_predefined(Name(b"Identity"));
+                .default_width(0.0);
+            if !is_cff {
+                cid_font.cid_to_gid_map_predefined(Name(b"Identity"));
+            }
             cid_font
                 .widths()
                 .consecutive(0, embedded.widths.iter().copied());
         }
         let [left, bottom, right, top] = embedded.bbox;
-        pdf.font_descriptor(descriptor)
-            .name(base)
-            .flags(FontFlags::from_bits_truncate(embedded.flags))
-            .bbox(Rect::new(left, bottom, right, top))
-            .italic_angle(embedded.italic_angle)
-            .ascent(embedded.ascent)
-            .descent(embedded.descent)
-            .cap_height(embedded.cap_height)
-            .stem_v(embedded.stem_v)
-            .font_file2(file);
+        {
+            let mut font_descriptor = pdf.font_descriptor(descriptor);
+            font_descriptor
+                .name(base)
+                .flags(FontFlags::from_bits_truncate(embedded.flags))
+                .bbox(Rect::new(left, bottom, right, top))
+                .italic_angle(embedded.italic_angle)
+                .ascent(embedded.ascent)
+                .descent(embedded.descent)
+                .cap_height(embedded.cap_height)
+                .stem_v(embedded.stem_v);
+            if is_cff {
+                font_descriptor.font_file3(file);
+            } else {
+                font_descriptor.font_file2(file);
+            }
+        }
         pdf.cmap(cmap_ref, &embedded.to_unicode);
 
         let compressed = deflate(&embedded.font_file)?;
-        pdf.stream(file, &compressed)
-            .filter(Filter::FlateDecode)
-            .pair(
+        let mut stream = pdf.stream(file, &compressed);
+        stream.filter(Filter::FlateDecode);
+        if is_cff {
+            stream.pair(Name(b"Subtype"), Name(b"CIDFontType0C"));
+        } else {
+            stream.pair(
                 Name(b"Length1"),
                 i32::try_from(embedded.font_file.len()).unwrap_or(i32::MAX),
             );
+        }
     }
     if let Some((logo, picture, opacity)) = logo_refs {
         let (width, height) = (
@@ -1208,5 +975,8 @@ pub(crate) fn write(
             mask.color_space().device_gray();
         }
     }
-    Ok(pdf.finish())
+    Ok(Rendered {
+        bytes: pdf.finish(),
+        missing: subsets.into_missing(),
+    })
 }

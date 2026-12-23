@@ -1,6 +1,6 @@
 //! A PDF file of A4 pages, laid out here and written by the policy PDF writer in its bundled
-//! Roboto faces (`control_register::policies::pdf`): each face a file uses is embedded as a subset
-//! with a ToUnicode map, so every character the faces carry prints offline and can be searched and
+//! faces (`control_register::policies::pdf`): each face a file uses is embedded as a subset with a
+//! ToUnicode map, so every character the faces carry prints offline and can be searched and
 //! copied. Text is wrapped by the faces' own glyph advances; every page ends with its page number,
 //! and the first page carries the workspace's logo in its top margin when there is one.
 
@@ -8,7 +8,8 @@ use std::io;
 
 use super::{Block, Document, markdown_blocks, printable};
 use crate::control_register::policies::pdf::{
-    Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, Style as Face, flow, letterhead, markdown, write,
+    Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, Rendered, Style as Face, flow, letterhead,
+    line_break, markdown, write,
 };
 use open_compliance_core::workspace_logo::PrintLogo;
 
@@ -77,14 +78,14 @@ const NOTE: Style = Style {
 };
 
 struct Layout<'f> {
-    fonts: &'f Fonts<'static>,
+    fonts: &'f Fonts,
     pages: Vec<Vec<Op>>,
     /// The top of the next line on the current page.
     cursor: f32,
 }
 
 impl<'f> Layout<'f> {
-    fn new(fonts: &'f Fonts<'static>) -> Self {
+    fn new(fonts: &'f Fonts) -> Self {
         Self {
             fonts,
             pages: vec![Vec::new()],
@@ -147,8 +148,8 @@ impl<'f> Layout<'f> {
     }
 }
 
-/// The PDF file of `document`, under the workspace's `logo` when it has one.
-pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Vec<u8>> {
+/// The PDF file of `document` and the characters it could not show, under the workspace's `logo` when it has one.
+pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Rendered> {
     let unavailable = || io::Error::other("the bundled fonts could not be read or cut down");
     let fonts = Fonts::load().map_err(|_| unavailable())?;
     let mut layout = Layout::new(&fonts);
@@ -205,9 +206,9 @@ fn clean(text: &str) -> String {
         .collect()
 }
 
-/// Splits text into lines no wider than the text width, at spaces where it can and inside a word
-/// only when the word alone is wider than a line.
-fn wrap(fonts: &Fonts<'_>, style: Style, text: &str) -> Vec<String> {
+/// Splits text into lines no wider than the text width, at spaces and between Chinese and Japanese
+/// characters where it can, and inside a word only when the word alone is wider than a line.
+fn wrap(fonts: &Fonts, style: Style, text: &str) -> Vec<String> {
     let font = fonts.get(style.face);
     let width = |text: &str| font.width(text, style.size);
     let space = width(" ");
@@ -217,23 +218,27 @@ fn wrap(fonts: &Fonts<'_>, style: Style, text: &str) -> Vec<String> {
         let mut line = String::new();
         let mut filled = 0.0;
         for word in paragraph.split(' ') {
-            let gap = if line.is_empty() { 0.0 } else { space };
-            if !line.is_empty() && filled + gap + width(word) > TEXT_WIDTH {
-                lines.push(std::mem::take(&mut line));
-                filled = 0.0;
-            }
-            if !line.is_empty() {
-                line.push(' ');
-                filled += space;
-            }
-            for character in word.chars() {
-                let advance = width(&*character.encode_utf8(&mut buffer));
-                if !line.is_empty() && filled + advance > TEXT_WIDTH {
+            let mut is_after_space = !line.is_empty();
+            // An empty word is one more space.
+            for part in line_break::parts(word).chain(word.is_empty().then_some("")) {
+                let gap = if is_after_space { space } else { 0.0 };
+                if !line.is_empty() && filled + gap + width(part) > TEXT_WIDTH {
                     lines.push(std::mem::take(&mut line));
                     filled = 0.0;
+                } else if is_after_space {
+                    line.push(' ');
+                    filled += space;
                 }
-                line.push(character);
-                filled += advance;
+                is_after_space = false;
+                for character in part.chars() {
+                    let advance = width(&*character.encode_utf8(&mut buffer));
+                    if !line.is_empty() && filled + advance > TEXT_WIDTH {
+                        lines.push(std::mem::take(&mut line));
+                        filled = 0.0;
+                    }
+                    line.push(character);
+                    filled += advance;
+                }
             }
         }
         lines.push(line);

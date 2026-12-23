@@ -513,5 +513,11 @@
       "docx": "Word-document",
       "pptx": "PowerPoint"
     }
+  },
+  "pdfCharacters": {
+    "title": "In deze pdf ontbreken enkele tekens",
+    "description": "De pdf drukt een markering af op de plaats van elk teken dat niet kan worden weergegeven: {{characters}}",
+    "download": "Toch downloaden",
+    "refused": "De pdf kan sommige tekens niet weergeven. Vervang ze en probeer het opnieuw: {{characters}}"
   }
 }

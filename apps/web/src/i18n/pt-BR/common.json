@@ -514,5 +514,11 @@
       "docx": "Documento do Word",
       "pptx": "PowerPoint"
     }
+  },
+  "pdfCharacters": {
+    "title": "Faltam alguns caracteres neste PDF",
+    "description": "O PDF imprime uma marca no lugar de cada caractere que não consegue mostrar: {{characters}}",
+    "download": "Baixar mesmo assim",
+    "refused": "O PDF não consegue mostrar alguns caracteres. Substitua-os e tente novamente: {{characters}}"
   }
 }

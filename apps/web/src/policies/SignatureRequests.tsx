@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { missingCharactersRefusal } from "../pdf-characters/missingCharacters";
 import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { LifecycleText, type LifecycleState } from "../ui/status/LifecycleText";
 import { listSignatureRequests, postSignature, signatureFile, signatureKeys, type SigningRequest } from "./signatureTransport";
@@ -59,7 +60,7 @@ function RequestDrawer({ access, policy, onAuthFailure, close, refresh }: Props 
     <FormDrawer title={t("seals.request")} cancelLabel={t("policies.cancel")} submitLabel={t("seals.send")}
       isDirty={Boolean(title || file || signers.some(Boolean))} onClose={close} onSubmit={() => create.mutate()}
       isSubmitting={create.isPending} disabledReason={tooBig ? t("seals.size") : missing ? t("seals.missing") : incomplete ? t("seals.pick") : undefined}
-      error={create.isError ? t(create.error instanceof ApiError && create.error.status === 503 ? "seals.unavailable" : policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
+      error={create.isError ? missingCharactersRefusal(create.error) ?? t(create.error instanceof ApiError && create.error.status === 503 ? "seals.unavailable" : policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
       <FormSection title={t("document")}>
         {policy ? <TightStack>
           <Text weight="semibold">{policy.title}</Text>
@@ -125,7 +126,7 @@ function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () =
   return (
     <FormDrawer title={t("policies.reviewAndSign")} size="wide" cancelLabel={t("policies.cancel")} submitLabel={t("seals.sign")}
       isSubmitting={sign.isPending} isDirty={Boolean(name || consent)} onClose={close} onSubmit={() => sign.mutate()}
-      disabledReason={reason} error={blocked ? t("seals.blocked") : preview.isError ? t("seals.previewFailed") : sign.isError ? t("policies.signatureNotConfirmed") : undefined}>
+      disabledReason={reason} error={blocked ? t("seals.blocked") : preview.isError ? t("seals.previewFailed") : sign.isError ? missingCharactersRefusal(sign.error) ?? t("policies.signatureNotConfirmed") : undefined}>
       <FormSection title={t("document")}>
         <Text weight="semibold">{item.title}</Text>
         <InlineRow>

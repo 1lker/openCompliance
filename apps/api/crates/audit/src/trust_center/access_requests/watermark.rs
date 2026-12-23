@@ -29,7 +29,7 @@ use open_compliance_controls::pdf_guard;
 
 use super::MAX_WATERMARK_BYTES;
 use crate::{
-    control_register::policies::pdf::{EmbeddedLine, embedded_line},
+    control_register::policies::pdf::{EmbeddedFont, Outlines, embedded_line},
     limits::{EMAIL_MAX, TITLE_MAX},
 };
 
@@ -334,9 +334,13 @@ fn stamp_pages(
     pages: &[ObjectId],
     line: &str,
 ) -> Result<(), Unstampable> {
-    // The bundled face, which the policy PDFs embed and test.
+    // The bundled faces, which the policy PDFs embed and test.
     let text = embedded_line(line).map_err(|_| Unstampable::Unreadable)?;
-    let font = add_font_objects(&mut update.new_document, &text)?;
+    let fonts = text
+        .fonts
+        .iter()
+        .map(|font| add_font_objects(&mut update.new_document, font))
+        .collect::<lopdf::Result<Vec<ObjectId>>>()?;
     // Streams of one page are read as one, so each of these is set apart by a line break.
     let save = update
         .new_document
@@ -347,7 +351,11 @@ fn stamp_pages(
     let mut room = MAX_WATERMARK_BYTES.saturating_sub(update.get_prev_documents_bytes().len());
     for &page in pages {
         let holders = holders(update.get_prev_documents(), &mut tree, page);
-        let font_name = add_font(update, holders.resources.unwrap_or(page), font)?;
+        let holder = holders.resources.unwrap_or(page);
+        let font_names = fonts
+            .iter()
+            .map(|&font| add_font(update, holder, font))
+            .collect::<Result<Vec<_>, _>>()?;
         update.opt_clone_object_to_new_document(page)?;
         let previous = update.get_prev_documents();
         let (size, matrix) = placement(previous, holders, text.width)?;
@@ -358,23 +366,24 @@ fn stamp_pages(
                 .into_iter()
                 .map(Object::Reference),
         );
-        let operations = vec![
+        let mut operations = vec![
             Operation::new("Q", vec![]),
             Operation::new("q", vec![]),
             Operation::new("BT", vec![]),
-            Operation::new("Tf", vec![Object::Name(font_name), size.into()]),
             Operation::new("g", vec![GRAY.into()]),
             Operation::new("Tm", Vec::from(matrix.map(Object::from))),
-            Operation::new(
-                "Tj",
-                vec![Object::String(
-                    text.codes.clone(),
-                    StringFormat::Hexadecimal,
-                )],
-            ),
-            Operation::new("ET", vec![]),
-            Operation::new("Q", vec![]),
         ];
+        for (font, codes) in &text.runs {
+            let name = font_names.get(*font).ok_or(Unstampable::Unreadable)?;
+            operations.extend([
+                Operation::new("Tf", vec![Object::Name(name.clone()), size.into()]),
+                Operation::new(
+                    "Tj",
+                    vec![Object::String(codes.clone(), StringFormat::Hexadecimal)],
+                ),
+            ]);
+        }
+        operations.extend([Operation::new("ET", vec![]), Operation::new("Q", vec![])]);
         let mut shown = b"\n".to_vec();
         shown.extend(Content { operations }.encode()?);
         let shown = update
@@ -392,12 +401,23 @@ fn stamp_pages(
     Ok(())
 }
 
-/// Adds the line's font, a Type 0 font over the subset of the face that prints it, and returns
-/// its ID.
-fn add_font_objects(document: &mut Document, text: &EmbeddedLine) -> lopdf::Result<ObjectId> {
-    let font = &text.font;
+/// Adds one font of the line, a Type 0 font over the subset of the face that prints it, and
+/// returns its ID.
+fn add_font_objects(document: &mut Document, font: &EmbeddedFont) -> lopdf::Result<ObjectId> {
     let length = i64::try_from(font.font_file.len()).unwrap_or(i64::MAX);
-    let mut file = Stream::new(dictionary! { "Length1" => length }, font.font_file.clone());
+    let (file_key, file_entries, subtype) = match font.outlines {
+        Outlines::TrueType => (
+            "FontFile2",
+            dictionary! { "Length1" => length },
+            "CIDFontType2",
+        ),
+        Outlines::Cff => (
+            "FontFile3",
+            dictionary! { "Subtype" => "CIDFontType0C" },
+            "CIDFontType0",
+        ),
+    };
+    let mut file = Stream::new(file_entries, font.font_file.clone());
     file.compress()?;
     let file = document.try_add_object(file)?;
     let to_unicode =
@@ -413,12 +433,12 @@ fn add_font_objects(document: &mut Document, text: &EmbeddedLine) -> lopdf::Resu
         "Descent" => font.descent,
         "CapHeight" => font.cap_height,
         "StemV" => font.stem_v,
-        "FontFile2" => file,
+        file_key => file,
     })?;
     let widths: Vec<Object> = font.widths.iter().copied().map(Object::from).collect();
-    let descendant = document.try_add_object(dictionary! {
+    let mut descendant = dictionary! {
         "Type" => "Font",
-        "Subtype" => "CIDFontType2",
+        "Subtype" => subtype,
         "BaseFont" => name(),
         "CIDSystemInfo" => dictionary! {
             "Registry" => Object::string_literal("Adobe"),
@@ -428,12 +448,15 @@ fn add_font_objects(document: &mut Document, text: &EmbeddedLine) -> lopdf::Resu
         "FontDescriptor" => descriptor,
         "DW" => 0,
         "W" => vec![Object::Integer(0), Object::Array(widths)],
-        "CIDToGIDMap" => "Identity",
-    })?;
+    };
+    if matches!(font.outlines, Outlines::TrueType) {
+        descendant.set("CIDToGIDMap", "Identity");
+    }
+    let descendant = document.try_add_object(descendant)?;
     document.try_add_object(dictionary! {
         "Type" => "Font",
         "Subtype" => "Type0",
-        "BaseFont" => name(),
+        "BaseFont" => Object::Name(font.type0_name().into_bytes()),
         "Encoding" => "Identity-H",
         "DescendantFonts" => vec![Object::Reference(descendant)],
         "ToUnicode" => to_unicode,

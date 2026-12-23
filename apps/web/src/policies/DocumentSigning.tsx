@@ -11,6 +11,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import { missingCharactersRefusal } from "../pdf-characters/missingCharacters";
 import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -85,7 +86,7 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
         <FormDrawer size="wide" title={doc.title} subtitle={t("policies.numberedRevision", { value: formatInlineCount(doc.revision) })}
           submitLabel={t("policies.signRevision")} isSubmitting={sign.isPending} onSubmit={() => sign.mutate()}
           isDirty={Boolean(name || consent)} onClose={() => view.reset()}
-          error={sign.isError ? t("policies.signatureNotConfirmed") : undefined}
+          error={sign.isError ? missingCharactersRefusal(sign.error) ?? t("policies.signatureNotConfirmed") : undefined}
           disabledReason={!/\p{L}/u.test(name) ? t("policies.enterYourFullName") : Array.from(name.trim()).length > SIGNATURE_NAME_LIMIT
             ? t("policies.signatureLimit", { limit: formatInlineCount(SIGNATURE_NAME_LIMIT) }) : !consent ? t("policies.confirmYourConsentToSign") : undefined}>
           <FormSection title={t("document")}>

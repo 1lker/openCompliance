@@ -513,5 +513,11 @@
       "docx": "Word document",
       "pptx": "PowerPoint"
     }
+  },
+  "pdfCharacters": {
+    "title": "Some characters are missing from this PDF",
+    "description": "The PDF prints a mark in the place of each character it cannot show: {{characters}}",
+    "download": "Download anyway",
+    "refused": "The PDF cannot show some characters. Replace them, then try again: {{characters}}"
   }
 }

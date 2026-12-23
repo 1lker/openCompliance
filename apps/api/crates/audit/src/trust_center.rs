@@ -22,6 +22,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    control_register::policies::pdf::require_printable,
     errors::{self, conflict, forbidden, invalid, not_found},
     evidence_documents,
     limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, EMAIL_MAX, TEXT_MAX, TITLE_MAX},
@@ -1185,6 +1186,10 @@ pub async fn update_settings(
             ErrorCode::InvalidRequest,
         )?),
     };
+    if let Some(body) = nda_text.as_ref().filter(|_| nda_text != existing.nda_text) {
+        // The record a visitor accepts the terms with prints them.
+        require_printable(body)?;
+    }
     let nda_version = if nda_text == existing.nda_text {
         existing.nda_version
     } else if let Some(body) = &nda_text {

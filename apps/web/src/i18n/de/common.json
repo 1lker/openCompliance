@@ -513,5 +513,11 @@
       "docx": "Word-Dokument",
       "pptx": "PowerPoint"
     }
+  },
+  "pdfCharacters": {
+    "title": "In dieser PDF fehlen einige Zeichen",
+    "description": "Die PDF druckt ein Ersatzzeichen anstelle jedes Zeichens, das sie nicht darstellen kann: {{characters}}",
+    "download": "Trotzdem herunterladen",
+    "refused": "Die PDF kann einige Zeichen nicht darstellen. Ersetzen Sie sie und versuchen Sie es erneut: {{characters}}"
   }
 }

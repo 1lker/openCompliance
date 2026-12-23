@@ -1,4 +1,5 @@
 import OutstandingPolicies, { AssignmentSearch, useAssignmentView } from "../policy-acknowledgements/OutstandingPolicies";
+import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { SignatureRequests } from "./SignatureRequests";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -243,6 +244,7 @@ export default function PolicyLibrary({
   const [signaturesOpen, setSignaturesOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const incompletePdf = useIncompletePdf();
   const actionsUnavailableId = useId();
   const newButton = useRef<HTMLButtonElement>(null);
   const policiesTableRef = useRef<HTMLTableElement>(null);
@@ -563,17 +565,17 @@ export default function PolicyLibrary({
     if (message) toast.done(message);
   }
 
-  async function downloadInForce() {
+  async function downloadInForce(allowMissingCharacters = false) {
     if (downloading) return;
     setDownloading(true);
     try {
-      const file = await downloadPoliciesInForce(withRequestTimeout());
+      const file = await downloadPoliciesInForce(withRequestTimeout(), allowMissingCharacters);
       if (file) saveBlob(file.blob, file.filename);
       // The last policy in force was retired since the library was read: read it again, and the item turns off.
       else vm.refreshAfterBulk();
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else toast.failed(t("policies.downloadInForceFailed"));
+      else if (!incompletePdf.offer(failure, () => void downloadInForce(true))) toast.failed(t("policies.downloadInForceFailed"));
     } finally {
       setDownloading(false);
     }
@@ -801,6 +803,7 @@ export default function PolicyLibrary({
 
   const overlays = (
     <>
+      {incompletePdf.dialog}
       {peekOverlay}
       <OverlayPresence value={signaturesOpen}>
         <InfoDrawer isOpen={signaturesOpen} title={t("seals.panel")} onClose={() => setSignaturesOpen(false)}>

@@ -125,7 +125,7 @@ async fn policy_pdfs_print_approved_text_only_to_the_members_who_may_read_it() {
         &workspace,
         "access",
         "Erişim ve parola politikası",
-        "# Erişim\n\nÜçüncü taraflar için kurallar.\n\n- Größe\n- Café",
+        "# Erişim\n\nアクセス権を管理します。\n\n- Größe\n- ไทย",
     )
     .await;
     let revision_pdf = format!("{POLICIES}/{id}/revisions/1/pdf");
@@ -145,9 +145,27 @@ async fn policy_pdfs_print_approved_text_only_to_the_members_who_may_read_it() {
     );
 
     approve(&app, &operator, &workspace, &id).await;
-    let (status, content_type, disposition, bytes) = download(&app, &revision_pdf, &operator).await;
+    // The file is not written with marks in place of its text until the member says so.
+    assert_eq!(
+        call(&app, &revision_pdf, Some(&operator), None).await,
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error":"pdf_characters_missing","characters":["ไ","ท","ย"]})
+        )
+    );
+    let as_it_is = |path: &str| format!("{path}?allowMissingCharacters=true");
+    let (status, content_type, disposition, bytes) =
+        download(&app, &as_it_is(&revision_pdf), &operator).await;
     assert_eq!(status, StatusCode::OK);
     assert!(is_pdf(&content_type, &bytes), "{content_type}");
+    let text = lopdf::Document::load_mem(&bytes)
+        .unwrap()
+        .extract_text(&[1])
+        .unwrap();
+    assert!(
+        text.contains("アクセス権を管理します。") && text.contains("\u{FFFD}"),
+        "{text}"
+    );
     assert!(
         disposition.starts_with("attachment")
             && disposition.contains(&format!("policy-{id}-revision-1.pdf")),
@@ -180,14 +198,16 @@ async fn policy_pdfs_print_approved_text_only_to_the_members_who_may_read_it() {
     );
 
     publish(&app, &operator, &workspace, &id).await;
-    let (status, content_type, disposition, bytes) = download(&app, &in_force, &operator).await;
+    let (status, content_type, disposition, bytes) =
+        download(&app, &as_it_is(&in_force), &operator).await;
     assert_eq!(status, StatusCode::OK);
     assert!(is_pdf(&content_type, &bytes), "{content_type}");
     assert!(disposition.contains("policies-in-force-"), "{disposition}");
 
     let assignment = assign(&app, &operator, &workspace, &id, "recipient").await;
     let assigned_pdf = format!("{MINE}/{assignment}/pdf");
-    let (status, content_type, _, bytes) = download(&app, &assigned_pdf, &participant).await;
+    let (status, content_type, _, bytes) =
+        download(&app, &as_it_is(&assigned_pdf), &participant).await;
     assert_eq!(status, StatusCode::OK);
     assert!(is_pdf(&content_type, &bytes), "{content_type}");
     let missing = call(
