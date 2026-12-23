@@ -2545,6 +2545,7 @@
     "goesIntoTable": "Va in «{{table}}», riga {{row}}",
     "textIntoComment": "Il testo va in «{{comment}}».",
     "goesBelow": "Va sotto la domanda",
+    "goesBelowUnder": "Va sotto la domanda, nella sezione «{{heading}}»",
     "tableNumber": "Tabella {{number}}",
     "writtenQuestions": "Domande nel testo",
     "readPart": "Leggi queste domande",

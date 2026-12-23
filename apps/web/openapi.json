@@ -109594,9 +109594,17 @@
             "description": "The empty paragraph below a question written as text in a Word document, or a new one.",
             "required": [
               "question",
+              "heading",
               "kind"
             ],
             "properties": {
+              "heading": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The heading the question stands under. Places stored before it was read have none."
+              },
               "kind": {
                 "type": "string",
                 "enum": [

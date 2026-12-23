@@ -196,7 +196,9 @@ export default function AnswerQuestionDrawer({
   /** Where the approved answer goes in the customer's file. */
   function goesInto() {
     if (!answerPlace) return t("questionnaires.noCell");
-    if (answerPlace.kind === "below") return t("questionnaires.goesBelow");
+    if (answerPlace.kind === "below") {
+      return answerPlace.heading ? t("questionnaires.goesBelowUnder", { heading: answerPlace.heading }) : t("questionnaires.goesBelow");
+    }
     if (answerPlace.kind === "table_cell") {
       const number = tableNumber(answerPlace.table);
       const place = t("questionnaires.goesIntoTable", {

@@ -17402,6 +17402,8 @@ export interface components {
             /** @description The table's name: the line above it, or `#` and its number. */
             table: string;
         } | {
+            /** @description The heading the question stands under. Places stored before it was read have none. */
+            heading: string | null;
             /** @enum {string} */
             kind: "below";
             /**

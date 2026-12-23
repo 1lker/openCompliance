@@ -2491,6 +2491,7 @@
     "goesIntoTable": "Komt in ‘{{table}}’, rij {{row}}",
     "textIntoComment": "De tekst komt in ‘{{comment}}’.",
     "goesBelow": "Komt onder de vraag",
+    "goesBelowUnder": "Komt onder de vraag, in het onderdeel ‘{{heading}}’",
     "tableNumber": "Tabel {{number}}",
     "writtenQuestions": "Vragen in de tekst",
     "readPart": "Deze vragen lezen",

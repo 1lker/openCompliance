@@ -2491,6 +2491,7 @@
     "goesIntoTable": "Kommt in „{{table}}“, Zeile {{row}}",
     "textIntoComment": "Der Text kommt in „{{comment}}“.",
     "goesBelow": "Kommt unter die Frage",
+    "goesBelowUnder": "Kommt unter die Frage, im Abschnitt „{{heading}}“",
     "tableNumber": "Tabelle {{number}}",
     "writtenQuestions": "Fragen im Text",
     "readPart": "Diese Fragen lesen",
