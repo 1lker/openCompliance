@@ -123,15 +123,13 @@ export function BreachClockFact({
  */
 export function BreachClockText({
   breach,
-  fallbackText = translate("notABreach"),
 }: {
   breach: Pick<
     IncidentBreachSummary | BreachAssessment,
     "clockState" | "notificationDeadlineAt" | "authorityNotifiedAt" | "isLate"
   > | null;
-  fallbackText?: string;
 }) {
-  if (!breach) return <Text color="secondary">{fallbackText}</Text>;
+  if (!breach) return <Text color="secondary">{translate("notABreach")}</Text>;
   const { clockState, notificationDeadlineAt, authorityNotifiedAt } = breach;
   return <BreachClockStateMark state={clockState} deadlineAt={notificationDeadlineAt} notifiedAt={authorityNotifiedAt} />;
 }

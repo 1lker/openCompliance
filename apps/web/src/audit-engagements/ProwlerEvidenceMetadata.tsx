@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import type { Check } from "../api";
 import {
   parsePinnedProwlerCheck,
@@ -14,8 +13,6 @@ import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, InlineFacts, InlineRow, MachineText, TightStack } from "../ui/layout";
 import { ImportFreshnessText, ScannerCoverageText, ScannerVerdictText } from "../ui/status/ScannerReportText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { PeriodAnswerText } from "./EngagementStates";
-import type { RecordPeriod } from "./types";
 import { TextLink } from "../ui/layout/TextLink";
 
 export { parsePinnedProwlerCheck };
@@ -71,20 +68,10 @@ export default function ProwlerEvidenceMetadata({
   controlId,
   controlTitle,
   evidence,
-  periodAnswer,
-  periodFailed = false,
-  showDisclaimer = false,
-  factsPlacement = "page",
 }: {
   controlId: string;
   controlTitle?: string;
   evidence: ProwlerEvidence;
-  /** The server's period answer; `null` while it is being checked, omitted when no period applies. */
-  periodAnswer?: RecordPeriod | null;
-  /** The period check failed, so a missing answer will not arrive by itself. */
-  periodFailed?: boolean;
-  showDisclaimer?: boolean;
-  factsPlacement?: "page" | "stack";
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   return (
@@ -93,7 +80,6 @@ export default function ProwlerEvidenceMetadata({
         <ScannerVerdictText verdict={evidence.reportedVerdict} />
         <ScannerCoverageText coverage={evidence.reportedCoverage} />
         <ImportFreshnessText freshness={evidence.freshnessAtImport} />
-        {periodAnswer !== undefined && <PeriodAnswerText answer={periodAnswer ?? undefined} failed={periodFailed} />}
       </InlineRow>
       <InlineFacts
         items={[
@@ -104,10 +90,7 @@ export default function ProwlerEvidenceMetadata({
           <>{auditT("recorded")} <CheckTimestamp value={evidence.recordedAt} /></>,
         ]}
       />
-      {showDisclaimer && (
-        <Text as="p" color="secondary">{auditT("scannerReportedVerdictCollectionCoverageAndFreshnessAtImport")}</Text>
-      )}
-      <Facts placement={factsPlacement}>
+      <Facts placement="page">
         <MetadataListItem label={auditT("resource")}>
           <Code size="inherit">
             <bdi>
