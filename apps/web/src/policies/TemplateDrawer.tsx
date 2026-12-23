@@ -159,7 +159,11 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   // English ones are always here, and stand in when the others cannot be read.
   const [wordsRead, setWordsRead] = useState<Language>(BASE_TEMPLATE_LANGUAGE);
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      // The next opening waits for the words again: these may have been the English stand-ins.
+      setWordsRead(BASE_TEMPLATE_LANGUAGE);
+      return;
+    }
     if (language === BASE_TEMPLATE_LANGUAGE) {
       setWordsRead(language);
       return;
