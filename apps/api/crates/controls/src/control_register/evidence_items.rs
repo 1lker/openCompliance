@@ -18,7 +18,9 @@ use utoipa::ToSchema;
 
 use super::{
     PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins, evidence_links,
-    evidence_schedule::{EvidenceInterval, OnDay, control_test_results, recorded_test_results},
+    evidence_schedule::{
+        EvidenceInterval, OnDay, already_said, control_test_results, recorded_test_results,
+    },
     retirement::require_not_retired,
     revisions::{current_revision, require_control, require_own_control},
 };
@@ -757,11 +759,15 @@ fn item_select(columns: &str, filter: &str) -> String {
                                 own.checked_at DESC, own.check_id))[1] AS worst
              FROM ({own_tests}) own
              WHERE latest.status = 'active'
-               AND NOT (own.check_id = ANY(linked_checks.check_ids))
+               AND NOT EXISTS (
+                   SELECT 1 FROM control_evidence_links l
+                   WHERE {covering_check} AND l.check_id = own.check_id AND {already_said}
+               )
          ) own_tests
          WHERE i.workspace_id = $1 AND {filter}",
         revised_by = person_sql!("i.workspace_id", "latest.revised_by_member_id"),
         own_tests = item_test_results_sql("i", "latest.definition"),
+        already_said = already_said("own", "l"),
     )
 }
 

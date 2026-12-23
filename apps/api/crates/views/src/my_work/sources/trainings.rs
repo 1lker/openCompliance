@@ -18,7 +18,7 @@ fn items() -> String {
     "SELECT training.id::text AS id,NULL::text AS parent_id,NULL::integer AS revision,
             NULL::text AS check_id,NULL::text AS evidence_revision_digest,
             training.title AS title,NULL::text AS detail,status.due_on AS due_on,
-            NULL::date AS waiting_since,
+            NULL::timestamptz AS waiting_since,
             person.member_id AS owner_member_id,
             TRUE AS owner_active,FALSE AS can_move_due_date
      FROM training_person_status status

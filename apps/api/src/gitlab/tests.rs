@@ -413,6 +413,8 @@ async fn gitlab_router_isolates_workspaces_trusts_private_ca_hides_tokens_and_ch
         .expect("gitlab row in inventory");
     assert_eq!(gl_row["disconnected"], Value::Null);
 
+    // A token changed while connected belongs to this address too.
+    std::fs::write(token_file.path(), token).unwrap();
     let (status, disconnected_bytes) = send_raw(
         &app,
         Method::POST,
@@ -468,6 +470,18 @@ async fn gitlab_router_isolates_workspaces_trusts_private_ca_hides_tokens_and_ch
     assert_eq!(status, StatusCode::CONFLICT);
     let run_refused: Value = serde_json::from_slice(&run_refused_bytes).unwrap();
     assert_eq!(run_refused["error"], "connector_disconnected");
+
+    // The kept token goes to no other address; a token written again does.
+    let other = setup_full_fake_gitlab(token).await;
+    let elsewhere = json!({"baseUrl": other.origin, "scheduleEnabled": false});
+    let connect = "/api/connectors/gitlab/connect";
+    let (status, refused) = post_json(&app, connect, &op_a, elsewhere.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert_eq!(refused["error"], "connector_secret_required");
+    assert!(other.seen_tokens().is_empty());
+    std::fs::write(token_file.path(), token).unwrap();
+    let (status, moved) = post_json(&app, connect, &op_a, elsewhere).await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
 }
 
 // ---- 325-48 (P1): Retrospective approval requires known non-author GitLab identity & replaces ----

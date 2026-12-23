@@ -1,4 +1,5 @@
 import { connectorCount } from "../connectors/connectorText";
+import { isUnreadTarget } from "../test-catalog/display";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
@@ -111,7 +112,7 @@ export function buildGitlabTestRows(
 
     if (entry && entry.scopes.length > 0 && newestScope) {
       const lead = primaryScope(counted) ?? newestScope;
-      const reasons = [...new Set(counted.flatMap((scope) => scope.coverageReasons))];
+      const reasons = [...new Set(counted.filter((scope) => !isUnreadTarget(scope)).flatMap((scope) => scope.coverageReasons))];
       const unsetSettings = [...new Set(counted.flatMap((scope) => scope.unsetSettings ?? []))];
       return {
         ruleId,
@@ -122,9 +123,9 @@ export function buildGitlabTestRows(
         coverage: worstCoverage(counted.map((scope) => COVERAGE_KINDS[scope.coverage])),
         coverageReasons: reasons,
         unsetSettings,
-        checkedAt: newestScope.checkedAt,
+        checkedAt: entry.scopes.filter((scope) => !isUnreadTarget(scope)).map((scope) => scope.checkedAt).sort().at(-1) ?? null,
         checkId: lead.checkId,
-        projectCount: counted.length,
+        projectCount: counted.filter((scope) => !isUnreadTarget(scope)).length,
       };
     }
 

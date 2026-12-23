@@ -13101,6 +13101,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/security-questionnaires/{id}/answered-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadAnsweredSecurityQuestionnaire"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/security-questionnaires/{id}/complete": {
         parameters: {
             query?: never;
@@ -17228,12 +17244,34 @@ export interface components {
             note?: string;
             status: components["schemas"]["SafeguardStatus"];
         };
+        /** @description Where one answer goes in the customer's file. */
+        AnswerPlace: {
+            /** @description The cell, such as D5. */
+            cell: string;
+            commentCell: string | null;
+            commentHeader: string | null;
+            /** @description The header above the cell, so that a person sees which column was found. */
+            header: string | null;
+            /** @description Whether the workbook hides the cell: its sheet, row or column. */
+            hidden: boolean;
+            /** @enum {string} */
+            kind: "cell";
+            /** @description The start of the text the cell already has, which the answer replaces. */
+            replaces: string | null;
+            sheet: string;
+        };
         /** @description Saves one answer: new text, a library entry's text, or no answer. */
         AnswerSecurityQuestion: {
             /** @description The answer text. Empty or absent clears the answer; ignored when libraryAnswerId is set. */
             answer?: string | null;
             /** @description Approve the answer as ready to send. */
             approved: boolean;
+            /**
+             * @description One of the question's choices, which goes into the customer's file beside the answer. A
+             *     choice with no answer text is the whole answer. A question with choices is approved only
+             *     with one.
+             */
+            choice?: string | null;
             /** @description Replace a suggestion with independent text and remove its stored attribution. */
             clearSource?: boolean;
             /** @description Use this library entry's answer. */
@@ -23306,6 +23344,11 @@ export interface components {
             dueOn?: string | null;
             /** @description The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text. */
             file: string;
+            /**
+             * @description The file's name, which it keeps when it is given back with the answers. Absent names it
+             *     after the title.
+             */
+            fileName?: string | null;
             memberId: string;
             requestId: string;
             /** @description The customer or prospect who sent it. */
@@ -28534,7 +28577,10 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
-        /** @description One framework entry of a settings update. */
+        /**
+         * @description One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as
+         *     `compliant` while another part is.
+         */
         FrameworkSetting: {
             /** @description A currently published Trust Center document; omitted or null cites none. */
             certificateId?: string | null;
@@ -33634,6 +33680,11 @@ export interface components {
             /** @description A member of the example roster: role, sign-in code and membership cannot be changed. */
             exampleRoster: boolean;
             identityLinked: boolean;
+            /**
+             * @description Whether an invitation or sign-in link was ever issued since the membership began. False for
+             *     a member a directory or an identity subject provisioned, whom nobody invited.
+             */
+            invitationIssued: boolean;
             /** Format: date-time */
             lastSignedInAt: string | null;
             memberId: string;
@@ -40738,8 +40789,24 @@ export interface components {
          *     list of option IDs for multi-choice questions.
          */
         QuestionnaireDraftAnswer: string | string[];
+        /**
+         * @description Why a questionnaire's own file is not kept to be given back with the answers. The answers are
+         *     still exported as CSV.
+         * @enum {string}
+         */
+        QuestionnaireFileProblem: "not_excel" | "unsafe" | "no_answer_cells" | "no_storage";
         /** @description A sheet to read and where its questions are. */
         QuestionnaireSheetChoice: {
+            /**
+             * Format: int32
+             * @description The column the answers go into when the file is given back, from 0.
+             */
+            answerColumn?: number | null;
+            /**
+             * Format: int32
+             * @description The column for a comment beside a chosen answer, from 0. Needs answerColumn.
+             */
+            commentColumn?: number | null;
             /**
              * Format: int32
              * @description The header row's number (from 1); the rows below it are read. Absent reads every row.
@@ -40760,12 +40827,24 @@ export interface components {
         };
         /** @description One sheet of a questionnaire file, as an upload would read it. */
         QuestionnaireSheetPreview: {
+            /**
+             * Format: int32
+             * @description The column the answers go into, when one was found.
+             */
+            answerColumn: number | null;
             columns: components["schemas"]["QuestionnaireColumnPreview"][];
+            /**
+             * Format: int32
+             * @description The column for a comment beside a chosen answer, when one was found.
+             */
+            commentColumn: number | null;
             /**
              * Format: int32
              * @description The header row's number (from 1), found or suggested. Null reads every row.
              */
             headerRow: number | null;
+            /** @description Whether the workbook hides the sheet. */
+            hidden: boolean;
             /** @description The sheet's name; empty for CSV text. */
             name: string;
             problem: components["schemas"]["QuestionnaireSheetProblem"] | null;
@@ -40780,6 +40859,8 @@ export interface components {
             readByDefault: boolean;
             /** Format: int32 */
             sectionColumn: number | null;
+            /** @description How many of them have no cell for their answer in the file, when it can be given back. */
+            withoutCell: number;
         };
         /**
          * @description Why a sheet gives no questions.
@@ -44387,6 +44468,11 @@ export interface components {
              *     Null when they are the same or the texts are too short to tell.
              */
             answerLanguage: string | null;
+            answerPlace: components["schemas"]["AnswerPlace"] | null;
+            /** @description The choice that goes into the file beside the answer. */
+            choice: string | null;
+            /** @description The choices the customer's file offers for this question; empty when it takes any text. */
+            choices: string[];
             /** @description The records an AI draft was written from. */
             draftSources: components["schemas"]["DraftingSource"][] | null;
             /**
@@ -44438,6 +44524,9 @@ export interface components {
             /** Format: date */
             dueOn: string | null;
             id: string;
+            /** @description The name of the customer's own file, when it is kept to be given back with the answers. */
+            originalName: string | null;
+            originalProblem: components["schemas"]["QuestionnaireFileProblem"] | null;
             /** @description Still open after its due date (UTC). */
             overdue: boolean;
             /** Format: int64 */
@@ -44468,6 +44557,7 @@ export interface components {
         /** @description The sheets of a questionnaire file. */
         SecurityQuestionnairePreview: {
             access: components["schemas"]["Member"];
+            fileProblem: components["schemas"]["QuestionnaireFileProblem"] | null;
             sheets: components["schemas"]["QuestionnaireSheetPreview"][];
         };
         /**
@@ -50694,6 +50784,11 @@ export interface components {
              * @description UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
              */
             waitingSince: string | null;
+            /**
+             * Format: date-time
+             * @description The instant behind `waiting_since`, so a reader sees the day it was in their own time zone; left out with it.
+             */
+            waitingSinceAt?: string | null;
         };
         /**
          * @description Identifies one open work item in a bulk request or outcome. `parentId` names the owning control
@@ -69738,7 +69833,7 @@ export interface operations {
                     "application/json": components["schemas"]["GitlabConnectionStatus"];
                 };
             };
-            /** @description Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field */
+            /** @description Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field, or a new address with the token kept from the previous one */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -83032,7 +83127,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out */
+            /** @description The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one whose result a check linked to the current revision already gives is left out */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -118239,6 +118334,83 @@ export interface operations {
             };
         };
     };
+    downloadAnsweredSecurityQuestionnaire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Security questionnaire ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer's own Excel file with every approved answer in its cell; the cell of an answer that is not approved is left as the customer sent it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": number[];
+                };
+            };
+            /** @description Invalid questionnaire ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Security questionnaire unavailable in this scope, or its own file is not kept (originalName is null) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Security questionnaire could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The file could not be read or filled in; export the answers as CSV (export_unavailable) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     completeSecurityQuestionnaire: {
         parameters: {
             query?: never;
@@ -118415,7 +118587,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnaireDetail"];
                 };
             };
-            /** @description Invalid answer, or approving no answer */
+            /** @description Invalid answer or choice, or approving no answer or a question with choices without one */
             400: {
                 headers: {
                     [name: string]: unknown;

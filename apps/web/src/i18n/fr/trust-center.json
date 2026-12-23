@@ -178,6 +178,7 @@
     "noProof": "Aucun document à l’appui",
     "proofExpired": "Valable jusqu’au {{date}}. Les visiteurs ne voient plus que le nom.",
     "proofNeeded": "« Conformité déclarée » nécessite ici un document encore valable, car celui que vous avez retiré a expiré.",
+    "endedDocument": "Était valable jusqu’au {{date}}",
     "edit": "Modifier le statut du référentiel",
     "hint": "Affiché à côté de chaque référentiel sur le Trust Center public.",
     "status": "Statut de {{name}}",

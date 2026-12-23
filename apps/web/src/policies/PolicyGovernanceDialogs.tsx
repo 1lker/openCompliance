@@ -17,7 +17,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
-import { effectiveDateForServer, localTodayIso, utcTodayIso } from "./dates";
+import { utcTodayIso } from "./dates";
 import {
   MAX_POLICY_REVIEW_INTERVAL_MONTHS,
   recordPolicyPeriodicReview,
@@ -451,7 +451,7 @@ export function ChangeEffectiveDateDialog({
     if (isRejected || !value || !isControlDate(value)) {
       return t("policies.enterAValidEffectiveDate");
     }
-    if (value < localTodayIso()) {
+    if (value < utcTodayIso()) {
       return t("policies.chooseTodayOrALaterDate");
     }
     return undefined;
@@ -468,11 +468,10 @@ export function ChangeEffectiveDateDialog({
       return;
     }
 
-    const serverEffective = effectiveDateForServer(currentDate);
     const payloadKey = JSON.stringify({
       policyId: policy.id,
       revision: revision.revision,
-      effectiveFrom: serverEffective,
+      effectiveFrom: currentDate,
     });
     if (requestTracker.current?.key !== payloadKey) {
       requestTracker.current = { key: payloadKey, id: createRequestId("policy-schedule") };
@@ -486,7 +485,7 @@ export function ChangeEffectiveDateDialog({
     try {
       await writePolicy(
         access,
-        { kind: "publish", base: revision, effectiveFrom: serverEffective },
+        { kind: "publish", base: revision, effectiveFrom: currentDate },
         requestTracker.current.id,
         withRequestTimeout(controller.signal),
       );
@@ -532,7 +531,7 @@ export function ChangeEffectiveDateDialog({
       formRef={formRef}
     >
       <DateField
-        label={t("policies.effectiveFrom")} utcSuffix={false}
+        label={t("policies.effectiveFrom")}
         labelTooltip={t("policies.effectiveDateHint")}
         value={effectiveFrom}
         isDisabled={busy}
