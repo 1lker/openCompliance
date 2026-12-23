@@ -165,21 +165,6 @@ pub(super) async fn start_and_layer(
     // Connectors start without shared sign-in: an administrator connects them from the app on any
     // server (the connector settings routes admit administrators only).
     let oidc = true;
-    if !state.access.read_only {
-        match open_compliance_connectors::connector_contract::schedule::resume_interrupted(
-            &state.pool,
-        )
-        .await
-        {
-            Ok(0) => {}
-            Ok(resumed) => {
-                tracing::info!(resumed, "Connector reads cut off by a stop are due again")
-            }
-            Err(error) => {
-                tracing::warn!(%error, "Could not find connector reads cut off by a stop");
-            }
-        }
-    }
     let scheduler = if github_routes::connection(state).is_some() {
         let catch_up = github_schedule::settings()?;
         Some(tokio::spawn(github_schedule::run(state.clone(), catch_up)))
@@ -210,6 +195,13 @@ pub(super) async fn start_and_layer(
         tokio::spawn(crate::trust_center::proof_expiry::run_sweep(
             state.pool.clone(),
         ))
+    });
+    let interrupted_reads = background.then(|| {
+        tokio::spawn(
+            open_compliance_connectors::connector_contract::schedule::run_resume(
+                state.pool.clone(),
+            ),
+        )
     });
     let receipt_cleanup = background.then(|| {
         tokio::spawn(
@@ -927,6 +919,7 @@ pub(super) async fn start_and_layer(
         overdue_access_reviews,
         ending_proofs,
         access_review_schedule,
+        interrupted_reads,
         receipt_cleanup,
         evidence_retention_job,
         evidence_prechecks,
