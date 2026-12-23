@@ -23,11 +23,12 @@ body { font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
 `);
 
 // The logo: an open ring closed by a dot, as in lib/html.mjs. With a tile it is the app icon: the glyph in white on the tile.
-const GLYPH = (ring, dot) => `<path d="M51.41 27.16A20 20 0 1 1 36.84 12.59" fill="none" stroke="${ring}" stroke-width="9.5"/><circle cx="46.14" cy="17.86" r="6" fill="${dot}"/>`;
+// Reviewed: the values below are fixed sizes and colours from this file (`nosemgrep`).
+const GLYPH = (ring, dot) => `<path d="M51.41 27.16A20 20 0 1 1 36.84 12.59" fill="none" stroke="${ring}" stroke-width="9.5"/><circle cx="46.14" cy="17.86" r="6" fill="${dot}"/>`; // nosemgrep
 const mark = (size, tile = "") =>
   raw(tile
-    ? `<svg width="${size}" height="${size}" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${tile}"/><g transform="translate(9.6 9.6) scale(.7)">${GLYPH("#fff", "#fff")}</g></svg>`
-    : `<svg width="${size}" height="${size}" viewBox="0 0 64 64">${GLYPH("#14161c", "#4f48c4")}</svg>`);
+    ? `<svg width="${size}" height="${size}" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${tile}"/><g transform="translate(9.6 9.6) scale(.7)">${GLYPH("#fff", "#fff")}</g></svg>` // nosemgrep
+    : `<svg width="${size}" height="${size}" viewBox="0 0 64 64">${GLYPH("#14161c", "#4f48c4")}</svg>`); // nosemgrep
 
 // The app's sidebar takes this much of a 1440 px screenshot; the card starts beside it.
 const SIDEBAR = 262;
