@@ -612,6 +612,7 @@ define_error_codes! {
     QuestionnaireFileUnreadable => "questionnaire_file_unreadable",
     QuestionnaireHasNoQuestions => "questionnaire_has_no_questions",
     QuestionnaireNotReady => "questionnaire_not_ready",
+    QuestionnairePdfHasNoFields => "questionnaire_pdf_has_no_fields",
     QuestionnaireTextTooLong => "questionnaire_text_too_long",
     RateLimited => "rate_limited",
     RationaleRequired => "rationale_required",

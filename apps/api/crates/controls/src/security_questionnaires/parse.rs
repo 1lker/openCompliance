@@ -407,7 +407,8 @@ pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
     Ok(previews)
 }
 
-const VISITOR_QUESTIONS_MAX: usize = 500;
+/// The most questions a visitor's file may ask.
+pub const VISITOR_QUESTIONS_MAX: usize = 500;
 
 /// Bound both the source and the expanded data before creating public records.
 pub fn visitor(bytes: Vec<u8>, csv: bool) -> Option<Vec<ParsedQuestion>> {
@@ -926,6 +927,19 @@ const OWNER_LETTERS_MIN: usize = 4;
 /// Whether a header, its hints included, says that the column is not ours to fill.
 fn is_not_ours(cell: &str) -> bool {
     is_theirs(cell) || is_closed(cell)
+}
+
+/// Whether a form field's label only names an answer or a comment, such as "Answer 3", and so
+/// asks nothing.
+pub(super) fn is_answer_label(label: &str) -> bool {
+    let name = label.replace(char::is_numeric, "");
+    is_ours(&name, &WORDS.answer) || is_ours(&name, &WORDS.comment)
+}
+
+/// Whether a form field's label says that the customer fills it in. A word such as "internal" in a
+/// whole question says nothing about that.
+pub(super) fn is_theirs_label(label: &str) -> bool {
+    !asks(label) && (is_closed(label) || (is_short(label) && is_theirs(label)))
 }
 
 /// The most words an abbreviation at the head of a column has, such as "No." or "Ref. no.".
@@ -1679,7 +1693,7 @@ fn columns(rows: &[(u32, Row)], header_row: Option<u32>) -> Vec<ColumnPreview> {
     columns.into_values().collect()
 }
 
-fn text(value: &str, maximum: usize) -> Result<Option<String>, ParseFailure> {
+pub(super) fn text(value: &str, maximum: usize) -> Result<Option<String>, ParseFailure> {
     // A byte order mark shows as nothing, so alone it is no text.
     let value =
         value.trim_matches(|character: char| character.is_whitespace() || character == '\u{feff}');
