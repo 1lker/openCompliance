@@ -1,6 +1,7 @@
 import type { components, paths } from "./generated/schema";
 import { clearAccessEnded, noteSessionRefusal } from "./access-ended/accessEnded";
 import { providerDisplay } from "./connectors/providerDisplay";
+import { isPersonOf } from "./people/personRecord";
 import { ApiError } from "./shared/apiError";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "./shared/decoders";
 import { createSignInThrottledError } from "./workspace-session/signInError";
@@ -217,6 +218,7 @@ export function decodeCheckSource(value: unknown): CheckSource {
     || (value.enteredSettings !== undefined
       && (!Array.isArray(value.enteredSettings) || !value.enteredSettings.every((item) => typeof item === "string")))
     || (value.health !== null && !isConnectorHealth(value.health))
+    || (value.outOfScope !== undefined && value.outOfScope !== null && !isOutOfScope(value.outOfScope))
   ) {
     throw new Error("Invalid check source payload");
   }
@@ -237,7 +239,15 @@ export function decodeCheckSource(value: unknown): CheckSource {
       ? { enteredSettings: value.enteredSettings as string[] }
       : {}),
     health: value.health as CheckSource["health"],
+    ...(isOutOfScope(value.outOfScope) ? { outOfScope: value.outOfScope } : {}),
   };
+}
+
+/** The decision that keeps the check's repository out of scope. */
+function isOutOfScope(value: unknown): value is NonNullable<CheckSource["outOfScope"]> {
+  return isRecord(value)
+    && isTimestamp(value.since)
+    && (value.decidedBy === null || (isRecord(value.decidedBy) && typeof value.decidedBy.id === "string" && isPersonOf(value.decidedBy, value.decidedBy.id)));
 }
 
 const selfReportedCoverage: ReadonlySet<string> = new Set<SelfReportedSource["coverage"]>(["complete", "incomplete", "not_stated"]);

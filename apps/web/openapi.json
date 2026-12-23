@@ -119945,6 +119945,17 @@
               }
             ]
           },
+          "outOfScope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryOutOfScope",
+                "description": "Present while the repository the result was read from is out of scope: the result no longer\ncounts, whatever it says."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "overlappingSettings": {
             "type": "array",
             "items": {
@@ -194554,6 +194565,30 @@
           "fail"
         ]
       },
+      "RepositoryOutOfScope": {
+        "type": "object",
+        "description": "The decision that keeps a repository out of scope.",
+        "required": [
+          "since",
+          "decidedBy"
+        ],
+        "properties": {
+          "decidedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "RequestPeriod": {
         "type": "object",
         "description": "The period an evidence request asks for, as shown on the request.",
@@ -212006,7 +212041,7 @@
           },
           "lapsed": {
             "type": "boolean",
-            "description": "Present and true when the result no longer counts: it is not a failure, and it is too old or\nits source was disconnected, turned off or set up again since. It counts under no result."
+            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope. It counts under no result."
           },
           "lastCompleteRunAt": {
             "type": [

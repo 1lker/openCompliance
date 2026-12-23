@@ -132,6 +132,8 @@
   "thisReleaseDoesNotDescribeThisTest": "Deze release bevat geen beschrijving van deze test.",
   "source": "Bron",
   "loading": "Laden",
+  "outOfScopeSince": "Buiten het bereik sinds",
+  "outOfScopeBy": "Besloten door",
   "connection": "Verbinding",
   "pastChecksStayReadableNewChecksNeedA": "Eerdere controles blijven leesbaar. Voor nieuwe controles is een verbinding nodig.",
   "connectThisSourceToRunAutomatedChecks": "Verbind deze bron om automatische controles uit te voeren.",

@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     access::Member,
-    checks::{TASK_OPEN, follows_check, left_by_aws_account},
+    checks::{TASK_OPEN, follows_check, left_behind},
     control_register::TODAY_UTC,
     github_inventory,
     people::person_json,
@@ -199,13 +199,13 @@ pub(super) async fn source(
                           AND legacy.failure_run_id IS NOT NULL
                     ))
              FOR SHARE OF c",
-            left = left_by_aws_account(
+            left = left_behind(
                 "record.workspace_id",
                 "record.provider",
                 "record.target_id",
                 "c.checked_at"
             ),
-            left_earlier = left_by_aws_account(
+            left_earlier = left_behind(
                 "earlier_record.workspace_id",
                 "earlier_record.provider",
                 "earlier_record.target_id",

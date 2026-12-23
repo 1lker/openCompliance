@@ -299,7 +299,7 @@ pub(crate) fn expired_exceptions(org_rules_param: &str, installation_param: &str
                   OR check_exception_subject($1,later.check_id)=check_exception_subject($1,proposal.check_id))
              AND later.id>proposal.id AND later_decision.decision='approved'
        )",
-        left = crate::checks::left_by_aws_account(
+        left = crate::checks::left_behind(
             "record.workspace_id",
             "record.provider",
             "record.target_id",

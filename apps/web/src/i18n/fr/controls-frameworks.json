@@ -143,6 +143,8 @@
   "thisReleaseDoesNotDescribeThisTest": "Cette version ne décrit pas ce test.",
   "source": "Source",
   "loading": "Chargement",
+  "outOfScopeSince": "Hors périmètre depuis",
+  "outOfScopeBy": "Décidé par",
   "connection": "Connexion",
   "pastChecksStayReadableNewChecksNeedA": "Les anciennes vérifications restent consultables. Une connexion est requise pour les nouvelles.",
   "connectThisSourceToRunAutomatedChecks": "Connectez cette source pour exécuter les vérifications automatisées.",

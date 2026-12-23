@@ -132,6 +132,8 @@
   "thisReleaseDoesNotDescribeThisTest": "Diese Version enthält keine Beschreibung für diesen Test.",
   "source": "Quelle",
   "loading": "Wird geladen",
+  "outOfScopeSince": "Außerhalb des Geltungsbereichs seit",
+  "outOfScopeBy": "Entschieden von",
   "connection": "Verbindung",
   "pastChecksStayReadableNewChecksNeedA": "Bisherige Prüfungen bleiben einsehbar. Neue Prüfungen erfordern eine Verbindung.",
   "connectThisSourceToRunAutomatedChecks": "Verbinden Sie diese Quelle, um automatisierte Prüfungen auszuführen.",

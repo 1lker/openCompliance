@@ -454,7 +454,7 @@ pub async fn open_for_workspace(
                WHERE task.workspace_id = $1 AND {follows} AND {TASK_OPEN}
            )
          ORDER BY latest.rule_id, latest.check_id",
-        left = crate::checks::left_by_aws_account(
+        left = crate::checks::left_behind(
             "r.workspace_id",
             "r.provider",
             "r.target_id",

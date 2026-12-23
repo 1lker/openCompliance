@@ -143,6 +143,8 @@
   "thisReleaseDoesNotDescribeThisTest": "Esta versión no describe la prueba.",
   "source": "Fuente",
   "loading": "Cargando",
+  "outOfScopeSince": "Fuera del alcance desde",
+  "outOfScopeBy": "Decidido por",
   "connection": "Conexión",
   "pastChecksStayReadableNewChecksNeedA": "Puede consultar las comprobaciones anteriores. Las nuevas requieren una conexión.",
   "connectThisSourceToRunAutomatedChecks": "Conecte esta fuente para ejecutar comprobaciones automáticas.",

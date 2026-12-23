@@ -10,6 +10,8 @@ import { MachineText, TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { DateText } from "../ui/DateText";
+import { Person } from "../ui/Person";
 
 const coverage: Record<CheckSource["coverage"], Coverage> = {
   complete: "covered",
@@ -216,6 +218,12 @@ export function CheckSourceFacts({
   return (
     <>
       {location}
+      {source.outOfScope && (
+        <>
+          <MetadataListItem label={t("outOfScopeSince")}><DateText value={source.outOfScope.since} /></MetadataListItem>
+          <MetadataListItem label={t("outOfScopeBy")}><Person person={source.outOfScope.decidedBy ?? null} inline /></MetadataListItem>
+        </>
+      )}
       {source.health && !omitHealth && (
         <MetadataListItem label={t("connection")}>
           <ConnectorHealthText state={source.health} />

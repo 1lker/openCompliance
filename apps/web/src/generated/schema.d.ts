@@ -20559,6 +20559,7 @@ export interface components {
              */
             enteredSettings?: string[];
             health: components["schemas"]["ConnectorHealth"] | null;
+            outOfScope?: components["schemas"]["RepositoryOutOfScope"] | null;
             /**
              * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
              *     coverage reasons.
@@ -41950,6 +41951,12 @@ export interface components {
         ReportedCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
         ReportedVerdict: "pass" | "fail";
+        /** @description The decision that keeps a repository out of scope. */
+        RepositoryOutOfScope: {
+            decidedBy: components["schemas"]["PersonRef"] | null;
+            /** Format: date-time */
+            since: string;
+        };
         /** @description The period an evidence request asks for, as shown on the request. */
         RequestPeriod: {
             /**
@@ -47091,8 +47098,9 @@ export interface components {
              */
             enteredSettings?: string[];
             /**
-             * @description Present and true when the result no longer counts: it is not a failure, and it is too old or
-             *     its source was disconnected, turned off or set up again since. It counts under no result.
+             * @description Present and true when the result no longer counts: it passed and is too old or its source was
+             *     disconnected, turned off or set up again since, or, whatever it says, its repository was taken
+             *     out of scope. It counts under no result.
              */
             lapsed?: boolean;
             /**

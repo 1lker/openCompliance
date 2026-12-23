@@ -495,11 +495,13 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 .unwrap();
         }
 
-        // A repository taken out of scope takes its passes along, on every code host.
-        for (host, target, decide) in [
+        // A repository taken out of scope takes its results along, a failure too, on every code host,
+        // and does not bring them back into scope with it.
+        for (host, target, table, decide) in [
             (
                 "github",
                 "42#7",
+                "github_repositories",
                 "INSERT INTO github_repositories (workspace_id, installation_id, repository_id,
                      full_name, accessible, decision, reason, decided_name, decided_by_member_id,
                      decided_at)
@@ -509,23 +511,26 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             (
                 "gitlab",
                 "42",
+                "gitlab_projects",
                 "INSERT INTO gitlab_projects (workspace_id, project_id, path_with_namespace,
-                     decision, decided_at)
-                 VALUES ($1, 42, 'fixture/api', 'out_of_scope', now())",
+                     decision, decided_by_member_id, decided_at)
+                 VALUES ($1, 42, 'fixture/api', 'out_of_scope', 'operator', now())",
             ),
             (
                 "bitbucket",
                 "{42}",
+                "bitbucket_repositories",
                 "INSERT INTO bitbucket_repositories (workspace_id, repository_uuid, slug,
-                     full_name, decision, decided_at)
-                 VALUES ($1, '{42}', 'api', 'fixture/api', 'out_of_scope', now())",
+                     full_name, decision, decided_by_member_id, decided_at)
+                 VALUES ($1, '{42}', 'api', 'fixture/api', 'out_of_scope', 'operator', now())",
             ),
             (
                 "azure_devops",
                 "repo-42",
+                "azure_devops_repositories",
                 "INSERT INTO azure_devops_repositories (workspace_id, repository_id, project_id,
-                     project_name, name, decision, decided_at)
-                 VALUES ($1, 'repo-42', 'fixture', 'fixture', 'api', 'out_of_scope', now())",
+                     project_name, name, decision, decided_by_member_id, decided_at)
+                 VALUES ($1, 'repo-42', 'fixture', 'fixture', 'api', 'out_of_scope', 'operator', now())",
             ),
         ] {
             read_from(&pool, &workspace, host, target).await;
@@ -537,10 +542,32 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 .await
                 .unwrap();
             let after = counted_everywhere(&app, &operator, &ungranted).await;
-            let lost = i64::from(winner == "run-b");
             for ((reader, count), (_, left)) in before.iter().zip(&after) {
-                assert_eq!(*left, count - lost, "{reader} on {host}");
+                assert_eq!(*left, count - 1, "{reader} on {host}");
             }
+            let read = get(&app, &format!("/api/checks/{winner}"), Some(&operator))
+                .await
+                .1;
+            let out = &read["check"]["source"]["outOfScope"];
+            assert!(out["since"].is_string(), "{host}: {read}");
+            assert_eq!(out["decidedBy"]["id"], "operator", "{host}: {read}");
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE {table} SET decision = 'selected'{} WHERE workspace_id = $1",
+                if host == "github" {
+                    ", reason = NULL, decided_by_member_id = NULL"
+                } else {
+                    ""
+                }
+            )))
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                counted_everywhere(&app, &operator, &ungranted).await,
+                after,
+                "{host}"
+            );
         }
         sqlx::query(
             "WITH github AS (DELETE FROM github_repositories WHERE workspace_id = $1),

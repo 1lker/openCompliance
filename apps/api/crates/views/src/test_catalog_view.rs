@@ -395,8 +395,9 @@ pub(crate) struct ScopeState {
     /// The most recent run that read its full scope, whatever its outcome.
     #[schema(required = true)]
     pub(crate) last_complete_run_at: Option<DateTime<Utc>>,
-    /// Present and true when the result no longer counts: it is not a failure, and it is too old or
-    /// its source was disconnected, turned off or set up again since. It counts under no result.
+    /// Present and true when the result no longer counts: it passed and is too old or its source was
+    /// disconnected, turned off or set up again since, or, whatever it says, its repository was taken
+    /// out of scope. It counts under no result.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     lapsed: bool,
 }

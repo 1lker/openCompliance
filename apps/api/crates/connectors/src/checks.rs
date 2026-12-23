@@ -9,6 +9,7 @@ use crate::{
         CoverageReason, CoverageState, ENTERED_SETTINGS_SQL, OVERLAPPING_SETTINGS_SQL, Provider,
         UNSET_SETTINGS_SQL, health::HealthState,
     },
+    people::{PersonRef, person_json},
 };
 
 /// Summaries per page when the caller sends no `limit`.
@@ -248,6 +249,20 @@ pub(crate) struct CheckSource {
     /// Latest recorded connection health of the provider; null when none is recorded.
     #[schema(required = true)]
     health: Option<HealthState>,
+    /// Present while the repository the result was read from is out of scope: the result no longer
+    /// counts, whatever it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    out_of_scope: Option<OutOfScope>,
+}
+
+/// The decision that keeps a repository out of scope.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = RepositoryOutOfScope)]
+pub(crate) struct OutOfScope {
+    since: DateTime<Utc>,
+    #[schema(required = true)]
+    decided_by: Option<PersonRef>,
 }
 
 impl Check {
@@ -596,7 +611,8 @@ async fn read_scoped(
                        WHERE health.workspace_id = checks.workspace_id
                          AND health.provider = record.provider
                        ORDER BY health.id DESC LIMIT 1
-                   )
+                   ),
+                   'outOfScope', {out_of_scope}
                ) END AS source,
                {self_reported} AS self_reported
         FROM checks
@@ -622,6 +638,11 @@ async fn read_scoped(
         unset_settings = UNSET_SETTINGS_SQL,
         overlapping_settings = OVERLAPPING_SETTINGS_SQL,
         entered_settings = ENTERED_SETTINGS_SQL,
+        out_of_scope = out_of_scope_json(
+            "record.workspace_id",
+            "record.provider",
+            "record.target_id"
+        ),
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
     )))
@@ -646,6 +667,34 @@ pub fn left_by_aws_account(
             SELECT 1 FROM aws_accounts account
             WHERE (account.workspace_id, account.account_id) = ({workspace}, {target})
               AND (account.removed_at IS NOT NULL OR {checked_at} < account.added_at)))"
+    )
+}
+
+/// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
+/// AWS account ([`left_by_aws_account`]) or a repository a member took out of scope, until a run
+/// reads the repository back in scope. It asks nothing of anyone any more.
+pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
+    let account = left_by_aws_account(workspace, provider, target, checked_at);
+    format!(
+        "({account} OR connector_repository_left({workspace}, {provider}, {target}, {checked_at}, \
+         statement_timestamp()))"
+    )
+}
+
+/// SQL: since when, and by whose decision, the repository `target` of `provider` is out of scope, as
+/// an [`OutOfScope`] object, or NULL while it is not.
+fn out_of_scope_json(workspace: &str, provider: &str, target: &str) -> String {
+    // Auditors read it too, and a person's membership status is for operators only.
+    let person = format!(
+        "({}) - 'active'",
+        person_json(workspace, "known.left_by_member_id")
+    );
+    format!(
+        "(SELECT jsonb_build_object('since', known.left_at, 'decidedBy', {person})
+          FROM connector_repositories_left known
+          WHERE (known.workspace_id, known.provider, known.repository_id)
+                = ({workspace}, {provider}, split_part({target}, '#', 1))
+            AND known.returned_at IS NULL)"
     )
 }
 
@@ -703,8 +752,9 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// SQL: whether a connector's `result` (as text) read from `target` at `checked_at` counts now, all
 /// of them expressions. The one rule every screen, total and export reads: a failure and insufficient
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
-/// while no member has disconnected its source, turned it off, removed its settings, switched it to
-/// another account or taken its repository out of scope since.
+/// while no member has disconnected its source, turned it off, removed its settings or switched it to
+/// another account since. No result counts while its repository is out of scope, and back in scope the
+/// repository counts from its next run.
 pub fn result_counts(
     workspace: &str,
     provider: &str,

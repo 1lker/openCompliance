@@ -132,6 +132,8 @@
   "thisReleaseDoesNotDescribeThisTest": "Bu sürümde test açıklaması yok.",
   "source": "Kaynak",
   "loading": "Yükleniyor",
+  "outOfScopeSince": "Kapsam dışı olduğu tarih",
+  "outOfScopeBy": "Karar veren",
   "connection": "Bağlantı",
   "pastChecksStayReadableNewChecksNeedA": "Geçmiş doğrulamalar okunabilir. Yeni doğrulamalar için bağlantı gerekir.",
   "connectThisSourceToRunAutomatedChecks": "Otomatik doğrulamaları çalıştırmak için bu kaynağı bağlayın.",
