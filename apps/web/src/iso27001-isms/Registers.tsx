@@ -33,6 +33,7 @@ import RegisterSuggestions, { suggestingKinds } from "./RegisterSuggestions";
 import { refreshRegister, registerPage, registers, registerSuggestions, statuses, statusOptions, suggestionsKey, type Kind, type Revision, type Suggestion } from "./registerApi";
 import type { Iso27001NavigateOptions, Iso27001Route } from "./route";
 import { PeekNotFound } from "../ui/states";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 
 /** The heading a register is announced by when the tab opens it from its list of clauses. */
 export const REGISTER_HEADING_ID = "isms-register";
@@ -57,7 +58,7 @@ function Paging({ page, more, setPage }: { page: number; more: boolean; setPage:
   );
 }
 
-function Snapshot({ record, previous, current }: { record: Revision; previous?: Revision; current: boolean }) {
+function Snapshot({ record, previous, current, opensControls }: { record: Revision; previous?: Revision; current: boolean; opensControls: boolean }) {
   const { t } = useTranslation("incidents-actions-registers");
   const labels = registers[record.kind];
   const fields = (
@@ -72,7 +73,9 @@ function Snapshot({ record, previous, current }: { record: Revision; previous?: 
         <MetadataListItem label={t("linkedControls")}>
           {record.controls.length ? (
             <TightStack>
-              {record.controls.map(control => <Link key={control.id} href={controlHref(control.id)}>{control.title}</Link>)}
+              {record.controls.map(control => opensControls
+                ? <Link key={control.id} href={controlHref(control.id)}>{control.title}</Link>
+                : <Text key={control.id}>{control.title}</Text>)}
             </TightStack>
           ) : t("none")}
         </MetadataListItem>
@@ -142,7 +145,8 @@ function History({ access, kind, id, page, setPage, onClose, onEdit }: {
       ) : !query.data ? <RegionSkeleton label={t("loadingRevisionHistory")} rows={3} /> : (
         <>
           {query.data.records.map((record, index, records) => (
-            <Snapshot key={record.revision} record={record} previous={records[index + 1]} current={!page && !index} />
+            <Snapshot key={record.revision} record={record} previous={records[index + 1]} current={!page && !index}
+              opensControls={!lacksViewCapability(access, "controls")} />
           ))}
           <Paging page={page} more={query.data.hasMore} setPage={setPage} />
         </>
@@ -174,7 +178,9 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
     ...(route.q ? { q: route.q } : {}), ...(status ? { status } : {}),
   });
   const query = useQuery(options);
-  const suggested = useQuery({ ...registerSuggestions(access, kind), enabled: suggestingKinds.includes(kind) });
+  const canManage = reachesSection(access, "manageIsmsRegisters");
+  const suggests = suggestingKinds.includes(kind) && canManage;
+  const suggested = useQuery({ ...registerSuggestions(access, kind), enabled: suggests });
   const hasSuggestions = Boolean(suggested.data?.some(suggestion => !suggestion.dismissed));
   const retain = query.data && isTransientFailure(query.error);
   const labels = registers[kind];
@@ -184,7 +190,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
   // it stays, so a search that is cleared or a last record that is retired never takes the field away mid-use.
   const [hasToolbar, setHasToolbar] = useState(filtered);
   if (!hasToolbar && (filtered || page > 0 || Boolean(query.data?.records.length))) setHasToolbar(true);
-  const add = (
+  const add = canManage && (
     <Button label={t("add", { noun: labels.noun })} variant="secondary" onClick={() => setForm({ record: null, review: false })} />
   );
   const title = (record: Revision) => <TableRowButton label={record.title} onClick={() => onNavigate({ peek: record.id, historyPage: 0 })} />;
@@ -232,7 +238,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
                 action={<Button label={t("clearFilters")} variant="secondary" onClick={() => filter({ q: null, state: null })} />}>
                 {t("noMatchingRecords")}</EmptyState>
             ) : (
-              <EmptyState variant="first-use" placement="region" hint={hasSuggestions
+              <EmptyState variant="first-use" placement="region" hint={!canManage ? undefined : hasSuggestions
                 ? t("startFromASuggestionBelowOrUse", { noun: labels.noun })
                 : t("useAddToSetAReviewDate", { noun: labels.noun })}>
                 {t("noRecordsYet")}</EmptyState>
@@ -240,7 +246,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
           <Paging page={page} more={query.data.hasMore} setPage={setPage} />
         </>
       )}
-      {suggestingKinds.includes(kind) && (
+      {suggests && (
         <RegisterSuggestions access={access} kind={kind} onAccessChange={onAccessChange}
           onAdd={suggestion => setForm({ record: null, review: false, suggestion })} />
       )}
@@ -248,7 +254,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
         {id => <History key={id} access={access} kind={kind} id={id}
           page={route.historyPage ?? 0} setPage={historyPage => onNavigate({ historyPage }, true)}
           onClose={() => onNavigate({ peek: null }, { unwindPeek: true })}
-          onEdit={(record, review) => setForm({ record, review })} />}
+          onEdit={canManage ? (record, review) => setForm({ record, review }) : undefined} />}
       </OverlayPresence>
       <OverlayPresence value={form}>
         {active => <RegisterDrawer access={access} kind={kind} existing={active.record} review={active.review}

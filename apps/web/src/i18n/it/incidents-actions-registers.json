@@ -1145,6 +1145,7 @@
   "clauseLiveMetrics": "Metriche in tempo reale del punto {{clause}}",
   "clauseRecords": "Record del punto {{clause}}",
   "annexARegisters": "Registri dell’allegato A",
+  "ismsRegisters": "Registri SGSI",
   "allGapKinds": "Tutti i tipi di lacuna",
   "gap": "Lacuna",
   "reference": "Riferimento",
