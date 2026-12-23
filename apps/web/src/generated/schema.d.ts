@@ -35384,8 +35384,8 @@ export interface components {
             superseded?: boolean;
         };
         /**
-         * @description How the public page is laid out. Every design shows the same sections; only where the links to
-         *     them stand and how the sections are framed differ.
+         * @description How the public page is laid out. Every design shows the same sections in the same
+         *     order; only the layout and the look differ.
          * @enum {string}
          */
         PageDesign: "classic" | "sidebar" | "grid";
@@ -80316,6 +80316,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description This address reported too much in the last minute or day; the banner sends a refused choice again later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listCustomRules: {
@@ -110492,7 +110499,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests are waiting or arrived in the last hour */
+            /** @description Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -110931,7 +110938,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111001,7 +111008,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many submissions */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111085,7 +111092,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
