@@ -1144,8 +1144,6 @@
     "saveDefaults": "Enregistrer les destinataires et le délai par défaut pour la politique",
     "reuseDefaults": "Réutilisés automatiquement à l’entrée en vigueur d’une révision majeure ou au lancement d’une campagne de renouvellement.",
     "settingsLoadFailed": "Impossible de charger les paramètres de diffusion. Réessayez.",
-    "invalidWindow": "Saisissez un nombre entier de jours supérieur ou égal à 1 ou laissez ce champ vide.",
-    "invalidInterval": "Saisissez un nombre entier de mois supérieur ou égal à 1 ou laissez ce champ vide.",
     "settingsSaved": "Paramètres de diffusion enregistrés.",
     "settingsConflict": "Cette demande entre en conflit avec une modification antérieure des paramètres. Vérifiez votre saisie et réessayez.",
     "settingsSaveFailed": "Impossible d’enregistrer les paramètres de diffusion. Réessayez.",

@@ -1144,8 +1144,6 @@
     "saveDefaults": "Salva destinatari e termine come valori predefiniti della politica",
     "reuseDefaults": "Riutilizzati automaticamente all’entrata in vigore di una revisione sostanziale o all’apertura di un ciclo di rinnovo.",
     "settingsLoadFailed": "Impossibile caricare le impostazioni di distribuzione. Riprovare.",
-    "invalidWindow": "Inserire un numero intero di giorni pari ad almeno 1 per il termine o lasciare vuoto.",
-    "invalidInterval": "Inserire un numero intero di mesi pari ad almeno 1 per l’intervallo di rinnovo o lasciare vuoto.",
     "settingsSaved": "Impostazioni di distribuzione salvate.",
     "settingsConflict": "Richiesta in conflitto con un aggiornamento precedente delle impostazioni. Verificare i dati e riprovare.",
     "settingsSaveFailed": "Impossibile salvare le impostazioni di distribuzione. Riprovare.",

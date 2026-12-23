@@ -183,7 +183,6 @@
     "proofOptional": "Proof (optional)",
     "proofHint": "A screenshot or an export from the system's admin console, up to {{size}}. It is stored as a confidential evidence document.",
     "proofTooLarge": "The file is larger than {{size}}.",
-    "chooseASmallerFile": "Choose a file within the size limit, or remove it.",
     "proofRefused": "This file type or size is not accepted. Choose another file.",
     "proofTitle": "Offboarding proof: {{person}}, {{item}}"
   },
@@ -767,7 +766,6 @@
     "proofOptional": "Proof (optional)",
     "proofHint": "A certificate or an export from the training tool, up to {{size}}. It is stored as a confidential evidence document.",
     "proofTooLarge": "This file is larger than {{size}}.",
-    "chooseASmallerFile": "Choose a smaller file.",
     "proofRefused": "This file type or size is not accepted. Choose another file.",
     "proofTitle": "Training completion: {{person}}, {{title}}",
     "activity": "Activity",

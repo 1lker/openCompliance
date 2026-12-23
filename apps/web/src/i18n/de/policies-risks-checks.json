@@ -1105,8 +1105,6 @@
     "saveDefaults": "Empfängerkreis und Frist als Richtlinienvorgaben speichern",
     "reuseDefaults": "Wird bei Inkrafttreten einer wesentlichen Änderung oder beim Start einer Erneuerungsrunde automatisch wiederverwendet.",
     "settingsLoadFailed": "Verteilungseinstellungen konnten nicht geladen werden. Versuchen Sie es erneut.",
-    "invalidWindow": "Geben Sie eine Frist in ganzen Tagen ab 1 ein oder lassen Sie das Feld leer.",
-    "invalidInterval": "Geben Sie ein Erneuerungsintervall in ganzen Monaten ab 1 ein oder lassen Sie das Feld leer.",
     "settingsSaved": "Verteilungseinstellungen gespeichert.",
     "settingsConflict": "Diese Anfrage steht im Konflikt mit einer früheren Einstellungsänderung. Prüfen Sie Ihre Eingaben und versuchen Sie es erneut.",
     "settingsSaveFailed": "Verteilungseinstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut.",

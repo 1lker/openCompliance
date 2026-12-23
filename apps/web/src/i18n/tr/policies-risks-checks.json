@@ -1105,8 +1105,6 @@
     "saveDefaults": "Hedef kitleyi ve tanınan süreyi politikanın varsayılanları olarak kaydet",
     "reuseDefaults": "Esaslı bir revizyon yürürlüğe girdiğinde veya bir yenileme turu başladığında otomatik olarak kullanılır.",
     "settingsLoadFailed": "Dağıtım ayarları yüklenemedi. Tekrar deneyin.",
-    "invalidWindow": "Süreyi en az 1 gün olacak şekilde tam sayı olarak girin veya alanı boş bırakın.",
-    "invalidInterval": "Yenileme aralığını en az 1 ay olacak şekilde tam sayı olarak girin veya alanı boş bırakın.",
     "settingsSaved": "Dağıtım ayarları kaydedildi.",
     "settingsConflict": "Bu istek önceki bir ayar güncellemesiyle çakıştı. Girdilerinizi gözden geçirip tekrar deneyin.",
     "settingsSaveFailed": "Dağıtım ayarları kaydedilemedi. Tekrar deneyin.",
