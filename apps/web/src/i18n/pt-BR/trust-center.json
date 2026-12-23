@@ -450,6 +450,7 @@
     "updates": "Atualizações"
   },
   "failure": {
+    "changedSince": "Este documento mudou depois que você o abriu. Nada foi salvo. Verifique-o e tente novamente.",
     "decided": "Alguém já decidiu sobre esta solicitação. Exibindo a lista atual.",
     "ended": "Este acesso terminou. Aprove uma nova solicitação.",
     "changed": "Esta solicitação mudou. Exibindo a lista atual.",

@@ -1137,6 +1137,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             "workspaceId": fx.workspace,
             "memberId": "omar",
             "version": 2,
+            "expectedUpdatedAt": pub_a["document"]["publishedAt"],
             "confirmNonPublicDisclosure": true
         })),
     )
@@ -1221,6 +1222,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             "workspaceId": fx.workspace,
             "memberId": "omar",
             "version": 2,
+            "expectedUpdatedAt": pub_c["document"]["publishedAt"],
             "confirmNonPublicDisclosure": true
         })),
     )
@@ -1304,7 +1306,9 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     .await
     .unwrap();
     let pub_c_path = format!("/api/trust-center/documents/{pub_c_id}");
-    let open_to_all = |confirm: bool| {
+    let published_at = &pub_c["document"]["publishedAt"];
+    let updated_at = &bumped_c["document"]["updatedAt"];
+    let open_to_all = |confirm: bool, expected: &Value| {
         call_json(
             &fx.app,
             Method::PUT,
@@ -1312,18 +1316,31 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             Some(&omar_cookie),
             Some(json!({
                 "workspaceId": fx.workspace, "memberId": "omar", "access": "public",
-                "confirmNonPublicDisclosure": confirm,
+                "confirmNonPublicDisclosure": confirm, "expectedUpdatedAt": expected,
             })),
         )
     };
-    let (status, refused) = open_to_all(false).await;
-    assert_eq!(
-        (status, refused),
+    // An acknowledgement counts only for the state it was given for.
+    for (confirm, expected, status, error) in [
         (
+            false,
+            updated_at,
             StatusCode::CONFLICT,
-            json!({ "error": "disclosure_confirmation_required" })
-        )
-    );
+            "disclosure_confirmation_required",
+        ),
+        (
+            true,
+            &Value::Null,
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+        (true, published_at, StatusCode::CONFLICT, "revision_changed"),
+    ] {
+        assert_eq!(
+            open_to_all(confirm, expected).await,
+            (status, json!({ "error": error }))
+        );
+    }
     let row = || async {
         sqlx::query_as::<_, (String, Option<String>)>(
             "SELECT access, disclosure_confirmed_by_member_id FROM trust_center_documents
@@ -1346,7 +1363,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     .execute(&fx.pool)
     .await
     .unwrap();
-    let (status, opened) = open_to_all(true).await;
+    let (status, opened) = open_to_all(true, updated_at).await;
     assert_eq!(status, StatusCode::OK, "{opened}");
     assert_eq!(row().await, ("public".into(), Some("omar".into())));
     let acknowledged: (Vec<String>, Option<String>, Option<String>) = sqlx::query_as(
@@ -1502,6 +1519,7 @@ async fn update_published_document_refuses_conflicts_invalid_versions_and_actor_
             "workspaceId": fx.workspace,
             "memberId": "priya",
             "version": 2,
+            "expectedUpdatedAt": pub_a1["document"]["publishedAt"],
             "confirmNonPublicDisclosure": true
         })),
     )
@@ -1525,6 +1543,7 @@ async fn update_published_document_refuses_conflicts_invalid_versions_and_actor_
             "workspaceId": fx.workspace,
             "memberId": "priya",
             "version": 99,
+            "expectedUpdatedAt": pub_a1["document"]["publishedAt"],
             "confirmNonPublicDisclosure": true
         })),
     )
@@ -1541,6 +1560,7 @@ async fn update_published_document_refuses_conflicts_invalid_versions_and_actor_
                 "workspaceId": fx.workspace,
                 "memberId": "priya",
                 "version": foreign_version,
+                "expectedUpdatedAt": pub_a1["document"]["publishedAt"],
                 "confirmNonPublicDisclosure": true
             })),
         )

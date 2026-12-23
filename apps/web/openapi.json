@@ -87281,7 +87281,7 @@
             }
           },
           "409": {
-            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed)",
+            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, the publication changed since expectedUpdatedAt (revision_changed), or it changed while the PDF to share on request was checked (document_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -212899,6 +212899,14 @@
           "confirmNonPublicDisclosure": {
             "type": "boolean",
             "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document, or before one shared on\nrequest becomes a public download."
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The publication's `updatedAt` as the editor read it, or its `publishedAt` when it had none.\nAn update of a publication that changed since is refused with `revision_changed`. Required\nwith a non-public disclosure acknowledgement, which confirms what the editor read."
           },
           "memberId": {
             "type": "string"

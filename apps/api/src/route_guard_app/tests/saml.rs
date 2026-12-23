@@ -234,6 +234,10 @@ async fn a_test_must_return_as_the_initiating_admin_and_never_replaces_their_ses
         .await
         .unwrap();
     let (id, flow) = a.start(true).await;
+    // An answer PostgreSQL cannot store as text names no attempt and leaves this one open.
+    assert!(refused(
+        &a.post(&a.signed(Some(&id), "user"), "\0", &flow).await
+    ));
     let other = a.post(&a.signed(Some(&id), "user"), &id, &flow).await;
     assert_eq!(
         other.headers()[header::LOCATION],

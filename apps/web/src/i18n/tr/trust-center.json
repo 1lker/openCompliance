@@ -443,6 +443,7 @@
     "updates": "Güncellemeler"
   },
   "failure": {
+    "changedSince": "Bu belge siz açtıktan sonra değişti. Hiçbir şey kaydedilmedi. Kontrol edip yeniden deneyin.",
     "decided": "Bu talep hakkında zaten karar verildi. Güncel liste gösteriliyor.",
     "ended": "Bu erişim sona erdi. Yeni bir talebi onaylayın.",
     "changed": "Bu talep değişti. Güncel liste gösteriliyor.",

@@ -143,8 +143,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Trust Center: publishing an internal document on request now says that only people whose request is approved can
   download it, and a waiting request whose documents were all withdrawn says so instead of offering an approval
   the server refuses. Changing a non-public document from on request to anyone asks for the same confirmation as
-  publishing it, and Activity records who gave it. Upgrade applies migration
-  `0596_trust_document_access_confirmation`.
+  publishing it, and Activity records who gave it. A change to a published document is refused when someone else
+  changed it after the dialog opened; API clients send `expectedUpdatedAt` with a confirmed disclosure. Upgrade
+  applies migration `0596_trust_document_access_confirmation`.
 
 ## 0.1.5 (2026-12-20)
 

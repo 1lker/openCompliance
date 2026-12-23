@@ -299,6 +299,7 @@ test("closes the edit dialog and shows the current list when the publication cha
       publicTitle: publishedDoc.publicTitle,
       publicSummary: publishedDoc.publicSummary,
       access: "on_request",
+      expectedUpdatedAt: publishedDoc.publishedAt,
     },
   ]);
 });

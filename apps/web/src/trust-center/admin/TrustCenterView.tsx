@@ -329,6 +329,7 @@ export default function TrustCenterView({
     setEditDocError("");
     const result = await vm.updateDocument({
       id: doc.id,
+      expectedUpdatedAt: doc.updatedAt ?? doc.publishedAt,
       publicTitle: input.publicTitle,
       publicSummary: input.publicSummary,
       access: input.access,
@@ -363,6 +364,7 @@ export default function TrustCenterView({
     setEditDocError("");
     const result = await vm.updateDocument({
       id: doc.id,
+      expectedUpdatedAt: doc.updatedAt ?? doc.publishedAt,
       version: input.version,
       confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
     });

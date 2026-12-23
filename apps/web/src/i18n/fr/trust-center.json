@@ -450,6 +450,7 @@
     "updates": "Actualités"
   },
   "failure": {
+    "changedSince": "Ce document a changé après son ouverture. Rien n’a été enregistré. Vérifiez-le, puis réessayez.",
     "decided": "Une décision a déjà été prise. La liste à jour est affichée.",
     "ended": "Cet accès a pris fin. Approuvez une nouvelle demande.",
     "changed": "Cette demande a changé. La liste à jour est affichée.",

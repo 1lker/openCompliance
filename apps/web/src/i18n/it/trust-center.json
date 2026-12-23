@@ -450,6 +450,7 @@
     "updates": "Aggiornamenti"
   },
   "failure": {
+    "changedSince": "Questo documento è cambiato dopo l’apertura. Non è stato salvato nulla. Controllarlo e riprovare.",
     "decided": "È già stata presa una decisione sulla richiesta. Viene mostrato l’elenco aggiornato.",
     "ended": "Accesso terminato. Approvare una nuova richiesta.",
     "changed": "Richiesta modificata. Viene mostrato l’elenco aggiornato.",

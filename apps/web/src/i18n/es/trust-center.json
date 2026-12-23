@@ -450,6 +450,7 @@
     "updates": "Novedades"
   },
   "failure": {
+    "changedSince": "Este documento cambió después de abrirlo. No se guardó nada. Revíselo e inténtelo de nuevo.",
     "decided": "Ya se ha decidido sobre esta solicitud. Se muestra la lista actual.",
     "ended": "Este acceso ha finalizado. Apruebe una nueva solicitud.",
     "changed": "Esta solicitud ha cambiado. Se muestra la lista actual.",

@@ -31,12 +31,17 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
   const query = useQuery({ queryKey, queryFn: ({ signal }) => readSaml(access, signal) });
   const test = useMutation({ mutationFn: () => testSaml(access) });
   // The server sends a test that was cancelled at the provider or refused back here with this fragment.
-  const [testNotFinished] = useState(() => window.location.hash === SAML_TEST_NOT_FINISHED);
+  const [testNotFinished, setTestNotFinished] = useState(() => window.location.hash === SAML_TEST_NOT_FINISHED);
   function saved(settings: SamlSettings) {
     void client.cancelQueries({ queryKey, exact: true });
     client.setQueryData(queryKey, settings);
     setEdit(null);
     setDeleting(null);
+    // The settings are new, so the last test says nothing about them, also after a reload.
+    if (testNotFinished) {
+      setTestNotFinished(false);
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
+    }
   }
   const remove = useMutation({
     mutationFn: (revision: string) => deleteSaml(access, { revision }),

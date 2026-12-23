@@ -443,6 +443,7 @@
     "updates": "Updates"
   },
   "failure": {
+    "changedSince": "This document changed after you opened it. Nothing was saved. Check it, then try again.",
     "decided": "Someone already decided this request. Showing the current list.",
     "ended": "This access has ended. Approve a new request instead.",
     "changed": "This request changed. Showing the current list.",

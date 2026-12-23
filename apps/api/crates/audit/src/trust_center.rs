@@ -410,6 +410,11 @@ pub struct UpdateTrustCenterDocument {
     /// Who may download it; omitted preserves the current choice.
     #[serde(default)]
     access: Option<TrustCenterDocumentAccess>,
+    /// The publication's `updatedAt` as the editor read it, or its `publishedAt` when it had none.
+    /// An update of a publication that changed since is refused with `revision_changed`. Required
+    /// with a non-public disclosure acknowledgement, which confirms what the editor read.
+    #[serde(default)]
+    expected_updated_at: Option<DateTime<Utc>>,
 }
 
 /// Request body to withdraw a published Trust Center document immediately.
@@ -1703,7 +1708,7 @@ struct UpdateRequest {
         (status = 200, description = "Published document updated in place and recorded in Activity", body = TrustCenterDocumentResponse),
         (status = 400, description = "Invalid document update request", body = ApiError),
         (status = 404, description = "Published document or requested version not found in this workspace", body = ApiError),
-        (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed)", body = ApiError),
+        (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, the publication changed since expectedUpdatedAt (revision_changed), or it changed while the PDF to share on request was checked (document_changed)", body = ApiError),
         (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
         (status = 500, description = "Document could not be updated", body = ApiError),
         (status = 503, description = "Not enough memory to watermark the PDF (pdf_insufficient_memory)", body = ApiError)
@@ -1792,10 +1797,13 @@ async fn update_pass(
         public_title: String,
         public_summary: Option<String>,
         access: TrustCenterDocumentAccess,
+        /// When it last changed: its latest update, or its publication.
+        changed_at: DateTime<Utc>,
         withdrawn_at: Option<DateTime<Utc>>,
     }
     let existing: LockedPublication = sqlx::query_as(
-        "SELECT document_id, document_version, public_title, public_summary, access, withdrawn_at
+        "SELECT document_id, document_version, public_title, public_summary, access,
+                coalesce(updated_at, published_at) AS changed_at, withdrawn_at
          FROM trust_center_documents
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -1853,6 +1861,14 @@ async fn update_pass(
         })));
     }
 
+    // What the editor read decided what they confirm, so a publication that changed since is refused.
+    if input
+        .expected_updated_at
+        .is_some_and(|expected| expected != existing.changed_at)
+    {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
+
     // A different file, or the same one opened to everyone, is a new disclosure.
     let becomes_public = access_changed && next_access == TrustCenterDocumentAccess::Public;
     let discloses = version_changed || becomes_public;
@@ -1870,6 +1886,10 @@ async fn update_pass(
     } else {
         (None, None)
     };
+    // An acknowledgement that does not say which state it was given for confirms nothing.
+    if confirmed_by.is_some() && input.expected_updated_at.is_none() {
+        return Err(invalid());
+    }
 
     if version_changed {
         let target_version = input.version.unwrap();

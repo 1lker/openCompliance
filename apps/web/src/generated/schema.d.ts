@@ -47525,6 +47525,13 @@ export interface components {
              *     request becomes a public download.
              */
             confirmNonPublicDisclosure?: boolean;
+            /**
+             * Format: date-time
+             * @description The publication's `updatedAt` as the editor read it, or its `publishedAt` when it had none.
+             *     An update of a publication that changed since is refused with `revision_changed`. Required
+             *     with a non-public disclosure acknowledgement, which confirms what the editor read.
+             */
+            expectedUpdatedAt?: string | null;
             memberId: string;
             /** @description Optional public description, up to 2,000 characters; null or blank clears it, omitted preserves it. */
             publicSummary?: string | null;
@@ -119170,7 +119177,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed) */
+            /** @description Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, the publication changed since expectedUpdatedAt (revision_changed), or it changed while the PDF to share on request was checked (document_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;

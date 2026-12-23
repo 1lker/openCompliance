@@ -443,6 +443,7 @@
     "updates": "Mitteilungen"
   },
   "failure": {
+    "changedSince": "Dieses Dokument wurde geändert, nachdem Sie es geöffnet haben. Es wurde nichts gespeichert. Prüfen Sie es und versuchen Sie es erneut.",
     "decided": "Über diese Anfrage wurde bereits entschieden. Die aktuelle Liste wird angezeigt.",
     "ended": "Dieser Zugriff ist abgelaufen. Genehmigen Sie eine neue Anfrage.",
     "changed": "Diese Anfrage hat sich geändert. Die aktuelle Liste wird angezeigt.",

@@ -319,6 +319,8 @@ async fn end_attempt(
     headers: &HeaderMap,
     relay: Option<&str>,
 ) -> Result<Option<bool>, AppError> {
+    // PostgreSQL text holds no NUL, so an answer with one names no attempt.
+    let relay = relay.filter(|relay| valid_id(w) && !relay.contains('\0'));
     let Some((request, secret)) =
         relay.zip(access::unique_cookie(headers, flow_name(state)).and_then(access::digest_token))
     else {
