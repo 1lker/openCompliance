@@ -1192,10 +1192,69 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
     let render = saved_settings::connection(Provider::Render).unwrap();
     let mut tx = pool.begin().await.unwrap();
     let own = saved_settings::Scope::Workspace("south");
-    saved_settings::record_removal(&mut tx, own, render, "south", "sam", true, true)
+    let before = saved_settings::setup(&mut *tx, own, render).await.unwrap();
+    assert!(before.configured);
+    saved_settings::record_removal(&mut tx, own, render, "south", "sam", &before, true)
         .await
         .unwrap();
     tx.commit().await.unwrap();
+    // So does saving another account, and saving the same one again, however written, does not.
+    let encryption = EncryptionSecret::from_bytes(&[9; 32]);
+    const CLERK: &[&str] = &[
+        "OPEN_COMPLIANCE_CLERK_INSTANCE_ID",
+        "OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE",
+    ];
+    const CONFLUENCE: &[&str] = &[
+        "OPEN_COMPLIANCE_CONFLUENCE_SITE",
+        "OPEN_COMPLIANCE_CONFLUENCE_API_TOKEN_FILE",
+        "OPEN_COMPLIANCE_CONFLUENCE_EMAIL",
+    ];
+    for (provider, settings, account, ended) in [
+        (Provider::Clerk, CLERK, "ins_first", 0),
+        (Provider::Clerk, CLERK, "ins_first", 0),
+        (Provider::Clerk, CLERK, "ins_second", 1),
+        (Provider::Confluence, CONFLUENCE, "northwind", 0),
+        (
+            Provider::Confluence,
+            CONFLUENCE,
+            "https://Northwind.atlassian.net/wiki",
+            0,
+        ),
+        (Provider::Confluence, CONFLUENCE, "southwind", 1),
+    ] {
+        let connection = saved_settings::connection(provider).unwrap();
+        let values = [account.to_owned(), key(), "sam@south.example".to_owned()];
+        let changes: Vec<_> = settings
+            .iter()
+            .zip(values)
+            .map(|(name, value)| ((*name).to_owned(), saved_settings::Change::Set(value)))
+            .collect();
+        let rows = saved_settings::validate(own, connection, &changes, Some(&encryption)).unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        let before = saved_settings::setup(&mut *tx, own, connection)
+            .await
+            .unwrap();
+        saved_settings::save(&mut tx, own, connection, "south", "sam", rows)
+            .await
+            .unwrap();
+        saved_settings::record_removal(&mut tx, own, connection, "south", "sam", &before, false)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let removals: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM connector_settings_removals
+             WHERE provider = $1 AND restored_at IS NOT NULL",
+        )
+        .bind(provider.as_str())
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(removals, ended, "{provider:?}: {account}");
+    }
+    sqlx::query("DELETE FROM connector_settings WHERE provider IN ('clerk', 'confluence')")
+        .execute(pool)
+        .await
+        .unwrap();
     // A removal ends when the key is saved again, and a later one is its own. Turning the connector
     // off and on above left one that ended in each workspace.
     for key in [None, Some(south_key.as_str()), None] {
@@ -1774,6 +1833,50 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             .await
             .unwrap()
     );
+    // Only the confirmed other account ends what was read before, by no member's hand.
+    let ended: Vec<(Option<String>, bool)> = sqlx::query_as(
+        "SELECT removed_by_member_id, restored_at IS NOT NULL FROM connector_settings_removals
+         WHERE workspace_id = 'globex' AND provider = 'datadog'",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(ended, [(None, true)]);
+    // One organization more, or a renamed subdomain, is not another account.
+    for (provider, known, answer, replaced) in [
+        (Provider::Snyk, "org-a,org-b", "org-a,org-b,org-c", false),
+        (Provider::Snyk, "org-a,org-b", "org-c", true),
+        (Provider::Pagerduty, "northwind", "northwind-ops", false),
+    ] {
+        let request: i64 = sqlx::query_scalar(
+            "INSERT INTO connector_account_identities AS known
+                 (workspace_id, provider, generation, account_id, verified_at)
+             VALUES ('globex', $1, 0, $2, now())
+             ON CONFLICT (workspace_id, provider) DO UPDATE
+             SET pending = true, conflicted = false, account_id = excluded.account_id,
+                 verified_at = excluded.verified_at
+             RETURNING request_id",
+        )
+        .bind(provider.as_str())
+        .bind(known)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert!(
+            finish(pool, "globex", provider, request, Some(answer))
+                .await
+                .unwrap()
+        );
+        let ended: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM connector_settings_removals
+                            WHERE workspace_id = 'globex' AND provider = $1)",
+        )
+        .bind(provider.as_str())
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(ended, replaced, "{provider:?}: {known} to {answer}");
+    }
     sqlx::query("SELECT request_connector_identity('globex','datadog',false)")
         .execute(pool)
         .await
