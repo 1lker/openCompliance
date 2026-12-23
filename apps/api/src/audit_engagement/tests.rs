@@ -867,7 +867,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(export_actors, ["auditor", "operator"]);
+    assert_eq!(export_actors, ["auditor", "operator", "auditor"]);
     assert_eq!(
         call(&app, &feedback, &operator, Some(reply("reply"))).await,
         hidden
@@ -1344,13 +1344,13 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
         json!([opened.clone(), replied.clone(), resolved.clone()].map(as_handed_off))
     );
     assert_eq!(read_handoff().await, handoff);
-    // Manual feedback shares the existing 1,000-event handoff cap and 50-row ledger page.
+    // Manual feedback shares the existing 6,000-event handoff cap and 50-row ledger page.
     sqlx::query("INSERT INTO audit_engagement_feedback
         (workspace_id, engagement_id, control_id, manual_evidence_id, manual_control_revision, manual_document_digest,
          kind, message, author_member_id, author_role, request_id, request_digest)
         SELECT workspace_id, engagement_id, control_id, manual_evidence_id, manual_control_revision, manual_document_digest,
                kind, message, author_member_id, author_role, 'manual-limit-' || n, request_digest
-        FROM audit_engagement_feedback CROSS JOIN generate_series(1,998) n
+        FROM audit_engagement_feedback CROSS JOIN generate_series(1,5998) n
         WHERE workspace_id=$1 AND engagement_id=$2 AND id=$3")
         .bind(&workspace).bind(engagement["id"].as_str().unwrap()).bind(opened["id"].as_str().unwrap().parse::<i64>().unwrap())
         .execute(&pool).await.unwrap();
