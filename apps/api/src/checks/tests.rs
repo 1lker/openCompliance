@@ -665,6 +665,16 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         let controls = get(&app, "/api/controls", Some(&operator)).await.1;
         let health = &controls["controls"][0]["health"];
         assert_eq!(health["insufficientChecks"], 0, "{health}");
+        let kept: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM connector_repositories_left
+             WHERE workspace_id = $1 AND left_by_member_id = 'operator'
+               AND returned_at >= left_at AND dropped_at >= returned_at",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(kept, 3, "who decided it, and when, stays");
         read_from(&pool, &workspace, "aws", "target").await;
 
         // Connecting or turning on again does not bring old passes back: it may be another account.

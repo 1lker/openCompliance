@@ -14,6 +14,8 @@ CREATE TABLE connector_repositories_left (
     left_at timestamptz NOT NULL,
     left_by_member_id text,
     returned_at timestamptz CHECK (returned_at >= left_at),
+    -- Since when the connector reads another account, which ends the wait for this one's next run.
+    dropped_at timestamptz CHECK (dropped_at >= returned_at),
     PRIMARY KEY (workspace_id, provider, repository_id)
 );
 
@@ -60,7 +62,7 @@ BEGIN
                 COALESCE(NEW.decided_at, statement_timestamp()), NEW.decided_by_member_id)
         ON CONFLICT (workspace_id, provider, repository_id) DO UPDATE
             SET left_at = EXCLUDED.left_at, left_by_member_id = EXCLUDED.left_by_member_id,
-                returned_at = NULL
+                returned_at = NULL, dropped_at = NULL
             WHERE known.returned_at IS NOT NULL;
         -- An open task on one of its failures can be closed without proof, which no run can give.
         INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
@@ -69,10 +71,12 @@ BEGIN
         ON CONFLICT (workspace_id, check_id) DO NOTHING;
     ELSIF was_out OR NEW.decision IS NOT DISTINCT FROM 'selected' THEN
         UPDATE connector_repositories_left known
-        SET returned_at = GREATEST(known.left_at, statement_timestamp())
+        SET returned_at = COALESCE(known.returned_at,
+                                   GREATEST(known.left_at, statement_timestamp())),
+            dropped_at = NULL
         WHERE (known.workspace_id, known.provider, known.repository_id)
               = (NEW.workspace_id, source, repository)
-          AND known.returned_at IS NULL;
+          AND (known.returned_at IS NULL OR known.dropped_at IS NOT NULL);
         IF FOUND THEN
             DELETE FROM removed_connector_check_records marker
             USING connector_repository_task_checks(NEW.workspace_id, source, repository) waiting
@@ -96,14 +100,23 @@ CREATE TRIGGER azure_devops_repositories_scope
     FOR EACH ROW EXECUTE FUNCTION note_connector_repository_scope('azure_devops', 'repository_id');
 
 -- A connector that now reads another account drops the old account's repositories. No run can read
--- one again, so one that was back in scope is left for good instead of waiting for its next run.
+-- one again, so one that was back in scope waits for none, and its open tasks can be closed without
+-- proof. What was read before it came back stays left behind.
 CREATE FUNCTION note_connector_repository_dropped() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     UPDATE connector_repositories_left known
-    SET left_at = statement_timestamp(), returned_at = NULL
+    SET dropped_at = GREATEST(known.returned_at, statement_timestamp())
     WHERE (known.workspace_id, known.provider, known.repository_id)
           = (OLD.workspace_id, TG_ARGV[0], to_jsonb(OLD) ->> TG_ARGV[1])
-      AND known.returned_at IS NOT NULL;
+      AND known.returned_at IS NOT NULL AND known.dropped_at IS NULL;
+    IF FOUND THEN
+        INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
+        SELECT OLD.workspace_id, waiting.check_id, TG_ARGV[0], statement_timestamp()
+        FROM connector_repository_task_checks(
+            OLD.workspace_id, TG_ARGV[0], to_jsonb(OLD) ->> TG_ARGV[1]
+        ) waiting
+        ON CONFLICT (workspace_id, check_id) DO NOTHING;
+    END IF;
     RETURN NULL;
 END
 $$;
@@ -199,7 +212,7 @@ CREATE FUNCTION connector_repository_unread(
               AND split_part(head.target_id, '#', 1) = known.repository_id
         ) recorded
         WHERE known.workspace_id = workspace AND known.provider = provider_name
-          AND known.returned_at IS NOT NULL
+          AND known.returned_at IS NOT NULL AND known.dropped_at IS NULL
           AND (target IS NULL OR known.repository_id = split_part(target, '#', 1))
           AND COALESCE(scheduled.read_at, recorded.read_at) <= known.returned_at
     )

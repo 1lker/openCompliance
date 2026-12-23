@@ -243,7 +243,7 @@ pub(super) fn task_select() -> String {
              -- A connector removed from Open Compliance (Heroku, migration 0573) listed the
              -- task's failing check in `removed_connector_check_records`: it counts as
              -- disconnected since the removal, so the task can be closed without proof. So does
-             -- the failure of a repository out of scope.
+             -- the failure of a repository out of scope, or of an account the connector left.
              SELECT COALESCE(
                  live_state.live_disconnected_at,
                  CASE WHEN task.source_kind IN ('connector_check', 'github_scheduled_check')

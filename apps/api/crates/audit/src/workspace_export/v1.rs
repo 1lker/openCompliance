@@ -599,7 +599,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(connector_repositories_left, Export(Workspace),
         Export(Portable) => [workspace_id, provider, repository_id, left_at, left_by_member_id,
-            returned_at],
+            returned_at, dropped_at],
     ),
     // Connections are made again after a recovery, so a workspace's own settings stay out too.
     table!(connector_settings, InstallationLevel,

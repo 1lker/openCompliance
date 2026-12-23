@@ -200,7 +200,7 @@ pub(crate) async fn close(
             // A connector removed from Open Compliance (Heroku, migration 0573) listed the task's
             // failing check in `removed_connector_check_records`: it counts as disconnected since
             // the removal. So does the failing check of an AWS account a member stopped reading
-            // or of a repository a member took out of scope.
+            // or of a repository a member took out of scope, also once the connector left its account.
             let removed_at = match (kind, failure_check_id.as_deref()) {
                 (SourceKind::ConnectorCheck | SourceKind::GithubScheduledCheck, Some(check_id)) => {
                     sqlx::query_scalar::<_, DateTime<Utc>>(

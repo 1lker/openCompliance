@@ -484,10 +484,9 @@ fn test_results(workspace: &str, rules: &str) -> String {
         "ch.status::text",
         "ch.checked_at",
     );
-    let unread =
-        crate::checks::aws_account_unread(workspace, "counted.provider", "counted.rule_id");
+    let unread = crate::checks::aws_account_unread(workspace, "listed.provider", "listed.rule_id");
     let repository_unread =
-        crate::checks::repository_unread(workspace, "counted.provider", "counted.rule_id", None);
+        crate::checks::repository_unread(workspace, "listed.provider", "listed.rule_id", None);
     let target_unread = crate::checks::repository_unread(
         workspace,
         "counted.provider",
@@ -499,7 +498,10 @@ fn test_results(workspace: &str, rules: &str) -> String {
                 ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,counted.provider,
                 max(ch.checked_at) OVER (PARTITION BY counted.provider,counted.rule_id) AS latest_at
          FROM (
-             SELECT listed.provider,listed.rule_id FROM (
+             -- Asked once per test, not once for each of its results.
+             SELECT listed.provider,listed.rule_id,
+                    listed.rule_id NOT LIKE 'custom.%' AND ({unread} OR {repository_unread}) AS source_unread
+             FROM (
                  SELECT source.provider,named.rule_id FROM ({rules}) named
                  CROSS JOIN LATERAL (
                      SELECT DISTINCT head.provider FROM live_connector_heads head
@@ -509,6 +511,7 @@ fn test_results(workspace: &str, rules: &str) -> String {
                  OFFSET 0
              ) listed
              WHERE test_rule_needed({workspace},listed.provider,listed.rule_id)
+             OFFSET 0
          ) counted
          CROSS JOIN LATERAL (
              SELECT DISTINCT ON (head.target_id) head.target_id,head.check_id FROM live_connector_heads head
@@ -528,7 +531,7 @@ fn test_results(workspace: &str, rules: &str) -> String {
              SELECT CASE WHEN NOT standing.counts THEN 'insufficient_evidence'
                          WHEN ch.status::text='passed'
                               AND ((counted.rule_id='{pull_requests}' AND {unread_window})
-                                   OR (counted.rule_id NOT LIKE 'custom.%' AND ({unread} OR {repository_unread})))
+                                   OR counted.source_unread)
                          THEN 'insufficient_evidence' ELSE ch.status::text END AS result
          ) judged
          WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'

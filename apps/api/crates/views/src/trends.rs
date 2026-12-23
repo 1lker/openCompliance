@@ -658,6 +658,7 @@ struct ReturnedRepository {
     provider: String,
     repository_id: String,
     returned_at: DateTime<Utc>,
+    dropped_at: Option<DateTime<Utc>>,
 }
 
 impl ReturnedRepository {
@@ -666,11 +667,12 @@ impl ReturnedRepository {
         run.target_id.split('#').next() == Some(self.repository_id.as_str())
     }
 
-    /// Whether it was back in scope at `end`, and the latest of a test's `runs` on it was before
-    /// that.
+    /// Whether it was back in scope at `end`, in the account the connector read then, and the latest
+    /// of a test's `runs` on it was before it came back.
     fn unread(&self, provider: &str, runs: &[&RunRow], end: DateTime<Utc>) -> bool {
         self.provider == provider
             && self.returned_at < end
+            && self.dropped_at.is_none_or(|at| at >= end)
             && runs
                 .iter()
                 .filter(|run| self.is_read_by(run))
@@ -1242,7 +1244,7 @@ async fn compute(
         .await
         .map_err(database_unavailable)?;
     let repositories: Vec<ReturnedRepository> = sqlx::query_as(
-        "SELECT provider, repository_id, returned_at FROM connector_repositories_left
+        "SELECT provider, repository_id, returned_at, dropped_at FROM connector_repositories_left
          WHERE workspace_id = $1 AND returned_at IS NOT NULL",
     )
     .bind(workspace)
