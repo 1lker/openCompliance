@@ -16,7 +16,7 @@ import { Identifier } from "../../ui/Identifier";
 import { MissingNote, useMissingInput, type MissingInput } from "../../ui/forms/useMissingInput";
 import { useActionToast } from "../../ui/feedback";
 import {
-  EmptyState, ListRow, Page, Rows, SettingCode, SettingRow, SettingRows, SettingsGroup, ViewTabs,
+  EmptyState, ListRow, Page, PageFailure, Rows, SettingCode, SettingRow, SettingRows, SettingsGroup, ViewTabs,
 } from "../../ui/layout";
 import { ToggleRow } from "../../ui/layout/SettingRow";
 import { Notice } from "../../ui/states/Notice";
@@ -114,7 +114,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
 
   if (isError) return (
     <Page type="settings" title={t("cookies.name")}>
-      <Notice status="error" title={t("cookies.error")} action={refresh} />
+      <PageFailure kind="load" title={t("cookies.error")} isRetrying={isFetching} onRetry={() => void refetch()} />
     </Page>
   );
   if (!data) return <WorkspacePending view="cookie-banner" />;
