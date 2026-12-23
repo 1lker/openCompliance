@@ -996,21 +996,24 @@ async fn disabled_egress_and_private_rules_do_not_fail_and_ranges_are_a_paramete
         let mut source = compliant();
         source.set(url("firewall-policies"), listing);
         let results = run(&source, &Parameters::default()).await;
-        assert_eq!(passed(&results, rules::NO_PUBLIC_SSH), passes);
-        assert!(!failed(&results, rules::NO_PUBLIC_SSH));
+        for rule in [rules::NO_PUBLIC_SSH, rules::FW_NO_PUBLIC_ALL_PORTS] {
+            assert_eq!(passed(&results, rule), passes);
+            assert!(!failed(&results, rule));
+        }
     }
     // With an organization walk, a hierarchical policy attached above the project does the same.
     let mut source = compliant();
     organization(&mut source);
     source.set(
-        format!("{COMPUTE}/locations/global/firewallPolicies?parentId=organizations/1234"),
+        // Owned by a folder, attached to the organization above the project.
+        format!("{COMPUTE}/locations/global/firewallPolicies?parentId=folders/77"),
         Ok(json!({ "items": [{ "shortName": "org-baseline", "associations": [{ "attachmentTarget": "organizations/1234" }] }] })),
     );
     let project = Project {
         id: PROJECT.into(),
         name: PROJECT.into(),
         number: None,
-        ancestors: Some(vec!["organizations/1234".into()]),
+        ancestors: Some(vec!["folders/77".into(), "organizations/1234".into()]),
     };
     let results = read_project(&source, &project).await;
     assert!(!passed(&results, rules::NO_PUBLIC_SSH));

@@ -174,7 +174,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     CatalogRule {
         rule: gcp::NO_PUBLIC_SSH,
         resource_scope: "Firewall rules of each Google Cloud project the connector reads.",
-        how_to_fix: "Narrow the source ranges or remove the rule, and reach instances through Identity-Aware Proxy or a bastion. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again.",
+        how_to_fix: "Narrow the source ranges or remove the rule, and reach instances through Identity-Aware Proxy or a bastion. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again. An attached firewall policy also leaves a passing result insufficient, whatever is granted, until policy rules are judged.",
         versions: &[
             RuleVersion {
                 version: gcp::NO_PUBLIC_SSH.version,
@@ -197,7 +197,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     CatalogRule {
         rule: gcp::NO_PUBLIC_RDP,
         resource_scope: "Firewall rules of each Google Cloud project the connector reads.",
-        how_to_fix: "Narrow the source ranges or remove the rule. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again.",
+        how_to_fix: "Narrow the source ranges or remove the rule. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer on the project and run the tests again. An attached firewall policy also leaves a passing result insufficient, whatever is granted, until policy rules are judged.",
         versions: &[
             RuleVersion {
                 version: gcp::NO_PUBLIC_RDP.version,

@@ -181,13 +181,13 @@ pub const SQL_SSL_ENFORCED: RuleIdentity = rule(
     "Every Cloud SQL instance accepts only encrypted connections.",
 );
 
-/// Every shipped rule, in the order the connection screen lists them.
 /// Historical `@1` identities of the firewall tests, kept replayable for recorded checks.
 pub const FIREWALL_V1_RULES: [RuleIdentity; 3] = [
     NO_PUBLIC_SSH_V1,
     NO_PUBLIC_RDP_V1,
     critical_tests::FW_NO_PUBLIC_ALL_PORTS_V1,
 ];
+/// Every shipped rule, in the order the connection screen lists them.
 pub const RULES: &[RuleIdentity] = &[
     BASIC_ROLES,
     KEYS_ROTATED,
@@ -684,7 +684,7 @@ fn open_firewall(
 ) -> Evaluation {
     let mut gaps = snapshot.firewalls.gaps.clone();
     let mut facts = gap_facts(FIREWALL_SOURCE, &gaps);
-    firewall_policy_limits(snapshot, &mut gaps, &mut facts);
+    let unjudged = firewall_policy_limits(snapshot, &mut gaps, &mut facts);
     let mut resources = Resources::default();
     let mut failed = false;
     for rule in listed(&snapshot.firewalls) {
@@ -747,19 +747,26 @@ fn open_firewall(
     }
     Evaluation {
         resources,
-        outcome: verdict(failed),
+        outcome: if unjudged && !failed {
+            Outcome::InsufficientEvidence
+        } else {
+            verdict(failed)
+        },
         coverage: coverage(!snapshot.firewalls.items.is_empty(), &gaps),
         facts,
     }
 }
 
-/// Records what the firewall tests do not read. The rules inside firewall policies are not judged,
-/// so an attached policy, or a policy listing that did not arrive, keeps a test from passing.
+/// Records what the firewall tests do not read, and answers whether a policy is attached. The
+/// rules inside firewall policies are not judged, so an attached policy, or a policy listing that
+/// did not arrive, keeps a test from passing. An attached policy is not a gap in what was read, so
+/// it leaves the connector's health alone.
 pub(crate) fn firewall_policy_limits(
     snapshot: &Snapshot,
     gaps: &mut Vec<SourceError>,
     facts: &mut Vec<Fact>,
-) {
+) -> bool {
+    let mut unjudged = false;
     let listings = [Some(&snapshot.network_firewall_policies)]
         .into_iter()
         .chain([snapshot.hierarchical_firewall_policies.as_ref()])
@@ -805,7 +812,7 @@ pub(crate) fn firewall_policy_limits(
                 ),
                 source: FIREWALL_POLICY_SOURCE,
             });
-            gaps.push(SourceError::PartialListing);
+            unjudged = true;
         }
     }
     if snapshot.hierarchical_firewall_policies.is_none() {
@@ -816,6 +823,7 @@ pub(crate) fn firewall_policy_limits(
             source: FIREWALL_POLICY_SOURCE,
         });
     }
+    unjudged
 }
 
 fn sql_not_open(snapshot: &Snapshot) -> Evaluation {

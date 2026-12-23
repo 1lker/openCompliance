@@ -66,6 +66,8 @@ pub struct Project {
 pub struct Projects {
     pub projects: Vec<Project>,
     pub gaps: Vec<SourceError>,
+    /// The organization and every folder the walk reached; empty for listed projects.
+    pub containers: Vec<String>,
 }
 
 /// Extracts the numeric project number from Resource Manager v3 `Project.name`
@@ -208,6 +210,7 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                     parents.push((folder.to_owned(), above));
                 }
             }
+            result.containers = visited_folders.into_iter().collect();
             result.projects.sort_by(|a, b| a.id.cmp(&b.id));
             result.projects.dedup_by(|a, b| a.id == b.id);
         }
@@ -446,6 +449,9 @@ async fn allow_policy(fetch: &impl Fetch, resource: &str) -> Result<Value, Sourc
 pub struct AncestorPolicies {
     read: HashMap<String, Result<Value, SourceError>>,
     firewall: HashMap<String, Listing>,
+    /// Every container of the organization walk: any of them can own a firewall policy that
+    /// is attached above another one's projects.
+    containers: Vec<String>,
 }
 
 impl AncestorPolicies {
@@ -456,6 +462,42 @@ impl AncestorPolicies {
         let read = allow_policy(fetch, resource).await;
         self.read.insert(resource.to_owned(), read.clone());
         read
+    }
+
+    /// Remembers where the run's walk went, before its projects are read. A walk that stopped
+    /// short is reported by the run itself, which then counts no test as covered.
+    pub(crate) fn walked(&mut self, listed: &Projects) {
+        self.containers.clone_from(&listed.containers);
+    }
+
+    /// The hierarchical firewall policies attached to any of `ancestors`, wherever in the
+    /// organization they are owned.
+    async fn firewall_policies_above(
+        &mut self,
+        fetch: &impl Fetch,
+        ancestors: &[String],
+    ) -> Listing {
+        let owners: BTreeSet<String> = self.containers.iter().chain(ancestors).cloned().collect();
+        let mut policies = Listing::default();
+        for owner in &owners {
+            extend_listing(&mut policies, self.firewall_policies_of(fetch, owner).await);
+        }
+        policies.items.retain(|policy| {
+            policy["associations"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|association| {
+                    association["attachmentTarget"]
+                        .as_str()
+                        .is_none_or(|target| {
+                            ancestors.iter().any(|ancestor| {
+                                target == ancestor || target.ends_with(&format!("/{ancestor}"))
+                            })
+                        })
+                })
+        });
+        policies
     }
 
     /// The firewall policies a folder or the organization owns:
@@ -1398,17 +1440,14 @@ pub async fn snapshot(
         TokenScope::ReadOnly,
     )
     .await;
-    let mut hierarchical_firewall_policies = None;
-    if let Some(ancestors) = &project.ancestors {
-        let mut policies = Listing::default();
-        for resource in ancestors {
-            extend_listing(
-                &mut policies,
-                ancestors_read.firewall_policies_of(fetch, resource).await,
-            );
-        }
-        hierarchical_firewall_policies = Some(policies);
-    }
+    let hierarchical_firewall_policies = match &project.ancestors {
+        Some(ancestors) => Some(
+            ancestors_read
+                .firewall_policies_above(fetch, ancestors)
+                .await,
+        ),
+        None => None,
+    };
     let sql_instances = list_all(
         fetch,
         &format!("{SQL_ADMIN}/projects/{id}/instances"),

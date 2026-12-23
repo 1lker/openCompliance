@@ -190,7 +190,7 @@ pub const CATALOG_IAM_SA_NO_ADMIN_ROLES: CatalogRule = CatalogRule {
 pub const CATALOG_FW_NO_PUBLIC_ALL_PORTS: CatalogRule = CatalogRule {
     rule: FW_NO_PUBLIC_ALL_PORTS,
     resource_scope: "Enabled ingress VPC firewall rules of each Google Cloud project the connector reads.",
-    how_to_fix: "Restrict firewall rules to the specific protocols, ports, and private CIDR ranges required, or remove overly permissive ingress rules. Documented exceptions can be listed in the exempt firewall rules parameter. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer and run the tests again.",
+    how_to_fix: "Restrict firewall rules to the specific protocols, ports, and private CIDR ranges required, or remove overly permissive ingress rules. Documented exceptions can be listed in the exempt firewall rules parameter. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer and run the tests again. An attached firewall policy also leaves a passing result insufficient, whatever is granted, until policy rules are judged.",
     versions: &[
         RuleVersion {
             version: FW_NO_PUBLIC_ALL_PORTS.version,
@@ -1502,7 +1502,7 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
         &snapshot.firewalls.unreachable,
     );
 
-    firewall_policy_limits(snapshot, &mut gaps, &mut facts);
+    let unjudged = firewall_policy_limits(snapshot, &mut gaps, &mut facts);
 
     let public_ranges: BTreeSet<CanonicalRange> = parameters
         .public_source_ranges
@@ -1627,7 +1627,7 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
     }
 
     let observed_any = !snapshot.firewalls.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
+    finalize(failed, unjudged, observed_any, &gaps, facts).with_resources(resources)
 }
 
 // =========================================================================
