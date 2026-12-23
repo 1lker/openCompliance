@@ -136,6 +136,8 @@
   "outOfScopeSince": "<date/> tarihinden beri",
   "outOfScopeResult": "Bu sonuç artık sayılmıyor. Deposu <date/> tarihinden beri kapsam dışı.",
   "outOfScopeNoFix": "Bu depo kapsam dışı olduğu için bu hatanın düzeltilmesi gerekmiyor.",
+  "sourceLeftNoFix": "Bu kaynak artık okunmadığı için bu hatanın düzeltilmesi gerekmiyor.",
+  "sourceLeftResult": "Bu sonuç <date/> tarihinden beri sayılmıyor, çünkü kaynağı artık okunmuyor.",
   "outOfScopeBy": "Karar veren",
   "connection": "Bağlantı",
   "pastChecksStayReadableNewChecksNeedA": "Geçmiş doğrulamalar okunabilir. Yeni doğrulamalar için bağlantı gerekir.",

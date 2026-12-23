@@ -10,6 +10,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use open_compliance_connectors::{
+    checks::note_configured_targets,
     connector_contract::Provider,
     connector_inventory::store::set_connected,
     saved_settings::{Scope, switch},
@@ -675,6 +676,66 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         .await
         .unwrap();
         assert_eq!(kept, 3, "who decided it, and when, stays");
+
+        // The same for a subscription or project the connector no longer reads, which nobody decided.
+        for provider in [Provider::Azure, Provider::GoogleCloud] {
+            read_from(&pool, &workspace, provider.as_str(), "cloud-42").await;
+            sqlx::query(
+                "INSERT INTO remediation_tasks
+                     (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
+                      owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
+                 VALUES ($1, 'connector_check', connector_check_subject($1, $2), $2, $2,
+                         'operator', 'operator', 'operator', 'high', current_date, current_date)",
+            )
+            .bind(&workspace)
+            .bind(winner)
+            .execute(&pool)
+            .await
+            .unwrap();
+            let before = counted_everywhere(&app, &operator, &ungranted).await;
+            assert!(before.iter().all(|(_, count)| *count > 0), "{before:?}");
+            for (reads, left, insufficient) in
+                [("cloud-42", 0, 0), ("cloud-43", 1, 0), ("cloud-42", 1, 1)]
+            {
+                assert!(
+                    note_configured_targets(&pool, &workspace, provider, &[reads.to_owned()])
+                        .await
+                        .unwrap()
+                );
+                let now = counted_everywhere(&app, &operator, &ungranted).await;
+                for ((reader, count), (_, counted)) in before.iter().zip(&now) {
+                    // Read again, its test waits for the next run and says so.
+                    let left = left - i64::from(insufficient == 1 && *reader == "tests");
+                    assert_eq!(*counted, count - left, "{reader} reading {reads}");
+                }
+                let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+                let health = &controls["controls"][0]["health"];
+                assert_eq!(health["insufficientChecks"], insufficient, "{health}");
+                let path = format!("/api/checks/{winner}");
+                let read = get(&app, &path, Some(&operator)).await.1;
+                assert_eq!(
+                    read.get("outOfScope").is_some(),
+                    reads == "cloud-43",
+                    "{read}"
+                );
+                // Its open task can be closed without proof only while no run can give one.
+                let closable: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM removed_connector_check_records
+                                    WHERE workspace_id = $1 AND check_id = $2)",
+                )
+                .bind(&workspace)
+                .bind(winner)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                assert_eq!(closable, reads == "cloud-43");
+            }
+            sqlx::query("DELETE FROM remediation_tasks WHERE workspace_id = $1")
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
         read_from(&pool, &workspace, "aws", "target").await;
 
         // Connecting or turning on again does not bring old passes back: it may be another account.
