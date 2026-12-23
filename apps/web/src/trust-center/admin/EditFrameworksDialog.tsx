@@ -39,17 +39,20 @@ function formState(overview: TrustCenterOverview): FormState {
  */
 function settingsToSave(read: TrustCenterOverview, entered: FormState): FrameworkSetting[] {
   const opened = formState(read);
+  const published = new Set(publishedDocuments(read).map((doc) => doc.id));
   return groupTrustFrameworks(read.frameworks).flatMap((group) => {
     const before = opened[group.key]!;
     const now = entered[group.key] ?? before;
     const chosen = now.certificateId === NONE ? null : now.certificateId;
     const restated = now.status !== before.status;
-    return read.frameworks.filter((part) => group.packIds.includes(part.packId)).map((part) => ({
-      packId: part.packId,
-      status: !restated ? part.status : now.status === NONE ? null : now.status as FrameworkStatus,
-      certificateId: now.certificateId !== before.certificateId ? chosen
-        : part.certificateId ?? (restated ? chosen : null),
-    }));
+    return read.frameworks.filter((part) => group.packIds.includes(part.packId)).map((part) => {
+      const own = part.certificateId && published.has(part.certificateId) ? part.certificateId : null;
+      return {
+        packId: part.packId,
+        status: !restated ? part.status : now.status === NONE ? null : now.status as FrameworkStatus,
+        certificateId: now.certificateId !== before.certificateId ? chosen : own ?? (restated ? chosen : null),
+      };
+    });
   });
 }
 
