@@ -12,33 +12,33 @@ A short list to go through before you invite people, and again once or twice a y
 
 ## Before you invite people
 
-- [ ] **Claim the server at once.** Open the setup link right after the install, then set a password and add a passkey, or connect your identity provider. Keep the link out of tickets and screenshots.
-- [ ] **Serve it over HTTPS on your own host name.** Never publish the app's plain HTTP port. Use the [HTTPS proxy](self-hosting.md#run-shared-deployments-over-https) or a [cloud install](../deploy/cloud/README.md). The free `sslip.io` name is fine for a trial.
-- [ ] **Behind another proxy, name it.** Set `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` to that proxy's addresses only, so [sign-in limits](operations.md#sign-in-throttling) count the real visitor.
-- [ ] **Limit who reaches the app, if you can.** `OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS` keeps the app on your office or VPN while the [Trust Center](self-hosting.md#publish-the-trust-center-on-its-own-address) stays public. External auditors need access too.
-- [ ] **Use your identity provider if you have one**, with multi-factor sign-in required there: [OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) or [SAML](saml.md).
-- [ ] **Have two administrators**, and give everyone else the smallest [role](permissions.md) that fits.
-- [ ] **Run the live check** and fix what it reports: `docker compose run --rm --no-deps app check-deployment --live`, or `sudo opencompliance check` on a cloud install.
+- **Claim the server at once.** Open the setup link right after the install, then set a password and add a passkey, or connect your identity provider. Keep the link out of tickets and screenshots.
+- **Serve it over HTTPS on your own host name.** Never publish the app's plain HTTP port. Use the [HTTPS proxy](self-hosting.md#run-shared-deployments-over-https) or a [cloud install](../deploy/cloud/README.md). The free `sslip.io` name is fine for a trial.
+- **Behind another proxy, name it.** Set `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` to that proxy's addresses only, so [sign-in limits](operations.md#sign-in-throttling) count the real visitor.
+- **Limit who reaches the app, if you can.** `OPEN_COMPLIANCE_APP_ALLOWED_NETWORKS` keeps the app on your office or VPN while the [Trust Center](self-hosting.md#publish-the-trust-center-on-its-own-address) stays public. External auditors need access too.
+- **Use your identity provider if you have one**, with multi-factor sign-in required there: [OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) or [SAML](saml.md).
+- **Have two administrators**, and give everyone else the smallest [role](permissions.md) that fits.
+- **Run the live check** and fix what it reports: `docker compose run --rm --no-deps app check-deployment --live`, or `sudo opencompliance check` on a cloud install.
 
 ## The server
 
-- [ ] **Keep SSH closed or narrow.** On Google Cloud and AWS the installs open no public SSH port. On Oracle Cloud, port 22 opens only when you give a key: limit the allowed source to your own address.
-- [ ] **Install the operating system's security updates**, and Docker's.
-- [ ] **Treat access to Docker as access to everything.** Whoever may run `docker` on the host can read the database and the secrets.
-- [ ] **Keep `.env` and `secrets/` private** (`chmod 600 .env`, `chmod 700 secrets`), and never commit them.
+- **Keep SSH closed or narrow.** On Google Cloud and AWS the installs open no public SSH port. On Oracle Cloud, port 22 opens only when you give a key: limit the allowed source to your own address.
+- **Install the operating system's security updates**, and Docker's.
+- **Treat access to Docker as access to everything.** Whoever may run `docker` on the host can read the database and the secrets.
+- **Keep `.env` and `secrets/` private** (`chmod 600 .env`, `chmod 700 secrets`), and never commit them.
 
 ## Secrets and backups
 
-- [ ] **Keep the [encryption secret](server-encryption.md) apart from the backups.** A restore needs both; somebody who finds a backup should not find the secret beside it.
-- [ ] **Encrypt backups and keep a copy off the server.** `scripts/workspace-recovery.sh` writes files only their owner can read, but does not encrypt them, and they hold evidence and personal data. Use an encrypted disk or bucket, or a tool such as `age` or `restic`.
-- [ ] **Practise a restore** into a [separate, empty server](workspace-recovery.md#restore-a-backup) before you need one, and after a large update.
-- [ ] **Give connectors read-only credentials**, limited to what their [setup guide](connector-setup.md) names. Give [API tokens](api.md) an end date and remove unused ones.
+- **Keep the [encryption secret](server-encryption.md) apart from the backups.** A restore needs both; somebody who finds a backup should not find the secret beside it.
+- **Encrypt backups and keep a copy off the server.** `scripts/workspace-recovery.sh` writes files only their owner can read, but does not encrypt them, and they hold evidence and personal data. Use an encrypted disk or bucket, or a tool such as `age` or `restic`.
+- **Practise a restore** into a [separate, empty server](workspace-recovery.md#restore-a-backup) before you need one, and after a large update.
+- **Give connectors read-only credentials**, limited to what their [setup guide](connector-setup.md) names. Give [API tokens](api.md) an end date and remove unused ones.
 
 ## Updates
 
-- [ ] **Run a release, never `main`**, and [update](updates.md) soon after a new one. Only the latest release gets security fixes ([Security policy](../SECURITY.md#supported-versions)).
-- [ ] **Hear about fixes.** On the [repository](https://github.com/1lker/openCompliance), choose **Watch > Custom** and tick **Releases** and **Security alerts**.
-- [ ] **Check who built the image.** On a cloud install, set `OC_VERIFY_IMAGE='true'` in `/etc/opencompliance/deploy.env`: every update then refuses an image this repository did not build. Docker Compose, Watchtower and Helm do not check by themselves: [verify the release](maintainers.md#verify-a-release) and pin its digest.
+- **Run a release, never `main`**, and [update](updates.md) soon after a new one. Only the latest release gets security fixes ([Security policy](../SECURITY.md#supported-versions)).
+- **Hear about fixes.** On the [repository](https://github.com/1lker/openCompliance), choose **Watch > Custom** and tick **Releases** and **Security alerts**.
+- **Check who built the image.** On a cloud install, set `OC_VERIFY_IMAGE='true'` in `/etc/opencompliance/deploy.env`: every update then refuses an image this repository did not build. Docker Compose, Watchtower and Helm do not check by themselves: [verify the release](maintainers.md#verify-a-release) and pin its digest.
 
 ## When something looks wrong
 
