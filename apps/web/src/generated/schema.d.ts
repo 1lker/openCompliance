@@ -24793,12 +24793,10 @@ export interface components {
         DocumentUse: {
             cadence: components["schemas"]["EvidenceItemCadence"] | null;
             controlId: string;
-            controlInterval: components["schemas"]["EvidenceInterval"] | null;
             controlTitle: string;
             /**
              * Format: date
-             * @description The day new evidence falls due; null when the item sets no interval, and for a document
-             *     pinned to the control itself, whose schedule the control decides.
+             * @description The last day it counts, or counted when it is stale; null when no date ends it.
              */
             dueOn: string | null;
             /**
@@ -24806,7 +24804,9 @@ export interface components {
              * @description The date that version is evidence for.
              */
             evidenceOn: string;
-            /** @description The evidence item the document answers; null when it is pinned to the control itself. */
+            /** @description Whether that version's file was deleted; its fingerprint remains. */
+            isFileDeleted: boolean;
+            /** @description The evidence item the document answers; null when it is evidence for the control itself. */
             itemName: string | null;
             state: components["schemas"]["DocumentUseState"];
             /**
@@ -24816,10 +24816,10 @@ export interface components {
             version: number;
         };
         /**
-         * @description Whether the document still counts where it is used, on the server's clock.
+         * @description Whether the document counts today where it is used, on the server's clock.
          * @enum {string}
          */
-        DocumentUseState: "current" | "due_soon" | "stale" | "replaced" | "earlier_revision" | "not_applicable" | "retired";
+        DocumentUseState: "current" | "due_soon" | "stale" | "other_evidence" | "awaiting_review" | "replaced" | "earlier_revision" | "not_applicable" | "item_retired" | "control_retired";
         DocumentUses: {
             access: components["schemas"]["Member"];
             uses: components["schemas"]["DocumentUse"][];
@@ -83607,7 +83607,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Each control or evidence item that uses the document, with its newest version there and until when it counts */
+            /** @description Each evidence item the document is linked to and each control it is evidence for itself, with its newest version there and until when it counts */
             200: {
                 headers: {
                     [name: string]: unknown;

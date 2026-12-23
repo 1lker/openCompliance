@@ -42044,7 +42044,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Each control or evidence item that uses the document, with its newest version there and until when it counts",
+            "description": "Each evidence item the document is linked to and each control it is evidence for itself, with its newest version there and until when it counts",
             "content": {
               "application/json": {
                 "schema": {
@@ -133189,18 +133189,18 @@
           "controlTitle",
           "itemName",
           "version",
+          "isFileDeleted",
           "evidenceOn",
           "state",
           "dueOn",
-          "cadence",
-          "controlInterval"
+          "cadence"
         ],
         "properties": {
           "cadence": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/EvidenceItemCadence",
-                "description": "How the evidence item is collected. Only `periodic` evidence can fall due. Null for a document\npinned to the control itself."
+                "description": "How the evidence item is collected. Only `periodic` evidence can fall due. Null for\nevidence of the control itself."
               },
               {
                 "type": "null"
@@ -133209,17 +133209,6 @@
           },
           "controlId": {
             "type": "string"
-          },
-          "controlInterval": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/EvidenceInterval",
-                "description": "How often the control asks for evidence, for a document pinned to the control itself; null\nfor an evidence item, which keeps its own schedule."
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "controlTitle": {
             "type": "string"
@@ -133230,19 +133219,23 @@
               "null"
             ],
             "format": "date",
-            "description": "The day new evidence falls due; null when the item sets no interval, and for a document\npinned to the control itself, whose schedule the control decides."
+            "description": "The last day it counts, or counted when it is stale; null when no date ends it."
           },
           "evidenceOn": {
             "type": "string",
             "format": "date",
             "description": "The date that version is evidence for."
           },
+          "isFileDeleted": {
+            "type": "boolean",
+            "description": "Whether that version's file was deleted; its fingerprint remains."
+          },
           "itemName": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The evidence item the document answers; null when it is pinned to the control itself."
+            "description": "The evidence item the document answers; null when it is evidence for the control itself."
           },
           "state": {
             "$ref": "#/components/schemas/DocumentUseState"
@@ -133256,15 +133249,18 @@
       },
       "DocumentUseState": {
         "type": "string",
-        "description": "Whether the document still counts where it is used, on the server's clock.",
+        "description": "Whether the document counts today where it is used, on the server's clock.",
         "enum": [
           "current",
           "due_soon",
           "stale",
+          "other_evidence",
+          "awaiting_review",
           "replaced",
           "earlier_revision",
           "not_applicable",
-          "retired"
+          "item_retired",
+          "control_retired"
         ]
       },
       "DocumentUses": {
