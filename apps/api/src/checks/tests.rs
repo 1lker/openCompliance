@@ -108,6 +108,28 @@ async fn read_from(pool: &PgPool, workspace: &str, provider: &str, target: &str)
     .unwrap();
 }
 
+/// Makes the tied runs those of another test, read a moment ago, and the control's own test that one.
+async fn set_rule(pool: &PgPool, workspace: &str, rule: &str) {
+    sqlx::query(
+        "WITH records AS (
+             UPDATE connector_check_records SET rule_id = $2
+             WHERE workspace_id = $1 AND check_id LIKE 'run-_'
+         ), heads AS (
+             UPDATE live_connector_heads SET rule_id = $2, checked_at = now()
+             WHERE workspace_id = $1 AND check_id LIKE 'run-_'
+         ), control AS (
+             UPDATE program_controls SET automated_rule = $2 || '@1'
+             WHERE workspace_id = $1 AND title = 'Tested control'
+         )
+         UPDATE checks SET checked_at = now() WHERE workspace_id = $1 AND id LIKE 'run-_'",
+    )
+    .bind(workspace)
+    .bind(rule)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 async fn get(app: &Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
     let mut request = Request::get(path);
     if let Some(cookie) = cookie {
@@ -884,6 +906,43 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 .await
                 .unwrap();
                 assert_eq!(closable, reads == "cloud-43");
+            }
+            // One it is to read and never has holds back a pass on the others, until it is no longer
+            // to be read.
+            let rule = match provider {
+                Provider::Azure => crate::azure::rules::NSG_NO_SSH.id,
+                Provider::GoogleCloud => crate::google_cloud::rules::NO_PUBLIC_SSH.id,
+                _ => "",
+            };
+            if winner == "run-b" && !rule.is_empty() {
+                set_rule(&pool, &workspace, rule).await;
+                for (reads, waits_for) in [
+                    (vec!["cloud-42"], None),
+                    (vec!["cloud-42", "cloud-43"], Some("cloud-43")),
+                    (vec!["cloud-42"], None),
+                ] {
+                    let reads: Vec<String> = reads.into_iter().map(str::to_owned).collect();
+                    assert!(
+                        note_configured_targets(&pool, &workspace, provider, &reads)
+                            .await
+                            .unwrap()
+                    );
+                    let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+                    let health = &controls["controls"][0]["health"];
+                    assert_eq!(health["passedChecks"] == 0, waits_for.is_some(), "{health}");
+                    let tests = get(&app, "/api/test-catalog", Some(&operator)).await.1;
+                    let unread = tests["entries"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .flat_map(|rule| rule["scopes"].as_array().unwrap())
+                        .find(|scope| scope["result"] == "insufficient_evidence")
+                        .map(|scope| scope["targetId"].as_str().unwrap());
+                    assert_eq!(unread, waits_for);
+                    let shared = get(&app, "/api/test-catalog", Some(&ungranted)).await.1;
+                    assert!(!shared.to_string().contains("cloud-43"), "{shared}");
+                }
+                set_rule(&pool, &workspace, "aws-s3-account-public-access-block").await;
             }
             sqlx::query("DELETE FROM remediation_tasks WHERE workspace_id = $1")
                 .bind(&workspace)

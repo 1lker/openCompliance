@@ -787,17 +787,21 @@ pub fn repository_unread(
     )
 }
 
-/// The connectors whose tests read each target a member chose, one by one.
-pub const CHOSEN_TARGET_PROVIDERS: [Provider; 4] = [
+/// The connectors whose tests read each target one by one: a repository a member chose, or a
+/// subscription or project that the settings name or a walk of the organization found.
+pub const CHOSEN_TARGET_PROVIDERS: [Provider; 6] = [
+    Provider::Azure,
+    Provider::GoogleCloud,
     Provider::Github,
     Provider::Gitlab,
     Provider::Bitbucket,
     Provider::AzureDevops,
 ];
 
-/// SQL condition: a repository is selected that `rule` never read, while it read another one. The
-/// rule's result on the others does not speak for it. The change approval test reads a repository on its
-/// schedule: once that has stopped for as long as a pass counts, it says nothing about any of them.
+/// SQL condition: a repository is selected, or a subscription or project is to be read, that `rule`
+/// never read, while it read another one. The rule's result on the others does not speak for it. The
+/// change approval test reads a repository on its schedule: once that has stopped for as long as a
+/// pass counts, it says nothing about any of them.
 pub fn target_never_read(workspace: &str, provider: &str, rule: &str) -> String {
     let providers = CHOSEN_TARGET_PROVIDERS
         .map(|provider| format!("'{}'", provider.as_str()))
@@ -867,7 +871,8 @@ fn latest_runs() -> String {
 }
 
 /// Records that a run begun at `read_from` reads these targets, without a word on any other: one that
-/// had left before then is back.
+/// had left before then is back, and a subscription or project no test has read yet holds the tests
+/// back ([`target_never_read`]).
 pub async fn note_targets_read(
     connection: &mut PgConnection,
     workspace: &str,
@@ -875,7 +880,7 @@ pub async fn note_targets_read(
     targets: &[String],
     read_from: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT connector_targets_back($1, $2, $3, $4)")
+    sqlx::query("SELECT note_connector_targets_read($1, $2, $3, $4)")
         .bind(workspace)
         .bind(provider.as_str())
         .bind(targets)
