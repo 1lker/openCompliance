@@ -52,13 +52,24 @@ pub async fn run_once_with_seal(
     if open_compliance_core::installation_identity::is_paused(&state.pool).await? {
         return Ok(());
     }
-    let _ = distribution::run_once(&state.pool, None).await?;
-    while fanout::run_once(&state.pool, config).await? > 0 {}
-    deliver_policy_links(state, config).await?;
-    prepare_digests(state, config).await?;
-    prepare_collection_alerts(&state.pool, config).await?;
-    while deliver_due_with_seal(&state.pool, config, seal, None).await? > 0 {}
-    Ok(())
+    // A step that fails must not hold back the ones after it, above all the deliveries that are due.
+    let steps = [
+        distribution::run_once(&state.pool, None).await.map(drop),
+        async {
+            while fanout::run_once(&state.pool, config).await? > 0 {}
+            Ok(())
+        }
+        .await,
+        deliver_policy_links(state, config).await,
+        prepare_digests(state, config).await,
+        prepare_collection_alerts(&state.pool, config).await,
+        async {
+            while deliver_due_with_seal(&state.pool, config, seal, None).await? > 0 {}
+            Ok(())
+        }
+        .await,
+    ];
+    steps.into_iter().collect()
 }
 
 /// Claim one directory recipient at a time. Only the lease and attempt count survive a
