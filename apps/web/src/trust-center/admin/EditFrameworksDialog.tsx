@@ -20,10 +20,33 @@ function publishedDocuments(overview: TrustCenterOverview) {
 
 function formState(overview: TrustCenterOverview): FormState {
   const published = publishedDocuments(overview);
-  return Object.fromEntries(groupTrustFrameworks(overview.frameworks).map((group) => [group.key, {
-    status: group.status ?? NONE,
-    certificateId: published.some((doc) => doc.id === group.certificateId) ? group.certificateId ?? NONE : NONE,
-  }]));
+  return Object.fromEntries(groupTrustFrameworks(overview.frameworks).map((group) => {
+    const proofs = overview.frameworks
+      .filter((part) => group.packIds.includes(part.packId))
+      .flatMap((part) => published.find((doc) => doc.id === part.certificateId) ?? []);
+    // Parts can name different documents. An ended one decides what visitors read, so it is the one to replace.
+    const proof = proofs.find((doc) => doc.expired) ?? proofs[0];
+    return [group.key, { status: group.status ?? NONE, certificateId: proof?.id ?? NONE }];
+  }));
+}
+
+/**
+ * What `entered` saves over `read`. A framework shipped in parts (SOC 2) is one row: a changed field goes to every
+ * active part, and an untouched one leaves each part with what it has.
+ */
+function settingsToSave(read: TrustCenterOverview, entered: FormState): FrameworkSetting[] {
+  const opened = formState(read);
+  return groupTrustFrameworks(read.frameworks).flatMap((group) => {
+    const before = opened[group.key]!;
+    const now = entered[group.key] ?? before;
+    return read.frameworks.filter((part) => group.packIds.includes(part.packId)).map((part) => ({
+      packId: part.packId,
+      status: now.status === before.status ? part.status
+        : now.status === NONE ? null : now.status as FrameworkStatus,
+      certificateId: now.certificateId === before.certificateId ? part.certificateId
+        : now.certificateId === NONE ? null : now.certificateId,
+    }));
+  });
 }
 
 /**
@@ -75,10 +98,8 @@ export default function EditFrameworksDialog({
   });
   const published = publishedDocuments(form.read).map((doc) => documents.find((latest) => latest.id === doc.id) ?? doc);
   const ended = new Set(published.filter((doc) => doc.expired).map((doc) => doc.id));
-  // A framework shipped in parts (SOC 2) is one row; its status and proof are saved on every active part.
   const rows = groupTrustFrameworks(form.read.frameworks).map((group) => ({
     key: group.key,
-    packIds: group.packIds,
     name: group.name,
     ...(entered[group.key] ?? { status: NONE, certificateId: NONE }),
     endedProofs: form.read.frameworks
@@ -125,12 +146,7 @@ export default function EditFrameworksDialog({
       onSubmit={() => {
         if (busy) return;
         setEdited(false);
-        const settings = rows.flatMap((row) => row.packIds.map((packId) => ({
-          packId,
-          status: row.status === NONE ? null : row.status as FrameworkStatus,
-          certificateId: row.certificateId === NONE ? null : row.certificateId,
-        })));
-        void form.save(entered, settings, onSubmit);
+        void form.save(entered, entered, (read, draft) => onSubmit(read, settingsToSave(read, draft)));
       }}
     >
       {form.changes.length > 0 && <SavedChangesNotice changes={form.changes} />}
