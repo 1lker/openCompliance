@@ -797,6 +797,10 @@
     align-items: center;
     column-gap: var(--spacing-2);
   }
+
+  .oc-page-type-connection .oc-region-tools:has(> .oc-region-actions > .oc-actions > .oc-action-link:first-child) {
+    margin-inline-end: calc(-1 * var(--spacing-3));
+  }
 }
 
 /*
@@ -2309,7 +2313,7 @@ button.oc-list-row-trigger {
 }
 
 /* A chip's and a person's words stand on the line's own baseline; the icon or the avatar stays centred on them. */
-.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text {
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text:not(:has(> .oc-status-mark)) {
   align-items: baseline;
 }
 
