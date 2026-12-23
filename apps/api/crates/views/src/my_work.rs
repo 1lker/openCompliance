@@ -426,8 +426,8 @@ pub struct Source {
     /// `can_move_due_date`, plus an optional `state_override` text column for timestamp-clock
     /// sources (`change_record` and `security_incident`) whose UTC instant or workspace hour
     /// window overrides date-based state classification. `due_on` is a deadline; `waiting_since`
-    /// is the day the member was asked, for work that has no deadline. A source sets at most one
-    /// of the two and returns `NULL::date` for the other. Items that are done or withdrawn are
+    /// is the instant the member was asked, for work that has no deadline. A source sets at most one
+    /// of the two and returns `NULL::date` or `NULL::timestamptz` for the other. Items that are done or withdrawn are
     /// not returned.
     pub items: fn() -> String,
     /// Open items across the workspace for `scope=everyone`, or `None` when a source stays
@@ -495,6 +495,10 @@ struct WorkItem {
     /// UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
     #[schema(required = true)]
     waiting_since: Option<NaiveDate>,
+    /// The instant behind `waiting_since`, so a reader sees the day it was in their own time zone; left out with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    waiting_since_at: Option<DateTime<Utc>>,
     /// Records this row stands for. Above one, the row is every item of its kind in its group, and
     /// the other fields describe the first of them in the group's order.
     count: i64,
@@ -807,7 +811,7 @@ pub enum Rows {
 
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
-    NULL::date AS due_on,NULL::date AS waiting_since,NULL::boolean AS self_reported,
+    NULL::date AS due_on,NULL::timestamptz AS waiting_since,NULL::boolean AS self_reported,
     NULL::timestamptz AS connector_disconnected_at,NULL::text AS owner_member_id,
     NULL::boolean AS owner_active,NULL::boolean AS can_move_due_date,NULL::text AS state_override,
     NULL::jsonb AS check_account
@@ -817,12 +821,15 @@ const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::
       AND $16::text[] IS NULL AND $17::text[] IS NULL AND $18::boolean[] IS NULL
       AND $19::text[] IS NULL";
 
+/// SQL: the UTC day of an item's `waiting_since`, which orders the queue and its pages.
+const WAITING_SINCE_DAY: &str = "(waiting_since AT TIME ZONE 'UTC')::date";
+
 fn item_json() -> String {
     format!(
         "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
             'checkAccount',CASE WHEN NOT self_reported THEN check_account END,
             'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
-            'dueOn',due_on,'waitingSince',waiting_since,'count',count,'selfReported',self_reported,
+            'dueOn',due_on,'waitingSince',{WAITING_SINCE_DAY},'waitingSinceAt',waiting_since,'count',count,'selfReported',self_reported,
             'connectorDisconnected',connector_disconnected_at IS NOT NULL,'connectorDisconnectedAt',connector_disconnected_at,
             'owner',{owner},'ownerActive',owner_active,'canMoveDueDate',COALESCE(can_move_due_date,false))",
         owner = person_json("$1", "ranked.owner_member_id"),
@@ -954,7 +961,7 @@ pub(crate) fn queue_sql_for(
     format!(
         "WITH items AS ({items}), classified AS (
              SELECT items.*,
-                    COALESCE(due_on,waiting_since,'infinity'::date) AS sort_on,
+                    COALESCE(due_on,{WAITING_SINCE_DAY},'infinity'::date) AS sort_on,
                     CASE WHEN state_override IS NOT NULL THEN state_override
                          WHEN due_on IS NULL AND waiting_since IS NULL THEN 'no_date'
                          WHEN due_on IS NULL THEN 'waiting'

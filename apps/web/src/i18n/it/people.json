@@ -34,6 +34,7 @@
     "couldNotLoadDevices": "Impossibile caricare i dispositivi.",
     "clearFilters": "Azzera filtri",
     "noDevicesMatchTheFilters": "Nessun dispositivo corrisponde ai filtri.",
+    "emptyTitle": "Ancora nessun dispositivo",
     "connectDevices": "Connettere Fleet, Intune, Jamf Pro, Kandji o JumpCloud in <connection>Connettori</connection> per visualizzare qui i dispositivi di ciascuna persona e lo stato di cifratura del disco indicato dal sistema di gestione.",
     "devices": "Dispositivi",
     "devicePages": "Pagine dei dispositivi",
@@ -215,6 +216,7 @@
     "loading": "Caricamento dei nuovi assunti",
     "couldNotLoad": "Impossibile caricare i nuovi assunti.",
     "noMatch": "Nessun nuovo assunto corrisponde ai filtri.",
+    "emptyTitle": "Ancora nessun nuovo assunto",
     "empty": "Quando una persona entra nella fonte delle persone, compare qui con la sua lista di inserimento. Chi lavorava già qui non è elencato.",
     "pages": "Pagine dei nuovi assunti",
     "loadingOne": "Caricamento del nuovo assunto",
@@ -725,6 +727,7 @@
     "loadingTrainings": "Caricamento corsi",
     "couldNotLoadTrainings": "Impossibile caricare i corsi.",
     "newTraining": "Nuovo corso",
+    "emptyTitle": "Ancora nessun corso",
     "emptyTrainings": "Aggiungere un corso come link, video o file e assegnarlo a tutti o a singoli gruppi. Ciascuno potrà completarlo da Il mio lavoro.",
     "couldNotRefreshTrainings": "Impossibile aggiornare i corsi.",
     "trainings": "Corsi"

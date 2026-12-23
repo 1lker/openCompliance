@@ -73,7 +73,7 @@ fn decisions_where(extra: &str) -> String {
         "SELECT current.risk_id::text AS id,current.acceptance_id::text AS parent_id,current.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,current.title AS title,
                 NULL::text AS detail,NULL::date AS due_on,
-                (current.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                current.proposed_at AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM ({CURRENT_ACCEPTANCES}) current
@@ -94,7 +94,7 @@ fn reviews_where(extra: &str) -> String {
     format!(
         "SELECT current.risk_id::text AS id,current.acceptance_id::text AS parent_id,current.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,current.title AS title,
-                NULL::text AS detail,current.review_on AS due_on,NULL::date AS waiting_since,
+                NULL::text AS detail,current.review_on AS due_on,NULL::timestamptz AS waiting_since,
                 current.owner_member_id AS owner_member_id,
                 ({OPERATOR_MEMBER}) AS owner_active,FALSE AS can_move_due_date
          FROM ({CURRENT_ACCEPTANCES}) current
@@ -130,7 +130,7 @@ fn owner_acceptances_where(extra: &str) -> String {
         "SELECT risk.id::text AS id,NULL::text AS parent_id,head.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,head.title AS title,
                 NULL::text AS detail,NULL::date AS due_on,
-                (head.revised_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                head.revised_at AS waiting_since,
                 head.owner_member_id AS owner_member_id,
                 ({OWNER_ACCEPTANCE_ACTIVE}) AS owner_active,
                 FALSE AS can_move_due_date
