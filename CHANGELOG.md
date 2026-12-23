@@ -7,6 +7,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Some results can change after the update, because rules of five connectors no longer pass, or say so, where the
+  source shows too little. Nothing changes in your systems, and stored results stay as they were recorded.
+  - Google Cloud: a BigQuery dataset that Google returns without its access list reads insufficient evidence. So does
+    the test for Internet Explorer 11 and .NET Framework 3.5 when a Windows VM runs, because VM Manager does not list
+    Windows features; projects without Windows VMs are not affected.
+  - AWS: both Amazon Inspector tests name the scan types that are off. They read insufficient evidence when Inspector
+    scans none of EC2, ECR and Lambda, and the test for vulnerability deadlines also while EC2 instances run and
+    Inspector does not scan EC2.
+  - DigitalOcean: the tests for open ports also judge a Cloud Firewall whose status is failed. The HTTPS test lists
+    load balancers that only forward TCP or UDP, and reads insufficient evidence for one that forwards port 80 as TCP
+    and not port 443.
+  - Snyk: both tests read insufficient evidence while an active project names no target, because its repository is
+    unknown.
+  - Netlify: a site for which Netlify gives no `ssl_url` reads insufficient evidence.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

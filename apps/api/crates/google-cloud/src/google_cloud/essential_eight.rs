@@ -493,13 +493,13 @@ pub const CATALOG_OSCONFIG_APP_CONTROL_POLICIES: CatalogRule = CatalogRule {
 pub const CATALOG_OSCONFIG_WINDOWS_INVENTORY: CatalogRule = CatalogRule {
     rule: OSCONFIG_WINDOWS_INVENTORY,
     resource_scope: "Full VM Manager OS Config inventories of running Windows Compute Engine VMs in each Google Cloud project.",
-    how_to_fix: "Disable or remove standalone Internet Explorer 11 and .NET Framework 3.5 (including 2.0 and 3.0) on all Windows Compute Engine VMs and ensure VM Manager OS Inventory is enabled.",
+    how_to_fix: "Disable or remove standalone Internet Explorer 11 and .NET Framework 3.5 (including 2.0 and 3.0) on all Windows Compute Engine VMs and ensure VM Manager OS Inventory is enabled. VM Manager does not list Windows features, so for each Windows VM also keep the output of Get-WindowsOptionalFeature -Online as evidence that both are off.",
     versions: &[RuleVersion {
         version: OSCONFIG_WINDOWS_INVENTORY.version,
         checks: "Reads full VM Manager OS Config inventories for running Compute Engine VMs and inspects Windows installed applications for standalone Internet Explorer 11 (ISM-1654) and .NET Framework 3.5 / 3.0 / 2.0 (ISM-1655).",
-        passes_when: "Every running Compute Engine VM reports an OS Config inventory and no Windows VM has Internet Explorer 11 or .NET Framework 3.5 (incl. 2.0/3.0) installed. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
+        passes_when: "Every running Compute Engine VM reports an OS Config inventory that names its operating system, and none runs Windows. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Windows Compute Engine VM reports standalone Internet Explorer 11 or .NET Framework 3.5 / 3.0 / 2.0 installed.",
-        insufficient_when: "Any running VM lacks a full OS Config inventory record or its inventory does not state the operating system, or Compute Engine / OS Config APIs are disabled or unreadable. A VM whose status Google does not state counts as running.",
+        insufficient_when: "Any running VM lacks a full OS Config inventory record or its inventory does not state the operating system, a running VM runs Windows without either program among its installed applications (the inventory does not list Windows features), or Compute Engine / OS Config APIs are disabled or unreadable. A VM whose status Google does not state counts as running.",
         ..RuleVersion::BASE
     }],
 };
@@ -3603,6 +3603,18 @@ fn osconfig_windows_inventory(snapshot: &Snapshot) -> Evaluation {
                 });
             }
         }
+        // The inventory lists installed applications and updates, not Windows features, and
+        // Windows installs both programs as features.
+        // Reference: https://docs.cloud.google.com/compute/docs/instances/os-inventory-management
+        undecided = true;
+        facts.push(Fact {
+            key: format!("windows-features-not-listed-{vm_index}"),
+            label: "Windows features not listed",
+            detail: format!(
+                "The OS inventory of Windows VM {vm_name} lists installed applications, not Windows features, so it cannot show that Internet Explorer 11 and .NET Framework 3.5 are absent."
+            ),
+            source: OS_CONFIG_INVENTORY_SOURCE,
+        });
     }
 
     if undecided {
