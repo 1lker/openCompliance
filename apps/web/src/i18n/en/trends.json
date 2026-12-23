@@ -9,7 +9,7 @@
   "notCollected": "Not collected",
   "notRecorded": "Not recorded",
   "changeSince": "Change since {{period}}",
-  "incompletePeriod": "Incomplete period",
+  "resultsDeleted": "Some results deleted",
   "changeOf": "{{change}} since {{period}}",
   "chart": "Chart",
   "table": "Table",
@@ -23,17 +23,17 @@
     "noResult": "No result"
   },
   "outcome": {
-    "lead_one": "{{failed}} of {{value}} test failed in the period {{period}}.",
-    "lead_other": "{{failed}} of {{value}} tests failed in the period {{period}}.",
-    "fewer": "That is {{value}} fewer than in {{period}}.",
-    "more": "That is {{value}} more than in {{period}}.",
-    "same": "That is as many as in {{period}}.",
+    "lead_one": "{{failed}} of {{value}} test was failing on {{date}}.",
+    "lead_other": "{{failed}} of {{value}} tests were failing on {{date}}.",
+    "fewer": "That is {{value}} fewer than on {{date}}.",
+    "more": "That is {{value}} more than on {{date}}.",
+    "same": "That is as many as on {{date}}.",
     "noResult_one": "{{value}} more test had no result.",
     "noResult_other": "{{value}} more tests had no result."
   },
   "tests": {
     "title": "Test results",
-    "help": "Each test counts once per period shown, by the worst of its latest results. A test that did not run in that time has no result. Results deleted under your retention rules are missing here too. A pass also counts as no result once its source is disconnected or turned off, or when it is older than 8 days at the end of the period.",
+    "help": "Each test counts once in every period shown, by the worst of its latest results at the end of it. A failed or insufficient result counts until a later run replaces it. A pass stops counting once its source is disconnected or turned off, or when it is older than 8 days, or than the reporting interval of a custom test. The test then has no result. A period in which no test ran is empty. Where results that counted have been deleted under your retention rules, the period says so.",
     "recordedSince": "First recorded result: {{date}}",
     "none": "No test ran in this period",
     "noneHint": "Results appear here once a connector or a custom test has recorded them.",
@@ -57,7 +57,7 @@
     "framework": "Framework",
     "custom": "Custom tests",
     "change": "Change",
-    "help": "Failed tests in the last complete period with results, and the change since the first complete one. One test can support several frameworks.",
+    "help": "Failed tests at the end of the last period with results, and the change since the first one. One test can support several frameworks.",
     "noneFramework": "No test that ran in this period supports an active framework."
   }
 }

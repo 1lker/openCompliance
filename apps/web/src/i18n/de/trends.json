@@ -9,7 +9,7 @@
   "notCollected": "Nicht erfasst",
   "notRecorded": "Nicht aufgezeichnet",
   "changeSince": "Änderung seit {{period}}",
-  "incompletePeriod": "Unvollständiger Zeitabschnitt",
+  "resultsDeleted": "Einige Ergebnisse gelöscht",
   "changeOf": "{{change}} seit {{period}}",
   "chart": "Diagramm",
   "table": "Tabelle",
@@ -23,17 +23,17 @@
     "noResult": "Kein Ergebnis"
   },
   "outcome": {
-    "lead_one": "{{failed}} von {{value}} Test ist im Zeitabschnitt {{period}} fehlgeschlagen.",
-    "lead_other": "Im Zeitabschnitt {{period}} fehlgeschlagen: {{failed}} von {{value}} Tests.",
-    "fewer": "Das sind {{value}} weniger als im Zeitabschnitt {{period}}.",
-    "more": "Das sind {{value}} mehr als im Zeitabschnitt {{period}}.",
-    "same": "Das sind genauso viele wie im Zeitabschnitt {{period}}.",
+    "lead_one": "Am {{date}} fehlgeschlagen: {{failed}} von {{value}} Test.",
+    "lead_other": "Am {{date}} fehlgeschlagen: {{failed}} von {{value}} Tests.",
+    "fewer": "Das sind {{value}} weniger als am {{date}}.",
+    "more": "Das sind {{value}} mehr als am {{date}}.",
+    "same": "Das sind genauso viele wie am {{date}}.",
     "noResult_one": "{{value}} weiterer Test hatte kein Ergebnis.",
     "noResult_other": "{{value}} weitere Tests hatten kein Ergebnis."
   },
   "tests": {
     "title": "Testergebnisse",
-    "help": "Jeder Test zählt je angezeigtem Zeitabschnitt einmal, mit dem schlechtesten seiner letzten Ergebnisse. Ein Test, der in dieser Zeit nicht lief, hat kein Ergebnis. Nach Ihren Aufbewahrungsregeln gelöschte Ergebnisse fehlen auch hier. Auch ein bestandenes Ergebnis zählt nicht mehr, sobald seine Quelle getrennt oder ausgeschaltet ist oder wenn es am Ende des Zeitabschnitts älter als 8 Tage ist.",
+    "help": "Jeder Test zählt in jedem gezeigten Zeitabschnitt einmal, mit dem schlechtesten seiner letzten Ergebnisse an dessen Ende. Ein fehlgeschlagenes oder unzureichendes Ergebnis zählt, bis ein späterer Lauf es ersetzt. Ein bestandenes Ergebnis zählt nicht mehr, sobald seine Quelle getrennt oder ausgeschaltet ist oder wenn es älter als 8 Tage ist, bei einem eigenen Test älter als dessen Meldeintervall. Der Test hat dann kein Ergebnis. Ein Zeitabschnitt, in dem kein Test lief, ist leer. Wurden Ergebnisse, die zählten, nach Ihren Aufbewahrungsregeln gelöscht, steht das beim Zeitabschnitt.",
     "recordedSince": "Erstes aufgezeichnetes Ergebnis: {{date}}",
     "none": "In diesem Zeitraum lief kein Test",
     "noneHint": "Ergebnisse erscheinen hier, sobald ein Konnektor oder ein eigener Test sie aufgezeichnet hat.",
@@ -57,7 +57,7 @@
     "framework": "Regelwerk",
     "custom": "Eigene Tests",
     "change": "Änderung",
-    "help": "Fehlgeschlagene Tests im letzten vollständigen Zeitabschnitt mit Ergebnissen und die Änderung seit dem ersten vollständigen. Ein Test kann mehrere Regelwerke unterstützen.",
+    "help": "Fehlgeschlagene Tests am Ende des letzten Zeitabschnitts mit Ergebnissen und die Änderung seit dem ersten. Ein Test kann mehrere Regelwerke unterstützen.",
     "noneFramework": "Kein in diesem Zeitraum ausgeführter Test unterstützt ein aktives Regelwerk."
   }
 }

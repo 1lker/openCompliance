@@ -7,7 +7,7 @@ use axum::response::Response;
 use chrono::NaiveDate;
 use open_compliance_core::workspace_logo::StoredLogo;
 
-use super::{FrameworkTrend, Span, Step, TestCounts, Trends};
+use super::{FrameworkTrend, Span, Step, TestCounts, Trends, compared};
 use crate::{
     AppError,
     connector_contract::health::provider_display_name,
@@ -18,6 +18,9 @@ use crate::{
 /// that counted then have been deleted.
 const NOT_COLLECTED: &str = "Not collected";
 const NOT_RECORDED: &str = "Not recorded";
+const NO_RESULT: &str = "No result";
+/// The note beside counts that miss a result deleted since.
+const SOME_DELETED: &str = "Some results deleted";
 /// The name of the row of the workspace's custom tests.
 const CUSTOM_TESTS: &str = "Custom tests";
 const TITLE: &str = "Trends report";
@@ -52,40 +55,39 @@ fn cell(text: &str) -> String {
 }
 
 fn counts(counts: &TestCounts) -> String {
+    let note = if counts.results_deleted {
+        SOME_DELETED
+    } else {
+        ""
+    };
     if counts.collected {
         format!(
-            "{} | {} | {} | {}",
+            "{} | {} | {} | {} | {note}",
             counts.failed, counts.insufficient_evidence, counts.passed, counts.no_result
         )
     } else {
-        format!("{NOT_COLLECTED} | | | {}", counts.no_result)
+        format!("{NOT_COLLECTED} | | | | {note}")
     }
 }
 
-/// The failed tests of the first and the last whole step something was collected in; of any step
-/// while no whole one has results.
-fn failed_change(steps: &[Span], tests: &[TestCounts]) -> (String, String) {
-    let is_whole = steps
-        .iter()
-        .zip(tests)
-        .any(|(step, counts)| step.whole && counts.collected);
-    let mut collected = steps
-        .iter()
-        .zip(tests)
-        .filter(|(step, counts)| counts.collected && (step.whole || !is_whole))
-        .map(|(_, counts)| counts);
-    let first = collected.next();
-    let last = collected.next_back().or(first);
-    let failed = |counts: Option<&TestCounts>| {
-        counts.map_or_else(
-            || NOT_COLLECTED.to_owned(),
-            |counts| {
-                let ran = counts.failed + counts.insufficient_evidence + counts.passed;
-                format!("{} of {ran}", counts.failed)
-            },
-        )
+/// The failed tests of a source at the first and the last of the steps the report compares: from
+/// the first of them on in which one of its tests had run.
+fn failed_change(compared: Option<(usize, usize)>, tests: &[TestCounts]) -> (String, String) {
+    let failed = |counts: Option<&TestCounts>| match counts.map(TestCounts::with_result) {
+        Some(tested) if tested > 0 => {
+            format!("{} of {tested}", counts.map_or(0, |counts| counts.failed))
+        }
+        _ => NO_RESULT.to_owned(),
     };
-    (failed(first), failed(last))
+    let Some((first, last)) = compared else {
+        return (NOT_COLLECTED.to_owned(), NOT_COLLECTED.to_owned());
+    };
+    let start = tests
+        .iter()
+        .take(last + 1)
+        .skip(first)
+        .find(|counts| counts.with_result() > 0 && !counts.results_deleted);
+    (failed(start), failed(tests.get(last)))
 }
 
 fn requirements(framework: &FrameworkTrend, index: usize) -> String {
@@ -105,23 +107,25 @@ fn content(trends: &Trends) -> String {
     // Writing to a string never fails.
     let _ = write!(
         text,
-        "## Tests\n\nA test that ran in a step counts once, by the worst of the latest results on \
-         everything it checks. \"No result\" is a test that ran before and not in that step, or \
-         whose pass no longer counted at its end: the source was disconnected or turned off, or \
-         the pass was older than 8 days. It is never counted as passed.\n\n\
-         | Period | Failed | Insufficient evidence | Passed | No result |\n|---|---|---|---|---|\n"
+        "## Tests\n\nEach test counts once in every period, by the worst of the latest results on \
+         everything it checks, as they stood at the period's end. A failed or insufficient result \
+         counts until a later run replaces it. A pass counts for 8 days, a custom test's for its \
+         own reporting interval, and only while its source is connected and turned on. A test left \
+         without either has no result, which is never counted as passed.\n\n\
+         | Period | Failed | Insufficient evidence | Passed | No result | Note |\n|---|---|---|---|---|---|\n"
     );
     for (step, tests) in trends.steps.iter().zip(&trends.tests) {
         let _ = writeln!(text, "| {} | {} |", span(trends.step, step), counts(tests));
     }
+    let compared = compared(&trends.tests);
     if !trends.connectors.is_empty() {
         let _ = write!(
             text,
-            "\n## Failed tests by connector\n\nThe first and the last complete step each connector \
-             was read in, out of the tests that ran.\n\n| Connector | First | Last |\n|---|---|---|\n"
+            "\n## Failed tests by connector\n\nAt the end of the first and of the last period \
+             with results, out of the tests that had one.\n\n| Connector | First | Last |\n|---|---|---|\n"
         );
         for connector in &trends.connectors {
-            let (first, last) = failed_change(&trends.steps, &connector.tests);
+            let (first, last) = failed_change(compared, &connector.tests);
             let name = connector
                 .provider
                 .map_or(CUSTOM_TESTS, provider_display_name);
@@ -136,11 +140,12 @@ fn content(trends: &Trends) -> String {
     if !tested.is_empty() {
         let _ = write!(
             text,
-            "\n## Failed tests by framework\n\nOne test can support several frameworks.\n\n\
+            "\n## Failed tests by framework\n\nAt the end of the first and of the last period \
+             with results, out of the tests that had one. One test can support several frameworks.\n\n\
              | Framework | First | Last |\n|---|---|---|\n"
         );
         for framework in tested {
-            let (first, last) = failed_change(&trends.steps, &framework.tests);
+            let (first, last) = failed_change(compared, &framework.tests);
             let _ = writeln!(text, "| {} | {first} | {last} |", cell(&framework.name));
         }
     }

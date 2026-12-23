@@ -47256,19 +47256,13 @@ export interface components {
             from: string;
             /** Format: date */
             to: string;
-            /**
-             * @description Whether the step has all its days behind it. A step cut short by the period's edge, or
-             *     that ends today, leaves out tests that have not run in it yet, so its counts are not
-             *     compared with a whole step's.
-             */
-            whole: boolean;
         };
         /**
          * @description How long one step of the period is.
          * @enum {string}
          */
         TrendStep: "day" | "week" | "month";
-        /** @description How many tests had each result in one step. */
+        /** @description How many tests stood at each result at the end of one step. */
         TrendTestCounts: {
             /** @description Whether any of the tests ran in the step. When false, the step is a gap. */
             collected: boolean;
@@ -47278,12 +47272,17 @@ export interface components {
             insufficientEvidence: number;
             /**
              * Format: int64
-             * @description Tests that had run before and did not run in the step, or whose pass no longer counted at
-             *     its end: its source was disconnected or turned off, or it was older than 8 days.
+             * @description Tests that had run before and had no result that still counted: their passes were older than
+             *     8 days (for a custom test, than its cadence), or their source was disconnected or turned off.
              */
             noResult: number;
             /** Format: int64 */
             passed: number;
+            /**
+             * @description Whether a result that counted then has been deleted since, so that the counts can differ
+             *     from what they were.
+             */
+            resultsDeleted: boolean;
         };
         /** @description How the workspace's tests and active frameworks stood over a period, from what was recorded. */
         Trends: {

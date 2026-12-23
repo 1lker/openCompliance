@@ -211990,8 +211990,7 @@
         "description": "One step of the period, both days counted (UTC). The first and the last may be shorter than\nthe others.",
         "required": [
           "from",
-          "to",
-          "whole"
+          "to"
         ],
         "properties": {
           "from": {
@@ -212001,10 +212000,6 @@
           "to": {
             "type": "string",
             "format": "date"
-          },
-          "whole": {
-            "type": "boolean",
-            "description": "Whether the step has all its days behind it. A step cut short by the period's edge, or\nthat ends today, leaves out tests that have not run in it yet, so its counts are not\ncompared with a whole step's."
           }
         }
       },
@@ -212019,13 +212014,14 @@
       },
       "TrendTestCounts": {
         "type": "object",
-        "description": "How many tests had each result in one step.",
+        "description": "How many tests stood at each result at the end of one step.",
         "required": [
           "collected",
           "failed",
           "insufficientEvidence",
           "passed",
-          "noResult"
+          "noResult",
+          "resultsDeleted"
         ],
         "properties": {
           "collected": {
@@ -212043,11 +212039,15 @@
           "noResult": {
             "type": "integer",
             "format": "int64",
-            "description": "Tests that had run before and did not run in the step, or whose pass no longer counted at\nits end: its source was disconnected or turned off, or it was older than 8 days."
+            "description": "Tests that had run before and had no result that still counted: their passes were older than\n8 days (for a custom test, than its cadence), or their source was disconnected or turned off."
           },
           "passed": {
             "type": "integer",
             "format": "int64"
+          },
+          "resultsDeleted": {
+            "type": "boolean",
+            "description": "Whether a result that counted then has been deleted since, so that the counts can differ\nfrom what they were."
           }
         }
       },

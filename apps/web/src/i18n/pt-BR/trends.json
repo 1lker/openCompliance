@@ -9,7 +9,7 @@
   "notCollected": "Não coletado",
   "notRecorded": "Não registrado",
   "changeSince": "Variação desde {{period}}",
-  "incompletePeriod": "Intervalo incompleto",
+  "resultsDeleted": "Alguns resultados excluídos",
   "changeOf": "{{change}} desde {{period}}",
   "chart": "Gráfico",
   "table": "Tabela",
@@ -23,19 +23,19 @@
     "noResult": "Sem resultado"
   },
   "outcome": {
-    "lead_one": "Testes com falha no período {{period}}: {{failed}} de {{value}}.",
-    "lead_many": "Testes com falha no período {{period}}: {{failed}} de {{value}}.",
-    "lead_other": "Testes com falha no período {{period}}: {{failed}} de {{value}}.",
-    "fewer": "São {{value}} a menos do que no período {{period}}.",
-    "more": "São {{value}} a mais do que no período {{period}}.",
-    "same": "São tantos quanto no período {{period}}.",
+    "lead_one": "Testes com falha em {{date}}: {{failed}} de {{value}}.",
+    "lead_many": "Testes com falha em {{date}}: {{failed}} de {{value}}.",
+    "lead_other": "Testes com falha em {{date}}: {{failed}} de {{value}}.",
+    "fewer": "São {{value}} a menos do que em {{date}}.",
+    "more": "São {{value}} a mais do que em {{date}}.",
+    "same": "São tantos quanto em {{date}}.",
     "noResult_one": "Outro teste não teve resultado.",
     "noResult_many": "Outros {{value}} testes não tiveram resultado.",
     "noResult_other": "Outros {{value}} testes não tiveram resultado."
   },
   "tests": {
     "title": "Resultados dos testes",
-    "help": "Cada teste conta uma vez por intervalo exibido, pelo pior dos seus últimos resultados. Um teste que não foi executado nesse tempo não tem resultado. Resultados excluídos pelas suas regras de retenção também não aparecem aqui. Uma aprovação também deixa de contar quando a fonte é desconectada ou desativada, ou se tiver mais de 8 dias no fim do intervalo.",
+    "help": "Cada teste conta uma vez em cada intervalo exibido, pelo pior dos seus últimos resultados no fim dele. Um resultado com falha ou insuficiente conta até que uma execução posterior o substitua. Uma aprovação deixa de contar quando a fonte é desconectada ou desativada, ou se tiver mais de 8 dias, ou mais do que o intervalo de envio de um teste personalizado. O teste fica então sem resultado. Um intervalo em que nenhum teste foi executado fica vazio. Se resultados que contavam foram excluídos pelas suas regras de retenção, o intervalo informa isso.",
     "recordedSince": "Primeiro resultado registrado: {{date}}",
     "none": "Nenhum teste foi executado neste período",
     "noneHint": "Os resultados aparecem aqui quando um conector ou um teste personalizado os registra.",
@@ -59,7 +59,7 @@
     "framework": "Referencial",
     "custom": "Testes personalizados",
     "change": "Variação",
-    "help": "Testes que falharam no último intervalo completo com resultados e variação desde o primeiro completo. Um teste pode apoiar vários referenciais.",
+    "help": "Testes com falha no fim do último intervalo com resultados e a mudança desde o primeiro. Um teste pode apoiar vários referenciais.",
     "noneFramework": "Nenhum teste executado neste período apoia um referencial ativo."
   }
 }

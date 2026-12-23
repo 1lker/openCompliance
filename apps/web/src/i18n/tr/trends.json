@@ -9,7 +9,7 @@
   "notCollected": "Veri toplanmadı",
   "notRecorded": "Kayıt yok",
   "changeSince": "{{period}} dönemine göre değişim",
-  "incompletePeriod": "Tamamlanmamış dönem",
+  "resultsDeleted": "Bazı sonuçlar silindi",
   "changeOf": "{{period}} dönemine göre {{change}}",
   "chart": "Grafik",
   "table": "Tablo",
@@ -23,17 +23,17 @@
     "noResult": "Sonuç yok"
   },
   "outcome": {
-    "lead_one": "{{period}} döneminde {{value}} testten {{failed}} tanesi başarısız oldu.",
-    "lead_other": "{{period}} döneminde {{value}} testten {{failed}} tanesi başarısız oldu.",
-    "fewer": "Bu, {{period}} dönemine göre {{value}} daha az.",
-    "more": "Bu, {{period}} dönemine göre {{value}} daha fazla.",
-    "same": "Bu, {{period}} dönemiyle aynı sayıda.",
+    "lead_one": "{{date}} tarihinde {{value}} testten {{failed}} tanesi başarısızdı.",
+    "lead_other": "{{date}} tarihinde {{value}} testten {{failed}} tanesi başarısızdı.",
+    "fewer": "Bu, {{date}} tarihine göre {{value}} daha az.",
+    "more": "Bu, {{date}} tarihine göre {{value}} daha fazla.",
+    "same": "Bu, {{date}} tarihiyle aynı sayıda.",
     "noResult_one": "{{value}} testin daha sonucu yoktu.",
     "noResult_other": "{{value}} testin daha sonucu yoktu."
   },
   "tests": {
     "title": "Test sonuçları",
-    "help": "Her test, gösterilen her dönemde son sonuçlarının en kötüsüyle bir kez sayılır. O sürede çalışmayan testin sonucu yoktur. Saklama kurallarınızla silinen sonuçlar burada da yer almaz. Kaynağının bağlantısı kesilen veya kapatılan ya da dönem sonunda 8 günden eski olan başarılı sonuç da sonuç sayılmaz.",
+    "help": "Her test, gösterilen her dönemde bir kez, dönem sonundaki en son sonuçlarının en kötüsüyle sayılır. Başarısız veya yetersiz bir sonuç, daha sonraki bir çalıştırma onun yerini alana kadar sayılır. Başarılı bir sonuç, kaynağının bağlantısı kesildiğinde veya kaynak kapatıldığında ya da 8 günden, özel testlerde ise raporlama aralığından eski olduğunda artık sayılmaz. O zaman testin sonucu yoktur. Hiçbir testin çalışmadığı dönem boştur. Sayılan sonuçlar saklama kurallarınıza göre silindiyse dönemde bu belirtilir.",
     "recordedSince": "İlk kayıtlı sonuç: {{date}}",
     "none": "Bu dönemde hiçbir test çalışmadı",
     "noneHint": "Bir entegrasyon veya özel test sonuç kaydettiğinde burada görünür.",
@@ -57,7 +57,7 @@
     "framework": "Çerçeve",
     "custom": "Özel testler",
     "change": "Değişim",
-    "help": "Sonuç bulunan son tam dönemdeki başarısız testler ve ilk tam döneme göre değişim. Bir test birden çok çerçeveyi destekleyebilir.",
+    "help": "Sonuç olan son dönemin sonundaki başarısız testler ve ilk döneme göre değişim. Bir test birden çok çerçeveyi destekleyebilir.",
     "noneFramework": "Bu dönemde çalışan testlerin hiçbiri etkin bir çerçeveyi desteklemiyor."
   }
 }

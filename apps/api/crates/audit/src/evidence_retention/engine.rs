@@ -1831,6 +1831,23 @@ pub async fn delete_record_to_tombstone(
                            ON (deleted.workspace_id, deleted.id) = (record.workspace_id, record.check_id)
                          WHERE record.workspace_id = $1 AND record.check_id = $2
                            AND record.target_id NOT LIKE 'prowler:%'
+                         UNION ALL
+                         SELECT reported.workspace_id, reported.check_id, NULL, reported.rule_id,
+                                (SELECT min(later.checked_at)
+                                 FROM custom_rule_results newer
+                                 JOIN checks later
+                                   ON (later.workspace_id, later.id) = (newer.workspace_id, newer.check_id)
+                                 WHERE (newer.workspace_id, newer.rule_id, newer.subject)
+                                     = (reported.workspace_id, reported.rule_id, reported.subject)
+                                   AND later.checked_at > deleted.checked_at)
+                         FROM custom_rule_results reported
+                         JOIN checks deleted
+                           ON (deleted.workspace_id, deleted.id) = (reported.workspace_id, reported.check_id)
+                         WHERE reported.workspace_id = $1 AND reported.check_id = $2
+                           AND NOT EXISTS (
+                               SELECT 1 FROM connector_check_records record
+                               WHERE (record.workspace_id, record.check_id)
+                                   = (reported.workspace_id, reported.check_id))
                          ON CONFLICT (workspace_id, check_id) DO NOTHING",
                     )
                     .bind(params.workspace_id)

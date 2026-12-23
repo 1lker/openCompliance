@@ -9,7 +9,7 @@
   "notCollected": "Sin recopilar",
   "notRecorded": "Sin registro",
   "changeSince": "Cambio desde {{period}}",
-  "incompletePeriod": "Intervalo incompleto",
+  "resultsDeleted": "Algunos resultados eliminados",
   "changeOf": "{{change}} desde {{period}}",
   "chart": "Gráfico",
   "table": "Tabla",
@@ -23,19 +23,19 @@
     "noResult": "Sin resultado"
   },
   "outcome": {
-    "lead_one": "Pruebas fallidas en el periodo {{period}}: {{failed}} de {{value}}.",
-    "lead_many": "Pruebas fallidas en el periodo {{period}}: {{failed}} de {{value}}.",
-    "lead_other": "Pruebas fallidas en el periodo {{period}}: {{failed}} de {{value}}.",
-    "fewer": "Son {{value}} menos que en el periodo {{period}}.",
-    "more": "Son {{value}} más que en el periodo {{period}}.",
-    "same": "Son tantas como en el periodo {{period}}.",
+    "lead_one": "Pruebas fallidas a {{date}}: {{failed}} de {{value}}.",
+    "lead_many": "Pruebas fallidas a {{date}}: {{failed}} de {{value}}.",
+    "lead_other": "Pruebas fallidas a {{date}}: {{failed}} de {{value}}.",
+    "fewer": "Son {{value}} menos que a {{date}}.",
+    "more": "Son {{value}} más que a {{date}}.",
+    "same": "Son tantas como a {{date}}.",
     "noResult_one": "{{value}} prueba más no tuvo resultado.",
     "noResult_many": "{{value}} pruebas más no tuvieron resultado.",
     "noResult_other": "{{value}} pruebas más no tuvieron resultado."
   },
   "tests": {
     "title": "Resultados de las pruebas",
-    "help": "Cada prueba cuenta una vez por intervalo mostrado, según el peor de sus últimos resultados. Una prueba que no se ejecutó en ese tiempo no tiene resultado. Los resultados eliminados por sus reglas de conservación tampoco aparecen aquí. Un resultado superado tampoco cuenta cuando su fuente se desconecta o se desactiva, o si tiene más de 8 días al final del intervalo.",
+    "help": "Cada prueba cuenta una vez en cada intervalo mostrado, según el peor de sus últimos resultados al final de este. Un resultado fallido o insuficiente cuenta hasta que una ejecución posterior lo sustituye. Un resultado superado deja de contar cuando su fuente se desconecta o se desactiva, o si tiene más de 8 días, o más que el intervalo de notificación de una prueba personalizada. Entonces la prueba no tiene resultado. Un intervalo en el que no se ejecutó ninguna prueba queda vacío. Si se eliminaron resultados que contaban según sus reglas de conservación, el intervalo lo indica.",
     "recordedSince": "Primer resultado registrado: {{date}}",
     "none": "No se ejecutó ninguna prueba en este período",
     "noneHint": "Los resultados aparecen aquí cuando un conector o una prueba personalizada los registra.",
@@ -59,7 +59,7 @@
     "framework": "Marco",
     "custom": "Pruebas personalizadas",
     "change": "Cambio",
-    "help": "Pruebas fallidas en el último intervalo completo con resultados y cambio desde el primero completo. Una prueba puede respaldar varios marcos.",
+    "help": "Pruebas fallidas al final del último intervalo con resultados y el cambio desde el primero. Una prueba puede respaldar varios marcos.",
     "noneFramework": "Ninguna prueba ejecutada en este período respalda un marco activo."
   }
 }

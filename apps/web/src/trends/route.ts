@@ -1,4 +1,7 @@
 import { isControlDate } from "../controls/transport";
+import { utcTodayIso } from "../policies/dateHelpers";
+import { daysBetween } from "../audit-engagements/phasesTransport";
+import { PERIOD_MAX_DAYS } from "./constants";
 
 /** What the breakdown of the tests is by. */
 export type TrendsBreakdown = "connector" | "framework";
@@ -11,8 +14,10 @@ export function parseTrendsRoute(search: string): TrendsRoute {
   const from = params.get("from");
   const to = params.get("to");
   const by = params.get("by") === "framework" ? "framework" : "connector";
-  // Half a period, or one that is not two days, reads as none rather than as an error page.
-  return isControlDate(from) && isControlDate(to) && from <= to ? { from, to, by } : { by };
+  // A period the report cannot cover (half of one, one after today, one too long) reads as none rather than as an error
+  // page whose Retry could never work.
+  return isControlDate(from) && isControlDate(to) && from <= to && to <= utcTodayIso() && daysBetween(from, to) < PERIOD_MAX_DAYS
+    ? { from, to, by } : { by };
 }
 
 function params({ from, to, by }: TrendsRoute): Record<string, string> {

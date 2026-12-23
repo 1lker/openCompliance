@@ -414,8 +414,9 @@ impl Fixture {
         control
     }
 
-    /// How many tests passed and had no result in the last seven days, today included.
-    async fn passed_and_without_result_this_week(&self) -> [Option<i64>; 2] {
+    /// How many tests failed, passed and had no result at the end of the last seven days, today
+    /// included, whether or not they ran in them.
+    async fn tests_this_week(&self) -> [Option<i64>; 3] {
         /// Long enough for the report to be cut into weeks.
         const PERIOD_DAYS: u64 = 41;
         let today = self.today().await;
@@ -431,7 +432,7 @@ impl Fixture {
         .await;
         assert_eq!(status, StatusCode::OK, "{trends}");
         let week = trends["tests"].as_array().unwrap().last().unwrap().clone();
-        ["passed", "noResult"].map(|result| week[result].as_i64())
+        ["failed", "passed", "noResult"].map(|result| week[result].as_i64())
     }
 
     /// Deletes the check `id` the way a retention run does.
@@ -506,10 +507,7 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     assert_eq!(f.met_by_day().await, [Some(1); 4]);
 
     // A pass counts until a member disconnects its source, on a past day as today.
-    assert_eq!(
-        f.passed_and_without_result_this_week().await,
-        [Some(1), Some(0)]
-    );
+    assert_eq!(f.tests_this_week().await, [Some(0), Some(1), Some(0)]);
     sqlx::query(
         "INSERT INTO connector_inventory (workspace_id,provider,resources,updated_by_member_id,
                                           disconnected_by_member_id,disconnected_at)
@@ -521,10 +519,7 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     .await
     .unwrap();
     assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
-    assert_eq!(
-        f.passed_and_without_result_this_week().await,
-        [Some(0), Some(1)]
-    );
+    assert_eq!(f.tests_this_week().await, [Some(0), Some(0), Some(1)]);
 
     // Connecting it again leaves the days without it as they were, and the old pass gone.
     for sql in [
@@ -558,6 +553,8 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     f.connector_run("old", RULE, "failed", OLD_RUN_DAYS_AGO)
         .await;
     assert_eq!(f.met_by_day().await, [Some(0); 4]);
+    // A failure counts until a later run replaces it, also in a week in which its test did not run.
+    assert_eq!(f.tests_this_week().await, [Some(1), Some(0), Some(0)]);
     f.connector_run("newer", RULE, "passed", RUN_DAYS_AGO).await;
     sqlx::query(
         "UPDATE connector_check_records SET target_id='old' WHERE workspace_id=$1 AND check_id='newer'",
@@ -615,6 +612,29 @@ async fn a_custom_test_checks_a_control_from_the_day_it_named_it() {
     .await;
     f.connector_run("run", rule, "passed", RUN_DAYS_AGO).await;
     assert_eq!(f.met_by_day().await, [Some(0); 4]);
+    // A pass a script reported ends with the cadence of its test; a failure stays.
+    f.connector_run("pushed", "custom.pushed", "passed", RUN_DAYS_AGO)
+        .await;
+    for sql in [
+        "INSERT INTO custom_rules (workspace_id,id,title,description,passes_when,fails_when,
+                                   cadence_hours,created_by_member_id,created_at,request_id)
+         VALUES ($1,'custom.pushed','Pushed','Pushed','Passes','Fails',24,'operator',
+                 statement_timestamp()-interval '400 days','pushed')",
+        "INSERT INTO custom_rule_results (workspace_id,check_id,rule_id,subject,reported_outcome,
+                                          observed_at,coverage,evaluation)
+         SELECT workspace_id,id,'custom.pushed','synthetic',status,checked_at,'complete','{}'
+         FROM checks WHERE workspace_id=$1 AND id='pushed'",
+        "DELETE FROM connector_check_records WHERE workspace_id=$1 AND check_id='pushed'",
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(f.tests_this_week().await, [Some(0), Some(0), Some(2)]);
+    f.backdate("checks", "checked_at", 0, "id='pushed'").await;
+    assert_eq!(f.tests_this_week().await, [Some(0), Some(1), Some(1)]);
     execute(
         "INSERT INTO custom_rule_versions (workspace_id,rule_id,version,title,description,
              passes_when,fails_when,cadence_hours,conditions,control_ids,recorded_by_member_id,request_id)

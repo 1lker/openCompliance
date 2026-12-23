@@ -16,14 +16,13 @@ export type TrendsPeriod = { from?: string; to?: string };
 const STEPS = ["day", "week", "month"] as const satisfies readonly Trends["step"][];
 
 function isSpan(value: unknown): value is TrendSpan {
-  return isRecord(value) && isControlDate(value.from) && isControlDate(value.to) && value.from <= value.to
-    && typeof value.whole === "boolean";
+  return isRecord(value) && isControlDate(value.from) && isControlDate(value.to) && value.from <= value.to;
 }
 
 function isCounts(value: unknown): value is TrendTestCounts {
   return isRecord(value) && typeof value.collected === "boolean" && isNonNegativeSafeInteger(value.failed)
     && isNonNegativeSafeInteger(value.insufficientEvidence) && isNonNegativeSafeInteger(value.passed)
-    && isNonNegativeSafeInteger(value.noResult);
+    && isNonNegativeSafeInteger(value.noResult) && typeof value.resultsDeleted === "boolean";
 }
 
 function isRequirements(value: unknown): value is Schemas["TrendRequirementCount"] | null {

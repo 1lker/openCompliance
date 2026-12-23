@@ -9,8 +9,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Audits has a Trends tab: how test results and the requirements met in each framework changed over a chosen period, by
   connector and framework, with a PDF for a management review. It reads the results already recorded. A period without
-  results, or whose results were deleted under the retention rules, is shown as a gap. Upgrade applies migration
-  `0594_deleted_connector_results`.
+  results is shown as a gap. Where results were deleted under the retention rules, the test counts say so and the
+  requirements met have no figure. Upgrade applies migration `0594_deleted_connector_results`.
 - The Activity page opens again after somebody changes who can download a published Trust Center document, sends a
   document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
   the page now lists it with its label, person and time and says so, instead of not opening.

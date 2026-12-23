@@ -9,7 +9,7 @@
   "notCollected": "Niet verzameld",
   "notRecorded": "Niet vastgelegd",
   "changeSince": "Verandering sinds {{period}}",
-  "incompletePeriod": "Onvolledig tijdvak",
+  "resultsDeleted": "Sommige resultaten verwijderd",
   "changeOf": "{{change}} sinds {{period}}",
   "chart": "Grafiek",
   "table": "Tabel",
@@ -23,17 +23,17 @@
     "noResult": "Geen resultaat"
   },
   "outcome": {
-    "lead_one": "{{failed}} van {{value}} test is mislukt in het tijdvak {{period}}.",
-    "lead_other": "Mislukt in het tijdvak {{period}}: {{failed}} van {{value}} tests.",
-    "fewer": "Dat zijn er {{value}} minder dan in het tijdvak {{period}}.",
-    "more": "Dat zijn er {{value}} meer dan in het tijdvak {{period}}.",
-    "same": "Dat zijn er evenveel als in het tijdvak {{period}}.",
+    "lead_one": "Mislukt op {{date}}: {{failed}} van {{value}} test.",
+    "lead_other": "Mislukt op {{date}}: {{failed}} van {{value}} tests.",
+    "fewer": "Dat zijn er {{value}} minder dan op {{date}}.",
+    "more": "Dat zijn er {{value}} meer dan op {{date}}.",
+    "same": "Dat zijn er evenveel als op {{date}}.",
     "noResult_one": "Nog {{value}} test had geen resultaat.",
     "noResult_other": "Nog {{value}} tests hadden geen resultaat."
   },
   "tests": {
     "title": "Testresultaten",
-    "help": "Elke test telt één keer per getoond tijdvak, met het slechtste van de laatste resultaten. Een test die in die tijd niet is uitgevoerd, heeft geen resultaat. Resultaten die door uw bewaarregels zijn verwijderd, ontbreken ook hier. Ook een geslaagd resultaat telt niet meer zodra de bron is losgekoppeld of uitgeschakeld, of als het aan het einde van het tijdvak ouder is dan 8 dagen.",
+    "help": "Elke test telt één keer mee in elk getoond tijdvak, met het slechtste van de laatste resultaten aan het einde ervan. Een mislukt of onvoldoende resultaat telt tot een latere uitvoering het vervangt. Een geslaagd resultaat telt niet meer zodra de bron is losgekoppeld of uitgeschakeld, of als het ouder is dan 8 dagen, of dan het rapportage-interval van een aangepaste test. De test heeft dan geen resultaat. Een tijdvak waarin geen test is uitgevoerd, is leeg. Zijn resultaten die meetelden verwijderd volgens uw bewaarregels, dan staat dat bij het tijdvak.",
     "recordedSince": "Eerste vastgelegde resultaat: {{date}}",
     "none": "In deze periode is geen test uitgevoerd",
     "noneHint": "Resultaten verschijnen hier zodra een connector of een eigen test ze heeft vastgelegd.",
@@ -57,7 +57,7 @@
     "framework": "Normenkader",
     "custom": "Eigen tests",
     "change": "Verandering",
-    "help": "Mislukte tests in het laatste volledige tijdvak met resultaten en de verandering sinds het eerste volledige. Eén test kan meerdere normenkaders ondersteunen.",
+    "help": "Mislukte tests aan het einde van het laatste tijdvak met resultaten en de verandering sinds het eerste. Eén test kan meerdere normenkaders ondersteunen.",
     "noneFramework": "Geen test die in deze periode is uitgevoerd, ondersteunt een actief normenkader."
   }
 }

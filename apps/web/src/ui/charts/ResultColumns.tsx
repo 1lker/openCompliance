@@ -11,9 +11,11 @@ export type ResultCounts = {
   insufficientEvidence: number;
   passed: number;
   noResult: number;
+  /** A result that counted then has been deleted since, so the counts can differ from what they were. */
+  resultsDeleted: boolean;
 };
 
-type ResultKey = Exclude<keyof ResultCounts, "collected">;
+type ResultKey = Exclude<keyof ResultCounts, "collected" | "resultsDeleted">;
 
 /** The results from the baseline up: what needs work stands on the baseline, where lengths compare best. */
 const RESULTS = ["failed", "insufficientEvidence", "passed", "noResult"] as const satisfies readonly ResultKey[];
@@ -31,14 +33,14 @@ function axisTop(largest: number): number {
 }
 
 /**
- * The first and the last whole step with results, which a change is counted between. A step cut short leaves out the
- * tests that have not run in it yet, so comparing it would show a fall nobody worked for: the readout calls it incomplete instead.
+ * The steps a change is counted between: the last one with results, and the first whose counts miss no deleted result.
+ * Every step holds what stood at its end, so one that is still under way compares like any other.
  */
-export function comparedSteps(steps: readonly ChartStep[], values: readonly ResultCounts[]): { first: number; last: number } | undefined {
-  const whole = values.flatMap((counts, index) => (counts.collected && !steps[index]?.isPart ? [index] : []));
-  const [first] = whole;
-  const last = whole[whole.length - 1];
-  return first === undefined || last === undefined ? undefined : { first, last };
+export function comparedSteps(values: readonly ResultCounts[]): { first: number; last: number } | undefined {
+  const last = values.map((counts) => counts.collected).lastIndexOf(true);
+  if (last < 0) return undefined;
+  const first = values.findIndex((counts) => counts.collected && !counts.resultsDeleted);
+  return { first: first < 0 ? last : Math.min(first, last), last };
 }
 
 function Column({ counts, top }: { counts: ResultCounts; top: number }) {
@@ -57,7 +59,7 @@ function Column({ counts, top }: { counts: ResultCounts; top: number }) {
  * insufficient evidence, passed and the tests without a result. A step in which nothing was collected is an empty
  * slot, never a column of passes. The counts above the plot are both the legend and the readout: they are the last
  * step's until the reader points at another or moves with the arrow keys, with how each count changed since the
- * period's first whole step with results.
+ * period's first step with results.
  */
 export function ResultColumns({ label, steps, values }: {
   label: string;
@@ -72,7 +74,7 @@ export function ResultColumns({ label, steps, values }: {
     passed: t("result.passed"),
     noResult: t("result.noResult"),
   };
-  const first = comparedSteps(steps, values)?.first ?? -1;
+  const first = comparedSteps(values)?.first ?? -1;
   const top = axisTop(Math.max(0, ...values.filter((counts) => counts.collected).map(total)));
   const reader = useStepReader({
     label,
@@ -81,22 +83,21 @@ export function ResultColumns({ label, steps, values }: {
       const counts = values[index];
       return [
         steps[index]?.label,
-        ...(counts?.collected && steps[index]?.isPart ? [t("incompletePeriod")] : []),
+        ...(counts?.resultsDeleted ? [t("resultsDeleted")] : []),
         ...(counts?.collected ? RESULTS.map((key) => `${names[key]} ${formatCount(counts[key])}`) : [t("notCollected")]),
       ].join(", ");
     },
   });
   const shown = values[reader.index];
   const start = values[first];
-  const isPart = steps[reader.index]?.isPart === true;
-  const compared = shown?.collected && start && !isPart && reader.index > first ? start : undefined;
+  const compared = shown?.collected && start && !shown.resultsDeleted && reader.index > first ? start : undefined;
   return (
     <div className="oc-chart">
       <div className="oc-chart-readout" aria-hidden="true">
         <p className="oc-chart-period">
           <span>{steps[reader.index]?.label}</span>
           {!shown?.collected && <span className="oc-chart-note">{t("notCollected")}</span>}
-          {shown?.collected && isPart && <span className="oc-chart-note">{t("incompletePeriod")}</span>}
+          {shown?.resultsDeleted && <span className="oc-chart-note">{t("resultsDeleted")}</span>}
           {compared && <span className="oc-chart-note">{t("changeSince", { period: steps[first]?.label })}</span>}
         </p>
         <ul className="oc-chart-figures">

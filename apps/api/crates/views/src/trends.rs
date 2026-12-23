@@ -3,11 +3,14 @@
 //!
 //! Everything is read from what was recorded at the time; nothing is estimated and no snapshot is
 //! kept. The period is cut into steps (days, weeks or months), and in each step:
-//! - A test that ran has the worst result across the latest run on each of its targets by the end
-//!   of the step, as the Tests page reads it. A test that ran before but not in the step has **no
-//!   result** there, and a step in which nothing ran is a gap (`collected` is false); neither is
+//! - A test has the worst result across the latest run on each of its targets by the end of the
+//!   step, as the Tests page would have read it then, whether or not it ran in the step: a failure
+//!   and insufficient evidence count until a later run replaces them, and a pass as long as
+//!   `checks::result_counts` or, for a custom test, its cadence lets it. A test left without any
+//!   has **no result**, and a step in which nothing ran is a gap (`collected` is false); neither is
 //!   ever a pass. The tests are the ones the workspace follows today and its custom tests, each
-//!   counted from its first recorded run, also when that was before the period.
+//!   counted from its first recorded run, also when that was before the period. Counts that miss a
+//!   result deleted since say so (`results_deleted`).
 //! - A framework has the requirements met out of those that apply at the end of the step's last
 //!   day, by the one readiness rule (`framework_packs::readiness`) and the records made by then.
 //!   It has no figure while it was not active, and none for a past day on which one of its tests
@@ -29,14 +32,19 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
+use open_compliance_controls::{
+    custom_rules::{cadence_in_force, reported_at},
+    custom_tests::{RULE_ID_PREFIX, source::Source},
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
+use tokio::sync::{Semaphore, SemaphorePermit};
 use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    checks::{CheckStatus, PASS_COUNTS_DAYS, result_counts_at},
+    checks::{CheckStatus, PASS_COUNTS_DAYS, result_counts_at, source_gone},
     config::DueSoonWindow,
     connector_contract::Provider,
     control_register::evidence_schedule::unread_github_window,
@@ -59,6 +67,9 @@ const PERIOD_MAX_DAYS: i64 = 731;
 const DAILY_MAX_DAYS: i64 = 31;
 /// The longest period shown week by week: half a year.
 const WEEKLY_MAX_DAYS: i64 = 184;
+/// How many reports are computed at once; the others wait without a database connection. On a large
+/// workspace one takes seconds, and the pool, which every other screen shares, holds five.
+static REPORTS: Semaphore = Semaphore::const_new(2);
 /// Days in one weekly step.
 const WEEK_DAYS: u64 = 7;
 
@@ -87,13 +98,9 @@ enum Step {
 struct Span {
     from: NaiveDate,
     to: NaiveDate,
-    /// Whether the step has all its days behind it. A step cut short by the period's edge, or
-    /// that ends today, leaves out tests that have not run in it yet, so its counts are not
-    /// compared with a whole step's.
-    whole: bool,
 }
 
-/// How many tests had each result in one step.
+/// How many tests stood at each result at the end of one step.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = TrendTestCounts)]
@@ -103,9 +110,32 @@ struct TestCounts {
     failed: i64,
     insufficient_evidence: i64,
     passed: i64,
-    /// Tests that had run before and did not run in the step, or whose pass no longer counted at
-    /// its end: its source was disconnected or turned off, or it was older than 8 days.
+    /// Tests that had run before and had no result that still counted: their passes were older than
+    /// 8 days (for a custom test, than its cadence), or their source was disconnected or turned off.
     no_result: i64,
+    /// Whether a result that counted then has been deleted since, so that the counts can differ
+    /// from what they were.
+    results_deleted: bool,
+}
+
+impl TestCounts {
+    /// The tests that had a result.
+    fn with_result(&self) -> i64 {
+        self.failed + self.insufficient_evidence + self.passed
+    }
+}
+
+/// The steps a change is counted between: the last one something was collected in, and the first
+/// whose counts miss no deleted result. Every step's counts are what stood at its end, so a step
+/// that is still under way compares like any other.
+fn compared(tests: &[TestCounts]) -> Option<(usize, usize)> {
+    let last = tests.iter().rposition(|counts| counts.collected)?;
+    let first = tests
+        .iter()
+        .position(|counts| counts.collected && !counts.results_deleted)
+        .filter(|first| *first < last)
+        .unwrap_or(last);
+    Some((first, last))
 }
 
 /// One connector's tests over the period.
@@ -190,7 +220,7 @@ fn period(query: &TrendsQuery, today: NaiveDate) -> Option<(NaiveDate, NaiveDate
 }
 
 /// Cuts the period into steps: days, weeks counted back from its last day, or calendar months.
-fn steps(from: NaiveDate, to: NaiveDate, today: NaiveDate) -> (Step, Vec<Span>) {
+fn steps(from: NaiveDate, to: NaiveDate) -> (Step, Vec<Span>) {
     let days = (to - from).num_days() + 1;
     let step = if days <= DAILY_MAX_DAYS {
         Step::Day
@@ -212,17 +242,6 @@ fn steps(from: NaiveDate, to: NaiveDate, today: NaiveDate) -> (Step, Vec<Span>) 
         spans.push(Span {
             from: start,
             to: end,
-            whole: match step {
-                Step::Day => end < today,
-                Step::Week => {
-                    end < today && start.checked_add_days(Days::new(WEEK_DAYS - 1)) == Some(end)
-                }
-                Step::Month => {
-                    end < today
-                        && start.day() == 1
-                        && end.succ_opt().is_some_and(|next| next.day() == 1)
-                }
-            },
         });
         match start.pred_opt().filter(|_| start > from) {
             Some(before) => end = before,
@@ -267,23 +286,88 @@ const PUSHED_RUN: &str = "pushed";
 /// results per pull request.
 const SCHEDULE_RUN: &str = "schedule";
 
+/// The first moment the connectors' runs are read from: the days before the period on which a pass
+/// still counts, or none, for all of them, where the older ones are few.
+async fn read_from(
+    connection: &mut PgConnection,
+    workspace: &str,
+    first: DateTime<Utc>,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    /// Up to this many older results, reading them all is faster than a lookup per target.
+    const OLDER_RESULTS_READ: i64 = 100_000;
+    sqlx::query_scalar(
+        "SELECT CASE WHEN count(*) > $4 THEN $2 - make_interval(days => $3) END
+         FROM (SELECT 1 FROM checks
+               WHERE workspace_id = $1 AND checked_at < $2 - make_interval(days => $3)
+               LIMIT $4 + 1) older",
+    )
+    .bind(workspace)
+    .bind(first)
+    .bind(PASS_COUNTS_DAYS)
+    .bind(OLDER_RESULTS_READ)
+    .fetch_one(connection)
+    .await
+}
+
 /// The latest run per test and target in every step, and the latest before the period, oldest
 /// step first. `starts` holds the first moment of each step and `end` the first after the period.
+/// Of the connectors' runs, which can be a million, it reads those since [`read_from`]; for a
+/// target without one between then and the period it looks up the latest older run, which is the
+/// target's head unless it ran again since.
 async fn runs(
     connection: &mut PgConnection,
     workspace: &str,
     starts: &[DateTime<Utc>],
     end: DateTime<Utc>,
 ) -> Result<Vec<RunRow>, sqlx::Error> {
+    let since = match starts.first() {
+        Some(first) => read_from(&mut *connection, workspace, *first).await?,
+        None => None,
+    };
     sqlx::query_as(
-        // The runs are sorted on as little as possible, byte by byte: there can be a million.
-        r#"WITH recorded AS (
-             SELECT $5 AS kind, record.provider, record.rule_id, record.target_id, record.check_id,
+        // The runs are sorted on a number first and then byte by byte: comparing names is slow.
+        r#"WITH near AS NOT MATERIALIZED (
+             SELECT record.provider, record.rule_id, record.target_id, record.check_id,
                     checks.status AS result, checks.checked_at
-             FROM connector_check_records record
-             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-             WHERE record.workspace_id = $1 AND checks.checked_at < $3
+             FROM checks
+             JOIN connector_check_records record
+               ON (record.workspace_id, record.check_id) = (checks.workspace_id, checks.id)
+             WHERE checks.workspace_id = $1 AND checks.checked_at < $3
+               AND ($9 IS NULL OR checks.checked_at >= $9)
                AND checks.tombstoned_at IS NULL AND record.target_id NOT LIKE 'prowler:%'
+         ), read_near AS MATERIALIZED (
+             SELECT DISTINCT provider, rule_id, target_id FROM near WHERE checked_at < ($2)[1]
+         ), older AS (
+             SELECT head.provider, head.rule_id, head.target_id, run.*
+             FROM (
+                 SELECT DISTINCT ON (provider COLLATE "C", rule_id COLLATE "C", target_id COLLATE "C")
+                        provider, rule_id, target_id, check_id, checked_at
+                 FROM live_connector_heads
+                 WHERE workspace_id = $1 AND target_id NOT LIKE 'prowler:%'
+                 ORDER BY provider COLLATE "C", rule_id COLLATE "C", target_id COLLATE "C",
+                          checked_at DESC, check_id COLLATE "C" DESC
+             ) head
+             CROSS JOIN LATERAL (
+                 SELECT record.check_id, checks.status AS result, checks.checked_at
+                 FROM connector_check_records record
+                 JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+                 WHERE (record.workspace_id, record.provider, record.rule_id, record.target_id)
+                     = ($1, head.provider, head.rule_id, head.target_id)
+                   AND (record.check_id = head.check_id
+                        OR head.checked_at >= $9)
+                   AND checks.checked_at < $9
+                   AND checks.tombstoned_at IS NULL
+                 ORDER BY checks.checked_at DESC, checks.id COLLATE "C" DESC
+                 LIMIT 1
+             ) run
+             WHERE $9 IS NOT NULL AND NOT EXISTS (
+                 SELECT 1 FROM read_near
+                 WHERE (read_near.provider, read_near.rule_id, read_near.target_id)
+                     = (head.provider, head.rule_id, head.target_id))
+         ), recorded AS (
+             SELECT $5 AS kind, near.* FROM near
+             UNION ALL
+             SELECT $5, older.* FROM older
              UNION ALL
              SELECT $6, NULL, reported.rule_id, reported.subject, reported.check_id,
                     checks.status, checks.checked_at
@@ -299,18 +383,16 @@ async fn runs(
              FROM github_scheduled_check_runs run
              WHERE run.workspace_id = $1 AND run.recorded_at < $3
          ), latest AS (
-             SELECT DISTINCT ON (step, kind COLLATE "C", provider COLLATE "C", rule_id COLLATE "C",
-                                 target_id COLLATE "C")
+             SELECT DISTINCT ON (step, hashtextextended(target_id, 0), kind COLLATE "C",
+                                 provider COLLATE "C", rule_id COLLATE "C", target_id COLLATE "C")
                     width_bucket(checked_at, $2) AS step, recorded.*
              FROM recorded
-             ORDER BY step, kind COLLATE "C", provider COLLATE "C", rule_id COLLATE "C",
-                      target_id COLLATE "C", checked_at DESC, check_id COLLATE "C" DESC
+             ORDER BY step, hashtextextended(target_id, 0), kind COLLATE "C",
+                      provider COLLATE "C", rule_id COLLATE "C", target_id COLLATE "C", checked_at DESC, check_id COLLATE "C" DESC
          )
          SELECT latest.step,
-                CASE WHEN latest.kind = $5 AND EXISTS (
-                         SELECT 1 FROM custom_rule_results custom
-                         WHERE (custom.workspace_id, custom.check_id) = ($1, latest.check_id))
-                     THEN $4 ELSE latest.kind END AS kind,
+                CASE WHEN latest.kind = $5 AND latest.rule_id LIKE $10 || '%' THEN $4
+                     ELSE latest.kind END AS kind,
                 latest.provider, latest.rule_id, latest.target_id, latest.check_id,
                 latest.result, latest.checked_at
          FROM latest
@@ -324,6 +406,8 @@ async fn runs(
     .bind(PUSHED_RUN)
     .bind(SCHEDULE_RUN)
     .bind(PULL_REQUESTS)
+    .bind(since)
+    .bind(RULE_ID_PREFIX)
     .fetch_all(connection)
     .await
 }
@@ -368,15 +452,18 @@ type Target<'a> = (&'a str, &'a str);
 type TestKey = (Option<Provider>, String);
 
 /// Each counted test's result per step: `None` before its first run and where it was not
-/// applicable, otherwise its result or none.
+/// applicable.
 type TestHistory = BTreeMap<TestKey, Vec<Option<StepResult>>>;
 
+/// The custom tests that were not reported at the end of a step, by rule and the step's position.
+type Unreported = HashSet<(String, usize)>;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum StepResult {
-    Ran(CheckStatus),
-    /// It ran in the step, and no pass of it still counted at its end.
-    Lapsed,
-    NoResult,
+struct StepResult {
+    /// The worst result that still counted at the step's end; none when none did.
+    standing: Option<CheckStatus>,
+    /// Whether the test ran in the step.
+    ran: bool,
 }
 
 fn key(row: &RunRow) -> Option<TestKey> {
@@ -390,17 +477,16 @@ fn key(row: &RunRow) -> Option<TestKey> {
     }
 }
 
-/// Folds the runs into each test's result per step. In a step the test ran in, its result is the
-/// worst across the latest run on every target by then, as the Tests page reads it: a target that
-/// was not read in the step keeps its last result, so a standing failure is never shown as a pass.
-/// A pass that no longer counted at the step's end (`RunRow::lapsed_in`) is no result.
-/// `retired` gives the moment a custom test was retired: from the step it falls in, a missing run
-/// is no longer a missing result.
+/// Folds the runs into each test's result per step: the worst across the latest run on every target
+/// by the step's end, as the Tests page reads it, leaving out the passes that no longer counted
+/// (`RunRow::lapsed_in`; for a custom test, the steps it was `unreported` in). `retired` gives the
+/// moment a custom test was retired: after the step it falls in, the test is no longer counted.
 fn history(
     rows: &[RunRow],
     ends: &[DateTime<Utc>],
     counted: impl Fn(&RunRow) -> bool,
     retired: &HashMap<String, DateTime<Utc>>,
+    unreported: &Unreported,
     accounts: &[AwsAccount],
 ) -> TestHistory {
     // Per test: the latest result on each target in each step, with the time before the period
@@ -432,8 +518,11 @@ fn history(
                 .zip(ends)
                 .enumerate()
                 .map(|(position, (ran, end))| {
-                    let has_run = !ran.is_empty();
+                    let ran_now = !ran.is_empty();
                     standing.extend(ran);
+                    if !ran_now && retired_at.is_some_and(|at| at < end) {
+                        return None;
+                    }
                     let read: Vec<&RunRow> = standing
                         .values()
                         .copied()
@@ -445,27 +534,28 @@ fn history(
                     {
                         return None;
                     }
-                    if has_run {
-                        let worst = read
-                            .iter()
-                            .filter(|run| run.counts_in(position))
-                            .map(|run| run.result)
-                            .max_by_key(|result| severity(*result))
-                            .filter(|result| *result != CheckStatus::NotApplicable);
-                        Some(match worst {
-                            None => StepResult::Lapsed,
-                            Some(CheckStatus::Passed)
-                                if accounts.iter().any(|account| account.unread(&read, *end)) =>
-                            {
-                                StepResult::Ran(CheckStatus::InsufficientEvidence)
-                            }
-                            Some(result) => StepResult::Ran(result),
+                    let is_unreported =
+                        provider.is_none() && unreported.contains(&(rule.clone(), position));
+                    let worst = read
+                        .iter()
+                        .filter(|run| match run.result {
+                            CheckStatus::NotApplicable => false,
+                            CheckStatus::Passed if provider.is_none() => !is_unreported,
+                            CheckStatus::Passed => run.counts_in(position),
+                            CheckStatus::Failed | CheckStatus::InsufficientEvidence => true,
                         })
-                    } else {
-                        retired_at
-                            .is_none_or(|at| at >= end)
-                            .then_some(StepResult::NoResult)
-                    }
+                        .map(|run| run.result)
+                        .max_by_key(|result| severity(*result));
+                    let is_doubted = worst == Some(CheckStatus::Passed)
+                        && accounts.iter().any(|account| account.unread(&read, *end));
+                    Some(StepResult {
+                        standing: if is_doubted {
+                            Some(CheckStatus::InsufficientEvidence)
+                        } else {
+                            worst
+                        },
+                        ran: ran_now,
+                    })
                 })
                 .collect::<Vec<_>>();
             ((provider, rule), results)
@@ -474,9 +564,14 @@ fn history(
         .collect()
 }
 
+/// A result deleted since that the test counts miss: its test, none where that is not known, and
+/// whether it counted at the end of each step.
+type MissingResult = (Option<TestKey>, Vec<bool>);
+
 /// Counts the tests of `history` that `include` admits, step by step.
 fn count(
     history: &TestHistory,
+    missing: &[MissingResult],
     steps: usize,
     include: impl Fn(&TestKey) -> bool,
 ) -> Vec<TestCounts> {
@@ -484,25 +579,21 @@ fn count(
     for (_, results) in history.iter().filter(|(key, _)| include(key)) {
         for (total, result) in counts.iter_mut().zip(results) {
             let Some(result) = result else { continue };
-            let slot = match result {
-                StepResult::NoResult => {
-                    total.no_result += 1;
-                    continue;
-                }
-                StepResult::Lapsed => {
-                    total.collected = true;
-                    total.no_result += 1;
-                    continue;
-                }
-                StepResult::Ran(CheckStatus::Failed) => &mut total.failed,
-                StepResult::Ran(CheckStatus::InsufficientEvidence) => {
-                    &mut total.insufficient_evidence
-                }
-                StepResult::Ran(CheckStatus::Passed) => &mut total.passed,
-                StepResult::Ran(CheckStatus::NotApplicable) => continue,
-            };
-            *slot += 1;
-            total.collected = true;
+            total.collected |= result.ran;
+            *match result.standing {
+                Some(CheckStatus::Failed) => &mut total.failed,
+                Some(CheckStatus::InsufficientEvidence) => &mut total.insufficient_evidence,
+                Some(CheckStatus::Passed) => &mut total.passed,
+                Some(CheckStatus::NotApplicable) | None => &mut total.no_result,
+            } += 1;
+        }
+    }
+    for (_, counted) in missing
+        .iter()
+        .filter(|(key, _)| key.as_ref().is_none_or(&include))
+    {
+        for (total, counted) in counts.iter_mut().zip(counted) {
+            total.results_deleted |= counted;
         }
     }
     counts
@@ -736,6 +827,68 @@ async fn mark_lapsed_passes(
     Ok(())
 }
 
+/// The custom tests that were not reported at the end of a step, by the rule the Tests page
+/// follows: the latest result was older than the cadence in force then, or its source was gone.
+/// A pass of theirs does not count there. A step that ends today is judged at `now`.
+async fn unreported_tests(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rows: &[RunRow],
+    ends: &[DateTime<Utc>],
+    now: DateTime<Utc>,
+) -> Result<Unreported, sqlx::Error> {
+    let mut latest: BTreeMap<&str, Vec<Option<DateTime<Utc>>>> = BTreeMap::new();
+    for row in rows
+        .iter()
+        .filter(|row| matches!(row.kind.as_str(), CUSTOM_RUN | PUSHED_RUN))
+    {
+        let reported = latest
+            .entry(row.rule_id.as_str())
+            .or_insert_with(|| vec![None; ends.len()]);
+        // A run in a step counts from that step's end on; one before the period from the first.
+        let from = usize::try_from(row.step).unwrap_or_default().max(1) - 1;
+        for known in reported.iter_mut().skip(from) {
+            *known = (*known).max(Some(row.checked_at));
+        }
+    }
+    let (mut rules, mut positions, mut moments, mut reported) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (rule, steps) in latest {
+        for (position, (at, end)) in steps.into_iter().zip(ends).enumerate() {
+            let Some(at) = at else { continue };
+            rules.push(rule);
+            positions.push(i64::try_from(position).unwrap_or(i64::MAX));
+            moments.push((*end).min(now));
+            reported.push(at);
+        }
+    }
+    let unreported: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT rule.id, step.position
+         FROM unnest($2::text[], $3::bigint[], $4::timestamptz[], $5::timestamptz[])
+             AS step(rule_id, position, at, reported_at)
+         JOIN custom_rules rule ON (rule.workspace_id, rule.id) = ($1, step.rule_id)
+         WHERE NOT {} OR {}",
+        reported_at("step.reported_at", &cadence_in_force("step.at"), "step.at"),
+        source_gone(
+            "$1",
+            &Source::provider_sql("rule.conditions"),
+            "step.reported_at",
+            "step.at",
+        ),
+    )))
+    .bind(workspace)
+    .bind(&rules)
+    .bind(&positions)
+    .bind(&moments)
+    .bind(&reported)
+    .fetch_all(connection)
+    .await?;
+    Ok(unreported
+        .into_iter()
+        .filter_map(|(rule, position)| Some((rule, usize::try_from(position).ok()?)))
+        .collect())
+}
+
 async fn active_packs(
     connection: &mut PgConnection,
     workspace: &str,
@@ -773,25 +926,57 @@ async fn active_packs(
         .collect())
 }
 
-/// A connector result deleted since, and how long it could count.
+/// A result deleted since, and how long it could count.
 #[derive(FromRow)]
 struct DeletedResult {
-    /// `None` for one deleted before its test was kept.
+    /// The connector that read it; none for a result a script reported.
     provider: Option<String>,
+    /// `None` for one deleted before its test was kept.
     rule_id: Option<String>,
     checked_at: DateTime<Utc>,
+    /// Until when a control's own test counted it.
     counted_until: DateTime<Utc>,
+    /// Until when the test counts did: a custom test's pass counts for its cadence there.
+    shown_until: DateTime<Utc>,
 }
 
 impl DeletedResult {
-    /// Whether it was its target's latest result at `end`, and a test counted it then.
+    /// Whether it was its target's latest result at `end`, and a control's own test counted it.
     fn counted_at(&self, end: DateTime<Utc>) -> bool {
         self.checked_at < end && self.counted_until >= end
     }
+
+    /// What the test counts miss of it at the `ends` of the steps; nothing where its test is not
+    /// one of the `followed` ones, or is read from the schedule's runs instead.
+    fn missing(
+        &self,
+        followed: &HashSet<(String, String)>,
+        ends: &[DateTime<Utc>],
+    ) -> Option<MissingResult> {
+        let key = match (&self.provider, &self.rule_id) {
+            (_, None) => None,
+            (_, Some(rule)) if rule.starts_with(RULE_ID_PREFIX) => Some((None, rule.clone())),
+            (None, Some(_)) => return None,
+            (Some(provider), Some(rule)) => {
+                let is_shown = followed.contains(&(provider.clone(), rule.clone()))
+                    && find(SHIPPED, rule).is_some_and(|rule| !rule.scheduled());
+                Some((
+                    Some(Provider::parse(provider).filter(|_| is_shown)?),
+                    rule.clone(),
+                ))
+            }
+        };
+        let counted: Vec<bool> = ends
+            .iter()
+            .map(|end| self.checked_at < *end && self.shown_until >= *end)
+            .collect();
+        counted.contains(&true).then_some((key, counted))
+    }
 }
 
-/// The connector results deleted since that could count in the period: until a later run on the
-/// target replaced them or they were deleted, and a pass no longer than [`PASS_COUNTS_DAYS`].
+/// The results deleted since that could count in the period: until a later run on the target
+/// replaced them or they were deleted, and a pass no longer than [`PASS_COUNTS_DAYS`] or, in a
+/// custom test's counts, its cadence.
 async fn deleted_results(
     connection: &mut PgConnection,
     workspace: &str,
@@ -803,12 +988,19 @@ async fn deleted_results(
              SELECT deleted.provider, deleted.rule_id, checks.checked_at,
                     least(deleted.replaced_at, checks.tombstoned_at,
                           CASE WHEN checks.status = 'passed'
-                               THEN checks.checked_at + make_interval(days => $4) END) AS counted_until
+                               THEN checks.checked_at + make_interval(days => $4) END) AS counted_until,
+                    least(deleted.replaced_at, checks.tombstoned_at,
+                          CASE WHEN checks.status = 'passed'
+                               THEN checks.checked_at + COALESCE(
+                                        make_interval(hours => custom.cadence_hours),
+                                        make_interval(days => $4)) END) AS shown_until
              FROM deleted_connector_results deleted
              JOIN checks ON (checks.workspace_id, checks.id) = (deleted.workspace_id, deleted.check_id)
+             LEFT JOIN custom_rules custom
+               ON (custom.workspace_id, custom.id) = (deleted.workspace_id, deleted.rule_id)
              WHERE deleted.workspace_id = $1 AND checks.tombstoned_at IS NOT NULL
                AND checks.status <> 'not_applicable' AND checks.checked_at < $3
-         ) result WHERE result.counted_until > $2",
+         ) result WHERE greatest(result.counted_until, result.shown_until) > $2",
     )
     .bind(workspace)
     .bind(from)
@@ -838,7 +1030,9 @@ async fn packs_missing_results(
                     rules.insert(rule);
                 }
             }
-            _ => return Ok(packs.iter().copied().collect()),
+            // A result a script reported is no control's own test.
+            (None, Some(_)) => {}
+            (_, None) => return Ok(packs.iter().copied().collect()),
         }
     }
     if rules.is_empty() {
@@ -878,6 +1072,15 @@ fn added_up<'a>(
     sums
 }
 
+/// Waits for one of the [`REPORTS`], before the request takes a database connection.
+async fn turn() -> Result<SemaphorePermit<'static>, AppError> {
+    REPORTS
+        .acquire()
+        .await
+        // The semaphore is never closed.
+        .map_err(|_| database_unavailable(sqlx::Error::PoolClosed))
+}
+
 /// Reads the report for the period the request asks for.
 async fn compute(
     tx: &mut Transaction<'static, Postgres>,
@@ -892,7 +1095,7 @@ async fn compute(
         .map_err(database_unavailable)?;
     let today = now.date_naive();
     let (from, to) = period(query, today).ok_or_else(invalid)?;
-    let (step, spans) = steps(from, to, today);
+    let (step, spans) = steps(from, to);
     let starts: Vec<DateTime<Utc>> = spans
         .iter()
         .map(|span| span.from.and_time(NaiveTime::MIN).and_utc())
@@ -947,7 +1150,14 @@ async fn compute(
     .fetch_all(&mut **tx)
     .await
     .map_err(database_unavailable)?;
-    let tests = history(&rows, &ends, counted, &retired, &accounts);
+    let unreported = unreported_tests(&mut *tx, workspace, &rows, &ends, now)
+        .await
+        .map_err(database_unavailable)?;
+    let tests = history(&rows, &ends, counted, &retired, &unreported, &accounts);
+    let missing: Vec<MissingResult> = deleted
+        .iter()
+        .filter_map(|result| result.missing(&followed, &ends))
+        .collect();
     let packs = active_packs(&mut *tx, workspace)
         .await
         .map_err(database_unavailable)?;
@@ -1089,7 +1299,7 @@ async fn compute(
                 .map(|(part, _)| part.framework.clone())
                 .collect(),
             tests: if tests.keys().any(supports) {
-                count(&tests, spans.len(), supports)
+                count(&tests, &missing, spans.len(), supports)
             } else {
                 Vec::new()
             },
@@ -1110,12 +1320,12 @@ async fn compute(
         to,
         step,
         first_result_on,
-        tests: count(&tests, spans.len(), |_| true),
+        tests: count(&tests, &missing, spans.len(), |_| true),
         connectors: providers
             .into_iter()
             .map(|provider| ConnectorTrend {
                 provider,
-                tests: count(&tests, spans.len(), |(of, _)| *of == provider),
+                tests: count(&tests, &missing, spans.len(), |(of, _)| *of == provider),
             })
             .collect(),
         frameworks,
@@ -1145,11 +1355,13 @@ pub async fn read(
     headers: HeaderMap,
     query: Result<Query<TrendsQuery>, QueryRejection>,
 ) -> Result<Json<Trends>, AppError> {
+    let report = turn().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let window = window.map(|Extension(window)| window);
     let trends = compute(&mut tx, &member, window, &query).await?;
     tx.commit().await.map_err(database_unavailable)?;
+    drop(report);
     Ok(Json(trends))
 }
 
@@ -1175,6 +1387,7 @@ pub async fn pdf(
     headers: HeaderMap,
     query: Result<Query<TrendsQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
+    let report = turn().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let window = window.map(|Extension(window)| window);
@@ -1183,5 +1396,6 @@ pub async fn pdf(
         .await
         .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
+    drop(report);
     report::respond(&trends, logo).await
 }

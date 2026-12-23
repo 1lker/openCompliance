@@ -30,19 +30,25 @@ import { downloadTrendsPdf, type TrendConnector, type TrendFramework, type Trend
 type Source = { key: string; name: string; mark?: { kind: "connector" | "framework"; id: string }; href?: string; tests: TrendTestCounts[] };
 
 function chartSteps(trends: Trends): ChartStep[] {
-  return trends.steps.map(({ from, to, whole }) => ({ key: from, label: formatDaySpan(from, to), tick: formatDayMonth(to), isPart: !whole }));
+  return trends.steps.map(({ from, to }) => ({ key: from, label: formatDaySpan(from, to), tick: formatDayMonth(to) }));
+}
+
+function tested({ failed, insufficientEvidence, passed }: TrendTestCounts): number {
+  return failed + insufficientEvidence + passed;
 }
 
 /**
- * The failed tests of the last whole step with results and the change since the first whole one. While only a step cut
- * short has results, its count stands without a change; a source that never ran in the period has neither.
+ * A source's failed tests at the end of the last period with results, and the change since the first one in which one of
+ * its tests had a result. The periods are the whole report's, so the rows add up to the first sentence. A source left
+ * without any result has neither.
  */
-function failedTests(steps: readonly ChartStep[], tests: readonly TrendTestCounts[]): { failed?: number; change?: number } {
-  const compared = comparedSteps(steps, tests);
-  if (!compared) return { failed: tests.filter((counts) => counts.collected).pop()?.failed };
-  const failed = tests[compared.last]?.failed;
-  const before = tests[compared.first]?.failed;
-  return { failed, change: failed === undefined || before === undefined || compared.first === compared.last ? undefined : failed - before };
+function failedTests(all: readonly TrendTestCounts[], tests: readonly TrendTestCounts[]): { failed?: number; change?: number } {
+  const compared = comparedSteps(all);
+  const last = compared && tests[compared.last];
+  if (!last || tested(last) === 0) return {};
+  const first = tests.findIndex((counts, index) => index >= compared.first && tested(counts) > 0 && !counts.resultsDeleted);
+  const before = first >= 0 && first < compared.last && !last.resultsDeleted ? tests[first] : undefined;
+  return { failed: last.failed, change: before && last.failed - before.failed };
 }
 
 function connectorSource({ provider, tests }: TrendConnector, custom: string): Source {
@@ -97,25 +103,26 @@ function TableToggle({ isTable, name, onChange }: { isTable: boolean; name: stri
   );
 }
 
-/** The page's answer: the last whole step's failed tests, against the first whole one. Nothing while no step is whole. */
-function TrendsOutcome({ trends, steps }: { trends: Trends; steps: readonly ChartStep[] }) {
+/** The page's answer: how many tests were failing at the end of the last period with results, against the first. */
+function TrendsOutcome({ trends }: { trends: Trends }) {
   const { t } = useTranslation("trends");
-  const compared = comparedSteps(steps, trends.tests);
+  const compared = comparedSteps(trends.tests);
   const last = compared && trends.tests[compared.last];
-  if (!last) return null;
-  const total = last.failed + last.insufficientEvidence + last.passed;
-  const { change } = failedTests(steps, trends.tests);
-  const first = steps[compared.first]?.label;
+  const start = compared && trends.steps[compared.first]?.to;
+  const day = compared && trends.steps[compared.last]?.to;
+  if (!last || !start || !day || tested(last) === 0) return null;
+  const { change } = failedTests(trends.tests, trends.tests);
+  const since = { date: formatDate(start) };
   const rest = [
     change !== undefined && (change === 0
-      ? t("outcome.same", { period: first })
-      : t(change < 0 ? "outcome.fewer" : "outcome.more", { value: formatCount(Math.abs(change)), period: first })),
+      ? t("outcome.same", since)
+      : t(change < 0 ? "outcome.fewer" : "outcome.more", { value: formatCount(Math.abs(change)), ...since })),
     last.noResult > 0 && t("outcome.noResult", { count: last.noResult, value: formatCount(last.noResult) }),
   ].filter(Boolean).join(" ");
   return (
     <OutcomePanel
       isSlim
-      lead={t("outcome.lead", { count: total, value: formatCount(total), failed: formatCount(last.failed), period: steps[compared.last]?.label })}
+      lead={t("outcome.lead", { count: tested(last), value: formatCount(tested(last)), failed: formatCount(last.failed), date: formatDate(day) })}
       rest={rest || undefined}
     />
   );
@@ -129,11 +136,12 @@ function TestsOverTime({ trends, steps }: { trends: Trends; steps: readonly Char
   // Newest first, as every log in the app reads.
   const rows: ChartTableRow[] = steps.map((step, index) => {
     const counts = trends.tests[index];
+    const period = counts?.resultsDeleted ? `${step.label} · ${t("resultsDeleted")}` : step.label;
     return {
       key: step.key,
       cells: counts?.collected
-        ? [step.label, ...[counts.failed, counts.insufficientEvidence, counts.passed, counts.noResult].map(formatCount)]
-        : [step.label, t("notCollected"), "–", "–", "–"],
+        ? [period, ...[counts.failed, counts.insufficientEvidence, counts.passed, counts.noResult].map(formatCount)]
+        : [period, t("notCollected"), "–", "–", "–"],
     };
   }).reverse();
   return (
@@ -216,15 +224,15 @@ function RequirementsOverTime({ trends, steps }: { trends: Trends; steps: readon
   );
 }
 
-function TestsBySource({ trends, steps, by, onBy }: { trends: Trends; steps: readonly ChartStep[]; by: TrendsBreakdown; onBy: (by: TrendsBreakdown) => void }) {
+function TestsBySource({ trends, by, onBy }: { trends: Trends; by: TrendsBreakdown; onBy: (by: TrendsBreakdown) => void }) {
   const { t } = useTranslation("trends");
   const sources = (by === "framework"
     ? trends.frameworks.map(frameworkSource)
     : trends.connectors.map((connector) => connectorSource(connector, t("breakdown.custom")))
   )
     // A source whose tests ran before the period and not in it stays listed: it stopped being read.
-    .filter(({ tests }) => tests.some((counts) => counts.collected || counts.noResult > 0))
-    .map((source) => ({ ...source, ...failedTests(steps, source.tests) }))
+    .filter(({ tests }) => tests.some((counts) => counts.collected || tested(counts) + counts.noResult > 0))
+    .map((source) => ({ ...source, ...failedTests(trends.tests, source.tests) }))
     // Failing sources first, the most failed tests on top, then by name.
     .sort((left, right) => (right.failed ?? -1) - (left.failed ?? -1) || left.name.localeCompare(right.name));
   const { shown, toggle } = useCollapsed(sources);
@@ -318,10 +326,10 @@ export default function TrendsView({ access, search, onNavigateSearch }: {
           <RegionSkeleton label={t("loading")} rows={6} />
         ) : (
           <>
-            <TrendsOutcome trends={trends} steps={steps} />
+            <TrendsOutcome trends={trends} />
             <TestsOverTime trends={trends} steps={steps} />
             <RequirementsOverTime trends={trends} steps={steps} />
-            <TestsBySource key={route.by} trends={trends} steps={steps} by={route.by} onBy={(by) => go({ by })} />
+            <TestsBySource key={route.by} trends={trends} by={route.by} onBy={(by) => go({ by })} />
           </>
         )}
       </Page>

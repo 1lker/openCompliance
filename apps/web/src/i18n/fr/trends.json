@@ -9,7 +9,7 @@
   "notCollected": "Non collecté",
   "notRecorded": "Non enregistré",
   "changeSince": "Évolution depuis {{period}}",
-  "incompletePeriod": "Intervalle incomplet",
+  "resultsDeleted": "Certains résultats supprimés",
   "changeOf": "{{change}} depuis {{period}}",
   "chart": "Graphique",
   "table": "Tableau",
@@ -23,19 +23,19 @@
     "noResult": "Aucun résultat"
   },
   "outcome": {
-    "lead_one": "{{failed}} test sur {{value}} en échec sur la période {{period}}.",
-    "lead_many": "Tests en échec sur la période {{period}} : {{failed}} sur {{value}}.",
-    "lead_other": "Tests en échec sur la période {{period}} : {{failed}} sur {{value}}.",
-    "fewer": "C’est {{value}} de moins que sur la période {{period}}.",
-    "more": "C’est {{value}} de plus que sur la période {{period}}.",
-    "same": "C’est autant que sur la période {{period}}.",
+    "lead_one": "Tests en échec au {{date}} : {{failed}} sur {{value}}.",
+    "lead_many": "Tests en échec au {{date}} : {{failed}} sur {{value}}.",
+    "lead_other": "Tests en échec au {{date}} : {{failed}} sur {{value}}.",
+    "fewer": "C’est {{value}} de moins qu’au {{date}}.",
+    "more": "C’est {{value}} de plus qu’au {{date}}.",
+    "same": "C’est autant qu’au {{date}}.",
     "noResult_one": "{{value}} autre test n’avait aucun résultat.",
     "noResult_many": "{{value}} autres tests n’avaient aucun résultat.",
     "noResult_other": "{{value}} autres tests n’avaient aucun résultat."
   },
   "tests": {
     "title": "Résultats des tests",
-    "help": "Chaque test compte une fois par intervalle affiché, selon le pire de ses derniers résultats. Un test qui n’a pas été exécuté pendant ce temps n’a pas de résultat. Les résultats supprimés par vos règles de conservation manquent aussi ici. Une réussite ne compte plus non plus dès que sa source est déconnectée ou désactivée, ou si elle date de plus de 8 jours à la fin de l’intervalle.",
+    "help": "Chaque test compte une fois par intervalle affiché, selon le pire de ses derniers résultats à la fin de celui-ci. Un échec ou une preuve insuffisante compte jusqu’à ce qu’une exécution ultérieure le remplace. Une réussite ne compte plus dès que sa source est déconnectée ou désactivée, ou si elle date de plus de 8 jours, ou de plus que l’intervalle de signalement d’un test personnalisé. Le test n’a alors aucun résultat. Un intervalle sans aucune exécution est vide. Si des résultats qui comptaient ont été supprimés selon vos règles de conservation, l’intervalle l’indique.",
     "recordedSince": "Premier résultat enregistré : {{date}}",
     "none": "Aucun test exécuté pendant cette période",
     "noneHint": "Les résultats apparaissent ici dès qu’un connecteur ou un test personnalisé les a enregistrés.",
@@ -59,7 +59,7 @@
     "framework": "Référentiel",
     "custom": "Tests personnalisés",
     "change": "Évolution",
-    "help": "Tests en échec dans le dernier intervalle complet avec des résultats, et évolution depuis le premier intervalle complet. Un test peut couvrir plusieurs référentiels.",
+    "help": "Tests en échec à la fin du dernier intervalle avec résultats, et évolution depuis le premier. Un test peut couvrir plusieurs référentiels.",
     "noneFramework": "Aucun test exécuté pendant cette période ne couvre un référentiel actif."
   }
 }
