@@ -81,6 +81,7 @@
   "thisEngagementAlreadyHoldsLimitRecords": "Deze opdracht bevat al {{limit}} records",
   "eachRefusedRowIsMarkedWithTheDateThat": "Elke geweigerde rij toont de datum buiten de periode of is gemarkeerd als niet beschikbaar. Haal de rij uit de selectie en probeer het opnieuw.",
   "goToFirstRefusedRow": "Naar eerste geweigerde rij",
+  "unredactedChecksCanNamePeople": "Onafgeschermde controles kunnen namen en e-mailadressen van personen tonen",
   "soaReplacementUsesExistingSlot": "Vervangende SoA gebruikt dezelfde plek",
   "noAdditionalRecordsCanBeAddedButYouCan": "Je kunt geen records meer toevoegen. Je kunt de gekozen verklaring van toepasselijkheid voor ISO 27001 hieronder nog wel vervangen.",
   "heldcountAlreadyInThisEngagementReplacingExistingSoA": "{{heldCount}} al in deze opdracht · vervangt bestaande SoA",

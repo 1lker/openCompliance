@@ -531,6 +531,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Tenable), and projects, sites, services, incidents and issues by their title. A record without a name keeps its ID,
   and accepted exceptions still match on the ID. When a Cloudflare account has no active domain, the test says so and
   says it once.
+- When you add checks to an existing audit engagement, the Add evidence panel says that unredacted checks can show names
+  and email addresses of people. An engagement limited to redacted check copies does not show it.
 
 ## 0.2.0 (2026-12-23)
 
