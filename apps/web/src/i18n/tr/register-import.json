@@ -2,7 +2,8 @@
   "title": {
     "risks": "Riskleri içe aktar",
     "vendors": "Tedarikçileri içe aktar",
-    "assets": "Sistemleri içe aktar"
+    "assets": "Sistemleri içe aktar",
+    "people": "Kişileri içe aktar"
   },
   "add": {
     "risks_one": "{{number}} risk ekle",
@@ -10,7 +11,9 @@
     "vendors_one": "{{number}} tedarikçi ekle",
     "vendors_other": "{{number}} tedarikçi ekle",
     "assets_one": "{{number}} sistem ekle",
-    "assets_other": "{{number}} sistem ekle"
+    "assets_other": "{{number}} sistem ekle",
+    "people_one": "{{number}} kişi ekle",
+    "people_other": "{{number}} kişi ekle"
   },
   "done": {
     "risks_one": "{{number}} risk eklendi",
@@ -18,12 +21,15 @@
     "vendors_one": "{{number}} tedarikçi eklendi",
     "vendors_other": "{{number}} tedarikçi eklendi",
     "assets_one": "{{number}} sistem eklendi",
-    "assets_other": "{{number}} sistem eklendi"
+    "assets_other": "{{number}} sistem eklendi",
+    "people_one": "{{number}} kişi eklendi",
+    "people_other": "{{number}} kişi eklendi"
   },
   "addFailed": {
     "risks": "Riskler eklenemedi. Yeniden deneyin; hiçbir kayıt iki kez eklenmez.",
     "vendors": "Tedarikçiler eklenemedi. Yeniden deneyin; hiçbir kayıt iki kez eklenmez.",
-    "assets": "Sistemler eklenemedi. Yeniden deneyin; hiçbir kayıt iki kez eklenmez."
+    "assets": "Sistemler eklenemedi. Yeniden deneyin; hiçbir kayıt iki kez eklenmez.",
+    "people": "Kişiler eklenemedi. Yeniden deneyin; hiç kimse iki kez eklenmez."
   },
   "file": {
     "missing": "Bir CSV dosyası seçin.",
@@ -54,7 +60,12 @@
     "owner_unknown": "“{{value}}” ekipte yok; sorumlu {{owner}} olacak.",
     "owner_unknown_none": "“{{value}}” ekipte yok; kaydın sorumlusu olmayacak.",
     "owner_ambiguous": "Ekipte birden fazla “{{value}}” var; sorumlu {{owner}} olacak.",
-    "owner_ambiguous_none": "Ekipte birden fazla “{{value}}” var; kaydın sorumlusu olmayacak."
+    "owner_ambiguous_none": "Ekipte birden fazla “{{value}}” var; kaydın sorumlusu olmayacak.",
+    "repeated_in_file_people": "{{line}}. satırda aynı e-posta adresi var.",
+    "invalid_email": "{{column}} bir e-posta adresi değil: “{{value}}”.",
+    "person_left": "“{{value}}”, ayrıldığı kaydedilmiş birinin adresi. İçe aktarma, ayrılan birini geri getirmez.",
+    "source_decides": "Kişi kaynağınızda “{{value}}” var, ancak bu hesap burada çalışan biri olarak sayılmıyor. “Kaynak” sekmesinde karar verin.",
+    "same_name": "Kişiler’de “{{value}}” adında, başka bir adresle veya adressiz kayıtlı biri zaten var. Aynı kişiyse satırı dosyadan çıkarın."
   },
   "cell": {
     "date": "2026-12-31 gibi bir tarih",
@@ -71,7 +82,9 @@
     "vendorService": "Canlı uygulamayı barındırır",
     "vendorCountry": "Almanya",
     "assetName": "Örnek: fatura veritabanı",
-    "assetDescription": "Faturaları ve ödeme kayıtlarını tutar."
+    "assetDescription": "Faturaları ve ödeme kayıtlarını tutar.",
+    "personName": "Ada Örnek",
+    "personDepartment": "Mühendislik"
   },
   "unused_one": "Dosyadaki şu sütun içe aktarılmaz: {{columns}}.",
   "unused_other": "Dosyadaki şu sütunlar içe aktarılmaz: {{columns}}.",
@@ -96,17 +109,21 @@
   "toAdd": "Yeni",
   "vendorsHelp": "Her tedarikçi Önerildi durumunda başlar ve ayrıca onaylanması gerekir.",
   "existing": "Zaten kayıtlı",
+  "existing_people": "Zaten Kişiler’de",
   "existingHelp": "Bu kayıtlar olduğu gibi kalır.",
+  "existingHelp_people": "Bu kişilerin kayıtları olduğu gibi kalır.",
   "unnamed": "Ad yok",
   "line": "{{line}}. satır",
   "nowCalled": "Şimdiki adı: {{name}}",
+  "nowCalled_people": "Kişiler’deki adı: {{name}}",
   "showAll": "Tümünü göster ({{number}})",
   "changed": "Dosya kontrol edildikten sonra kayıtlar değişti.",
   "changedHelp": "Hiçbir şey eklenmedi. Eklemeden önce satırlara yeniden bakın.",
   "open": "CSV dosyasından içe aktar",
   "more": {
     "vendors": "Diğer tedarikçi kaydı işlemleri",
-    "assets": "Diğer varlık envanteri işlemleri"
+    "assets": "Diğer varlık envanteri işlemleri",
+    "people": "Diğer kişi işlemleri"
   },
   "step": {
     "file": "1. adım / 2 · Dosya",
