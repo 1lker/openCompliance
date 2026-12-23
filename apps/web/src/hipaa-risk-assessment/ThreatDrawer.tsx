@@ -257,7 +257,8 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
       },
       ({ linked, added }) => {
         sync.ratingSaved(assessment, linked);
-        if (added) sync.riskAdded();
+        // Also when the threat already had a risk: the register read here may be older than that risk.
+        sync.riskAdded();
         toast.done(t(added ? "hipaa.added" : "hipaa.alreadyAdded"));
         onClose();
       },
