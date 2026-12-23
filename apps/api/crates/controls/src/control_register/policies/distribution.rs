@@ -562,7 +562,7 @@ struct ActiveRejoinerRecipientRow {
     prior_closed_reason: String,
     prior_closed_at: DateTime<Utc>,
     existing_assignment_id: Option<i64>,
-    /// The departure that closed the entry was undone.
+    /// Every departure since the entry was closed was undone.
     never_left: bool,
 }
 
@@ -2317,12 +2317,12 @@ pub(crate) async fn reopen_active_rejoiners_in_open_rounds_in_tx(
                 r.closed_reason AS prior_closed_reason,
                 r.closed_at AS prior_closed_at,
                 r.assignment_id AS existing_assignment_id,
-                COALESCE((SELECT departure.undone_at IS NOT NULL
+                COALESCE((SELECT bool_and(departure.undone_at IS NOT NULL)
                           FROM policy_directory_person_departures departure
                           WHERE (departure.workspace_id, departure.person_id)
                                 = (p.workspace_id, p.id)
-                          ORDER BY departure.left_at DESC, departure.id DESC
-                          LIMIT 1), false) AS never_left
+                            AND COALESCE(departure.rejoined_at, 'infinity') >= r.closed_at),
+                         false) AS never_left
          FROM policy_distribution_recipients r
          JOIN policy_distribution_rounds rd
            ON (rd.workspace_id, rd.id) = (r.workspace_id, r.round_id)

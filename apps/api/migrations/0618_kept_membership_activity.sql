@@ -22,3 +22,7 @@ BEGIN
         'people_membership_kept', installed
     );
 END $$;
+
+-- Finds the other member IDs of somebody who left and was added again, also among ended memberships.
+CREATE INDEX workspace_member_profiles_by_email
+    ON workspace_member_profiles (workspace_id, lower(btrim(contact_email)));

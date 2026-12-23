@@ -1541,6 +1541,66 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     .await
     .unwrap();
     assert_eq!(kinds, ["access_review_signed_off_by_participant"]);
+
+    // Changing such an account keeps it too, so who decided it can't record the change alone. Once
+    // somebody else decided it again, the first still took part.
+    let (_, detail) = fixture
+        .start(
+            "changed",
+            json!({
+                "source": "pasted_list",
+                "sourceNote": "CI service accounts, 3 Jan 2027",
+                "accounts": [{ "account": "build-bot" }, { "account": "deploy-bot" }]
+            }),
+        )
+        .await;
+    let changed = detail["review"]["id"].as_str().unwrap().to_owned();
+    let bot = account_id(&detail, "deploy-bot");
+    for (cookie, member, account, decision) in [
+        (&fixture.dana, "dana", "build-bot", "keep"),
+        (&fixture.priya, "priya", "deploy-bot", "change"),
+    ] {
+        let account = account_id(&detail, account);
+        let (status, body) = fixture
+            .decide(
+                cookie,
+                member,
+                &changed,
+                &account,
+                decision,
+                Some("Read only"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    assert!(
+        fixture
+            .work(&fixture.dana)
+            .await
+            .contains(&("review_access".to_owned(), "1 account left".to_owned()))
+    );
+    let (status, body) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{changed}/changes"),
+        Some(&fixture.priya),
+        Some(json!({
+            "workspaceId": fixture.workspace,
+            "memberId": "priya",
+            "accountId": bot,
+            "changedOn": chrono::Utc::now().date_naive(),
+            "reference": "CHG-4410",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"], "second_person_required");
+    let (status, body) = fixture
+        .decide(&fixture.dana, "dana", &changed, &bot, "keep", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture.sign_off(&fixture.priya, "priya", &changed).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["review"]["signerTookPart"], true);
     let waiting = shared("waiting").await;
 
     let lena = member(

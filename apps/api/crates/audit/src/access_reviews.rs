@@ -914,6 +914,7 @@ struct LockedAccount {
     changed_on: Option<NaiveDate>,
     change_reference: Option<String>,
     decision: Option<AccessDecision>,
+    decided_by_member_id: Option<String>,
     removed_on: Option<NaiveDate>,
     removal_reference: Option<String>,
 }
@@ -926,8 +927,8 @@ async fn lock_account(
 ) -> Result<LockedAccount, AppError> {
     sqlx::query_as::<_, LockedAccount>(
         "SELECT (account.member_id IS NOT DISTINCT FROM $4 OR $4 = ANY(account.linked_members)) AS own,
-                account.decision, account.removed_on, account.removal_reference,
-                account.changed_on, account.change_reference
+                account.decision, account.decided_by_member_id, account.removed_on,
+                account.removal_reference, account.changed_on, account.change_reference
          FROM access_review_accounts account
          JOIN access_reviews review
            ON (review.workspace_id, review.id) = (account.workspace_id, account.review_id)
@@ -1685,7 +1686,7 @@ pub async fn record_removal(
     responses(
         (status = 200, description = "Change completed", body = AccessReviewDetail),
         (status = 400, description = "Invalid completion date or reference", body = ApiError),
-        (status = 403, description = "Cannot confirm own account", body = ApiError),
+        (status = 403, description = "Cannot confirm own account, or somebody else has to decide this account or record its change (second_person_required)", body = ApiError),
         (status = 404, description = "Review or account unavailable", body = ApiError),
         (status = 409, description = "Review or decision changed", body = ApiError)
     )
@@ -1758,6 +1759,25 @@ async fn complete_action(
     .map_err(errors::database_unavailable)?;
     if !within {
         return Err(errors::invalid());
+    }
+    // Recorded by who decided it alone, nobody could look at the account again.
+    if expected == AccessDecision::Change
+        && let Some(decided_by) = &account.decided_by_member_id
+        && work::is_same_person(
+            &mut tx,
+            &member.workspace_id,
+            id,
+            &member.member_id,
+            decided_by,
+        )
+        .await
+        .map_err(errors::database_unavailable)?
+        && work::read_decide_again(&mut tx, &member.workspace_id, id)
+            .await
+            .map_err(errors::database_unavailable)?
+            .contains(&account_id)
+    {
+        return Err(errors::forbidden(ErrorCode::SecondPersonRequired));
     }
     let update = if expected == AccessDecision::Change {
         "UPDATE access_review_accounts

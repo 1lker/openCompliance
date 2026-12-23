@@ -50,6 +50,7 @@
   "completedToast": "Modifica completata.",
   "removedToast": "Rimozione registrata.",
   "ownCompletion": "Un altro membro deve confermare il completamento per questo account.",
+  "secondPersonRecords": "Questo account non corrisponde a nessun membro, quindi potrebbe essere il proprio. Un'altra persona registra la modifica o decide sull'account.",
   "dateRange": "Scegliere una data tra l’inizio del riesame e oggi (UTC).",
   "completionFailed": "Impossibile registrare il completamento. Riprovare.",
   "requestedChange": "Modifica richiesta",

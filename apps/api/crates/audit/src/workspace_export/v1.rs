@@ -49,7 +49,7 @@ pub(super) const TABLES: &[Table] = &[
             change_recorded_by_member_id, change_recorded_at, provider, fetched_at, email, mfa,
             last_activity, service_account_id, service_created_by_member_id,
             service_responsible_member_id, service_responsible_active, service_created_at,
-            service_rotated_at, reviewer_member_id],
+            service_rotated_at, reviewer_member_id, earlier_deciders],
         Export(Project) => [linked_members, groups, service_scopes, service_grants],
     ),
     table!(access_review_evidence, Export(Workspace),

@@ -2,13 +2,32 @@
 -- although they decided some of its accounts or review one of its systems. The review keeps that
 -- it was signed off this way, and the auditor reads it. The review's own reviewer never signs,
 -- somebody other than the signer decided at least one account, and somebody other than the signer
--- decided to keep each account that matches no member, because it could be the signer's own. The
--- database refuses all three.
+-- looked at each account that matches no member and keeps access, because it could be the signer's
+-- own. The database refuses all three.
 -- That nobody independent is left is checked by the server under the review's lock, not here.
 ALTER TABLE access_reviews
     ADD COLUMN signer_took_part boolean NOT NULL DEFAULT false,
     ADD CONSTRAINT access_reviews_signer_took_part_check
         CHECK (NOT signer_took_part OR signed_off_at IS NOT NULL);
+
+-- Whoever decided an account took part, also once somebody else decided it again.
+ALTER TABLE access_review_accounts ADD COLUMN earlier_deciders text[] NOT NULL DEFAULT '{}';
+
+CREATE FUNCTION access_review_keep_earlier_decider() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.earlier_deciders := OLD.earlier_deciders;
+    IF OLD.decided_by_member_id IS DISTINCT FROM NEW.decided_by_member_id
+        AND OLD.decided_by_member_id <> ALL (OLD.earlier_deciders)
+    THEN
+        NEW.earlier_deciders := OLD.earlier_deciders || OLD.decided_by_member_id;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER access_review_earlier_decider_kept
+    BEFORE UPDATE ON access_review_accounts
+    FOR EACH ROW EXECUTE FUNCTION access_review_keep_earlier_decider();
 
 CREATE OR REPLACE FUNCTION access_review_guard_review() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -43,7 +62,9 @@ BEGIN
                 SELECT 1 FROM access_review_accounts account
                 WHERE (account.workspace_id, account.review_id) = (OLD.workspace_id, OLD.id)
                   AND account.decided_by_member_id = NEW.signed_off_by_member_id
-                  AND account.decision = 'keep'
+                  AND account.decision IN ('keep', 'change')
+                  AND COALESCE(account.change_recorded_by_member_id, account.decided_by_member_id)
+                      = account.decided_by_member_id
                   AND account.member_id IS NULL AND account.linked_members = '{}'
             ) THEN
                 RAISE EXCEPTION 'access review % is signed off by the only member who looked at an account without a match',
@@ -52,7 +73,8 @@ BEGIN
         ELSIF EXISTS (
             SELECT 1 FROM access_review_accounts account
             WHERE (account.workspace_id, account.review_id) = (OLD.workspace_id, OLD.id)
-              AND account.decided_by_member_id = NEW.signed_off_by_member_id
+              AND (account.decided_by_member_id = NEW.signed_off_by_member_id
+                   OR NEW.signed_off_by_member_id = ANY (account.earlier_deciders))
         ) THEN
             RAISE EXCEPTION 'access review % is signed off by a member who decided one of its accounts',
                 OLD.id USING ERRCODE = '23514';
