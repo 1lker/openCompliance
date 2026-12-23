@@ -544,6 +544,7 @@
     "licence": "Nécessite une offre ou une option payante chez le fournisseur",
     "unconfirmedRoster": "Un écart entre les listes reste à examiner",
     "missingSetting": "Un paramètre de test n’est pas défini",
+    "enteredSettings": "{{settings}} : valeur saisie dans cet espace de travail, non vérifiée par Open Compliance",
     "overlappingSettings": "Recoupement des paramètres de test",
     "connectHr": "Connecter un système RH",
     "noPeopleRoster": "Aucune liste du personnel d’un système RH",

@@ -107,6 +107,8 @@ export function usePolicyRecord(
   const active = useRef<AbortController | null>(null);
   const writePending = useRef(false);
   const pendingRequest = useRef<{ key: string; id: string } | undefined>(undefined);
+  /** The open text form was refused because the policy moved on; closing it reads the policy again. */
+  const outdatedForm = useRef(false);
   const initialAddressRef = useRef<Address | null>(
     policyId === null
       ? null
@@ -279,6 +281,13 @@ export function usePolicyRecord(
         || code === "revision_not_approved"
         || code === "revision_not_draft"
       ) {
+        if (write.kind === "edit_draft" || write.kind === "revise") {
+          // Someone else saved, sent or decided this text meanwhile. The typed text stays in the open form,
+          // where it can be copied; closing the form reads the current revision.
+          outdatedForm.current = true;
+          setErrorKey("policies.changedWhileEditing");
+          return;
+        }
         setAction(undefined);
         setState({
           kind: "stale",
@@ -355,6 +364,10 @@ export function usePolicyRecord(
       setErrorCode("");
       setRefusal(undefined);
       setAction(undefined);
+      if (outdatedForm.current && state.kind === "ready") {
+        load({ id: state.detail.policy.id, minimum: state.detail.policy.currentRevision });
+      }
+      outdatedForm.current = false;
     },
   };
 }

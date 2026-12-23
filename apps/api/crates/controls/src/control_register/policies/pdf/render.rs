@@ -37,7 +37,7 @@ const REPLACEMENT: char = '\u{FFFD}';
 // Page geometry in PDF points: A4 with 20 mm margins and the footer 10 mm above the bottom edge.
 pub(crate) const PAGE_WIDTH: f32 = 595.28;
 pub(crate) const PAGE_HEIGHT: f32 = 841.89;
-const MARGIN: f32 = 56.69;
+pub(crate) const MARGIN: f32 = 56.69;
 const FOOTER_BASELINE: f32 = 28.35;
 const TOP: f32 = PAGE_HEIGHT - MARGIN;
 const BOTTOM: f32 = MARGIN;
@@ -421,6 +421,8 @@ struct Composer<'f> {
     fonts: &'f Fonts<'f>,
     pages: Vec<Vec<Op>>,
     y: f32,
+    /// The lowest point text may reach.
+    bottom: f32,
 }
 
 impl<'f> Composer<'f> {
@@ -429,6 +431,7 @@ impl<'f> Composer<'f> {
             fonts,
             pages: vec![Vec::new()],
             y: TOP,
+            bottom: BOTTOM,
         }
     }
 
@@ -451,7 +454,7 @@ impl<'f> Composer<'f> {
 
     /// Starts a new page unless `height` still fits above the bottom margin.
     fn ensure(&mut self, height: f32) {
-        if self.y - height < BOTTOM && !self.at_top() {
+        if self.y - height < self.bottom && !self.at_top() {
             self.new_page();
         }
     }
@@ -718,11 +721,11 @@ impl<'f> Composer<'f> {
     ) {
         let height = line_height(TABLE_SIZE);
         let total = cells.iter().map(Vec::len).max().unwrap_or(1).max(1);
-        let fresh = ((TOP - BOTTOM - 2.0 * CELL_PADDING) / height).floor() as usize;
+        let fresh = ((TOP - self.bottom - 2.0 * CELL_PADDING) / height).floor() as usize;
         let mut start = 0;
         let mut moved = false;
         while start < total {
-            let room = ((self.y - BOTTOM - 2.0 * CELL_PADDING) / height)
+            let room = ((self.y - self.bottom - 2.0 * CELL_PADDING) / height)
                 .floor()
                 .max(0.0) as usize;
             let left = total - start;
@@ -779,6 +782,29 @@ impl<'f> Composer<'f> {
             start += take;
         }
     }
+}
+
+/// Lays `blocks` out from `y` on the last of `pages`, between the page margins and never below
+/// `bottom`, adding pages as they fill. Returns where the next line starts. For a document that
+/// lays the rest of its pages out itself.
+pub(crate) fn flow(
+    fonts: &Fonts<'_>,
+    pages: &mut Vec<Vec<Op>>,
+    y: f32,
+    bottom: f32,
+    blocks: &[Block],
+) -> f32 {
+    let mut composer = Composer {
+        fonts,
+        pages: std::mem::take(pages),
+        y,
+        bottom,
+    };
+    for block in blocks {
+        composer.block(block);
+    }
+    *pages = composer.pages;
+    composer.y
 }
 
 /// Gives each column its natural width when it is no wider than an equal share of what is left,

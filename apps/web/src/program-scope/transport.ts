@@ -9,6 +9,7 @@ import {
   isNonNegativeSafeInteger,
   isNullableString,
   isPositiveSafeInteger,
+  isProgramRecordId,
   isRecord,
   isTimestamp,
   isTrimmedText,
@@ -16,6 +17,8 @@ import {
   trimProgramText,
 } from "../shared/decoders";
 import { REGISTER_PAGE_SIZE, SCOPE_DESCRIPTION_MAX, SCOPE_NAME_MAX, TEXT_MAX } from "../shared/limits";
+
+export { isProgramRecordId };
 
 type Entries = paths["/api/program/scope"];
 type Assignments = paths["/api/controls/{id}/scope-links"];
@@ -74,10 +77,6 @@ export function isScopeKind(value: unknown): value is ScopeRegisterEntry["kind"]
 function record(value: unknown): Record<string, unknown> {
   if (!isRecord(value)) throw new ControlScopeError();
   return value;
-}
-
-export function isProgramRecordId(value: unknown): value is string {
-  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
 }
 
 export function normalizeScopeDefinition(kind: unknown, name: string, description: string): ScopeDefinition | undefined {
@@ -365,8 +364,10 @@ export async function removeScopeLink(
 export async function reviseScopeEntry(
   access: WorkspaceAccess, entry: ScopeRegisterEntry, input: Pick<ScopeDefinition, "name" | "description">, requestId: string, signal: AbortSignal,
 ) {
+  // The form's input also carries the entry's kind, which a revision cannot change and the server refuses.
+  const { name, description } = input;
   const { payload } = await post(entryPath(entry.id, "/revisions"), access, {
-    ...input, requestId, expectedRevision: entry.revision, workspaceId: access.workspaceId, memberId: access.memberId,
+    name, description, requestId, expectedRevision: entry.revision, workspaceId: access.workspaceId, memberId: access.memberId,
   }, signal);
   const saved = decodeRegisterEntry(payload.entry);
   if (saved.id !== entry.id || saved.name !== input.name || saved.description !== input.description) throw new ControlScopeError();

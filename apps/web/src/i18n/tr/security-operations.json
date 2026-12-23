@@ -544,6 +544,7 @@
     "licence": "Sağlayıcıda ücretli plan veya eklenti gerekiyor",
     "unconfirmedRoster": "Personel listesindeki bir fark henüz karara bağlanmadı",
     "missingSetting": "Bir test ayarı yapılmadı",
+    "enteredSettings": "{{settings}}: bu çalışma alanında girildi, Open Compliance tarafından doğrulanmadı",
     "overlappingSettings": "Test ayarları çakışıyor",
     "connectHr": "İK sistemi bağla",
     "noPeopleRoster": "İK sisteminden çalışan listesi yok",

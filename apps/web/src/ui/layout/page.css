@@ -179,6 +179,21 @@
     flex: none;
   }
 
+  /* Everything folded and still too wide, as with larger text: the controls wrap and the count and sort go under them,
+   * instead of being drawn over each other. */
+  .oc-filter-bar[data-overflow-managed="true"][data-stacked="true"],
+  .oc-filter-bar[data-overflow-managed="true"][data-stacked="true"] > :is(.oc-filter-bar-controls, .oc-filter-bar-end) {
+    flex-wrap: wrap;
+  }
+
+  .oc-filter-bar[data-stacked="true"] > .oc-filter-bar-controls {
+    flex: 1 1 auto;
+  }
+
+  .oc-filter-bar[data-stacked="true"] > .oc-filter-bar-end {
+    max-inline-size: 100%;
+  }
+
   .oc-view-tabs[data-has-tabs="true"]:not([data-end-wrapped="true"]) .oc-filter-applied {
     justify-content: flex-end;
   }
@@ -391,6 +406,27 @@
   display: flex;
 }
 
+/* It has the edge and fill of the selectors above it, so it reads as one more field. */
+.oc-filter-date[data-in-form="true"] .oc-filter-date-chip:not([data-active="true"]) {
+  --oc-filter-edge: var(--oc-gray-a7);
+  background-color: light-dark(var(--color-background-surface), var(--oc-gray-a2));
+}
+
+/* The arrow stands at the end, as in the selectors. */
+.oc-filter-date[data-in-form="true"] .oc-filter-date-chip > :has(.oc-filter-date-trigger) {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-filter-date[data-in-form="true"] .oc-filter-date-trigger {
+  inline-size: 100%;
+}
+
+.oc-filter-date[data-in-form="true"] .oc-filter-date-trigger :has(> .oc-filter-date-value) {
+  flex: 1 1 auto;
+  text-align: start;
+}
+
 .oc-filter-date[data-in-form="true"] .oc-filter-date-trigger {
   justify-content: flex-start;
 }
@@ -401,13 +437,47 @@
 }
 
 .oc-filter-date-label {
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold);
 }
 
 .oc-filter-date-panel {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
+}
+
+/* A phone is narrower than seven 44 px days: they share the width there, so Saturday is not cut off. */
+@media (width < 40rem) {
+  .astryx-calendar {
+    min-inline-size: min(22.5rem, calc(100vw - var(--spacing-8)));
+  }
+
+  .astryx-calendar * {
+    max-inline-size: 100%;
+  }
+
+  .astryx-calendar :has(> * > * > .astryx-calendar-day) {
+    inline-size: 100%;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .astryx-calendar :has(> .astryx-calendar-day) {
+    inline-size: auto;
+    min-inline-size: 0;
+  }
+
+  .astryx-calendar .astryx-calendar-day {
+    inline-size: 100%;
+    min-inline-size: 0;
+    block-size: auto;
+    min-block-size: 0;
+    aspect-ratio: 1;
+  }
+
+  .oc-filter-date-panel .astryx-calendar {
+    min-inline-size: 0;
+    padding: 0;
+  }
 }
 
 .oc-filter-date-presets {
@@ -2337,6 +2407,11 @@ button.oc-list-row-trigger {
 
   .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
     flex: 1 1 var(--oc-filter-search-basis, 10rem);
+  }
+
+  /* "Filters (1)" is wider than "Filters": the search gives way, so "Display options" does not drop to a row of its own. */
+  .oc-filter-bar[data-narrow-row="true"][data-applied-line="true"]:not([data-fold-facets="true"]) {
+    --oc-filter-search-basis: 9rem;
   }
 
   /* Leave room for the result count beside Filters on phone rows that fold all facets. */

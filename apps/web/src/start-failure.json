@@ -1,0 +1,58 @@
+{
+  "en": {
+    "message": "The page could not be loaded. Try again.",
+    "action": "Reload page"
+  },
+  "de": {
+    "message": "Seite konnte nicht geladen werden. Versuchen Sie es erneut.",
+    "action": "Seite neu laden"
+  },
+  "tr": {
+    "message": "Sayfa yüklenemedi. Tekrar deneyin.",
+    "action": "Sayfayı yenile"
+  },
+  "nl": {
+    "message": "Kan de pagina niet laden. Probeer het opnieuw.",
+    "action": "Pagina opnieuw laden"
+  },
+  "fr": {
+    "message": "Impossible de charger la page. Réessayez.",
+    "action": "Recharger la page"
+  },
+  "es": {
+    "message": "No se pudo cargar la página. Inténtelo de nuevo.",
+    "action": "Volver a cargar la página"
+  },
+  "it": {
+    "message": "Impossibile caricare la pagina. Riprovare.",
+    "action": "Ricarica pagina"
+  },
+  "pt-BR": {
+    "message": "Não foi possível carregar a página. Tente novamente.",
+    "action": "Recarregar página"
+  },
+  "ja": {
+    "message": "ページを読み込めませんでした。再試行してください。",
+    "action": "ページを再読み込み"
+  },
+  "id": {
+    "message": "Halaman tidak dapat dimuat. Coba lagi.",
+    "action": "Muat ulang halaman"
+  },
+  "ko": {
+    "message": "페이지를 불러오지 못했습니다. 다시 시도하세요.",
+    "action": "페이지 새로고침"
+  },
+  "pl": {
+    "message": "Nie udało się załadować strony. Spróbuj ponownie.",
+    "action": "Załaduj stronę ponownie"
+  },
+  "uk": {
+    "message": "Не вдалося завантажити сторінку. Спробуйте ще раз.",
+    "action": "Перезавантажити сторінку"
+  },
+  "zh-CN": {
+    "message": "无法加载页面，请重试。",
+    "action": "重新加载页面"
+  }
+}

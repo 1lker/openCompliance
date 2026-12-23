@@ -2,7 +2,8 @@
   "title": {
     "risks": "Importa rischi",
     "vendors": "Importa fornitori",
-    "assets": "Importa sistemi"
+    "assets": "Importa sistemi",
+    "people": "Importa persone"
   },
   "add": {
     "risks_one": "Aggiungi {{number}} rischio",
@@ -13,7 +14,10 @@
     "vendors_many": "Aggiungi {{number}} fornitori",
     "assets_one": "Aggiungi {{number}} sistema",
     "assets_other": "Aggiungi {{number}} sistemi",
-    "assets_many": "Aggiungi {{number}} sistemi"
+    "assets_many": "Aggiungi {{number}} sistemi",
+    "people_one": "Aggiungi {{number}} persona",
+    "people_other": "Aggiungi {{number}} persone",
+    "people_many": "Aggiungi {{number}} persone"
   },
   "done": {
     "risks_one": "{{number}} rischio aggiunto",
@@ -24,12 +28,16 @@
     "vendors_many": "{{number}} fornitori aggiunti",
     "assets_one": "{{number}} sistema aggiunto",
     "assets_other": "{{number}} sistemi aggiunti",
-    "assets_many": "{{number}} sistemi aggiunti"
+    "assets_many": "{{number}} sistemi aggiunti",
+    "people_one": "{{number}} persona aggiunta",
+    "people_other": "{{number}} persone aggiunte",
+    "people_many": "{{number}} persone aggiunte"
   },
   "addFailed": {
     "risks": "Impossibile aggiungere i rischi. Riprova; nulla viene aggiunto due volte.",
     "vendors": "Impossibile aggiungere i fornitori. Riprova; nulla viene aggiunto due volte.",
-    "assets": "Impossibile aggiungere i sistemi. Riprova; nulla viene aggiunto due volte."
+    "assets": "Impossibile aggiungere i sistemi. Riprova; nulla viene aggiunto due volte.",
+    "people": "Impossibile aggiungere le persone. Riprova; nessuno viene aggiunto due volte."
   },
   "file": {
     "missing": "Scegli un file CSV.",
@@ -61,7 +69,12 @@
     "owner_unknown": "“{{value}}” non fa parte del team; il responsabile sarà {{owner}}.",
     "owner_unknown_none": "“{{value}}” non fa parte del team; il record non avrà un responsabile.",
     "owner_ambiguous": "Più membri del team si chiamano “{{value}}”; il responsabile sarà {{owner}}.",
-    "owner_ambiguous_none": "Più membri del team si chiamano “{{value}}”; il record non avrà un responsabile."
+    "owner_ambiguous_none": "Più membri del team si chiamano “{{value}}”; il record non avrà un responsabile.",
+    "repeated_in_file_people": "La riga {{line}} ha lo stesso indirizzo e-mail.",
+    "invalid_email": "{{column}} non è un indirizzo e-mail: “{{value}}”.",
+    "person_left": "“{{value}}” è l’indirizzo di una persona registrata come uscita. Un’importazione non riammette nessuno.",
+    "source_decides": "La tua origine delle persone elenca “{{value}}”, ma non conta l’account come una persona che lavora qui. Decidi in “Origine”.",
+    "same_name": "In Persone c’è già qualcuno di nome “{{value}}” con un altro indirizzo o senza. Se è la stessa persona, togli la riga dal file."
   },
   "cell": {
     "date": "Una data come 2026-12-31",
@@ -78,7 +91,9 @@
     "vendorService": "Ospita l’applicazione di produzione",
     "vendorCountry": "Germania",
     "assetName": "Esempio: database di fatturazione",
-    "assetDescription": "Contiene fatture e registrazioni dei pagamenti."
+    "assetDescription": "Contiene fatture e registrazioni dei pagamenti.",
+    "personName": "Ada Esempio",
+    "personDepartment": "Ingegneria"
   },
   "unused_one": "Questa colonna del file non viene importata: {{columns}}.",
   "unused_other": "Queste colonne del file non vengono importate: {{columns}}.",
@@ -104,17 +119,21 @@
   "toAdd": "Nuovi",
   "vendorsHelp": "Ogni fornitore parte come Proposto e deve ancora essere approvato.",
   "existing": "Già nel registro",
+  "existing_people": "Già in Persone",
   "existingHelp": "Questi record restano invariati.",
+  "existingHelp_people": "I loro record restano invariati.",
   "unnamed": "Senza nome",
   "line": "Riga {{line}}",
   "nowCalled": "Ora si chiama {{name}}",
+  "nowCalled_people": "In Persone come {{name}}",
   "showAll": "Mostra tutti ({{number}})",
   "changed": "Il registro è cambiato dopo il controllo del file.",
   "changedHelp": "Non è stato aggiunto nulla. Rivedi le righe prima di aggiungerle.",
   "open": "Importa da CSV",
   "more": {
     "vendors": "Altre azioni sul registro dei fornitori",
-    "assets": "Altre azioni sull’inventario delle risorse"
+    "assets": "Altre azioni sull’inventario delle risorse",
+    "people": "Altre azioni sulle persone"
   },
   "step": {
     "file": "Passaggio 1 di 2 · File",
