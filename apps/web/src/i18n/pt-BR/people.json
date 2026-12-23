@@ -186,7 +186,6 @@
     "auditSample": "Amostra de auditoria",
     "proof": "Comprovante",
     "proofHint": "Captura de tela ou exportação do console de administração do sistema, de até {{size}}. O arquivo é armazenado como documento de evidência confidencial.",
-    "proofOptional": "Comprovante (opcional)",
     "proofRefused": "O tipo ou o tamanho deste arquivo não é aceito. Escolha outro arquivo.",
     "proofTitle": "Comprovante de desligamento: {{person}}, {{item}}",
     "proofTooLarge": "O arquivo excede {{size}}."
@@ -781,7 +780,6 @@
     "archiveHint": "O treinamento deixa de ser exigido e sai de Meu trabalho. As conclusões registradas são mantidas.",
     "archiveTraining": "Arquivar treinamento",
     "proof": "Comprovante",
-    "proofOptional": "Comprovante (opcional)",
     "proofHint": "Um certificado ou arquivo exportado da ferramenta de treinamento, de até {{size}}. O arquivo é armazenado como documento de evidência confidencial.",
     "proofTooLarge": "Este arquivo tem mais de {{size}}.",
     "proofRefused": "O tipo ou o tamanho deste arquivo não é aceito. Escolha outro arquivo.",

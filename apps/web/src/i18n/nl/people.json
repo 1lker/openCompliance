@@ -181,7 +181,6 @@
     "auditSample": "Auditsteekproef",
     "proof": "Bewijs",
     "proofHint": "Een schermafbeelding of export uit de beheerconsole van het systeem, maximaal {{size}}. Het bestand wordt opgeslagen als vertrouwelijk bewijsdocument.",
-    "proofOptional": "Bewijs (optioneel)",
     "proofRefused": "Dit bestandstype of deze bestandsgrootte wordt niet geaccepteerd. Kies een ander bestand.",
     "proofTitle": "Bewijs van uitdiensttreding: {{person}}, {{item}}",
     "proofTooLarge": "Het bestand is groter dan {{size}}."
@@ -763,7 +762,6 @@
     "archiveHint": "Niemand hoeft de training nog te volgen. De training verdwijnt uit Mijn werk. Geregistreerde voltooiingen blijven behouden.",
     "archiveTraining": "Training archiveren",
     "proof": "Bewijs",
-    "proofOptional": "Bewijs (optioneel)",
     "proofHint": "Een certificaat of een export uit de trainingstool van maximaal {{size}}. Het bestand wordt opgeslagen als vertrouwelijk bewijsdocument.",
     "proofTooLarge": "Dit bestand is groter dan {{size}}.",
     "proofRefused": "Dit bestandstype of deze bestandsgrootte wordt niet geaccepteerd. Kies een ander bestand.",
