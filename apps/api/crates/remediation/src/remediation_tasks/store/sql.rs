@@ -242,10 +242,11 @@ pub(super) fn task_select() -> String {
          CROSS JOIN LATERAL (
              -- A connector removed from Open Compliance (Heroku, migration 0573) listed the
              -- task's failing check in `removed_connector_check_records`: it counts as
-             -- disconnected since the removal, so the task can be closed without proof.
+             -- disconnected since the removal, so the task can be closed without proof. So does
+             -- the failure of a repository out of scope.
              SELECT COALESCE(
                  live_state.live_disconnected_at,
-                 CASE WHEN task.source_kind = 'connector_check' AND task.failure_run_id IS NULL
+                 CASE WHEN task.source_kind IN ('connector_check', 'github_scheduled_check')
                       THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
                             WHERE (removed.workspace_id, removed.check_id)
                                 = (task.workspace_id, task.failure_check_id)) END

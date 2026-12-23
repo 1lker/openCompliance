@@ -239,6 +239,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   until an administrator turns it on in Settings, uses the workspace's own AI model, decides nothing, and never sends
   restricted documents. A model on your own network works once the server's `OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS`
   names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
+- No test result of a GitHub, GitLab, Bitbucket or Azure DevOps repository counts while the repository is out of scope,
+  a failure included, because no run can replace it. The check stays readable and says since when and by whose decision.
+  Back in scope, a GitHub pull request that did not pass counts again at once and everything else from the next run.
+  Until that run the test shows insufficient evidence, whatever the other repositories say. A check result attached
+  to a control by hand is a dated record and still counts there. A pass also stops counting for good once a connector
+  reads another account than before, where the connector's settings or the source name the account. After the update the
+  number of failed and passed tests can go down where a repository is out of scope. A remediation task whose source is
+  gone (repository out of scope, connector or AWS account disconnected) shows "Close by decision", which closes it with
+  a note. Upgrade applies migration `0608_connector_results_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 

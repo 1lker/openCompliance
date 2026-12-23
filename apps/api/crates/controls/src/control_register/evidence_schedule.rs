@@ -432,9 +432,9 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass that no longer counts,
-/// `result_counts`, left out as no result; a pass while a connected AWS account was never read
-/// counts as insufficient evidence; a failing or insufficient run holds the control back until a
-/// later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
+/// `result_counts`, left out as no result; a pass while a connected AWS account was never read, or a
+/// repository not since it is back in scope, counts as insufficient evidence, and so does that repository's own old
+/// result; a failing or insufficient run holds the control back until a later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, the
 /// time of its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run
 /// that was not applicable and a test the workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day reads the ones its caller recorded ([`recorded_test_results`]),
@@ -480,11 +480,20 @@ fn test_results(workspace: &str, rules: &str) -> String {
     let counts = crate::checks::result_counts(
         workspace,
         "counted.provider",
+        "target.target_id",
         "ch.status::text",
         "ch.checked_at",
     );
     let unread =
         crate::checks::aws_account_unread(workspace, "counted.provider", "counted.rule_id");
+    let repository_unread =
+        crate::checks::repository_unread(workspace, "counted.provider", "counted.rule_id", None);
+    let target_unread = crate::checks::repository_unread(
+        workspace,
+        "counted.provider",
+        "counted.rule_id",
+        Some("target.target_id"),
+    );
     format!(
         "SELECT DISTINCT ON (counted.provider,counted.rule_id)
                 ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,counted.provider,
@@ -502,7 +511,7 @@ fn test_results(workspace: &str, rules: &str) -> String {
              WHERE test_rule_needed({workspace},listed.provider,listed.rule_id)
          ) counted
          CROSS JOIN LATERAL (
-             SELECT DISTINCT ON (head.target_id) head.check_id FROM live_connector_heads head
+             SELECT DISTINCT ON (head.target_id) head.target_id,head.check_id FROM live_connector_heads head
              WHERE (head.workspace_id,head.provider,head.rule_id)=({workspace},counted.provider,counted.rule_id)
                AND head.target_id NOT LIKE 'prowler:%'
              ORDER BY head.target_id,head.checked_at DESC,head.check_id DESC
@@ -513,15 +522,17 @@ fn test_results(workspace: &str, rules: &str) -> String {
              WHERE (recorded.workspace_id,recorded.id)=({workspace},target.check_id)
              OFFSET 0
          ) ch
+         CROSS JOIN LATERAL (SELECT {counts} AS counts OFFSET 0) standing
          CROSS JOIN LATERAL (
-             -- A custom test counts unread accounts itself, on its own target.
-             SELECT CASE WHEN ch.status::text='passed'
+             -- A custom test counts what was not read itself, on its own target.
+             SELECT CASE WHEN NOT standing.counts THEN 'insufficient_evidence'
+                         WHEN ch.status::text='passed'
                               AND ((counted.rule_id='{pull_requests}' AND {unread_window})
-                                   OR (counted.rule_id NOT LIKE 'custom.%' AND {unread}))
+                                   OR (counted.rule_id NOT LIKE 'custom.%' AND ({unread} OR {repository_unread})))
                          THEN 'insufficient_evidence' ELSE ch.status::text END AS result
          ) judged
          WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'
-           AND {counts}
+           AND (standing.counts OR (counted.rule_id NOT LIKE 'custom.%' AND {target_unread}))
          ORDER BY counted.provider,counted.rule_id,
                   CASE judged.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
                   ch.checked_at DESC,ch.id",

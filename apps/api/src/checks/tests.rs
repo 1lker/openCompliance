@@ -89,6 +89,24 @@ async fn counted_everywhere(
     counted
 }
 
+/// Makes the two tied runs results of `target` on `provider`.
+async fn read_from(pool: &PgPool, workspace: &str, provider: &str, target: &str) {
+    sqlx::query(
+        "WITH records AS (
+             UPDATE connector_check_records SET provider = $2, target_id = $3
+             WHERE workspace_id = $1 AND check_id LIKE 'run-_'
+         )
+         UPDATE live_connector_heads SET provider = $2, target_id = $3
+         WHERE workspace_id = $1 AND check_id LIKE 'run-_'",
+    )
+    .bind(workspace)
+    .bind(provider)
+    .bind(target)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 async fn get(app: &Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
     let mut request = Request::get(path);
     if let Some(cookie) = cookie {
@@ -476,6 +494,178 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 .await
                 .unwrap();
         }
+
+        // A repository taken out of scope takes its results along, a failure too, on every code host.
+        // Back in scope only a pull request's failure returns: no run replaces it.
+        for (host, target, table, decide) in [
+            (
+                "github",
+                "42#7",
+                "github_repositories",
+                "INSERT INTO github_repositories (workspace_id, installation_id, repository_id,
+                     full_name, accessible, decision, reason, decided_name, decided_by_member_id,
+                     decided_at)
+                 VALUES ($1, 1, 42, 'fixture/api', true, 'out_of_scope', 'Archived',
+                         'fixture/api', 'operator', now())",
+            ),
+            (
+                "gitlab",
+                "42",
+                "gitlab_projects",
+                "INSERT INTO gitlab_projects (workspace_id, project_id, path_with_namespace,
+                     decision, decided_by_member_id, decided_at)
+                 VALUES ($1, 42, 'fixture/api', 'out_of_scope', 'operator', now())",
+            ),
+            (
+                "bitbucket",
+                "{42}",
+                "bitbucket_repositories",
+                "INSERT INTO bitbucket_repositories (workspace_id, repository_uuid, slug,
+                     full_name, decision, decided_by_member_id, decided_at)
+                 VALUES ($1, '{42}', 'api', 'fixture/api', 'out_of_scope', 'operator', now())",
+            ),
+            (
+                "azure_devops",
+                "repo-42",
+                "azure_devops_repositories",
+                "INSERT INTO azure_devops_repositories (workspace_id, repository_id, project_id,
+                     project_name, name, decision, decided_by_member_id, decided_at)
+                 VALUES ($1, 'repo-42', 'fixture', 'fixture', 'api', 'out_of_scope', 'operator', now())",
+            ),
+        ] {
+            read_from(&pool, &workspace, host, target).await;
+            let before = counted_everywhere(&app, &operator, &ungranted).await;
+            assert!(before.iter().all(|(_, count)| *count > 0), "{before:?}");
+            let path = format!("/api/checks/{winner}");
+            let recorded = get(&app, &path, Some(&operator)).await.1;
+            assert!(recorded.get("outOfScope").is_none(), "{host}: {recorded}");
+            sqlx::query(decide)
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let after = counted_everywhere(&app, &operator, &ungranted).await;
+            for ((reader, count), (_, left)) in before.iter().zip(&after) {
+                assert_eq!(*left, count - 1, "{reader} on {host}");
+            }
+            let read = get(&app, &path, Some(&operator)).await.1;
+            // The decision is no part of the check, whose digest names the evidence revision.
+            assert_eq!(read["check"], recorded["check"], "{host}");
+            let out = &read["outOfScope"];
+            assert!(out["since"].is_string(), "{host}: {read}");
+            assert_eq!(out["decidedBy"]["id"], "operator", "{host}: {read}");
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE {table} SET decision = 'selected'{} WHERE workspace_id = $1",
+                if host == "github" {
+                    ", reason = NULL, decided_by_member_id = NULL"
+                } else {
+                    ""
+                }
+            )))
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+            // A failed pull request counts again. Everything else waits for the next run: the test
+            // and the control say insufficient evidence, and no total counts the old result.
+            let returned = counted_everywhere(&app, &operator, &ungranted).await;
+            let counts_again = target.contains('#') && winner == "run-a";
+            for (((reader, count), (_, left)), (_, back)) in
+                before.iter().zip(&after).zip(&returned)
+            {
+                let expected = if counts_again || *reader == "tests" {
+                    count
+                } else {
+                    left
+                };
+                assert_eq!(back, expected, "{reader} on {host}");
+            }
+            let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+            let health = &controls["controls"][0]["health"];
+            assert_eq!(
+                health["insufficientChecks"],
+                i64::from(!counts_again),
+                "{host}: {health}"
+            );
+            if winner == "run-b" && host == "gitlab" {
+                // Until a run reads it again, a pass elsewhere does not speak for the repository.
+                for (statement, held) in [
+                    (
+                        "WITH records AS (
+                             UPDATE connector_check_records SET target_id = '43'
+                             WHERE workspace_id = $1 AND check_id = 'run-b'
+                         )
+                         INSERT INTO live_connector_heads
+                             (workspace_id, provider, rule_id, target_id, scope, check_id, checked_at)
+                         SELECT workspace_id, provider, rule_id, given.target, scope, given.id,
+                                checked_at
+                         FROM live_connector_heads,
+                              (VALUES ('43', 'run-b'), ('42', 'run-a')) AS given(target, id)
+                         WHERE workspace_id = $1 AND check_id = 'run-b'
+                         ON CONFLICT (workspace_id, provider, rule_id, target_id, scope)
+                         DO UPDATE SET check_id = excluded.check_id",
+                        true,
+                    ),
+                    (
+                        "WITH read AS (
+                             UPDATE checks SET checked_at = now(), status = 'passed'
+                             WHERE workspace_id = $1 AND id = 'run-a'
+                         )
+                         UPDATE live_connector_heads SET checked_at = now()
+                         WHERE workspace_id = $1 AND check_id = 'run-a'",
+                        false,
+                    ),
+                ] {
+                    sqlx::query(statement)
+                        .bind(&workspace)
+                        .execute(&pool)
+                        .await
+                        .unwrap();
+                    let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+                    let health = &controls["controls"][0]["health"];
+                    assert_eq!(health["passedChecks"] == 0, held, "{health}");
+                    let tests = get(&app, "/api/test-catalog", Some(&operator)).await.1;
+                    let unread = tests["entries"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .flat_map(|rule| rule["scopes"].as_array().unwrap())
+                        .any(|scope| {
+                            scope["targetId"] == "42" && scope["result"] == "insufficient_evidence"
+                        });
+                    assert_eq!(unread, held);
+                }
+                sqlx::query(
+                    "WITH added AS (
+                         DELETE FROM live_connector_heads
+                         WHERE workspace_id = $1 AND check_id = 'run-a'
+                     )
+                     UPDATE checks SET status = 'failed', checked_at = tied.checked_at
+                     FROM checks tied
+                     WHERE checks.workspace_id = $1 AND checks.id = 'run-a'
+                       AND (tied.workspace_id, tied.id) = ($1, 'run-b')",
+                )
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+        }
+        sqlx::query(
+            "WITH github AS (DELETE FROM github_repositories WHERE workspace_id = $1),
+                  gitlab AS (DELETE FROM gitlab_projects WHERE workspace_id = $1),
+                  bitbucket AS (DELETE FROM bitbucket_repositories WHERE workspace_id = $1)
+             DELETE FROM azure_devops_repositories WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        // The connector reads another account now: no run can end the wait for the old repository.
+        let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+        let health = &controls["controls"][0]["health"];
+        assert_eq!(health["insufficientChecks"], 0, "{health}");
+        read_from(&pool, &workspace, "aws", "target").await;
 
         // Connecting or turning on again does not bring old passes back: it may be another account.
         let before = counted_everywhere(&app, &operator, &ungranted).await;
