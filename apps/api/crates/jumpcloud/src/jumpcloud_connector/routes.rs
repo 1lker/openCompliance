@@ -815,6 +815,7 @@ pub async fn run_now(
         RunError::AlreadyRunning => errors::conflict(ErrorCode::JumpcloudRunInProgress),
         RunError::Refused(status, code) => AppError::new(status, code),
         RunError::Database => AppError::internal(ErrorCode::JumpcloudRunUnavailable),
+        RunError::ServerBusy => errors::server_busy_error(),
     })?;
     let mut tx = write_tx(&state, &headers, &member).await?;
     let response = view(&mut tx, Some(&config), &member.workspace_id).await?;

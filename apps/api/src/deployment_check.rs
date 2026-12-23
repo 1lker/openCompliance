@@ -37,6 +37,8 @@ pub(crate) struct Report {
     github: OptionalConfiguration,
     prowler: OptionalConfiguration,
     due_soon_window: OptionalConfiguration,
+    /// `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS`.
+    database_connections: OptionalConfiguration,
     notifications: OptionalConfiguration,
     google_workspace: OptionalConfiguration,
     google_cloud: OptionalConfiguration,
@@ -108,6 +110,7 @@ impl Report {
             && self.github.valid()
             && self.prowler.valid()
             && self.due_soon_window.valid()
+            && self.database_connections.valid()
             && self.notifications.valid()
             && self.google_workspace.valid()
             && self.google_cloud.valid()
@@ -268,6 +271,8 @@ pub(crate) async fn inspect() -> Report {
     };
     let prowler = OptionalConfiguration::from_result(crate::control_register::prowler::configure());
     let due_soon_window = OptionalConfiguration::from_result(crate::my_work::configure());
+    let database_connections =
+        OptionalConfiguration::from_result(crate::runtime_config::check_database_connections());
     // Only the notification settings: the origin and the due-soon window are reported above.
     let notifications = OptionalConfiguration::from_result(
         crate::notifications::config::configure_with(&crate::config::setting, "", None),
@@ -425,6 +430,7 @@ pub(crate) async fn inspect() -> Report {
         github,
         prowler,
         due_soon_window,
+        database_connections,
         notifications,
         google_workspace,
         google_cloud,

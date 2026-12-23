@@ -9,6 +9,7 @@ pub mod attachment;
 pub mod canonical_json;
 pub mod capabilities;
 pub mod config;
+pub mod connection_wait;
 pub mod connector_response_limit;
 pub mod document_access;
 pub mod error_codes;

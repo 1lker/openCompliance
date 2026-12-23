@@ -22,7 +22,9 @@ use crate::{
     access::{self, Role},
     config, connector_contract, control_register, deployment_check, first_setup, handoff_package,
     installation_cli, logging, members, openapi, platform_migration, portable_bundle,
-    runtime_config::{database_options, database_pool, required_evidence_store},
+    runtime_config::{
+        database_options, database_pool, required_evidence_store, within_database_limit,
+    },
     test_catalog, valid_id,
 };
 
@@ -205,12 +207,17 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
         .iter()
         .map(|migration| migration.version)
         .collect();
+    let pool_options = database_pool()?;
     // Before the pool connects: the copy needs no one connected to the database it copies.
     let copy = database_copy::before_migrations(&options, &known).await?;
-    let pool = database_pool()
+    let unreachable =
+        |_| io::Error::other("Could not connect to the configured PostgreSQL database");
+    let pool = within_database_limit(pool_options, &options)
+        .await
+        .map_err(unreachable)?
         .connect_with(options)
         .await
-        .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;
+        .map_err(unreachable)?;
     migrate(&pool).await?;
     if let Some(copy) = copy {
         copy.finish().await;
