@@ -847,6 +847,7 @@
   "enterADocumentReferenceOrLocationOfUp": "Saisissez une référence ou un emplacement de document de {{value}} caractères maximum.",
   "enter64HexadecimalCharactersOptionallyPrefixedWithSha256": "Saisissez 64 caractères hexadécimaux, avec le préfixe facultatif sha256:.",
   "thatOwner": "ce responsable",
+  "getEvidenceRequests": "demander des preuves",
   "changeOwner": "changer de responsable",
   "thatStatus": "ce statut",
   "changeStatus": "changer de statut",
@@ -2012,6 +2013,15 @@
   "testsWithoutResult_one": "{{formattedCount}} test n’a pas de résultat actuel.",
   "testsWithoutResult_other": "{{formattedCount}} tests n’ont pas de résultat actuel.",
   "testsWithoutResult_many": "{{formattedCount}} tests n’ont pas de résultat actuel.",
+  "insufficientOfTotal": "Preuves insuffisantes, {{value}} sur {{total}}",
+  "passedChecks_one": "{{formattedCount}} vérification réussie",
+  "passedChecks_other": "{{formattedCount}} vérifications réussies",
+  "passedChecks_many": "{{formattedCount}} vérifications réussies",
+  "requiredMissing": "{{value}} sur {{total}} requises manquent",
+  "showOnly": "Afficher un seul état",
+  "retiredControls": "Mesures retirées",
+  "retiredNotShown": "Masquées",
+  "retiredShown": "Affichées",
   "sayOnlyChecks": "En dehors des vérifications, il n’y a pas de preuve à jour pour cette révision.",
   "noneForRevision": "Aucune pour cette révision",
   "noCurrentResult": "Sans résultat actuel",
@@ -2025,5 +2035,6 @@
   "sayNotReported_one": "{{value}} vérification sur {{total}} n’a rien signalé.",
   "sayNotReported_other": "{{value}} vérifications sur {{total}} n’ont rien signalé.",
   "sayNotReported_many": "{{value}} vérifications sur {{total}} n’ont rien signalé.",
-  "requestEvidenceFromAnOperatorOrParticipantWith": "Demandez une preuve à un opérateur ou à un participant et fixez une échéance."
+  "requestEvidenceFromAnOperatorOrParticipantWith": "Demandez une preuve à un opérateur ou à un participant et fixez une échéance.",
+  "sayTestsUnread": "Les tests de cette mesure n’ont pas pu être lus."
 }

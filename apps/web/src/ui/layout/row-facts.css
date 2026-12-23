@@ -55,6 +55,73 @@
 .oc-group-mark[data-tone="gap"] { color: var(--oc-blue-11); }
 .oc-group-mark[data-tone="good"] { color: var(--color-success); }
 
+/* A row whose state stands as a mark before its title (MarkedTitle). */
+.oc-marked-title {
+  display: flex;
+  align-items: start;
+  gap: var(--spacing-2-5, 0.625rem);
+  min-inline-size: 0;
+}
+
+.oc-marked-title > :first-child {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  block-size: 1lh;
+}
+
+.oc-marked-title > :last-child {
+  min-inline-size: 0;
+}
+
+.oc-list-row-summary:has(.oc-marked-title) > .oc-list-row-meta-line {
+  padding-inline-start: calc(1rem + var(--spacing-2-5, 0.625rem));
+}
+
+/* With the state in the mark, the facts are the row's words: they take the body size, and their places the room it needs. */
+.oc-list-row-head[data-oc-row-columns]:has(.oc-marked-title) {
+  --text-supporting-size: var(--text-body-size, 0.875rem);
+  --text-supporting-leading: 1.4286;
+}
+
+.oc-list-row-head:has(.oc-marked-title) > .oc-list-row-columns > [data-size="detail"] {
+  --oc-row-column-size: 12.5rem;
+}
+
+.oc-list-row-head:has(.oc-marked-title) > .oc-list-row-columns > [data-size="date"] {
+  --oc-row-column-size: 10.75rem;
+}
+
+/*
+ * The two worded facts wrap in their places instead of being cut: a longer language or a review that is months late
+ * takes a second line in its own row, and every table of the page keeps its columns.
+ */
+.oc-list-row-head:has(.oc-marked-title) > .oc-list-row-columns > :is([data-size="detail"], [data-size="date"]),
+.oc-list-row-head:has(.oc-marked-title) > .oc-list-row-columns > :is([data-size="detail"], [data-size="date"]) :not(time) {
+  white-space: normal;
+}
+
+.oc-list-row-head:has(.oc-marked-title) .oc-code-tag {
+  font-size: var(--oc-text-meta-size);
+}
+
+/* What shows the rest of a group starts where its names do. */
+.oc-row-section:has(.oc-marked-title) .oc-actions-flush {
+  margin-block-start: var(--spacing-2);
+  padding-inline-start: 3.625rem;
+}
+
+@media (width < 40rem) {
+  .oc-row-section:has(.oc-marked-title) .oc-actions-flush {
+    padding-inline-start: calc(1rem + var(--spacing-2-5, 0.625rem));
+  }
+
+  /* On a phone the reason has a line of its own, so the facts after it stand in one order from row to row. */
+  .oc-list-row-summary:has(.oc-marked-title) > .oc-list-row-meta-line .oc-facts-line > :first-child {
+    flex-basis: 100%;
+  }
+}
+
 /* A row's kind, or the part of a record it opens, as an icon on a soft tile (WorkGlyph, RecordSections). */
 .oc-kind-tile,
 .oc-section-tile {

@@ -5,10 +5,12 @@ import { formatCount } from "./format";
 import "./ui.css";
 
 export type BarSegment = {
+  /** Names the part to `filter.onSelect`; needed only where the legend filters. */
+  key?: string;
   /** What the segment counts, as its legend entry says it. */
   label: string;
   count: number;
-  variant: "accent" | "accent-soft" | "success" | "info" | "warning" | "error" | "neutral";
+  variant: "accent" | "accent-soft" | "success" | "info" | "warning" | "error" | "neutral" | "open";
 };
 
 /**
@@ -28,7 +30,7 @@ export type BarTone = "solid" | "muted";
  * (`2 of 33`). Where the parts are already listed beside the bar with their counts (Home's check results, each a link),
  * `hasLegend={false}` draws the bar alone.
  */
-export function SegmentedBar({ total, segments, tone, hasLegend = true, isCountOnlyLegend = false, valueLabel, isLead = false }: {
+export function SegmentedBar({ total, segments, tone, hasLegend = true, isCountOnlyLegend = false, valueLabel, isLead = false, filter }: {
   total: number;
   segments: readonly BarSegment[];
   tone: BarTone;
@@ -40,8 +42,10 @@ export function SegmentedBar({ total, segments, tone, hasLegend = true, isCountO
   isCountOnlyLegend?: boolean;
   /** With no legend, what the bar says in words (`9% · 3 of 33`), so the picture has a name. */
   valueLabel?: string;
-  /** The page's one lead bar, on its `OutcomePanel`: 12 px high, its legend one step larger. */
+  /** The page's one lead bar, on its `OutcomePanel` or over its list: 12 px high, its legend one step larger. */
   isLead?: boolean;
+  /** Makes each legend entry a toggle that shows only its part of the list below; pressing the shown part again shows all. */
+  filter?: { label: string; selected: string | null; onSelect: (key: string | null) => void };
 }) {
   const { t } = useTranslation("shell-home");
   const drawn = segments.filter((segment) => segment.count > 0);
@@ -62,7 +66,22 @@ export function SegmentedBar({ total, segments, tone, hasLegend = true, isCountO
           )}
         </Grid>
       )}
-      {hasLegend && (
+      {filter ? (
+        <div className="oc-segment-legend" role="group" aria-label={filter.label}>
+          {segments.map((segment) => {
+            const key = segment.key ?? segment.label;
+            const isSelected = filter.selected === key;
+            return (
+              <button key={key} type="button" className="oc-segment-filter" aria-pressed={isSelected}
+                onClick={() => filter.onSelect(isSelected ? null : key)}>
+                <span className="oc-segment-swatch" data-variant={segment.variant} aria-hidden="true" />
+                <span className="oc-segment-legend-label">{segment.label}</span>
+                <span className="oc-segment-legend-count">{formatCount(segment.count)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : hasLegend && (
         <ul className="oc-segment-legend">
           {segments.map((segment) => (
             <li key={segment.label}>

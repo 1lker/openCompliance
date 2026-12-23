@@ -7,6 +7,7 @@ import { TITLE_MAX } from "../shared/limits";
 import { FRESHNESS_LABELS, type FreshnessState } from "../ui/status/FreshnessText";
 import { EVIDENCE_PARAM, isEvidenceType, NOT_SET, parseEvidenceTypeFilter, type EvidenceTypeFilter } from "./evidenceType";
 import { isReviewState, type ReviewState } from "./reviewFilter";
+import type { ControlSectionKey } from "./controlSections";
 import { isFreshnessState, type ControlApplicability, type ControlListFilters, type ControlSort } from "./transport";
 
 export type ControlsPeek =
@@ -22,8 +23,12 @@ export type ControlsRegisterRoute = ListDisplay & {
   owner?: string;
   review?: ReviewState;
   applicability?: ControlApplicability;
+  /** Retired controls stand in the list beside the active ones. */
+  retired?: true;
   evidence?: EvidenceTypeFilter;
   freshness?: FreshnessState;
+  /** The one health group shown, chosen in the bar over the list; the address has it only while the list is grouped by health. */
+  health?: ControlSectionKey;
   /** Non-default sort order in the URL; omitted means the default (`next_review_asc`). */
   sort?: Exclude<ControlSort, "next_review_asc">;
   page: number;
@@ -48,6 +53,13 @@ export const SORT_OPTIONS: { value: ControlSort; label: string }[] = [
   { value: "title_asc", get label() { return translate("titleAZ"); } },
   { value: "title_desc", get label() { return translate("titleZA"); } },
 ];
+
+/** The health groups by the name a link gives them. */
+const HEALTH_GROUPS: readonly ControlSectionKey[] = ["check_failed", "needs_attention", "review_overdue", "no_evidence", "current", "excluded"];
+
+function parseHealthGroup(value: string | null): ControlSectionKey | undefined {
+  return HEALTH_GROUPS.find((key) => key === value);
+}
 
 const PEEK_PREFIX = "control:";
 
@@ -92,6 +104,11 @@ export function capSearchQuery(value: string): string {
   return chars.length <= TITLE_MAX ? value : chars.slice(0, TITLE_MAX).join("");
 }
 
+/** Whether the list stands in its health groups: only the first page does. */
+function isGrouped({ grouped, page }: Pick<ControlsRegisterRoute, "grouped" | "page">): boolean {
+  return Boolean(grouped) && page === 1;
+}
+
 export function parseControlsRegisterRoute(search: string): ControlsRegisterRoute {
   const params = new URLSearchParams(search);
   const q = capSearchQuery(params.get("q") ?? "");
@@ -104,17 +121,20 @@ export function parseControlsRegisterRoute(search: string): ControlsRegisterRout
   const review = !invalidOwner && isReviewState(rawReview) ? rawReview : undefined;
   const rawApplicability = params.get("applicability");
   const applicability = isControlApplicability(rawApplicability) ? rawApplicability : undefined;
+  const retired = params.get("retired") === "include" || undefined;
   const evidence = parseEvidenceTypeFilter(search);
   const rawFreshness = params.get("freshness");
   const freshness = isFreshnessState(rawFreshness) ? rawFreshness : undefined;
   const sort = parseControlSort(params.get("sort"));
   const page = parsePage(params.get("page"));
   const peek = parsePeek(params);
-  return { ...display.read(params), q, framework, owner, review, applicability, evidence, freshness, sort, page, peek };
+  const shownProperties = display.read(params);
+  const health = isGrouped({ ...shownProperties, page }) ? parseHealthGroup(params.get("health")) : undefined;
+  return { ...shownProperties, q, framework, owner, review, applicability, retired, evidence, freshness, health, sort, page, peek };
 }
 
 export function hasActiveFilters(route: ControlsRegisterRoute): boolean {
-  return Boolean(route.q.trim() || route.framework || route.owner || route.review || route.applicability || route.evidence || route.freshness);
+  return Boolean(route.q.trim() || route.framework || route.owner || route.review || route.applicability || route.retired || route.evidence || route.freshness);
 }
 
 export function toListFilters(route: ControlsRegisterRoute): ControlListFilters {
@@ -126,6 +146,7 @@ export function toListFilters(route: ControlsRegisterRoute): ControlListFilters 
     ...(route.owner ? { owner: route.owner } : {}),
     ...(route.review ? { review: route.review } : {}),
     ...(route.applicability ? { applicability: route.applicability } : {}),
+    ...(route.retired ? { includeRetired: true } : {}),
     ...(route.evidence ? { evidenceCadence: route.evidence } : {}),
     ...(route.freshness ? { freshness: route.freshness } : {}),
     sort,
@@ -140,8 +161,10 @@ function registerParams(route: ControlsRegisterRoute): URLSearchParams {
   if (route.owner) params.set("owner", route.owner);
   if (route.review) params.set("review", route.review);
   if (route.applicability) params.set("applicability", route.applicability);
+  if (route.retired) params.set("retired", "include");
   if (route.evidence) params.set(EVIDENCE_PARAM, route.evidence);
   if (route.freshness) params.set("freshness", route.freshness);
+  if (route.health && isGrouped(route)) params.set("health", route.health);
   display.write(params, route);
   if (route.sort) params.set("sort", route.sort);
   if (route.page > 1) params.set("page", String(route.page));

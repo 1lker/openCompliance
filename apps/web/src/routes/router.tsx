@@ -277,7 +277,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.controls,
     validateSearch: searchParams(
       "control", "request", "revision", "evidence", "starter", "owner", "review",
-      "q", "applicability", "freshness", "framework", "sort", "group", "hide", "page", "peek", "tab", "from",
+      "q", "applicability", "retired", "freshness", "framework", "health", "sort", "group", "hide", "page", "peek", "tab", "from",
     ),
     ...screenOptions("controls", () => import("./screens/ControlsScreen")),
   });
