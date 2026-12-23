@@ -298,7 +298,7 @@ pub fn open_mentions_sql() -> String {
                                      =(comment.workspace_id,comment.author_member_id)),'')||': ','')
                     ||CASE WHEN char_length(comment.body)>{EXCERPT_CHARS}
                            THEN left(comment.body,{EXCERPT_CHARS})||'…' ELSE comment.body END AS detail,
-                NULL::date AS due_on,(comment.created_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                NULL::date AS due_on,comment.created_at AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM record_comment_mentions mention

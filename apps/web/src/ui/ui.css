@@ -269,12 +269,11 @@ body {
 
   /* Status and help buttons align with the title without adding their touch
    * padding to the line. Leave room for that padding when a button wraps. */
-  .oc-page-header .oc-header-title-row:has(> button, > .oc-portal-slot > .oc-home-card-jump) {
+  .oc-page-header .oc-header-title-row:has(> button) {
     row-gap: var(--spacing-4);
   }
 
-  .oc-page-header .oc-header-title-row > button,
-  .oc-page-header .oc-header-title-row > .oc-portal-slot > .oc-home-card-jump {
+  .oc-page-header .oc-header-title-row > button {
     margin-block: min(var(--spacing-0), calc((var(--oc-page-title-leading) - var(--spacing-11)) / 2));
   }
 }
@@ -747,7 +746,8 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   flex: none;
 }
 
-.oc-page-regions > :not([hidden]) + :not([hidden]) {
+/* An empty state keeps its own even padding: its frame is drawn, so a smaller top would push its sign to the edge. */
+.oc-page-regions > :not([hidden]) + :not([hidden]):where(:not(.astryx-empty-state, .oc-empty-state)) {
   padding-block-start: var(--spacing-2);
 }
 
@@ -3644,9 +3644,11 @@ a:has(.oc-break-at-separators) {
   display: inline;
 }
 
-/* Let a settings link wrap within the sentence instead of pushing its conjunction onto a line alone. */
+/* Let a link wrap within its sentence instead of pushing the words around it onto lines of their own. */
 .astryx-banner-description .oc-text-link:has(> .astryx-text[data-type="inherit"]),
-.astryx-banner-description .oc-text-link > .astryx-text[data-type="inherit"] {
+.astryx-banner-description .oc-text-link > .astryx-text[data-type="inherit"],
+.oc-empty-state-description .oc-text-link,
+.oc-empty-state-description .oc-text-link > .astryx-text {
   display: inline;
 }
 

@@ -4,7 +4,8 @@ import { TightStack } from "../ui/layout";
 import { PeekBand } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
 import { gapSteps as steps } from "./gapSteps";
-import { heldBackByUnsharedAccounts } from "./display";
+import { CHANGE_APPROVAL_TEST } from "./constants";
+import { heldBackByUnsharedAccounts, isUnreadTarget } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
 function scheduledStep(reason: string | null) {
@@ -50,6 +51,10 @@ export function gapActions(entry: TestCatalogEntry): ReadonlySet<string> {
     if (scope.lapsed || scope.result !== "insufficient_evidence") continue;
     const scheduled = scheduledStep(scope.runReason);
     if (scheduled) actions.add(scheduled);
+    if (isUnreadTarget(scope)) {
+      actions.add(entry.ruleId === CHANGE_APPROVAL_TEST ? "tests.gapNextScheduledRun" : "tests.gapNextRun");
+      continue;
+    }
     for (const reason of scope.coverageReasons) actions.add(steps[reason]);
   }
   return actions;

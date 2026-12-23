@@ -27,7 +27,7 @@ fn query(filter: Option<&str>) -> String {
         "SELECT expired.id::text AS id,NULL::text AS parent_id,NULL::int AS revision,
                 expired.check_id AS check_id,expired.evidence_revision_digest AS evidence_revision_digest,
                 COALESCE(expired.title,expired.check_id) AS title,NULL::text AS detail,
-                (expired.expires_at AT TIME ZONE 'UTC')::date AS due_on,NULL::date AS waiting_since,
+                (expired.expires_at AT TIME ZONE 'UTC')::date AS due_on,NULL::timestamptz AS waiting_since,
                 expired.owner_member_id AS owner_member_id,
                 ({OPERATOR_MEMBER}) AS owner_active,FALSE AS can_move_due_date
          FROM ({expired}) expired{where_clause}",

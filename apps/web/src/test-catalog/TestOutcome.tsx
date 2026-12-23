@@ -27,6 +27,8 @@ import {
   testEntryLapsed,
   testEntryNotNeeded,
   testEntryResult,
+  unsharedLabel,
+  unsharedReason,
 } from "./display";
 import { decidingScope, failedScope, LatestFinding } from "./LatestFinding";
 import { GapGuidance, gapActions } from "./PeekGuidance";
@@ -135,7 +137,7 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
       : { lead: say("failed"), rest: shared };
   }
   if (result === "insufficient_evidence") {
-    if (heldBackByUnsharedAccounts(entry)) return { lead: say("unshared") };
+    if (heldBackByUnsharedAccounts(entry)) return { lead: unsharedReason(entry) };
     const steps = reviewer ? [] : [...gapActions(entry)];
     const isStepsSaid = steps.length > 0 && steps.length <= STEPS_IN_SENTENCE;
     const reason = resultReason(entry);
@@ -204,7 +206,7 @@ export function TestTargets({ access, entry }: { access: WorkspaceAccess; entry:
           <ProofRow
             key={scope.targetId}
             tone={scope.lapsed ? "idle" : RESULT_TONES[scope.result]}
-            title={isUnshared(scope) ? t("tests.unsharedAwsAccounts") : scope.targetName}
+            title={isUnshared(scope) ? unsharedLabel(scope) : scope.targetName}
             detail={reason && <InlineFacts items={[reason]} />}
             body={(scope === deciding && scope.checkId) || !scope.versionKnown ? (
               <TightStack>
