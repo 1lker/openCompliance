@@ -45,7 +45,7 @@ const SETTING = '("[^"]+"|[A-Z][A-Z0-9_]+)';
 const REFUSALS: readonly ServerSentence[] = [
   [/^the (.+) connector is unavailable in (?:public demo|approval example) mode$/, ([name]) =>
     connectorText("serverText.refusedInDemo", { name })],
-  [/^configure shared OIDC sign-in before enabling (?:the )?(.+?)(?: connector)?$/, ([name]) =>
+  [/^configure shared OIDC sign-in before enabling (?:the )?(.+?)(?: connector| capture)?$/, ([name]) =>
     connectorText("serverText.refusedWithoutSignIn", { name })],
   [new RegExp(`^${SETTING} and ${SETTING} are both set; set only one$`), ([first, second]) =>
     connectorText("serverText.refusedBothSet", { first, second })],
