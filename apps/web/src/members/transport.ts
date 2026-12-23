@@ -222,8 +222,8 @@ function isOwnedWorkGroup(value: unknown): value is OwnedWorkGroup {
 }
 
 const OTHER_OWNED_KINDS: readonly OtherOwnedKind[] = [
-  "vendor", "processing_activity", "data_subject_request", "incident", "incident_follow_up", "vulnerability",
-  "audit_request", "task", "asset",
+  "vendor", "processing_activity", "data_subject_request", "incident", "vulnerability",
+  "risk_treatment_action", "audit_request", "task", "asset",
 ];
 
 function isOtherOwnedWork(value: unknown): value is OtherOwnedWork {

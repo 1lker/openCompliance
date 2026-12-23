@@ -124,7 +124,8 @@ impl OwnedKind {
 }
 
 /// A kind of record a member can own that a handover does not move: its owner is changed on its own
-/// page.
+/// page. Work whose owner cannot be changed, an incident's follow-up or a management review's
+/// action, is not one: once its owner left it waits in the program managers' work queue.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
@@ -133,8 +134,9 @@ pub enum OtherOwnedKind {
     ProcessingActivity,
     DataSubjectRequest,
     Incident,
-    IncidentFollowUp,
     Vulnerability,
+    /// An unfinished action of an open risk's treatment plan.
+    RiskTreatmentAction,
     AuditRequest,
     /// A task a member wrote, not one a check or a finding opened.
     Task,
@@ -144,7 +146,8 @@ pub enum OtherOwnedKind {
 /// SQL: how many records of each kind the handover does not move are in use or open and owned by
 /// member `$2` of workspace `$1`, as `(kind text, total bigint)`, without the kinds they own none
 /// of. An audit request counts while the organization still has to answer it in an engagement that
-/// did not end, as it does in the work queue.
+/// did not end, as it does in the work queue. A vulnerability whose acceptance is in force has a
+/// fixed owner until that ends, so it does not count.
 const OTHER_OWNED_SQL: &str = "SELECT owned.kind, owned.total FROM (
          SELECT 1 AS place, 'vendor' AS kind, count(*) AS total FROM vendor_current
          WHERE workspace_id = $1 AND owner_member_id = $2 AND status <> 'ended'
@@ -158,12 +161,15 @@ const OTHER_OWNED_SQL: &str = "SELECT owned.kind, owned.total FROM (
          SELECT 4, 'incident', count(*) FROM incidents
          WHERE workspace_id = $1 AND owner_member_id = $2 AND closed_at IS NULL
          UNION ALL
-         SELECT 5, 'incident_follow_up', count(*) FROM incident_follow_ups
-         WHERE workspace_id = $1 AND owner_member_id = $2 AND status = 'open'
-         UNION ALL
-         SELECT 6, 'vulnerability', count(*) FROM vulnerabilities
+         SELECT 5, 'vulnerability', count(*) FROM vulnerabilities
          WHERE workspace_id = $1 AND owner_member_id = $2
-           AND status IN ('open', 'in_progress', 'accepted')
+           AND (status IN ('open', 'in_progress') OR (status = 'accepted'
+                AND accepted_expires_on < (statement_timestamp() AT TIME ZONE 'UTC')::date))
+         UNION ALL
+         SELECT 6, 'risk_treatment_action', count(*) FROM program_risk_treatment_items item
+         JOIN program_risks risk ON (risk.workspace_id, risk.id) = (item.workspace_id, item.risk_id)
+         WHERE item.workspace_id = $1 AND item.owner_member_id = $2
+           AND item.status <> 'completed' AND item.cancelled_at IS NULL AND risk.closed_at IS NULL
          UNION ALL
          SELECT 7, 'audit_request', count(*) FROM audit_engagement_requests request
          JOIN audit_engagements engagement

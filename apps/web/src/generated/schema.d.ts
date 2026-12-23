@@ -36644,10 +36644,11 @@ export interface components {
         Origin: "shipped" | "custom";
         /**
          * @description A kind of record a member can own that a handover does not move: its owner is changed on its own
-         *     page.
+         *     page. Work whose owner cannot be changed, an incident's follow-up or a management review's
+         *     action, is not one: once its owner left it waits in the program managers' work queue.
          * @enum {string}
          */
-        OtherOwnedKind: "vendor" | "processing_activity" | "data_subject_request" | "incident" | "incident_follow_up" | "vulnerability" | "audit_request" | "task" | "asset";
+        OtherOwnedKind: "vendor" | "processing_activity" | "data_subject_request" | "incident" | "vulnerability" | "risk_treatment_action" | "audit_request" | "task" | "asset";
         /** @description How many records of a kind that a handover does not move a member owns. */
         OtherOwnedWork: {
             kind: components["schemas"]["OtherOwnedKind"];
