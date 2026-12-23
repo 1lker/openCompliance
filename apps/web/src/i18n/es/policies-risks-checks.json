@@ -981,6 +981,7 @@
     "markAsLeft": "Marcar como baja",
     "invalidLeave": "Introduzca una fecha de baja UTC válida o deje el campo vacío.",
     "futureLeave": "La fecha de baja no puede ser posterior a hoy (UTC).",
+    "leaveBeforeStart": "Su primer día registrado es {{date}}. Compruebe la fecha, salvo que la persona no llegara a empezar.",
     "markLeftHint": "Las entradas abiertas de esta persona sin acuse de recibo se cierran como no obligatorias y no cuentan en los vencimientos. Se conservan los acuses de recibo ya registrados.",
     "closeMembership": "Cerrar también su acceso a la aplicación",
     "closeMembershipHint": "Se cierran las sesiones de {{account}} y ya no puede iniciar sesión. El nombre se conserva en el trabajo anterior. Si esto se deshace más tarde, se recuperan el rol y las responsabilidades, pero no los puestos en auditorías, las revisiones asignadas ni las preferencias de notificación.",

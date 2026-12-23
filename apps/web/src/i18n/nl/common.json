@@ -451,7 +451,8 @@
       "on_time": "Op tijd",
       "late": "Te laat",
       "open": "Open",
-      "overdue": "Te laat"
+      "overdue": "Te laat",
+      "nothing_to_check": "Niets te controleren"
     },
     "new_hire": {
       "in_progress": "Bezig",
@@ -473,7 +474,8 @@
       "on_time": "Op tijd verwijderd",
       "late": "Te laat verwijderd",
       "open": "Open",
-      "overdue": "Te laat"
+      "overdue": "Te laat",
+      "nothing_to_check": "Niets te controleren"
     },
     "training": {
       "complete": "Voltooid",

@@ -15,6 +15,7 @@ use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
     access_reviews::{AccessReviewAccountState, AccessReviewSource},
+    control_register::policies::audience::{PolicyDirectoryPerson, load_person},
     errors::{self, database_unavailable},
     people_register::{self, RegisterPerson},
     validation::positive_id,
@@ -76,6 +77,9 @@ pub struct PersonAccount {
 pub struct PersonRecord {
     access: Member,
     person: RegisterPerson,
+    /// The person as the directory lists them, with the app membership that marking them as left can
+    /// close and that undoing their departure opens again.
+    directory_person: PolicyDirectoryPerson,
     /// The person's newest checklist as a new hire; null when they have none.
     #[schema(required = true)]
     new_hire_id: Option<String>,
@@ -210,6 +214,7 @@ pub async fn read(
     let shared_email = people_register::shares_email(&mut tx, workspace, id)
         .await?
         .ok_or_else(errors::not_found)?;
+    let directory_person = load_person(&mut tx, workspace, id).await?;
     let policies = policies(&mut tx, workspace, id).await?;
     let trainings = trainings(&mut tx, workspace, id).await?;
     let accounts = accounts(&mut tx, workspace, id, shared_email).await?;
@@ -234,6 +239,7 @@ pub async fn read(
     Ok(Json(PersonRecord {
         access: member,
         person,
+        directory_person,
         new_hire_id,
         policies,
         trainings,

@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A leaver to whom no system or checklist item applies reads "Nothing to check" in Leavers, its counts and the CSV
+  export. Until now they counted as removed on time. The API has the new state `nothing_to_check`.
+- A removal of access can no longer be dated before the person's known first day, and the form points out a leaving
+  day before it. A person's own page can mark them as left and undo a departure.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

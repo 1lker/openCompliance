@@ -65989,7 +65989,8 @@
                 "overdue",
                 "late",
                 "open",
-                "on_time"
+                "on_time",
+                "nothing_to_check"
               ]
             }
           },
@@ -66526,7 +66527,7 @@
             }
           },
           "400": {
-            "description": "Invalid item, reference, or a day in the future or before 2000 (offboarding_removal_date_invalid)",
+            "description": "Invalid item, reference, a day in the future or before 2000 (offboarding_removal_date_invalid), or a day before the person started (offboarding_removal_before_start)",
             "content": {
               "application/json": {
                 "schema": {
@@ -142712,6 +142713,7 @@
           "oauth_redirect_unregistered",
           "offboarding_already_confirmed",
           "offboarding_period_invalid",
+          "offboarding_removal_before_start",
           "offboarding_removal_date_invalid",
           "offboarding_removal_days_invalid",
           "offboarding_self_confirmation",
@@ -174190,7 +174192,7 @@
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState",
-            "description": "The worst state of its systems; on time when no system applies."
+            "description": "The worst state of its systems; nothing to check when no system applies."
           },
           "undoable": {
             "type": "boolean",
@@ -174286,7 +174288,8 @@
           "overdue",
           "late",
           "open",
-          "on_time"
+          "on_time",
+          "nothing_to_check"
         ]
       },
       "OffboardingSummary": {
@@ -174297,7 +174300,8 @@
           "overdue",
           "late",
           "open",
-          "onTime"
+          "onTime",
+          "nothingToCheck"
         ],
         "properties": {
           "late": {
@@ -174307,6 +174311,11 @@
           "leavers": {
             "type": "integer",
             "format": "int64"
+          },
+          "nothingToCheck": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Leavers no system or task applies to."
           },
           "onTime": {
             "type": "integer",
@@ -181080,6 +181089,7 @@
         "required": [
           "access",
           "person",
+          "directoryPerson",
           "newHireId",
           "policies",
           "trainings",
@@ -181096,6 +181106,10 @@
             "items": {
               "$ref": "#/components/schemas/PersonAccount"
             }
+          },
+          "directoryPerson": {
+            "$ref": "#/components/schemas/PolicyDirectoryPerson",
+            "description": "The person as the directory lists them, with the app membership that marking them as left can\nclose and that undoing their departure opens again."
           },
           "newHireId": {
             "type": [
@@ -183185,6 +183199,7 @@
           "department",
           "active",
           "joinedOn",
+          "firstDay",
           "leftOn",
           "leftAt",
           "appMembership",
@@ -183268,6 +183283,14 @@
               "string",
               "null"
             ]
+          },
+          "firstDay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The person's first day where one is known. `joinedOn` falls back to the day they were added."
           },
           "groups": {
             "type": "array",

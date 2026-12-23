@@ -90,7 +90,6 @@
     "leavers": "Cessazioni",
     "leaverPages": "Pagine delle persone in uscita",
     "completed": "Completati {{done}} di {{total}}",
-    "noSystem": "Nessun sistema da verificare",
     "removed_one": "Accesso rimosso da {{done}} sistema su {{total}}",
     "removed_many": "Accesso rimosso da {{done}} sistemi su {{total}}",
     "removed_other": "Accesso rimosso da {{done}} sistemi su {{total}}"
@@ -127,6 +126,8 @@
     "responsible": "Responsabile: {{person}}",
     "handOverOrRevoke": "Trasferisci o revoca",
     "invalidDate": "Inserire una data tra il 2000 e oggi.",
+    "beforeStart": "L’accesso non può terminare prima del primo giorno della persona. Controllare la data.",
+    "beforeLastDay": "È prima dell’ultimo giorno, {{date}}.",
     "ownDeparture": "Chi lascia l’azienda non può confermare la propria uscita. Chiedere a un’altra persona.",
     "ownRemoval": "Chi lascia l’azienda non può confermare la propria rimozione. Chiedere a un’altra persona.",
     "confirmedItem": "Voce già confermata. Aggiornare per visualizzarla.",
@@ -1121,13 +1122,15 @@
       "on_time": "Rimosso nei tempi",
       "late": "Rimosso in ritardo",
       "open": "Aperta",
-      "overdue": "In ritardo"
+      "overdue": "In ritardo",
+      "nothing_to_check": "Nulla da verificare"
     },
     "offboarding_checklist": {
       "on_time": "Nei tempi",
       "late": "Completata in ritardo",
       "open": "Aperta",
-      "overdue": "In ritardo"
+      "overdue": "In ritardo",
+      "nothing_to_check": "Nulla da verificare"
     },
     "new_hire": {
       "in_progress": "In corso",

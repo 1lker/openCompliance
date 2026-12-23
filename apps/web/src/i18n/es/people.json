@@ -90,7 +90,6 @@
     "leavers": "Bajas",
     "leaverPages": "Páginas de bajas",
     "completed": "{{done}} de {{total}} completados",
-    "noSystem": "No hay sistemas que comprobar",
     "removed_one": "Acceso retirado en {{done}} de {{total}} sistema",
     "removed_many": "Acceso retirado en {{done}} de {{total}} sistemas",
     "removed_other": "Acceso retirado en {{done}} de {{total}} sistemas"
@@ -127,6 +126,8 @@
     "responsible": "Responsable: {{person}}",
     "handOverOrRevoke": "Transferir o revocar",
     "invalidDate": "Introduzca una fecha entre el año 2000 y hoy.",
+    "beforeStart": "El acceso no puede terminar antes del primer día de la persona. Compruebe la fecha.",
+    "beforeLastDay": "Es anterior a su último día, {{date}}.",
     "ownDeparture": "Nadie puede confirmar su propia baja. Pídaselo a otra persona.",
     "ownRemoval": "Nadie puede confirmar la retirada de su propio acceso. Pídaselo a otra persona.",
     "confirmedItem": "Alguien ya confirmó este elemento. Actualice la página para verlo.",
@@ -1121,13 +1122,15 @@
       "on_time": "Retirado a tiempo",
       "late": "Retirado tarde",
       "open": "Abierto",
-      "overdue": "Fuera de plazo"
+      "overdue": "Fuera de plazo",
+      "nothing_to_check": "Nada que comprobar"
     },
     "offboarding_checklist": {
       "on_time": "A tiempo",
       "late": "Con retraso",
       "open": "Abierto",
-      "overdue": "Fuera de plazo"
+      "overdue": "Fuera de plazo",
+      "nothing_to_check": "Nada que comprobar"
     },
     "new_hire": {
       "in_progress": "En curso",
