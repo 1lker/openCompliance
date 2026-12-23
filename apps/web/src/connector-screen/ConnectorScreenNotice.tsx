@@ -7,7 +7,6 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { testRecordHref } from "../test-catalog/route";
 import { PageFailure, SettingCode } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
-import { views } from "../workspace-nav";
 import { translate } from "../i18n/workspaceAdmin";
 import type { BaseConnection, ConnectorScreenDefinition } from "./definition";
 
@@ -131,19 +130,8 @@ export default function ConnectorScreenNotice<C extends BaseConnection>({ defini
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("connections.disconnected", { label })}
-        description={(
-          <Trans ns="workspace-admin" i18nKey="connections.reconnectHint" values={{ label }}
-            components={{ linkTo: <TextLink type="inherit" href={views.connectors.href}>{t("connections.connectorLink")}</TextLink> }} />
-        )}
-      />
-    );
-  }
+  // The opening sentence says it, and the header reconnects.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   const diagnostic = connection.healthReason?.trim() || null;

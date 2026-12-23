@@ -37,7 +37,7 @@ import { GitlabConnectDrawer, TokenExpiryWarningDialog, type GitlabConnectDrawer
 import { GitlabEmergencySettingsRegion, GitlabSettingDialog } from "./GitlabEmergencySettingsRegion";
 import { GitlabProjectDecisionDrawer, GitlabProjectsRegion } from "./GitlabProjectsRegion";
 import { GitlabRetrospectiveApprovalDrawer, GitlabRetrospectiveApprovalsRegion } from "./GitlabRetrospectiveApprovalsRegion";
-import { GitlabTestsRegion, type GitlabCatalogState } from "./GitlabTestsRegion";
+import { type GitlabCatalogState, gitlabTestRows } from "./GitlabTestsRegion";
 import {
   describeConnectError,
   describeProjectDecisionError,
@@ -136,16 +136,8 @@ function PageNotice({
     }
   }
 
-  if (!status.connected && status.connection !== null) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.gitlab.gitlabIsDisconnected")}
-        description={t("providers.gitlab.theSealedTokenWasWipedAndScheduledRuns")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (!status.connected && status.connection !== null) return null;
 
   const runFailure = runFailureDetails(status.latestRun?.failure);
   if (runFailure) {
@@ -724,6 +716,10 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
       )}
       facts={facts}
       overlays={overlays}
+      results={connection === null ? undefined : {
+        rows: gitlabTestRows(status.latestRun, catalogQuery.data?.entries, catalogState),
+        connection: { disconnected: !connected, running: runMutation.isPending, nextRunAt: connection.nextRunAt, latestRun: status.latestRun },
+      }}
     >
       {connection === null ? (
         <>
@@ -761,15 +757,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         </>
       ) : (
         <>
-          <GitlabTestsRegion
-            latestRun={status.latestRun}
-            catalogEntries={catalogQuery.data?.entries}
-            catalogState={catalogState}
-            running={runMutation.isPending}
-            connected={connected}
-            scheduleEnabled={scheduleEnabled}
-          />
-
           <GitlabProjectsRegion
             projects={status.projects}
             connected={connected}

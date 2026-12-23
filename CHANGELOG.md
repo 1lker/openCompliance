@@ -183,6 +183,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `update_incident_exercise` takes it as `expected_updated_at`.
 - A vendor's and an audit's sections are tabs under its title, no longer a second menu inside the sidebar. The button
   that switches to another vendor or audit stands at the end of the tabs.
+- A connector's page opens with one sentence and a bar: how many tests failed or have insufficient evidence, what the last
+  run could not read, and when the next run is. The tests follow by result, those that need work first, and a failed
+  test names what failed. The list of connectors opens with a bar that filters it.
 
 ## 0.2.0 (2026-12-23)
 

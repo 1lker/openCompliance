@@ -1,4 +1,3 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
@@ -35,7 +34,6 @@ import {
 import MicrosoftDefenderEndpointAccessRegion from "./MicrosoftDefenderEndpointAccessRegion";
 import MicrosoftDefenderEndpointComputersRegion from "./MicrosoftDefenderEndpointComputersRegion";
 import MicrosoftDefenderEndpointNotice from "./MicrosoftDefenderEndpointNotice";
-import MicrosoftDefenderEndpointTestsTable from "./MicrosoftDefenderEndpointTestsTable";
 import {
   microsoftDefenderEndpointConnectionKeys,
   microsoftDefenderEndpointConnectionQuery,
@@ -409,13 +407,8 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
       notice={<MicrosoftDefenderEndpointNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows.map((row) => ({ ...row, facts: [row.scopeSummary, row.scopeDetail] })), connection }}
     >
-      <ConnectorTestsRegion
-        running={running}
-      >
-        <MicrosoftDefenderEndpointTestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <MicrosoftDefenderEndpointComputersRegion connection={connection} runLabel={runLabel} />
 
       <MicrosoftDefenderEndpointAccessRegion

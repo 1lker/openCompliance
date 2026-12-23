@@ -1,4 +1,4 @@
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -86,9 +86,9 @@ function buildTestRows(run: JumpcloudRun | null): JumpcloudTestRow[] {
   });
 }
 
-export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null; running: boolean }) {
-  const { t } = useTranslation("evidence-connectors");
-  const rows = buildTestRows(run).map(({ ruleId, title, check, summary, unsetSettings, finishedAt }) => ({
+/** Every shipped JumpCloud test as the latest run left it. */
+export function jumpcloudTestRows(run: JumpcloudRun | null): ConnectorTestRow[] {
+  return buildTestRows(run).map(({ ruleId, title, check, summary, unsetSettings, finishedAt }) => ({
     ruleId,
     title,
     result: (check?.outcome ?? summary?.outcome ?? "not_run") as CheckResult,
@@ -99,7 +99,6 @@ export function JumpcloudTestsTable({ run, running }: { run: JumpcloudRun | null
     checkedAt: finishedAt,
     checkId: check?.checkId ?? null,
   }));
-  return <ConnectorTestsTable label={t("providers.jumpcloud.jumpcloudTests")} rows={rows} running={running} />;
 }
 
 function adminName(admin: JumpcloudAdministrator): string {

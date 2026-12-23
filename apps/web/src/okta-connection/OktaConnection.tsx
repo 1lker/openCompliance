@@ -1,6 +1,5 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import { type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
@@ -44,7 +43,6 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import { oktaConnectionKeys, oktaRunRefetchInterval, oktaTestsQuery } from "./queries";
 import {
   decideOktaRoster,
@@ -57,7 +55,6 @@ import {
   type OktaRosterEntry,
   type OktaRun,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type Exclusion = { reason: string; expiresOn: string };
@@ -248,31 +245,20 @@ function catalogRow({ ruleId, title, scopes }: TestCatalogEntry, org: string | n
   return { ...scope, ruleId, title, coverage: COVERAGE_KINDS[scope.coverage] };
 }
 
-function OktaTestsTable({ run, running, org, entries }: {
-  run: OktaRun | null;
-  running: boolean;
-  org: string | null;
-  entries: readonly TestCatalogEntry[];
-}) {
-  const { t } = useTranslation("evidence-connectors");
+/** The administrators' test from the latest run, then every other Okta test the catalogue lists. */
+function oktaTestRows(run: OktaRun | null, org: string | null, entries: readonly TestCatalogEntry[]): ConnectorTestRow[] {
   const assessment = run?.receipt.assessment;
-  return (
-    <ConnectorTestsTable
-      label={t("providers.okta.oktaTests")}
-      running={running}
-      rows={[{
-        ruleId: ADMIN_MFA_RULE_ID,
-        title: adminMfaTitleText(),
-        result: run?.outcome ?? "not_run",
-        coverage: assessment ? COVERAGE_KINDS[assessment.coverage] : null,
-        coverageReasons: assessment?.coverageReasons.filter((reason) =>
-          reason !== "unconfirmed_roster" || assessment.differences.length === 0),
-        checkedAt: run?.finishedAt ?? null,
-        checkId: run?.checkId ?? null,
-      }, ...entries.filter(({ provider, ruleId }) => provider === "okta" && ruleId !== ADMIN_MFA_RULE_ID)
-        .map((entry) => catalogRow(entry, org))]}
-    />
-  );
+  return [{
+    ruleId: ADMIN_MFA_RULE_ID,
+    title: adminMfaTitleText(),
+    result: run?.outcome ?? "not_run",
+    coverage: assessment ? COVERAGE_KINDS[assessment.coverage] : null,
+    coverageReasons: assessment?.coverageReasons.filter((reason) =>
+      reason !== "unconfirmed_roster" || assessment.differences.length === 0),
+    checkedAt: run?.finishedAt ?? null,
+    checkId: run?.checkId ?? null,
+  }, ...entries.filter(({ provider, ruleId }) => provider === "okta" && ruleId !== ADMIN_MFA_RULE_ID)
+    .map((entry) => catalogRow(entry, org))];
 }
 
 function AccountsTable({ accounts, policiesUnread, differences, roster, busy, onDecide }: {
@@ -386,12 +372,8 @@ function PageNotice({ connection, failure, missing, refreshFailure, retryTests }
         description={t("providers.common.tryAgain")} onRetry={retryTests} />
     );
   }
-  if (connection.disconnected) {
-    return (
-      <Banner status="warning" role="status" title={t("providers.okta.oktaIsDisconnected")}
-        description={<Text>{t("providers.okta.scheduledRunsAreStoppedAndEarlierResultsStay8")} <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunTheCheckAgain")}</Text>} />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
   if (failure) return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;
   if (missing.length > 0) {
     return (
@@ -690,20 +672,8 @@ export default function OktaConnection({ access }: {
       notice={notice}
       facts={facts}
       overlays={overlays}
+      results={{ rows: oktaTestRows(run, connection.org, tests.data?.entries ?? []), connection }}
     >
-      <ConnectorTestsRegion
-        isDescriptionShown
-        running={running}
-        description={run === null
-          ? running
-            ? t("providers.okta.theFirstRunIsInProgressTheResult")
-            : scheduleOn
-              ? t("providers.okta.noResultYetTheFirstScheduledRunRecords3")
-              : t("providers.okta.noResultYetRunNowOrEnableThe4")
-          : t("providers.okta.theLatestResultForTheOrgOpenThe")}>
-        <OktaTestsTable run={run} running={running} org={connection.org} entries={tests.data?.entries ?? []} />
-      </ConnectorTestsRegion>
-
       {assessment && (
         <Region title={t("providers.common.administrators")}
           meta={differences > 0 ? t("providers.okta.administratorFromTheRoster", { count: differences, amount: connectorCount(differences) }) : undefined}
