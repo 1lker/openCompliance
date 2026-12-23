@@ -1788,8 +1788,8 @@
   "monthlyInterval_other": "{{value}} ayda bir",
   "recordWasAlreadyUnmapped": "{{value}} eşleştirmesi zaten kaldırılmış.",
   "recordRequirements": "{{value}} gereksinim",
-  "failedChecks": "{{second}} doğrulamadan {{value}} tanesi başarısız",
-  "checksWithStatus": "{{second}} doğrulamadan {{value}} tanesi {{third}}",
+  "failedChecks": "{{value}}/{{second}} doğrulama başarısız",
+  "checksWithStatus": "{{value}}/{{second}} doğrulama {{third}}",
   "recordOpenItems": "{{value}} açık öğe",
   "recordDisconnected": "{{value}} bağlantısı kesildi",
   "recordNotConnected": "{{value}} bağlı değil",
@@ -1965,6 +1965,14 @@
   "evidenceListedBelow": "Karşılanan bir kanıt öğesi veya başarılı test yok. Bu kontrol için kaydedilen kanıtlar aşağıda.",
   "testsWithoutResult_one": "{{formattedCount}} testin güncel sonucu yok.",
   "testsWithoutResult_other": "{{formattedCount}} testin güncel sonucu yok.",
+  "insufficientOfTotal": "Yetersiz kanıt, {{total}} içinde {{value}}",
+  "passedChecks_one": "{{formattedCount}} doğrulama başarılı",
+  "passedChecks_other": "{{formattedCount}} doğrulama başarılı",
+  "requiredMissing": "{{value}}/{{total}} gerekli kanıt eksik",
+  "showOnly": "Tek bir durumu göster",
+  "retiredControls": "Kullanımdan kaldırılanlar",
+  "retiredNotShown": "Gösterilmiyor",
+  "retiredShown": "Gösteriliyor",
   "sayOnlyChecks": "Doğrulamalar dışında bu revizyon için güncel kanıt yok.",
   "noneForRevision": "Bu revizyon için yok",
   "noCurrentResult": "Güncel sonucu yok",
@@ -1975,5 +1983,6 @@
   "sayInsufficient_other": "{{total}} doğrulamadan {{value}} tanesinde kanıt yetersiz.",
   "sayNotReported_one": "{{total}} doğrulamadan {{value}} tanesi sonuç bildirmedi.",
   "sayNotReported_other": "{{total}} doğrulamadan {{value}} tanesi sonuç bildirmedi.",
-  "requestEvidenceFromAnOperatorOrParticipantWith": "Bir operatörden veya katılımcıdan son tarih belirterek kanıt isteyin."
+  "requestEvidenceFromAnOperatorOrParticipantWith": "Bir operatörden veya katılımcıdan son tarih belirterek kanıt isteyin.",
+  "sayTestsUnread": "Bu kontrolün testleri okunamadı."
 }

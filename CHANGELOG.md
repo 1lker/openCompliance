@@ -21,6 +21,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
 - A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
   in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
+- The Controls list opens with a bar of how the controls stand, and each row says why in words ("2 of 18 checks
+  failed") instead of a status badge. The filters are together behind one button, which can also show retired controls.
 - A passing test whose source was disconnected no longer counts as current evidence. After the update a control, the
   progress of its frameworks, the Statement of Applicability and an evidence request it covered can go down until the
   source is connected and read again.

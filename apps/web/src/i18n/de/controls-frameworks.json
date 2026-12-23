@@ -1965,6 +1965,14 @@
   "evidenceListedBelow": "Kein Nachweiselement ist abgedeckt und kein Test ist bestanden. Die für diese Maßnahme erfassten Nachweise stehen weiter unten.",
   "testsWithoutResult_one": "{{formattedCount}} Test hat kein aktuelles Ergebnis.",
   "testsWithoutResult_other": "{{formattedCount}} Tests haben kein aktuelles Ergebnis.",
+  "insufficientOfTotal": "Unzureichende Nachweise, {{value}} von {{total}}",
+  "passedChecks_one": "{{formattedCount}} Prüfung bestanden",
+  "passedChecks_other": "{{formattedCount}} Prüfungen bestanden",
+  "requiredMissing": "{{value}} von {{total}} erforderlichen fehlen",
+  "showOnly": "Nur einen Status anzeigen",
+  "retiredControls": "Stillgelegte Maßnahmen",
+  "retiredNotShown": "Ausgeblendet",
+  "retiredShown": "Eingeblendet",
   "sayOnlyChecks": "Außer den Prüfungen gibt es zu dieser Revision keinen aktuellen Nachweis.",
   "noneForRevision": "Keine zu dieser Revision",
   "noCurrentResult": "Kein aktuelles Ergebnis",
@@ -1975,5 +1983,6 @@
   "sayInsufficient_other": "Bei {{value}} von {{total}} Prüfungen reicht der Nachweis nicht aus.",
   "sayNotReported_one": "{{value}} von {{total}} Prüfungen hat nichts gemeldet.",
   "sayNotReported_other": "{{value}} von {{total}} Prüfungen haben nichts gemeldet.",
-  "requestEvidenceFromAnOperatorOrParticipantWith": "Fordern Sie bei einem Operator oder Teilnehmer einen Nachweis mit Fälligkeitsdatum an."
+  "requestEvidenceFromAnOperatorOrParticipantWith": "Fordern Sie bei einem Operator oder Teilnehmer einen Nachweis mit Fälligkeitsdatum an.",
+  "sayTestsUnread": "Die Tests dieser Maßnahme konnten nicht gelesen werden."
 }

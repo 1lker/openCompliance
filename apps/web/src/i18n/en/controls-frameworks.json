@@ -1965,6 +1965,14 @@
   "evidenceListedBelow": "No evidence item is covered and no test passes. The evidence recorded for this control is listed below.",
   "testsWithoutResult_one": "{{formattedCount}} test has no current result.",
   "testsWithoutResult_other": "{{formattedCount}} tests have no current result.",
+  "insufficientOfTotal": "Insufficient evidence, {{value}} of {{total}}",
+  "passedChecks_one": "{{formattedCount}} check passed",
+  "passedChecks_other": "{{formattedCount}} checks passed",
+  "requiredMissing": "{{value}} of {{total}} required items missing",
+  "showOnly": "Show only one state",
+  "retiredControls": "Retired controls",
+  "retiredNotShown": "Not shown",
+  "retiredShown": "Shown",
   "sayOnlyChecks": "Apart from its checks, there is no current evidence for this revision.",
   "noneForRevision": "None for this revision",
   "noCurrentResult": "No current result",
@@ -1975,5 +1983,6 @@
   "sayInsufficient_other": "Insufficient evidence for {{value}} of {{total}} checks.",
   "sayNotReported_one": "{{value}} of {{total}} checks did not report.",
   "sayNotReported_other": "{{value}} of {{total}} checks did not report.",
-  "requestEvidenceFromAnOperatorOrParticipantWith": "Request evidence from an operator or participant with a due date."
+  "requestEvidenceFromAnOperatorOrParticipantWith": "Request evidence from an operator or participant with a due date.",
+  "sayTestsUnread": "The tests of this control could not be read."
 }

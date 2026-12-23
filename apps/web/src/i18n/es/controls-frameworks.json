@@ -2010,6 +2010,15 @@
   "testsWithoutResult_one": "{{formattedCount}} prueba no tiene un resultado actual.",
   "testsWithoutResult_other": "{{formattedCount}} pruebas no tienen un resultado actual.",
   "testsWithoutResult_many": "{{formattedCount}} pruebas no tienen un resultado actual.",
+  "insufficientOfTotal": "Evidencia insuficiente, {{value}} de {{total}}",
+  "passedChecks_one": "{{formattedCount}} comprobación superada",
+  "passedChecks_other": "{{formattedCount}} comprobaciones superadas",
+  "passedChecks_many": "{{formattedCount}} comprobaciones superadas",
+  "requiredMissing": "Faltan {{value}} de {{total}} requeridas",
+  "showOnly": "Mostrar solo un estado",
+  "retiredControls": "Controles retirados",
+  "retiredNotShown": "Ocultos",
+  "retiredShown": "Visibles",
   "sayOnlyChecks": "Aparte de las comprobaciones, no hay evidencia vigente para esta revisión.",
   "noneForRevision": "Ninguna para esta revisión",
   "noCurrentResult": "Sin resultado actual",
@@ -2023,5 +2032,6 @@
   "sayNotReported_one": "{{value}} de {{total}} comprobaciones no informó.",
   "sayNotReported_other": "{{value}} de {{total}} comprobaciones no informaron.",
   "sayNotReported_many": "{{value}} de {{total}} comprobaciones no informaron.",
-  "requestEvidenceFromAnOperatorOrParticipantWith": "Solicite evidencia a un operador o participante e indique una fecha límite."
+  "requestEvidenceFromAnOperatorOrParticipantWith": "Solicite evidencia a un operador o participante e indique una fecha límite.",
+  "sayTestsUnread": "No se pudieron leer las pruebas de este control."
 }

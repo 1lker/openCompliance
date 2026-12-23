@@ -1965,6 +1965,14 @@
   "evidenceListedBelow": "Geen bewijsitem is gedekt en geen test is geslaagd. Het bewijs dat voor deze maatregel is vastgelegd, staat hieronder.",
   "testsWithoutResult_one": "{{formattedCount}} test heeft geen actueel resultaat.",
   "testsWithoutResult_other": "{{formattedCount}} tests hebben geen actueel resultaat.",
+  "insufficientOfTotal": "Onvoldoende bewijs, {{value}} van {{total}}",
+  "passedChecks_one": "{{formattedCount}} controle geslaagd",
+  "passedChecks_other": "{{formattedCount}} controles geslaagd",
+  "requiredMissing": "{{value}} van {{total}} vereiste ontbreekt",
+  "showOnly": "Slechts één status tonen",
+  "retiredControls": "Uitgefaseerde maatregelen",
+  "retiredNotShown": "Verborgen",
+  "retiredShown": "Zichtbaar",
   "sayOnlyChecks": "Afgezien van de controles is er geen actueel bewijs voor deze revisie.",
   "noneForRevision": "Geen voor deze revisie",
   "noCurrentResult": "Geen actueel resultaat",
@@ -1975,5 +1983,6 @@
   "sayInsufficient_other": "Onvoldoende bewijs voor {{value}} van de {{total}} controles.",
   "sayNotReported_one": "{{value}} van de {{total}} controles heeft niets gemeld.",
   "sayNotReported_other": "{{value}} van de {{total}} controles hebben niets gemeld.",
-  "requestEvidenceFromAnOperatorOrParticipantWith": "Vraag een operator of deelnemer om bewijs en geef een uiterste datum op."
+  "requestEvidenceFromAnOperatorOrParticipantWith": "Vraag een operator of deelnemer om bewijs en geef een uiterste datum op.",
+  "sayTestsUnread": "De tests van deze maatregel konden niet worden gelezen."
 }
