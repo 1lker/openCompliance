@@ -1102,6 +1102,44 @@ pub fn mint_recoverable(
     ))
 }
 
+/// The access token and refresh token an AI assistant connection's refresh token is traded for.
+pub struct Successors {
+    pub access: Minted,
+    pub refresh: Drawn,
+}
+
+/// Derives the pair a refresh token is traded for from the token itself, the server's key and
+/// `salt`, so the same trade can be answered again without keeping either value. The public parts
+/// are the caller's: drawn for a new trade, read back for a repeated one.
+pub fn successors(
+    used_public_id: &str,
+    used_secret: &str,
+    salt: &str,
+    access_public_id: String,
+    refresh_public_id: String,
+) -> Result<Successors, AppError> {
+    let server = rotation_key().map_err(|_| AppError::internal(ErrorCode::TokenUnavailable))?;
+    let binding = hmac::sign(server, used_secret.as_bytes());
+    let key = hmac::Key::new(hmac::HMAC_SHA256, binding.as_ref());
+    let derive = |part: &str| {
+        let message = format!("open-compliance/oauth-refresh/v1/{part}/{used_public_id}/{salt}");
+        crate::canonical_json::hex_lower(hmac::sign(&key, message.as_bytes()))
+    };
+    let (access, refresh) = (derive("access"), derive("refresh"));
+    Ok(Successors {
+        access: Minted {
+            value: format!("{VALUE_PREFIX}{access_public_id}_{access}"),
+            secret_digest: secret_digest(&access),
+            public_id: access_public_id,
+        },
+        refresh: Drawn {
+            secret_digest: secret_digest(&refresh),
+            public_id: refresh_public_id,
+            secret: refresh,
+        },
+    })
+}
+
 async fn recover_rotation(
     conn: &mut PgConnection,
     old: &Presented<'_>,

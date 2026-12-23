@@ -20858,6 +20858,7 @@ export interface components {
             explanation?: components["schemas"]["RowExplanation"] | null;
             finding?: components["schemas"]["CheckFinding"] | null;
             id: string;
+            newerResult?: components["schemas"]["NewerResult"] | null;
             provider?: components["schemas"]["ConnectorProvider"] | null;
             repository: string;
             /**
@@ -27507,6 +27508,7 @@ export interface components {
             linkedAt: string;
             linkedBy: components["schemas"]["PersonRef"];
             linkedByMemberId: string;
+            newerResult?: components["schemas"]["NewerResult"] | null;
             /** @description Recorded outcome of the linked check revision. */
             result: components["schemas"]["CheckStatus"];
             selfReported?: components["schemas"]["SelfReportedSource"] | null;
@@ -35390,6 +35392,15 @@ export interface components {
             workspaceId: string;
         };
         /**
+         * @description A later result of what a check judged: the same rule on the same target or, for a rule a script
+         *     reports, on the same subject.
+         */
+        NewerResult: {
+            /** Format: date-time */
+            checkedAt: string;
+            result: components["schemas"]["CheckStatus"];
+        };
+        /**
          * @description Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's
          *     description line.
          */
@@ -36828,6 +36839,19 @@ export interface components {
         /** @enum {string} */
         Origin: "shipped" | "custom";
         /**
+         * @description A kind of record a member can own that a handover does not move: its owner is changed on its own
+         *     page. Work whose owner cannot be changed, an incident's follow-up or a management review's
+         *     action, is not one: once its owner left it waits in the program managers' work queue.
+         * @enum {string}
+         */
+        OtherOwnedKind: "vendor" | "processing_activity" | "data_subject_request" | "incident" | "vulnerability" | "risk_treatment_action" | "audit_request" | "task" | "asset";
+        /** @description How many records of a kind that a handover does not move a member owns. */
+        OtherOwnedWork: {
+            kind: components["schemas"]["OtherOwnedKind"];
+            /** Format: int64 */
+            total: number;
+        };
+        /**
          * @description Evidence records that cover a period but were recorded on another control revision than the
          *     one the period is judged by. Records on a later revision count for the period; records on an
          *     earlier revision never do.
@@ -36934,6 +36958,11 @@ export interface components {
             access: components["schemas"]["Member"];
             groups: components["schemas"]["OwnedWorkGroup"][];
             memberId: string;
+            /**
+             * @description What else in use or open the member owns that a handover does not move, by kind; only kinds
+             *     they own something of. Empty when the request names one kind.
+             */
+            otherWork: components["schemas"]["OtherOwnedWork"][];
         };
         /**
          * @description The items of one kind a member owns: how many, whether the member may own this kind (with
@@ -40266,6 +40295,8 @@ export interface components {
         };
         ProwlerImportSettingsResponse: {
             access: components["schemas"]["Member"];
+            /** @description Whether this server stores scan reports; without private evidence storage it refuses an import. */
+            documentStorageAvailable: boolean;
             settings: components["schemas"]["ProwlerImportSettings"];
             supportedReleases: components["schemas"]["ProwlerSupportedRelease"][];
             supportedVersionRange: string;
@@ -41796,6 +41827,7 @@ export interface components {
             /** Format: date */
             dueOn: string;
             id: string;
+            lastDecision: components["schemas"]["ReviewDecision"] | null;
             /**
              * Format: date-time
              * @description When the latest evidence was submitted for the request; null when none was.
@@ -50227,6 +50259,16 @@ export interface components {
              * @description When the schedule reads it next; null when it is not read on a schedule.
              */
             nextReadAt: string | null;
+            /**
+             * @description The security and trust pages on this domain that the schedule last looked at and could not
+             *     read; empty when the vendor is not read on a schedule.
+             */
+            pagesUnread: string[];
+            /**
+             * @description Whether the last read could not compare security.txt with earlier ones, because its only
+             *     contact holds hidden characters and no contact was ever shown.
+             */
+            securityTxtNotCompared: boolean;
             signals: components["schemas"]["DomainSignals"] | null;
         };
         /**
@@ -58507,6 +58549,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The same request sent again within two minutes: the first is returned and nothing is recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRequestDetail"];
+                };
+            };
             /** @description Request recorded */
             201: {
                 headers: {
@@ -61381,6 +61432,8 @@ export interface operations {
                 repository?: string;
                 /** @description true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too. */
                 current?: boolean;
+                /** @description true names on each check the newest later result of the same rule on the same target or subject, for a member who reads every check of the workspace. Defaults to false. */
+                newerResults?: boolean;
                 /** @description Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false. */
                 groupByResult?: boolean;
                 /** @description Copy status from nextCursor with afterCheckedAt and afterId. Required only for grouped cursors, otherwise omit. */
@@ -97212,7 +97265,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order */
+            /** @description Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order; and how many other records in use or open, which a handover does not move, the member owns */
             200: {
                 headers: {
                     [name: string]: unknown;

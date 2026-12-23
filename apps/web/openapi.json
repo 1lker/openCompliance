@@ -9117,6 +9117,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same request sent again within two minutes: the first is returned and nothing is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Request recorded",
             "content": {
@@ -12887,6 +12897,15 @@
             "name": "current",
             "in": "query",
             "description": "true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "newerResults",
+            "in": "query",
+            "description": "true names on each check the newest later result of the same rule on the same target or subject, for a member who reads every check of the workspace. Defaults to false.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -56598,7 +56617,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order",
+            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order; and how many other records in use or open, which a handover does not move, the member owns",
             "content": {
               "application/json": {
                 "schema": {
@@ -121400,6 +121419,17 @@
           "id": {
             "type": "string"
           },
+          "newerResult": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewerResult",
+                "description": "The newest later result of the same rule on the same target or subject, when the request asks\nfor it and there is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "provider": {
             "oneOf": [
               {
@@ -144549,6 +144579,17 @@
           },
           "linkedByMemberId": {
             "type": "string"
+          },
+          "newerResult": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NewerResult",
+                "description": "The newest later result of the same rule on the same target or subject, in the list only; absent\nwhen the linked check is the newest. The link itself keeps the result it was made with."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus",
@@ -172429,6 +172470,23 @@
         },
         "additionalProperties": false
       },
+      "NewerResult": {
+        "type": "object",
+        "description": "A later result of what a check judged: the same rule on the same target or, for a rule a script\nreports, on the same subject.",
+        "required": [
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          }
+        }
+      },
       "NextAuditMilestone": {
         "type": "object",
         "description": "Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's\ndescription line.",
@@ -177286,6 +177344,38 @@
           "custom"
         ]
       },
+      "OtherOwnedKind": {
+        "type": "string",
+        "description": "A kind of record a member can own that a handover does not move: its owner is changed on its own\npage. Work whose owner cannot be changed, an incident's follow-up or a management review's\naction, is not one: once its owner left it waits in the program managers' work queue.",
+        "enum": [
+          "vendor",
+          "processing_activity",
+          "data_subject_request",
+          "incident",
+          "vulnerability",
+          "risk_treatment_action",
+          "audit_request",
+          "task",
+          "asset"
+        ]
+      },
+      "OtherOwnedWork": {
+        "type": "object",
+        "description": "How many records of a kind that a handover does not move a member owns.",
+        "required": [
+          "kind",
+          "total"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/OtherOwnedKind"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "OtherRevisionEvidence": {
         "type": "object",
         "description": "Evidence records that cover a period but were recorded on another control revision than the\none the period is judged by. Records on a later revision count for the period; records on an\nearlier revision never do.",
@@ -177561,7 +177651,8 @@
         "required": [
           "access",
           "memberId",
-          "groups"
+          "groups",
+          "otherWork"
         ],
         "properties": {
           "access": {
@@ -177575,6 +177666,13 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "otherWork": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherOwnedWork"
+            },
+            "description": "What else in use or open the member owns that a handover does not move, by kind; only kinds\nthey own something of. Empty when the request names one kind."
           }
         }
       },
@@ -189099,12 +189197,17 @@
         "required": [
           "access",
           "settings",
+          "documentStorageAvailable",
           "supportedVersionRange",
           "supportedReleases"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "documentStorageAvailable": {
+            "type": "boolean",
+            "description": "Whether this server stores scan reports; without private evidence storage it refuses an import."
           },
           "settings": {
             "$ref": "#/components/schemas/ProwlerImportSettings"
@@ -194073,7 +194176,8 @@
           "state",
           "awaitingSubmission",
           "requirements",
-          "lastSubmittedAt"
+          "lastSubmittedAt",
+          "lastDecision"
         ],
         "properties": {
           "assignee": {
@@ -194107,6 +194211,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "lastDecision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReviewDecision",
+                "description": "What the reviewer decided on the latest submission; null while it waits for review and before\nthe first submission."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "lastSubmittedAt": {
             "type": [
@@ -223174,7 +223289,9 @@
           "addedBy",
           "signals",
           "nextReadAt",
-          "comparedSince"
+          "comparedSince",
+          "securityTxtNotCompared",
+          "pagesUnread"
         ],
         "properties": {
           "addedAt": {
@@ -223202,6 +223319,17 @@
             ],
             "format": "date-time",
             "description": "When the schedule reads it next; null when it is not read on a schedule."
+          },
+          "pagesUnread": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The security and trust pages on this domain that the schedule last looked at and could not\nread; empty when the vendor is not read on a schedule."
+          },
+          "securityTxtNotCompared": {
+            "type": "boolean",
+            "description": "Whether the last read could not compare security.txt with earlier ones, because its only\ncontact holds hidden characters and no contact was ever shown."
           },
           "signals": {
             "oneOf": [
