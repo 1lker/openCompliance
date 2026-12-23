@@ -35,7 +35,7 @@ import { GOOGLE_SCOPES, isSelectedListRun } from "./transport";
 import { reasonText, rosterAction } from "../test-catalog/display";
 import { ActionLink, Notice } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
-import type { GoogleReadRefusal, GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
+import type { GoogleAdminCoverageReason, GoogleReadRefusal, GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 
 const scheduleSubtitleText = () => connectorText("providers.googleWorkspace.scheduledRunsCollectWithTheStoredRefreshToken");
@@ -72,6 +72,42 @@ const REQUIRED_APIS = [
 function enableApiHref(service: string, project: string | null): string {
   const page = `https://console.cloud.google.com/apis/library/${service}`;
   return project ? `${page}?project=${project}` : page;
+}
+
+/** Reads through a service account of its own, so what the notice says of the Google sign-in is not its reason. */
+const ALERT_CENTER_RULE_ID = "google-workspace.alert-center-alerts-triaged";
+
+/** Why the latest run could not decide, without the open differences, which are explained beside Review. */
+function undecidedReasons(latest: NarrowedGoogleRecordedRun | null, status: GoogleWorkspaceStatus | null): readonly GoogleAdminCoverageReason[] {
+  if (!latest || isSelectedListRun(latest) || latest.receipt.check.outcome === "passed") return [];
+  // Keep the run reason once the roster changes.
+  return latest.receipt.coverageReasons.filter((reason) =>
+    reason !== "unconfirmed_roster" || !status?.roster.differences.length);
+}
+
+const isRefusedAs = (refusals: readonly GoogleReadRefusal[], kind: GoogleReadRefusal["kind"]) =>
+  refusals.some((refusal) => refusal.kind === kind);
+
+/**
+ * The reasons `PageNotice` gives together with their step, so that the tests under it do not repeat them. Follows the
+ * order of its notices. Only a refused read is one cause for every test: other reasons differ from test to test.
+ */
+function reasonsInNotice({ refreshFailed, connector, revoked, status, latest, refusals }: {
+  refreshFailed: boolean;
+  connector: Connector | undefined;
+  revoked: boolean;
+  status: GoogleWorkspaceStatus | null;
+  latest: NarrowedGoogleRecordedRun | null;
+  refusals: readonly GoogleReadRefusal[];
+}): readonly GoogleAdminCoverageReason[] {
+  if (refreshFailed || collectionBlock(connector)) return [];
+  // Some tests record refused access as a missing permission.
+  if (revoked) return ["credential_refused", "missing_permission"];
+  if (status?.grant && status.missingScopes.length > 0) {
+    // The notice names the scopes only, so a second cause stays on the tests.
+    return isRefusedAs(refusals, "api_disabled") || isRefusedAs(refusals, "not_authorized") ? [] : ["missing_permission"];
+  }
+  return undecidedReasons(latest, status).includes("missing_permission") ? ["missing_permission"] : [];
 }
 
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
@@ -143,11 +179,8 @@ function PageNotice({
     );
   }
   // The latest run could not decide: say why once, here, with the one step that fixes it.
-  if (latest && !isSelectedListRun(latest) && latest.receipt.check.outcome !== "passed" && latest.receipt.coverageReasons.length > 0) {
-    // Open differences are explained beside Review. Keep the run reason once the roster changes.
-    const reasons = latest.receipt.coverageReasons.filter((reason) =>
-      reason !== "unconfirmed_roster" || !status?.roster.differences.length);
-    if (reasons.length === 0) return null;
+  const reasons = undecidedReasons(latest, status);
+  if (latest && reasons.length > 0) {
     // A consent given after this run already answers a refused scope: only a run read since then can ask again.
     const consentedSince = status?.grant ? Date.parse(status.grant.consentedAt) > Date.parse(latest.recordedAt) : false;
     const needsConsent = reasons.includes("missing_permission") && !consentedSince;
@@ -175,7 +208,7 @@ function PageNotice({
         </Notice>
       );
     }
-    if (reasons.includes("missing_permission") && refusals.some((refusal) => refusal.kind === "not_authorized")) {
+    if (reasons.includes("missing_permission") && isRefusedAs(refusals, "not_authorized")) {
       return (
         <Notice
           status="warning"
@@ -388,6 +421,8 @@ export default function GoogleWorkspaceConnector({
 
   const customerId = viewState.latest?.receipt.customerId ?? viewState.connector?.resources[0] ?? null;
 
+  const named = reasonsInNotice({ ...viewState, revoked });
+
   const facts = (
     <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
@@ -498,6 +533,7 @@ export default function GoogleWorkspaceConnector({
       results={{
         rows: googleTestRows(viewState.latest),
         completeFor: "google_workspace",
+        isReasonNamed: (row, reason) => row.ruleId !== ALERT_CENTER_RULE_ID && named.includes(reason),
         connection: { disconnected: blocked, running: runRequested, nextRunAt: scheduleEnabled ? schedule?.nextRunAt ?? null : null, latestRun: null },
       }}
     >
