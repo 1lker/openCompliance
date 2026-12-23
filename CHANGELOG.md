@@ -132,7 +132,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   reads another account than before, where the connector's settings or the source name the account. After the update
   the number of failed and passed tests can go down where a repository is out of scope. A remediation task whose
   source is gone (repository out of scope, connector or AWS account disconnected) shows "Close by decision", which
-  closes it with a note. Upgrade applies migration `0601_connector_results_left_behind`.
+  closes it with a note. Upgrade applies migration `0603_connector_results_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 
