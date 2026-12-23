@@ -1551,6 +1551,40 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     .unwrap();
     assert_eq!(kinds, ["access_review_signed_off_by_participant"]);
 
+    // Whoever decided every account alone can't record the last removal: nobody could sign after it.
+    let (_, detail) = fixture
+        .start(
+            "alone",
+            json!({
+                "source": "pasted_list",
+                "sourceNote": "CI service accounts, 3 Jan 2027",
+                "accounts": [{ "account": "build-bot" }, { "account": "deploy-bot" }]
+            }),
+        )
+        .await;
+    let alone = detail["review"]["id"].as_str().unwrap().to_owned();
+    let today = chrono::Utc::now().date_naive().to_string();
+    let bots = ["build-bot", "deploy-bot"].map(|bot| account_id(&detail, bot));
+    for bot in &bots {
+        let (status, body) = fixture
+            .decide(
+                &fixture.priya,
+                "priya",
+                &alone,
+                bot,
+                "revoke",
+                Some("Unused"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    for (bot, expected) in bots.iter().zip([StatusCode::OK, StatusCode::FORBIDDEN]) {
+        let (status, body) = fixture
+            .record_removal(&fixture.priya, "priya", &alone, bot, &today)
+            .await;
+        assert_eq!(status, expected, "{body}");
+    }
+
     // Changing such an account keeps it too, so who decided it can't record the change alone. Once
     // somebody else decided it again, the first still took part.
     let (_, detail) = fixture

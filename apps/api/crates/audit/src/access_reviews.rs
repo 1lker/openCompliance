@@ -911,6 +911,8 @@ async fn lock_open_review(
 #[derive(FromRow)]
 struct LockedAccount {
     own: bool,
+    /// Whether it matches no member.
+    unmatched: bool,
     changed_on: Option<NaiveDate>,
     change_reference: Option<String>,
     decision: Option<AccessDecision>,
@@ -927,6 +929,7 @@ async fn lock_account(
 ) -> Result<LockedAccount, AppError> {
     sqlx::query_as::<_, LockedAccount>(
         "SELECT (account.member_id IS NOT DISTINCT FROM $4 OR $4 = ANY(account.linked_members)) AS own,
+                (account.member_id IS NULL AND account.linked_members = '{}') AS unmatched,
                 account.decision, account.decided_by_member_id, account.removed_on,
                 account.removal_reference, account.changed_on, account.change_reference
          FROM access_review_accounts account
@@ -1651,7 +1654,7 @@ pub async fn decide(
         (status = 200, description = "Removal recorded, or the same removal was already recorded; the review as it stands now", body = AccessReviewDetail),
         (status = 400, description = "Invalid removal, or a removal day before the review started or after today", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "The viewer's own account (access_review_own_account), or the session does not match", body = ApiError),
+        (status = 403, description = "The viewer's own account (access_review_own_account), somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required), or the session does not match", body = ApiError),
         (status = 404, description = "Access review or account unavailable in this scope", body = ApiError),
         (status = 409, description = "The review is signed off (access_review_completed), the account is not revoked (access_review_account_not_revoked), or another removal is recorded (access_review_removal_recorded)", body = ApiError),
         (status = 500, description = "Removal could not be stored", body = ApiError)
@@ -1686,7 +1689,7 @@ pub async fn record_removal(
     responses(
         (status = 200, description = "Change completed", body = AccessReviewDetail),
         (status = 400, description = "Invalid completion date or reference", body = ApiError),
-        (status = 403, description = "Cannot confirm own account, or somebody else has to decide this account or record its change (second_person_required)", body = ApiError),
+        (status = 403, description = "Cannot confirm own account, or somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required)", body = ApiError),
         (status = 404, description = "Review or account unavailable", body = ApiError),
         (status = 409, description = "Review or decision changed", body = ApiError)
     )
@@ -1760,13 +1763,15 @@ async fn complete_action(
     if !within {
         return Err(errors::invalid());
     }
-    // Recorded by who decided it alone, nobody could look at the account again.
-    if expected == AccessDecision::Change
+    // Once recorded, nobody can decide the account again.
+    let needs_other = work::read_decide_again(&mut tx, &member.workspace_id, id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .contains(&account_id);
+    if needs_other
+        && expected == AccessDecision::Change
+        && account.unmatched
         && account.decided_by_member_id.as_deref() == Some(member.member_id.as_str())
-        && work::read_decide_again(&mut tx, &member.workspace_id, id)
-            .await
-            .map_err(errors::database_unavailable)?
-            .contains(&account_id)
     {
         return Err(errors::forbidden(ErrorCode::SecondPersonRequired));
     }
@@ -1792,6 +1797,10 @@ async fn complete_action(
         .await
         .map_err(errors::database_input)?;
     let detail = read_detail(&mut tx, &member, id).await?;
+    // It was the last account whose second decision would have let somebody sign.
+    if needs_other && detail.lacks_signer && !detail.needs_other_decision {
+        return Err(errors::forbidden(ErrorCode::SecondPersonRequired));
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }

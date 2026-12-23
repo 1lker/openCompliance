@@ -50,7 +50,7 @@
   "completedToast": "Modification effectuée.",
   "removedToast": "Retrait enregistré.",
   "ownCompletion": "Un autre membre doit confirmer la réalisation pour votre compte.",
-  "secondPersonRecords": "Ce compte ne correspond à aucun membre et pourrait donc être le vôtre. Une autre personne enregistre la modification ou statue sur le compte.",
+  "secondPersonRecords": "Plus personne ne pourrait ensuite valider la revue. Une autre personne que celle qui a statué sur ce compte doit d'abord statuer à son tour.",
   "dateRange": "Choisissez une date entre le début de la revue et aujourd’hui (UTC).",
   "completionFailed": "Impossible d’enregistrer la réalisation. Réessayez.",
   "requestedChange": "Modification demandée",

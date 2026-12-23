@@ -50,7 +50,7 @@
   "completedToast": "Alteração concluída.",
   "removedToast": "Remoção registrada.",
   "ownCompletion": "Outro membro deve confirmar a conclusão para a sua conta.",
-  "secondPersonRecords": "Esta conta não corresponde a nenhum membro, portanto pode ser a sua. Outra pessoa registra a alteração ou decide sobre a conta.",
+  "secondPersonRecords": "Depois disso, ninguém poderia assinar a revisão. Antes, alguém diferente de quem decidiu sobre esta conta precisa decidir também.",
   "dateRange": "Escolha uma data entre o início da análise e hoje (UTC).",
   "completionFailed": "Não foi possível registrar a conclusão. Tente novamente.",
   "requestedChange": "Alteração solicitada",

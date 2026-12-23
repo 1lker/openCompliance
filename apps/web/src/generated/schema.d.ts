@@ -51518,7 +51518,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Cannot confirm own account, or somebody else has to decide this account or record its change (second_person_required); or the route does not admit the member's role */
+            /** @description Cannot confirm own account, or somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -52004,7 +52004,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The viewer's own account (access_review_own_account), or the session does not match; or the route does not admit the member's role */
+            /** @description The viewer's own account (access_review_own_account), somebody other than who decided this account has to decide it first, because nobody could sign the review off otherwise (second_person_required), or the session does not match; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
