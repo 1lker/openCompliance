@@ -163,6 +163,7 @@ impl Connections {
                 Provider::Github => github(state, workspace).await?,
                 Provider::Aws => {
                     aws_connector::review_accounts(
+                        &state.pool,
                         self.aws.as_ref().filter(|c| c.workspace() == workspace)?,
                     )
                     .await?
@@ -296,30 +297,19 @@ impl Snapshot {
                 }
             }
         }
-        // Preserve every match. Picking just one could allow another matching member
-        // to decide their own access when the directory has ambiguous links.
+        let matched = linked_members(&mut *db, workspace, &self.rows, &links)
+            .await
+            .map_err(errors::database_unavailable)?;
         sqlx::query(
             "INSERT INTO access_review_accounts
               (workspace_id, review_id, provider, fetched_at, account, display_name, email,
                groups, mfa, last_activity, member_id, linked_members, reviewer_member_id)
              SELECT $1, $2, $3, $4, r.account, r.display_name, r.email,
                     r.roles, r.mfa, r.last_activity, matched.ids[1], matched.ids, $7
-             FROM jsonb_to_recordset($5) AS r(account text, subject text, display_name text,
+             FROM jsonb_to_recordset($5) AS r(account text, display_name text,
                   email text, roles text[], mfa boolean, last_activity timestamptz)
              CROSS JOIN LATERAL (
-               SELECT ARRAY(
-                 SELECT DISTINCT m.member_id FROM workspace_members m
-                 LEFT JOIN workspace_member_profiles p USING(workspace_id, member_id)
-                 LEFT JOIN oidc_identities i USING(workspace_id, member_id)
-                 WHERE m.workspace_id = $1 AND (
-                    lower(m.member_id) = lower(r.account)
-                    OR i.subject IN (r.subject, r.account)
-                    OR lower(i.subject) = lower(r.email)
-                    OR lower(p.contact_email) IN (lower(r.email), lower(r.account))
-                    OR ($6::jsonb -> lower(r.account)) ? lower(p.contact_email)
-                    OR ($6::jsonb -> lower(r.account)) ? lower(i.subject)
-                 ) ORDER BY m.member_id
-               ) AS ids
+               SELECT ARRAY(SELECT jsonb_array_elements_text($6::jsonb -> r.account)) AS ids
              ) matched
              ORDER BY r.account",
         )
@@ -328,11 +318,51 @@ impl Snapshot {
         .bind(self.provider.as_str())
         .bind(self.fetched_at)
         .bind(sqlx::types::Json(self.rows))
-        .bind(sqlx::types::Json(links))
+        .bind(sqlx::types::Json(matched))
         .bind(reviewers.get(self.provider.as_str()))
         .execute(db)
         .await
         .map_err(errors::database_input)?;
         Ok(())
     }
+}
+
+/// The workspace members each account belongs to, by what the review calls the account. `links` are
+/// the member emails an administrator linked to a provider's user name, in lower case.
+///
+/// Every match is kept: picking just one could allow another matching member to decide their own
+/// access when the directory has ambiguous links.
+pub async fn linked_members(
+    db: &mut PgConnection,
+    workspace: &str,
+    identities: &[ReviewIdentity],
+    links: &BTreeMap<String, Vec<String>>,
+) -> Result<BTreeMap<String, Vec<String>>, sqlx::Error> {
+    let matched: Vec<(String, Vec<String>)> = sqlx::query_as(
+        "SELECT r.account, matched.ids
+         FROM jsonb_to_recordset($2) AS r(account text, user_name text, subject text, email text)
+         -- Members are known by the provider's own user name, not by a longer name for the account.
+         CROSS JOIN LATERAL (SELECT COALESCE(r.user_name, r.account) AS name) provider_user
+         CROSS JOIN LATERAL (
+           SELECT ARRAY(
+             SELECT DISTINCT m.member_id FROM workspace_members m
+             LEFT JOIN workspace_member_profiles p USING(workspace_id, member_id)
+             LEFT JOIN oidc_identities i USING(workspace_id, member_id)
+             WHERE m.workspace_id = $1 AND (
+                lower(m.member_id) = lower(provider_user.name)
+                OR i.subject IN (r.subject, provider_user.name)
+                OR lower(i.subject) = lower(r.email)
+                OR lower(p.contact_email) IN (lower(r.email), lower(provider_user.name))
+                OR ($3::jsonb -> lower(provider_user.name)) ? lower(p.contact_email)
+                OR ($3::jsonb -> lower(provider_user.name)) ? lower(i.subject)
+             ) ORDER BY m.member_id
+           ) AS ids
+         ) matched",
+    )
+    .bind(workspace)
+    .bind(sqlx::types::Json(identities))
+    .bind(sqlx::types::Json(links))
+    .fetch_all(db)
+    .await?;
+    Ok(matched.into_iter().collect())
 }
