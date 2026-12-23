@@ -42,6 +42,7 @@ import {
   type NonconformitySourceKind,
   type Severity,
 } from "./types";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -393,7 +394,7 @@ export function NonconformityFormDrawer({
           <>
             <PersonPicker
               access={access}
-              role="operator"
+              role="operator" {...TASK_OWNER}
               label={t("owner")}
               labelTooltip={t("carriesOutTheCorrectiveActionAnotherMember")}
               value={ownerMemberId}
