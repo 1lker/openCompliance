@@ -128,7 +128,9 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
     let mut upload = json!({"workspaceId": theirs, "memberId": "op", "requestId": "q"});
     upload["title"] = json!("Review");
     upload["requester"] = json!("Contoso");
-    upload["file"] = json!(base64::engine::general_purpose::STANDARD.encode(questionnaire_book()));
+    upload["file"] = json!(
+        base64::engine::general_purpose::STANDARD.encode(questionnaire_book("Is data backed up?"))
+    );
     let (status, created) = call(
         &app,
         Method::POST,

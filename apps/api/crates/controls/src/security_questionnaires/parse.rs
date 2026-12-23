@@ -462,8 +462,9 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
             .map(|(column, _)| *column);
         // The customer's own text in a question's row is never taken for a place to write, unless
         // the header says nothing but "Answer": "Response type" and "Details" may hold guidance.
-        // The person can still choose such a column. The plainer name goes first; when that column
-        // has text and another is empty, neither is taken. A hint in brackets is no part of a name.
+        // The person can still choose such a column. The plainer name goes first; when such a
+        // column has text and there is another, neither is taken. A hint in brackets is no part of
+        // a name.
         let has_text = |column: u32| {
             rows.iter()
                 .filter(|(below, row)| below > number && row.contains_key(&question))
@@ -482,11 +483,16 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
                     .map(|(column, _)| *column)
                     .find(|column| !has_text(*column))
             };
-            empty(&plain).or_else(|| match (plain.first(), empty(&longer)) {
-                (None, empty) => empty,
-                (Some((column, _)), None) if over_text => Some(*column),
-                (Some(_), _) => None,
-            })
+            match plain.as_slice() {
+                [] => empty(&longer),
+                [(column, _)] if has_text(*column) => {
+                    (over_text && empty(&longer).is_none()).then_some(*column)
+                }
+                [(first, _), ..] => plain
+                    .iter()
+                    .all(|(column, _)| !has_text(*column))
+                    .then_some(*first),
+            }
         };
         let answer = to_fill(&words.answer, true, &[Some(question), section]);
         let comment =

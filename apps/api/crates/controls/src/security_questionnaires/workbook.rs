@@ -362,12 +362,17 @@ impl Lists<'_> {
             let cells = self.book.cells(&key.0);
             self.sheets.insert(key.0.clone(), cells);
         }
+        if self.left == 0 {
+            return None;
+        }
         let left = &mut self.left;
         let found = self.sheets.get(&key.0)?.as_ref().and_then(|cells| {
-            let rows = cells.range(area.rows.0..=area.rows.1);
             // Each row counts, whether or not it has a cell in the list.
-            usable(rows.flat_map(|(_, row)| {
+            let rows = cells.range(area.rows.0..=area.rows.1).take_while(|_| {
                 *left = left.saturating_sub(1);
+                *left > 0
+            });
+            usable(rows.flat_map(|(_, row)| {
                 row.range(area.columns.0..=area.columns.1)
                     .map(|(_, choice)| choice.clone())
             }))

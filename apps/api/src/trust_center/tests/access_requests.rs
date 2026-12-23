@@ -812,7 +812,8 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     let mut next = form.clone();
     next["requestId"] = json!("second");
     next["fileName"] = json!("Review.xlsx");
-    next["file"] = json!(STANDARD.encode(questionnaire_book()));
+    // A file no other workspace holds, so erasing the contact details removes it from storage.
+    next["file"] = json!(STANDARD.encode(questionnaire_book(&format!("Is {slug} encrypted?"))));
     assert_eq!(
         call_json(&fx.app, Method::POST, &upload, None, Some(next.clone()))
             .await

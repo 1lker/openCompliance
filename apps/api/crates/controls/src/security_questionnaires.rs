@@ -1273,7 +1273,14 @@ pub async fn export(
 /// not for "No".
 fn opens_with(answer: &str, choice: &str) -> bool {
     answer.strip_prefix(choice).is_some_and(|rest| {
-        rest.is_empty() || rest.starts_with([',', '.', ';', ':', '!', '\n', '。', '、', '，'])
+        // "1,000 users" and "1.5 hours" do not say "1".
+        let ends = rest.starts_with([',', '.', ';', ':', '!', '\n', '。', '、', '，']);
+        rest.is_empty()
+            || (ends
+                && !rest
+                    .chars()
+                    .nth(1)
+                    .is_some_and(|next| next.is_ascii_digit()))
     })
 }
 
