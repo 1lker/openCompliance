@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 267] {
+fn writers() -> [Writer; 268] {
     [
         Writer {
             name: "queue workspace recovery export",
@@ -1473,6 +1473,13 @@ fn writers() -> [Writer; 267] {
             name: "import assets",
             method: Method::POST,
             path: "/api/assets/import/apply",
+            body: import_body,
+            event: None,
+        },
+        Writer {
+            name: "import people",
+            method: Method::POST,
+            path: "/api/program/policy-audience/people/import/apply",
             body: import_body,
             event: None,
         },

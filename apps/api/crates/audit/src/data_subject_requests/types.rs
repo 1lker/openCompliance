@@ -903,6 +903,8 @@ pub struct CreateDataSubjectRequest {
 pub struct UpdateDataSubjectRequest {
     pub workspace_id: String,
     pub member_id: String,
+    /// The request's `updatedAt` as the editor read it. The save is refused when the request changed since.
+    pub expected_updated_at: DateTime<Utc>,
     pub intake_channel: DsrIntakeChannel,
     pub processing_role: DsrProcessingRole,
     pub requester_type: DsrRequesterType,

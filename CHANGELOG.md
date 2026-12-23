@@ -12,6 +12,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
   working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
   Upgrade applies migration `0592_aws_accounts`.
+- Two people editing the same policy draft no longer overwrite each other without notice: the second save is
+  refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
+  after it is saved, and the name and description of a program scope entry can be changed again.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.
@@ -20,9 +23,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.
-- Import from CSV on Risks, Vendors and Assets: each register has a template and reads files of up to 1,000 rows.
+- Import from CSV on Risks, Vendors, Assets and People: each has a template and reads files of up to 1,000 rows.
   Before anything is saved, a review names each problem by its line and shows which records are already there.
   An import only adds records: one with the same name stays as it is, so the same file can be imported again.
+  People are matched by work email, never by name; importing them is offered on a computer or tablet, not on a phone.
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.

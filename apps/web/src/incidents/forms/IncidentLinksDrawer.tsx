@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { hasSavedChanges, mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField } from "../../shared/savedChanges";
+import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -10,7 +12,7 @@ import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import { useIncidentCacheSync } from "../queries";
 import { updateIncident } from "../transport";
 import type { IncidentDetail } from "../types";
-import { focusFirstInvalid, MAX_LINKED_SELECTIONS, useIncidentWrite } from "./formHelpers";
+import { focusFirstInvalid, MAX_LINKED_SELECTIONS, saveOverIncident, useIncidentWrite } from "./formHelpers";
 import {
   AffectedSystemsField,
   LinkedControlsField,
@@ -19,6 +21,7 @@ import {
   sameLinkedIds,
   type LinkedOption,
 } from "./LinkedRecordsField";
+import { linkedValue, personValue } from "./savedValues";
 
 export interface IncidentLinksDrawerProps {
   access: WorkspaceAccess;
@@ -38,6 +41,10 @@ type LinksSnapshot = {
   linkedRisks: LinkedOption[];
   linkedDocuments: LinkedOption[];
 };
+
+const LINKS_FIELDS: readonly (keyof LinksSnapshot)[] = [
+  "ownerMemberId", "affectedSystems", "linkedControls", "linkedRisks", "linkedDocuments",
+];
 
 function snapshotFromIncident(incident: IncidentDetail): LinksSnapshot {
   return {
@@ -82,13 +89,16 @@ export function IncidentLinksDrawer(props: IncidentLinksDrawerProps) {
 function IncidentLinksDrawerBody({
   access,
   isOpen,
-  incident,
+  incident: current,
   onClose,
   onSaved,
   onAccessChange,
 }: IncidentLinksDrawerProps) {
   const { t } = useTranslation("incidents-actions-registers");
   const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
+  // The incident as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [incident, setIncident] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [opened, setOpened] = useState<LinksSnapshot>(() => snapshotFromIncident(incident));
   const [draft, setDraft] = useState<LinksSnapshot>(opened);
   const [problem, setProblem] = useState<FieldProblem<LinksField> | null>(null);
@@ -97,17 +107,19 @@ function IncidentLinksDrawerBody({
   const write = useIncidentWrite(onAccessChange);
   const { syncSavedIncident } = useIncidentCacheSync(access);
 
-  const latestIncidentRef = useRef(incident);
-  latestIncidentRef.current = incident;
+  const latestIncidentRef = useRef(current);
+  latestIncidentRef.current = current;
 
   useEffect(() => {
     if (!effectiveOpen) return;
     const next = snapshotFromIncident(latestIncidentRef.current);
+    setIncident(latestIncidentRef.current);
+    setSavedChanges([]);
     setOpened(next);
     setDraft(next);
     setProblem(null);
     write.clearError();
-  }, [effectiveOpen, incident.id]);
+  }, [effectiveOpen, current.id]);
 
   useEffect(() => {
     if (focusCount > 0) focusFirstInvalid(formRef);
@@ -143,41 +155,67 @@ function IncidentLinksDrawerBody({
     return null;
   }
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: IncidentDetail) {
+    const next = snapshotFromIncident(saved);
+    const fields: SavedField<LinksSnapshot>[] = [
+      { key: "ownerMemberId", label: t("owner"), show: (values) => personValue(values.ownerMemberId, saved.owner) },
+      { key: "affectedSystems", label: t("affectedSystems"), show: (values) => linkedValue(values.affectedSystems) },
+      { key: "linkedControls", label: t("linkedControls"), show: (values) => linkedValue(values.linkedControls) },
+      { key: "linkedRisks", label: t("linkedRisks"), show: (values) => linkedValue(values.linkedRisks) },
+      { key: "linkedDocuments", label: t("linkedEvidenceDocuments"), show: (values) => linkedValue(values.linkedDocuments) },
+    ];
+    const merged = mergeSavedChanges(opened, next, draft, fields);
+    syncSavedIncident(saved);
+    setIncident(saved);
+    setOpened(next);
+    setDraft(merged.draft);
+    setSavedChanges(merged.changes);
+  }
+
   function submit() {
     if (write.busy) return;
     const nextProblem = validate();
     setProblem(nextProblem);
+    setSavedChanges([]);
     if (nextProblem) {
       setFocusCount((count) => count + 1);
       return;
     }
 
     void write.run(
-      (requestId, signal) => updateIncident(
+      (requestId, signal) => saveOverIncident(access, incident, (read) => updateIncident(
         access,
-        incident.id,
+        read.id,
         requestId,
         {
-          title: incident.title,
-          description: incident.description,
-          kind: incident.kind,
-          isExercise: incident.isExercise,
-          severity: incident.severity,
-          detectedAt: incident.detectedAt,
-          reportedAt: incident.reportedAt,
+          expectedUpdatedAt: read.updatedAt,
+          title: read.title,
+          description: read.description,
+          kind: read.kind,
+          isExercise: read.isExercise,
+          severity: read.severity,
+          detectedAt: read.detectedAt,
+          reportedAt: read.reportedAt,
           ownerMemberId: draft.ownerMemberId,
-          reporterMemberId: incident.reporterMemberId,
-          csfFunction: incident.csfFunction,
+          reporterMemberId: read.reporterMemberId,
+          csfFunction: read.csfFunction,
           affectedSystemIds: draft.affectedSystems.map((item) => item.id),
           linkedControlIds: draft.linkedControls.map((item) => item.id),
           linkedRiskIds: draft.linkedRisks.map((item) => item.id),
           linkedDocumentIds: draft.linkedDocuments.map((item) => item.id),
         },
         signal,
-      ),
+      ), (saved) => hasSavedChanges(opened, snapshotFromIncident(saved), LINKS_FIELDS), signal),
       (response) => {
         syncSavedIncident(response.incident);
         onSaved(response.incident, t("linkedRecordsUpdated"));
+      },
+      undefined,
+      (failure) => {
+        if (!(failure instanceof RecordChangedError)) return false;
+        showSavedChanges(failure.saved);
+        return true;
       },
     );
   }
@@ -204,6 +242,9 @@ function IncidentLinksDrawerBody({
       onFormChange={write.clearError}
       formRef={formRef}
     >
+      {savedChanges.length > 0 && (
+        <SavedChangesNotice changes={savedChanges} lastChange={{ by: incident.updatedBy, at: incident.updatedAt }} />
+      )}
       {!incident.ownerActive && (
         <FormSection title={t("sectionOwnership")}>
         <PersonPicker

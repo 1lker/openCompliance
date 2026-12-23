@@ -179,6 +179,21 @@
     flex: none;
   }
 
+  /* Everything folded and still too wide, as with larger text: the controls wrap and the count and sort go under them,
+   * instead of being drawn over each other. */
+  .oc-filter-bar[data-overflow-managed="true"][data-stacked="true"],
+  .oc-filter-bar[data-overflow-managed="true"][data-stacked="true"] > :is(.oc-filter-bar-controls, .oc-filter-bar-end) {
+    flex-wrap: wrap;
+  }
+
+  .oc-filter-bar[data-stacked="true"] > .oc-filter-bar-controls {
+    flex: 1 1 auto;
+  }
+
+  .oc-filter-bar[data-stacked="true"] > .oc-filter-bar-end {
+    max-inline-size: 100%;
+  }
+
   .oc-view-tabs[data-has-tabs="true"]:not([data-end-wrapped="true"]) .oc-filter-applied {
     justify-content: flex-end;
   }
