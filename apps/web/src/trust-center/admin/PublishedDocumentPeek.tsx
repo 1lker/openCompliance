@@ -197,6 +197,11 @@ function PublishedDocumentPeekBody({
                   inline
                 />
               </MetadataListItem>
+              {activeDocument.validUntil && (
+                <MetadataListItem label={t("document.validUntil")}>
+                  <DateText value={activeDocument.validUntil} />
+                </MetadataListItem>
+              )}
               {activeDocument.updatedBy && (
                 <MetadataListItem label={t("document.editor")}>
                   <Person

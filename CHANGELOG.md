@@ -279,6 +279,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   audits, management reviews and corrective actions show as text instead of links, and checks it cannot add say why.
 - An audit engagement offers "Open GitHub connection" only to members who can open that page, and tells other program
   managers whom to ask.
+- No test result of a GitHub, GitLab, Bitbucket or Azure DevOps repository counts while the repository is out of scope,
+  a failure included, because no run can replace it. The check stays readable and says since when and by whose decision.
+  Back in scope, a GitHub pull request that did not pass counts again at once and everything else from the next run.
+  Until that run the test shows insufficient evidence, whatever the other repositories say. A check result attached
+  to a control by hand is a dated record and still counts there. A pass also stops counting for good once a connector
+  reads another account than before, where the connector's settings or the source name the account. After the update the
+  number of failed and passed tests can go down where a repository is out of scope. A remediation task whose source is
+  gone (repository out of scope, connector or AWS account disconnected) shows "Close by decision", which closes it with
+  a note. Upgrade applies migration `0611_connector_results_left_behind`.
+- A published Trust Center document can have a last valid day. Program managers are told 30 days before the proof of a
+  framework shown as "Compliant" ends, and once after it. After that day the public page lists the framework by name
+  only, until a later day is set or the day is removed; publishing a newer version keeps the old day unless a new one
+  is entered. Withdrawing a document past its day covers every part of the framework and can no longer leave
+  "Compliant" behind. Documents published before have no such day and stay as they are. API clients set it as
+  `validUntil`. Activity also records what a member chose for the public page when they withdrew such a proof.
 
 ## 0.2.0 (2026-12-23)
 

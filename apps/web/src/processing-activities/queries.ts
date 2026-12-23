@@ -543,6 +543,8 @@ export function useReviseProcessingActivityMutation(access: WorkspaceAccess) {
     }) => reviseProcessingActivity(access, activityId, input, requestId, signal ?? new AbortController().signal),
     onSuccess: (saved) => {
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
+      // The server decides again whether a waiting screening can still be approved.
+      void queryClient.invalidateQueries({ queryKey: processingActivityKeys.detail(access, saved.id), exact: true });
     },
   });
 }

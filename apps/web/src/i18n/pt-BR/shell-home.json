@@ -824,7 +824,9 @@
     "auditRequestAnswered": "Solicitação de auditoria respondida",
     "auditRequestReturned": "Resposta de auditoria devolvida",
     "auditRequestMessage": "Mensagem em solicitação de auditoria",
-    "auditCompleted": "Auditoria concluída"
+    "auditCompleted": "Auditoria concluída",
+    "trustCenterProofExpiring": "Documento de apoio do Trust Center perto de vencer",
+    "trustCenterProofExpired": "Documento de apoio do Trust Center vencido"
   },
   "inbox": {
     "accessEnded": "Você não tem mais acesso a este registro",
@@ -2025,7 +2027,9 @@
     "audit_request_answered": "Sua solicitação de auditoria {{title}} foi respondida",
     "audit_request_returned": "Um auditor devolveu a resposta a {{title}}",
     "audit_request_message": "Há uma nova mensagem na solicitação de auditoria {{title}}",
-    "audit_completed": "O auditor concluiu a auditoria {{title}}"
+    "audit_completed": "O auditor concluiu a auditoria {{title}}",
+    "trust_center_proof_expiring": "{{title}} é válido até {{date}}. Depois disso, seu Trust Center mostra apenas o nome do referencial, sem “Conformidade declarada”.",
+    "trust_center_proof_expired": "{{title}} foi válido até {{date}}. Seu Trust Center agora mostra apenas o nome do referencial, sem “Conformidade declarada”."
   },
   "mention": {
     "control": "{{author}} mencionou você em um comentário sobre o controle {{title}}.",

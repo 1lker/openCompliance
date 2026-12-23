@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{TrustCenterDocumentAccess, UnprovenStatus, public_download_path};
+use super::{
+    TrustCenterDocumentAccess, UnprovenStatus, proof_expiry::EXPIRED, public_download_path,
+};
 use crate::{
     AppError, ErrorCode,
     errors::{self, conflict, invalid},
@@ -98,7 +100,7 @@ pub struct FrameworkSetting {
 
 /// The `FROM` clause of a workspace's active framework packs as `p`, joined to what the Trust
 /// Center says about each as `f`.
-const ACTIVE_FRAMEWORKS: &str = "framework_packs p
+pub(super) const ACTIVE_FRAMEWORKS: &str = "framework_packs p
     JOIN LATERAL (
         SELECT a.active FROM framework_pack_activations a
         WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
@@ -441,7 +443,8 @@ pub(crate) async fn load_frameworks(
         .map_err(errors::database_unavailable)
 }
 
-/// Every active framework as visitors see it: a certificate shows only while it is published.
+/// Every active framework as visitors see it: a certificate shows only while it is published and valid.
+/// A framework stated as compliant whose certificate expired is listed by name only.
 pub(crate) async fn load_public_frameworks(
     connection: &mut PgConnection,
     slug: &str,
@@ -455,10 +458,11 @@ pub(crate) async fn load_public_frameworks(
         certificate_id: Option<String>,
         certificate_title: Option<String>,
         certificate_access: Option<TrustCenterDocumentAccess>,
+        expired: bool,
     }
     let statement = format!(
         "SELECT p.origin, p.framework, p.name, f.status, t.id AS certificate_id, t.public_title AS certificate_title,
-                t.access AS certificate_access
+                t.access AS certificate_access, {EXPIRED} AS expired
          FROM {ACTIVE_FRAMEWORKS}
          LEFT JOIN trust_center_documents t
            ON (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
@@ -471,9 +475,25 @@ pub(crate) async fn load_public_frameworks(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
+    // One status is stated for a whole framework, so an expired part takes it from every part.
+    let expired_families: Vec<&'static str> = rows
+        .iter()
+        .filter(|row| row.expired && row.status == Some(FrameworkStatus::Compliant))
+        .filter_map(|row| family_of(row.origin, &row.framework).map(|family| family.name))
+        .collect();
     let frameworks = rows
         .into_iter()
-        .map(|row| {
+        .map(|mut row| {
+            let family = family_of(row.origin, &row.framework).map(|family| family.name);
+            if row.expired {
+                row.certificate_id = None;
+            }
+            if row.status == Some(FrameworkStatus::Compliant)
+                && (row.expired || family.is_some_and(|name| expired_families.contains(&name)))
+            {
+                row.status = None;
+                row.certificate_id = None;
+            }
             let certificate = match (
                 row.certificate_id,
                 row.certificate_title,
@@ -489,7 +509,7 @@ pub(crate) async fn load_public_frameworks(
                 _ => None,
             };
             (
-                family_of(row.origin, &row.framework).map(|family| family.name),
+                family,
                 PublicFramework {
                     name: row.name,
                     mark: (row.origin == Origin::Shipped).then_some(row.framework.clone()),
@@ -544,9 +564,17 @@ fn merge_part(listed: &mut PublicFramework, part: PublicFramework) {
     }
 }
 
+/// What a withdrawal did to the frameworks its document proved.
+pub(crate) struct Restated {
+    /// What a framework is stated as changed.
+    pub(crate) changed: bool,
+    /// The answer that decided about a listed framework; one that decided nothing is not recorded.
+    pub(crate) decided: Option<UnprovenStatus>,
+}
+
 /// Restates the frameworks shown as compliant with publication `proof`, which is being withdrawn,
-/// and tells whether any changed. Refused while one is listed and `status` is not given: visitors
-/// would read "Compliant" with nothing behind it, and nobody would have decided that. A framework
+/// and tells what it did. Refused while one is listed and `status` is not given, or keeps
+/// "Compliant" for a proof that expired: visitors would read it with nothing behind it. A framework
 /// that is not active is on no page, so nobody can be asked about it: it loses its status, or it
 /// would read "Compliant" as soon as it is activated again.
 pub(crate) async fn restate_unproven(
@@ -555,7 +583,7 @@ pub(crate) async fn restate_unproven(
     member_id: &str,
     proof: &str,
     status: Option<UnprovenStatus>,
-) -> Result<bool, AppError> {
+) -> Result<Restated, AppError> {
     // A save of the settings holds this lock while it replaces the frameworks, also the first
     // save, when there is no row to lock yet.
     sqlx::query(
@@ -583,22 +611,41 @@ pub(crate) async fn restate_unproven(
         Some(UnprovenStatus::InProgress) => Some("in_progress"),
         Some(UnprovenStatus::Unset) | None => None,
     };
-    let active = sqlx::query(
+    // Past its last day the proof had already taken "Compliant" off the page: keeping it would bring it back
+    // with nothing behind it.
+    let expired: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {EXPIRED} FROM trust_center_documents t WHERE t.workspace_id = $1 AND t.id = $2"
+    )))
+    .bind(workspace_id)
+    .bind(proof)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let undecided = match status {
+        None => true,
+        Some(UnprovenStatus::Keep) => expired,
+        Some(UnprovenStatus::InProgress | UnprovenStatus::Unset) => false,
+    };
+    let proven: Vec<i64> = sqlx::query_scalar(
         "UPDATE trust_center_frameworks SET status = $3
-         WHERE workspace_id = $1 AND certificate_publication_id = $2 AND status = 'compliant'",
+         WHERE workspace_id = $1 AND certificate_publication_id = $2 AND status = 'compliant'
+         RETURNING pack_id",
     )
     .bind(workspace_id)
     .bind(proof)
     .bind(next)
-    .execute(&mut *connection)
+    .fetch_all(&mut *connection)
     .await
-    .map_err(errors::database_input)?
-    .rows_affected();
-    if active > 0 && status.is_none() {
+    .map_err(errors::database_input)?;
+    let active = proven.len();
+    if active > 0 && undecided {
         // The caller's transaction ends here, so nothing above is kept.
         return Err(conflict(ErrorCode::FrameworkStatusUndecided));
     }
-    if active + inactive > 0 {
+    if expired && active > 0 {
+        restate_ended_families(&mut *connection, workspace_id, &proven, next).await?;
+    }
+    if active > 0 || inactive > 0 {
         // Settings opened before this must not write the old status or the withdrawn proof back.
         sqlx::query(
             "UPDATE trust_center_settings
@@ -611,7 +658,66 @@ pub(crate) async fn restate_unproven(
         .await
         .map_err(errors::database_input)?;
     }
-    Ok(inactive > 0 || (active > 0 && !matches!(status, Some(UnprovenStatus::Keep))))
+    Ok(Restated {
+        changed: inactive > 0 || (active > 0 && !matches!(status, Some(UnprovenStatus::Keep))),
+        decided: status.filter(|_| active > 0),
+    })
+}
+
+/// Gives every part of the frameworks that packs `proven` belong to the status `next`, once their proof
+/// ended, also a part "In progress": the member gave one answer for the whole framework. The page had
+/// dropped "Compliant" for it, and the proof of another part must not bring it back.
+async fn restate_ended_families(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    proven: &[i64],
+    next: Option<&str>,
+) -> Result<(), AppError> {
+    let statement = format!(
+        "SELECT p.id, p.origin, p.framework
+         FROM {ACTIVE_FRAMEWORKS} WHERE p.workspace_id = $1"
+    );
+    let parts: Vec<(i64, Origin, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&statement[..]))
+        .bind(workspace_id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let family = |origin: Origin, framework: &str| family_of(origin, framework).map(|it| it.name);
+    let ended: Vec<&str> = parts
+        .iter()
+        .filter(|(id, ..)| proven.contains(id))
+        .filter_map(|(_, origin, framework)| family(*origin, framework))
+        .collect();
+    let packs: Vec<i64> = parts
+        .iter()
+        .filter(|(_, origin, framework)| {
+            family(*origin, framework).is_some_and(|name| ended.contains(&name))
+        })
+        .map(|(id, ..)| *id)
+        .collect();
+    // A row says a status, a document or both: a part left with neither has nothing to say.
+    if next.is_none() {
+        sqlx::query(
+            "DELETE FROM trust_center_frameworks
+             WHERE workspace_id = $1 AND pack_id = ANY($2) AND certificate_publication_id IS NULL",
+        )
+        .bind(workspace_id)
+        .bind(&packs)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_input)?;
+    }
+    sqlx::query(
+        "UPDATE trust_center_frameworks SET status = $3
+         WHERE workspace_id = $1 AND pack_id = ANY($2) AND status IS NOT NULL",
+    )
+    .bind(workspace_id)
+    .bind(&packs)
+    .bind(next)
+    .execute(connection)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(())
 }
 
 /// Replaces what the public page says about the workspace's frameworks. Each entry names an

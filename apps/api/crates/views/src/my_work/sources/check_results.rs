@@ -1,7 +1,7 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     check_review::exceptions::{EXCEPTION_STATE, of_subject},
-    checks::{TASK_OPEN, follows_check_subject, names_check},
+    checks::{TASK_OPEN, follows_check_subject, left_behind, names_check},
     github_inventory,
     route_guard::MANAGE_PROGRAM,
 };
@@ -48,7 +48,8 @@ fn insufficient_evidence() -> String {
 /// - an exception was approved on it, or covered it when it arrived: accepted, and once that
 ///   exception expires, its owner's.
 ///
-/// A connector check of a test the workspace does not follow (`test_rule_needed`) asks no one.
+/// A connector check of a test the workspace does not follow (`test_rule_needed`) asks no one, and
+/// neither does one its account or repository left behind ([`left_behind`]).
 fn items(status: &str) -> String {
     // Resolve task state once per task, not once for each candidate check, and match tasks by ID
     // and by subject in two steps, so each check's subject is read once.
@@ -79,6 +80,7 @@ fn items(status: &str) -> String {
            AND recorded.tombstoned_at IS NULL
            AND recorded.status='{status}'
            AND {current_record}
+           AND NOT COALESCE({left},FALSE)
            AND (record.check_id IS NULL
                 OR record.check_id IN (SELECT check_id FROM live_connector_heads WHERE workspace_id=$1)
                 OR (record.provider='github' AND record.rule_id=ANY($10::text[]) AND NOT EXISTS (
@@ -124,6 +126,12 @@ fn items(status: &str) -> String {
                   AND (task.failure_check_id=recorded.id OR recorded.checked_at<=task.verified_at)))",
         names = names_check("recorded.id"),
         same_subject = follows_check_subject("recorded.id"),
+        left = left_behind(
+            "record.workspace_id",
+            "record.provider",
+            "record.target_id",
+            "recorded.checked_at",
+        ),
         subject = of_subject("recorded.id"),
         current_record = github_inventory::current_organization_record("record", "$10", "$11"),
         current_later_record =

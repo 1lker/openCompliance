@@ -14,7 +14,7 @@ use super::{
     choices,
     config::Config,
     destinations, inbox,
-    message::{Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE},
+    message::{Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE, format_date},
     store::{self, NewDelivery},
     transport::Failure,
     worker::{self, BeforeSetup},
@@ -314,6 +314,13 @@ fn payload_text<'a>(event: &'a EventRow, key: &str) -> Option<&'a str> {
     event.payload.0.get(key).and_then(Value::as_str)
 }
 
+/// The last valid day of a Trust Center proof, as its headline reads it.
+fn last_valid_day(event: &EventRow) -> String {
+    let day = payload_text(event, "validUntil").unwrap_or_default();
+    day.parse::<chrono::NaiveDate>()
+        .map_or_else(|_| day.to_owned(), format_date)
+}
+
 /// The kind of work that lists vendors whose public signals changed. A link that names it opens only
 /// for those who may read the signals.
 pub(super) const VENDOR_SIGNALS: &str = "vendor_signal_change";
@@ -464,6 +471,14 @@ fn message_for(
             K::AuditRequestAnswered => format!("Your audit request {title} was answered"),
             K::AuditRequestReturned => format!("An auditor returned the answer to {title}"),
             K::AuditCompleted => format!("The auditor completed the audit {title}"),
+            K::TrustCenterProofExpiring => {
+                let day = last_valid_day(first);
+                format!("Trust Center proof valid until {day}: {title}")
+            }
+            K::TrustCenterProofExpired => {
+                let day = last_valid_day(first);
+                format!("Trust Center proof was valid until {day}: {title}")
+            }
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")
             }
