@@ -886,7 +886,7 @@
     "trainingRecords": "Registros de treinamento",
     "importTrainingFile": "Importar arquivo de treinamento",
     "noTrainingFileImportedYet": "Nenhum arquivo de treinamento importado ainda.",
-    "setup": "Ainda não há conector direto para verificação de antecedentes pré-admissional. É preciso que um fornecedor confirme uma credencial somente leitura. Conecte uma ou mais fontes de RH para obter a lista de pessoas, envie um CSV estruturado de antecedentes ou campos do HRIS e envie um CSV de conclusões de treinamento ou conecte o KnowBe4."
+    "setup": "Conecte um sistema de RH para ler quem trabalha aqui. Importe os resultados de verificação de antecedentes como arquivo e importe os treinamentos concluídos ou leia-os do KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",

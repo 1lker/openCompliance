@@ -868,7 +868,7 @@
     "trainingRecords": "Schulungsdatensätze",
     "importTrainingFile": "Schulungsdatei importieren",
     "noTrainingFileImportedYet": "Noch keine Schulungsdatei importiert.",
-    "setup": "Ein direkter Konnektor für Hintergrundprüfungen vor der Einstellung ist erst verfügbar, wenn ein Anbieter Zugangsdaten mit reinem Lesezugriff bestätigt. Verbinden Sie mindestens einen Personalkonnektor für die Personalliste, laden Sie einen strukturierten CSV-Export oder HRIS-Felder zu Hintergrundprüfungen hoch und importieren Sie Schulungsabschlüsse als CSV oder verbinden Sie KnowBe4."
+    "setup": "Verbinden Sie ein Personalsystem, um zu lesen, wer hier arbeitet. Importieren Sie Ergebnisse von Hintergrundprüfungen als Datei. Schulungsabschlüsse importieren Sie ebenfalls oder lesen sie aus KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",

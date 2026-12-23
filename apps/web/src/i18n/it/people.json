@@ -886,7 +886,7 @@
     "trainingRecords": "Record di formazione",
     "importTrainingFile": "Importa file della formazione",
     "noTrainingFileImportedYet": "Nessun file della formazione importato.",
-    "setup": "Il connettore diretto per le verifiche preassuntive sarà disponibile solo quando un fornitore confermerà una credenziale in sola lettura. Connettere almeno un sistema per le risorse umane per l’elenco del personale, caricare un CSV strutturato delle verifiche o i relativi campi HRIS e caricare un CSV dei corsi completati o connettere KnowBe4."
+    "setup": "Connettere un sistema HR per leggere chi lavora qui. Importare i risultati delle verifiche dei precedenti come file e importare le formazioni completate, oppure leggerle da KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",

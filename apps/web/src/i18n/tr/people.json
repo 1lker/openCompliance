@@ -868,7 +868,7 @@
     "trainingRecords": "Eğitim kayıtları",
     "importTrainingFile": "Eğitim dosyasını içe aktar",
     "noTrainingFileImportedYet": "Henüz eğitim dosyası içe aktarılmadı.",
-    "setup": "Bir tedarikçi salt okunur erişim bilgilerini doğrulayana kadar işe alım öncesi tarama için doğrudan bir entegrasyon kullanılamaz. Kişi listesi için bir veya daha fazla İK entegrasyonu kurun. Tarama verilerini yapılandırılmış bir CSV dosyası veya İK bilgi sistemi alanları olarak yükleyin. Tamamlanan eğitimler için bir CSV dosyası yükleyin veya KnowBe4 bağlantısını kurun."
+    "setup": "Burada kimlerin çalıştığını okumak için bir İK sistemi bağlayın. Tarama sonuçlarını dosya olarak içe aktarın; tamamlanan eğitimleri de içe aktarın veya KnowBe4’ten okuyun."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",

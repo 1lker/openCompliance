@@ -868,7 +868,7 @@
     "trainingRecords": "Trainingsrecords",
     "importTrainingFile": "Trainingsbestand importeren",
     "noTrainingFileImportedYet": "Nog geen trainingsbestand geïmporteerd.",
-    "setup": "Een directe connector voor screening vóór indiensttreding is pas mogelijk als een leverancier alleen-lezen toegang bevestigt. Koppel een of meer HR-connectors voor de personeelslijst. Upload een gestructureerde CSV-export van screeningsgegevens of screeningsvelden uit je HRIS. Upload ook een CSV-export van voltooide trainingen of koppel KnowBe4."
+    "setup": "Koppel een HR-systeem om te lezen wie hier werkt. Importeer resultaten van achtergrondonderzoek als bestand, en importeer afgeronde trainingen of lees ze uit KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",

@@ -886,7 +886,7 @@
     "trainingRecords": "Registros de formación",
     "importTrainingFile": "Importar archivo de formación",
     "noTrainingFileImportedYet": "Aún no se ha importado ningún archivo de formación.",
-    "setup": "No habrá un conector directo de verificaciones previas a la contratación hasta que un proveedor confirme una credencial de solo lectura. Conecte uno o varios conectores de RR. HH. para obtener la lista de personas, suba una exportación CSV estructurada de verificaciones o los campos de verificación del HRIS y suba una exportación CSV de formación completada o conecte KnowBe4."
+    "setup": "Conecte un sistema de RR. HH. para leer quién trabaja aquí. Importe los resultados de verificación de antecedentes como archivo, e importe las formaciones completadas o léalas de KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",

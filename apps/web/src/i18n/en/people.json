@@ -868,7 +868,7 @@
     "trainingRecords": "Training records",
     "importTrainingFile": "Import training file",
     "noTrainingFileImportedYet": "No training file imported yet.",
-    "setup": "No direct pre-employment screening connector exists until a vendor confirms a read-only credential. Connect one or more HR connectors for the people roster, upload a structured screening CSV export or HRIS screening fields, and upload a training completion CSV export or connect KnowBe4."
+    "setup": "Connect an HR system to read who works here. Import background screening results as a file, and import training completions or read them from KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",

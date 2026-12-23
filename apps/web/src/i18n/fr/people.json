@@ -886,7 +886,7 @@
     "trainingRecords": "Dossiers de formation",
     "importTrainingFile": "Importer le fichier de formation",
     "noTrainingFileImportedYet": "Aucun fichier de formation n’a encore été importé.",
-    "setup": "Aucun connecteur direct de vérification avant embauche n’est disponible tant qu’un fournisseur n’a pas confirmé d’identifiants en lecture seule. Connectez un ou plusieurs systèmes RH pour l’annuaire, importez un CSV structuré de vérification ou les champs correspondants du SIRH, puis importez un CSV des formations terminées ou connectez KnowBe4."
+    "setup": "Connectez un système RH pour lire qui travaille ici. Importez les résultats de vérification des antécédents sous forme de fichier, puis importez les formations terminées ou lisez-les depuis KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
