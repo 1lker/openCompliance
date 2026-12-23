@@ -650,7 +650,7 @@ pub async fn save(
             }
         }
     }
-    let configured = saved_settings::is_configured(&mut *tx, scope, connection)
+    let before = saved_settings::setup(&mut *tx, scope, connection)
         .await
         .map_err(errors::database_unavailable)?;
     let saved = saved_settings::current(&mut *tx, scope, connection)
@@ -700,7 +700,7 @@ pub async fn save(
         connection,
         &member.workspace_id,
         &member.member_id,
-        configured,
+        &before,
         removed,
     )
     .await

@@ -17,7 +17,7 @@ import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PEEK_FINDING_ITEMS } from "./constants";
-import { enteredSettingsText, firstSentence, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
+import { enteredSettingsText, firstSentence, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
 import { answeredGaps } from "./gapSteps";
 import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
@@ -147,7 +147,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
       : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings));
   }
   if (lapsed && display) {
-    sentence = t(entry.state === "disabled" ? "tests.resultNoLongerCounts" : "tests.resultLapsed", { provider: display.label });
+    sentence = entry.state === "disabled" ? t("tests.resultNoLongerCounts", { provider: display.label }) : lapsedText(entry.provider);
   }
   const entered = result === "passed"
     ? enteredSettingsText(run?.source?.enteredSettings ?? primary?.enteredSettings) : undefined;

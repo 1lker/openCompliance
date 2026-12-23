@@ -572,6 +572,7 @@
     "noCurrentResult": "Güncel sonuç yok",
     "resultNoLongerCounts": "{{provider}} bağlı olmadığı için son sonuç artık sayılmıyor.",
     "resultLapsed": "Son sonuç çok eski ya da {{provider}} yeniden bağlanmadan önce alındı; bu yüzden artık sayılmıyor.",
+    "repositoryResultLapsed": "Son sonuç çok eski, deposu kapsamdan çıkarıldı ya da {{provider}} yeniden bağlanmadan önce alındı; bu yüzden artık sayılmıyor.",
     "sharedEvidence": "Paylaşılan kanıt",
     "openSettings": "Test ayarlarını aç",
     "range": "{{min}} ile {{max}} arası",
