@@ -2295,7 +2295,7 @@ button.oc-list-row-trigger {
  */
 .oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text {
   display: inline-flex;
-  vertical-align: bottom;
+  vertical-align: baseline;
 }
 
 /*
@@ -2305,7 +2305,17 @@ button.oc-list-row-trigger {
 .oc-list-row-meta .oc-facts-line .oc-fact > .oc-person {
   display: inline-flex;
   flex: none;
-  vertical-align: bottom;
+  vertical-align: baseline;
+}
+
+/* A chip's and a person's words stand on the line's own baseline; the icon or the avatar stays centred on them. */
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text {
+  align-items: baseline;
+}
+
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-person > .oc-person-text,
+.oc-list-row-meta .oc-facts-line .oc-status-badge > :last-child {
+  align-self: baseline;
 }
 
 .oc-list-row-meta .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {
