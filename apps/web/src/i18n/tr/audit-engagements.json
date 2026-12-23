@@ -267,7 +267,7 @@
   "retry": "Tekrar dene",
   "revokeEngagement": "Çalışmayı iptal et",
   "noGaps": "Eksik yok",
-  "anUnnamedRepositoryPosition": "adsız depo ({{position}})",
+  "anUnnamedRepositoryPosition": "Adsız depo ({{position}})",
   "collectionOfNameOverThePeriod": "Dönem boyunca {{name}} için veri toplama",
   "to": "–",
   "thePeriodHasNotStarted": "Dönem başlamadı",

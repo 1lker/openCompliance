@@ -267,7 +267,7 @@
   "retry": "Tentar novamente",
   "revokeEngagement": "Revogar trabalho",
   "noGaps": "Sem lacunas",
-  "anUnnamedRepositoryPosition": "um repositório sem nome ({{position}})",
+  "anUnnamedRepositoryPosition": "Repositório sem nome ({{position}})",
   "collectionOfNameOverThePeriod": "Coleta de {{name}} no período",
   "to": "a",
   "thePeriodHasNotStarted": "O período ainda não começou",

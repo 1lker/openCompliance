@@ -175,7 +175,7 @@ export default function EngagementResponsibilities({
       : t("responsibilities.leftEmpty");
   };
   const changeColumns: TableColumn<PeriodHolderChange>[] = [
-    { key: "when", header: t("responsibilities.when"), width: proportional(1, { minWidth: 0 }), renderCell: (change) => <DateText value={change.changedAt} withTime /> },
+    { key: "when", header: t("responsibilities.when"), width: proportional(1.3, { minWidth: 0 }), renderCell: (change) => <DateText value={change.changedAt} withTime /> },
     { key: "responsibility", header: t("responsibilities.responsibility"), width: proportional(1.2, { minWidth: 0 }), renderCell: (change) => <WrittenText><bdi>{change.name}</bdi></WrittenText> },
     { key: "change", header: t("responsibilities.change"), width: proportional(2.4, { minWidth: 0 }), renderCell: (change) => <WrittenText>{changeText(change)}</WrittenText> },
   ];

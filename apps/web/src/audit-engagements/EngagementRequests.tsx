@@ -514,7 +514,7 @@ function Thread({ title, messageLabel, thread, detail, canPost, onPost, busy, bo
           <DividerRows kind="log" aria-label={title}>
             {messages.map((message) => (
               <TightStack key={message.id}>
-                <InlineFacts items={[<Person person={message.author} inline />, <DateText value={message.postedAt} withTime />]} />
+                <InlineFacts items={[<Person person={message.author} inline size="supporting" />, <DateText value={message.postedAt} withTime />]} />
                 <WrittenText>{message.body}</WrittenText>
               </TightStack>
             ))}
@@ -835,7 +835,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
                     <InlineFacts items={[
                       request.auditorDueOn ? <NeededBy date={request.auditorDueOn} state={request.dueState} size="supporting" /> : undefined,
                       operator && isActive(request)
-                        ? (request.owner ? <Person person={request.owner} inline /> : auditT("noOwner"))
+                        ? (request.owner ? <Person person={request.owner} inline size="supporting" /> : auditT("noOwner"))
                         : undefined,
                       request.controlTitle ?? undefined,
                       request.sampleLabel ?? undefined,

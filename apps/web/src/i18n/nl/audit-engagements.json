@@ -267,7 +267,7 @@
   "retry": "Opnieuw proberen",
   "revokeEngagement": "Opdracht intrekken",
   "noGaps": "Geen hiaten",
-  "anUnnamedRepositoryPosition": "een naamloze repository ({{position}})",
+  "anUnnamedRepositoryPosition": "Naamloze repository ({{position}})",
   "collectionOfNameOverThePeriod": "Verzameling van {{name}} gedurende de periode",
   "to": "tot",
   "thePeriodHasNotStarted": "De periode is nog niet begonnen",

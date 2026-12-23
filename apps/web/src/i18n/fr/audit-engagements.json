@@ -267,7 +267,7 @@
   "retry": "Réessayer",
   "revokeEngagement": "Révoquer la mission",
   "noGaps": "Aucune lacune",
-  "anUnnamedRepositoryPosition": "un dépôt sans nom ({{position}})",
+  "anUnnamedRepositoryPosition": "Dépôt sans nom ({{position}})",
   "collectionOfNameOverThePeriod": "Collecte de {{name}} sur la période",
   "to": "au",
   "thePeriodHasNotStarted": "La période n’a pas commencé",

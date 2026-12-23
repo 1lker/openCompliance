@@ -267,7 +267,7 @@
   "retry": "Retry",
   "revokeEngagement": "Revoke engagement",
   "noGaps": "No gaps",
-  "anUnnamedRepositoryPosition": "an unnamed repository ({{position}})",
+  "anUnnamedRepositoryPosition": "Unnamed repository ({{position}})",
   "collectionOfNameOverThePeriod": "Collection of {{name}} over the period",
   "to": "to",
   "thePeriodHasNotStarted": "The period has not started",
