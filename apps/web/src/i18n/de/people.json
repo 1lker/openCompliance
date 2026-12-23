@@ -1200,6 +1200,7 @@
     "clearSearch": "Suche löschen",
     "noMatch": "Kein Konto passt zur Suche.",
     "whereFrom": "Woher die Personen kommen",
+    "chooseAnother": "Wählen Sie eine andere Quelle, um sie zu ändern.",
     "useThis": "Diese Quelle verwenden",
     "noHrSystem": "Kein HR-System ist verbunden",
     "permission": "Nutzt die Leseberechtigung {{permission}}, die die Verbindung bereits hat.",

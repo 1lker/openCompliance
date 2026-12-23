@@ -1226,6 +1226,7 @@
     "clearSearch": "Effacer la recherche",
     "noMatch": "Aucun compte ne correspond à la recherche.",
     "whereFrom": "D'où viennent les personnes",
+    "chooseAnother": "Choisissez une autre source pour la modifier.",
     "useThis": "Utiliser cette source",
     "noHrSystem": "Aucun système RH n'est connecté",
     "permission": "Utilise l'autorisation de lecture {{permission}}, que la connexion possède déjà.",

@@ -1200,6 +1200,7 @@
     "clearSearch": "Aramayı temizle",
     "noMatch": "Aramayla eşleşen hesap yok.",
     "whereFrom": "Kişiler nereden gelsin?",
+    "chooseAnother": "Değiştirmek için başka bir kaynak seçin.",
     "useThis": "Bu kaynağı kullan",
     "noHrSystem": "Bağlı bir İK sistemi yok",
     "permission": "{{permission}} okuma iznini kullanır; bağlantıda bu izin zaten var.",

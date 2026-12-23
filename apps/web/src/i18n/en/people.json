@@ -1200,6 +1200,7 @@
     "clearSearch": "Clear search",
     "noMatch": "No account matches the search.",
     "whereFrom": "Where people come from",
+    "chooseAnother": "Choose a different source to change it.",
     "useThis": "Use this source",
     "noHrSystem": "No HR system is connected",
     "permission": "Uses the read permission {{permission}}, which the connection already has.",

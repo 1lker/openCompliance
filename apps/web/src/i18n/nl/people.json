@@ -1200,6 +1200,7 @@
     "clearSearch": "Zoekopdracht wissen",
     "noMatch": "Geen account komt overeen met de zoekopdracht.",
     "whereFrom": "Waar personen vandaan komen",
+    "chooseAnother": "Kies een andere bron om deze te wijzigen.",
     "useThis": "Deze bron gebruiken",
     "noHrSystem": "Er is geen HR-systeem gekoppeld",
     "permission": "Gebruikt de leesrechten {{permission}}, die de koppeling al heeft.",

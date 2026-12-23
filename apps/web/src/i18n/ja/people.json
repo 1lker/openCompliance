@@ -1200,6 +1200,7 @@
     "clearSearch": "検索をクリア",
     "noMatch": "検索に一致するアカウントはありません。",
     "whereFrom": "ユーザー情報の取得元",
+    "chooseAnother": "変更するには別の取得元を選択してください。",
     "useThis": "この取得元を使う",
     "noHrSystem": "接続済みの人事システムはありません",
     "permission": "読み取り権限 {{permission}} を使います。接続にはすでにこの権限があります。",
