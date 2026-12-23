@@ -2269,7 +2269,7 @@
         "asset_one": "{{value}} Asset",
         "asset_other": "{{value}} Assets"
       },
-      "otherWork": "Außerdem verantwortet: {{list}}. Diese werden hier nicht übergeben. Wählen Sie die neue verantwortliche Person im jeweiligen Datensatz aus."
+      "otherWork": "Außerdem verantwortet: {{list}}. Wählen Sie die neue verantwortliche Person im jeweiligen Datensatz aus."
     },
     "moreActions": "Weitere Aktionen für {{name}}",
     "self": "{{name}} (Sie)",

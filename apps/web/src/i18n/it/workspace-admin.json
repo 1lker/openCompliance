@@ -2333,7 +2333,7 @@
         "asset_many": "{{value}} asset",
         "asset_other": "{{value}} asset"
       },
-      "otherWork": "Sono inoltre a suo carico: {{list}}. Non vengono trasferiti qui. Scegliere un nuovo responsabile in ogni record."
+      "otherWork": "Sono inoltre a suo carico: {{list}}. Scegliere un nuovo responsabile in ogni record."
     },
     "moreActions": "Altre azioni per {{name}}",
     "self": "{{name}} (Lei)",

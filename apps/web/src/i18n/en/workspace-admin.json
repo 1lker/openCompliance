@@ -2269,7 +2269,7 @@
         "asset_one": "{{value}} asset",
         "asset_other": "{{value}} assets"
       },
-      "otherWork": "Also in their name: {{list}}. These are not handed over here. Choose a new owner on each record."
+      "otherWork": "Also in their name: {{list}}. Choose a new owner on each record."
     },
     "moreActions": "More actions for {{name}}",
     "self": "{{name}} (You)",

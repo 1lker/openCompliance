@@ -1512,7 +1512,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         ],
         filled: &[Filled::Workspace, Filled::Member, Filled::Request],
         idempotent: false,
-        admits: &route_guard::MANAGE_PROGRAM,
+        admits: &route_guard::ANY_INTERNAL_MEMBER,
     },
     WriteTool {
         name: "create_internal_audit",
