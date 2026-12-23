@@ -38432,6 +38432,9 @@
         "responses": {
           "204": {
             "description": "Recorded"
+          },
+          "429": {
+            "description": "This address reported too much in the last minute or day; the banner sends a refused choice again later"
           }
         },
         "x-required-capability": "public"
@@ -77355,7 +77358,7 @@
             }
           },
           "429": {
-            "description": "Too many requests are waiting or arrived in the last hour",
+            "description": "Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -77971,7 +77974,7 @@
             }
           },
           "429": {
-            "description": "Too many requests",
+            "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -78056,7 +78059,7 @@
             }
           },
           "429": {
-            "description": "Too many submissions",
+            "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -78168,7 +78171,7 @@
             }
           },
           "429": {
-            "description": "Too many requests",
+            "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {

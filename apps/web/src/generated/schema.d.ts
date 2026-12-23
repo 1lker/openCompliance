@@ -80738,6 +80738,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description This address reported too much in the last minute or day; the banner sends a refused choice again later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listCustomRules: {
@@ -111117,7 +111124,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests are waiting or arrived in the last hour */
+            /** @description Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111556,7 +111563,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111626,7 +111633,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many submissions */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111710,7 +111717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;

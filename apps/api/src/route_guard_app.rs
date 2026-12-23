@@ -6,7 +6,7 @@ use std::path::Path;
 #[cfg(test)]
 use axum::http::Method;
 use axum::{Extension, Router};
-use open_compliance_core::outbound_mail::Mailer;
+use open_compliance_core::{outbound_mail::Mailer, signin_throttle::SignInThrottle};
 
 use crate::AppState;
 #[cfg(test)]
@@ -26,12 +26,17 @@ pub fn app(state: AppState, web_dist: &Path) -> Router {
 /// (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`, or the address chosen in a workspace's settings; on a
 /// shared installation the workspace that verified the request's host name): its anonymous Trust
 /// Center routes, the web app's assets and its pages, nothing else.
-pub fn trust_center_site(state: AppState, web_dist: &Path) -> Router {
-    open_compliance_audit::trust_center_site_routes().into_trust_center_site(
-        state,
-        web_dist,
-        open_compliance_audit::trust_center::pages::renderer(),
-    )
+///
+/// It takes the server's one throttle, which the app has too: the listener trusts the same proxies,
+/// and a visitor has one share of a public form, whichever address it is sent to.
+pub fn trust_center_site(state: AppState, web_dist: &Path, throttle: SignInThrottle) -> Router {
+    open_compliance_audit::trust_center_site_routes()
+        .into_trust_center_site(
+            state,
+            web_dist,
+            open_compliance_audit::trust_center::pages::renderer(),
+        )
+        .layer(Extension(throttle))
 }
 
 /// `router` with the server's outgoing mail, when it can send any: the app and the Trust Center
