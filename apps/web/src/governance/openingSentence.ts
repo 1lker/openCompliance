@@ -39,9 +39,10 @@ export function governanceOpening(record: Revision, isShared: boolean): Governan
       ];
   const isLate = record.reviewState === "overdue" && nextReview;
   const [strong, ...calm] = [
+    ...(record.reviewState === "due_today" ? [say("reviewToday")] : []),
     ...(isLate ? [say(isObligation ? "reviewLateObligation" : "reviewLateSystem"), say("wasDue", { date: formatInlineDate(nextReview) })] : []),
     ...gaps.filter((sentence) => sentence !== null),
-    ...(isLate ? [] : [review]),
+    ...(isLate || record.reviewState === "due_today" ? [] : [review]),
   ];
   return { strong: strong ?? review, calm: calm.slice(0, WAITING_MAX) };
 }

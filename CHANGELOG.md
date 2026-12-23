@@ -64,9 +64,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `0595_new_hires`.
 - When the server cannot read the details of an activity record, it marks that record as unreadable in the Activity
   page, the API and the export instead of refusing the whole page.
-- When the saved key or token of a source no longer works, the test result, the evidence record and the connector's
-  page say so and ask for a current one. They used to say that the source could not be reached. In `/api` answers this
-  is the new coverage reason `credential_refused`; results recorded before keep `source_unavailable`.
 - Everyone who wrote or edited a Statement of Applicability draft is refused as its independent approver, as for a
   policy, not only the person who edited it last. They can still record a single-operator approval. For a draft
   open during the update, the editors come from Activity, so someone whose edit was already purged there is not counted.
@@ -92,8 +89,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   read from a directory are still corrected in that directory.
 - A policy link sent by email follows the person's current address: when the address changes, by hand or from a
   directory, the open links end and the policies are sent to the new one.
-- A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
-  link, instead of one mail per policy.
 - The Activity page records a scope entry added, changed, retired or put back in scope, a framework turned on or off,
   a person added by hand, marked as left or given another manager, and an access review started, signed off, set to
   repeat or no longer repeated. People that a file import or a directory adds are not listed one by one. An access
@@ -110,6 +105,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Trust Center: Edit details keeps what was typed when someone else changed the document meanwhile, and shows the
   newer values beside it.
 - The server log gives a reason of its own when the shared OIDC provider could not be reached during a sign-in.
+- An edit form for the risk method, a processing activity, its review interval or a training no longer saves over
+  a change someone else made while it was open. The form keeps what was typed and shows what changed. Scripts that update
+  a training through `/api` must send its `updatedAt` as `expectedUpdatedAt`, or get a 400 that names the field.
+  The assistant tool `update_training` takes the same value as `expected_updated_at`.
+- An open access review lists the accounts to look at first, then those with high access, those a system left something
+  out about, and those with nothing unusual. Each is decided on its row, and the last group can be kept in one press.
+- On a finished access review, an AWS account kept without a console sign-in for more than 90 days is flagged.
+- Two people who change the Trust Center at the same time no longer undo each other. A form that was open while someone
+  else saved the same part keeps what was typed and shows both values. Scripts that change it with
+  `PUT /api/trust-center/settings` must send the settings' `updatedAt` as `expectedUpdatedAt`, or `null` when they were
+  never saved.
+- When the saved key or token of a source no longer works, the test result, the evidence record and the connector's
+  page say so and ask for a current one. They used to say that the source could not be reached. In `/api` answers this
+  is the new coverage reason `credential_refused`; results recorded before keep `source_unavailable`.
+- A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
+  link, instead of one mail per policy.
 
 ## 0.2.0 (2026-12-23)
 

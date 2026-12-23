@@ -48669,6 +48669,12 @@ export interface components {
             description?: string | null;
             /** Format: int32 */
             dueDays: number;
+            /**
+             * Format: date-time
+             * @description `updatedAt` of the training as it was read. An older one is refused with 409, so a save never
+             *     replaces a change its author did not see.
+             */
+            expectedUpdatedAt: string;
             materialFileId?: string | null;
             materialKind: components["schemas"]["TrainingMaterialKind"];
             materialUrl?: string | null;
@@ -48729,6 +48735,12 @@ export interface components {
              */
             customDomain?: string | null;
             design?: components["schemas"]["PageDesign"] | null;
+            /**
+             * Format: date-time
+             * @description `updatedAt` of the settings the change was made on, null while they were never saved. When they changed since,
+             *     the update is refused with `revision_changed`; without it, with `expected_updated_at_required`.
+             */
+            expectedUpdatedAt: string | null;
             /** @description The full list of questions and answers, in order; omitted preserves it. */
             faqs?: components["schemas"]["TrustCenterFaq"][] | null;
             /** @description A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it. */
@@ -112410,7 +112422,7 @@ export interface operations {
                     "application/json": components["schemas"]["TrainingDetail"];
                 };
             };
-            /** @description Invalid training (see createTraining) */
+            /** @description Invalid training (see createTraining), or `expected_updated_at_required` */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -112446,7 +112458,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Another active training has this title */
+            /** @description Another active training has this title, or `revision_changed`: the training changed since `expectedUpdatedAt` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -122548,7 +122560,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Another workspace already uses this custom domain */
+            /** @description Another workspace already uses this custom domain, or the settings changed since they were read */
             409: {
                 headers: {
                     [name: string]: unknown;

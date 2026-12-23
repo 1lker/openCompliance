@@ -127,7 +127,8 @@
       "notAssessed": "O nível de risco não foi avaliado.",
       "noOversight": "Nenhuma medida de supervisão humana está registrada.",
       "steps": "Análises deste registro",
-      "nextReviewShared": "Nesta revisão do registro, a próxima análise está marcada para {{date}}."
+      "nextReviewShared": "Nesta revisão do registro, a próxima análise está marcada para {{date}}.",
+      "reviewToday": "A análise vence hoje."
     }
   },
   "aiDraft": {

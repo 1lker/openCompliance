@@ -107,7 +107,8 @@ export interface UpdateSettingsInput {
   indexingEnabled?: boolean;
   questionnaireUploadsEnabled?: boolean;
   privacyRequestsEnabled?: boolean;
-  subprocessorsEnabled: boolean;
+  /** Omitted keeps what the settings that were read say. */
+  subprocessorsEnabled?: boolean;
   title?: string;
   summary?: string | null;
   frameworksEnabled?: boolean;

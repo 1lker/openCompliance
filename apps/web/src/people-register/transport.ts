@@ -26,7 +26,7 @@ export type TrainingMaterialKind = Schemas["TrainingMaterialKind"];
 export type TrainingMaterialFile = Schemas["TrainingMaterialFile"];
 export type MyTraining = Schemas["MyTraining"];
 export type TrainingAudienceInput = Schemas["TrainingAudienceInput"];
-export type TrainingInput = Omit<Schemas["UpdateTraining"], "workspaceId" | "memberId">;
+export type TrainingInput = Omit<Schemas["UpdateTraining"], "workspaceId" | "memberId" | "expectedUpdatedAt">;
 
 export type PeopleStatus = "active" | "left" | "all";
 export type PeopleQuery = { q: string; status: PeopleStatus; overdue: boolean; group: string | null; page: number };
@@ -287,10 +287,12 @@ export async function createTraining(access: WorkspaceAccess, input: TrainingInp
   return decodeDetail(await send(trainingsPath, access, body(access, "POST", { ...input, requestId }, signal)));
 }
 
-export async function updateTraining(access: WorkspaceAccess, id: string, input: TrainingInput,
+/** Saves over the training as it was `read`; refused with `revision_changed` when it changed since. */
+export async function updateTraining(access: WorkspaceAccess, read: Training, input: TrainingInput,
   signal: AbortSignal): Promise<TrainingDetail> {
   operatorOnly(access);
-  return decodeDetail(await send(`${trainingsPath}/${encodeURIComponent(id)}`, access, body(access, "PUT", input, signal)));
+  return decodeDetail(await send(`${trainingsPath}/${encodeURIComponent(read.id)}`, access,
+    body(access, "PUT", { ...input, expectedUpdatedAt: read.updatedAt }, signal)));
 }
 
 export async function archiveTraining(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<void> {

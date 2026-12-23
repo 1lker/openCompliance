@@ -61,6 +61,7 @@ import {
   nonconformityHref,
   type ReviewRecordTab,
 } from "./route";
+import { ManagementReviewOutcome } from "./ManagementReviewOutcome";
 import {
   AuditStatusText,
   NonconformityStatusText,
@@ -448,7 +449,7 @@ export default function ManagementReviewRecord({
               onRetry={() => void detailQuery.refetch()}
             />
           ) : (
-            <PageSkeleton kind="record" label={t("loadingManagementReview")} />
+            <PageSkeleton kind="record" label={t("loadingManagementReview")} hasOutcome hasTabs />
           )}
         </ContentStack>
       </Page>
@@ -553,6 +554,7 @@ export default function ManagementReviewRecord({
       summary={isPinned
         ? t("reviewPinned", { id: review.id, revision: formatCount(review.revision) })
         : t("reviewRevision", { id: review.id, revision: formatCount(review.revision) })}
+      isSummaryQuiet
       headingRef={headingRef}
       primaryAction={canMutate && isDraft ? (
         readyToComplete ? (
@@ -584,12 +586,14 @@ export default function ManagementReviewRecord({
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
-      facts={tab === "inputs" ? facts : undefined}
-      factsOnTab
+      facts={facts}
+      plainFacts
+      leadFacts={[t("meetingDate"), t("attendees")]}
       overlays={overlays}
     >
       {tab === "inputs" && (
         <>
+          <ManagementReviewOutcome review={review} actions={detail.actions} isPinned={isPinned || !operator} onOpenActions={() => onTab("decisions")} />
           <Region title={t("requiredReviewTopics")}>
             <Rows aria-label={t("managementReviewInputs")}>
               {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {

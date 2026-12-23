@@ -393,6 +393,11 @@ pub struct UpdateTraining {
     #[schema(required = false)]
     pub renewal_months: Option<i32>,
     pub audience: TrainingAudienceInput,
+    /// `updatedAt` of the training as it was read. An older one is refused with 409, so a save never
+    /// replaces a change its author did not see.
+    #[serde(default)]
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 /// Binds a request to the signed-in member.
@@ -863,9 +868,9 @@ async fn lock_training(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-) -> Result<(), AppError> {
-    sqlx::query_scalar::<_, i64>(
-        "SELECT id FROM trainings
+) -> Result<DateTime<Utc>, AppError> {
+    sqlx::query_scalar(
+        "SELECT updated_at FROM trainings
          WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL
          FOR UPDATE",
     )
@@ -874,7 +879,6 @@ async fn lock_training(
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?
-    .map(|_| ())
     .ok_or_else(errors::not_found)
 }
 
@@ -1336,11 +1340,11 @@ fn title_conflict(error: sqlx::Error) -> AppError {
     request_body = UpdateTraining,
     responses(
         (status = 200, description = "Training saved; its audience is now exactly the one sent, and targets kept keep their assignment dates", body = TrainingDetail),
-        (status = 400, description = "Invalid training (see createTraining)", body = ApiError),
+        (status = 400, description = "Invalid training (see createTraining), or `expected_updated_at_required`", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Training unavailable in this scope", body = ApiError),
-        (status = 409, description = "Another active training has this title", body = ApiError),
+        (status = 409, description = "Another active training has this title, or `revision_changed`: the training changed since `expectedUpdatedAt`", body = ApiError),
         (status = 500, description = "Training could not be saved", body = ApiError)
     )
 )]
@@ -1364,7 +1368,12 @@ pub async fn update(
         input.renewal_months,
         &input.audience,
     )?;
-    lock_training(&mut tx, &member, id).await?;
+    let expected_updated_at = input
+        .expected_updated_at
+        .ok_or_else(|| errors::invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+    if lock_training(&mut tx, &member, id).await? != expected_updated_at {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
     check_targets(&mut tx, &member.workspace_id, &valid).await?;
     check_material_file(&mut tx, &member.workspace_id, valid.material_file_id).await?;
     sqlx::query(

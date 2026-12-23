@@ -127,7 +127,8 @@
       "notAssessed": "Its risk level has not been assessed.",
       "noOversight": "No human oversight measures are recorded.",
       "steps": "Reviews of this record",
-      "nextReviewShared": "In this revision, the next review is set for {{date}}."
+      "nextReviewShared": "In this revision, the next review is set for {{date}}.",
+      "reviewToday": "The review is due today."
     }
   },
   "aiDraft": {
