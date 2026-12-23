@@ -114,7 +114,7 @@
   },
   "lower": {
     "de": ["thema", "anforderung", "anforderungen", "maßnahme", "kontrolle", "beschreibung", "nachweis", "nachweise", "details", "hinweise"],
-    "en": ["details", "topic", "topics", "area", "areas", "requirement", "requirements", "control", "controls", "criterion", "criteria", "description", "evidence", "guidance", "item"],
+    "en": ["details", "topic", "topics", "area", "areas", "requirement", "requirements", "control", "controls", "criterion", "criteria", "description", "evidence", "guidance"],
     "es": ["tema", "área", "requisito", "requisitos", "control", "controles", "criterio", "descripción", "evidencia", "evidencias", "detalles"],
     "fr": ["thème", "exigence", "exigences", "contrôle", "contrôles", "critère", "description", "preuve", "preuves", "détails"],
     "id": ["topik", "persyaratan", "kontrol", "kriteria", "deskripsi", "bukti", "rincian"],

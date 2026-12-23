@@ -833,24 +833,10 @@ fn doubt(
     let names_question = row
         .get(&question)
         .is_some_and(|cell| words.lower.contains(&fold(without_brackets(cell))));
-    // The nearest texts above and below in the answer column, beside another question, are the
-    // same: a prompt such as "Choose an option".
-    let is_prompt = || {
-        let same = |(_, near): &&(u32, Row)| {
-            near.get(&question).map(|cell| fold(cell)) != row.get(&question).map(|cell| fold(cell))
-                && near.get(&answer).map(|cell| fold(cell))
-                    == row.get(&answer).map(|cell| fold(cell))
-        };
-        let is_filled = |(_, near): &&(u32, Row)| near.contains_key(&answer);
-        let above = rows[..index].iter().rev().take(NEAR_ROWS_MAX);
-        let below = rows[index + 1..].iter().take(NEAR_ROWS_MAX);
-        above.clone().find(is_filled).as_ref().is_some_and(same)
-            || below.clone().find(is_filled).as_ref().is_some_and(same)
-    };
     // A topic or a type, such as "Incident response", stands where the rows above have short names
     // too, and beside an answer cell that is empty or like its neighbours. A header has a name there.
     let is_topic = |column: u32| {
-        if names_question || row.contains_key(&answer) && !is_prompt() {
+        if names_question || row.contains_key(&answer) && !is_kind(answer) {
             return false;
         }
         let Some(header) = header.filter(|header| header.contains_key(&column)) else {
@@ -937,7 +923,7 @@ fn doubt(
     });
     if row.contains_key(&answer)
         && !is_same(answer)
-        && (names_question || !asks && names_answer && !is_prompt())
+        && (names_question || !asks && names_answer && !is_kind(answer))
     {
         return Doubt::Below;
     }
@@ -1328,11 +1314,12 @@ mod tests {
                 (5, 1, Some(2))
             ]
         );
-        // A prompt that comes again further down is no header.
-        let prompts = "Question,Answer\nMFA is enforced,Choose an option\nNetwork,\nLogs are kept,Choose an option\n";
-        assert_eq!(
-            places(prompts),
-            [(2, 0, Some(1)), (3, 0, Some(1)), (4, 0, Some(1))]
+        // Nor is a header that comes again over every group one text for all.
+        let again = "Question,Answer\nA?,\nAccess,Evidence required\nLogs,\nNetwork,Evidence required\nFirewall,\n";
+        assert!(
+            places(again)[1..]
+                .iter()
+                .all(|(_, _, answer)| answer.is_none())
         );
         for lower in [
             "What the supplier must have in place,Evidence required,Comments",
