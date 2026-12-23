@@ -99,6 +99,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   run.
 - My work and Home load faster in a workspace with many open remediation tasks (migration
   `0600_faster_proof_lookup`).
+- While a new workspace is being set up, Home leads with the next setup step. Work that is overdue, due within
+  7 days or waiting on you comes first, and so do failed checks and broken connections. The step stops leading once
+  an auditor joins an engagement, or 90 days after the first framework was activated.
 
 ## 0.2.0 (2026-12-23)
 

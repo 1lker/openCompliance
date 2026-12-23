@@ -37,6 +37,7 @@ function isStage(value: unknown): value is SetupStage {
 export async function readSetupChecklist(access: WorkspaceAccess, signal: AbortSignal): Promise<SetupChecklist> {
   const { payload, status } = await requestControlResponse(checklistPath, access, { signal });
   if (status !== 200 || typeof payload.asOf !== "string" || typeof payload.complete !== "boolean"
+    || typeof payload.leadsHome !== "boolean"
     || !Array.isArray(payload.stages) || !payload.stages.every(isStage)) {
     throw new ControlScopeError();
   }
