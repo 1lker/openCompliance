@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
-use open_compliance_core::signin_throttle::{PeerAddr, SignInThrottle};
+use open_compliance_core::signin_throttle::{PeerAddr, SignInThrottle, counted_source};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use std::{
@@ -288,39 +288,95 @@ pub enum VisitorReport {
     },
 }
 
+/// Choices and scans one address may report to one site in a minute.
+const CHOICES_PER_MINUTE: u16 = 60;
+const SCANS_PER_MINUTE: u16 = 180;
+/// Choices one address may report to one site in a day. A site keeps its latest
+/// `KEPT_DECISIONS` choices, so without it one visitor could push out everyone else's within
+/// hours. An office behind one address stays well under it.
+const CHOICES_PER_DAY: u16 = 1_000;
+/// Consent choices kept per site, across all notice versions.
+const KEPT_DECISIONS: i64 = 10_000;
+const MINUTE: Duration = Duration::from_secs(60);
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+/// Addresses counted at once in each window.
+const MINUTE_SOURCES: usize = 65_536;
+const DAY_SOURCES: usize = 262_144;
+
+/// Reports counted per hashed source since the window began.
+struct ReportWindow {
+    start: Instant,
+    counts: BTreeMap<u64, u16>,
+    length: Duration,
+    sources: usize,
+}
+
+impl ReportWindow {
+    fn new(length: Duration, sources: usize) -> Self {
+        Self {
+            start: Instant::now(),
+            counts: BTreeMap::new(),
+            length,
+            sources,
+        }
+    }
+
+    fn admit(&mut self, key: u64, limit: u16) -> bool {
+        if self.start.elapsed() >= self.length {
+            self.start = Instant::now();
+            self.counts.clear();
+        }
+        if self.counts.len() >= self.sources && !self.counts.contains_key(&key) {
+            self.counts.pop_first();
+        }
+        let count = self.counts.entry(key).or_default();
+        if *count >= limit {
+            return false;
+        }
+        *count += 1;
+        true
+    }
+}
+
 // Separate per-source budgets for choices and scans. A process-random hash keeps
 // raw addresses out of the counters. Never charge the sign-in throttle itself.
 struct ReportLimits {
-    start: Instant,
-    counts: BTreeMap<u64, u16>,
+    minute: ReportWindow,
+    day: ReportWindow,
     hash: RandomState,
 }
 
 impl ReportLimits {
     fn new() -> Self {
         Self {
-            start: Instant::now(),
-            counts: BTreeMap::new(),
+            minute: ReportWindow::new(MINUTE, MINUTE_SOURCES),
+            day: ReportWindow::new(DAY, DAY_SOURCES),
             hash: RandomState::new(),
         }
     }
 
-    fn admit(&mut self, site: &str, source: IpAddr, scan: bool) -> bool {
-        if self.start.elapsed() >= Duration::from_secs(60) {
-            self.start = Instant::now();
-            self.counts.clear();
-        }
-        let key = self.hash.hash_one((site, source, scan));
-        if self.counts.len() >= 65_536 && !self.counts.contains_key(&key) {
-            self.counts.pop_first();
-        }
-        let count = self.counts.entry(key).or_default();
-        let limit = if scan { 180 } else { 60 };
-        if *count >= limit {
+    /// `visitor` is the visitor's own address, or `None` when it cannot be told. The minute is
+    /// then counted under `source`, and the day not at all: everyone behind an unknown proxy
+    /// would share it.
+    fn admit(&mut self, site: &str, source: IpAddr, visitor: Option<IpAddr>, scan: bool) -> bool {
+        let key = self
+            .hash
+            .hash_one((site, counted_source(visitor.unwrap_or(source)), scan));
+        let limit = if scan {
+            SCANS_PER_MINUTE
+        } else {
+            CHOICES_PER_MINUTE
+        };
+        if !self.minute.admit(key, limit) {
             return false;
         }
-        *count += 1;
-        true
+        match visitor {
+            Some(visitor) if !scan => {
+                let key = self.hash.hash_one((site, counted_source(visitor)));
+                self.day.admit(key, CHOICES_PER_DAY)
+            }
+            _ => true,
+        }
     }
 }
 
@@ -341,7 +397,10 @@ fn cookie_name(name: &str) -> bool {
     operation_id = "reportCookies",
     params(("site" = String, Path, description = "Public site key")),
     request_body(content = VisitorReport, content_type = "text/plain"),
-    responses((status = 204, description = "Recorded"))
+    responses(
+        (status = 204, description = "Recorded"),
+        (status = 429, description = "This address reported too much in the last minute or day; the banner sends a refused choice again later")
+    )
 )]
 pub async fn report(
     State(state): State<AppState>,
@@ -357,17 +416,22 @@ pub async fn report(
     let notice = latest(&mut tx, &site).await?.ok_or_else(not_found)?;
     let cors = allow(&headers, &notice)?;
     // Honor forwarded addresses only through the configured trusted proxy policy.
-    let source = match throttle {
-        Some(Extension(throttle)) => throttle.source_ip(peer, &headers),
-        None => peer
-            .0
-            .map_or(IpAddr::from([127, 0, 0, 1]), |addr| addr.ip()),
+    let (source, visitor) = match throttle {
+        Some(Extension(throttle)) => (
+            throttle.source_ip(peer, &headers),
+            throttle.visitor_source(peer, &headers),
+        ),
+        None => (
+            peer.0
+                .map_or(IpAddr::from([127, 0, 0, 1]), |addr| addr.ip()),
+            None,
+        ),
     };
     let scan = matches!(report, VisitorReport::Scan { .. });
     if !REPORT_LIMITS
         .lock()
         .unwrap_or_else(|err| err.into_inner())
-        .admit(&site, source, scan)
+        .admit(&site, source, visitor, scan)
     {
         return Ok((cors, StatusCode::TOO_MANY_REQUESTS).into_response());
     }
@@ -434,14 +498,14 @@ pub async fn report(
             .execute(&mut *tx)
             .await
             .map_err(db)?;
-            // Retain the latest 10,000 choices per site across all notice versions.
             sqlx::query(
                 "DELETE FROM cookie_decisions WHERE site_key = $1 AND id <= (
                      SELECT id FROM cookie_decisions WHERE site_key = $1
-                     ORDER BY id DESC OFFSET 10000 LIMIT 1
+                     ORDER BY id DESC OFFSET $2 LIMIT 1
                  )",
             )
             .bind(&site)
+            .bind(KEPT_DECISIONS)
             .execute(&mut *tx)
             .await
             .map_err(db)?;
@@ -461,18 +525,31 @@ mod tests {
         let first = IpAddr::from([192, 0, 2, 1]);
         let second = IpAddr::from([192, 0, 2, 2]);
         for _ in 0..180 {
-            assert!(limits.admit("one", first, true));
+            assert!(limits.admit("one", first, None, true));
         }
-        assert!(!limits.admit("one", first, true));
+        assert!(!limits.admit("one", first, None, true));
         for _ in 0..60 {
-            assert!(limits.admit("one", first, false));
+            assert!(limits.admit("one", first, None, false));
         }
-        assert!(!limits.admit("one", first, false));
-        assert!(limits.admit("one", second, false));
-        assert!(limits.admit("one", second, true));
-        assert!(limits.admit("two", first, false));
-        limits.start -= Duration::from_secs(60);
-        assert!(limits.admit("one", first, false));
+        assert!(!limits.admit("one", first, None, false));
+        assert!(limits.admit("one", second, None, false));
+        assert!(limits.admit("one", second, None, true));
+        assert!(limits.admit("two", first, None, false));
+        limits.minute.start -= MINUTE;
+        assert!(limits.admit("one", first, None, false));
+
+        // Minute after minute, one IPv6 subscriber reaches the day's budget and nobody else does.
+        let subscriber = |host: u16| IpAddr::from([0x2001, 0xdb8, 0, 1, 0, 0, 0, host]);
+        let mut report = |host: u16| {
+            limits.minute.counts.clear();
+            limits.admit("one", first, Some(subscriber(host)), false)
+        };
+        for host in 0..CHOICES_PER_DAY {
+            assert!(report(host));
+        }
+        assert!(!report(0));
+        assert!(limits.admit("one", second, Some(second), false));
+        assert!(limits.admit("one", second, None, false));
     }
 
     #[test]

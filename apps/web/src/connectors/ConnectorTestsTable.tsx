@@ -9,7 +9,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { gapSteps } from "../test-catalog/gapSteps";
 import { DescriptionTip } from "../ui/DescriptionTip";
 import { WrittenText } from "../ui/WrittenText";
-import { reasonText, testHref } from "../test-catalog/display";
+import { enteredSettingsText, reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
 import { useRowFindings } from "./rowFindings";
 import { formatCount } from "../ui/format";
@@ -46,6 +46,8 @@ export type ConnectorTestRow = {
   coverageReasons?: readonly CoverageReason[];
   unsetSettings?: readonly string[];
   overlappingSettings?: readonly string[];
+  /** Settings a pass rests on that the source does not report. */
+  enteredSettings?: readonly string[];
   checkedAt: string | null;
   checkId: string | null;
   /** A visible coverage fact supplied by the source, even alongside an insufficient result. */
@@ -58,7 +60,8 @@ function defaultReason(row: ConnectorTestRow, settingsNamed: boolean): string | 
   const reasons = (row.coverageReasons ?? []).filter(
     (reason) => !settingsNamed || (reason !== "setting_not_set" && reason !== "overlapping_settings"),
   );
-  return reasons.length > 0 ? reasonText([...reasons], row.unsetSettings, row.overlappingSettings) : null;
+  if (reasons.length > 0) return reasonText([...reasons], row.unsetSettings, row.overlappingSettings);
+  return enteredSettingsText(row.enteredSettings) ?? null;
 }
 
 type TableLabels = {

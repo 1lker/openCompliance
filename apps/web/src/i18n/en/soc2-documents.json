@@ -1,0 +1,161 @@
+{
+  "title": "SOC 2 documents",
+  "actions": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "edit": "Edit"
+  },
+  "state": {
+    "draft": "Draft",
+    "approved": "Approved",
+    "signed": "Signed"
+  },
+  "kind": {
+    "systemDescription": "System description",
+    "managementAssertion": "Management assertion",
+    "bridgeLetter": "Bridge letter"
+  },
+  "kindHint": {
+    "systemDescription": "The system the report covers: services, infrastructure, people, data and providers.",
+    "managementAssertion": "Management's own statement about the description and the controls.",
+    "bridgeLetter": "For customers: the time between the last type 2 report and today."
+  },
+  "reportType": {
+    "label": "Report type",
+    "type1": "SOC 2 Type 1",
+    "type2": "SOC 2 Type 2"
+  },
+  "list": {
+    "document": "Document",
+    "changed": "Changed <date/>",
+    "toFill_one": "{{value}} gap to fill",
+    "toFill_other": "{{value}} gaps to fill",
+    "empty": "No SOC 2 documents",
+    "emptyHint": "A new document starts from your recorded scope, vendors, policies and controls, and marks what is missing.",
+    "emptyReader": "Documents appear here once someone who manages the program starts one.",
+    "pages": "SOC 2 document pages",
+    "pageFailed": "Could not load more documents",
+    "loading": "Loading SOC 2 documents",
+    "failed": "Could not load SOC 2 documents"
+  },
+  "create": {
+    "title": "New document",
+    "submit": "Create draft",
+    "done": "Draft created",
+    "document": "Document",
+    "kind": "What to write",
+    "audit": "Audit",
+    "auditHint": "Fills in the period and the audit firm, and limits the draft to the audit's scope.",
+    "noAudit": "No audit",
+    "auditsLoading": "Loading audits",
+    "auditsFailed": "Audits could not be loaded. You can enter the details yourself."
+  },
+  "details": {
+    "report": "Report details",
+    "emptyHint": "A field you leave empty is marked as missing in the draft.",
+    "signatory": "Signs for management",
+    "title": "Title",
+    "companyName": "Company name",
+    "auditorFirm": "Auditor firm",
+    "asOf": "Report's as-of date",
+    "period": "Audit period",
+    "periodFrom": "Period starts",
+    "periodThrough": "Period ends",
+    "reportDate": "Report date",
+    "bridgeThrough": "Letter covers until",
+    "signatoryName": "Name",
+    "signatoryTitle": "Job title",
+    "edit": "Edit details",
+    "fill": "Fill in details",
+    "saved": "Details saved"
+  },
+  "section": {
+    "next": "Fill next gap",
+    "saveNext": "Save and go to next gap",
+    "edit": "Edit {{section}}",
+    "text": "Text",
+    "saved": "Section saved",
+    "recorded": "From your records now",
+    "recordedHint": "Your records changed after this section was written. Saving keeps the text above.",
+    "useRecorded": "Use this text",
+    "recordsDiffer": "Your records changed after this was written.",
+    "changed_one": "Records changed for {{value}} section",
+    "changed_other": "Records changed for {{value}} sections",
+    "changedHint": "Edit a marked section to compare its text with what is recorded now.",
+    "changedApprover": "Someone who manages the program compares them with the text before the document can be approved.",
+    "compare": "Compare with records"
+  },
+  "approve": {
+    "open": "Approve",
+    "title": "Approve document",
+    "submit": "Approve document",
+    "body": "You approve revision {{revision}} as management's own text. Your name and the time are recorded. A later edit needs a new approval.",
+    "ownRevision": "You wrote part of this text. Ask someone else to approve it, or confirm that you approve it alone.",
+    "alone": "Approve without an independent approver",
+    "aloneHint": "The history shows that the author approved it.",
+    "aloneMark": "Approved by its author",
+    "done": "Document approved",
+    "periodOpen": "Can be approved from {{date}}",
+    "periodOpenHint": "The time this document covers is not over yet."
+  },
+  "signed": {
+    "title": "Signed copies",
+    "add": "Add signed copy",
+    "submit": "Add signed copy",
+    "done": "Signed copy added",
+    "remove": "Remove signed copy",
+    "removeTitle": "Remove {{name}} as a signed copy?",
+    "removeHint": "The file stays in Evidence documents. The activity log keeps who removed it.",
+    "removed": "Signed copy removed",
+    "more": "More actions for {{name}}",
+    "empty": "No signed copy",
+    "emptyDraft": "Once the document is approved, download it, have it signed and add the file here.",
+    "emptyApproved": "Download the document, have it signed and add the file here. It is kept in Evidence documents."
+  },
+  "revision": {
+    "history": "History",
+    "number": "Revision {{revision}}",
+    "earlier": "You are reading revision {{revision}}, an earlier version",
+    "openCurrent": "Open current",
+    "newDraft": "Saving starts a new draft",
+    "newDraftHint": "The approved revision {{revision}} stays in the history. The new draft needs its own approval."
+  },
+  "record": {
+    "navigation": "SOC 2 document navigation",
+    "sections": "Document sections",
+    "notFound": "SOC 2 document not found",
+    "back": "Back to SOC 2 documents",
+    "loading": "Loading SOC 2 document",
+    "failed": "Could not load the document",
+    "refreshFailed": "Could not refresh the document",
+    "more": "More document actions",
+    "audit": "Audit",
+    "gaps": "Gaps to fill",
+    "changedBy": "Last changed",
+    "approvedBy": "Approved by"
+  },
+  "download": {
+    "word": "Download Word",
+    "pdf": "Download PDF",
+    "done": "Document downloaded",
+    "failed": "Could not download the document. Try again."
+  },
+  "problem": {
+    "title": "Enter a title.",
+    "tooLong": "Use {{limit}} characters or fewer.",
+    "periodOrder": "The period ends before it starts.",
+    "future": "This date is in the future.",
+    "beforePeriodEnd": "The report is dated before its period ends.",
+    "afterPeriodEnd": "The letter must cover at least one day after the period.",
+    "section": "Write the text of this section.",
+    "sectionTooLong": "Use {{limit}} characters or fewer."
+  },
+  "refusal": {
+    "changed": "Someone changed this document in the meantime. Copy your text, close this form and reload the page.",
+    "invalid": "The details were not accepted. Check the dates and the text, then try again.",
+    "incomplete": "The document still has gaps. Fill them before you approve it.",
+    "recordsChanged": "Your records changed after this was written. Close this and reload the page to compare them.",
+    "periodOpen": "The time this document covers is not over yet, so it cannot be approved.",
+    "failed": "This could not be saved. Try again."
+  }
+}

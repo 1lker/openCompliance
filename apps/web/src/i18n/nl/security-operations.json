@@ -544,6 +544,7 @@
     "licence": "Vereist een betaald abonnement of add-on bij de provider",
     "unconfirmedRoster": "Nog geen beslissing over een verschil in de ledenlijst",
     "missingSetting": "Er ontbreekt een testinstelling",
+    "enteredSettings": "{{settings}}: ingevoerd in deze werkruimte, niet gecontroleerd door Open Compliance",
     "overlappingSettings": "Testinstellingen overlappen",
     "connectHr": "HR-systeem koppelen",
     "noPeopleRoster": "Geen personeelslijst uit een HR-systeem",

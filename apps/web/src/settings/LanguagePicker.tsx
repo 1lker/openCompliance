@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Languages } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { isLanguage, languages, languageNames, resolveLanguage } from "../i18n";
+import { isLanguage, languages, languageNames, loadLanguage, resolveLanguage } from "../i18n";
 import { isExampleReadOnlyError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { SettingRow } from "../ui/layout";
@@ -55,7 +55,10 @@ export function LanguagePicker({ access, target, value }: {
           onSuccess: (saved: LanguageSettings) => {
             if (!languageMember(access)) return;
             const lng = resolveLanguage(saved.language, saved.workspaceDefault);
-            toast.done(t(account ? "account.saved" : "workspaceLanguage.saved", { lng }));
+            const say = (language: string) => {
+              toast.done(t(account ? "account.saved" : "workspaceLanguage.saved", { lng: language }));
+            };
+            loadLanguage(lng).then(() => say(lng), () => say(i18n.language));
           },
           onError: (error: Error) => {
             if (!isExampleReadOnlyError(error)) toast.failed(t(account ? "account.saveError" : "workspaceLanguage.saveError"));

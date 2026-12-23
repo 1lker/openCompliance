@@ -17,7 +17,7 @@ import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PEEK_FINDING_ITEMS } from "./constants";
-import { firstSentence, reasonText, rosterAction, scopeReason } from "./display";
+import { enteredSettingsText, firstSentence, reasonText, rosterAction, scopeReason } from "./display";
 import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
 import { changesSettings } from "./TestSettings";
@@ -139,6 +139,8 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     sentence = run?.selfReported?.coverageReason || (primary ? scopeReason(primary, ruleId ?? undefined)
       : reasonText(reasons, run?.source?.unsetSettings, run?.source?.overlappingSettings));
   }
+  const entered = result === "passed"
+    ? enteredSettingsText(run?.source?.enteredSettings ?? primary?.enteredSettings) : undefined;
   const href = mayRead && checkId ? openHref ?? evidenceHref(checkId) : undefined;
   const propose = failed && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   const items = (failed || gap) && finding ? finding.itemLabels.slice(0, PEEK_FINDING_ITEMS) : [];
@@ -155,7 +157,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
         items={items}
         remaining={finding ? finding.failing - items.length : 0}
         href={href}
-        limitation={limitation}
+        limitation={limitation ?? completeSentence(entered, i18n.language)}
         actions={(
           <>
             {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}

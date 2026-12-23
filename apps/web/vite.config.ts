@@ -1,10 +1,11 @@
 import { createReadStream, readdirSync, readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PUBLIC_NAMESPACES, ROOT_NAMESPACE } from "./src/i18n/publicNamespaces";
 import en from "./src/i18n/en.json";
 import tr from "./src/i18n/tr.json";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 /**
  * PDF.js's own resource folders the file preview reads: fonts PDFs name but do not embed, character maps, image
@@ -31,9 +32,55 @@ function pdfjsResourceFiles(): { folder: string; name: string; path: string }[] 
   });
 }
 
+/** The file a catalogue is packed in: a language's public words, or the rest of them. Null for any other module. */
+function wordsChunk(id: string): string | null {
+  const [, locale, namespace = ROOT_NAMESPACE] = /\/src\/i18n\/([^/]+?)(?:\/([^/]+))?\.json$/.exec(id) ?? [];
+  if (!locale) return null;
+  return PUBLIC_NAMESPACES.has(namespace) ? `words-public-${locale}` : `words-${locale}`;
+}
+
+/** The one stylesheet of `src/ui/styles.ts`, whose order decides which rule wins, so the build must not split it. */
+function firstStyles(id: string, context: { getModuleInfo: (id: string) => { importers: string[] } | null }): string | null {
+  if (!id.endsWith(".css")) return null;
+  return context.getModuleInfo(id)?.importers.some((importer) => importer.endsWith("/src/ui/styles.ts")) ? "styles" : null;
+}
+
+/** Fails the build when the first page of the app or of the Trust Center imports a stylesheet `styles.ts` does not list. */
+function checkFirstStyles(): Plugin {
+  return {
+    name: "first-styles",
+    apply: "build",
+    buildEnd(failure) {
+      if (failure) return;
+      const webRoot = fileURLToPath(new URL(".", import.meta.url));
+      const missing: string[] = [];
+      const seen = new Set<string>();
+      const queue = [...this.getModuleIds()].filter((id) => /\/src\/(?:App|PublicApp)\.tsx$/.test(id));
+      for (let id = queue.pop(); id; id = queue.pop()) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        if (id.endsWith(".css") && !firstStyles(id, this)) missing.push(posix.relative(webRoot, id));
+        queue.push(...(this.getModuleInfo(id)?.importedIds ?? []));
+      }
+      if (missing.length > 0) {
+        this.error(`The first page now loads ${missing.join(", ")}, which src/ui/styles.ts does not list. Import it there: `
+          + "after every stylesheet whose rules it overrides, and before motion.css and states/states.css.");
+      }
+    },
+  };
+}
+
+/**
+ * What the public Trust Center draws with, and all it imports, in one file: the workspace needs nearly all of it too,
+ * and a visitor on a slow line asks for one file instead of a hundred small ones. `PublicApp.tsx` stays out, because
+ * the workspace loads this file as well and must not run the visitor's page.
+ */
+const SHARED_ROOTS = /\/src\/(?:routes\/(?:PublicPageRoot|publicTrustCenterRoutes)|trust-center\/public\/PublicTrustCenterPage)\.tsx$/;
+
 export default defineConfig({
   plugins: [
     react(),
+    checkFirstStyles(),
     {
       // The PDF preview loads these files itself while it reads a PDF. They are served from the app's own /assets,
       // never a CDN: a self-hosted server may have no internet access, and the content security policy allows the
@@ -68,6 +115,17 @@ export default defineConfig({
     },
   ],
   build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: firstStyles, debugName: "styles" },
+            { name: wordsChunk, debugName: "words" },
+            { name: "shared", test: SHARED_ROOTS },
+          ],
+        },
+      },
+    },
     // The tab icons and the font files stay files under /assets: the app's content security policy takes images and
     // fonts from its own origin only, so an icon inlined into index.html or a small font subset inlined into the
     // stylesheet as a data: address would be refused.
