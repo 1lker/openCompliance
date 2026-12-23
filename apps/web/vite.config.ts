@@ -70,17 +70,61 @@ function checkFirstStyles(): Plugin {
   };
 }
 
+/** The files the workspace app starts from: its page and all it imports, as `index.html` names them for `main.tsx`. */
+function workspaceFiles(): Plugin {
+  return {
+    name: "workspace-files",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, { bundle }) {
+        if (!bundle) return;
+        const app = Object.values(bundle).find((file) => file.type === "chunk" && file.moduleIds.some((id) => WORKSPACE_ROOT.test(id)));
+        if (app?.type !== "chunk") throw new Error("The build has no file for src/App.tsx");
+        const files = new Set([app.fileName]);
+        for (const name of files) {
+          const file = bundle[name];
+          if (file?.type === "chunk") file.imports.forEach((imported) => files.add(imported));
+        }
+        const visitors = Object.values(bundle).filter((file) => file.type === "chunk" && file.imports.includes(app.fileName)
+          && file.moduleIds.some((id) => VISITOR_ENTRIES.test(id)));
+        if (visitors.length > 0) {
+          throw new Error(`A visitor's page would load the whole workspace app: ${visitors.map((file) => file.fileName).join(", ")} `
+            + "imports something of it. Add what it needs to COMMON_ROOTS.");
+        }
+        // What `index.html` asks for itself is already on its way.
+        const content = [...files].filter((name) => !html.includes(`/${name}"`)).join(" ");
+        return [{ tag: "meta", attrs: { name: "workspace-files", content }, injectTo: "head" }];
+      },
+    },
+  };
+}
+
 /**
  * What the public Trust Center draws with, and all it imports, in one file: the workspace needs nearly all of it too,
  * and a visitor on a slow line asks for one file instead of a hundred small ones. `PublicApp.tsx` stays out, because
  * the workspace loads this file as well and must not run the visitor's page.
  */
 const SHARED_ROOTS = /\/src\/(?:routes\/(?:PublicPageRoot|publicTrustCenterRoutes)|trust-center\/public\/PublicTrustCenterPage)\.tsx$/;
+/** What else a visitor's page and the workspace both use, kept out of the file above so the first paint does not wait for it. */
+const COMMON_ROOTS = [
+  /\/src\/(?:data\/queryClient|example-roles\/readOnlyRefusals)\.ts$/,
+  /\/src\/routes\/screens\/PublicTrustCenter(?:Access)?Screen\.tsx$/,
+  /\/src\/trust-center\/public\/PublicTrustCenter(?:Shell|Skeleton)\.tsx$/,
+  /\/node_modules\/@tanstack\/react-router\//,
+];
+/** The files a visitor of a public Trust Center starts from. */
+const VISITOR_ENTRIES = /\/src\/(?:main|PublicApp)\.tsx$/;
+/**
+ * The same for the workspace: all its first page imports, whichever screen it opens. A visitor's page must import
+ * nothing of it, which `workspaceFiles` checks.
+ */
+const WORKSPACE_ROOT = /\/src\/App\.tsx$/;
 
 export default defineConfig({
   plugins: [
     react(),
     checkFirstStyles(),
+    workspaceFiles(),
     {
       // The PDF preview loads these files itself while it reads a PDF. They are served from the app's own /assets,
       // never a CDN: a self-hosted server may have no internet access, and the content security policy allows the
@@ -122,6 +166,8 @@ export default defineConfig({
             { name: firstStyles, debugName: "styles" },
             { name: wordsChunk, debugName: "words" },
             { name: "shared", test: SHARED_ROOTS },
+            { name: "common", test: (id) => COMMON_ROOTS.some((root) => root.test(id)) },
+            { name: "workspace", test: WORKSPACE_ROOT },
           ],
         },
       },

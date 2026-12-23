@@ -50,7 +50,7 @@ import {
   type ReviewDraft,
   type SubmissionIds,
 } from "./evidenceRequestTransport";
-import type { FocusedEvidenceRequestTarget } from "./FocusedControl";
+import type { FocusedEvidenceRequestTarget } from "./controlsRoute";
 import { controlHref } from "./links";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
 import ReassignEvidenceRequestDialog from "./ReassignEvidenceRequestDialog";
