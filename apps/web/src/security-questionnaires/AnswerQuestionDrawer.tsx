@@ -13,7 +13,7 @@ import { formatInlineCount } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
-import { isValidText } from "../shared/decoders";
+import { codePointLength, isValidText } from "../shared/decoders";
 import { LONG_CONTENT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -26,7 +26,7 @@ import { AnswerSource, languageName, LibrarySource } from "./AnswerSource";
 import { opensWith } from "./choice";
 import { questionnaireKeys } from "./queries";
 import {
-  answerQuestion, createAnswer, listAnswers, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
+  answerQuestion, createAnswer, hasCommentPlace, listAnswers, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
 
 /** The choice an answer opens with, such as "Yes" in "Yes, for every account"; the person sees it before approving. */
@@ -91,7 +91,11 @@ export default function AnswerQuestionDrawer({
   /** A save was refused because someone, or a draft, answered the question first. */
   const [overtaken, setOvertaken] = useState(false);
   const [problemKey, setProblem] = useState("");
-  const problem = problemKey && t(problemKey, { limit: formatNumber(LONG_CONTENT_MAX) });
+  /** The most characters the customer's form takes for this answer. */
+  const fieldLimit = question.answerPlace?.kind === "field" ? question.answerPlace.maxLength : null;
+  const problem = problemKey && t(problemKey, {
+    limit: formatNumber(problemKey === "questionnaires.fieldLimit" && fieldLimit !== null ? fieldLimit : LONG_CONTENT_MAX),
+  });
   const serverError = useServerError(error && t(error), problem ? { field: "answer", message: problem } : undefined);
   const toast = useActionToast();
   const mutation = useRef<AbortController | null>(null);
@@ -125,6 +129,10 @@ export default function AnswerQuestionDrawer({
     if (mutation.current) return;
     if (typed !== "" && !isValidText(typed, LONG_CONTENT_MAX)) {
       setProblem("questionnaires.answerLength");
+      return;
+    }
+    if (approved && fieldLimit !== null && codePointLength(typed) > fieldLimit) {
+      setProblem("questionnaires.fieldLimit");
       return;
     }
     if (approved && choices.length > 0 && choice === null) {
@@ -184,6 +192,21 @@ export default function AnswerQuestionDrawer({
     });
   }
 
+  /** Where the approved answer goes in the customer's file. */
+  function goesInto() {
+    if (!answerPlace) return t("questionnaires.noCell");
+    if (answerPlace.kind === "field") {
+      const place = t("questionnaires.goesIntoField", { page: formatNumber(answerPlace.page) });
+      return fieldLimit === null ? place : `${place} ${t("questionnaires.fieldTakes", { limit: formatNumber(fieldLimit) })}`;
+    }
+    const { sheet, commentCell } = answerPlace;
+    const cell = named(answerPlace.cell, answerPlace.header);
+    const place = choices.length > 0 && commentCell
+      ? t("questionnaires.goesIntoBoth", { sheet, cell, comment: named(commentCell, answerPlace.commentHeader) })
+      : t("questionnaires.goesInto", { sheet, cell });
+    return answerPlace.hidden ? `${place} ${t("questionnaires.cellHidden")}` : place;
+  }
+
   const results = library.data?.items ?? [];
   return (
     <FormDrawer
@@ -203,14 +226,7 @@ export default function AnswerQuestionDrawer({
         <Text><bdi>{question.question}</bdi></Text>
         {hasFile && (
           <Text type="supporting" color="secondary">
-            {answerPlace
-              ? choices.length > 0 && answerPlace.commentCell
-                ? t("questionnaires.goesIntoBoth", {
-                  sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header), comment: named(answerPlace.commentCell, answerPlace.commentHeader),
-                })
-                : t("questionnaires.goesInto", { sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header) })
-              : t("questionnaires.noCell")}
-            {answerPlace?.hidden && ` ${t("questionnaires.cellHidden")}`}
+            {goesInto()}
           </Text>
         )}
         <TextInput
@@ -291,11 +307,12 @@ export default function AnswerQuestionDrawer({
           status={problem ? { type: "error", message: problem } : undefined}
           isDisabled={busy}
         />
-        {choices.length > 0 && answerPlace && !answerPlace.commentCell && typed !== "" && typed !== choice && (
+        {choices.length > 0 && answerPlace && !hasCommentPlace(answerPlace) && typed !== "" && typed !== choice && (
           <Notice status="info" title={t("questionnaires.choiceOnly")} description={t("questionnaires.choiceOnlyHint")} />
         )}
         {answerPlace?.replaces && (
-          <Notice status="warning" title={t("questionnaires.replacesText", { cell: answerPlace.cell })} description={answerPlace.replaces} />
+          <Notice status="warning" description={answerPlace.replaces}
+            title={answerPlace.kind === "field" ? t("questionnaires.replacesFieldText") : t("questionnaires.replacesText", { cell: answerPlace.cell })} />
         )}
         {overtaken && question.answer && typed !== question.answer.trim() && (
           <Notice status="info" title={t("questionnaires.savedMeanwhile")} description={question.answer} />
