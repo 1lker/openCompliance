@@ -726,7 +726,6 @@ export function ActivityRecordDetails({
     if (responsibilityText !== null) {
       primaryFacts.push({ key: "responsibility", content: <bdi>{responsibilityText}</bdi> });
     }
-    if (changed !== null) primaryFacts.push({ key: "changed", content: <>{changed.label}: <bdi>{changed.value}</bdi></> });
     for (const line of personLines) primaryFacts.push({ key: `person-${line}`, content: <bdi>{line}</bdi> });
     const orderedNamed = event.lifecycleEvent !== null
       ? [
