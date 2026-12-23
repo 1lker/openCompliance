@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 265] {
+fn writers() -> [Writer; 272] {
     [
         Writer {
             name: "queue workspace recovery export",
@@ -1457,6 +1457,13 @@ fn writers() -> [Writer; 265] {
             event: None,
         },
         Writer {
+            name: "import people",
+            method: Method::POST,
+            path: "/api/program/policy-audience/people/import/apply",
+            body: import_body,
+            event: None,
+        },
+        Writer {
             name: "record an asset",
             method: Method::POST,
             path: "/api/assets",
@@ -2220,6 +2227,64 @@ fn writers() -> [Writer; 265] {
                 })
             },
             event: Some("isms_register_exported"),
+        },
+        Writer {
+            name: "start a SOC 2 document",
+            method: Method::POST,
+            path: "/api/soc2-documents",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "soc2-document-lock",
+                    "kind": "system_description", "reportType": "type2", "engagementId": null,
+                    "details": {}
+                })
+            },
+            event: Some("soc2_document_saved"),
+        },
+        Writer {
+            name: "revise a SOC 2 document",
+            method: Method::PUT,
+            path: "/api/soc2-documents/1",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "soc2-revise-lock",
+                    "expectedRevision": 1, "title": "System description", "details": {}
+                })
+            },
+            event: Some("soc2_document_saved"),
+        },
+        Writer {
+            name: "approve a SOC 2 document",
+            method: Method::POST,
+            path: "/api/soc2-documents/1/approval",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "expectedRevision": 1}),
+            event: Some("soc2_document_approved"),
+        },
+        Writer {
+            name: "add a signed SOC 2 document",
+            method: Method::POST,
+            path: "/api/soc2-documents/1/signed-copies",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "revision": 1,
+                    "documentId": "1", "documentVersion": 1
+                })
+            },
+            event: Some("soc2_document_signed_copy_added"),
+        },
+        Writer {
+            name: "withdraw a signed SOC 2 document",
+            method: Method::POST,
+            path: "/api/soc2-documents/1/signed-copies/1/withdraw",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("soc2_document_signed_copy_withdrawn"),
+        },
+        Writer {
+            name: "export a SOC 2 document",
+            method: Method::POST,
+            path: "/api/soc2-documents/1/exports",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "revision": 1, "format": "docx"}),
+            event: Some("soc2_document_exported"),
         },
         Writer {
             name: "create an ISMS objective",

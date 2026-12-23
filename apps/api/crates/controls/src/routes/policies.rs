@@ -280,6 +280,28 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
+            "/program/policy-audience/people/import/preview",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::import::preview,
+            )
+            .layer(DefaultBodyLimit::disable())
+            .layer(axum::middleware::from_fn(
+                control_register::starter_controls::import::limit_body,
+            )),
+        )
+        .route(
+            "/program/policy-audience/people/import/apply",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::audience::import::apply,
+            )
+            .layer(DefaultBodyLimit::disable())
+            .layer(axum::middleware::from_fn(
+                control_register::starter_controls::import::limit_body,
+            )),
+        )
+        .route(
             "/program/policy-audience/people/sync",
             route_guard::post(
                 Members(MANAGE_PROGRAM),
