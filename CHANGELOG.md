@@ -231,11 +231,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
   withdrawal is refused with `framework_status_undecided`. A framework that is not active loses the status with its
   document, so it doesn't read "Compliant" when it is activated again.
-- More people can open Home at the same time. The server opens up to 20 database connections instead of 5, and a
-  request that still gets none after about 8 seconds answers `503 server_busy` instead of `500 access_unavailable`. In a
-  large workspace that can still happen when many people open Home at the same moment. A database that admits fewer
-  than 40 connections gets half of them used, and never fewer than 5. If other applications share your database, set
-  `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database connections](docs/self-hosting.md#database-connections)).
+- More people can open Home at the same time. The server opens up to 20 database connections instead of 5 (fewer on a
+  small server: 10 with 2 cores and 2 GB), and a request that still gets none after about 8 seconds answers `503
+  server_busy` instead of `500 access_unavailable`. In a large workspace that can still happen when many people open
+  Home at the same moment. A database that admits fewer than 40 connections gets half of them used, and never fewer
+  than 5. If other applications share your database, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database
+  connections](docs/self-hosting.md#database-connections)).
 - A "No DPIA needed" screening that waits for approval without a reason leaves My work once its activity becomes large
   scale with special categories, because nobody can approve it any more. The activity then asks to be screened again.
 - In an open access review several accounts can be selected and decided together, with one reason that is recorded on
