@@ -750,8 +750,9 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
     }
 
     if (overflowBtnRef.current) {
-      const measuredBtn = Math.ceil(overflowBtnRef.current.getBoundingClientRect().width);
-      if (measuredBtn > 0) {
+      const btnWidth = Math.ceil(overflowBtnRef.current.getBoundingClientRect().width);
+      if (btnWidth > 0) {
+        const measuredBtn = btnWidth + (Number.parseFloat(getComputedStyle(overflowBtnRef.current).marginInlineStart) || 0);
         const prevTierWidth = overflowWidthTier > 0 ? (overflowBtnWidthsRef.current[overflowWidthTier - 1] ?? 0) : 0;
         overflowBtnWidthsRef.current[overflowWidthTier] = Math.max(measuredBtn, prevTierWidth);
       }

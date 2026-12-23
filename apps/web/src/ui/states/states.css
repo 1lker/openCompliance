@@ -61,14 +61,14 @@
 }
 
 /* Below 640 px a banner's action stands under its text and in line with it, as `Notice` draws it, so the sentence keeps
- * the whole width. A banner that only folds or closes keeps its
- * chevron or its close button beside the title. */
+ * the whole width. A banner that only folds or closes keeps its chevron or its
+ * close button beside the title. */
 @media (width < 40rem) {
-  .astryx-banner:not(:has(> .astryx-banner-message + * [aria-expanded], > .astryx-banner-message + * > .astryx-banner-close:only-child)) > .astryx-banner-message:not(:last-child) {
+  .astryx-banner:not(:has(> .astryx-banner-message + * [aria-expanded], > .astryx-banner-message + * > .astryx-banner-close:first-child)) > .astryx-banner-message:not(:last-child) {
     flex-basis: calc(100% - var(--spacing-5) - var(--spacing-3));
   }
 
-  .astryx-banner:has(> .astryx-banner-icon):not(:has(> .astryx-banner-message + * [aria-expanded], > .astryx-banner-message + * > .astryx-banner-close:only-child)) > .astryx-banner-message + * {
+  .astryx-banner:has(> .astryx-banner-icon):not(:has(> .astryx-banner-message + * [aria-expanded], > .astryx-banner-message + * > .astryx-banner-close:first-child)) > .astryx-banner-message + * {
     margin-block: 0;
     margin-inline-start: calc(var(--spacing-5) + var(--spacing-3));
   }
