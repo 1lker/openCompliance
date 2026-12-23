@@ -1082,6 +1082,9 @@ fn fill_sheet(xml: &str, changes: &Changes) -> Option<String> {
         match event {
             Event::Start(element) | Event::Empty(element) => match element.local_name().as_ref() {
                 "col" => {
+                    if column_styles.len() >= RANGES_MAX {
+                        return None;
+                    }
                     if let Some(style) = style_index(attribute(&element, "style")) {
                         column_styles.push((
                             attribute(&element, "min")?.parse().ok()?,

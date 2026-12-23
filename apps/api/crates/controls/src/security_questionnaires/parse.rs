@@ -564,6 +564,10 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
     };
     let first_sure = rows.iter().position(|(_, row)| surely(row));
     for (index, (number, row)) in rows.iter().enumerate() {
+        // Before anything that reads the rows below, so that a long sheet is read once.
+        if first_sure.is_some_and(|sure| index < sure) && !heads_questions(row) {
+            continue;
+        }
         // Of several question columns ("Question ID", "Question"), the one with the most text.
         let text_below = |column: u32| -> usize {
             rows.iter()
@@ -601,9 +605,6 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
         else {
             continue;
         };
-        if first_sure.is_some_and(|sure| index < sure) && !heads_questions(row) {
-            continue;
-        }
         let end = next_header(&rows[index + 1..], row, question)
             .map_or(rows.len(), |next| index + 1 + next);
         let (section, answer, comment) = columns_of(
@@ -652,7 +653,7 @@ fn heads_questions(row: &Row) -> bool {
     !questions.is_empty() && !answers.is_empty()
 }
 
-/// The names that stand over several columns right above a header, such as "Supplier" and "Bank".
+/// The names that stand over several columns above a header, such as "Supplier" and "Bank".
 struct Groups<'a>(Option<&'a Row>, u32);
 
 impl<'a> Groups<'a> {
@@ -661,7 +662,11 @@ impl<'a> Groups<'a> {
         let row = index
             .checked_sub(1)
             .and_then(|above| rows.get(above))
-            .filter(|(number, _)| number + 1 == rows[index].0)
+            // One empty row may stand between, below which a question is none of its names.
+            .filter(|(number, row)| {
+                number + 1 == rows[index].0
+                    || number + 2 == rows[index].0 && !row.contains_key(&question)
+            })
             .map(|(_, row)| row)
             // A question, or a line such as "Company:, Acme".
             .filter(|row| {
@@ -681,7 +686,7 @@ impl<'a> Groups<'a> {
         };
         let names: Vec<(&u32, &String)> = row.range(self.1 + 1..).collect();
         let is_ours = |name: &str| {
-            !is_theirs(name)
+            !is_not_ours(name)
                 && fold(name)
                     .split(|character: char| !character.is_alphanumeric())
                     .any(|token| WORDS.ours.iter().any(|word| word == token))
@@ -690,7 +695,7 @@ impl<'a> Groups<'a> {
             return true;
         };
         match names.len() {
-            1 => !is_theirs(over),
+            1 => !is_not_ours(over),
             _ => is_ours(over) && names.iter().filter(|(_, name)| is_ours(name)).count() == 1,
         }
     }
@@ -737,7 +742,7 @@ fn columns_of(
             .filter_map(|column| Some((*column, without_hint(row.get(column)?))))
             .filter(|(column, name)| {
                 is_ours(name, names)
-                    && !is_theirs(&row[column])
+                    && !is_not_ours(&row[column])
                     && !is_split(*column)
                     && groups.allow(*column)
             })
@@ -888,24 +893,39 @@ fn is_theirs(cell: &str) -> bool {
     })
 }
 
-/// Whether a title or the name of a sheet says that the customer fills in what follows: "For
-/// internal use only", but not "For vendor use only".
+/// Whether a title, a header or the name of a sheet says that the customer fills in what stands
+/// below: "For internal use only", but not "For vendor use only".
 fn is_closed(title: &str) -> bool {
     if title.len() > 4 * TITLE_MAX {
         return false;
     }
     let title = fold(title);
-    WORDS
-        .closed
-        .iter()
-        .any(|phrase| title.contains(phrase.as_str()))
-        && !title
-            .split(|character: char| !character.is_alphanumeric())
-            .any(|token| {
-                token.chars().count() >= WORD_LETTERS_MIN
-                    && token != "the"
-                    && WORDS.ours.iter().any(|word| word == token)
+    WORDS.closed.iter().any(|phrase| {
+        title
+            .split_once(phrase.as_str())
+            .is_some_and(|(before, after)| {
+                // Whose it is stands right beside the phrase. "The" and "de" say nothing.
+                let words = |text: &str| -> Vec<String> {
+                    text.split(|character: char| !character.is_alphanumeric())
+                        .filter(|word| word.chars().count() >= OWNER_LETTERS_MIN)
+                        .map(str::to_owned)
+                        .collect()
+                };
+                let (before, after) = (words(before), words(after));
+                ![before.last(), after.first()]
+                    .into_iter()
+                    .flatten()
+                    .any(|word| WORDS.ours.contains(word))
             })
+    })
+}
+
+/// The fewest letters of a word that says whose something is, such as "your".
+const OWNER_LETTERS_MIN: usize = 4;
+
+/// Whether a header, its hints included, says that the column is not ours to fill.
+fn is_not_ours(cell: &str) -> bool {
+    is_theirs(cell) || is_closed(cell)
 }
 
 /// The most words an abbreviation at the head of a column has, such as "No." or "Ref. no.".
@@ -1059,6 +1079,8 @@ struct AnswerCells<'a> {
     numbers: Option<u32>,
     /// Whether most questions are whole ones, not names such as "MFA".
     is_written_out: bool,
+    /// The index of the first row below a gap or below a row without a question.
+    first_break: usize,
 }
 
 impl<'a> AnswerCells<'a> {
@@ -1139,6 +1161,10 @@ impl<'a> AnswerCells<'a> {
         Some(Self {
             numbers,
             is_written_out,
+            first_break: rows[first..end]
+                .windows(2)
+                .position(|pair| pair[0].0 + 1 < pair[1].0 || !pair[0].1.contains_key(&question))
+                .map_or(end, |at| first + at + 1),
             formats,
             question,
             answer,
@@ -1215,14 +1241,9 @@ impl<'a> AnswerCells<'a> {
                 .is_some_and(|(look, next)| {
                     !self.question_looks.contains(&look) && self.question_looks.contains(&next)
                 });
-        let is_after_break = || {
-            rows[self.first..=index]
-                .windows(2)
-                .any(|pair| pair[0].0 + 1 < pair[1].0 || !pair[0].1.contains_key(&self.question))
-        };
         is_title
             || self.is_written_out
-                && (is_short(asked) || row.contains_key(&self.answer) && is_after_break())
+                && (is_short(asked) || row.contains_key(&self.answer) && index >= self.first_break)
     }
 
     fn times(&self, cell: &str) -> usize {
@@ -1556,7 +1577,7 @@ fn doubt_by_name(
     };
     if !named.is_empty() {
         // "Expected response" in the same column is another one than "Response".
-        let is_plain = named == [answer] && is_one_of(&words.answer) && !is_theirs(&row[&answer]);
+        let is_plain = named == [answer] && is_one_of(&words.answer) && !is_not_ours(&row[&answer]);
         return if is_plain { row_only } else { Doubt::Below };
     }
     // The comment column has its name again.
@@ -1725,7 +1746,12 @@ fn questions(
                 doubt(rows, index, header, &columns, cells)
             });
             is_certain &= doubt != Doubt::Below;
-            is_ours &= !(row.len() == 1 && row.values().any(|cell| is_closed(cell)));
+            // A number or a version may stand beside such a title, but no answer.
+            let is_title = !columns
+                .answer_column
+                .is_some_and(|column| row.contains_key(&column))
+                && (row.len() == 1 || doubt != Doubt::None || !row.contains_key(&question_column));
+            is_ours &= !(is_title && row.values().any(|cell| is_closed(cell) && !asks(cell)));
             if let Some(column) = columns.section_column
                 && let Some(named) = text(row.get(&column).map_or("", String::as_str), TITLE_MAX)?
             {
@@ -2071,6 +2097,7 @@ mod tests {
         );
         let ours = "Question,Answer\nA?,\nFor internal use only\nB?,\nQuestion,Answer\nC?,\n";
         assert_eq!(answered(ours), [true, false, false, false]);
+        assert_eq!(answered("Question,Answer (do not fill in)\nA?,\n"), [false]);
         let groups = ",,Supplier,,Bank,\nNo.,Question,Score,Evidence,Answer,Status\n1,A?,,,,\n";
         assert_eq!(answered(groups), [false]);
         let kinds = "Question type,Answer\nYes/No,Pick one\n\nNo.,Question,Answer\n1,A?,\n";
