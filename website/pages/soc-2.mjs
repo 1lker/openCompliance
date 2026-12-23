@@ -93,14 +93,14 @@ export default guide({
   ],
   helps: {
     title: "Prepare for SOC 2 with Open Compliance",
-    intro: `<p>Open Compliance ships the SOC 2 Security category (Common Criteria CC1 to CC9) as a framework pack, with starter controls already mapped to it. It is free, open source and runs on your own server.</p>`,
+    intro: `<p>Open Compliance ships all five SOC 2 categories as framework packs. Security (Common Criteria CC1 to CC9) comes first, with starter controls already mapped to it. It is free, open source and runs on your own server.</p>`,
     points: [
       "Map each control to the CC criteria it supports and see which criteria still have no control.",
       "Collect evidence automatically from AWS, Azure, Google Cloud, GitHub, GitLab, Okta, Entra ID, Google Workspace and more, on a schedule.",
       "Track access reviews, change approvals, vulnerabilities, incidents and vendors in one place.",
       `Publish policies from ${facts.policyTemplates} templates and collect acknowledgements from every employee.`,
       "Give your auditor scoped, time-limited access and export a signed evidence package they can verify offline.",
-      "Add Availability, Confidentiality or another category as your own framework pack when your report needs it.",
+      "Turn on Availability, Confidentiality, Processing Integrity or Privacy when your report needs it.",
     ],
     image: ["controls", "Controls mapped to SOC 2 criteria in Open Compliance"],
   },
