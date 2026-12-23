@@ -364,7 +364,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   - Snyk: both tests read insufficient evidence while an active project names no target, because its repository is
     unknown.
   - Netlify: a site for which Netlify gives no `ssl_url` reads insufficient evidence.
-- A customer's security questionnaire goes back in the Excel file it came in. Upload the workbook, approve the
+- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
   answers, and **Download answered file** writes them into the customer's own cells, dropdowns included; everything
   else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
   embedded objects, data connections, links to other files or functions that fetch data is answered as before and
@@ -515,7 +515,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   [undo an update](docs/workspace-recovery.md#undo-an-update) now save the version in `.env`, and the steps to
   [restore a backup](docs/workspace-recovery.md#restore-a-backup) work as written for a server set up with
   `scripts/setup.sh`.
-- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
 - An access review reads more account lists: a CSV may separate columns with semicolons or tabs, call the account
   "Email" or "Username", and hold other columns, which are left out. A refused file says what is wrong and in which
   row, and the form offers a sample file. Your own account in a review says who decides on it.
