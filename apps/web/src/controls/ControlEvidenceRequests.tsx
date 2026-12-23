@@ -54,7 +54,7 @@ import { submissionFailure } from "./RequestSubmissionDrawer";
 import { ControlScopeError, type Control } from "./transport";
 import { invalidateControlData } from "./useControlRegister";
 import { useActionToast } from "../ui/feedback";
-import { changesControl, MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import { changesControl, MANAGE_CONTROL_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 
 type Action = { kind: "create" } | { kind: "submit" | "reassign" | "due"; id: string } | { kind: "review"; id: string; source: EvidenceRequest };
@@ -547,7 +547,7 @@ export default function ControlEvidenceRequests({
                 )}
                 <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
                 <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
-                  canDownload={access.role === "operator"} hideControlRevision />
+                  canDownload={reachesSection(access, "evidenceDocuments")} hideControlRevision />
               </TightStack>
             )}
             {request.review && (
@@ -567,7 +567,7 @@ export default function ControlEvidenceRequests({
                 </TightStack>
               </ContentStack>
             )}
-            <RequestHistory request={request} canDownload={access.role === "operator"} />
+            <RequestHistory request={request} canDownload={reachesSection(access, "evidenceDocuments")} />
             {hasPendingReviewState && selected?.kind === "review" && (
               <TightStack>
                 {busy && <RegionSkeleton label={t("loadingSubmittedEvidence")} rows={2} />}
