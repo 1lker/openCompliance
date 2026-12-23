@@ -471,6 +471,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   shows the role, the name or the holder before and after where it was recorded. Turning AI assistant access on or
   off, and creating, editing or completing a task, each has its own entry, and a task's entry opens the task. Events
   from before the update keep the words they had. A link to one event opens it however many newer events there are.
+- A first setup no longer leaves the administrator without a way back in. Home and My work ask a member who came in
+  with a link, and has no password, passkey or connected sign-in provider, to set a password. The setup form
+  requires the work email that password belongs to, and the sign-in link page names the server command that gives the only administrator a
+  new code.
+- Connectors lists the tools chosen in the setup in an open group of their own, and a list with one group opens it.
+  The setup checklist asks for controls before the program scope and the applicability statement. Without a document
+  to choose, the document form opens on the upload.
 
 ## 0.2.0 (2026-12-23)
 

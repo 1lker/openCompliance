@@ -207,6 +207,8 @@
     "name": "Su nombre",
     "required": "Introduzca su nombre.",
     "email": "Correo profesional",
+    "emailHelp": "Se usa para iniciar sesión y recibir correos.",
+    "emailRequired": "Introduzca su correo profesional.",
     "create": "Crear administrador",
     "commands": "Búsquelo con <logs/> o genere otro con <create/>.",
     "logs": "docker compose logs app",
