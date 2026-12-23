@@ -467,6 +467,8 @@ function syncActivityCaches(
     insertIfMissing?: boolean;
     latestScreening?: DpiaScreening | null;
     latestDpia?: DpiaRecord | null;
+    waitingScreening?: DpiaScreening | null;
+    waitingDpia?: DpiaRecord | null;
     invalidateRevisions?: boolean;
     invalidateScreenings?: boolean;
     invalidateDpias?: boolean;
@@ -480,14 +482,18 @@ function syncActivityCaches(
       activity: saved,
       latestScreening: options?.latestScreening !== undefined ? options.latestScreening : existingDetail.latestScreening,
       latestDpia: options?.latestDpia !== undefined ? options.latestDpia : existingDetail.latestDpia,
+      waitingScreening: options?.waitingScreening !== undefined ? options.waitingScreening : existingDetail.waitingScreening,
+      waitingDpia: options?.waitingDpia !== undefined ? options.waitingDpia : existingDetail.waitingDpia,
     });
   } else if (options?.insertIfMissing || options?.latestScreening !== undefined) {
     queryClient.setQueryData<ProcessingActivityDetail>(detailKey, {
       activity: saved,
       latestScreening: options?.latestScreening ?? null,
       latestDpia: options?.latestDpia ?? null,
+      waitingScreening: null,
+      waitingDpia: null,
     });
-  } else if (options?.latestDpia !== undefined) {
+  } else if (options?.latestDpia !== undefined || options?.waitingDpia !== undefined || options?.waitingScreening !== undefined) {
     void queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
   }
   // Refresh server-derived list counts and filters without discarding cached data.
@@ -647,8 +653,9 @@ export function useCreateDpiaScreeningMutation(access: WorkspaceAccess) {
     }) => createDpiaScreening(access, activityId, input, requestId, signal ?? new AbortController().signal),
     onSuccess: ({ activity, screening }) => {
       syncActivityCaches(queryClient, access, activity, {
-        latestScreening: screening,
-        latestDpia: null,
+        ...(screening.awaitingApproval
+          ? { waitingScreening: screening }
+          : { latestScreening: screening, latestDpia: null, waitingScreening: null, waitingDpia: null }),
         invalidateScreenings: true,
         invalidateDpias: true,
       });
@@ -661,20 +668,22 @@ export function useCreateDpiaRecordMutation(access: WorkspaceAccess) {
   return useMutation({
     mutationFn: ({
       activityId,
+      expectedVersion,
       input,
       requestId,
       signal,
     }: {
       activityId: string;
+      expectedVersion: number;
       input: CreateDpiaRecordInput;
       requestId: string;
       signal?: AbortSignal;
-    }) => createDpiaRecord(access, activityId, input, requestId, signal ?? new AbortController().signal),
+    }) => createDpiaRecord(access, activityId, expectedVersion, input, requestId, signal ?? new AbortController().signal),
     onSuccess: ({ activity, record }) => {
       void queryClient.invalidateQueries({ queryKey: assessmentKeys.options(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: assessmentKeys.pages(access, "dpia") });
       syncActivityCaches(queryClient, access, activity, {
-        latestDpia: record,
+        ...(record.awaitingApproval ? { waitingDpia: record } : { latestDpia: record, waitingDpia: null }),
         invalidateDpias: true,
       });
     },

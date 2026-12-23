@@ -2,6 +2,7 @@
 //! when it is queued, when a digest is put together and again when it is sent: a member who lost the
 //! permission or the assignment in between must not read the record's title there.
 
+use chrono::{DateTime, Utc};
 use open_compliance_controls::{
     change_records::change_open_to,
     external_findings::{FINDING_READERS, finding_open_to},
@@ -20,8 +21,8 @@ use crate::{
     notification_events::NotificationCategory,
     record_comments::{RecordKind, readable_by, record_sql},
     route_guard::{
-        ADMINISTER_OR_MANAGE_PROGRAM, ASSIGNED_WORK, MANAGE_PROGRAM, OWN_CONTROLS, READ_CHANGES,
-        READ_POLICIES, READ_TESTS, READ_VENDORS, READ_VULNERABILITIES,
+        ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ASSIGNED_WORK, MANAGE_PROGRAM, OWN_CONTROLS,
+        READ_CHANGES, READ_POLICIES, READ_TESTS, READ_VENDORS, READ_VULNERABILITIES,
     },
 };
 
@@ -90,7 +91,7 @@ pub(super) async fn still_open(
             },
             None => Ok(READ_VULNERABILITIES.admits(member)),
         },
-        "people" => Ok(MANAGE_PROGRAM.admits(member)),
+        "incidents" | "people" | "privacy" => Ok(MANAGE_PROGRAM.admits(member)),
         "policies" => Ok(READ_POLICIES.admits(member)),
         "tests" => Ok(READ_TESTS.admits(member)),
         "controls" => match link.get("request") {
@@ -115,7 +116,14 @@ pub(super) async fn still_open(
             Some(peek) => work_item_open(connection, member, peek).await,
             None => Ok(true),
         },
+        "corrective-actions" => match link.get("nonconformity") {
+            Some(id) => nonconformity_open(connection, member, id).await,
+            None => Ok(MANAGE_PROGRAM.admits(member)),
+        },
         "assigned-policies" => Ok(true),
+        // Internal audits and management reviews; an external auditor is never sent there.
+        "audits" if record == Some("internal") => Ok(MANAGE_PROGRAM.admits(member)),
+        "audits" if record == Some("questionnaires") => Ok(MANAGE_PROGRAM.admits(member)),
         "audits" if record == Some("engagements") => match link.get("engagement") {
             Some(engagement) => engagement_open(connection, member, engagement).await,
             None => Ok(member.is_reviewer() || MANAGE_PROGRAM.admits(member)),
@@ -150,6 +158,57 @@ pub(super) async fn may_be_told(
         None | Some(NotificationCategory::WorkDigest) => Ok(true),
         Some(category) => still_open(connection, member, category, &message.link_path()).await,
     }
+}
+
+/// The event an administrator's break-glass sign-in puts straight into the other administrators'
+/// inbox, under a category that is otherwise the auditors'.
+const BREAK_GLASS_EVENT: &str = "break_glass_sign_in";
+
+/// Whether `member` may still open what an item in their inbox points to.
+pub(super) async fn inbox_item_open(
+    connection: &mut PgConnection,
+    member: &Member,
+    event: &str,
+    category: &str,
+    link_path: &str,
+) -> Result<bool, sqlx::Error> {
+    if event == BREAK_GLASS_EVENT {
+        return Ok(ADMINISTER.admits(member));
+    }
+    match NotificationCategory::parse(category) {
+        Some(category) => still_open(connection, member, category, link_path).await,
+        None => Ok(false),
+    }
+}
+
+/// What a digest may still say when it is sent: only updates the member may open now, and the due
+/// work without its titles when the digest is old. `None` when nothing is left. An update whose kind
+/// was not stored is counted, not named.
+pub(super) async fn digest_now(
+    connection: &mut PgConnection,
+    member: &Member,
+    mut message: Message,
+    now: DateTime<Utc>,
+) -> Result<Option<Message>, sqlx::Error> {
+    message.count_old_due_work(now);
+    if let Message::WorkDigest {
+        updates,
+        more_updates,
+        ..
+    } = &mut message
+    {
+        for update in std::mem::take(updates) {
+            match update.category {
+                None => *more_updates += 1,
+                Some(category) => {
+                    if still_open(connection, member, category, &update.link_path).await? {
+                        updates.push(update);
+                    }
+                }
+            }
+        }
+    }
+    Ok((!message.is_empty_digest()).then_some(message))
 }
 
 async fn readable(
@@ -200,6 +259,30 @@ async fn work_item_open(
         "SELECT EXISTS (SELECT 1 FROM {table}
                         WHERE workspace_id=$1 AND id::text=$2 AND owner_member_id=$3)"
     )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+}
+
+/// A corrective action opens for members who manage the program and for its current owner.
+async fn nonconformity_open(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: &str,
+) -> Result<bool, sqlx::Error> {
+    if MANAGE_PROGRAM.admits(member) {
+        return Ok(true);
+    }
+    if !ASSIGNED_WORK.admits(member) {
+        return Ok(false);
+    }
+    sqlx::query_scalar(
+        "SELECT COALESCE((SELECT owner_member_id = $3 FROM nonconformity_revisions
+                          WHERE workspace_id = $1 AND nonconformity_id::text = $2
+                          ORDER BY revision DESC LIMIT 1), FALSE)",
+    )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(&member.member_id)

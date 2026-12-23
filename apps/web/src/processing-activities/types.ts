@@ -132,6 +132,9 @@ export interface ProcessingActivityDetail {
   activity: ProcessingActivity;
   latestScreening: DpiaScreening | null;
   latestDpia: DpiaRecord | null;
+  /** The newest screening and DPIA version while they wait for the approver they name. */
+  waitingScreening: DpiaScreening | null;
+  waitingDpia: DpiaRecord | null;
 }
 
 export interface ProcessingActivityRevisionsPage {
@@ -198,7 +201,7 @@ export type CreateDpiaScreeningInput = Omit<
 
 export type CreateDpiaRecordInput = Omit<
   components["schemas"]["RecordDpia"],
-  "workspaceId" | "memberId" | "requestId"
+  "workspaceId" | "memberId" | "requestId" | "expectedVersion"
 >;
 
 export type CreateProcessingExportInput = Omit<
@@ -377,5 +380,12 @@ export function matchingCurrentDpia(
 ): DpiaRecord | null {
   if (!screening) return null;
   if (latestDpia && latestDpia.screeningId === screening.id) return latestDpia;
-  return records.find((record) => record.screeningId === screening.id) ?? null;
+  return records.find((record) => record.screeningId === screening.id && !record.awaitingApproval) ?? null;
+}
+
+/** The DPIA version a new one is written on: the one that waits for its approver, or else the one in effect. */
+export function editableDpia(
+  { waitingDpia, latestScreening, latestDpia }: Pick<ProcessingActivityDetail, "waitingDpia" | "latestScreening" | "latestDpia">,
+): DpiaRecord | null {
+  return waitingDpia ?? matchingCurrentDpia(latestScreening, latestDpia);
 }

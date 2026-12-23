@@ -699,9 +699,26 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
 /// while no member has disconnected its source, turned it off or removed its settings since.
 pub fn result_counts(workspace: &str, provider: &str, result: &str, checked_at: &str) -> String {
+    result_counts_at(
+        workspace,
+        provider,
+        result,
+        checked_at,
+        "statement_timestamp()",
+    )
+}
+
+/// SQL: [`result_counts`] as of the moment `at`, for a figure of a past day.
+pub fn result_counts_at(
+    workspace: &str,
+    provider: &str,
+    result: &str,
+    checked_at: &str,
+    at: &str,
+) -> String {
     format!(
-        "connector_result_counts({workspace}, {provider}, {result}, {checked_at}, \
-         statement_timestamp(), {PASS_COUNTS_DAYS})"
+        "connector_result_counts({workspace}, {provider}, {result}, {checked_at}, {at}, \
+         {PASS_COUNTS_DAYS})"
     )
 }
 

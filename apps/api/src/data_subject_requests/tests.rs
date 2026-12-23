@@ -507,6 +507,12 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
         }
     }
 
+    sqlx::query("UPDATE workspaces SET trust_center_open_by_default = true WHERE id = $1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
     // Public web intake cannot pick an owner or mark an identity verified. A retry creates
     // one pending request, and only the privacy holder can see what the visitor typed.
     let public = format!("/api/public/trust-center/{workspace}/privacy-requests");
@@ -2161,6 +2167,14 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
         people::without_status(&rev_events["events"])
     );
     assert_no_requester_pii(&rev_events, "reviewer dsr events endpoint post-closure");
+    // Which engagements select the request stays with those who manage it.
+    let selections = |page: &Value| {
+        let events = page["events"].as_array().unwrap().iter();
+        events
+            .filter(|ev| ev["detail"].get("engagementId").is_some())
+            .count()
+    };
+    assert_eq!((selections(&events_page), selections(&rev_events)), (1, 0));
 }
 
 #[tokio::test]

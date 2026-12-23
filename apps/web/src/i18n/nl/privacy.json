@@ -38,7 +38,7 @@
     "vendor": "Importerende leverancier",
     "owner": "Eigenaar",
     "status": "Workflowstatus",
-    "statusHelp": "Sla tijdens het werken een concept op. Goedkeuring legt een intern besluit vast.",
+    "statusHelp": "Sla tijdens het werken een concept op. ‘In beoordeling’ met een goedkeurder stuurt de beoordeling naar die persoon.",
     "parties": "Details van de doorgifte",
     "exporter": "Gegevensexporteur",
     "importer": "Gegevensimporteur",
@@ -128,8 +128,30 @@
       "risksHigh_one": "Er is {{value}} risico voor personen vastgelegd, {{high}} met hoge ernst.",
       "risksHigh_other": "Er zijn {{value}} risico’s voor personen vastgelegd, {{high}} met hoge ernst.",
       "risksNoneHigh_one": "Er is {{value}} risico voor personen vastgelegd, zonder hoge ernst.",
-      "risksNoneHigh_other": "Er zijn {{value}} risico’s voor personen vastgelegd, geen met hoge ernst."
+      "risksNoneHigh_other": "Er zijn {{value}} risico’s voor personen vastgelegd, geen met hoge ernst.",
+      "waits": "Deze beoordeling wacht op goedkeuring door {{name}}.",
+      "proposedDecision": "Voorgesteld besluit",
+      "enteredForApprover": "{{name}} heeft de goedkeuring namens de goedkeurder ingevoerd."
     }
+  },
+  "approval": {
+    "approve": "Goedkeuren",
+    "approved": "Goedkeuring vastgelegd",
+    "confirmTitle": "Dit besluit goedkeuren?",
+    "confirmHint": "Uw goedkeuring van ‘{{decision}}’ wordt vastgelegd op uw naam met de datum van vandaag. Bent u het er niet mee eens, sla dan een nieuwe versie op.",
+    "changed": "Deze registratie is gewijzigd sinds u deze opende. Laad de pagina opnieuw en lees de registratie nogmaals voordat u goedkeurt.",
+    "failed": "Uw goedkeuring kon niet worden vastgelegd. Probeer het opnieuw.",
+    "send": "Ter goedkeuring versturen",
+    "sent": "Ter goedkeuring verstuurd",
+    "sendHint": "Deze persoon keurt goed vanuit het eigen account. De beoordeling moet volledig zijn voordat u haar verstuurt.",
+    "submittedBy": "Ingediend door",
+    "screeningWaits": "DPIA-screening wacht op {{name}}",
+    "dpiaWaits": "DPIA wacht op {{name}}",
+    "screeningSentEvent": "DPIA-screening ter goedkeuring verstuurd · {{outcome}}",
+    "approverHint": "Deze persoon keurt goed vanuit het eigen account. Tot die tijd wacht de registratie.",
+    "notRequired": "De activiteit is opnieuw gescreend en heeft geen DPIA meer nodig. Er is niets om goed te keuren.",
+    "screeningChanged": "De activiteit is opnieuw gescreend nadat deze DPIA was verzonden. Leg een nieuwe DPIA vast en verstuur die ter goedkeuring.",
+    "vendorEnded": "De relatie met deze leverancier is beëindigd. Deze beoordeling kan niet meer worden goedgekeurd."
   },
   "aiDraft": {
     "action": "Antwoord opstellen",
@@ -363,7 +385,6 @@
     "approveAlone": "Goedkeuren zonder onafhankelijke goedkeurder",
     "approveAloneHint": "Op het DPIA-record is aangegeven dat er geen onafhankelijke goedkeurder is.",
     "approver": "Goedkeurder",
-    "approverHint": "Een andere actieve operator die dit DPIA-besluit goedkeurt.",
     "outcomeHint": {
       "required": "Voer een volledige gegevensbeschermingseffectbeoordeling uit (art. 35 AVG).",
       "not_required": "Leg vast waarom deze verwerking waarschijnlijk geen hoog risico oplevert."
@@ -389,8 +410,6 @@
     "reasonHint": "Grond voor het screeningsbesluit.",
     "askAdminScreening": "De keuze Geen DPIA nodig bij gevoelige, grootschalige verwerking vereist goedkeuring. Vraag een beheerder om een andere operator toe te voegen voor onafhankelijke goedkeuring of bevestig hieronder.",
     "approveScreeningAloneHint": "In de screening is aangegeven dat er geen onafhankelijke goedkeurder is.",
-    "overrideApproverHint": "Een andere actieve operator die de keuze Geen DPIA nodig goedkeurt.",
-    "screeningApproverHint": "Een andere actieve operator die dit screeningsbesluit heeft beoordeeld of goedgekeurd.",
     "retiredSuccess": "Verwerkingsactiviteit beëindigd.",
     "reactivatedSuccess": "Verwerkingsactiviteit opnieuw geactiveerd.",
     "retireFailed": "Kan de verwerkingsactiviteit niet beëindigen. Probeer het opnieuw.",
@@ -843,6 +862,7 @@
       "stale": "De DPIA-screening past niet meer bij de activiteit.",
       "unscreened": "De DPIA-screening ontbreekt.",
       "dpiaRequired": "Een DPIA is vereist en nog niet goedgekeurd.",
+      "dpiaWaits": "Het DPIA-besluit wacht op goedkeuring door {{name}}.",
       "dpiaRejected": "De DPIA is afgewezen.",
       "dpiaConsult": "Volgens de DPIA moet de toezichthoudende autoriteit worden geraadpleegd.",
       "noLegalBasis": "Er is geen rechtsgrond vastgelegd.",

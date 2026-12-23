@@ -1,5 +1,9 @@
 # Trust Center and questionnaires
 
+## Publish the page
+
+The Trust Center of a new workspace starts closed: its address answers as if the page did not exist. Prepare the page, then choose **Publish Trust Center** on the **Overview** tab. **Public Trust Center** under **Visibility** closes and opens it again at any time. A workspace that existed before this rule keeps the state it had, so an update closes no page.
+
 ## Choose what visitors can download
 
 Configure the [Trust Center address](self-hosting.md#publish-the-trust-center-on-its-own-address). Review the exact document version in **Evidence** and remove confidential details before sharing. In **Trust Center**, choose **Publish document** and review the public title and summary.

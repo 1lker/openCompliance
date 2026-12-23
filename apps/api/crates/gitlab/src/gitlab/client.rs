@@ -1498,6 +1498,8 @@ pub(crate) struct GitLabApprovalRule {
     pub(crate) applies_to_all_protected_branches: bool,
     pub(crate) protected_branches: Vec<GitLabProtectedBranchRef>,
     pub(crate) eligible_approver_ids: Vec<u64>,
+    /// GitLab gave the list and says it left no group out of the rule it describes.
+    pub(crate) eligible_approvers_known: bool,
     pub(crate) eligible_approvers: Vec<GitLabActor>,
 }
 
@@ -1782,18 +1784,21 @@ struct RawApprovalRule {
     applies_to_all_protected_branches: bool,
     #[serde(default, deserialize_with = "null_as_default")]
     protected_branches: Vec<RawProtectedBranchRef>,
+    #[serde(default)]
+    eligible_approvers: Option<Vec<RawApproverRef>>,
     #[serde(default, deserialize_with = "null_as_default")]
-    eligible_approvers: Vec<RawApproverRef>,
+    contains_hidden_groups: bool,
 }
 
 impl From<RawApprovalRule> for GitLabApprovalRule {
     fn from(raw: RawApprovalRule) -> Self {
-        let mut eligible_approver_ids: Vec<u64> =
-            raw.eligible_approvers.iter().map(|u| u.id).collect();
+        let eligible_approvers_known =
+            raw.eligible_approvers.is_some() && !raw.contains_hidden_groups;
+        let listed_approvers = raw.eligible_approvers.unwrap_or_default();
+        let mut eligible_approver_ids: Vec<u64> = listed_approvers.iter().map(|u| u.id).collect();
         eligible_approver_ids.sort_unstable();
         eligible_approver_ids.dedup();
-        let eligible_approvers: Vec<GitLabActor> = raw
-            .eligible_approvers
+        let eligible_approvers: Vec<GitLabActor> = listed_approvers
             .into_iter()
             .filter_map(|u| {
                 let username = u
@@ -1820,6 +1825,7 @@ impl From<RawApprovalRule> for GitLabApprovalRule {
                 .map(|pb| GitLabProtectedBranchRef { name: pb.name })
                 .collect(),
             eligible_approver_ids,
+            eligible_approvers_known,
             eligible_approvers,
         }
     }

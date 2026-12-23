@@ -1,0 +1,65 @@
+{
+  "title": "Tendencias",
+  "period": "Período",
+  "exportPdf": "Exportar PDF",
+  "exportFailed": "No se pudo descargar el informe. Inténtelo de nuevo.",
+  "loadFailed": "No se pudieron cargar las tendencias",
+  "retry": "Reintentar",
+  "loading": "Cargando tendencias",
+  "notCollected": "Sin recopilar",
+  "notRecorded": "Sin registro",
+  "changeSince": "Cambio desde {{period}}",
+  "resultsDeleted": "Algunos resultados eliminados",
+  "changeOf": "{{change}} desde {{period}}",
+  "chart": "Gráfico",
+  "table": "Tabla",
+  "viewOf": "Vista: {{name}}",
+  "showAll": "Mostrar todo ({{value}})",
+  "showFewer": "Mostrar menos",
+  "result": {
+    "failed": "Fallida",
+    "insufficientEvidence": "Evidencia insuficiente",
+    "passed": "Superada",
+    "noResult": "Sin resultado"
+  },
+  "outcome": {
+    "lead_one": "Pruebas fallidas a {{date}}: {{failed}} de {{value}}.",
+    "lead_many": "Pruebas fallidas a {{date}}: {{failed}} de {{value}}.",
+    "lead_other": "Pruebas fallidas a {{date}}: {{failed}} de {{value}}.",
+    "fewer": "Son {{value}} menos que a {{date}}.",
+    "more": "Son {{value}} más que a {{date}}.",
+    "same": "Son tantas como a {{date}}.",
+    "noResult_one": "{{value}} prueba más no tuvo resultado.",
+    "noResult_many": "{{value}} pruebas más no tuvieron resultado.",
+    "noResult_other": "{{value}} pruebas más no tuvieron resultado."
+  },
+  "tests": {
+    "title": "Resultados de las pruebas",
+    "help": "Cada prueba cuenta una vez en cada intervalo mostrado, según el peor de sus últimos resultados al final de este. Un resultado fallido o insuficiente cuenta hasta que una ejecución posterior lo sustituye. Un resultado superado deja de contar cuando su fuente se desconecta o se desactiva, o si tiene más de 8 días, o más que el intervalo de notificación de una prueba personalizada. Entonces la prueba no tiene resultado. Un intervalo en el que no se ejecutó ninguna prueba queda vacío. Si se eliminaron resultados que contaban según sus reglas de conservación, el intervalo lo indica.",
+    "recordedSince": "Primer resultado registrado: {{date}}",
+    "none": "No se ejecutó ninguna prueba en este período",
+    "noneHint": "Los resultados aparecen aquí cuando un conector o una prueba personalizada los registra.",
+    "openTests": "Abrir pruebas"
+  },
+  "requirements": {
+    "title": "Requisitos satisfechos",
+    "of": "Requisitos satisfechos: {{name}}",
+    "unit": "de {{total}} satisfechos",
+    "metOf": "{{met}} de {{total}}",
+    "help": "Requisitos satisfechos al final de cada intervalo mostrado, según la evidencia y las revisiones registradas hasta entonces. La línea superior representa todos los requisitos aplicables. Límites del pasado: un intervalo aparece sin registro cuando un resultado que contaba se eliminó por sus reglas de conservación. Los documentos de evidencia y los resultados adjuntos eliminados no cuentan en ningún intervalo, por lo que las cifras anteriores pueden ser más bajas que entonces. Si una desconexión antigua no quedó registrada, sus días cuentan como si el conector hubiera seguido conectado. Solo cuentan las pruebas que sigue hoy.",
+    "none": "No hay marcos activos",
+    "noneHint": "Active un marco para seguir los requisitos que satisface.",
+    "openFrameworks": "Abrir marcos"
+  },
+  "breakdown": {
+    "label": "Agrupar los resultados por",
+    "byConnector": "Resultados de las pruebas por conector",
+    "byFramework": "Resultados de las pruebas por marco",
+    "connector": "Conector",
+    "framework": "Marco",
+    "custom": "Pruebas personalizadas",
+    "change": "Cambio",
+    "help": "Pruebas fallidas al final del último intervalo con resultados y el cambio desde el primero. Una prueba puede respaldar varios marcos.",
+    "noneFramework": "Ninguna prueba ejecutada en este período respalda un marco activo."
+  }
+}

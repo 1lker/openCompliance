@@ -13,6 +13,7 @@ use crate::{
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const REVIEWS: &str = "/api/access-reviews";
+const PEOPLE: &str = "/api/program/people";
 
 struct Fixture {
     pool: PgPool,
@@ -275,6 +276,40 @@ impl Fixture {
             Some(json!({ "workspaceId": self.workspace, "memberId": member, "expectedLatestDecisionAt": latest })),
         )
         .await
+    }
+
+    async fn add_person(&self, name: &str, email: &str) {
+        sqlx::query(
+            "INSERT INTO policy_directory_people (workspace_id, display_name, email) VALUES ($1, $2, $3)",
+        )
+        .bind(&self.workspace)
+        .bind(name)
+        .bind(email)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// The states of the accounts on a person's own record, sorted, and whether they share an email.
+    async fn accounts_of(&self, name: &str) -> (Value, Value) {
+        let id: i64 = sqlx::query_scalar(
+            "SELECT id FROM policy_directory_people WHERE workspace_id = $1 AND display_name = $2",
+        )
+        .bind(&self.workspace)
+        .bind(name)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        let path = format!("{PEOPLE}/{id}");
+        let (status, body) = call(&self.app, &path, Some(&self.priya), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let accounts = body["accounts"].as_array().unwrap();
+        let mut states: Vec<_> = accounts
+            .iter()
+            .map(|account| account["state"].as_str().unwrap())
+            .collect();
+        states.sort_unstable();
+        (json!(states), body["sharedEmail"].clone())
     }
 
     async fn today(&self) -> String {
@@ -624,6 +659,7 @@ async fn nobody_decides_on_their_own_account() {
                 "sourceNote": "IAM users export, 3 Jan 2027",
                 "accounts": [
                     { "account": "DANA@example.com", "displayName": "Dana", "role": "Admin" },
+                    { "account": "sam@example.com" },
                     { "account": "build-bot" }
                 ]
             }),
@@ -656,6 +692,28 @@ async fn nobody_decides_on_their_own_account() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+
+    // A person's own record names their accounts alone, and none by an email two people share.
+    let (status, _) = call(&fixture.app, PEOPLE, Some(&fixture.priya), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        fixture.accounts_of("Dana Okafor").await,
+        (json!(["kept", "removed"]), json!(false))
+    );
+    assert_eq!(
+        fixture.accounts_of("Omar Haddad").await,
+        (json!(["to_decide"]), json!(false))
+    );
+    fixture.add_person("Sam Lee", "sam@example.com").await;
+    assert_eq!(
+        fixture.accounts_of("Sam Lee").await,
+        (json!(["to_decide"]), json!(false))
+    );
+    fixture.add_person("Sam Hill", "SAM@example.com").await;
+    assert_eq!(
+        fixture.accounts_of("Sam Lee").await,
+        (json!([]), json!(true))
+    );
 
     // A repeated account in a pasted list is refused, whatever its case.
     let (status, body) = fixture
@@ -914,6 +972,76 @@ impl<'a> Evidence<'a> {
         let hidden = answer(document).await;
         assert_eq!(hidden.0, StatusCode::NOT_FOUND, "{}", hidden.1);
         assert_eq!(hidden, answer("999999999").await);
+
+        // A manager answers with it, and with the record that made: the owner sees neither file.
+        let today = fixture.today().await;
+        let request = async |id: &str, submission: Value| {
+            let ask = json!({
+                "workspaceId": fixture.workspace, "memberId": "lena", "requestId": id,
+                "expectedRevision": 2, "assigneeMemberId": "lena", "prompt": "Latest access review",
+                "dueOn": "2028-01-01",
+            });
+            let (status, asked) = call(&self.app, &requests, Some(self.cookie), Some(ask)).await;
+            assert_eq!(status, StatusCode::CREATED, "{asked}");
+            let path = format!("{requests}/{}", asked["request"]["id"].as_str().unwrap());
+            let answer = json!({
+                "workspaceId": fixture.workspace, "memberId": "lena", "requestId": id,
+                "submission": submission,
+            });
+            let submit = format!("{path}/submit");
+            let (status, body) = call(&self.app, &submit, Some(self.cookie), Some(answer)).await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+            path
+        };
+        let filed = request(
+            "file",
+            json!({
+                "kind": "document", "title": "Access review", "documentId": document,
+                "version": 1, "evidenceOn": today,
+            }),
+        )
+        .await;
+        let accept = json!({
+            "workspaceId": fixture.workspace, "memberId": "priya", "requestId": "accept",
+            "attempt": 1, "review": { "kind": "accepted", "reason": "Complete" },
+        });
+        let (status, accepted) = call(
+            &self.app,
+            &format!("{filed}/review"),
+            Some(&fixture.priya),
+            Some(accept),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{accepted}");
+        let record = &accepted["request"]["review"]["manualEvidenceId"];
+        let chosen = request(
+            "record",
+            json!({ "kind": "existing", "manualEvidenceId": record }),
+        )
+        .await;
+
+        let digest: String = sqlx::query_scalar(
+            "SELECT content_digest FROM evidence_document_versions
+             WHERE workspace_id = $1 AND document_id = $2",
+        )
+        .bind(&fixture.workspace)
+        .bind(document.parse::<i64>().unwrap())
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+        let records = format!("/api/controls/{}/manual-evidence", self.control);
+        for path in [&requests, &filed, &chosen, &records] {
+            let (status, managed) = call(&self.app, path, Some(self.cookie), None).await;
+            assert_eq!(status, StatusCode::OK, "{managed}");
+            assert!(managed.to_string().contains(&digest), "{path}: {managed}");
+            let (status, owned) = call(&self.app, path, owner, None).await;
+            assert_eq!(status, StatusCode::OK, "{owned}");
+            let owned = owned.to_string();
+            assert!(owned.contains("Access review"), "{path}: {owned}");
+            for hidden in [digest.as_str(), "sizeBytes"] {
+                assert!(!owned.contains(hidden), "{path}: {owned}");
+            }
+        }
     }
 }
 

@@ -111,10 +111,8 @@ import {
 import { isFreshnessState, type BulkControlOwnerOutcome, type Control, type ControlSort } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { NEW_CONTROL_BUTTON_ID } from "../routes/createButtons";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-
-/** The page header's "New control" button; cancelling the form returns focus to it. */
-export const NEW_CONTROL_BUTTON_ID = "new-control";
 
 const EMPTY_CONTROLS: Control[] = [];
 

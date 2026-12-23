@@ -635,10 +635,38 @@ async fn is_visible(connection: &mut PgConnection, slug: &str) -> Result<bool, A
         "SELECT public_visible FROM trust_center_settings WHERE workspace_id = $1 FOR SHARE",
     )
     .bind(slug)
-    .fetch_optional(connection)
+    .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok(visible.unwrap_or(true))
+    match visible {
+        Some(visible) => Ok(visible),
+        None => is_public(connection, slug).await,
+    }
+}
+
+/// An SQL expression for whether the Trust Center of `workspace` is public: what its settings say,
+/// or, while they were never saved, how the workspace started. A new workspace starts closed.
+/// `workspace` is an SQL expression for the workspace ID, a literal in the code (`'static`), never
+/// request input. Every public read and write asks this, so none stays open while the page is closed.
+pub(crate) fn is_public_sql(workspace: &'static str) -> String {
+    format!(
+        "COALESCE(
+             (SELECT saved.public_visible FROM trust_center_settings saved
+              WHERE saved.workspace_id = {workspace}),
+             (SELECT unsaved.trust_center_open_by_default FROM workspaces unsaved
+              WHERE unsaved.id = {workspace}),
+             false)"
+    )
+}
+
+/// Whether the Trust Center of `workspace` is public now. See [`is_public_sql`].
+async fn is_public(connection: &mut PgConnection, workspace: &str) -> Result<bool, AppError> {
+    let statement = format!("SELECT {}", is_public_sql("$1"));
+    sqlx::query_scalar(sqlx::AssertSqlSafe(statement))
+        .bind(workspace)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 /// Hold the visibility and settings locks through the public write.
@@ -878,7 +906,7 @@ async fn load_settings(
             public_url,
             title: DEFAULT_TITLE.to_owned(),
             summary: None,
-            public_visible: true,
+            public_visible: is_public(connection, workspace_id).await?,
             indexing_enabled: true,
             privacy_requests_enabled: false,
             questionnaire_uploads_enabled: false,
@@ -1238,7 +1266,8 @@ pub async fn update_settings(
               public_visible, indexing_enabled, privacy_requests_enabled, questionnaire_uploads_enabled,
               hidden_sections, design, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-                 COALESCE($16, true), COALESCE($17, true), COALESCE($18, false), COALESCE($19, false),
+                 COALESCE($16, (SELECT trust_center_open_by_default FROM workspaces WHERE id = $1)),
+                 COALESCE($17, true), COALESCE($18, false), COALESCE($19, false),
                  $20, $21, statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
@@ -2256,7 +2285,11 @@ async fn load_public(
     .await
     .map_err(errors::database_unavailable)?;
 
-    if settings_row.as_ref().is_some_and(|row| !row.public_visible) {
+    let visible = match &settings_row {
+        Some(row) => row.public_visible,
+        None => is_public(&mut tx, &slug).await?,
+    };
+    if !visible {
         return Ok(None);
     }
     let questionnaire_uploads_enabled = settings_row
@@ -2452,7 +2485,7 @@ pub async fn public_download(
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE || !valid_id(&id) {
         return Err(not_found());
     }
-    let stored: StoredDownload = sqlx::query_as(
+    let stored: StoredDownload = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT t.document_version, t.content_digest, v.content_type, v.file_name
          FROM trust_center_documents t
          JOIN evidence_document_versions v
@@ -2463,9 +2496,9 @@ pub async fn public_download(
            AND t.id = $3
            AND t.withdrawn_at IS NULL
            AND t.access = 'public'
-           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
-                           WHERE s.workspace_id = t.workspace_id AND NOT s.public_visible)",
-    )
+           AND {}",
+        is_public_sql("t.workspace_id")
+    )))
     .bind(&slug)
     .bind(access::DEMO_WORKSPACE)
     .bind(&id)
@@ -2587,12 +2620,12 @@ async fn public_logo_time(
     connection: &mut PgConnection,
     slug: &str,
 ) -> Result<DateTime<Utc>, AppError> {
-    sqlx::query_scalar(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT w.logo_updated_at FROM workspaces w
          WHERE w.id = $1 AND w.id <> $2 AND w.logo_updated_at IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
-                           WHERE s.workspace_id = w.id AND NOT s.public_visible)",
-    )
+           AND {}",
+        is_public_sql("w.id")
+    )))
     .bind(slug)
     .bind(access::DEMO_WORKSPACE)
     .fetch_optional(connection)
@@ -2661,12 +2694,12 @@ pub async fn public_logo(
     }
     // The same rule as the page itself (`load_public`): a workspace whose Trust Center is switched
     // off serves nothing, and so its logo is not served either.
-    let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(
+    let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT w.logo, w.logo_media_type FROM workspaces w
          WHERE w.id = $1 AND w.id <> $2 AND w.logo IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
-                           WHERE s.workspace_id = w.id AND NOT s.public_visible)",
-    )
+           AND {}",
+        is_public_sql("w.id")
+    )))
     .bind(&slug)
     .bind(access::DEMO_WORKSPACE)
     .fetch_optional(&state.pool)

@@ -275,6 +275,8 @@ export function decodeDpiaScreening(value: unknown): DpiaScreening {
     || !isNullableString(value.reason)
     || !isNullableString(value.approverMemberId)
     || typeof value.singleOperator !== "boolean"
+    || typeof value.awaitingApproval !== "boolean"
+    || !(value.submittedAt === null || isTimestamp(value.submittedAt))
     || !isNonEmptyString(value.screenedByMemberId)
     || !isTimestamp(value.screenedAt)
   ) {
@@ -290,6 +292,9 @@ export function decodeDpiaScreening(value: unknown): DpiaScreening {
     approverMemberId: value.approverMemberId,
     approver: decodeOptionalPerson(value.approver),
     singleOperator: value.singleOperator,
+    awaitingApproval: value.awaitingApproval,
+    submittedBy: decodeOptionalPerson(value.submittedBy),
+    submittedAt: value.submittedAt,
     screenedByMemberId: value.screenedByMemberId,
     screenedBy: decodePerson(value.screenedBy),
     screenedAt: value.screenedAt,
@@ -312,7 +317,9 @@ export function decodeDpiaRecord(value: unknown): DpiaRecord {
     || !isOneOf<DpiaDecision>(DPIA_DECISIONS, value.decision)
     || !isNonEmptyString(value.approverMemberId)
     || typeof value.singleOperator !== "boolean"
-    || !isTimestamp(value.decidedAt)
+    || typeof value.awaitingApproval !== "boolean"
+    || !(value.submittedAt === null || isTimestamp(value.submittedAt))
+    || !(value.decidedAt === null || isTimestamp(value.decidedAt))
     || !isNonEmptyString(value.recordedByMemberId)
     || !isTimestamp(value.recordedAt)
   ) {
@@ -333,6 +340,9 @@ export function decodeDpiaRecord(value: unknown): DpiaRecord {
     approverMemberId: value.approverMemberId,
     approver: decodePerson(value.approver),
     singleOperator: value.singleOperator,
+    awaitingApproval: value.awaitingApproval,
+    submittedBy: decodeOptionalPerson(value.submittedBy),
+    submittedAt: value.submittedAt,
     decidedAt: value.decidedAt,
     recordedByMemberId: value.recordedByMemberId,
     recordedBy: decodePerson(value.recordedBy),
@@ -465,6 +475,12 @@ export async function getProcessingActivity(
     latestDpia: body.latestDpia === null || body.latestDpia === undefined
       ? null
       : decodeDpiaRecord(body.latestDpia),
+    waitingScreening: body.waitingScreening === null || body.waitingScreening === undefined
+      ? null
+      : decodeDpiaScreening(body.waitingScreening),
+    waitingDpia: body.waitingDpia === null || body.waitingDpia === undefined
+      ? null
+      : decodeDpiaRecord(body.waitingDpia),
   };
 }
 
@@ -708,6 +724,8 @@ export async function listDpiaRecords(
 export async function createDpiaRecord(
   access: WorkspaceAccess,
   activityId: string,
+  /** The latest version this one was written on, or 0 for the first. */
+  expectedVersion: number,
   input: CreateDpiaRecordInput,
   requestId: string,
   signal: AbortSignal,
@@ -722,6 +740,7 @@ export async function createDpiaRecord(
         workspaceId: access.workspaceId,
         memberId: access.memberId,
         requestId,
+        expectedVersion,
         ...input,
       }),
     },

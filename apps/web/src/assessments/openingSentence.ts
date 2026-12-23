@@ -1,5 +1,6 @@
 import { formatInlineDate } from "../i18n/policiesRisksChecks";
 import { formatInlineCount, translate } from "../i18n/privacy";
+import { personName } from "../ui/Person";
 import type { Kind, Version } from "./queries";
 
 /** The calm half says what waits or is missing; more than two reads as a list, which the page below already is. */
@@ -26,7 +27,18 @@ export function isReviewLate({ fields, superseded }: Version): boolean {
   return fields.status === "approved" && !superseded && Boolean(fields.reviewDate && fields.reviewDate < new Date().toISOString().slice(0, 10));
 }
 
-function standing({ fields }: Version): { strong: string; next: (string | null)[] } {
+/** Before the named person approved from their own account, whoever recorded the version entered the approval. */
+export function isEnteredForApprover({ fields, approver, recordedBy }: Version): boolean {
+  return fields.status === "approved" && !fields.singleOperator && approver !== null && approver !== undefined && approver.id !== recordedBy.id;
+}
+
+function standing({ fields, approver, awaitingApproval }: Version): { strong: string; next: (string | null)[] } {
+  if (awaitingApproval && approver) {
+    return {
+      strong: translate("assessment.opening.waits", { name: personName(approver) }),
+      next: [translate("assessment.opening.proposed")],
+    };
+  }
   switch (fields.status) {
     case "approved": {
       const key = fields.outcome ? DECISION_KEYS[fields.outcome] : undefined;
@@ -64,6 +76,7 @@ export function assessmentOpening(kind: Kind, row: Version): AssessmentOpening {
     row.superseded ? translate("assessment.previous") : null,
     row.legacy ? translate("assessment.legacy") : null,
     fields.status === "approved" && fields.singleOperator ? translate("assessment.opening.notIndependent") : null,
+    isEnteredForApprover(row) ? translate("assessment.opening.enteredForApprover", { name: personName(row.recordedBy) }) : null,
     isReviewLate(row) && fields.reviewDate
       ? translate("assessment.opening.reviewWasDue", { date: formatInlineDate(fields.reviewDate) })
       : null,

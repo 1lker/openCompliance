@@ -369,6 +369,15 @@ pub struct DpiaScreening {
     pub approver: Option<PersonRef>,
     /// Approved without an independent approver in a workspace with one active operator.
     pub single_operator: bool,
+    /// Sent to its approver, whose approval is a later screening. It changes nothing by itself.
+    pub awaiting_approval: bool,
+    /// Who submitted the screening that the approver approved.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub submitted_by: Option<PersonRef>,
+    /// When they submitted it.
+    #[schema(required = true)]
+    pub submitted_at: Option<DateTime<Utc>>,
     pub screened_by_member_id: String,
     #[sqlx(json)]
     pub screened_by: PersonRef,
@@ -393,13 +402,25 @@ pub struct DpiaRecord {
     pub residual_risk: Option<String>,
     #[schema(required = true)]
     pub dpo_advice: Option<String>,
+    /// The decision, or the proposed one while the version waits for its approver.
     pub decision: DpiaDecision,
     pub approver_member_id: String,
     #[sqlx(json)]
     pub approver: PersonRef,
     /// Approved without an independent approver in a workspace with one active operator.
     pub single_operator: bool,
-    pub decided_at: DateTime<Utc>,
+    /// Sent to its approver, whose approval is the next version. It carries no decision.
+    pub awaiting_approval: bool,
+    /// Who submitted the version that the approver approved.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    pub submitted_by: Option<PersonRef>,
+    /// When they submitted it.
+    #[schema(required = true)]
+    pub submitted_at: Option<DateTime<Utc>>,
+    /// Null while the version waits for its approver.
+    #[schema(required = true)]
+    pub decided_at: Option<DateTime<Utc>>,
     pub recorded_by_member_id: String,
     #[sqlx(json)]
     pub recorded_by: PersonRef,
@@ -710,6 +731,11 @@ pub struct RecordDpia {
     /// `approverMemberId` names someone else.
     #[serde(default)]
     pub single_operator: bool,
+    /// The `version` of the DPIA record of the activity's latest screening as it was read, or 0 when it had none;
+    /// when another version was saved since, or the activity was screened again, this one is refused.
+    #[schema(required = true, value_type = i32, minimum = 0)]
+    #[serde(default)]
+    pub expected_version: Option<i32>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -764,6 +790,12 @@ pub struct ProcessingActivityDetail {
     pub latest_screening: Option<DpiaScreening>,
     #[schema(required = true)]
     pub latest_dpia: Option<DpiaRecord>,
+    /// The newest screening while it waits for its approver.
+    #[schema(required = true)]
+    pub waiting_screening: Option<DpiaScreening>,
+    /// The newest DPIA version while it waits for its approver.
+    #[schema(required = true)]
+    pub waiting_dpia: Option<DpiaRecord>,
 }
 
 #[derive(Serialize, ToSchema)]

@@ -29,7 +29,7 @@ The sidebar has a fixed order. An operator with full access reaches 20 pages: Ho
 | `Program` | visible | `access-reviews` | `Access reviews` | `/access-reviews` | Access review lists and records |
 | `Program` | visible | `internal-audits` | `Corrective actions` | `/corrective-actions` | Corrective action lists and records |
 | `Program` | visible | `privacy` *(conditional)* | `Privacy` | `/privacy` | `privacy`, `data-subject-requests`, `processing-activities` |
-| `Audits` | visible | `audits` | `Audits` | `/audits` | `audits`, `engagements`, internal audits and management reviews, `questionnaires`, `findings` |
+| `Audits` | visible | `audits` | `Audits` | `/audits` | `audits`, `engagements`, internal audits and management reviews, `questionnaires`, `findings`, `trends` |
 | `Audits` | visible | `trust-center` | `Trust Center` | `/trust-center` | `trust-center` |
 | Foot *(pinned above account row)* | hidden | `settings` | `Settings` | `/settings` | `settings` and all 9 Settings sections (the dialog's seven and its two pages) |
 

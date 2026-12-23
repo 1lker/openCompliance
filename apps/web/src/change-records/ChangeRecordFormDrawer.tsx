@@ -10,9 +10,15 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
+import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   CHANGE_ACTION_NOT_FOUND_KEYS,
@@ -32,6 +38,7 @@ import {
   ChangeScopeError,
   changeErrorKey,
   createChangeRecord,
+  getChangeRecord,
   updateChangeRecord,
 } from "./transport";
 import type {
@@ -69,6 +76,11 @@ interface FormValues {
   linkedTicketRef: string;
 }
 
+const FORM_FIELDS = [
+  "title", "description", "systemScopeEntryId", "category", "changeType", "plannedDate", "plannedTime",
+  "linkedTicketRef", "riskImpactNote", "testingNote", "rollbackPlan",
+] as const satisfies readonly (keyof FormValues)[];
+
 const UTC_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 function toDateFieldValue(value: string): DateInputProps["value"] {
@@ -104,20 +116,6 @@ function initialValues(record: ChangeRecord | null | undefined): FormValues {
     rollbackPlan: record?.rollbackPlan ?? "",
     linkedTicketRef: record?.linkedTicketRef ?? "",
   };
-}
-
-function valuesEqual(left: FormValues, right: FormValues): boolean {
-  return left.title === right.title
-    && left.description === right.description
-    && left.systemScopeEntryId === right.systemScopeEntryId
-    && left.category === right.category
-    && left.changeType === right.changeType
-    && left.plannedDate === right.plannedDate
-    && left.plannedTime === right.plannedTime
-    && left.riskImpactNote === right.riskImpactNote
-    && left.testingNote === right.testingNote
-    && left.rollbackPlan === right.rollbackPlan
-    && left.linkedTicketRef === right.linkedTicketRef;
 }
 
 function validateField(
@@ -213,12 +211,15 @@ const CREATE_ERROR_OVERRIDES: Readonly<Record<string, string>> = {
 export function ChangeRecordFormDrawer({
   isOpen,
   access,
-  record,
+  record: current,
   onClose,
   onSaved,
   onAccessChange,
 }: ChangeRecordFormDrawerProps) {
   const { t } = useTranslation("security-operations");
+  // The record as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [record, setRecord] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const isEditing = Boolean(record);
   const isEmergencyLocked = Boolean(record && record.changeType === "emergency");
   const [opened, setOpened] = useState<FormValues>(() => initialValues(record));
@@ -240,7 +241,9 @@ export function ChangeRecordFormDrawer({
       controllerRef.current?.abort();
       return;
     }
-    const next = initialValues(record);
+    const next = initialValues(current);
+    setRecord(current);
+    setSavedChanges([]);
     setOpened(next);
     setValues(next);
     setDateRejected(false);
@@ -249,7 +252,7 @@ export function ChangeRecordFormDrawer({
     setErrorKey("");
     setBusyMode("idle");
     requestIdRef.current = createRequestId();
-  }, [isOpen, record]);
+  }, [isOpen, current?.id]);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
@@ -267,7 +270,7 @@ export function ChangeRecordFormDrawer({
     }),
   };
   const serverError = useServerError(errorKey ? t(errorKey) : "", problem);
-  const isDirty = !valuesEqual(values, opened) || dateRejected;
+  const isDirty = hasSavedChanges(opened, values, FORM_FIELDS) || dateRejected;
 
   const systemOptions = useMemo(() => {
     const items = (systemsQuery.data ?? []).map((entry) => ({
@@ -308,6 +311,33 @@ export function ChangeRecordFormDrawer({
     }
   }
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: ChangeRecord) {
+    const text = (value: string) => value || t("changes.notSet");
+    const systems = new Map(systemOptions.map((option) => [option.value, option.label]));
+    if (saved.systemScopeEntryId) systems.set(saved.systemScopeEntryId, saved.systemName ?? t("changes.recordedSystem"));
+    const fields: SavedField<FormValues>[] = [
+      { key: "title", label: t("changes.title"), show: (shown) => shown.title },
+      { key: "description", label: t("changes.description"), show: (shown) => text(shown.description) },
+      { key: "systemScopeEntryId", label: t("changes.system"), show: (shown) => (shown.systemScopeEntryId ? systems.get(shown.systemScopeEntryId) ?? null : text("")) },
+      { key: "category", label: t("changes.category"), show: (shown) => (shown.category ? t(CHANGE_CATEGORY_LABEL_KEYS[shown.category]) : text("")) },
+      { key: "changeType", label: t("changes.changeType"), show: (shown) => t(CHANGE_TYPE_LABEL_KEYS[shown.changeType]) },
+      { key: "plannedDate", label: t("changes.plannedDate"), show: (shown) => (shown.plannedDate ? <DateText value={shown.plannedDate} /> : text("")) },
+      { key: "plannedTime", label: t("changes.plannedTimeUTC"), show: (shown) => text(shown.plannedTime) },
+      { key: "linkedTicketRef", label: t("changes.ticketReference"), show: (shown) => text(shown.linkedTicketRef) },
+      { key: "riskImpactNote", label: t("changes.impactNote"), show: (shown) => text(shown.riskImpactNote) },
+      { key: "testingNote", label: t("changes.testingNote"), show: (shown) => text(shown.testingNote) },
+      { key: "rollbackPlan", label: t("changes.rollbackPlan"), show: (shown) => text(shown.rollbackPlan) },
+    ];
+    const next = initialValues(saved);
+    const merged = mergeSavedChanges(opened, next, values, fields);
+    committedDateRef.current = { value: merged.draft.plannedDate, rejected: false };
+    setRecord(saved);
+    setOpened(next);
+    setValues(merged.draft);
+    setSavedChanges(merged.changes);
+  }
+
   async function runSave(submitForApproval: boolean) {
     if (busy) return;
     for (const field of VALIDATION_ORDER) {
@@ -322,6 +352,7 @@ export function ChangeRecordFormDrawer({
 
     setProblem(null);
     setErrorKey("");
+    setSavedChanges([]);
     serverError.submitted();
     setBusyMode(submitForApproval ? "submit" : "save");
     controllerRef.current?.abort();
@@ -344,7 +375,12 @@ export function ChangeRecordFormDrawer({
 
     try {
       const saved = record
-        ? await updateChangeRecord(access, record.id, sharedPayload, controller.signal)
+        ? await saveOverRead({
+          opened: record,
+          save: (read) => updateChangeRecord(access, read, sharedPayload, controller.signal),
+          reload: async () => (await getChangeRecord(access, record.id, withRequestTimeout(controller.signal))).change,
+          changesForm: (latest) => hasSavedChanges(opened, initialValues(latest), FORM_FIELDS),
+        })
         : await createChangeRecord(
           access,
           {
@@ -368,6 +404,10 @@ export function ChangeRecordFormDrawer({
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof RecordChangedError) {
+        showSavedChanges(failure.saved as ChangeRecord);
         return;
       }
       if (failure instanceof ChangeScopeError) {
@@ -426,6 +466,7 @@ export function ChangeRecordFormDrawer({
         />
       ) : undefined}
     >
+      {savedChanges.length > 0 && <SavedChangesNotice changes={savedChanges} />}
       <FormSection title={t("changes.sectionBasics")}>
       <TextInput
         label={t("changes.title")}
@@ -460,7 +501,7 @@ export function ChangeRecordFormDrawer({
       <Selector
         label={t("changes.system")}
         description={systemDescription}
-        placeholder={systemOptions.length === 0 ? t("changes.noSystems") : t("changes.chooseSystem")}
+        placeholder={systemsQuery.data && systemOptions.length === 0 ? t("changes.noSystems") : t("changes.chooseSystem")}
         value={values.systemScopeEntryId || null}
         options={systemOptions}
         hasClear

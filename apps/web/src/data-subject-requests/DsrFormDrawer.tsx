@@ -584,7 +584,11 @@ function DsrFormDrawerBody({
         label={t("dsr.systems")}
         isOptional
         labelTooltip={t("dsr.systemsHint")}
-        placeholder={scopeOptions.length > 0 ? t("dsr.chooseSystems") : t("dsr.noScope")}
+        placeholder={scope.loading && scopeOptions.length === 0
+          ? t("audit-review:loadingScopeEntries")
+          : !scope.failed && scopeOptions.length === 0
+            ? t("dsr.noScope")
+            : t("dsr.chooseSystems")}
         options={scopeOptions}
         value={fields.affectedSystemIds}
         onChange={set("affectedSystemIds")}

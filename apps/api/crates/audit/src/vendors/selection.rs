@@ -2,7 +2,66 @@
 
 use sqlx::PgConnection;
 
-use crate::{AppError, ErrorCode, errors, validation::positive_id};
+use super::{Vendor, current, reviews, revision_page};
+use crate::{
+    AppError, ErrorCode,
+    access::{Member, Role},
+    errors, people,
+    validation::positive_id,
+};
+
+/// A vendor with every review and revision, as an audit handoff package carries it: no contacts,
+/// no linked risks, and people named without their membership status.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VendorForHandoff {
+    vendor: Vendor,
+    /// Newest first.
+    reviews: Vec<reviews::VendorReview>,
+    /// Newest first.
+    revisions: Vec<Vendor>,
+}
+
+impl VendorForHandoff {
+    pub(crate) fn name(&self) -> &str {
+        self.vendor.name()
+    }
+}
+
+/// Reads vendor `id` for a handoff package. The caller has checked that the engagement selects
+/// it. `packaged` gives the file name of a document version the package carries.
+pub(crate) async fn for_handoff(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    packaged: impl Fn(&str, i32) -> Option<String>,
+) -> Result<VendorForHandoff, AppError> {
+    let mut vendor = current(connection, member, id, None)
+        .await?
+        .without_contacts();
+    let mut revisions = Vec::new();
+    let mut before = None;
+    loop {
+        let (page, next) = revision_page(connection, member, id, before, None).await?;
+        revisions.extend(page.into_iter().map(Vendor::without_contacts));
+        match next {
+            Some(next) => before = Some(next.parse().map_err(|_| errors::invalid())?),
+            None => break,
+        }
+    }
+    let mut reviews = reviews::for_handoff(connection, &member.workspace_id, id).await?;
+    for review in &mut reviews {
+        review.keep_documents(&packaged);
+    }
+    people::as_seen_by(Role::Reviewer, [&mut vendor]);
+    people::as_seen_by(Role::Reviewer, &mut revisions);
+    people::as_seen_by(Role::Reviewer, &mut reviews);
+    Ok(VendorForHandoff {
+        vendor,
+        reviews,
+        revisions,
+    })
+}
 
 /// Whether every ID is a vendor ID in canonical form.
 pub(crate) fn valid(vendor_ids: &[String]) -> bool {

@@ -1688,6 +1688,7 @@ pub fn vulnerability_feed_findings(inputs: &Inputs) -> Vec<FeedFinding> {
             references,
             ignored_upstream: false,
             upstream_ignore_id: None,
+            last_seen_at: finding.last_found,
         });
     }
     findings

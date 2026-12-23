@@ -332,12 +332,14 @@
   "itRecordsWhatTheAuditTeamWas": "Documenta ciò che è stato mostrato al gruppo di audit. Non contiene decisioni sulla certificazione né pareri di audit.",
   "selectedNotInPackage": "Selezionati, non nel pacchetto",
   "selectedNotInPackageHelp": "Questo pacchetto non contiene questi tipi di record.",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "Fornitori",
-    "dataSubjectRequests": "Richieste degli interessati",
     "incidents": "Incidenti",
     "changes": "Record delle modifiche",
-    "vulnerabilities": "Vulnerabilità",
+    "vulnerabilities": "Vulnerabilità"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "Richieste degli interessati",
     "processingRecords": "Registri delle attività di trattamento",
     "impactAssessments": "Valutazioni d’impatto sulla protezione dei dati",
     "transferAssessments": "Valutazioni dei trasferimenti",
@@ -1143,6 +1145,7 @@
   "clauseLiveMetrics": "Metriche in tempo reale del punto {{clause}}",
   "clauseRecords": "Record del punto {{clause}}",
   "annexARegisters": "Registri dell’allegato A",
+  "ismsRegisters": "Registri SGSI",
   "allGapKinds": "Tutti i tipi di lacuna",
   "gap": "Lacuna",
   "reference": "Riferimento",
@@ -1290,7 +1293,7 @@
   "addedStatus": "Aggiunto",
   "edited": "Modificato · {{value}}",
   "registerApproved": "Registro approvato",
-  "youMadeTheLatestEditToA": "L’ultima modifica a un record del registro è dell’utente corrente. Chiedere a un altro approvatore di approvarlo o confermare di seguito l’approvazione con un solo operatore.",
+  "youWroteOrEditedARecordOfThis": "Un record del registro è stato scritto o modificato dall’utente corrente. Chiedere a un altro approvatore di approvarlo. Se nessun altro può farlo, confermare di seguito l’approvazione con un solo operatore.",
   "addARecordBeforeApprovingTheRegister": "Aggiungere un record prima di approvare il registro.",
   "couldNotApproveTheRegisterTryAgain": "Impossibile approvare il registro. Riprovare.",
   "recordCount_one": "{{recordCount}} record",
@@ -1303,7 +1306,7 @@
   "approvalNote": "Nota di approvazione",
   "keepTheNoteWithinCharacters": "Usare al massimo {{limit}} caratteri per la nota.",
   "approveWithoutAnIndependentApprover": "Approva senza un approvatore indipendente",
-  "recordASingleOperatorApprovalBecauseYou": "Registrare un’approvazione con un solo operatore poiché l’ultima modifica a un record del registro è dell’utente corrente.",
+  "recordASingleOperatorApprovalBecauseYou": "Registrare un’approvazione con un solo operatore poiché un record del registro è stato scritto o modificato dall’utente corrente.",
   "maxCharacters": "Usare al massimo {{max}} caratteri.",
   "completeThisField": "Compilare il campo.",
   "reviewRecord": "Riesamina {{noun}}",

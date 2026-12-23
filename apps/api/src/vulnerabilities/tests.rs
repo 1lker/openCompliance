@@ -253,6 +253,36 @@ async fn policy_deadline_defaults_and_immutable_due_date_after_policy_change() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(err["error"], "request_id_reused");
 
+    // An edit names the version it was made on: without one, or on an older one, nothing is saved.
+    let edit_path = format!("/api/vulnerabilities/{vuln_id}");
+    let mut edit = json!({
+        "workspaceId": workspace,
+        "memberId": "op-a",
+        "requestId": "vuln-edit-1",
+        "title": "JWT signature bypass, confirmed",
+        "ownerMemberId": "op-a",
+        "severityScale": "cvss_v4",
+        "status": "open",
+    });
+    let (status, err) = call(&app, Method::POST, &edit_path, &op, Some(edit.clone())).await;
+    assert_eq!(
+        (status, err["error"].as_str()),
+        (
+            StatusCode::BAD_REQUEST,
+            Some("expected_updated_at_required")
+        )
+    );
+    edit["expectedUpdatedAt"] = created["vulnerability"]["updatedAt"].clone();
+    let (status, _) = call(&app, Method::POST, &edit_path, &op, Some(edit.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    edit["requestId"] = json!("vuln-edit-2");
+    edit["title"] = json!("Written over a colleague");
+    let (status, err) = call(&app, Method::POST, &edit_path, &op, Some(edit)).await;
+    assert_eq!(
+        (status, err["error"].as_str()),
+        (StatusCode::CONFLICT, Some("revision_changed"))
+    );
+
     // Change policy later to high = 60 days.
     let (status, _) = call(
         &app,
@@ -721,6 +751,77 @@ async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced()
     assert_eq!(rev_items[0]["id"], v1);
     assert_eq!(rev_list["summary"]["total"], 1);
     assert!(rev_items[0]["owner"].get("active").is_none());
+
+    // An engagement of another team selects v1 too, and v1 is closed with a document that no
+    // engagement selects.
+    sqlx::query(
+        "INSERT INTO audit_engagements
+             (workspace_id, id, title, period_from, period_until, created_by_member_id,
+              released_at, released_by_member_id, request_id, request_digest)
+         VALUES ($1, 'eng-other-team', 'Other team engagement', DATE '2026-01-01',
+                 DATE '2026-12-31', 'op-1', statement_timestamp(), 'op-1', 'eng-req-other', $2)",
+    )
+    .bind(&ws1)
+    .bind([3u8; 32].as_slice())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let selections = format!("/api/vulnerabilities/{v1}/reviewer-selections");
+    let (status, _) = call(
+        &app,
+        Method::POST,
+        &selections,
+        &op1,
+        Some(json!({
+            "workspaceId": ws1,
+            "memberId": "op-1",
+            "requestId": "sel-other",
+            "engagementId": "eng-other-team",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let document: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_documents
+             (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1, 'Unselected closure report', 'internal', 'op-1', 'op-1', 'closure-doc')
+         RETURNING id",
+    )
+    .bind(&ws1)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, fixed) = call(
+        &app,
+        Method::POST,
+        &format!("/api/vulnerabilities/{v1}/fix"),
+        &op1,
+        Some(json!({
+            "workspaceId": ws1,
+            "memberId": "op-1",
+            "requestId": "fix-v1",
+            "evidenceNote": "Library replaced.",
+            "evidenceDocumentId": document.to_string(),
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    assert_eq!(
+        fixed["vulnerability"]["closureEvidenceDocumentTitle"],
+        "Unselected closure report"
+    );
+    let v1_path = format!("/api/vulnerabilities/{v1}");
+    let v1_history = format!("{v1_path}/history");
+    for path in ["/api/vulnerabilities", &v1_path, &v1_history] {
+        let (status, bytes) = raw_request(&app, Method::GET, path, Some(&reviewer), None).await;
+        let text = String::from_utf8(bytes).unwrap();
+        assert_eq!(status, StatusCode::OK, "{text}");
+        for unselected in ["Other team engagement", "Unselected closure report"] {
+            assert!(!text.contains(unselected), "{path}: {text}");
+        }
+    }
+    let (_, operator_history) = call(&app, Method::GET, &v1_history, &op1, None).await;
+    assert_eq!(operator_history["history"].as_array().unwrap().len(), 4);
 
     // Reviewer reads v1 detail -> 200; reads unselected v2 -> 404 byte-identical to missing ID!
     let (status, rev_detail) = call(

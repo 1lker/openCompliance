@@ -984,6 +984,14 @@ async fn the_upgrade_keeps_every_operator_able_to_call_every_route_with_their_se
     .await
     .unwrap();
     assert_eq!(presets, UNCHANGED_INTERNAL_MEMBER);
+    // A workspace in use keeps its Trust Center page open, and the unused one that a migration
+    // creates on every new installation starts closed.
+    let open_pages: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM workspaces WHERE trust_center_open_by_default")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(open_pages, std::slice::from_ref(&workspace));
 
     let mut access_policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
     access_policy.approval_example = true;
@@ -4741,6 +4749,143 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
         queue_after["groups"]["waiting"]["total"], 0,
         "{queue_after}"
     );
+
+    // ISO 27001: Alex reads the Statement of Applicability and the ISMS registers as a whole,
+    // because the approval signs them as a whole, then approves both. Writing them, the readiness
+    // page and the exports stay with program management, and a contributor gains nothing.
+    let soa_draft = |ws: &str, member: &str| {
+        Some(json!({"workspaceId": ws, "memberId": member, "requestId": "approver-soa"}))
+    };
+    let soa_versions = "/api/iso-27001/soa-versions";
+    let (status, soa) = call(
+        &app,
+        Method::POST,
+        soa_versions,
+        &manager,
+        soa_draft(&workspace, "priya"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{soa}");
+    let soa_path = format!("{soa_versions}/{}", soa["version"]["id"].as_str().unwrap());
+    let exclusion = |member: &str| {
+        Some(json!({
+            "workspaceId": workspace, "memberId": member, "expectedRevision": 1,
+            "entries": [{"annexACode": "A.7.4", "applicable": false, "justification": "No offices."}]
+        }))
+    };
+    let (status, decided) = call(&app, Method::PUT, &soa_path, &manager, exclusion("priya")).await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    let (status, foreign_soa) = call(
+        &app,
+        Method::POST,
+        soa_versions,
+        &foreign_manager,
+        soa_draft(&foreign_workspace, "noor"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_soa}");
+    let register_record = |ws: &str, member: &str, title: &str| {
+        Some(json!({
+            "workspaceId": ws, "memberId": member, "requestId": "approver-register",
+            "expectedRevision": null, "kind": "context", "title": title, "details": "Impact",
+            "response": "Response", "ownerMemberId": member, "reviewOn": future_date,
+            "status": "active", "linkedControlIds": [], "reviewNote": null
+        }))
+    };
+    let registers = "/api/iso-27001/registers";
+    for (cookie, ws, member, title) in [
+        (&manager, &workspace, "priya", "Remote work"),
+        (
+            &foreign_manager,
+            &foreign_workspace,
+            "noor",
+            "Foreign issue",
+        ),
+    ] {
+        let body = register_record(ws, member, title);
+        let (status, created) = call(&app, Method::POST, registers, cookie, body).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+    }
+
+    let register = format!("{registers}?kind=context");
+    let register_approval = format!("{registers}/approvals?kind=context");
+    let (status, versions) = call(&app, Method::GET, soa_versions, &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{versions}");
+    assert_eq!(versions["versions"].as_array().unwrap().len(), 1);
+    let (status, read) = call(&app, Method::GET, &soa_path, &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["entries"], decided["entries"]);
+    assert_byte_identical_404(
+        &app,
+        &alex,
+        &format!(
+            "{soa_versions}/{}",
+            foreign_soa["version"]["id"].as_str().unwrap()
+        ),
+        &format!("{soa_versions}/999999999"),
+    )
+    .await;
+    let (status, records) = call(&app, Method::GET, &register, &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{records}");
+    let records = records["records"].as_array().unwrap();
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0]["title"], "Remote work");
+    let (status, state) = call(&app, Method::GET, &register_approval, &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+
+    let sam = sign_in_as(
+        &pool,
+        &app,
+        &workspace,
+        "sam",
+        Role::Operator,
+        &[Preset::Contributor],
+    )
+    .await;
+    for path in [soa_versions, &soa_path, &register, &register_approval] {
+        let (status, refused) = call(&app, Method::GET, path, &sam, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {refused}");
+    }
+    for (method, path, body) in [
+        (Method::PUT, soa_path.as_str(), exclusion("alex")),
+        (Method::POST, soa_versions, soa_draft(&workspace, "alex")),
+        (
+            Method::POST,
+            registers,
+            register_record(&workspace, "alex", "Mine"),
+        ),
+        (Method::GET, "/api/iso-27001/readiness", None),
+    ] {
+        let (status, refused) = call(&app, method, path, &alex, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}: {refused}");
+        assert_eq!(refused["error"], "role_not_allowed");
+    }
+
+    let (status, approved) = call(
+        &app,
+        Method::POST,
+        &format!("{soa_path}/approve"),
+        &alex,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "alex", "requestId": "approver-soa-approve",
+            "expectedRevision": read["version"]["revision"], "approvalNote": null,
+            "singleOperator": false
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    let (status, approved) = call(
+        &app,
+        Method::POST,
+        &format!("{registers}/approvals"),
+        &alex,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "alex", "requestId": "approver-register-approve",
+            "kind": "context", "expectedDigest": state["currentDigest"], "note": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
 }
 
 #[tokio::test]

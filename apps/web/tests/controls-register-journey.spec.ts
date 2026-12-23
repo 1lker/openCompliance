@@ -147,12 +147,13 @@ test("filters the controls register by framework, shows the total, and opens an 
     const framework = params.get("framework");
     const register = framework === iso27001.id ? isoRegister : allRegister;
     const pageNumber = Number(params.get("page") ?? "1");
+    const pageSize = Number(params.get("pageSize") ?? "30");
     return route.fulfill({
       json: {
         access: operator,
-        controls: register.slice((pageNumber - 1) * 30, pageNumber * 30),
+        controls: register.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
         nextBefore: null,
-        hasMore: pageNumber * 30 < register.length,
+        hasMore: pageNumber * pageSize < register.length,
         totalCount: register.length,
         owners: [priya],
         frameworks: [iso27001, soc2],

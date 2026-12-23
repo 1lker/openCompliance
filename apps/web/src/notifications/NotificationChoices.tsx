@@ -141,12 +141,11 @@ function useUnsavedGuard(isDirty: boolean, subject: string) {
 }
 
 /** One kind of event's row: its in-app switch and its email menu, each named for the event. */
-function ChoiceRow({ category, inApp, choice, defaultChoice, defaultInApp, emailPurpose, inAppPurpose, onChange }: {
+function ChoiceRow({ category, inApp, choice, defaultChoice, emailPurpose, inAppPurpose, onChange }: {
   category: NotificationCategory;
   inApp: boolean;
   choice: NotificationChoice;
   defaultChoice: NotificationChoice;
-  defaultInApp: boolean;
   /** How the email menu is named: `email` for a member, `default email for members` for the defaults. */
   emailPurpose: string;
   /** How the in-app switch is named: `in the app` for a member, `in the app by default` for the defaults. */
@@ -170,7 +169,7 @@ function ChoiceRow({ category, inApp, choice, defaultChoice, defaultInApp, email
                 onChange={(checked) => onChange({ inApp: checked, choice })}
               />
               <Text type="supporting" color="secondary" aria-hidden>
-                {defaultInApp === inApp ? t("notifications.inTheAppDefault") : t("notifications.inTheApp")}
+                {t("notifications.inTheApp")}
               </Text>
             </InlineRow>
           )}
@@ -180,7 +179,7 @@ function ChoiceRow({ category, inApp, choice, defaultChoice, defaultInApp, email
               isLabelHidden
               value={choice}
               options={emailOptions(defaultChoice)}
-              renderValue={emailLabel}
+              renderValue={() => <Text as="span">{emailLabels[choice]}</Text>}
               renderOption={(option) => <SelectorOption label={emailLabel(option)} />}
               onChange={(value) => {
                 if (value && value !== choice) onChange({ inApp, choice: value as NotificationChoice });
@@ -290,7 +289,6 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
                 inApp={edited.inApp}
                 choice={edited.choice}
                 defaultChoice={entry.defaultChoice}
-                defaultInApp={entry.defaultInApp}
                 emailPurpose={t("notifications.emailPurpose")}
                 inAppPurpose={t("notifications.inTheAppLabel")}
                 onChange={(next) => edit({
@@ -405,7 +403,6 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
               inApp={edited.inApp}
               choice={edited.choice}
               defaultChoice={entry.productDefault}
-              defaultInApp
               emailPurpose={t("notifications.defaultEmailForMembers")}
               inAppPurpose={t("notifications.inTheAppByDefault")}
               onChange={(next) => setDraft(current.map((item) => (

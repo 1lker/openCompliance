@@ -56,7 +56,7 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { views } from "../workspace-nav";
-import { lacksViewCapability } from "../workspace-session/capabilities";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { sortRequirementsActiveFirst, useActiveFrameworks } from "./activeFrameworks";
@@ -872,7 +872,7 @@ export default function TestRecord({
         <Mappings
           detail={loaded}
           reviewer={reviewer}
-          adopts={access.role === "operator" && !lacksViewCapability(access, "frameworks")}
+          adopts={access.role === "operator" && reachesSection(access, "frameworkCounts")}
           activeFrameworks={activeFrameworks}
         />
       )}

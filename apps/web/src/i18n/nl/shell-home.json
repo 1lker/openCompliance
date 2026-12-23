@@ -75,6 +75,7 @@
     "internalAudits": "Interne audits",
     "accessReviews": "Toegangsbeoordelingen",
     "securityQuestionnaires": "Beveiligingsvragenlijsten",
+    "trends": "Trends",
     "soc2Documents": "SOC 2-documenten",
     "controls": "Maatregelen",
     "programScope": "Toepassingsgebied",
@@ -155,6 +156,7 @@
     "loadingInternalAudits": "Interne audits laden",
     "loadingAccessReviews": "Toegangsbeoordelingen laden",
     "loadingSecurityQuestionnaires": "Beveiligingsvragenlijsten laden",
+    "loadingTrends": "Trends laden",
     "loadingSoc2Documents": "SOC 2-documenten laden",
     "loadingControls": "Maatregelen laden",
     "loadingProgramScope": "Toepassingsgebied van het programma laden",
@@ -651,7 +653,6 @@
     "digestOff": "Geen overzicht. Updates met de instelling In het e-mailoverzicht worden niet verstuurd.",
     "emailNotConfigured": "Je postvak werkt al. E-mail is op deze server nog niet ingesteld. Je e-mailvoorkeuren gelden zodra dat wel zo is.",
     "noContact": "Je hebt nog geen e-mailadres voor contact en kunt dus nog geen e-mail ontvangen. Een beheerder kan het toevoegen onder Leden.",
-    "inTheAppDefault": "In de app (standaard)",
     "inTheApp": "In de app",
     "unsavedChanges": "Niet-opgeslagen wijzigingen",
     "discard": "Verwerpen",
@@ -800,14 +801,21 @@
     "auditRequestsAdded": "Auditverzoeken toegevoegd",
     "auditRequestAnswered": "Auditverzoek beantwoord",
     "auditRequestReturned": "Auditantwoord teruggestuurd",
-    "auditRequestMessage": "Bericht bij auditverzoek"
+    "auditRequestMessage": "Bericht bij auditverzoek",
+    "auditCompleted": "Audit afgerond"
   },
   "inbox": {
+    "accessEnded": "Je hebt geen toegang meer tot dit record",
     "selectNotification": "Kies een melding om die hier te lezen.",
     "unavailable": "Deze melding is niet meer beschikbaar.",
     "resizePane": "Grootte van het meldingenpaneel wijzigen",
     "openRecord": "Record openen",
     "viewFailedChecks": "Mislukte controles bekijken",
+    "viewChecks": "Controles bekijken",
+    "undecided_one": "{{value}} controles met onvoldoende bewijs",
+    "providerUndecided_one": "{{value}} controles met onvoldoende bewijs in {{provider}}",
+    "undecided_other": "{{value}} controles met onvoldoende bewijs",
+    "providerUndecided_other": "{{value}} controles met onvoldoende bewijs in {{provider}}",
     "searchLoaded": "Geladen meldingen zoeken",
     "searchLoadedPlaceholder": "Meldingen zoeken",
     "trustQuestionnaire": "Nieuwe beveiligingsvragenlijst uit het Trust Center",
@@ -1943,6 +1951,7 @@
   },
   "headline": {
     "check_failed": "Controle mislukt: {{title}}",
+    "check_undecided": "Controle met onvoldoende bewijs: {{title}}",
     "connector_attention": "{{title}} vereist aandacht",
     "revoked": "{{title}} heeft geen toegang meer en moet opnieuw worden verbonden",
     "collection_incomplete": "Geplande verzameling voor {{title}} is onvolledig",
@@ -1965,7 +1974,8 @@
     "audit_requests_added": "Een auditor voegde verzoeken toe aan de audit {{title}}",
     "audit_request_answered": "Uw auditverzoek {{title}} is beantwoord",
     "audit_request_returned": "Een auditor stuurde het antwoord op {{title}} terug",
-    "audit_request_message": "Er is een nieuw bericht bij het auditverzoek {{title}}"
+    "audit_request_message": "Er is een nieuw bericht bij het auditverzoek {{title}}",
+    "audit_completed": "De auditor heeft de audit {{title}} afgerond"
   },
   "mention": {
     "control": "{{author}} noemde je in een opmerking bij de maatregel {{title}}.",
