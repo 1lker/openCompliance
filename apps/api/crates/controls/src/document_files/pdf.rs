@@ -6,17 +6,18 @@
 
 use std::io;
 
-use super::{Block, Document, printable};
+use super::{Block, Document, markdown_blocks, printable};
 use crate::control_register::policies::pdf::{
-    Fonts, Op, PAGE_HEIGHT, PAGE_WIDTH, Style as Face, letterhead, write,
+    Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, Style as Face, flow, letterhead, markdown, write,
 };
 use open_compliance_core::workspace_logo::PrintLogo;
 
-const MARGIN: f32 = 56.0;
 /// The lowest baseline body text may take; the page number sits below it.
 const BOTTOM: f32 = MARGIN + 18.0;
 const TEXT_WIDTH: f32 = PAGE_WIDTH - 2.0 * MARGIN;
 const GREY: f32 = 0.4;
+/// How far a heading inside Markdown text is lowered, so it stays below the section's own heading.
+const HEADING_LEVELS_ABOVE: u8 = 2;
 
 #[derive(Clone, Copy)]
 struct Style {
@@ -75,15 +76,9 @@ const NOTE: Style = Style {
     grey: true,
 };
 
-struct Line {
-    style: Style,
-    baseline: f32,
-    text: String,
-}
-
 struct Layout<'f> {
     fonts: &'f Fonts<'static>,
-    pages: Vec<Vec<Line>>,
+    pages: Vec<Vec<Op>>,
     /// The top of the next line on the current page.
     cursor: f32,
 }
@@ -103,7 +98,7 @@ impl<'f> Layout<'f> {
     }
 
     fn is_page_empty(&self) -> bool {
-        self.pages.last().is_none_or(Vec::is_empty)
+        self.cursor >= PAGE_HEIGHT - MARGIN
     }
 
     /// Starts a new page unless `height` points still fit above the bottom margin.
@@ -123,13 +118,21 @@ impl<'f> Layout<'f> {
         self.keep(style.leading);
         self.cursor -= style.leading;
         let baseline = self.cursor + (style.leading - style.size) / 2.0 + style.size * 0.2;
-        if let Some(page) = self.pages.last_mut() {
-            page.push(Line {
-                style,
-                baseline,
-                text,
-            });
+        if let Some(page) = self.pages.last_mut().filter(|_| !text.is_empty()) {
+            page.push(placed(style, baseline, text));
         }
+    }
+
+    /// Lays Markdown text out as the policy files do.
+    fn markdown(&mut self, text: &str) {
+        let mut blocks = markdown_blocks(text);
+        for block in &mut blocks {
+            if let markdown::Block::Heading { level, .. } = block {
+                *level = level.saturating_add(HEADING_LEVELS_ABOVE);
+            }
+        }
+        self.space(PARAGRAPH.before);
+        self.cursor = flow(self.fonts, &mut self.pages, self.cursor, BOTTOM, &blocks);
     }
 
     /// Writes `text` wrapped to the text width. `keep_with` is the height that must fit on the same
@@ -159,6 +162,7 @@ pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Vec<u
                 layout.block(BODY, value, 0.0);
             }
             Block::Paragraph(text) => layout.block(PARAGRAPH, text, 0.0),
+            Block::Markdown(text) => layout.markdown(text),
             Block::Note(text) => layout.block(NOTE, text, 0.0),
         }
     }
@@ -167,12 +171,9 @@ pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Vec<u
         .pages
         .into_iter()
         .enumerate()
-        .map(|(index, lines)| {
+        .map(|(index, ops)| {
             let footer = format!("Page {} of {count}", index + 1);
-            lines
-                .into_iter()
-                .filter(|line| !line.text.is_empty())
-                .map(|line| placed(line.style, line.baseline, line.text))
+            ops.into_iter()
                 .chain([placed(NOTE, MARGIN - NOTE.size, footer)])
                 .chain(logo.filter(|_| index == 0).map(letterhead))
                 .collect()

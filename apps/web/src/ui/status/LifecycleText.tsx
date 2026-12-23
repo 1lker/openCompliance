@@ -4,6 +4,7 @@ import { translate as securityText } from "../../i18n/securityOperations";
 import { translate } from "../../i18n/controlsFrameworks";
 import { translate as privacyText } from "../../i18n/privacy";
 import { translate as commonText } from "../../i18n/common";
+import { translate as soc2Text } from "../../i18n/soc2Documents";
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ReactNode } from "react";
 import { DateText } from "../DateText";
@@ -268,6 +269,11 @@ export const LIFECYCLES = {
   dsr_retention: {
     get active_hold() { return attention(privacyText("retention.activeHold")); },
     get tombstoned() { return plain(privacyText("retention.tombstoned")); },
+  },
+  soc2_document: {
+    get draft() { return plain(soc2Text("state.draft")); },
+    get approved() { return done(soc2Text("state.approved")); },
+    get signed() { return done(soc2Text("state.signed")); },
   },
   questionnaire: {
     get open() { return progress(privacyText("questionnaires.state.open")); },

@@ -2,6 +2,7 @@ import { recordLinkFor } from "../activity/recordLinks";
 import type { WorkspaceAccess } from "../api";
 import type { RetentionBlocker } from "../evidence-retention/types";
 import { workspaceHref } from "../routes/paths";
+import { soc2DocumentsHref } from "../soc2-documents/route";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 
@@ -25,6 +26,8 @@ export function retentionHolderHref(
       return blocker.id && opensEvery("engagements", access) ? recordLinkFor("engagement", blocker.id)?.href ?? null : null;
     case "trust_center_publication":
       return opensEvery("trust-center", access) ? recordLinkFor("trust_center", null)?.href ?? null : null;
+    case "soc2_signed_copy":
+      return blocker.id && opensEvery("engagements", access) ? soc2DocumentsHref({ documentId: blocker.id, tab: "signed" }) : null;
     case "legal_hold":
       // Legal holds have no record link of their own; they are listed on the retention page's Holds tab.
       return opensEvery("evidence-retention", access) ? workspaceHref("evidence-retention", { tab: "holds" }) : null;
