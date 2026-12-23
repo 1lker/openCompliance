@@ -114,6 +114,7 @@ pub(crate) struct VersionLockRow {
     pub(crate) title: String,
     pub(crate) edition: String,
     pub(crate) revision: i32,
+    pub(crate) created_by_member_id: String,
     pub(crate) updated_by_member_id: String,
     pub(crate) approved_by_member_id: Option<String>,
     pub(crate) approved_request_id: Option<String>,
@@ -251,6 +252,55 @@ pub(crate) async fn record_event(
     Ok(())
 }
 
+/// Records that `member` edited the draft, so they cannot approve it independently.
+pub(crate) async fn record_draft_editor(
+    connection: &mut PgConnection,
+    member: &Member,
+    version_id: i64,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO iso27001_soa_draft_editors (workspace_id, soa_version_id, member_id)
+         VALUES ($1, $2, $3)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(&member.workspace_id)
+    .bind(version_id)
+    .bind(&member.member_id)
+    .execute(connection)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(())
+}
+
+/// Whether `member` created or edited the draft, themselves or through a service account they
+/// issued. As for a policy, every editor counts, not only the latest.
+pub(crate) async fn wrote_draft(
+    connection: &mut PgConnection,
+    member: &Member,
+    draft: &VersionLockRow,
+) -> Result<bool, AppError> {
+    let independent = crate::independence::predicate("$1::text", "writer.member_id", "$2::text");
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (
+             SELECT 1 FROM (
+                 SELECT member_id FROM iso27001_soa_draft_editors
+                 WHERE workspace_id = $1 AND soa_version_id = $3
+                 UNION ALL SELECT $4::text
+                 UNION ALL SELECT $5::text
+             ) writer
+             WHERE NOT {independent}
+         )"
+    )))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(draft.id)
+    .bind(&draft.created_by_member_id)
+    .bind(&draft.updated_by_member_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 /// Serializes SoA version creation within one workspace without conflicting with FK `FOR KEY SHARE`
 /// locks on `workspaces` acquired by retention rule/run writes under `L2`/`L3`.
 pub(crate) async fn lock_workspace(
@@ -274,7 +324,8 @@ pub(crate) async fn find_by_create_request(
 ) -> Result<Option<VersionLockRow>, AppError> {
     sqlx::query_as(
         "SELECT id, version_number, status, title, edition, revision,
-                updated_by_member_id, approved_by_member_id, approved_request_id,
+                created_by_member_id, updated_by_member_id, approved_by_member_id,
+                approved_request_id,
                 single_operator, approval_note, request_digest
          FROM iso27001_soa_versions
          WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
@@ -294,7 +345,8 @@ pub(crate) async fn lock_version(
 ) -> Result<VersionLockRow, AppError> {
     sqlx::query_as(
         "SELECT id, version_number, status, title, edition, revision,
-                updated_by_member_id, approved_by_member_id, approved_request_id,
+                created_by_member_id, updated_by_member_id, approved_by_member_id,
+                approved_request_id,
                 single_operator, approval_note, request_digest
          FROM iso27001_soa_versions
          WHERE workspace_id = $1 AND id = $2

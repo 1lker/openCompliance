@@ -29,6 +29,8 @@ export type ConnectorSettings = {
   refusal?: string;
   canSaveSecrets: boolean;
   verifiedAccount: boolean;
+  /** The server's environment connects it by itself, also after the values saved in the app are removed. */
+  serverConnects: boolean;
   unreadable: string[];
   /** When the server last loaded its connectors; null before it reports one. */
   loadedAt: string | null;
@@ -138,6 +140,7 @@ export function decodeConnectorSettings(payload: unknown): ConnectorSettings {
     ...(payload.refusal === undefined ? {} : { refusal: payload.refusal }),
     canSaveSecrets: payload.canSaveSecrets,
     verifiedAccount: payload.verifiedAccount === true,
+    serverConnects: payload.serverConnects === true,
     unreadable: payload.unreadable,
     loadedAt: payload.loadedAt,
   };
@@ -169,30 +172,34 @@ export class ConnectionSetOnServerError extends Error {}
 
 /**
  * Removes a connection: every setting the app saved for the connector (account details and keys) is forgotten, so
- * the server stops running it and its page offers Connect again. Earlier runs and results are not touched. Resolves
- * once the server has loaded its connectors again, or after the wait for it ran out.
+ * the server stops running it and its page offers Connect again, unless the server's environment connects it by itself.
+ * Earlier runs and results are not touched. Resolves once the server has loaded its connectors again, or after the wait
+ * for it ran out, with whether the server's environment still connects it.
  */
 export async function removeConnection(
   access: WorkspaceAccess,
   provider: ConnectorProvider,
   isDisconnected: boolean,
   signal: AbortSignal,
-): Promise<void> {
+): Promise<boolean> {
   const current = decodeConnectorSettings(await requestControlPayload(settingsPath(provider), access, { signal }));
   const changes = current.fields.filter((field) => field.source === "app").map((field) => ({ key: field.key, value: null }));
   if (changes.length === 0) throw new ConnectionSetOnServerError();
   // A removed connection must not stay "disconnected": connecting it again would otherwise save its keys and still
   // show it stopped, with Reconnect as one more step.
-  if (isDisconnected) await setConnected(access, provider, true);
+  // One that the server's environment connects by itself stays disconnected: it would read again, unasked.
+  const reconnects = isDisconnected && !current.serverConnects;
+  if (reconnects) await setConnected(access, provider, true);
   let saved: ConnectorSettings;
   try {
     saved = await saveConnectorSettings(access, provider, changes);
   } catch (error) {
     // Nothing was removed, so the connection goes back to stopped rather than quietly running again.
-    if (isDisconnected) await setConnected(access, provider, false).catch(() => undefined);
+    if (reconnects) await setConnected(access, provider, false).catch(() => undefined);
     throw error;
   }
   await settingsAfterReload(access, provider, saved.loadedAt, signal);
+  return saved.serverConnects;
 }
 
 export async function switchConnector(access: WorkspaceAccess, provider: ConnectorProvider, on: boolean): Promise<ConnectorSettings> {

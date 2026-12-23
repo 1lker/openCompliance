@@ -156,9 +156,9 @@ export async function withdrawSoc2SignedCopy(access: WorkspaceAccess, id: string
 }
 
 export async function exportSoc2Document(access: WorkspaceAccess, id: string, revision: number, format: Soc2Format,
-  signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
+  signal: AbortSignal, allowMissingCharacters = false): Promise<{ blob: Blob; filename: string }> {
   if (access.role !== "operator") throw new ControlScopeError();
-  const response = await fetch(pathOf(id, "/exports"), { ...send(access, "POST", { revision, format }, signal), cache: "no-store" });
+  const response = await fetch(pathOf(id, "/exports"), { ...send(access, "POST", { revision, format, allowMissingCharacters }, signal), cache: "no-store" });
   if (!response.ok) {
     const payload = await readErrorPayload(response);
     throw new ApiError(response.status, errorCodeFromPayload(payload), payload);

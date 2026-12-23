@@ -273,6 +273,13 @@ pub fn parse_mobile_os_version(
     })
 }
 
+/// Whether Google left a device's status out, so nothing shows whether the device is in use.
+fn status_unstated(status: Option<&str>) -> bool {
+    status
+        .map(str::trim)
+        .is_none_or(|status| status.is_empty() || status.eq_ignore_ascii_case("UNKNOWN"))
+}
+
 /// One ChromeOS device returned by `chromeosdevices.list`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -306,6 +313,11 @@ impl ChromeOsDevice {
             .as_deref()
             .map(str::trim)
             .is_some_and(|s| s.eq_ignore_ascii_case("ACTIVE"))
+    }
+
+    /// Whether Google left the status out, which is not the same as an inactive device.
+    pub fn status_unstated(&self) -> bool {
+        status_unstated(self.status.as_deref())
     }
 
     /// Effective auto-update expiration timestamp for this ChromeOS device: prefers
@@ -366,6 +378,11 @@ impl MobileDevice {
             .as_deref()
             .map(str::trim)
             .is_some_and(|s| s.eq_ignore_ascii_case("APPROVED") || s.eq_ignore_ascii_case("ACTIVE"))
+    }
+
+    /// Whether Google left the status out, which is not the same as an inactive device.
+    pub fn status_unstated(&self) -> bool {
+        status_unstated(self.status.as_deref())
     }
 }
 
@@ -559,6 +576,7 @@ pub struct FailingDevice {
 /// Why an active device could not be proven compliant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeviceGapReason {
+    MissingStatus,
     MissingAutoUpdateExpiration,
     MissingOsVersion,
     MissingLastSync,
@@ -658,6 +676,15 @@ pub fn evaluate(
 
     if let Some(devices) = chromeos {
         for device in devices {
+            if device.status_unstated() {
+                active_chromeos = active_chromeos.saturating_add(1);
+                incomplete.push(IncompleteDevice {
+                    device_id: device.device_id.trim().to_owned(),
+                    class: "chromeos",
+                    reasons: vec![DeviceGapReason::MissingStatus],
+                });
+                continue;
+            }
             if !device.active() {
                 inactive_chromeos = inactive_chromeos.saturating_add(1);
                 continue;
@@ -717,6 +744,15 @@ pub fn evaluate(
 
     if let Some(devices) = mobile {
         for device in devices {
+            if device.status_unstated() {
+                active_mobile = active_mobile.saturating_add(1);
+                incomplete.push(IncompleteDevice {
+                    device_id: device.resource_id.trim().to_owned(),
+                    class: "mobile",
+                    reasons: vec![DeviceGapReason::MissingStatus],
+                });
+                continue;
+            }
             if !device.active() {
                 inactive_mobile = inactive_mobile.saturating_add(1);
                 continue;

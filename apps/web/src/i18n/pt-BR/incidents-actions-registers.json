@@ -1485,7 +1485,7 @@
   "riskAssessmentMethodSaved": "Método de avaliação de riscos salvo.",
   "riskAssessmentSnapshotFrozen": "Captura da avaliação de riscos congelada.",
   "recordAnExclusionOrAnImplementationStatus": "Antes de aprovar, registre a exclusão ou o status de implementação de pelo menos um controle do Anexo A.",
-  "youMadeTheLatestEditToThis": "Você fez a última edição deste rascunho. Peça a outro aprovador para aprová-lo, ou confirme uma aprovação de um único operador abaixo.",
+  "youWroteOrEditedThisDraft": "Você escreveu ou editou este rascunho. Peça a outro aprovador para aprová-lo, ou confirme uma aprovação de um único operador abaixo.",
   "everyExcludedAnnexAControlRequiresA": "Todos os controles excluídos do Anexo A exigem justificativa antes da aprovação{{list}}.",
   "thisDraftChangedSinceYouOpenedIt": "Este rascunho mudou desde que o abriu. Recarregue o rascunho antes de aprovar.",
   "thisStatementOfApplicabilityVersionIsAlready": "Esta versão da Declaração de aplicabilidade já está aprovada.",
@@ -1501,7 +1501,7 @@
   "approvalWillBeRefusedUntilEveryExcluded": "A aprovação exige uma justificativa preenchida para cada controle excluído do Anexo A.",
   "implementationStatusRecorded": "Status de implementação registrado",
   "missingJustifications": "Exclusões sem justificativa",
-  "singleOperatorDraft": "Registre a aprovação por um único operador porque você fez a última edição deste rascunho.",
+  "singleOperatorDraft": "Registre a aprovação por um único operador porque você escreveu ou editou este rascunho.",
   "applicableStatus": "Aplicável",
   "excludedStatus": "Excluído",
   "versionWithStatus": "Versão {{versionNumber}} · {{value}}",
@@ -2165,5 +2165,21 @@
     "followUpsOpenLabel": "Abertos",
     "followUpsOverdueLabel": "Atrasados",
     "exerciseNeedsRecord": "O exercício não tem registro"
+  },
+  "assetOpening": {
+    "retired": "Este ativo não precisa de análise, porque está desativado.",
+    "removed": "{{source}} não lista este ativo há 30 dias.",
+    "notSeen": "Este ativo não é visto desde {{date}}.",
+    "reviewLate": "A análise deste ativo venceu em {{date}}.",
+    "noOwner": "Este ativo não tem responsável.",
+    "noScope": "Nenhum item de escopo está registrado.",
+    "undecided": "O escopo deste ativo não foi decidido.",
+    "outOfScope": "Este ativo está fora do escopo.",
+    "listedOn": "{{source}} listou este ativo pela última vez em {{date}}.",
+    "nextReview": "A próxima análise é em {{date}}.",
+    "noReview": "Nenhuma análise está agendada.",
+    "steps": "Etapas deste ativo",
+    "stepNotSeen": "Marcado como não visto",
+    "reviewToday": "A análise deste ativo vence hoje."
   }
 }

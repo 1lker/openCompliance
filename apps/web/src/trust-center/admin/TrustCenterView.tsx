@@ -22,6 +22,8 @@ import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog, ReasonDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
+import { PUBLIC_MAIL_DOMAINS } from "../../shared/publicMailDomains";
+import { Notice } from "../../ui/states";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
 import { meets } from "../../workspace-session/capabilities";
@@ -659,6 +661,8 @@ export default function TrustCenterView({
 
   const { overview } = vm;
   const accessDays = overview.settings.accessDays ?? 30;
+  // Saved before public mail services were refused: they keep working, and the page says what that means.
+  const publicDomains = overview.settings.autoApproveDomains.filter((domain) => PUBLIC_MAIL_DOMAINS.has(domain));
   const customDomain = overview.settings.customDomain ?? null;
   const fullPublicUrl = overview.settings.publicUrl;
   const entriesPath = "/api/public/trust-center/" + encodeURIComponent(access.workspaceId) + "/entries";
@@ -1300,6 +1304,9 @@ export default function TrustCenterView({
                 )}
               </MetadataListItem>}
             </Facts>
+            {publicDomains.length > 0 && (
+              <Notice status="warning" title={tc("access.publicApproved", { domains: publicDomains.join(", ") })} />
+            )}
           </Region>
         </>
       )}

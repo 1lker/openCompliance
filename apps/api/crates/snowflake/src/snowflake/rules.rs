@@ -504,7 +504,7 @@ fn mfa_coverage(c: &CollectionOutput) -> Coverage {
         coverage = coverage.and(observed_any, coverage_reason(err));
     }
     if c.users_error.is_none() && c.users.is_empty() {
-        coverage = coverage.and(observed_any, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(observed_any, CoverageReason::NotStated);
     }
     coverage
 }
@@ -1128,7 +1128,7 @@ fn leaver_snowflake_coverage(c: &CollectionOutput) -> Coverage {
     if let Some(err) = c.users_error {
         coverage = coverage.and(observed_any, coverage_reason(err));
     } else if c.users.is_empty() {
-        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(false, CoverageReason::NotStated);
     }
     coverage
 }
@@ -1266,7 +1266,7 @@ pub(crate) fn assess_leavers(
     let cov = if !blocking_settings.is_empty() && outcome == Outcome::InsufficientEvidence {
         Coverage::complete().and(true, CoverageReason::SettingNotSet)
     } else if unproven > 0 && outcome == Outcome::InsufficientEvidence {
-        Coverage::complete().and(true, CoverageReason::SourceUnavailable)
+        Coverage::complete().and(true, CoverageReason::NotStated)
     } else {
         Coverage::complete()
     };

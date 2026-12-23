@@ -23,7 +23,7 @@
 //!   request list has no source yet.
 //!
 //! The policies and evidence counts are the readiness parts of the framework page, read through
-//! [`readiness::of_pack`], so the two never disagree. A step is done only when it counts at least
+//! [`readiness::policies_and_documents`], so the two never disagree. A step is done only when it counts at least
 //! one record and every record it counts is done: nothing to count is never done. A step whose
 //! source has not shipped is `not_available`: it is never counted as done and never holds the
 //! checklist open.
@@ -52,7 +52,10 @@ use crate::{
         reviews::review_due_on,
     },
     errors,
-    framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, families, readiness},
+    framework_packs::{
+        Origin, REQUIREMENT_IS_SECTION, catalogue, families,
+        readiness::{self, PolicyAndDocumentCounts},
+    },
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
         PlatformConfigs, RipplingConfig,
@@ -61,6 +64,11 @@ use crate::{
 
 /// The kinds of program scope entry: system, organizational entity and environment.
 pub(crate) const SCOPE_KINDS: i64 = 3;
+
+/// Days after its first framework activation in which a workspace's next setup step may lead Home.
+/// Some steps never finish in a workspace with no vendor, risk, connector or auditor, so the lead
+/// ends by time as well.
+const SETUP_LEAD_DAYS: i32 = 90;
 
 /// The program responsibilities every workspace has.
 pub(crate) const RESPONSIBILITIES: i64 = ResponsibilityKey::ALL.len() as i64;
@@ -211,6 +219,10 @@ pub struct SetupChecklist {
     as_of: DateTime<Utc>,
     /// Every step that is available is done.
     complete: bool,
+    /// Whether the next open step may lead Home. It stops once the workspace has had an auditor on
+    /// an engagement, the last step, or 90 days after it first activated a framework, and never
+    /// starts again, however many steps later reopen.
+    leads_home: bool,
     stages: Vec<Stage>,
 }
 
@@ -291,7 +303,7 @@ fn judged(pack: ActivePack, parts: Option<((i64, i64), (i64, i64))>) -> Option<J
 /// Keeps only the packs whose readiness still reads, and counts those as the active packs so
 /// `frameworks_active` and the per-framework steps never disagree when a pack is skipped mid-read.
 fn judge_packs(
-    rows: impl IntoIterator<Item = (ActivePack, Option<((i64, i64), (i64, i64))>)>,
+    rows: impl IntoIterator<Item = (ActivePack, Option<PolicyAndDocumentCounts>)>,
 ) -> (i64, Vec<JudgedPack>) {
     let packs: Vec<JudgedPack> = rows
         .into_iter()
@@ -588,20 +600,16 @@ pub(crate) async fn count_records(
     let mut judged_rows = Vec::with_capacity(active.len());
     for row in active {
         let pack = row.pack;
-        let report = readiness::of_pack(
+        let counts = readiness::policies_and_documents(
             connection,
             member,
             pack.origin,
             &pack.framework,
             &pack.edition,
             window,
-            None,
         )
         .await?;
-        judged_rows.push((
-            pack,
-            report.map(|report| (report.policies_in_force(), report.documents_collected())),
-        ));
+        judged_rows.push((pack, counts));
     }
     let (active_packs, packs) = judge_packs(judged_rows);
     let scope_kinds: i64 = sqlx::query_scalar(
@@ -758,6 +766,27 @@ pub(crate) async fn count_records(
     })
 }
 
+/// Whether the next setup step may still lead Home ([`SetupChecklist::leads_home`]). Both facts it
+/// reads only ever happen once: a removed auditor keeps their row, and the first activation keeps
+/// its date. A finished setup has had an auditor, so a step that reopens later never leads again.
+async fn leads_home(connection: &mut PgConnection, workspace: &str) -> Result<bool, AppError> {
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (
+                    SELECT 1 FROM audit_engagement_reviewers reviewer WHERE reviewer.workspace_id = $1
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM framework_pack_activations activation
+                    WHERE activation.workspace_id = $1 AND activation.active
+                      AND activation.recorded_at < statement_timestamp() - make_interval(days => $2)
+                )",
+    )
+    .bind(workspace)
+    .bind(SETUP_LEAD_DAYS)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 #[utoipa::path(
     get,
     path = "/api/workspace/setup-checklist",
@@ -812,12 +841,14 @@ pub async fn read(
     .await?;
     (counted.connectors_working, counted.connectors) =
         working(connectors.into_iter().map(|(_, state)| state));
+    let leads_home = leads_home(&mut tx, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let stages = stages(&counted);
     Ok(Json(SetupChecklist {
         access: member,
         as_of,
         complete: complete(&stages),
+        leads_home,
         stages,
     }))
 }

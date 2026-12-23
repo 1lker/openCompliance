@@ -235,6 +235,8 @@ export const sectionRequirements = {
   changeTestOwner: {
     route: "PUT /api/test-catalog/{ruleId}/owner", requires: "program_management:workspace",
   },
+  testTicket: { route: "GET /api/test-catalog/{ruleId}/ticket", requires: "contribution:own_controls" },
+  openTicket: { route: "POST /api/test-catalog/{ruleId}/ticket", requires: "program_management:workspace" },
   respondToFollowUp: {
     route: "POST /api/checks/{id}/review/follow-ups/{followUpId}/responses", requires: "program_management:workspace",
   },

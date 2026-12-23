@@ -1150,6 +1150,7 @@
     "remove": "Remove connection",
     "confirmRemove": "Remove the {{label}} connection?",
     "removeHint": "The saved keys and account details are deleted from this server and its tests stop running. Every earlier run, check and receipt stays readable and exportable. To run its tests again, connect it again.",
+    "removeAwsHint": "The saved keys and account details are deleted from this server and its tests stop running. Every earlier run, check and receipt stays readable and exportable. To run its tests again, connect it again. Accounts added beside it are removed too; to read them again, add them after you reconnect.",
     "removed": "{{label}} connection removed.",
     "removeFailed": "The {{label}} connection could not be removed. Try again.",
     "removeServerSet": "{{label}} is set up in the server's environment, so it cannot be removed here.",
@@ -1217,7 +1218,9 @@
     },
     "setMissingTests_one": "This test records insufficient evidence until they are set. Set them on its page:",
     "setMissingTests_other": "These {{count}} tests record insufficient evidence until they are set. Set them on each test's page:",
-    "clerkStaffOrganizations": "Staff organizations"
+    "clerkStaffOrganizations": "Staff organizations",
+    "removeSavedHint": "The saved keys and account details are deleted from this server, and passes read with them stop counting. The server's environment also sets up {{label}}: unless it is disconnected, its tests keep running with those settings. Every earlier run, check and receipt stays readable and exportable.",
+    "savedRemoved": "Saved {{label}} settings removed. The server's environment still sets it up."
   },
   "lifecycle": {
     "scope": {
@@ -1381,6 +1384,14 @@
       "waiting": "Waiting for first sync",
       "in_sync": "In sync",
       "conflict": "Sync conflict"
+    },
+    "test_ticket": {
+      "open": "Open",
+      "closed": "Closed",
+      "removed": "Deleted in the tracker",
+      "unfollowed": "Status no longer read",
+      "not_visible": "Not visible to the saved key",
+      "unconfirmed": "May exist in the tracker"
     }
   },
   "grants": {
@@ -1679,8 +1690,22 @@
       "mention": "Mention",
       "ad_hoc_task": "Task",
       "offboarding_overdue": "Overdue offboarding",
+      "new_hire_step": "Onboarding step",
       "access_review": "Access review",
-      "audit_request": "Audit request"
+      "audit_request": "Audit request",
+      "evidence_review": "Evidence to review",
+      "change_approval": "Change approval",
+      "vulnerability_decision": "Vulnerability decision",
+      "risk_treatment_item": "Risk treatment",
+      "policy_review": "Policy review",
+      "policy_publication": "Policy to publish",
+      "policy_changes": "Policy changes",
+      "document_signature": "Signature",
+      "ai_system_review": "AI system review",
+      "obligation_review": "Obligation review",
+      "dpia_review": "DPIA review",
+      "transfer_assessment_review": "Transfer assessment review",
+      "management_review_action": "Management review action"
     },
     "scope": {
       "mine": "Mine",
@@ -1827,6 +1852,14 @@
     },
     "overdueOffboardingItems_one": "{{value}} overdue",
     "overdueOffboardingItems_other": "{{value}} overdue",
+    "newHireSteps_one": "{{value}} step",
+    "newHireSteps_other": "{{value}} steps",
+    "newHireStep": {
+      "policies": "Policies acknowledged",
+      "trainings": "Trainings completed",
+      "screening": "Background screening",
+      "device": "Device set up"
+    },
     "accessReviewLeft_one": "{{value}} account left",
     "accessReviewLeft_other": "{{value}} accounts left",
     "accessReviewReady": "Ready to sign off",
@@ -1852,7 +1885,9 @@
       "report": "1 finding is waiting for your report.",
       "latestReport": "Latest report",
       "scope": "Scope: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Proposed risk acceptance",
+    "vulnerabilityFalsePositive": "Proposed false positive"
   },
   "assistants": {
     "permission": {

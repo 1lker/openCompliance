@@ -25,6 +25,9 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   overlapping_settings: { get failing() { return connectorText("connectors.testSettingsOverlap"); }, get degraded() { return connectorText("connectors.testSettingsOverlap"); } },
   no_people_roster: { get failing() { return connectorText("connectors.noPeopleRoster"); }, get degraded() { return connectorText("connectors.noPeopleRoster"); } },
   not_stated: { get failing() { return connectorText("connectors.notStated"); }, get degraded() { return connectorText("connectors.notStated"); } },
+  not_in_use: { get failing() { return connectorText("connectors.notInUse"); }, get degraded() { return connectorText("connectors.notInUse"); } },
+  too_early: { get failing() { return connectorText("connectors.tooEarly"); }, get degraded() { return connectorText("connectors.tooEarly"); } },
+  contradictory: { get failing() { return connectorText("connectors.contradictory"); }, get degraded() { return connectorText("connectors.contradictory"); } },
 };
 
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */

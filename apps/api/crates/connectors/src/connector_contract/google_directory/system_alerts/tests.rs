@@ -318,7 +318,7 @@ fn unidentifiable_policies_yield_insufficient_evidence_and_replay_offline() {
     );
     assert_eq!(
         only_bad.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::NotStated]
     );
     assert!(
         !only_bad
@@ -362,7 +362,7 @@ fn unidentifiable_policies_yield_insufficient_evidence_and_replay_offline() {
     );
     assert_eq!(
         with_compliant.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::NotStated]
     );
     assert_eq!(replay(&with_compliant), Outcome::InsufficientEvidence);
 

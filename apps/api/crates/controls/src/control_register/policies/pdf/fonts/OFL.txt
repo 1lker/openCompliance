@@ -1,4 +1,6 @@
 Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' (Noto Sans CJK)
+Copyright 2015-2020 Google LLC (Noto Sans Arabic, Hebrew, Thai, Devanagari, Armenian and Georgian; see NOTICE.txt for each)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

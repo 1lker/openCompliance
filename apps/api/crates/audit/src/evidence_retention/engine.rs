@@ -2256,6 +2256,21 @@ pub async fn delete_record_to_tombstone(
                 .await
                 .map_err(database_unavailable)?;
 
+                // So do corrections made to them in People before they were a member: which details
+                // were corrected stays, their old and new values go.
+                sqlx::query(
+                    "UPDATE access_events SET person_change = person_change - 'previous' - 'new'
+                     WHERE workspace_id = $1 AND kind = 'people_person_corrected'
+                       AND person_change->>'personId' IN (
+                           SELECT id::text FROM policy_directory_people
+                           WHERE workspace_id = $1 AND member_id = $2)",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+
                 let member_requests: Vec<MemberRequestRow> = sqlx::query_as(
                     "SELECT actor_member_id, request_id, request
                      FROM workspace_member_requests

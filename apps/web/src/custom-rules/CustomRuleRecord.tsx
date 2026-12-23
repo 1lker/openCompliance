@@ -16,6 +16,7 @@ import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ConnectionFact } from "../test-catalog/ConnectionFact";
 import { testHref } from "../test-catalog/display";
 import { TestOwnerFact } from "../test-catalog/TestOwnerFact";
+import { TestTicketLine, useHasTicket, useOpenTicket } from "../test-tickets/TestTicket";
 import { DateText } from "../ui/DateText";
 import { DescriptionTip } from "../ui/DescriptionTip";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -38,6 +39,7 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { ResultActions } from "../ui/overlay/ResultCard";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -119,6 +121,9 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   const loaded = detail.data;
   const runHref = useRunHref(access, onAccessChange, Boolean(loaded && loaded.results.length > 0));
   useRecordTitle(loaded?.entry.rule.title);
+  const hasTicket = useHasTicket(access, ruleId);
+  const failing = Boolean(loaded && !loaded.entry.rule.retirement && loaded.entry.results.failed > 0);
+  const ticket = useOpenTicket({ access, ruleId, failing, custom: true });
   const actions = useCustomRuleActions({
     access,
     rule: loaded?.entry.rule,
@@ -186,6 +191,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   const retireLabel = test ? t("customTests.retire") : t("rules.retire");
   const overlays = (
     <>
+      {ticket.drawer}
       <OverlayPresence value={actions.editing}>
         {(editing) => (isConnectedTest(editing) ? (
           <CustomTestDrawer
@@ -225,6 +231,8 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       </OverlayPresence>
     </>
   );
+  // It stands with what failed, where the command menu also finds it.
+  const ticketAction = ticket.button && <ResultActions>{ticket.button}</ResultActions>;
   const narrowColumns: TableColumn<CustomRuleResult>[] = [{
     key: "subject",
     header: t("rules.result"),
@@ -296,6 +304,11 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
             {hidesOldPass(entry) ? <ReportStateText entry={entry} />
               : latest && results[0] ? <ResultCell result={results[0]} /> : <ResultCounts results={entry.results} />}
           </MetadataListItem>
+          {hasTicket && (
+            <MetadataListItem label={t("customTests.ticket")}>
+              <TestTicketLine access={access} ruleId={rule.id} failing={failing} />
+            </MetadataListItem>
+          )}
           {test ? (
             <>
               {latest && (
@@ -328,6 +341,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           {latest.resources.length > 0
             ? <EvaluatedResources resources={latest.resources} total={latest.failed + latest.undecided} />
             : <EmptyState isCompact headingLevel={3} title={t("customTests.noResources")} />}
+          {ticketAction}
         </Region>
       )}
       <Region title={t("rules.results")} level={2} meta={results.length > 0 ? t("rules.newest") : undefined}>
@@ -349,6 +363,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
             ) : undefined}
           />
         )}
+        {!latest && ticketAction}
       </Region>
       <Region title={t("rules.definition")} level={2}>
         <Facts placement="stack">

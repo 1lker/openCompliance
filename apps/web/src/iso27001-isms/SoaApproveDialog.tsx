@@ -42,7 +42,8 @@ export default function SoaApproveDialog({
   const { t } = useTranslation("incidents-actions-registers");
   // The page reads the draft again while the dialog is open; the approval stays on the version it was opened with.
   const [version] = useState(current);
-  const isLastEditor = version.updatedByMemberId === access.memberId;
+  // The server also counts everyone who edited in between and refuses them, which shows the same choice.
+  const isAuthor = [version.createdByMemberId, version.updatedByMemberId].includes(access.memberId);
   const [approvalNote, setApprovalNote] = useState("");
   const [singleOperator, setSingleOperator] = useState(false);
   const [needsSingleOperator, setNeedsSingleOperator] = useState(false);
@@ -98,7 +99,7 @@ export default function SoaApproveDialog({
         setNeedsSingleOperator(true);
         resetRequestId();
         setError(
-          t("youMadeTheLatestEditToThis"),
+          t("youWroteOrEditedThisDraft"),
         );
         return;
       }
@@ -218,7 +219,7 @@ export default function SoaApproveDialog({
         status={noteTooLong ? { type: "error", message: t("keepTheNoteWithinCharacters", { limit: formatCount(TEXT_MAX) }) } : undefined}
       />
 
-      {(isLastEditor || needsSingleOperator) && (
+      {(isAuthor || needsSingleOperator) && (
         <CheckboxInput
           label={t("approveWithoutAnIndependentApprover")}
           description={t("singleOperatorDraft")}

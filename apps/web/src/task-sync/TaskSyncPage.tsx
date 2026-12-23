@@ -12,6 +12,7 @@ import { workspaceHref } from "../routes/paths";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { ControlScopeError } from "../controls/transport";
+import { TicketsPage } from "../test-tickets/TicketsPage";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
@@ -34,6 +35,9 @@ import {
 
 /** The task sync guide: the tracker apps and Slack commands, set up in the app. */
 const TASK_SYNC_GUIDE = guide("task-sync");
+
+/** The tab for tickets opened from failed tests, beside the providers. */
+const TICKETS_TAB = "tickets";
 
 /** The provider's name, as people say it. Slack takes commands only, so its tab says so. */
 export function taskSyncProviderName(provider: TaskSyncProvider): string {
@@ -98,18 +102,49 @@ function PeopleRows({ name, users, canChange, busy, onRemove }: {
   );
 }
 
+/** The page's tabs: the three two-way connections, then tickets, which go one way and have their own key. */
+function TaskSyncTabs({ current, onNavigateSearch }: {
+  current: TaskSyncProvider | typeof TICKETS_TAB;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+}) {
+  const { t } = useTranslation("evidence-connectors");
+  return (
+    <ViewTabs
+      label={t("taskSync.title")}
+      tabs={[...TASK_SYNC_PROVIDERS, TICKETS_TAB].map((id) => ({
+        id,
+        label: t(`taskSync.tab.${id}`),
+        href: workspaceHref("task-sync", id === "linear" ? {} : { provider: id }),
+      }))}
+      currentId={current}
+      onSelect={(id) => onNavigateSearch(id === "linear" ? "" : `?provider=${id}`)}
+    />
+  );
+}
+
+type TaskSyncPageProps = {
+  access: WorkspaceAccess;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+};
+
+/** Tickets have their own connection and read, so their tab stays usable when task sync is not. */
+export default function TaskSyncPage(props: TaskSyncPageProps) {
+  if (new URLSearchParams(props.search).get("provider") !== TICKETS_TAB) return <ProviderPage {...props} />;
+  return (
+    <TicketsPage access={props.access}
+      tabs={<TaskSyncTabs current={TICKETS_TAB} onNavigateSearch={props.onNavigateSearch} />} />
+  );
+}
+
 /**
  * Task sync (page type `connection`, DESIGN.md §4.9): an administrator connects Linear or Asana so the owner and the
  * completion of linked tasks and corrective actions stay the same in both systems, and Slack so people can read and
  * finish their work with a command. Until now this was a JSON file on the server; a server that still names that file
  * shows its set-up here read-only.
  */
-export default function TaskSyncPage({ access, search, onNavigateSearch, onAccessChange }: {
-  access: WorkspaceAccess;
-  search: string;
-  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
-  onAccessChange: (error?: ApiError) => void;
-}) {
+function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: TaskSyncPageProps) {
   const { t } = useTranslation("evidence-connectors");
   const provider = parseProvider(search);
   const name = taskSyncProviderName(provider);
@@ -136,18 +171,7 @@ export default function TaskSyncPage({ access, search, onNavigateSearch, onAcces
   const busy = save.isPending || disconnect.isPending;
 
   const denied = settings.error instanceof ControlScopeError || isAuthError(settings.error);
-  const tabs = (
-    <ViewTabs
-      label={t("taskSync.title")}
-      tabs={TASK_SYNC_PROVIDERS.map((id) => ({
-        id,
-        label: t(`taskSync.tab.${id}`),
-        href: workspaceHref("task-sync", id === "linear" ? {} : { provider: id }),
-      }))}
-      currentId={provider}
-      onSelect={(id) => onNavigateSearch(id === "linear" ? "" : `?provider=${id}`)}
-    />
-  );
+  const tabs = <TaskSyncTabs current={provider} onNavigateSearch={onNavigateSearch} />;
 
   if (denied) {
     return <Page type="connection" actions={null}><PageUnavailable /></Page>;

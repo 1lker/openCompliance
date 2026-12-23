@@ -1459,7 +1459,7 @@
   "riskAssessmentMethodSaved": "Risicobeoordelingsmethode opgeslagen.",
   "riskAssessmentSnapshotFrozen": "Momentopname van risicobeoordeling vastgezet.",
   "recordAnExclusionOrAnImplementationStatus": "Leg vóór goedkeuring voor minstens één maatregel uit bijlage A een uitsluiting of implementatiestatus vast.",
-  "youMadeTheLatestEditToThis": "Je hebt de laatste wijziging in dit concept aangebracht. Vraag een andere goedkeurder om goedkeuring of bevestig hieronder goedkeuring door één operator.",
+  "youWroteOrEditedThisDraft": "Je hebt dit concept geschreven of bewerkt. Vraag een andere goedkeurder om goedkeuring of bevestig hieronder goedkeuring door één operator.",
   "everyExcludedAnnexAControlRequiresA": "Elke uitgesloten maatregel uit bijlage A vereist vóór goedkeuring een motivering{{list}}.",
   "thisDraftChangedSinceYouOpenedIt": "Dit concept is gewijzigd sinds je het hebt geopend. Laad het concept opnieuw voordat je het goedkeurt.",
   "thisStatementOfApplicabilityVersionIsAlready": "Deze versie van de verklaring van toepasselijkheid is al goedgekeurd.",
@@ -1474,7 +1474,7 @@
   "approvalWillBeRefusedUntilEveryExcluded": "Goedkeuring is pas mogelijk als je bij elke uitgesloten maatregel uit bijlage A een motivering hebt ingevuld.",
   "implementationStatusRecorded": "Implementatiestatus vastgelegd",
   "missingJustifications": "Uitsluitingen zonder motivering",
-  "singleOperatorDraft": "Leg goedkeuring door één operator vast omdat je dit concept als laatste hebt bewerkt.",
+  "singleOperatorDraft": "Leg goedkeuring door één operator vast omdat je dit concept hebt geschreven of bewerkt.",
   "applicableStatus": "Van toepassing",
   "excludedStatus": "Uitgesloten",
   "versionWithStatus": "Versie {{versionNumber}} · {{value}}",
@@ -2120,5 +2120,21 @@
     "followUpsOpenLabel": "Open",
     "followUpsOverdueLabel": "Te laat",
     "exerciseNeedsRecord": "De oefening heeft geen record"
+  },
+  "assetOpening": {
+    "retired": "Dit bedrijfsmiddel heeft geen beoordeling nodig, omdat het is uitgefaseerd.",
+    "removed": "{{source}} vermeldt dit bedrijfsmiddel al 30 dagen niet.",
+    "notSeen": "Dit bedrijfsmiddel is sinds {{date}} niet meer gezien.",
+    "reviewLate": "De beoordeling van dit bedrijfsmiddel had op {{date}} klaar moeten zijn.",
+    "noOwner": "Dit bedrijfsmiddel heeft geen eigenaar.",
+    "noScope": "Er is geen onderdeel van het toepassingsgebied vastgelegd.",
+    "undecided": "Over het toepassingsgebied van dit bedrijfsmiddel is nog niet besloten.",
+    "outOfScope": "Dit bedrijfsmiddel valt buiten het toepassingsgebied.",
+    "listedOn": "{{source}} vermeldde dit bedrijfsmiddel voor het laatst op {{date}}.",
+    "nextReview": "De volgende beoordeling is op {{date}}.",
+    "noReview": "Er is geen beoordeling gepland.",
+    "steps": "Stappen van dit bedrijfsmiddel",
+    "stepNotSeen": "Gemarkeerd als niet gezien",
+    "reviewToday": "De beoordeling van dit bedrijfsmiddel moet vandaag klaar zijn."
   }
 }

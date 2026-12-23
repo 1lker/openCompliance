@@ -31,6 +31,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     capabilities::Capability,
+    control_register::policies::pdf::{MissingCharacters, isolated},
     errors::{conflict, database_unavailable, forbidden, invalid, not_found},
     limits::{PAGE_SIZE, TITLE_MAX},
     people::{PersonRef, person_sql},
@@ -461,6 +462,10 @@ pub struct ExportSoc2Document {
     member_id: String,
     revision: i32,
     format: Soc2DocumentFormat,
+    /// Take a PDF with a mark in the place of each character it cannot show. Without it such a file
+    /// is refused with those characters named.
+    #[serde(default)]
+    allow_missing_characters: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1430,8 +1435,8 @@ fn printed(row: &Row) -> Document {
             "Revision {}, approved by {} on {}{}",
             row.revision,
             match approval.0.approved_by.display_name.trim() {
-                "" => "Name not set",
-                name => name,
+                "" => "Name not set".to_owned(),
+                name => isolated(name),
             },
             draft::day(approval.0.approved_at.date_naive()),
             if approval.0.single_operator {
@@ -1481,6 +1486,7 @@ fn printed(row: &Row) -> Document {
     Document {
         title: row.title.clone(),
         blocks,
+        footer: None,
     }
 }
 
@@ -1499,6 +1505,7 @@ fn printed(row: &Row) -> Document {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Access denied", body = ApiError),
         (status = 404, description = "Document or revision not found in this workspace", body = ApiError),
+        (status = 422, description = "The PDF cannot show some characters of the text", body = MissingCharacters),
         (status = 500, description = "Export unavailable", body = ApiError)
     )
 )]
@@ -1521,16 +1528,20 @@ pub async fn export(
     tx.commit().await.map_err(database_unavailable)?;
     let document = printed(&row);
     let format = input.format;
+    let allow_missing_characters = input.allow_missing_characters;
     let bytes = tokio::task::spawn_blocking(move || {
         let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
         match format {
-            Soc2DocumentFormat::Docx => document_files::docx::render(&document, logo.as_ref()),
-            Soc2DocumentFormat::Pdf => document_files::pdf::render(&document, logo.as_ref()),
+            Soc2DocumentFormat::Docx => {
+                document_files::docx::render(&document, logo.as_ref()).map(Ok)
+            }
+            Soc2DocumentFormat::Pdf => document_files::pdf::render(&document, logo.as_ref())
+                .map(|file| file.accepted(allow_missing_characters)),
         }
     })
     .await
     .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
-    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))??;
     let (content_type, extension) = match format {
         Soc2DocumentFormat::Docx => (DOCX, "docx"),
         Soc2DocumentFormat::Pdf => ("application/pdf", "pdf"),

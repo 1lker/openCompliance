@@ -1459,7 +1459,7 @@
   "riskAssessmentMethodSaved": "Risk değerlendirme yöntemi kaydedildi.",
   "riskAssessmentSnapshotFrozen": "Risk değerlendirmesi anlık görüntüsü sabitlendi.",
   "recordAnExclusionOrAnImplementationStatus": "Onaylamadan önce en az bir Ek A kontrolü için kapsam dışı bırakma kararı veya uygulama durumu kaydedin.",
-  "youMadeTheLatestEditToThis": "Bu taslağı en son siz düzenlediniz. Başka bir onaylayandan onay isteyin veya aşağıda tek yöneticiyle onayı doğrulayın.",
+  "youWroteOrEditedThisDraft": "Bu taslağı siz yazdınız veya düzenlediniz. Başka bir onaylayandan onay isteyin veya aşağıda tek yöneticiyle onayı doğrulayın.",
   "everyExcludedAnnexAControlRequiresA": "Onaydan önce kapsam dışı bırakılan her Ek A kontrolü için gerekçe gerekir{{list}}.",
   "thisDraftChangedSinceYouOpenedIt": "Bu taslak siz açtıktan sonra değişti. Onaylamadan önce taslağı yeniden yükleyin.",
   "thisStatementOfApplicabilityVersionIsAlready": "Bu Uygulanabilirlik Bildirgesi sürümü zaten onaylandı.",
@@ -1474,7 +1474,7 @@
   "approvalWillBeRefusedUntilEveryExcluded": "Kapsam dışı bırakılan her Ek A kontrolü için gerekçe girilene kadar onay reddedilir.",
   "implementationStatusRecorded": "Uygulama durumu kaydedildi",
   "missingJustifications": "Gerekçesi olmayan hariç tutmalar",
-  "singleOperatorDraft": "Bu taslağı en son siz düzenlediğiniz için tek yöneticiyle onay kaydedin.",
+  "singleOperatorDraft": "Bu taslağı siz yazdığınız veya düzenlediğiniz için tek yöneticiyle onay kaydedin.",
   "applicableStatus": "Uygulanabilir",
   "excludedStatus": "Kapsam dışı",
   "versionWithStatus": "Sürüm {{versionNumber}} · {{value}}",
@@ -2120,5 +2120,21 @@
     "followUpsOpenLabel": "Açık",
     "followUpsOverdueLabel": "Gecikmiş",
     "exerciseNeedsRecord": "Tatbikatın kaydı yok"
+  },
+  "assetOpening": {
+    "retired": "Bu varlık kullanımdan kalktığı için gözden geçirme gerekmiyor.",
+    "removed": "{{source}} bu varlığı 30 gündür listelemiyor.",
+    "notSeen": "Bu varlık {{date}} tarihinden beri görülmedi.",
+    "reviewLate": "Bu varlığın gözden geçirmesi için son tarih {{date}} idi.",
+    "noOwner": "Bu varlığın sorumlusu yok.",
+    "noScope": "Kapsam kaydı yok.",
+    "undecided": "Bu varlığın kapsamına karar verilmedi.",
+    "outOfScope": "Bu varlık kapsam dışında.",
+    "listedOn": "{{source}} bu varlığı son olarak {{date}} tarihinde listeledi.",
+    "nextReview": "Sonraki gözden geçirme: {{date}}.",
+    "noReview": "Planlanmış bir gözden geçirme yok.",
+    "steps": "Bu varlığın adımları",
+    "stepNotSeen": "Görülmedi olarak işaretlendi",
+    "reviewToday": "Bu varlığın gözden geçirmesi bugün yapılmalı."
   }
 }

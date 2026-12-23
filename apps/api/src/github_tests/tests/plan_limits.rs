@@ -450,7 +450,8 @@ async fn github_free_private_repo_records_plan_and_disabled_without_permission_e
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn alert_listing_and_code_security_403_bodies_classify_disabled_and_permission_refusals() {
     // 1. Secret scanning disabled 403 on /secret-scanning/alerts keeps connection healthy and
-    //    records source_unavailable rather than missing_permission.
+    //    records not_in_use rather than missing_permission. The repository's own settings are absent
+    //    here, so not_stated stands beside it.
     {
         let source = Synthetic::new(&EVERY);
         source.with(|github| {
@@ -479,7 +480,10 @@ async fn alert_listing_and_code_security_403_bodies_classify_disabled_and_permis
         );
         let secret_sla = repository_test(&report, SECRET_ALERTS_RESOLVED.id);
         assert_eq!(secret_sla["outcome"], "insufficient_evidence");
-        assert_eq!(secret_sla["coverageReasons"], json!(["source_unavailable"]));
+        assert_eq!(
+            secret_sla["coverageReasons"],
+            json!(["not_stated", "not_in_use"])
+        );
         let obs = observations_of(&test, secret_sla["checkId"].as_str().unwrap()).await;
         assert!(
             observation_detail(&obs, "secret-scanning-alerts").contains("Secret scanning is off"),
@@ -489,7 +493,7 @@ async fn alert_listing_and_code_security_403_bodies_classify_disabled_and_permis
     }
 
     // 2. Dependabot alerts disabled 403 on /dependabot/alerts (when /vulnerability-alerts cannot
-    //    determine status) records source_unavailable instead of missing_permission.
+    //    determine status) records both that failed read and not_stated, instead of missing_permission.
     {
         let source = Synthetic::new(&EVERY);
         source.with(|github| {
@@ -523,7 +527,7 @@ async fn alert_listing_and_code_security_403_bodies_classify_disabled_and_permis
             assert_eq!(entry["outcome"], "insufficient_evidence", "{rule_id}");
             assert_eq!(
                 entry["coverageReasons"],
-                json!(["source_unavailable"]),
+                json!(["source_unavailable", "not_in_use"]),
                 "{rule_id}: {entry}"
             );
             let obs = observations_of(&test, entry["checkId"].as_str().unwrap()).await;

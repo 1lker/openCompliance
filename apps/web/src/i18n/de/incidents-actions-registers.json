@@ -1459,7 +1459,7 @@
   "riskAssessmentMethodSaved": "Methode zur Risikobeurteilung gespeichert.",
   "riskAssessmentSnapshotFrozen": "Momentaufnahme der Risikobeurteilung fixiert.",
   "recordAnExclusionOrAnImplementationStatus": "Erfassen Sie vor der Genehmigung einen Ausschluss oder den Umsetzungsstand für mindestens eine Maßnahme aus Anhang A.",
-  "youMadeTheLatestEditToThis": "Sie haben diesen Entwurf zuletzt bearbeitet. Bitten Sie eine andere berechtigte Person um Genehmigung oder bestätigen Sie unten die Genehmigung durch einen einzelnen Operator.",
+  "youWroteOrEditedThisDraft": "Sie haben diesen Entwurf verfasst oder bearbeitet. Bitten Sie eine andere berechtigte Person um Genehmigung oder bestätigen Sie unten die Genehmigung durch einen einzelnen Operator.",
   "everyExcludedAnnexAControlRequiresA": "Jede ausgeschlossene Maßnahme aus Anhang A erfordert vor der Genehmigung eine Begründung{{list}}.",
   "thisDraftChangedSinceYouOpenedIt": "Der Entwurf wurde seit dem Öffnen geändert. Laden Sie ihn vor der Genehmigung neu.",
   "thisStatementOfApplicabilityVersionIsAlready": "Diese Version der Erklärung zur Anwendbarkeit ist bereits genehmigt.",
@@ -1474,7 +1474,7 @@
   "approvalWillBeRefusedUntilEveryExcluded": "Eine Genehmigung ist erst möglich, wenn für jede ausgeschlossene Maßnahme aus Anhang A eine Begründung eingetragen ist.",
   "implementationStatusRecorded": "Umsetzungsstand erfasst",
   "missingJustifications": "Ausschlüsse ohne Begründung",
-  "singleOperatorDraft": "Erfassen Sie eine Genehmigung durch einen einzelnen Operator, da Sie diesen Entwurf zuletzt bearbeitet haben.",
+  "singleOperatorDraft": "Erfassen Sie eine Genehmigung durch einen einzelnen Operator, da Sie diesen Entwurf verfasst oder bearbeitet haben.",
   "applicableStatus": "Anwendbar",
   "excludedStatus": "Ausgeschlossen",
   "versionWithStatus": "Version {{versionNumber}} · {{value}}",
@@ -2120,5 +2120,21 @@
     "followUpsOpenLabel": "Offen",
     "followUpsOverdueLabel": "Überfällig",
     "exerciseNeedsRecord": "Die Übung hat kein Protokoll"
+  },
+  "assetOpening": {
+    "retired": "Dieses Asset braucht keine Überprüfung, weil es stillgelegt ist.",
+    "removed": "{{source}} führt dieses Asset seit 30 Tagen nicht mehr auf.",
+    "notSeen": "Dieses Asset wurde seit dem {{date}} nicht mehr gesehen.",
+    "reviewLate": "Die Überprüfung dieses Assets war am {{date}} fällig.",
+    "noOwner": "Für dieses Asset ist niemand verantwortlich.",
+    "noScope": "Es ist kein Eintrag zum Geltungsbereich erfasst.",
+    "undecided": "Über den Geltungsbereich dieses Assets ist nicht entschieden.",
+    "outOfScope": "Dieses Asset liegt außerhalb des Geltungsbereichs.",
+    "listedOn": "{{source}} hat dieses Asset zuletzt am {{date}} aufgeführt.",
+    "nextReview": "Die nächste Überprüfung ist am {{date}}.",
+    "noReview": "Es ist keine Überprüfung geplant.",
+    "steps": "Schritte dieses Assets",
+    "stepNotSeen": "Als nicht gesehen markiert",
+    "reviewToday": "Die Überprüfung dieses Assets ist heute fällig."
   }
 }

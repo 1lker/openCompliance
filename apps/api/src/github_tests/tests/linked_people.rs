@@ -394,7 +394,7 @@ fn insufficient_evidence_for_missing_members_permission_unreadable_listing_or_em
     assert_eq!(result.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(
         result.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::NotStated]
     );
     assert_eq!(replayed(&result), Outcome::InsufficientEvidence);
 
@@ -451,7 +451,7 @@ fn insufficient_evidence_for_missing_members_permission_unreadable_listing_or_em
         );
         assert_eq!(
             result.collection().coverage.reasons(),
-            &[CoverageReason::SourceUnavailable],
+            &[CoverageReason::NotStated],
             "{malformed:?}"
         );
         assert_eq!(replayed(&result), Outcome::InsufficientEvidence);

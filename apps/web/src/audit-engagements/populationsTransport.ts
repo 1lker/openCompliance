@@ -6,6 +6,7 @@ import {
   isNonNegativeSafeInteger,
   isNullableString,
   isNullableTimestamp,
+  isOneOf,
   isPositiveSafeInteger,
   isRecord,
   isTimestamp,
@@ -21,6 +22,10 @@ export type PopulationDraw = components["schemas"]["PopulationDraw"];
 export type PopulationGap = components["schemas"]["PopulationGap"];
 export type PopulationSource = components["schemas"]["PopulationSource"];
 export type PopulationKind = components["schemas"]["PopulationKind"];
+
+const NEW_HIRE_GAPS = [
+  "not_from_source", "before_source", "start_unknown", "left", "not_workforce", "found_late",
+] as const satisfies readonly components["schemas"]["NewHireGap"][];
 
 const KINDS: ReadonlySet<unknown> = new Set<PopulationKind>([
   "github_merged_pull_requests", "people_joined", "people_left", "policy_acknowledgements",
@@ -66,7 +71,8 @@ function isRow(value: unknown): value is PopulationRow {
     && isNullableString(value.drawId)
     && (value.evidence === undefined || value.evidence === "held" || value.evidence === "outstanding")
     && (value.drawId === null) === (value.evidence === undefined)
-    && typeof value.offboardingRecord === "boolean"
+    && typeof value.offboardingRecord === "boolean" && typeof value.newHireRecord === "boolean"
+    && (value.newHireGap === undefined || isOneOf(NEW_HIRE_GAPS, value.newHireGap))
     && isNullableString(value.requestId)
     && (value.requestNumber === null || isPositiveSafeInteger(value.requestNumber))
     && (value.requestId === null) === (value.requestNumber === null);

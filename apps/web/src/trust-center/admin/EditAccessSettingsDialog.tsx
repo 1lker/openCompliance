@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { PUBLIC_MAIL_DOMAINS } from "../../shared/publicMailDomains";
 import { ToggleCard } from "../../ui/layout/SettingRow";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import {
@@ -80,6 +81,9 @@ export default function EditAccessSettingsDialog({
     if (busy) return;
     const value = Number(days.trim());
     const parsed = parseDomains(domains);
+    // A public mail service that was saved before keeps working; the page marks it. A new one is refused.
+    const publicDomains = parsed.domains.filter((domain) =>
+      PUBLIC_MAIL_DOMAINS.has(domain) && !settings.autoApproveDomains.includes(domain));
     const parsedExempt = required ? parseExempt(exempt) : { entries: settings.ndaExempt, invalid: [] };
     const next = {
       ...(parsedExempt.invalid.length > 0
@@ -87,6 +91,8 @@ export default function EditAccessSettingsDialog({
         : {}),
       ...(parsed.invalid.length > 0
         ? { domains: t("access.invalidDomains", { invalid: parsed.invalid.join(", ") }) }
+        : publicDomains.length > 0
+        ? { domains: t("access.publicDomains", { domains: publicDomains.join(", ") }) }
         : {}),
       ...(required && !ndaText.trim()
         ? { ndaText: t("access.required") }

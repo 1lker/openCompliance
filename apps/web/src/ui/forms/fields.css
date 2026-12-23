@@ -220,6 +220,10 @@
     --color-background-muted: transparent;
   }
 
+  .oc-one-time-value-word {
+    white-space: nowrap;
+  }
+
   /*
    * Focus on a field (shadcn/ui's Input and Select): a 1 px border in the ring colour and a 3 px halo of it at 22 %
    * outside the field, in place of Astryx's accent border and its inset band. The ring is the accent, as the chosen

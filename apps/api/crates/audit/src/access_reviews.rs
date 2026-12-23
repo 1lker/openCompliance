@@ -1203,10 +1203,46 @@ pub async fn start(
         work::Started::ByMember,
     )
     .await?;
+    let actor = member.member_id.as_str();
+    record_activity(
+        &mut tx,
+        &member.workspace_id,
+        actor,
+        "access_review_started",
+        id,
+    )
+    .await?;
+    if schedule.is_some() {
+        let kind = "access_review_repeat_started";
+        record_activity(&mut tx, &member.workspace_id, actor, kind, id).await?;
+    }
 
     let detail = read_detail(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(detail)).into_response())
+}
+
+/// Records what happened to a review, naming it by its number only: the system it covers and the
+/// accounts in it stay on the review, where access to it is checked.
+async fn record_activity(
+    connection: &mut PgConnection,
+    workspace: &str,
+    actor: &str,
+    kind: &'static str,
+    id: i64,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, access_review_id)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(workspace)
+    .bind(actor)
+    .bind(kind)
+    .bind(id)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
 }
 
 /// Every reviewer the review names is an internal member of the workspace.
@@ -1769,6 +1805,8 @@ pub async fn sign_off(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    let kind = "access_review_signed_off";
+    record_activity(&mut tx, &member.workspace_id, &member.member_id, kind, id).await?;
     let detail = read_detail(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
