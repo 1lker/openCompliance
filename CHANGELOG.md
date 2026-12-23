@@ -560,6 +560,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   export. Until now they counted as removed on time. The API has the new state `nothing_to_check`.
 - A removal of access can no longer be dated before the person's known first day, and the form points out a leaving
   day before it. A person's own page can mark them as left and undo a departure.
+- Home, My work and the setup checklist answer faster in a workspace with many test results. Home reads only what its
+  test counts need instead of the whole list of tests, and My work reads the details of a row only for the rows it
+  shows.
 
 ## 0.2.0 (2026-12-23)
 

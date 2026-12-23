@@ -13884,6 +13884,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/test-catalog/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTestOutcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/test-catalog/{ruleId}": {
         parameters: {
             query?: never;
@@ -47730,6 +47746,14 @@ export interface components {
             version: string;
         };
         /**
+         * @description What a count of the tests by result needs of the catalog: every entry in its order, without the
+         *     places it read.
+         */
+        TestCatalogOutcomes: {
+            access: components["schemas"]["Member"];
+            entries: components["schemas"]["TestOutcomes"][];
+        };
+        /**
          * @description A control the workspace adopted from a starter entry that names the rule, whose current
          *     revision no longer names it.
          */
@@ -47756,6 +47780,25 @@ export interface components {
             /** @description The rule version the control names. */
             ruleVersion: string;
             title: string;
+        };
+        /** @description The places a test read whose latest results are the same, as one. */
+        TestOutcome: {
+            /**
+             * Format: date-time
+             * @description When the oldest of them was checked.
+             */
+            checkedAt: string;
+            /** @description Present and true when the results no longer count, as in the catalog's `lapsed`. */
+            lapsed?: boolean;
+            result: components["schemas"]["CheckStatus"];
+            /** @description Present and true when no run has read the places yet, so `checkedAt` is not when one did. */
+            unread?: boolean;
+        };
+        TestOutcomes: {
+            /** @description Whether the workspace follows the test's results, as in the catalog's `needed`. */
+            needed: boolean;
+            scopes: components["schemas"]["TestOutcome"][];
+            state: components["schemas"]["TestRuleState"];
         };
         /** @description A test's owner and where the owner comes from. */
         TestOwner: {
@@ -122317,6 +122360,62 @@ export interface operations {
                 };
             };
             /** @description The rules could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listTestOutcomes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entries of /api/test-catalog with only what counts them by result: whether each runs and is followed, and the different latest results it has */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCatalogOutcomes"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator or reviewer access is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The catalog could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
