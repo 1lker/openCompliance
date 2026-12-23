@@ -8,7 +8,7 @@ use super::{
     sql::another_verifier,
     types::{Error, SourceKind},
 };
-use crate::access::Member;
+use crate::{access::Member, evidence_documents::is_readable};
 
 /// Locks the vendor finding pointing at task `id` before the task row itself, matching the
 /// finding-then-task order `open` takes them in. A no-op for non-vendor tasks.
@@ -117,6 +117,7 @@ pub(crate) async fn fix_document_owner(
 /// version, keeping every earlier fix in history. Other automated sources close only by a later
 /// complete passing run, never by a recorded fix. Only the task's assignee records or replaces it;
 /// a member whose contribution reaches only their own work names a version they uploaded.
+/// A document the member may not read answers like a missing one.
 pub(crate) async fn fix(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
@@ -158,6 +159,9 @@ pub(crate) async fn fix(
     if verified || proven_by_connector_run(tx, workspace, kind, failure_check_id.as_deref()).await?
     {
         return Err(Error::Conflict);
+    }
+    if !is_readable(&mut *tx, member, document_id).await? {
+        return Err(Error::NotFound);
     }
     sqlx::query_scalar::<_, i32>(
         "SELECT version FROM evidence_document_versions

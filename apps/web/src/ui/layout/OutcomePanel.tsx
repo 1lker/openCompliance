@@ -45,7 +45,8 @@ export type OutcomeStep = {
   target?: OutcomeTarget;
 };
 
-function goTo(sectionId: string) {
+/** Brings a section of this page into view and hands it the keyboard. */
+export function goToSection(sectionId: string) {
   const section = document.getElementById(sectionId);
   if (!section) return;
   const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -56,7 +57,7 @@ function goTo(sectionId: string) {
 function TargetText({ className, target, children }: { className: string; target?: OutcomeTarget; children: ReactNode }) {
   if (!target) return <span className={className}>{children}</span>;
   if ("href" in target) return <a className={className} href={target.href}>{children}</a>;
-  const select = "sectionId" in target ? () => goTo(target.sectionId) : target.onSelect;
+  const select = "sectionId" in target ? () => goToSection(target.sectionId) : target.onSelect;
   return <button type="button" className={className} onClick={select}>{children}</button>;
 }
 

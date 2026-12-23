@@ -21,6 +21,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   to review whether a corrective action was effective, and `expectedFixedAt` to verify a fix or send it back.
 - Two changes in the incident API: the first breach assessment of an incident must also send `expectedUpdatedAt`, as
   `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
+- A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
+  in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
+- A passing test whose source was disconnected no longer counts as current evidence. After the update a control, the
+  progress of its frameworks, the Statement of Applicability and an evidence request it covered can go down until the
+  source is connected and read again.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
@@ -137,6 +142,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   When the accounts of a system cannot be read, no review starts, program managers are told once and the server
   tries again every hour. A finished review that nobody in the workspace may sign off now says so.
   Upgrade applies migration `0581_access_review_schedules`.
+- Access reviews are evidence: a signed-off review can be added to a control as a restricted document, with the likely
+  control already chosen. A repeating review that cannot start for any reason now says so and program managers are
+  told once. Upgrade applies migration `0590_access_review_evidence`.
+- Changing how long uploaded documents are kept, running retention on them and erasing them for a data subject request
+  now also need program management. A custom role with only the privacy and contribution capabilities could do this
+  before and no longer can; add program management to it if it should.
 - Audit requests reach the people they wait on: a request is in its owner's My work until it is answered,
   requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
   auditor's. Each side is told about new requests, answers, returned answers and messages. Only a member who
@@ -175,6 +186,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
   records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
   it. Upgrade applies migration `0587_trust_access_intake`.
+- A single sign-on that is cancelled at the identity provider, or refused, leads back to the sign-in screen with a
+  message instead of ending on an error answer. An administrator's SAML connection test leads back to the
+  workspace settings.
+- Trust Center: publishing an internal document on request now says that only people whose request is approved can
+  download it, and a waiting request whose documents were all withdrawn says so instead of offering an approval
+  the server refuses. Changing a non-public document from on request to anyone asks for the same confirmation as
+  publishing it, and Activity records who gave it. A change to a published document is refused when someone else
+  changed it after the dialog opened; API clients send `expectedUpdatedAt` with a confirmed disclosure. Upgrade
+  applies migration `0591_trust_document_access_confirmation`.
 
 ## 0.1.5 (2026-12-20)
 
