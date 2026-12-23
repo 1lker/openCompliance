@@ -398,6 +398,7 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "data_subject_request",
             "training",
             "mention",
+            "leaver_membership",
             "access_review",
             "document_signature",
             "document_signature",

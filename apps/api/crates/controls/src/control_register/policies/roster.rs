@@ -611,6 +611,7 @@ async fn load_departures_at_cutoff_in_tx(
                OR ($4::date IS NOT NULL AND left_on <= $4)
            )
            AND (rejoined_at IS NULL OR rejoined_at >= $3)
+           AND undone_at IS NULL
          ORDER BY left_on DESC, left_at DESC, id DESC",
     )
     .bind(workspace_id)
