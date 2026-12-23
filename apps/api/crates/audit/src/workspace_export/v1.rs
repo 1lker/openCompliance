@@ -2770,7 +2770,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(workspaces, Export(Root),
         Export(Portable) => [id, display_name, logo_media_type, logo_updated_at, default_language,
-            product_name, brand_accent],
+            product_name, brand_accent, trust_center_open_by_default],
         Export(Project) => [website, logo, frame_origins, hidden_areas],
         Never(Installation) => [signup_email, signup_member_id],
     ),
