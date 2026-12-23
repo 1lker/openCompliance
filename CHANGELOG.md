@@ -208,6 +208,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Opening a page no longer works out the readiness of every framework only to decide whether the menu shows Privacy.
   `GET /api/framework-packs?readiness=false` answers without those figures. The job that opens tasks for failing tests
   asks the database for less too.
+- Evidence requests and accepted evidence show the size, fingerprint and download of a file made from an access review
+  only to people who may open that file, as the list of pinned documents already did.
 
 ## 0.2.0 (2026-12-23)
 
