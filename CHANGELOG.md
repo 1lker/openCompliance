@@ -7,6 +7,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The edit forms of a change record, a vulnerability and an impact assessment, and of the owner, scope entry,
+  classification, description and review date of an asset, no longer save over a colleague's change: the newer value is
+  shown beside what was typed. Scripts that change these through `/api` must send the version they read, or get a 400 that names
+  the field: `expectedUpdatedAt` for a change record or a vulnerability, `expectedChangedAt` for an asset, and
+  `expectedVersion` for an impact assessment (0 for the first one).
+  The assistant tools `update_change`, `update_vulnerability` and `update_asset` take the first three as
+  `expected_updated_at` and `expected_changed_at`.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -121,21 +128,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   is the new coverage reason `credential_refused`; results recorded before keep `source_unavailable`.
 - A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
   link, instead of one mail per policy.
-<<<<<<< HEAD
-- The edit forms of a change record, a vulnerability and an impact assessment, and of the owner, scope entry,
-  classification, description and review date of an asset, no longer save over a colleague's change: the newer value is
-  shown beside what was typed. Scripts that change these through `/api` must send the version they read, or get a 400 that names
-  the field: `expectedUpdatedAt` for a change record or a vulnerability, `expectedChangedAt` for an asset, and
-  `expectedVersion` for an impact assessment (0 for the first one).
-  The assistant tools `update_change`, `update_vulnerability` and `update_asset` take the first three as
-  `expected_updated_at` and `expected_changed_at`.
-=======
 - An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
   edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
   stays possible.
 - A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
   export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
->>>>>>> origin/main
 
 ## 0.2.0 (2026-12-23)
 
