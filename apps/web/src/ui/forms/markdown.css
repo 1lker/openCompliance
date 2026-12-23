@@ -51,6 +51,15 @@
   justify-content: end;
 }
 
+.oc-markdown-editor-bar:has(.oc-markdown-editor-switch) {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "label tools switch view";
+}
+
+.oc-markdown-editor-switch {
+  grid-area: switch;
+}
+
 .oc-markdown-editor-view {
   grid-area: view;
 }
@@ -59,6 +68,12 @@
   .oc-markdown-editor-bar {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "label view" "tools tools";
+  }
+
+  /* The switch to the other editor takes the label's line, and the view joins the tools under it. */
+  .oc-markdown-editor-bar:has(.oc-markdown-editor-switch) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label switch" "tools view";
   }
 
   .oc-markdown-editor-tools {

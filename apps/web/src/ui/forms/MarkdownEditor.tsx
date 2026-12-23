@@ -168,8 +168,8 @@ export function MarkdownEditor({
                 ))}
               </DropdownMenu>
             )}
-            {switchAction}
           </HStack>
+          {switchAction && <div className="oc-markdown-editor-switch">{switchAction}</div>}
           <div className="oc-markdown-editor-view">
             <SegmentedControl label={t("policies.editorMode")} size="sm" value={mode} isDisabled={isDisabled}
               onChange={(next) => changeMode(next === "preview" ? "preview" : "write")}>
