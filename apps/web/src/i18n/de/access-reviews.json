@@ -353,5 +353,11 @@
   "changeMany_one": "Änderung für {{formattedCount}} Konto angefordert. Dokumentieren Sie die Umsetzung, sobald sie erfolgt ist.",
   "changeMany_other": "Änderung für {{formattedCount}} Konten angefordert. Dokumentieren Sie jede Umsetzung, sobald sie erfolgt ist.",
   "removeMany_one": "Zugriff für {{formattedCount}} Konto entzogen. Dokumentieren Sie die Entfernung, sobald sie erfolgt ist.",
-  "removeMany_other": "Zugriff für {{formattedCount}} Konten entzogen. Dokumentieren Sie jede Entfernung, sobald sie erfolgt ist."
+  "removeMany_other": "Zugriff für {{formattedCount}} Konten entzogen. Dokumentieren Sie jede Entfernung, sobald sie erfolgt ist.",
+  "refusedAccount": "Es wurde nichts gespeichert. Über dieses Konto kann nicht mehr entschieden werden.",
+  "refusedStep": "Es wurde nichts gespeichert. Dieser Schritt kann für dieses Konto nicht mehr dokumentiert werden.",
+  "refusedChanged": "Es wurde nichts gespeichert, weil sich diese Überprüfung inzwischen geändert hat. Versuchen Sie es erneut.",
+  "refusedAll": "Es wurde nichts gespeichert. Über keines dieser Konten kann hier noch entschieden werden.",
+  "refusedSome_one": "Es wurde nichts gespeichert. Über {{formattedCount}} Konto kann hier nicht mehr entschieden werden; es steht nicht mehr in dieser Liste. Speichern Sie erneut, um über die übrigen zu entscheiden.",
+  "refusedSome_other": "Es wurde nichts gespeichert. Über {{formattedCount}} Konten kann hier nicht mehr entschieden werden; sie stehen nicht mehr in dieser Liste. Speichern Sie erneut, um über die übrigen zu entscheiden."
 }

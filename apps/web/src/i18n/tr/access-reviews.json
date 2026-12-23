@@ -353,5 +353,11 @@
   "changeMany_one": "{{formattedCount}} hesap için değişiklik istendi. Uygulandıktan sonra tamamlandığını kaydedin.",
   "changeMany_other": "{{formattedCount}} hesap için değişiklik istendi. Uygulandıktan sonra tamamlandığını kaydedin.",
   "removeMany_one": "{{formattedCount}} hesabın erişiminin kaldırılmasına karar verildi. İşlem tamamlandığında kaydedin.",
-  "removeMany_other": "{{formattedCount}} hesabın erişiminin kaldırılmasına karar verildi. İşlem tamamlandığında kaydedin."
+  "removeMany_other": "{{formattedCount}} hesabın erişiminin kaldırılmasına karar verildi. İşlem tamamlandığında kaydedin.",
+  "refusedAccount": "Hiçbir şey kaydedilmedi. Bu hesap için artık karar verilemez.",
+  "refusedStep": "Hiçbir şey kaydedilmedi. Bu adım bu hesap için artık kaydedilemez.",
+  "refusedChanged": "Bu sırada inceleme değiştiği için hiçbir şey kaydedilmedi. Tekrar deneyin.",
+  "refusedAll": "Hiçbir şey kaydedilmedi. Bu hesapların hiçbiri için artık buradan karar verilemez.",
+  "refusedSome_one": "Hiçbir şey kaydedilmedi. {{formattedCount}} hesap için artık buradan karar verilemiyor; bu listeden çıkarıldı. Kalanlar için yeniden kaydedin.",
+  "refusedSome_other": "Hiçbir şey kaydedilmedi. {{formattedCount}} hesap için artık buradan karar verilemiyor; bu listeden çıkarıldılar. Kalanlar için yeniden kaydedin."
 }

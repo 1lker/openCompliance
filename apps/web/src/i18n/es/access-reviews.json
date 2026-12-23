@@ -384,5 +384,12 @@
   "changeMany_other": "Cambio solicitado para {{formattedCount}} cuentas. Registre cada ejecución una vez aplicada.",
   "removeMany_one": "Acceso revocado para {{formattedCount}} cuenta. Registre la retirada cuando se haya completado.",
   "removeMany_many": "Acceso revocado para {{formattedCount}} cuentas. Registre cada retirada cuando se haya completado.",
-  "removeMany_other": "Acceso revocado para {{formattedCount}} cuentas. Registre cada retirada cuando se haya completado."
+  "removeMany_other": "Acceso revocado para {{formattedCount}} cuentas. Registre cada retirada cuando se haya completado.",
+  "refusedAccount": "No se ha guardado nada. Ya no se puede decidir sobre esta cuenta.",
+  "refusedStep": "No se ha guardado nada. Este paso ya no se puede registrar para esta cuenta.",
+  "refusedChanged": "No se ha guardado nada porque esta revisión ha cambiado entretanto. Inténtelo de nuevo.",
+  "refusedAll": "No se ha guardado nada. Ya no se puede decidir aquí sobre ninguna de estas cuentas.",
+  "refusedSome_one": "No se ha guardado nada. Ya no se puede decidir aquí sobre {{formattedCount}} cuenta, que ha salido de esta lista. Guarde de nuevo para decidir sobre las demás.",
+  "refusedSome_many": "No se ha guardado nada. Ya no se puede decidir aquí sobre {{formattedCount}} cuentas, que han salido de esta lista. Guarde de nuevo para decidir sobre las demás.",
+  "refusedSome_other": "No se ha guardado nada. Ya no se puede decidir aquí sobre {{formattedCount}} cuentas, que han salido de esta lista. Guarde de nuevo para decidir sobre las demás."
 }

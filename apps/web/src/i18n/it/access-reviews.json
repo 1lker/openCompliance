@@ -384,5 +384,12 @@
   "changeMany_other": "Modifica richiesta per {{formattedCount}} account. Registrare ogni completamento dopo l’applicazione.",
   "removeMany_one": "Accesso revocato per {{formattedCount}} account. Registrare la rimozione una volta eseguita.",
   "removeMany_many": "Accesso revocato per {{formattedCount}} account. Registrare ogni rimozione una volta eseguita.",
-  "removeMany_other": "Accesso revocato per {{formattedCount}} account. Registrare ogni rimozione una volta eseguita."
+  "removeMany_other": "Accesso revocato per {{formattedCount}} account. Registrare ogni rimozione una volta eseguita.",
+  "refusedAccount": "Non è stato salvato nulla. Non è più possibile decidere su questo account.",
+  "refusedStep": "Non è stato salvato nulla. Questo passaggio non può più essere registrato per questo account.",
+  "refusedChanged": "Non è stato salvato nulla perché nel frattempo il riesame è cambiato. Riprovare.",
+  "refusedAll": "Non è stato salvato nulla. Qui non è più possibile decidere su nessuno di questi account.",
+  "refusedSome_one": "Non è stato salvato nulla. Qui non è più possibile decidere su {{formattedCount}} account, che è uscito da questo elenco. Salvare di nuovo per decidere sugli altri.",
+  "refusedSome_many": "Non è stato salvato nulla. Qui non è più possibile decidere su {{formattedCount}} account, che sono usciti da questo elenco. Salvare di nuovo per decidere sugli altri.",
+  "refusedSome_other": "Non è stato salvato nulla. Qui non è più possibile decidere su {{formattedCount}} account, che sono usciti da questo elenco. Salvare di nuovo per decidere sugli altri."
 }

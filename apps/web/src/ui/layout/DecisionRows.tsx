@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { DescriptionTip } from "../DescriptionTip";
 import { formatCount } from "../format";
 import { PersonAvatar } from "../PersonAvatar";
+import { useListKeyboard } from "./useListKeyboard";
 import "./decision-rows.css";
 
 /**
@@ -29,6 +30,7 @@ export function DecisionGroup({ id, title, count, hint, note, action, preview, e
   children?: ReactNode;
 }) {
   const { t } = useTranslation("shell-home");
+  useListKeyboard();
   const headingId = useId();
   const [showsAll, setShowsAll] = useState(false);
   const rows = Children.toArray(children);

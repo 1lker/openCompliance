@@ -353,5 +353,11 @@
   "changeMany_one": "Wijziging aangevraagd voor {{formattedCount}} account. Leg de uitvoering vast zodra de wijziging is doorgevoerd.",
   "changeMany_other": "Wijziging aangevraagd voor {{formattedCount}} accounts. Leg elke uitvoering vast zodra de wijziging is doorgevoerd.",
   "removeMany_one": "Toegang ingetrokken voor {{formattedCount}} account. Leg de verwijdering vast zodra die is uitgevoerd.",
-  "removeMany_other": "Toegang ingetrokken voor {{formattedCount}} accounts. Leg elke verwijdering vast zodra die is uitgevoerd."
+  "removeMany_other": "Toegang ingetrokken voor {{formattedCount}} accounts. Leg elke verwijdering vast zodra die is uitgevoerd.",
+  "refusedAccount": "Er is niets opgeslagen. Over dit account kan niet meer worden beslist.",
+  "refusedStep": "Er is niets opgeslagen. Deze stap kan voor dit account niet meer worden vastgelegd.",
+  "refusedChanged": "Er is niets opgeslagen, omdat deze beoordeling intussen is gewijzigd. Probeer het opnieuw.",
+  "refusedAll": "Er is niets opgeslagen. Over geen van deze accounts kan hier nog worden beslist.",
+  "refusedSome_one": "Er is niets opgeslagen. Over {{formattedCount}} account kan hier niet meer worden beslist; het staat niet meer in deze lijst. Sla opnieuw op om over de rest te beslissen.",
+  "refusedSome_other": "Er is niets opgeslagen. Over {{formattedCount}} accounts kan hier niet meer worden beslist; ze staan niet meer in deze lijst. Sla opnieuw op om over de rest te beslissen."
 }

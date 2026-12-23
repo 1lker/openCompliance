@@ -230,6 +230,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   each of them. In the app, service accounts, members with a custom role, and accounts with a warning, with high access
   or with a role whose name reads like it are still decided on their own. For scripts:
   `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
+- When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
+  with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
+  be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
+  review.
 - Home and Frameworks load faster in a workspace whose controls share tests with many results.
 
 ## 0.2.0 (2026-12-23)
