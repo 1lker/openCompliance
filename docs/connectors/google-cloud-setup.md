@@ -82,7 +82,7 @@ If the script stops because Google does not allow key creation, your organizatio
 | `OPEN_COMPLIANCE_GCP_PROJECTS` | Comma-separated project IDs, for an account with no organization |
 | `OPEN_COMPLIANCE_GCP_ORGANIZATION_ID` | Instead of projects: the numeric organization ID; every active project under it that the service account can see is read |
 | `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` | The read-only service account that Application Default Credentials (or the host identity when `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY=true`) impersonate (preferred) |
-| `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` | Instead of impersonation or host identity: a service account key file on the server |
+| `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` | Instead of impersonation or host identity: a service account key file on the server. Its `token_uri` must be the one Google wrote into the file |
 | `OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY` | Set to `true` (or `1`) on a Google Cloud host to authenticate via the host metadata server (`metadata.google.internal`) instead of an Application Default Credentials file. May be paired with `OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT` to impersonate that account from the host identity, or used alone; cannot be combined with `OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE` |
 | `OPEN_COMPLIANCE_GCP_MAX_KEY_AGE_DAYS` | Optional. Oldest a user-managed service account key may be; default 90, the limit of Google's SERVICE_ACCOUNT_KEY_NOT_ROTATED finding and CIS GCP 1.7 |
 | `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` | Optional. Source ranges that count as the internet in firewall rules; default `0.0.0.0/0`, Google's OPEN_FIREWALL condition. Add `::/0` to cover IPv6 |

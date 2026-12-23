@@ -4150,7 +4150,7 @@
       "theRunStoppedBeforeCatchingUpEveryWindow": "L’esecuzione si è interrotta prima del recupero di tutti gli intervalli. Il recupero proseguirà alla prossima esecuzione.",
       "theRunStoppedBeforeReadingEveryProjectWait": "L’esecuzione si è interrotta prima della lettura di tutti i progetti. Attendere qualche istante e ripetere l’esecuzione.",
       "theSealedGitLabTokenIsDeletedAndScheduled": "Il token GitLab cifrato viene eliminato e le esecuzioni pianificate si interrompono. Le esecuzioni, le verifiche e le ricevute precedenti restano consultabili ed esportabili. È possibile riconnettere GitLab in seguito da questa pagina.",
-      "theNewAddressNeedsItsOwnToken": "L’indirizzo è cambiato. Scegli «Rimuovi connessione», poi configura di nuovo GitLab con un token per il nuovo indirizzo. Se l’ambiente del server indica il file del token, riscrivi invece quel file.",
+      "theNewAddressNeedsItsOwnToken": "L’indirizzo è cambiato. Scegli «Rimuovi connessione», poi configura di nuovo GitLab con un token per il nuovo indirizzo. Se l’ambiente del server indica il file del token, scrivi invece un nuovo token in quel file.",
       "theServerCouldNotReadTheGitLabToken": "Il server non ha potuto leggere il file del token GitLab. Chiedere all’amministratore del server di verificare il percorso del file, le autorizzazioni e la sintassi del token.",
       "theServerGitLabTokenMustHaveOnlyThe": "Il token GitLab del server deve avere il solo ambito read_api.",
       "theServerStampsTheApprovalTimestampInUTC": "Il server registra data e ora di approvazione in UTC. Non è possibile retrodatare l’approvazione.",

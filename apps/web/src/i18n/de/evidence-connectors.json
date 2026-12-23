@@ -4066,7 +4066,7 @@
       "theRunStoppedBeforeCatchingUpEveryWindow": "Der Lauf endete, bevor alle Zeitfenster nachgeholt waren. Die Erfassung wird beim nächsten Lauf fortgesetzt.",
       "theRunStoppedBeforeReadingEveryProjectWait": "Der Lauf endete, bevor alle Projekte gelesen wurden. Warten Sie kurz und starten Sie den Lauf erneut.",
       "theSealedGitLabTokenIsDeletedAndScheduled": "Das verschlüsselte Token für GitLab wird gelöscht und geplante Läufe werden gestoppt. Bisherige Läufe, Prüfungen und Belege bleiben einsehbar und exportierbar. Sie können die Verbindung später auf dieser Seite wiederherstellen.",
-      "theNewAddressNeedsItsOwnToken": "Die Adresse hat sich geändert. Wählen Sie „Verbindung entfernen“ und richten Sie GitLab dann mit einem Token für die neue Adresse erneut ein. Wenn die Serverumgebung die Tokendatei angibt, schreiben Sie stattdessen diese Datei neu.",
+      "theNewAddressNeedsItsOwnToken": "Die Adresse hat sich geändert. Wählen Sie „Verbindung entfernen“ und richten Sie GitLab dann mit einem Token für die neue Adresse erneut ein. Wenn die Serverumgebung die Tokendatei angibt, schreiben Sie stattdessen ein neues Token in diese Datei.",
       "theServerCouldNotReadTheGitLabToken": "Der Server konnte die Tokendatei für GitLab nicht lesen. Bitten Sie den Serveradministrator, den Dateipfad, die Berechtigungen und die Tokensyntax zu prüfen.",
       "theServerGitLabTokenMustHaveOnlyThe": "Das Servertoken für GitLab darf nur die Berechtigung read_api besitzen.",
       "theServerStampsTheApprovalTimestampInUTC": "Der Server setzt den Genehmigungszeitpunkt in UTC. Eine Rückdatierung ist nicht möglich.",

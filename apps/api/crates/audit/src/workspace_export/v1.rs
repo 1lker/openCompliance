@@ -1096,7 +1096,7 @@ pub(super) const TABLES: &[Table] = &[
     table!(gitlab_connections, Export(Workspace),
         Export(Portable) => [workspace_id, interval_hours, schedule_enabled, disconnected_at,
             disconnected_by_member_id, connected_by_member_id, connected_at, updated_at],
-        Never(Secret) => [base_url, sealed_token],
+        Never(Secret) => [base_url, sealed_token, disconnected_token_digests],
         Export(Project) => [ca_cert_pem],
         Never(SignIn) => [token_name, token_scopes, token_expires_at, token_expiry_warning_days],
         Never(Operational) => [next_due_at, lease_until, claim_fence],

@@ -4066,7 +4066,7 @@
       "theRunStoppedBeforeCatchingUpEveryWindow": "De uitvoering is gestopt voordat alle perioden waren ingehaald. De volgende uitvoering gaat hier verder.",
       "theRunStoppedBeforeReadingEveryProjectWait": "De uitvoering is gestopt voordat alle projecten waren uitgelezen. Wacht even en voer de controles opnieuw uit.",
       "theSealedGitLabTokenIsDeletedAndScheduled": "Het versleutelde GitLab-token wordt gewist en geplande uitvoeringen stoppen. Alle eerdere uitvoeringen, controles en ontvangstbewijzen blijven leesbaar en exporteerbaar. Je kunt later op deze pagina opnieuw verbinding maken.",
-      "theNewAddressNeedsItsOwnToken": "Het adres is gewijzigd. Kies ‘Verbinding verwijderen’ en stel GitLab daarna opnieuw in met een token voor het nieuwe adres. Als de serveromgeving het tokenbestand aangeeft, schrijf dan in plaats daarvan dat bestand opnieuw.",
+      "theNewAddressNeedsItsOwnToken": "Het adres is gewijzigd. Kies ‘Verbinding verwijderen’ en stel GitLab daarna opnieuw in met een token voor het nieuwe adres. Als de serveromgeving het tokenbestand aangeeft, schrijf dan in plaats daarvan een nieuw token in dat bestand.",
       "theServerCouldNotReadTheGitLabToken": "De server kon het GitLab-tokenbestand niet lezen. Vraag de serverbeheerder om het bestandspad, de machtigingen en de syntaxis van het token te controleren.",
       "theServerGitLabTokenMustHaveOnlyThe": "Het GitLab-token op de server mag alleen de scope read_api hebben.",
       "theServerStampsTheApprovalTimestampInUTC": "De server legt het tijdstip van de goedkeuring vast in UTC. Je kunt de goedkeuring niet antedateren.",

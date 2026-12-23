@@ -4348,10 +4348,13 @@ mod routes {
             &state.access,
             axum::http::Method::POST,
             "/connectors/google-cloud/verify",
-            verify(
-                State(state.clone()),
-                Some(Extension(verify_config)),
-                operator.clone(),
+            crate::google_cloud::auth::scope_token_uri(
+                refusing_token.url.clone(),
+                verify(
+                    State(state.clone()),
+                    Some(Extension(verify_config)),
+                    operator.clone(),
+                ),
             ),
         )
         .with_subscriber(make_subscriber())
@@ -5021,7 +5024,8 @@ mod routes {
         );
         assert!(host_direct_json.get("sourceIdentity").is_none());
 
-        // 5. KeyFile names the key file's client_email.
+        // 5. KeyFile names the key file's client_email. A key file sends nothing to a token address
+        // that is not Google's.
         let pem = super::fake_google::rsa_private_key_pem();
         let key_file = dir.path().join("sa-key.json");
         let token_url = format!("{origin}/oauth2/token");
@@ -5032,15 +5036,34 @@ mod routes {
             credentials: Credentials::KeyFile(key_file),
             parameters: Parameters::default(),
         });
-        let key_resp = crate::route_guard_app::serving(
+        let refused = crate::route_guard_app::serving(
             &state.access,
             axum::http::Method::POST,
             "/connectors/google-cloud/verify",
             crate::google_cloud::routes::verify_with_origin(
                 &state,
-                Some(Extension(key_cfg)),
+                Some(Extension(key_cfg.clone())),
                 &operator,
                 &origin,
+            ),
+        )
+        .await
+        .unwrap()
+        .0;
+        let refused = serde_json::to_value(&refused).unwrap();
+        assert_eq!(refused["credential"], "unreadable");
+        let key_resp = crate::route_guard_app::serving(
+            &state.access,
+            axum::http::Method::POST,
+            "/connectors/google-cloud/verify",
+            crate::google_cloud::auth::scope_token_uri(
+                token_url,
+                crate::google_cloud::routes::verify_with_origin(
+                    &state,
+                    Some(Extension(key_cfg)),
+                    &operator,
+                    &origin,
+                ),
             ),
         )
         .await
