@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "Ziehen Sie Nachweise zurück, die das Auditteam nicht benötigt, oder verteilen Sie die Nachweise auf zwei Auditaufträge, und exportieren Sie dann erneut. Öffnen Sie einen abgeschlossenen Auditauftrag zuerst wieder.",
   "actionOutcome": {
     "effectiveOn": "Die Korrektur wurde am {{date}} als wirksam bewertet.",
     "reviewedBy": "Geprüft von {{person}}.",
@@ -345,7 +346,6 @@
   "redactedCopiesOnly": "Nur geschwärzte Kopien.",
   "signingKey": "Signaturschlüssel",
   "loadingSigningKey": "Signaturschlüssel wird geladen",
-  "fingerprint": "Fingerabdruck",
   "shareThisFingerprintSeparatelyForOfflineVerification": "Geben Sie diesen Fingerabdruck zur Offline-Verifizierung separat weiter.",
   "theFirstExportCreatesThisWorkspaceS": "Beim ersten Export wird der Signaturschlüssel des Arbeitsbereichs erstellt.",
   "pastExports": "Frühere Exporte",
@@ -1210,6 +1210,7 @@
   "specifyHowThisObjectiveIsMeasured": "Geben Sie an, wie dieses Ziel gemessen wird.",
   "targetDate": "Zieldatum",
   "chooseATargetDate": "Wählen Sie ein Zieldatum aus.",
+  "targetDateHasPassed": "Dieses Datum liegt in der Vergangenheit. Das Ziel wird daher als überfällig angezeigt.",
   "linkedWorkspaceControls": "Verknüpfte Maßnahmen des Arbeitsbereichs",
   "informationSecurityObjectives62": "Informationssicherheitsziele (6.2)",
   "objective": "Ziel",
@@ -1408,7 +1409,6 @@
   "residualRating": "Einstufung des Restrisikos",
   "treatmentRationale": "Begründung der Behandlung",
   "annexACodes": "Codes aus Anhang A",
-  "rev": "(Version",
   "treatmentPlanItems": "Einträge im Behandlungsplan",
   "riskAcceptance": "Risikoakzeptanz",
   "withdrawnBy": "Zurückgezogen von",

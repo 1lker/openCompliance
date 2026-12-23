@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "Retire as evidências de que a equipe de auditoria não precisa ou divida-as em dois trabalhos e exporte novamente. Se o trabalho estiver concluído, reabra-o primeiro.",
   "actionOutcome": {
     "effectiveOn": "A correção foi considerada eficaz em {{date}}.",
     "reviewedBy": "Analisada por {{person}}.",
@@ -349,7 +350,6 @@
   "redactedCopiesOnly": "Apenas cópias com dados ocultos.",
   "signingKey": "Chave de assinatura",
   "loadingSigningKey": "Carregando a chave de assinatura",
-  "fingerprint": "Impressão digital",
   "shareThisFingerprintSeparatelyForOfflineVerification": "Compartilhe esta impressão digital separadamente para verificação offline.",
   "theFirstExportCreatesThisWorkspaceS": "A primeira exportação cria a chave de assinatura deste espaço de trabalho.",
   "pastExports": "Exportações anteriores",
@@ -1231,6 +1231,7 @@
   "specifyHowThisObjectiveIsMeasured": "Especifique como este objetivo é medido.",
   "targetDate": "Data-alvo",
   "chooseATargetDate": "Escolha uma data-alvo.",
+  "targetDateHasPassed": "Esta data já passou, portanto o objetivo aparecerá em atraso.",
   "linkedWorkspaceControls": "Controles vinculados do espaço de trabalho",
   "informationSecurityObjectives62": "Objetivos de segurança da informação (6.2)",
   "objective": "Objetivo",
@@ -1433,7 +1434,6 @@
   "residualRating": "Classificação residual",
   "treatmentRationale": "Justificativa do tratamento",
   "annexACodes": "Códigos do Anexo A",
-  "rev": "(rev",
   "treatmentPlanItems": "Itens do plano de tratamento",
   "riskAcceptance": "Aceitação do risco",
   "withdrawnBy": "Retirado por",

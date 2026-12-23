@@ -242,7 +242,7 @@ export function decodeCheckSource(value: unknown): CheckSource {
   };
 }
 
-/** Since when the check's repository is out of scope, and by whom, or its subscription or project is no longer read. */
+/** Since when the check's repository is out of scope, and by whom, or its subscription, project, email domain or account is no longer read. */
 function isOutOfScope(value: unknown): value is NonNullable<Check["outOfScope"]> {
   return isRecord(value)
     && isTimestamp(value.since)

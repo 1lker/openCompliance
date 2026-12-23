@@ -6,7 +6,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, startSaml, type WorkspaceAccess } from "./api";
+import { ApiError, changeSession, loadSignInOptions, startSaml } from "./api";
 import { NewPassword } from "./password-sign-in/NewPassword";
 import { PasswordSignIn } from "./password-sign-in/PasswordSignIn";
 import { ProviderSignIn } from "./password-sign-in/ProviderSignIn";
@@ -14,14 +14,12 @@ import { passkeysSupported } from "./password-sign-in/passkeys";
 import { loadOwnSignInWays, NO_OWN_SIGN_IN_WAYS, type SignInProviderOption } from "./password-sign-in/transport";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
-import { useActionToast } from "./ui/feedback";
-import { Actions, ContentStack, PageFailure, PageHeaderMenu, Region, TightStack } from "./ui/layout";
+import { Actions, ContentStack, PageFailure, Region, TightStack } from "./ui/layout";
 import { RegionSkeleton } from "./ui/states/PageSkeleton";
 import { SignInBlocked } from "./workspace-session/SignInBlocked";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
 import { Notice } from "./ui/states";
 import { codeFromInput } from "./workspace-session/signInLink";
-import { saveBlob } from "./shared/download";
 
 export function EvidenceSignIn({
   onSuccess,
@@ -52,8 +50,12 @@ export function EvidenceSignIn({
   const [passkeyOffered, setPasskeyOffered] = useState(false);
   const [resetOffered, setResetOffered] = useState(false);
   const [providers, setProviders] = useState<SignInProviderOption[]>([]);
-  // The password form took the place of the reset form the person just left.
-  const [leftReset, setLeftReset] = useState(false);
+  // The form shown took the place of one the person just left with a button, and takes the focus that button had.
+  const [switched, setSwitched] = useState(false);
+  const switchTo = (next: typeof way) => {
+    setSwitched(true);
+    setWay(next);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -108,18 +110,15 @@ export function EvidenceSignIn({
       )}
       {method === "code" && passwordOffered && way === "reset" && resetCode && (
         <NewPassword headingLevel={sectionLevel} token={resetCode} secondary={saml} onSuccess={onSuccess}
-          onAskAgain={resetOffered ? () => setWay("forgot") : undefined} onSignIn={() => {
-            setLeftReset(true);
-            setWay("password");
-          }} />
+          onAskAgain={resetOffered ? () => switchTo("forgot") : undefined} onSignIn={() => switchTo("password")} />
       )}
       {method === "code" && passwordOffered && (way === "password" || way === "forgot") && (
-        <PasswordSignIn key={way} headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")}
-          secondary={formsSecondary} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={leftReset} />
+        <PasswordSignIn key={way} headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => switchTo("link")}
+          secondary={formsSecondary} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={switched} />
       )}
       {method === "code" && !(passwordOffered && way !== "link") && (
         <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={formsSecondary}
-          onUsePassword={passwordOffered ? () => setWay("password") : undefined} />
+          onUsePassword={passwordOffered ? () => switchTo("password") : undefined} takesFocus={switched} />
       )}
     </ContentStack>
   );
@@ -213,13 +212,15 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode, se
   );
 }
 
-function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, onUsePassword }: {
+function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, onUsePassword, takesFocus }: {
   secondary: boolean;
   headingLevel: 2 | 3;
   onSuccess: () => void;
   invitationCode?: string;
   /** Shows the password form in this one's place, where the server signs members in with one. */
   onUsePassword?: () => void;
+  /** The form takes the place of one the person just left, and takes the keyboard focus with it. */
+  takesFocus: boolean;
 }) {
   const { t } = useTranslation();
   const [code, setCode] = useState(invitationCode ?? "");
@@ -265,6 +266,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, 
               label={t("signIn.code")}
               type="password"
               autoComplete="one-time-code"
+              hasAutoFocus={takesFocus}
               isRequired
               isDisabled={busy}
               value={code}
@@ -289,81 +291,6 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, 
         </ContentStack>
       </form>
     </Region>
-  );
-}
-
-type ExportAction = "export" | "bundle";
-
-const exportErrors: Record<ExportAction, string> = {
-  get export() { return evidenceText("evidence.couldNotDownloadThisEvidence"); },
-  get bundle() { return evidenceText("evidence.couldNotDownloadThisVerificationBundle"); },
-};
-
-export function EvidenceExportAction({
-  access,
-  checkId,
-  bundleAvailable,
-  onEnd,
-}: {
-  access: WorkspaceAccess;
-  checkId: string;
-  bundleAvailable?: boolean;
-  onEnd: () => void;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  const [busy, setBusy] = useState<ExportAction>();
-  const toast = useActionToast();
-  const pending = useRef<AbortController | undefined>(undefined);
-  useEffect(() => () => pending.current?.abort(), []);
-
-  async function download(action: ExportAction) {
-    if (pending.current) return;
-    const controller = new AbortController();
-    pending.current = controller;
-    setBusy(action);
-    try {
-      const bundle = action === "bundle";
-      const fetchArtifact = bundle ? downloadVerificationBundle : exportCheck;
-      const blob = await fetchArtifact(checkId, access.workspaceId, controller.signal);
-      if (controller.signal.aborted) return;
-      saveBlob(blob, bundle ? "evidence-bundle.tar" : "evidence.json");
-      toast.done(bundle ? evidenceText("evidence.verificationBundleDownloaded") : evidenceText("evidence.evidenceDownloaded"));
-    } catch (failure) {
-      if (controller.signal.aborted) return;
-      if (failure instanceof ApiError && failure.status === 401) {
-        onEnd();
-      } else {
-        toast.failed(exportErrors[action]);
-      }
-    } finally {
-      pending.current = undefined;
-      if (!controller.signal.aborted) setBusy(undefined);
-    }
-  }
-
-  return (
-    <Actions stretchBelow="narrow">
-      <Button
-        label={t("evidence.downloadEvidence")}
-        variant="secondary"
-        isLoading={busy === "export"}
-        isDisabled={busy !== undefined}
-        onClick={() => void download("export")}
-      />
-      {bundleAvailable && (
-        <PageHeaderMenu
-          label={t("evidence.moreEvidenceActions")}
-          isDisabled={busy !== undefined}
-          items={[
-            {
-              label: t("evidence.downloadVerificationBundle"),
-              isDisabled: busy !== undefined,
-              onClick: () => void download("bundle"),
-            },
-          ]}
-        />
-      )}
-    </Actions>
   );
 }
 

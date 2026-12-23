@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "Retirez les preuves dont l’équipe d’audit n’a pas besoin ou répartissez-les sur deux missions, puis relancez l’export. Rouvrez d’abord une mission terminée.",
   "actionOutcome": {
     "effectiveOn": "La correction a été jugée efficace le {{date}}.",
     "reviewedBy": "Examinée par {{person}}.",
@@ -347,7 +348,6 @@
   "redactedCopiesOnly": "Copies expurgées uniquement.",
   "signingKey": "Clé de signature",
   "loadingSigningKey": "Chargement de la clé de signature",
-  "fingerprint": "Empreinte",
   "shareThisFingerprintSeparatelyForOfflineVerification": "Partagez cette empreinte séparément pour une vérification hors ligne.",
   "theFirstExportCreatesThisWorkspaceS": "La première exportation crée la clé de signature de cet espace de travail.",
   "pastExports": "Exportations passées",
@@ -1212,6 +1212,7 @@
   "specifyHowThisObjectiveIsMeasured": "Précisez comment cet objectif est mesuré.",
   "targetDate": "Date cible",
   "chooseATargetDate": "Choisissez une date cible.",
+  "targetDateHasPassed": "Cette date est passée : l’objectif apparaîtra en retard.",
   "linkedWorkspaceControls": "Mesures associées dans l’espace de travail",
   "informationSecurityObjectives62": "Objectifs en matière de sécurité de l’information (6.2)",
   "objective": "Objectif",
@@ -1410,7 +1411,6 @@
   "residualRating": "Niveau de risque résiduel",
   "treatmentRationale": "Justification du traitement",
   "annexACodes": "Codes de l’annexe A",
-  "rev": "(rév",
   "treatmentPlanItems": "Éléments du plan de traitement",
   "riskAcceptance": "Acceptation des risques",
   "withdrawnBy": "Retiré par",

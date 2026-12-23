@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "Trek bewijs in dat het auditteam niet nodig heeft of verdeel het bewijs over twee opdrachten en exporteer opnieuw. Heropen een afgeronde opdracht eerst.",
   "actionOutcome": {
     "effectiveOn": "De oplossing is op {{date}} doeltreffend bevonden.",
     "reviewedBy": "Beoordeeld door {{person}}.",
@@ -345,7 +346,6 @@
   "redactedCopiesOnly": "Alleen afgeschermde kopieën.",
   "signingKey": "Ondertekeningssleutel",
   "loadingSigningKey": "Ondertekeningssleutel laden",
-  "fingerprint": "Vingerafdruk",
   "shareThisFingerprintSeparatelyForOfflineVerification": "Deel deze vingerafdruk afzonderlijk voor offline verificatie.",
   "theFirstExportCreatesThisWorkspaceS": "De eerste export maakt de ondertekeningssleutel voor deze werkruimte aan.",
   "pastExports": "Eerdere exports",
@@ -1210,6 +1210,7 @@
   "specifyHowThisObjectiveIsMeasured": "Geef aan hoe deze doelstelling wordt gemeten.",
   "targetDate": "Streefdatum",
   "chooseATargetDate": "Kies een streefdatum.",
+  "targetDateHasPassed": "Deze datum is verstreken, dus de doelstelling wordt als te laat weergegeven.",
   "linkedWorkspaceControls": "Gekoppelde maatregelen uit de werkruimte",
   "informationSecurityObjectives62": "Informatiebeveiligingsdoelstellingen (6.2)",
   "objective": "Doel",
@@ -1408,7 +1409,6 @@
   "residualRating": "Beoordeling van restrisico",
   "treatmentRationale": "Onderbouwing van behandeling",
   "annexACodes": "Codes uit bijlage A",
-  "rev": "(versie",
   "treatmentPlanItems": "Onderdelen van behandelplan",
   "riskAcceptance": "Risicoacceptatie",
   "withdrawnBy": "Teruggetrokken door",

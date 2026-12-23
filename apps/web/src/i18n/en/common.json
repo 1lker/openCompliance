@@ -6,6 +6,9 @@
     "formerMember": "Former member",
     "inProgress": "In progress"
   },
+  "change": {
+    "notConfirmed": "Not confirmed. Try again."
+  },
   "person": {
     "noOwner": "No owner",
     "left": "Left the workspace",

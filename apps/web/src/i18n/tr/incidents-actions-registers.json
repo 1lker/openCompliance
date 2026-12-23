@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "Denetim ekibinin ihtiyaç duymadığı kanıtları geri çekin veya kanıtları iki çalışmaya bölün, ardından yeniden dışa aktarın. Tamamlanmış bir çalışmayı önce yeniden açın.",
   "actionOutcome": {
     "effectiveOn": "Düzeltme {{date}} tarihinde etkili bulundu.",
     "reviewedBy": "Değerlendiren: {{person}}.",
@@ -345,7 +346,6 @@
   "redactedCopiesOnly": "Yalnızca maskelenmiş kopyalar.",
   "signingKey": "İmzalama anahtarları",
   "loadingSigningKey": "İmzalama anahtarları yükleniyor",
-  "fingerprint": "Parmak izi",
   "shareThisFingerprintSeparatelyForOfflineVerification": "Çevrimdışı doğrulama için her iki parmak izini de ayrı bir kanaldan paylaşın.",
   "theFirstExportCreatesThisWorkspaceS": "İlk dışa aktarmada çalışma alanının Ed25519 ve ML-DSA-65 anahtarları oluşturulur.",
   "pastExports": "Önceki dışa aktarmalar",
@@ -1210,6 +1210,7 @@
   "specifyHowThisObjectiveIsMeasured": "Bu hedefin nasıl ölçüldüğünü belirtin.",
   "targetDate": "Hedef tarih",
   "chooseATargetDate": "Hedef tarih seçin.",
+  "targetDateHasPassed": "Bu tarih geçti, bu yüzden hedef gecikmiş görünecek.",
   "linkedWorkspaceControls": "Çalışma alanındaki bağlı kontroller",
   "informationSecurityObjectives62": "Bilgi güvenliği hedefleri (6.2)",
   "objective": "Hedef",
@@ -1408,7 +1409,6 @@
   "residualRating": "Artık risk derecesi",
   "treatmentRationale": "Risk işleme gerekçesi",
   "annexACodes": "Ek A kodları",
-  "rev": "(rev.",
   "treatmentPlanItems": "Plan öğeleri",
   "riskAcceptance": "Risk kabulü",
   "withdrawnBy": "Geri çeken",

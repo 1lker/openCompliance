@@ -71,7 +71,8 @@ pub(super) const CONFIRM_SECONDS: f64 = 86_400.0;
 /// The share of the interval a domain's next read may move, so domains read together drift apart.
 const SPREAD: f64 = 0.1;
 
-/// One person hears of changed signals at most this often; what follows is told together.
+/// One person hears of changed signals other than breaches at most this often; what follows is told
+/// together.
 const QUIET_SECONDS: f64 = 86_400.0;
 
 /// How often every listed domain is read.
@@ -361,7 +362,9 @@ async fn list_websites(
                     Website::Public(domain) => {
                         list_website(pool, &workspace, vendor_id, &website, &domain).await
                     }
-                    Website::NotPublic => leave_website(pool, &workspace, vendor_id).await,
+                    Website::NotPublic => {
+                        leave_website(pool, &workspace, vendor_id, &website).await
+                    }
                     Website::Unanswered => Ok(()),
                 };
                 if let Err(error) = stored {
@@ -394,19 +397,31 @@ async fn look_up(reader: &Arc<dyn PublicSignalReader>, website: &str) -> Website
     answer
 }
 
-/// Leaves a website that is not public for a day, unless somebody corrected it meanwhile.
-async fn leave_website(pool: &PgPool, workspace: &str, vendor_id: i64) -> Result<(), AppError> {
+/// Leaves a website that is not public for a day, unless somebody corrected it meanwhile: the new
+/// one may already wait for another server's lookup.
+async fn leave_website(
+    pool: &PgPool,
+    workspace: &str,
+    vendor_id: i64,
+    website: &str,
+) -> Result<(), AppError> {
+    let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+    // Holds the vendor first, so that the website compared is the one the lock was given for.
+    scope(&mut tx, workspace, vendor_id, true).await?;
     sqlx::query(
         "UPDATE vendors SET website_lookup_due_at = statement_timestamp() + make_interval(secs => $3)
-         WHERE (workspace_id, id) = ($1, $2) AND website_lookup_due_at IS NOT NULL",
+         WHERE (workspace_id, id) = ($1, $2) AND website_lookup_due_at IS NOT NULL
+           AND EXISTS (SELECT 1 FROM vendor_current vendor
+                       WHERE (vendor.workspace_id, vendor.vendor_id, vendor.website) = ($1, $2, $4))",
     )
     .bind(workspace)
     .bind(vendor_id)
     .bind(LOOKUP_AGAIN_SECONDS)
-    .execute(pool)
+    .bind(website)
+    .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok(())
+    tx.commit().await.map_err(errors::database_unavailable)
 }
 
 async fn list_website(
@@ -557,10 +572,12 @@ struct Untold {
     name: String,
     /// The vendor's owner while they can open its signals; program management is told otherwise.
     recipient: Option<String>,
+    /// Whether the recipient was told of other changes within the last day.
+    is_recipient_told: bool,
 }
 
-/// The changes one message tells, by vendor.
-type ByVendor<'a> = BTreeMap<i64, Vec<&'a Untold>>;
+/// A workspace's changes by who is told of them and by vendor.
+type ByRecipient<'a> = BTreeMap<(Option<&'a str>, i64), Vec<&'a Untold>>;
 
 impl Untold {
     /// The change with where it was read and when, as a message lists it.
@@ -576,7 +593,10 @@ impl Untold {
 
 /// Tells each owner once about the changes nobody told them of, all of them in one message.
 /// An owner told within the last day hears of the next ones when that day has passed; My work
-/// lists them at once.
+/// lists them at once. Program managers hear of the changes without an owner in the same way. What
+/// is told in one look is one message for each person, also for a manager who owns vendors too. A
+/// new breach notice is told at the next look, whoever was told before, and starts the day anew:
+/// nothing waits longer than a day after it was found.
 async fn announce(pool: &PgPool) -> Result<(), AppError> {
     let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
     // Two servers that tell at once would not see each other's messages and break the quiet day.
@@ -588,9 +608,15 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
     if !is_turn {
         return Ok(());
     }
-    let changes: Vec<Untold> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let mut changes: Vec<Untold> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.workspace_id, c.id, c.vendor_id, c.kind, c.domain, c.found_at,
-                vendor.name, owner.member_id AS recipient
+                vendor.name, owner.member_id AS recipient,
+                EXISTS (
+                    SELECT 1 FROM vendor_signal_changes told
+                    WHERE told.workspace_id = c.workspace_id
+                      AND told.announced_to IS NOT DISTINCT FROM owner.member_id
+                      AND told.announced_at > statement_timestamp() - make_interval(secs => $1)
+                ) AS is_recipient_told
          FROM vendor_signal_changes c
          JOIN vendor_current vendor USING (workspace_id, vendor_id)
          LEFT JOIN LATERAL (
@@ -600,11 +626,6 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
                AND p.deactivated_at IS NULL AND {manages}
          ) owner ON TRUE
          WHERE c.announced_at IS NULL AND vendor.status <> 'ended' AND {open} AND {read}
-           AND NOT EXISTS (
-               SELECT 1 FROM vendor_signal_changes told
-               WHERE told.workspace_id = c.workspace_id
-                 AND told.announced_to IS NOT DISTINCT FROM owner.member_id
-                 AND told.announced_at > statement_timestamp() - make_interval(secs => $1))
          ORDER BY c.workspace_id, c.vendor_id, c.id
          FOR UPDATE OF c SKIP LOCKED",
         manages = MANAGE_PROGRAM.member_sql("m"),
@@ -616,21 +637,30 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
     .await
     .map_err(errors::database_unavailable)?;
 
-    let mut told: BTreeMap<(&str, Option<&str>), ByVendor> = BTreeMap::new();
+    // A breach notice waits for nobody, and what else waits for the same recipient goes with it.
+    let with_breach: BTreeSet<(String, Option<String>)> = changes
+        .iter()
+        .filter(|change| change.kind == SignalChangeKind::BreachListed)
+        .map(|change| (change.workspace_id.clone(), change.recipient.clone()))
+        .collect();
+    changes.retain(|change| {
+        !change.is_recipient_told
+            || with_breach.contains(&(change.workspace_id.clone(), change.recipient.clone()))
+    });
+
+    let mut told: BTreeMap<&str, ByRecipient> = BTreeMap::new();
     for change in &changes {
-        told.entry((&change.workspace_id, change.recipient.as_deref()))
+        told.entry(&change.workspace_id)
             .or_default()
-            .entry(change.vendor_id)
+            .entry((change.recipient.as_deref(), change.vendor_id))
             .or_default()
             .push(change);
     }
-    for ((workspace, recipient), vendors) in told {
-        let ids: Vec<i64> = vendors.values().flatten().map(|change| change.id).collect();
-        let batch = format!(
-            "vendor-signals:{}",
-            ids.iter().max().copied().unwrap_or_default()
-        );
-        for (vendor_id, changes) in &vendors {
+    for (workspace, vendors) in told {
+        let newest = vendors.values().flatten().map(|change| change.id).max();
+        // One batch for the workspace: each person gets one message with the vendors they are told of.
+        let batch = format!("vendor-signals:{}", newest.unwrap_or_default());
+        for ((recipient, vendor_id), changes) in &vendors {
             let kinds: BTreeSet<SignalChangeKind> =
                 changes.iter().map(|change| change.kind).collect();
             let summary = match (changes.as_slice(), kinds.first()) {
@@ -638,7 +668,7 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
                 _ => summary_of_many(changes.len()),
             };
             let scope = match recipient {
-                Some(owner) => RecipientScope::members([owner]),
+                Some(owner) => RecipientScope::members([*owner]),
                 None => RecipientScope::capability(Capability::ProgramManagement),
             };
             let event = NewNotificationEvent::new(
@@ -667,18 +697,19 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
             notification_events::emit_in_connection(&mut tx, event)
                 .await
                 .map_err(errors::database_unavailable)?;
+            let ids: Vec<i64> = changes.iter().map(|change| change.id).collect();
+            sqlx::query(
+                "UPDATE vendor_signal_changes
+                 SET announced_at = statement_timestamp(), announced_to = $3
+                 WHERE workspace_id = $1 AND id = ANY($2)",
+            )
+            .bind(workspace)
+            .bind(&ids)
+            .bind(recipient)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
         }
-        sqlx::query(
-            "UPDATE vendor_signal_changes
-             SET announced_at = statement_timestamp(), announced_to = $3
-             WHERE workspace_id = $1 AND id = ANY($2)",
-        )
-        .bind(workspace)
-        .bind(&ids)
-        .bind(recipient)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
     }
     tx.commit().await.map_err(errors::database_unavailable)
 }

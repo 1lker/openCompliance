@@ -27,7 +27,7 @@ use crate::{
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
@@ -132,43 +132,6 @@ impl Config {
             deel: Deel::new(origin)
                 .unwrap()
                 .with_request_spacing(Duration::ZERO)
-                .with_backoff_unit(Duration::from_millis(1)),
-        })
-    }
-
-    /// Fixture with a custom page limit for testing `MAX_PAGES` enforcement.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_with_max_pages(
-        workspace: &str,
-        origin: Url,
-        token_file: PathBuf,
-        max_pages: usize,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            token_file,
-            deel: Deel::new(origin)
-                .unwrap()
-                .with_request_spacing(Duration::ZERO)
-                .with_backoff_unit(Duration::from_millis(1))
-                .with_max_pages(max_pages),
-        })
-    }
-
-    /// Fixture with custom inter-page request spacing for testing rate-limit pacing.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_with_request_spacing(
-        workspace: &str,
-        origin: Url,
-        token_file: PathBuf,
-        spacing: Duration,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            token_file,
-            deel: Deel::new(origin)
-                .unwrap()
-                .with_request_spacing(spacing)
                 .with_backoff_unit(Duration::from_millis(1)),
         })
     }
@@ -282,8 +245,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// newest claim from the same connected session may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
     inventory_fence: Option<DateTime<Utc>>,
 }
 
@@ -420,13 +383,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("Deel run lease could not be released");
-        }
+        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
     }
     recorded
 }

@@ -34,7 +34,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory,
@@ -88,6 +88,43 @@ fn org_origin(value: &str) -> Option<Url> {
         && url.query().is_none()
         && url.fragment().is_none())
     .then_some(url)
+}
+
+/// The domains Okta itself serves orgs from. Each org's Admin Console answers on the same name
+/// with `-admin` after the subdomain.
+const OKTA_DOMAINS: [&str; 5] = [
+    "okta.com",
+    "okta-emea.com",
+    "oktapreview.com",
+    "okta-gov.com",
+    "okta.mil",
+];
+/// What the Admin Console adds to an org's subdomain.
+const ADMIN_SUFFIX: &str = "-admin";
+
+/// The org address behind an Admin Console address; `None` for any other value.
+fn without_admin_console(value: &str) -> Option<String> {
+    let mut url = org_origin(value)?;
+    let (subdomain, domain) = url.host_str()?.split_once('.')?;
+    let org = subdomain
+        .strip_suffix(ADMIN_SUFFIX)
+        .filter(|org| !org.is_empty() && OKTA_DOMAINS.contains(&domain))?;
+    let host = format!("{org}.{domain}");
+    url.set_host(Some(&host)).ok()?;
+    Some(url.as_str().trim_end_matches('/').to_owned())
+}
+
+/// Saves the org's own address when an administrator entered the Admin Console's, which is the one
+/// their browser shows while they set the app up.
+pub fn use_org_address(changes: &mut [(String, saved_settings::Change)]) {
+    for (key, change) in changes {
+        if key == ORG_URL
+            && let saved_settings::Change::Set(value) = change
+            && let Some(org) = without_admin_console(value)
+        {
+            *value = org;
+        }
+    }
 }
 
 /// Whether a private key among the entered settings signs as Okta needs it: RSA or P-256, in PEM.
@@ -549,8 +586,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// A run's hold on the workspace's schedule row: only the newest claim may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 /// Stores a run in the caller's transaction: its checks through the connector contract, health,
@@ -660,13 +697,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("Okta run lease could not be released");
-        }
+        release_unrecorded(pool, Provider::Okta, &claim.workspace, claim.fence).await;
     }
     recorded
 }

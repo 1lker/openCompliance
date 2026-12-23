@@ -2,7 +2,7 @@
 
 ## Members and evidence access
 
-The first administrator comes from the setup link (see [Run locally](self-hosting.md#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session ends after 24 hours without use and at the latest 7 days after sign-in; see [How long a session lasts](#how-long-a-session-lasts). Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel. When server email is configured (the `OPEN_COMPLIANCE_SMTP_*` settings), the link dialog also offers to email the link to the person's contact email; the server sends it at once and keeps neither the link nor a delivery record.
+The first administrator comes from the setup link (see [Run locally](self-hosting.md#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session ends after 24 hours without use and at the latest 7 days after sign-in; see [How long a session lasts](#how-long-a-session-lasts). Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel. When [email is set up](notifications.md#set-up-email-in-settings), in Settings or on the server, the link dialog also offers to email the link to the person's contact email; the server sends it at once and keeps neither the link nor a delivery record.
 
 If the only administrator can no longer sign in, get a code for them on the deployment host. The command finds the administrator, or lists them when there are several so you can name one, and never makes a new member:
 
@@ -10,7 +10,7 @@ If the only administrator can no longer sign in, get a code for them on the depl
 docker compose exec -T app open-compliance-api sign-in-code
 ```
 
-`issue-access` gives a role to the member ID you name. An ID it does not know becomes a new member, so never use it to get an administrator back in:
+`issue-access` gives a role to the member ID you name. An ID it does not know becomes a new member, so never use it to get an administrator back in. An ID whose membership ended is let in again, and People shows that person as working here. The command refuses this while another member has the same email address:
 
 ```sh
 docker compose exec -T app open-compliance-api issue-access default external-reviewer reviewer CHECK_ID
@@ -30,6 +30,19 @@ Reissuing a code replaces unused codes for that membership. Revocation removes i
 Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Operator-issued codes are available in preview mode. An unset authentication mode selects preview only for an HTTP loopback origin and a database that has never used OIDC. Set `OPEN_COMPLIANCE_AUTH_MODE=preview` to opt in to codes on an HTTPS private preview. HTTPS origins use a Secure session cookie. Keep bundled PostgreSQL credentials confined to the internal Compose `backend` network and supply a unique `OPEN_COMPLIANCE_POSTGRES_PASSWORD` (or use `deploy/compose/external-postgres.yaml`). Only `deploy/compose/approval-example.yaml` embeds a local synthetic password.
 
 Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
+
+## When somebody leaves
+
+**Mark left**, under **People > Groups & exclusions**, records a departure and asks, already ticked, whether the person's app membership ends too. The form names the account it closes. Closing it ends their sessions and takes them off audits, assigned reviews, risks and remediation tasks, like removing them under **Settings > Members**. Leaving the box unticked keeps the account open, and Activity shows who decided that. Four cases differ:
+
+- Only an administrator can close a membership. When somebody else records the departure, or a connected directory reports it, the administrators find it in **My work**.
+- The last administrator, the SAML recovery account and the person recording the departure are never closed this way.
+- When several accounts share the person's email, the form closes none of them. End the right one under **Settings > Members**.
+- A departure recorded before the app could close memberships reaches **My work** only when the person is linked to a member.
+
+**Undo departure**, in the person's menu under **People > Groups & exclusions** and on their offboarding record, puts back somebody who was marked by mistake. Their open policies return with the due date they had, and the membership that closed with the departure opens again with its old role, risks and remediation tasks. A role that came from directory groups follows what those groups give now. API tokens and assistant connections that have not expired work again; audit places, assigned reviews and notification choices do not come back, and the person needs a new sign-in link.
+
+The membership stays closed when it was ended separately under **Settings > Members** or by the directory, or when its custom role no longer exists. When the departure closed no membership, undoing it changes none. The membership also stays closed when a person returns through **Still works here** in the source of people: whoever answers there may not manage members, so an administrator adds the account again.
 
 ## Sign in with a password
 

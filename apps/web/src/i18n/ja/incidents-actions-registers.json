@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "監査チームに不要な証跡を取り下げるか、証跡を2つの監査案件に分けてから、もう一度エクスポートしてください。完了した監査案件は、先に再開してください。",
   "actionOutcome": {
     "effectiveOn": "是正は{{date}}に有効と判断されました。",
     "reviewedBy": "レビュー担当：{{person}}。",
@@ -345,7 +346,6 @@
   "redactedCopiesOnly": "マスキング済みのコピーのみ。",
   "signingKey": "署名鍵",
   "loadingSigningKey": "署名鍵を読み込み中",
-  "fingerprint": "フィンガープリント",
   "shareThisFingerprintSeparatelyForOfflineVerification": "オフライン検証用にこのフィンガープリントを別途共有してください。",
   "theFirstExportCreatesThisWorkspaceS": "初回エクスポート時にワークスペースの署名鍵が作成されます。",
   "pastExports": "過去のエクスポート",
@@ -1210,6 +1210,7 @@
   "specifyHowThisObjectiveIsMeasured": "この目標の測定方法を指定してください。",
   "targetDate": "目標日",
   "chooseATargetDate": "目標日を選択してください。",
+  "targetDateHasPassed": "この日付は過ぎているため、目標は期限超過と表示されます。",
   "linkedWorkspaceControls": "リンク済みのワークスペースの管理策",
   "informationSecurityObjectives62": "情報セキュリティ目的（6.2）",
   "objective": "目的",
@@ -1408,7 +1409,6 @@
   "residualRating": "残留リスクの評価",
   "treatmentRationale": "対応の根拠",
   "annexACodes": "附属書 A のコード",
-  "rev": "(版",
   "treatmentPlanItems": "対応計画の項目",
   "riskAcceptance": "リスク受容",
   "withdrawnBy": "撤回者",
