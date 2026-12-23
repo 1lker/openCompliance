@@ -1,6 +1,7 @@
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { connectorText } from "../connectors/connectorText";
 import { summarizeTargets } from "../connectors/targetResults";
+import { CHANGE_APPROVAL_TEST } from "../test-catalog/constants";
 import { featureOffReason, isUnreadTarget, scopeReason, testEntryNotNeeded } from "../test-catalog/display";
 import type { TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -94,9 +95,6 @@ const ORGANIZATION_TESTS: ReadonlySet<string> = new Set([
   "github.accounts-linked-to-current-people",
   "github.default-code-security-configuration",
 ]);
-
-/** Read from pull requests by the schedule, not by the settings run. */
-const CHANGE_APPROVAL_TEST = "github.change-approval";
 
 const githubEntries = (entries: readonly TestCatalogEntry[]) => entries.filter((entry) => entry.provider === "github");
 

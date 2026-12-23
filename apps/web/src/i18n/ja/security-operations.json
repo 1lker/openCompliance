@@ -570,6 +570,7 @@
     "unsharedResources": "共有されていないリソース",
     "notReadYet": "まだ読み取られていません。次回の実行で読み取ります",
     "gapNextRun": "追加された対象は {{provider}} の次回の実行で読み取られます。今すぐ読み取るには、コネクターのページから実行してください。",
+    "gapNextScheduledRun": "追加されたものは、{{provider}} の次回の定期実行で読み取られます。",
     "disconnected": "{{provider}}は未接続です",
     "disconnectedSince": "<date/>以降",
     "noCurrentResult": "現在の結果なし",

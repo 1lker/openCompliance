@@ -570,6 +570,7 @@
     "unsharedResources": "Risorse non condivise con te",
     "notReadYet": "Non ancora letto: la prossima esecuzione lo leggerà",
     "gapNextRun": "La prossima esecuzione di {{provider}} leggerà ciò che è stato aggiunto. Per leggerlo subito, avvii il connettore dalla sua pagina.",
+    "gapNextScheduledRun": "La prossima esecuzione pianificata di {{provider}} legge ciò che è stato aggiunto.",
     "disconnected": "{{provider}} non è collegato",
     "disconnectedSince": "Dal <date/>",
     "noCurrentResult": "Nessun risultato attuale",

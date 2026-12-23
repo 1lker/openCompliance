@@ -32,7 +32,7 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
-use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, Datelike, Days, Duration, NaiveDate, NaiveTime, Utc};
 use open_compliance_controls::{
     custom_rules::{cadence_in_force, reported_at},
     custom_tests::{RULE_ID_PREFIX, source::Source},
@@ -768,7 +768,9 @@ fn recorded_tests(
             let is_missing = !is_custom
                 && if *rule == PULL_REQUESTS {
                     let runs: Vec<&RunRow> = scheduled.values().copied().collect();
-                    misses_target(chosen, provider, &runs, end)
+                    let from = end - Duration::days(i64::from(PASS_COUNTS_DAYS));
+                    runs.iter().any(|run| run.checked_at >= from)
+                        && misses_target(chosen, provider, &runs, end)
                 } else {
                     misses_target(chosen, provider, &read, end)
                 };

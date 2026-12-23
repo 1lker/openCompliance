@@ -546,6 +546,13 @@ fn test_results(workspace: &str, rules: &str) -> String {
     )
 }
 
+/// SQL condition: the attached check `linked` already says what the test's result `own` says, so only
+/// one of them counts. A pass that the test no longer reads as passed, for example while another
+/// repository was never read, does not say it, and the test's own result counts as well.
+pub(crate) fn already_said(own: &str, linked: &str) -> String {
+    format!("NOT ({own}.result='insufficient_evidence' AND {linked}.result='passed')")
+}
+
 /// SQL scalar expression (`bigint`): how many of the control's own tests ([`control_test_results`])
 /// fail or lack evidence today, whether or not anyone attached the result to the control. A screen
 /// that says a control's evidence is in order must read it beside the attached checks: other

@@ -744,7 +744,8 @@ pub const CHOSEN_TARGET_PROVIDERS: [Provider; 4] = [
 ];
 
 /// SQL condition: a repository is selected that `rule` never read, while it read another one. The
-/// rule's result on the others does not speak for it.
+/// rule's result on the others does not speak for it. The change approval test reads a repository on its
+/// schedule: once that has stopped for as long as a pass counts, it says nothing about any of them.
 pub fn target_never_read(workspace: &str, provider: &str, rule: &str) -> String {
     let providers = CHOSEN_TARGET_PROVIDERS
         .map(|provider| format!("'{}'", provider.as_str()))
@@ -752,7 +753,12 @@ pub fn target_never_read(workspace: &str, provider: &str, rule: &str) -> String 
     // Of the many other connectors no result asks the function.
     format!(
         "({provider} IN ({providers})
-          AND EXISTS (SELECT 1 FROM connector_targets_never_read({workspace}, {provider}, {rule})))"
+          AND ({rule} <> '{scheduled}' OR EXISTS (
+              SELECT 1 FROM github_scheduled_check_runs run
+              WHERE run.workspace_id = {workspace}
+                AND run.recorded_at >= statement_timestamp() - make_interval(days => {PASS_COUNTS_DAYS})))
+          AND EXISTS (SELECT 1 FROM connector_targets_never_read({workspace}, {provider}, {rule})))",
+        scheduled = crate::connector_contract::github::RULE.id,
     )
 }
 

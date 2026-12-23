@@ -45,9 +45,9 @@ RETURNS TABLE (target_id text) LANGUAGE sql STABLE AS $$
     WHERE provider_name = 'azure_devops' AND workspace_id = workspace
 $$;
 
--- The chosen targets a test has no result of, while it has read another one: a run records every
--- test of every chosen target, also what it could not read, so none means that no run has come to
--- it. A test that reads something else, such as the organization, has read none of them and misses
+-- The chosen targets a test has no result of, while it has read another one: a run that is not cut
+-- short records every test of every chosen target, also what it could not read, so none means that
+-- no run has come to it. A test that reads something else, such as the organization, has read none of them and misses
 -- none. The approval test has read a repository when its schedule has.
 CREATE FUNCTION connector_targets_never_read(workspace text, provider_name text, rule text)
 RETURNS TABLE (target_id text, target_name text, since timestamptz) LANGUAGE sql STABLE AS $$

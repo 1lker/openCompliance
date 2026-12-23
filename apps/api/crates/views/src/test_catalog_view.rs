@@ -1025,10 +1025,15 @@ fn add_never_read(
     viewer: Viewer<'_>,
     catalog_rule: &CatalogRule,
 ) {
-    let newest = scopes.iter().map(|scope| scope.checked_at).max();
-    let Some(newest) = newest.filter(|_| scopes.iter().any(|scope| !scope.lapsed)) else {
+    if scopes.iter().all(|scope| scope.lapsed) {
         return;
-    };
+    }
+    // Without one, the reviewer's own row already holds the test back.
+    let newest_run = scopes
+        .iter()
+        .filter(|scope| !scope.never_read())
+        .map(|scope| scope.checked_at)
+        .max();
     let missing: Vec<ScopeState> = missing
         .iter()
         .map(|target| {
@@ -1043,13 +1048,13 @@ fn add_never_read(
         .collect();
     if viewer.reviewer.is_none() {
         scopes.extend(missing);
-    } else if let Some(first) = missing.into_iter().next() {
+    } else if let (Some(first), Some(newest_run)) = (missing.into_iter().next(), newest_run) {
         scopes.push(ScopeState {
             target_id: UNSHARED_RESOURCES_ID.to_owned(),
             target_name: UNSHARED_RESOURCES.to_owned(),
             coverage_reasons: Vec::new(),
             // Not when the repository was selected, which is not theirs to know.
-            checked_at: newest,
+            checked_at: newest_run,
             ..first
         });
     }
