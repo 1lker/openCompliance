@@ -62,6 +62,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   every date changed, step removed or checklist dismissed since, by whom and why. People who already
   worked for you when a source of people was first read are not new hires. Upgrade applies migration
   `0595_new_hires`.
+- When the server cannot read the details of an activity record, it marks that record as unreadable in the Activity
+  page, the API and the export instead of refusing the whole page.
 
 ## 0.2.0 (2026-12-23)
 

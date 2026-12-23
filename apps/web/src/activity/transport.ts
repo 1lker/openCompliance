@@ -767,6 +767,7 @@ function decodeRecordComment(kind: string, { recordComment }: Record<string, unk
 
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
+  if (value.detailsUnreadable === true) throw new Error("Activity details the server could not read");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
   if (!isPositiveId(id) || !isTimestamp(recordedAt)
     || typeof kind !== "string" || !isActivityMemberId(memberId)
@@ -896,7 +897,7 @@ function decodeEvent(value: unknown): ActivityEvent {
 const UNREADABLE_EVENT_KIND = "unreadable";
 
 /**
- * One event of a page. Details this version cannot read leave the event in its place with what was done, who did it and
+ * One event of a page. Details the server or this version cannot read leave the event in its place with what was done, who did it and
  * when, and the control it is about, so a single record never takes the whole page down or goes missing from a
  * control's activity. An event without a valid ID, time, kind, member or actor is still refused.
  */
