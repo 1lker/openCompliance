@@ -32,7 +32,7 @@ function axisTop(largest: number): number {
 
 /**
  * The first and the last whole step with results, which a change is counted between. A step cut short leaves out the
- * tests that have not run in it yet, so comparing it would show a fall nobody worked for.
+ * tests that have not run in it yet, so comparing it would show a fall nobody worked for: the readout calls it incomplete instead.
  */
 export function comparedSteps(steps: readonly ChartStep[], values: readonly ResultCounts[]): { first: number; last: number } | undefined {
   const whole = values.flatMap((counts, index) => (counts.collected && !steps[index]?.isPart ? [index] : []));
@@ -81,21 +81,23 @@ export function ResultColumns({ label, steps, values }: {
       const counts = values[index];
       return [
         steps[index]?.label,
+        ...(counts?.collected && steps[index]?.isPart ? [t("incompletePeriod")] : []),
         ...(counts?.collected ? RESULTS.map((key) => `${names[key]} ${formatCount(counts[key])}`) : [t("notCollected")]),
       ].join(", ");
     },
   });
   const shown = values[reader.index];
   const start = values[first];
-  const compared = shown?.collected && start && !steps[reader.index]?.isPart && reader.index > first ? start : undefined;
+  const isPart = steps[reader.index]?.isPart === true;
+  const compared = shown?.collected && start && !isPart && reader.index > first ? start : undefined;
   return (
     <div className="oc-chart">
       <div className="oc-chart-readout" aria-hidden="true">
         <p className="oc-chart-period">
           <span>{steps[reader.index]?.label}</span>
-          {shown?.collected
-            ? compared && <span className="oc-chart-note">{t("changeSince", { period: steps[first]?.label })}</span>
-            : <span className="oc-chart-note">{t("notCollected")}</span>}
+          {!shown?.collected && <span className="oc-chart-note">{t("notCollected")}</span>}
+          {shown?.collected && isPart && <span className="oc-chart-note">{t("incompletePeriod")}</span>}
+          {compared && <span className="oc-chart-note">{t("changeSince", { period: steps[first]?.label })}</span>}
         </p>
         <ul className="oc-chart-figures">
           {RESULTS.map((key) => (

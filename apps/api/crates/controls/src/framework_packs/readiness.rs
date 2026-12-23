@@ -74,8 +74,8 @@ use crate::{
             item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_schedule::{
-            Freshness, FreshnessState, OnDay, control_test_results, freshness_join_on,
-            period_answer_on, recorded_test_results,
+            Freshness, FreshnessState, OnDay, control_test_results, control_test_rules,
+            freshness_join_on, period_answer_on, recorded_test_results,
         },
         policies::links::{self as policy_links, PolicyStanding},
     },
@@ -1685,6 +1685,42 @@ pub async fn figures_on(
         .into_iter()
         .map(|(id, reading)| (id, reading.report.figure))
         .collect())
+}
+
+/// The packs among `packs` with a control, mapped to it at the end of `on`, whose own tests then
+/// included one of `rules`.
+pub async fn packs_reading(
+    connection: &mut PgConnection,
+    workspace: &str,
+    packs: &[i64],
+    rules: &[&str],
+    on: NaiveDate,
+) -> Result<HashSet<i64>, AppError> {
+    let before = recorded_before(on).ok_or_else(invalid)?;
+    let own = control_test_rules(
+        "m.workspace_id",
+        "m.control_id",
+        OnDay {
+            recorded_before: Some("$4::timestamptz"),
+            ..OnDay::TODAY
+        },
+    );
+    let read: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT r.pack_id
+         FROM framework_requirement_mappings m
+         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         WHERE m.workspace_id = $1 AND r.pack_id = ANY($2) AND m.mapped_at < $4
+           AND (m.unmapped_at IS NULL OR m.unmapped_at >= $4)
+           AND EXISTS (SELECT 1 FROM ({own}) own WHERE own.rule_id = ANY($3))"
+    )))
+    .bind(workspace)
+    .bind(packs)
+    .bind(rules)
+    .bind(before)
+    .fetch_all(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(read.into_iter().collect())
 }
 
 /// Computes the canonical readiness report and gap summaries for an active pack in the member's

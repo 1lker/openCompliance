@@ -363,10 +363,10 @@ impl CheckResults {
 /// its current definition, the connector tests of the starter entry it was adopted from (as the
 /// entry was offered) and the rule of each active evidence item.
 /// With `on`'s cut-off, the definitions recorded before it.
-fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) -> String {
+pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) -> String {
     let revised = on.recorded("r.revised_at");
     let item_created = on.recorded("item.created_at");
-    let custom_created = on.recorded("custom.created_at");
+    let version_recorded = on.recorded("version.recorded_at");
     let custom_active = on.recorded_before.map_or_else(
         || "custom.retired_at IS NULL".to_owned(),
         |before| format!("(custom.retired_at IS NULL OR custom.retired_at>={before})"),
@@ -398,10 +398,15 @@ fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) -> String {
              WHERE (item.workspace_id,item.control_id)=({workspace},{control})
                AND item_latest.status='active'{item_created}
              UNION ALL
-             -- A custom test on connected data names the controls it checks.
+             -- A custom test on connected data names the controls it checks, in each version.
              SELECT custom.id FROM custom_rules custom
-             WHERE custom.workspace_id={workspace} AND custom.conditions IS NOT NULL
-               AND {custom_active}{custom_created} AND {control}=ANY(custom.control_ids)
+             CROSS JOIN LATERAL (
+                 SELECT version.conditions,version.control_ids FROM custom_rule_versions version
+                 WHERE (version.workspace_id,version.rule_id)=(custom.workspace_id,custom.id){version_recorded}
+                 ORDER BY version.version DESC LIMIT 1
+             ) named_by
+             WHERE custom.workspace_id={workspace} AND named_by.conditions IS NOT NULL
+               AND {custom_active} AND {control}=ANY(named_by.control_ids)
          ) named
          WHERE named.rule IS NOT NULL AND named.rule<>''"
     )

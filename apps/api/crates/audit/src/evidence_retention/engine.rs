@@ -1812,6 +1812,33 @@ pub async fn delete_record_to_tombstone(
                     .await
                     .map_err(database_unavailable)?;
 
+                    // Keep the test and when a later run on the same target replaced the result:
+                    // nothing can tell once the record is gone. An imported Prowler finding is no
+                    // test's result.
+                    sqlx::query(
+                        "INSERT INTO deleted_connector_results
+                             (workspace_id, check_id, provider, rule_id, replaced_at)
+                         SELECT record.workspace_id, record.check_id, record.provider, record.rule_id,
+                                (SELECT min(later.checked_at)
+                                 FROM connector_check_records newer
+                                 JOIN checks later
+                                   ON (later.workspace_id, later.id) = (newer.workspace_id, newer.check_id)
+                                 WHERE (newer.workspace_id, newer.provider, newer.rule_id, newer.target_id)
+                                     = (record.workspace_id, record.provider, record.rule_id, record.target_id)
+                                   AND later.checked_at > deleted.checked_at)
+                         FROM connector_check_records record
+                         JOIN checks deleted
+                           ON (deleted.workspace_id, deleted.id) = (record.workspace_id, record.check_id)
+                         WHERE record.workspace_id = $1 AND record.check_id = $2
+                           AND record.target_id NOT LIKE 'prowler:%'
+                         ON CONFLICT (workspace_id, check_id) DO NOTHING",
+                    )
+                    .bind(params.workspace_id)
+                    .bind(check_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?;
+
                     sqlx::query(
                     "DELETE FROM connector_check_records WHERE workspace_id = $1 AND check_id = $2",
                 )

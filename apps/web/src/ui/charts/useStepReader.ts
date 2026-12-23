@@ -7,7 +7,7 @@ export type ChartStep = {
   label: string;
   /** The step on the axis: "22 Dec". */
   tick: string;
-  /** The step is cut short, by the period's edge or because it is still under way: its counts are never compared. */
+  /** The step is cut short, by the period's edge or because it ends today: its counts are never compared. */
   isPart?: boolean;
 };
 

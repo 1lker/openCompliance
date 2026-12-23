@@ -9,6 +9,7 @@
   "notCollected": "Nicht erfasst",
   "notRecorded": "Nicht aufgezeichnet",
   "changeSince": "Änderung seit {{period}}",
+  "incompletePeriod": "Unvollständiger Zeitabschnitt",
   "changeOf": "{{change}} seit {{period}}",
   "chart": "Diagramm",
   "table": "Tabelle",
@@ -34,7 +35,7 @@
     "of": "Erfüllte Anforderungen: {{name}}",
     "unit": "von {{total}} erfüllt",
     "metOf": "{{met}} von {{total}}",
-    "help": "Erfüllte Anforderungen am Ende jedes angezeigten Zeitabschnitts, nach den bis dahin aufgezeichneten Nachweisen und Prüfungen. Zeitabschnitte, deren Ergebnisse nach Ihren Aufbewahrungsregeln gelöscht wurden, erscheinen als nicht aufgezeichnet. Gelöschte Nachweisdokumente zählen nicht mehr, und es zählen nur die Tests, die Sie heute verfolgen. Die obere Linie steht für alle anwendbaren Anforderungen.",
+    "help": "Erfüllte Anforderungen am Ende jedes angezeigten Zeitabschnitts, nach den bis dahin aufgezeichneten Nachweisen und Prüfungen. Die obere Linie steht für alle anwendbaren Anforderungen. Grenzen der Vergangenheit: Ein Zeitabschnitt erscheint als nicht aufgezeichnet, wenn ein damals zählendes Ergebnis nach Ihren Aufbewahrungsregeln gelöscht wurde. Gelöschte Nachweisdokumente und angehängte Ergebnisse zählen in keinem Zeitabschnitt, daher können frühere Zahlen niedriger sein als damals. Ist ein Konnektor wieder verbunden, zählen die Tage ohne ihn, als wäre er verbunden geblieben. Es zählen nur die Tests, die Sie heute verfolgen.",
     "none": "Keine aktiven Regelwerke",
     "noneHint": "Aktivieren Sie ein Regelwerk, um seine erfüllten Anforderungen zu verfolgen.",
     "openFrameworks": "Regelwerke öffnen"

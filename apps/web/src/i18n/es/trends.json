@@ -9,6 +9,7 @@
   "notCollected": "Sin recopilar",
   "notRecorded": "Sin registro",
   "changeSince": "Cambio desde {{period}}",
+  "incompletePeriod": "Intervalo incompleto",
   "changeOf": "{{change}} desde {{period}}",
   "chart": "Gráfico",
   "table": "Tabla",
@@ -34,7 +35,7 @@
     "of": "Requisitos satisfechos: {{name}}",
     "unit": "de {{total}} satisfechos",
     "metOf": "{{met}} de {{total}}",
-    "help": "Requisitos satisfechos al final de cada intervalo mostrado, según la evidencia y las revisiones registradas hasta entonces. Un intervalo cuyos resultados se eliminaron por sus reglas de conservación aparece como no registrado. Los documentos de evidencia eliminados ya no cuentan, y solo cuentan las pruebas que sigue hoy. La línea superior representa todos los requisitos aplicables.",
+    "help": "Requisitos satisfechos al final de cada intervalo mostrado, según la evidencia y las revisiones registradas hasta entonces. La línea superior representa todos los requisitos aplicables. Límites del pasado: un intervalo aparece sin registro cuando un resultado que contaba se eliminó por sus reglas de conservación. Los documentos de evidencia y los resultados adjuntos eliminados no cuentan en ningún intervalo, por lo que las cifras anteriores pueden ser más bajas que entonces. Cuando un conector vuelve a conectarse, los días sin él cuentan como si hubiera seguido conectado. Solo cuentan las pruebas que sigue hoy.",
     "none": "No hay marcos activos",
     "noneHint": "Active un marco para seguir los requisitos que satisface.",
     "openFrameworks": "Abrir marcos"

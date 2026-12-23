@@ -177,9 +177,11 @@ pub(super) async fn respond(
     }
     facts.push((
         "Limits",
-        "A period whose results were deleted under your retention rules has no requirements met on \
-         record. Deleted evidence documents no longer count in any period. Every period \
-         counts the tests you follow today."
+        "A period has no requirements met on record where a result it counted has been deleted \
+         under your retention rules. Deleted evidence documents and attached results count in no \
+         period, so earlier figures can be lower than they were. Once a connector is connected \
+         again, the days without it count as if it had stayed connected. Every period counts the \
+         tests you follow today."
             .to_owned(),
     ));
     facts.push((

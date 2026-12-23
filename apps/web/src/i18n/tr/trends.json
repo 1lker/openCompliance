@@ -9,6 +9,7 @@
   "notCollected": "Veri toplanmadı",
   "notRecorded": "Kayıt yok",
   "changeSince": "{{period}} dönemine göre değişim",
+  "incompletePeriod": "Tamamlanmamış dönem",
   "changeOf": "{{period}} dönemine göre {{change}}",
   "chart": "Grafik",
   "table": "Tablo",
@@ -34,7 +35,7 @@
     "of": "Karşılanan gereksinimler: {{name}}",
     "unit": "/ {{total}} karşılandı",
     "metOf": "{{met}} / {{total}}",
-    "help": "Gösterilen her dönemin sonunda, o güne kadar kaydedilen kanıt ve incelemelere göre karşılanan gereksinimler. Sonuçları saklama kurallarınızla silinen dönemler kaydedilmedi olarak görünür. Silinen kanıt belgeleri artık sayılmaz; yalnızca bugün izlediğiniz testler sayılır. Üst çizgi, geçerli olan tüm gereksinimleri gösterir.",
+    "help": "Gösterilen her dönemin sonunda, o güne kadar kaydedilen kanıt ve incelemelere göre karşılanan gereksinimler. Üst çizgi, geçerli olan tüm gereksinimleri gösterir. Geçmişin sınırları: saydığı bir sonuç saklama kurallarınızla silinmişse dönem “Kayıt yok” olarak görünür. Silinen kanıt belgeleri ve eklenmiş sonuçlar hiçbir dönemde sayılmaz; bu yüzden eski rakamlar o günkünden düşük olabilir. Bir bağlayıcı yeniden bağlandığında, bağlı olmadığı günler hiç kesilmemiş gibi sayılır. Yalnızca bugün izlediğiniz testler sayılır.",
     "none": "Etkin çerçeve yok",
     "noneHint": "Karşılanan gereksinimleri izlemek için bir çerçeveyi etkinleştirin.",
     "openFrameworks": "Çerçeveleri aç"
