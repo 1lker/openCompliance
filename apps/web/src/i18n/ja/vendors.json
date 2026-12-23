@@ -472,6 +472,7 @@
   "registered": "{{name}}は台帳に登録済みです。",
   "riskId": "リスク {{id}}",
   "domainLimit": "登録できるドメインはベンダーごとに最大{{number}}件です。先に 1 件削除してください。",
+  "collectionPaused": "収集は一時停止中です。管理者にインストールの確認を依頼してください。",
   "removed": "{{domain}}を外しました",
   "removeFailed": "{{domain}}を外せませんでした。再試行してください。",
   "added": "{{domain}}を追加しました",

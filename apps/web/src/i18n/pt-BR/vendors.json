@@ -472,6 +472,7 @@
   "registered": "{{name}} já está no cadastro.",
   "riskId": "Risco {{id}}",
   "domainLimit": "Cada fornecedor pode ter até {{number}} domínios. Remova um primeiro.",
+  "collectionPaused": "A coleta está pausada. Peça a um administrador que confirme a instalação.",
   "removed": "{{domain}} removido",
   "removeFailed": "Não foi possível remover {{domain}}. Tente novamente.",
   "added": "{{domain}} adicionado",

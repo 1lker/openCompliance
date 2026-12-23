@@ -357,16 +357,30 @@ async fn process(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
 }
 
 async fn sweep(state: &AppState, mailer: Option<&Mailer>) -> Result<(), AppError> {
+    // Without approval, a confirmed request creates a workspace and mails its invitation. A paused
+    // installation keeps such a request until it is confirmed, however long that takes. With approval
+    // nothing is mailed here: the request only reaches the operator's list.
+    let held = !state.access.signup_approval
+        && open_compliance_core::installation_identity::is_paused(&state.pool)
+            .await
+            .map_err(db)?;
+    if held {
+        sqlx::query(
+            "UPDATE company_signup_requests SET expires_at=statement_timestamp()+interval '24 hours'
+             WHERE verified_at IS NOT NULL AND confirmed_at IS NULL AND NOT requires_approval
+             AND expires_at<statement_timestamp()+interval '23 hours'",
+        )
+        .execute(&state.pool)
+        .await
+        .map_err(db)?;
+    }
     sqlx::query("DELETE FROM company_signup_requests WHERE expires_at<=statement_timestamp()")
         .execute(&state.pool)
         .await
         .map_err(db)?;
     if state.access.signup_enabled()
         && let Some(mailer) = mailer
-        // A restored copy still holds the requests made to the installation it was copied from.
-        && !open_compliance_core::installation_identity::is_paused(&state.pool)
-            .await
-            .map_err(db)?
+        && !held
     {
         for _ in 0..WORK_BATCH {
             if !process(state, mailer).await? {

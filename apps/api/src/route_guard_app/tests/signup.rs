@@ -4,7 +4,7 @@ use open_compliance_core::{
     outbound_mail::Mailer,
     signin_throttle::{Settings, SignInThrottle},
 };
-use open_compliance_identity::platform::signup::process_pending;
+use open_compliance_identity::platform::{delivery::deliver_due, signup::process_pending};
 
 const START: &str = "/api/signup";
 const CONFIRM: &str = "/api/signup/confirm";
@@ -43,6 +43,19 @@ async fn members(pool: &PgPool, email: &str) -> i64 {
         .fetch_one(pool)
         .await
         .unwrap()
+}
+
+/// Makes the installation an unconfirmed copy, or the confirmed one again.
+async fn pause(pool: &PgPool, paused: bool) {
+    sqlx::query(if paused {
+        "INSERT INTO installation_identity (id, mode, restored_from_backup_at)
+         VALUES (true, 'unconfirmed', now())"
+    } else {
+        "DELETE FROM installation_identity"
+    })
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 pub(super) async fn exercise(pool: &PgPool) {
@@ -135,32 +148,14 @@ pub(super) async fn exercise(pool: &PgPool) {
         (left.0, right.0),
         (S::ACCEPTED, S::BAD_REQUEST) | (S::BAD_REQUEST, S::ACCEPTED)
     ));
-    // A restored copy leaves the requests alone until someone confirms it.
-    sqlx::query(
-        "INSERT INTO installation_identity (id, mode, restored_from_backup_at)
-         VALUES (true, 'unconfirmed', now())",
-    )
-    .execute(pool)
-    .await
-    .unwrap();
-    process_pending(&deployment, &mailer).await;
-    let waiting: bool = sqlx::query_scalar(
-        "SELECT confirmed_at IS NULL FROM company_signup_requests WHERE email=$1",
-    )
-    .bind(&email)
-    .fetch_one(pool)
-    .await
-    .unwrap();
-    assert!(waiting);
-    sqlx::query("DELETE FROM installation_identity")
-        .execute(pool)
-        .await
-        .unwrap();
+    // Nothing is mailed here, so a paused copy still shows the request to its operator.
+    pause(pool, true).await;
     process_pending(&deployment, &mailer).await;
     assert_eq!(members(pool, &email).await, 0);
     let queued:bool=sqlx::query_scalar("SELECT confirmed_at IS NOT NULL AND confirmation_digest IS NULL FROM company_signup_requests WHERE email=$1")
         .bind(&email).fetch_one(pool).await.unwrap();
     assert!(queued);
+    pause(pool, false).await;
     sqlx::query(
         "UPDATE company_signup_requests SET expires_at=now()-interval '1 minute' WHERE email=$1",
     )
@@ -262,6 +257,35 @@ pub(super) async fn exercise(pool: &PgPool) {
             post(&open, CONFIRM, &json!({"token":latest()}), 3).await,
             accepted
         );
+        if attempt == 0 {
+            // A paused copy creates and mails nothing, and keeps the confirmed request past its time.
+            let sent = mailbox.0.lock().unwrap().len();
+            pause(pool, true).await;
+            sqlx::query("UPDATE company_signup_requests SET expires_at=now()-interval '1 day' WHERE email=$1")
+                .bind(&email).execute(pool).await.unwrap();
+            process_pending(&deployment, &mailer).await;
+            assert_eq!(members(pool, &email).await, 0);
+            pause(pool, false).await;
+            process_pending(&deployment, &mailer).await;
+            assert_eq!(mailbox.0.lock().unwrap().len(), sent + 1);
+
+            // An invitation that waits to be sent again stays queued the same way.
+            sqlx::query(
+                "INSERT INTO platform_invitation_deliveries (workspace_id,member_id,email,digest,retry_at)
+                 SELECT p.workspace_id,p.member_id,p.contact_email,i.digest,now()-interval '1 hour'
+                 FROM workspace_member_profiles p JOIN access_codes i USING (workspace_id,member_id)
+                 WHERE p.contact_email=$1",
+            )
+            .bind(&email)
+            .execute(pool)
+            .await
+            .unwrap();
+            for (paused, more) in [(true, 1), (false, 2)] {
+                pause(pool, paused).await;
+                deliver_due(&deployment, &mailer).await;
+                assert_eq!(mailbox.0.lock().unwrap().len(), sent + more);
+            }
+        }
         process_pending(&deployment, &mailer).await;
         assert_eq!(members(pool, &email).await, 1);
         let (to, _, message) = mailbox.0.lock().unwrap().last().unwrap().clone();

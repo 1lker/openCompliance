@@ -472,6 +472,7 @@
   "registered": "{{name}} ist bereits im Verzeichnis.",
   "riskId": "Risiko {{id}}",
   "domainLimit": "Pro Anbieter sind höchstens {{number}} Domains möglich. Entfernen Sie zuerst eine.",
+  "collectionPaused": "Die Erfassung ist pausiert. Bitten Sie einen Administrator, die Installation zu bestätigen.",
   "removed": "{{domain}} entfernt",
   "removeFailed": "{{domain}} konnte nicht entfernt werden. Versuchen Sie es erneut.",
   "added": "{{domain}} hinzugefügt",
