@@ -475,11 +475,22 @@ pub(crate) async fn load_public_frameworks(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
-    // One status is stated for a whole framework, so an expired part takes it from every part.
+    // One status is stated for a whole framework, so an expired part takes it from every part. A part without the
+    // status does so only while no part has a valid proof.
+    let family_name = |row: &Row| family_of(row.origin, &row.framework).map(|family| family.name);
+    let proven_families: Vec<&'static str> = rows
+        .iter()
+        .filter(|row| row.certificate_id.is_some() && !row.expired)
+        .filter_map(family_name)
+        .collect();
     let expired_families: Vec<&'static str> = rows
         .iter()
-        .filter(|row| row.expired && row.status == Some(FrameworkStatus::Compliant))
-        .filter_map(|row| family_of(row.origin, &row.framework).map(|family| family.name))
+        .filter(|row| row.expired)
+        .filter_map(|row| family_name(row).map(|name| (row.status, name)))
+        .filter(|(status, name)| {
+            *status == Some(FrameworkStatus::Compliant) || !proven_families.contains(name)
+        })
+        .map(|(_, name)| name)
         .collect();
     let frameworks = rows
         .into_iter()
@@ -805,20 +816,23 @@ pub(crate) async fn store_frameworks(
         .map_err(errors::database_unavailable)?;
         for pack in ended {
             let parts = framework_parts(&mut *connection, workspace_id, &[pack]).await?;
-            // Whether a part reads "Compliant" after this save, and whether its document is past its day.
-            let next: Vec<(bool, Option<bool>)> = pack_ids
+            // What each part states after this save, and whether its document is past its day.
+            let next: Vec<(Option<&str>, Option<bool>)> = pack_ids
                 .iter()
                 .zip(statuses.iter().zip(&certificates))
                 .filter(|(id, _)| parts.contains(id))
                 .map(|(_, (status, certificate))| {
                     let past = certificate.as_ref().map(|id| expired.contains(id));
-                    (*status == Some("compliant"), past)
+                    (*status, past)
                 })
                 .collect();
-            // The page drops the word itself while a part that is "Compliant" names an ended document.
-            let dropped = next.contains(&(true, Some(true)));
-            let proven = next.iter().any(|(_, past)| *past == Some(false));
-            if next.iter().any(|(compliant, _)| *compliant) && !dropped && !proven {
+            let states = |status: &str| next.iter().any(|(stated, _)| *stated == Some(status));
+            // The page drops the word itself while a part names an ended document, and reads "In progress" while
+            // any part is.
+            if states("compliant")
+                && !states("in_progress")
+                && next.iter().all(|(_, past)| past.is_none())
+            {
                 return Err(conflict(ErrorCode::FrameworkStatusUndecided));
             }
         }

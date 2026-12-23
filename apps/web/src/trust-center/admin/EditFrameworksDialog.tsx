@@ -93,7 +93,7 @@ export default function EditFrameworksDialog({
     && (row.certificateId === NONE || ended.has(row.certificateId));
   const proofNeeded = t("framework.proofNeeded");
   /** Read again after a refusal, the form marks the framework itself. */
-  const refusal = error === proofNeeded && rows.some((row) => row.endedProofs.length > 0) ? "" : error;
+  const refusal = error === proofNeeded && rows.some(needsProof) ? "" : error;
   const certificateOptions = [
     { value: NONE, label: t("framework.none") },
     ...published.map((doc) => ({
