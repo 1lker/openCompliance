@@ -105944,6 +105944,7 @@
           "removalRecordedBy",
           "removalRecordedAt",
           "own",
+          "decideAgain",
           "serviceAccount"
         ],
         "properties": {
@@ -105980,6 +105981,10 @@
               "null"
             ],
             "format": "date"
+          },
+          "decideAgain": {
+            "type": "boolean",
+            "description": "Whether somebody other than who decided it has to decide it again before anybody may sign\nthe open review off: they could be the signer, and nobody else looked at it."
           },
           "decidedAt": {
             "type": [
@@ -106184,7 +106189,7 @@
           "canSignOff",
           "signsAsParticipant",
           "lacksSigner",
-          "hasSoleDecider",
+          "needsOtherDecision",
           "participantSigns",
           "formerManagers",
           "evidence",
@@ -106231,10 +106236,6 @@
             },
             "description": "When somebody who took part signs or signed: the program managers who could have signed\ninstead, but lost that role or left the workspace after the review started. Empty for a viewer\nwho reads only a part of the review."
           },
-          "hasSoleDecider": {
-            "type": "boolean",
-            "description": "Whether it lacks a signer only because one program manager decided every account: it is\nenough that somebody else decides one of them."
-          },
           "lacksSigner": {
             "type": "boolean",
             "description": "Whether the open review has nobody in the workspace who may sign it off."
@@ -106246,6 +106247,10 @@
             ],
             "format": "date-time",
             "description": "When the newest decision on one of these accounts was recorded."
+          },
+          "needsOtherDecision": {
+            "type": "boolean",
+            "description": "Whether it lacks a signer only until somebody else decides the accounts with `decideAgain`\nagain."
           },
           "participantSigns": {
             "type": "boolean",
