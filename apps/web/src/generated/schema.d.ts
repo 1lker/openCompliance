@@ -17328,6 +17328,36 @@ export interface components {
             replaces: string | null;
             sheet: string;
         } | {
+            /**
+             * Format: int32
+             * @description The column, from 0.
+             */
+            column: number;
+            /** Format: int32 */
+            commentColumn: number | null;
+            commentHeader: string | null;
+            /** @description The header above the cell. */
+            header: string | null;
+            /** @enum {string} */
+            kind: "table_cell";
+            /** @description The start of the text the cell already has, which the answer replaces. */
+            replaces: string | null;
+            /**
+             * Format: int32
+             * @description The row, from 1.
+             */
+            row: number;
+            /** @description The table's name: the line above it, or `#` and its number. */
+            table: string;
+        } | {
+            /** @enum {string} */
+            kind: "below";
+            /**
+             * Format: int32
+             * @description The question among the written ones, from 1.
+             */
+            question: number;
+        } | {
             /** @enum {string} */
             kind: "field";
             /**
@@ -23440,8 +23470,8 @@ export interface components {
             /** Format: date */
             dueOn?: string | null;
             /**
-             * @description The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a PDF
-             *     with form fields or CSV text.
+             * @description The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a Word document
+             *     (.docx), a PDF with form fields or CSV text.
              */
             file: string;
             /**
@@ -39623,7 +39653,10 @@ export interface components {
         };
         /** @description Reads a questionnaire file and shows its sheets before anything is stored. */
         PreviewSecurityQuestionnaire: {
-            /** @description The file, base64-encoded: an Excel workbook (.xlsx), a PDF with form fields or CSV text. */
+            /**
+             * @description The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with
+             *     form fields or CSV text.
+             */
             file: string;
             memberId: string;
             workspaceId: string;
@@ -40995,7 +41028,10 @@ export interface components {
             headerRow: number | null;
             /** @description Whether the workbook hides the sheet. */
             hidden: boolean;
-            /** @description The sheet's name; empty for CSV text. */
+            /**
+             * @description The sheet's name; in a Word document the line above a table. Empty for CSV text, and for
+             *     the questions a document asks outside its tables.
+             */
             name: string;
             problem: components["schemas"]["QuestionnaireSheetProblem"] | null;
             /**
@@ -41009,6 +41045,11 @@ export interface components {
             readByDefault: boolean;
             /** Format: int32 */
             sectionColumn: number | null;
+            /**
+             * Format: int32
+             * @description The number of a Word document's table, when no line above names it.
+             */
+            tableNumber: number | null;
             /** @description How many of them have no cell for their answer in the file, when it can be given back. */
             withoutCell: number;
         };
@@ -46895,7 +46936,7 @@ export interface components {
         };
         SubmitQuestionnaire: {
             email: string;
-            /** @description Base64 of a CSV or XLSX file or a PDF with form fields, up to 1 MiB before encoding. */
+            /** @description Base64 of a CSV, XLSX or DOCX file or a PDF with form fields, up to 1 MiB before encoding. */
             file: string;
             fileName: string;
             name: string;
@@ -118451,7 +118492,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnaireDetail"];
                 };
             };
-            /** @description Invalid fields or sheets, a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
+            /** @description Invalid fields or sheets, a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -118538,7 +118579,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnairePreview"];
                 };
             };
-            /** @description Invalid fields, or a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields) */
+            /** @description Invalid fields, or a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -118674,7 +118715,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The customer's own Excel file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it */
+            /** @description The customer's own Excel or Word file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it */
             200: {
                 headers: {
                     [name: string]: unknown;

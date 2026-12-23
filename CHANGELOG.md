@@ -515,6 +515,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   [undo an update](docs/workspace-recovery.md#undo-an-update) now save the version in `.env`, and the steps to
   [restore a backup](docs/workspace-recovery.md#restore-a-backup) work as written for a server set up with
   `scripts/setup.sh`.
+- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
 
 ## 0.2.0 (2026-12-23)
 
