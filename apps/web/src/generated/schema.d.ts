@@ -123444,7 +123444,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on (framework_status_undecided) */
+            /** @description A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on, or keeps it for a document past its last valid day (framework_status_undecided) */
             409: {
                 headers: {
                     [name: string]: unknown;

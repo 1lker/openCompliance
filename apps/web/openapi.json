@@ -90327,7 +90327,7 @@
             }
           },
           "409": {
-            "description": "A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on (framework_status_undecided)",
+            "description": "A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on, or keeps it for a document past its last valid day (framework_status_undecided)",
             "content": {
               "application/json": {
                 "schema": {
@@ -224034,7 +224034,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/UnprovenStatus",
-                "description": "What the frameworks shown as compliant with this document as their proof read from now on.\nRequired while there is one."
+                "description": "What the frameworks shown as compliant with this document as their proof read from now on.\nRequired while there is one. `keep` is refused once the document's last valid day has passed."
               },
               {
                 "type": "null"
