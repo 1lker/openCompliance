@@ -1,11 +1,11 @@
 import { Fragment } from "react";
 import "./ui.css";
 
-/** After each of these a long value may wrap: path, domain, email and name separators. */
-const SEPARATORS = /(?<=[/.@_-])/;
+/** After each of these a long value may wrap: path, domain, email, name and ID separators. */
+const SEPARATORS = /(?<=[/.:@_-])/;
 
 /** Same separator points plus camelCase word boundaries for machine tokens like `microsoftAuthenticatorPush`. */
-const CAMEL_AND_SEPARATORS = /(?<=[/.@_-])|(?<=[a-z0-9])(?=[A-Z])/;
+const CAMEL_AND_SEPARATORS = /(?<=[/.:@_-])|(?<=[a-z0-9])(?=[A-Z])/;
 
 /**
  * A long machine value with a line-break opportunity after each separator, so it wraps between

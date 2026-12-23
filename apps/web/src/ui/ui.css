@@ -31,6 +31,11 @@ body {
   --radius-element: var(--oc-radius-control);
 }
 
+/* One look wherever it stands: the chosen segment on the surface, its label in the accent's ink, as in a secondary row of tabs. */
+.astryx-segmented-control-item[aria-checked="true"]:not([aria-disabled="true"], :disabled) {
+  color: var(--oc-current-ink);
+}
+
 /*
  * Scrollbars, app-wide: thin, no track, in the control-edge colour (3:1 on the surface in both themes). Where a pointer
  * can hover, a bar stays out of sight until the pointer is over its scroller or the scroller moves (`data-oc-scrolling`,
@@ -482,7 +487,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * the label fits and the button keeps the one-line height Astryx gives each size (`max(size, 1lh)`). Lines of a wrapped
  * label keep a small inset from the button's edges, shorter than any one-line size leaves, so one line is unchanged.
  */
-:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup], .astryx-segmented-control-item) {
   white-space: normal;
   text-align: center;
   block-size: auto;
@@ -493,7 +498,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   min-block-size: max(var(--size-element-sm), 1lh);
 }
 
-:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="md"]:not([aria-haspopup]) {
+:is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size="md"]:not([aria-haspopup], .astryx-segmented-control-item) {
   min-block-size: max(var(--size-element-md), 1lh);
 }
 
@@ -502,7 +507,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 @media (width < 40rem), (pointer: coarse) {
-  :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
+  :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup], .astryx-segmented-control-item) {
     min-block-size: max(var(--spacing-11), 1lh);
   }
 }
@@ -1101,6 +1106,13 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   block-size: var(--spacing-6);
   min-inline-size: var(--spacing-6);
   min-block-size: var(--spacing-6);
+}
+
+/* A row that holds several lines keeps its checkbox beside the title, not in the middle of the row. */
+@media (width < 64rem) {
+  .oc-register-table tbody .oc-selection-cell {
+    vertical-align: top;
+  }
 }
 
 @media (width < 40rem), (pointer: coarse) {
@@ -2262,6 +2274,12 @@ a:has(.oc-break-at-separators) {
     min-inline-size: var(--spacing-11);
   }
 
+  /* A date field's two parts are as high as the field: at 44 px they stood out of it and made a short dialog scroll. */
+  .astryx-date-input > :is(button:first-child, input) {
+    align-self: stretch;
+    min-block-size: 0;
+  }
+
   :where(a[href]:not(:is(p, span, .astryx-banner-description) a)) {
     display: inline-flex;
     align-items: center;
@@ -2587,6 +2605,11 @@ a:has(.oc-break-at-separators) {
 .oc-drawer-content {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+/* A field scrolled into view by its focus keeps its label below the drawer's header. */
+.oc-form-drawer-content :is(input, textarea, button[aria-haspopup]) {
+  scroll-margin-block-start: var(--spacing-12);
 }
 
 /*
@@ -2993,6 +3016,13 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
+/* Two tiles share a phone's width: the label keeps every pixel it can beside the arrow. */
+@media (width < 40rem) {
+  .oc-stat-tile-head {
+    column-gap: var(--spacing-1);
+  }
+}
+
 /* The label is one quiet step: body size, medium, secondary ink, whatever Text a caller wrapped it in. */
 .oc-stat-tile-label,
 .oc-stat-tile-label .astryx-text {
@@ -3154,7 +3184,7 @@ a:has(.oc-break-at-separators) {
  * shows.
  */
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) :is(td, th).oc-selection-cell:first-child {
-  padding-inline: var(--spacing-2) var(--spacing-1);
+  padding-inline: var(--spacing-3) 0;
 }
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell + :is(td, th) {

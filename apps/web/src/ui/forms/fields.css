@@ -133,7 +133,7 @@
 
   @media (width < 40rem), (pointer: coarse) {
     .astryx-date-input > button:first-child {
-      margin-inline: calc(-1 * var(--spacing-3)) calc(-1 * var(--spacing-3));
+      margin-inline: calc(-1 * var(--spacing-3));
     }
   }
 
@@ -161,6 +161,17 @@
 
   .astryx-field-label:where(:not(.oc-form-section-fields *)) > * {
     --color-text-secondary: var(--oc-gray-11);
+  }
+
+  /* A long label wraps as one text with its "Optional" behind the last word, not as two columns. */
+  .astryx-field-label:has(> span:last-child > span[aria-hidden="true"]:first-child) {
+    display: block;
+  }
+
+  /* The counter lies over the text area's last line, so it covers the text that runs under it. */
+  .astryx-text-area-counter {
+    padding-inline-start: var(--spacing-1);
+    background: inherit;
   }
 
   /* A label names its field more quietly than the section's title and the value: 13 px medium in secondary ink. */

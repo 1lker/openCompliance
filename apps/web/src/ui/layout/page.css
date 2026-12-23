@@ -142,6 +142,12 @@
     gap: var(--spacing-1);
   }
 
+  /* The small gap suits quiet filters, whose labels carry their own padding; two filled tracks need room between them. */
+  .oc-filter-bar-item:has(> .astryx-segmented-control) + .oc-filter-bar-item,
+  .oc-filter-bar-item + .oc-filter-bar-item:has(> .astryx-segmented-control) {
+    margin-inline-start: var(--spacing-1);
+  }
+
   .oc-filter-bar-end {
     white-space: nowrap;
   }
@@ -2729,12 +2735,6 @@ button.oc-list-row-trigger {
 
 .oc-compact-line > .oc-register-upload {
   flex: none;
-}
-
-.astryx-segmented-control:has([data-value="files"]):has([data-value="required"]) [aria-checked="true"] {
-  background-color: var(--oc-current-bg);
-  color: var(--oc-current-ink);
-  border-radius: var(--radius-full);
 }
 
 @media (width < 40rem) {
