@@ -193,9 +193,9 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
       <InboxRow
         key={entry.key}
         tile={{ event: newest.event, category: newest.category }}
-        href={compact ? FAILED_CHECKS_PATH : hrefForViewSearch(nextSearch)}
+        href={compact ? runPath(entry) : hrefForViewSearch(nextSearch)}
         isCurrent={selectedEntry === entry && (isRun || !isShown)}
-        onActivate={() => open(entry.items, FAILED_CHECKS_PATH, nextSearch)}
+        onActivate={() => open(entry.items, runPath(entry), nextSearch)}
         title={runTitle(entry)}
         isUnread={entry.items.some((item) => item.readAt === null)}
         unreadLabel={t("inbox.new")}
