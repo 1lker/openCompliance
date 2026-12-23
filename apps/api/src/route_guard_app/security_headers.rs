@@ -244,6 +244,14 @@ async fn security_headers_on_app_page_assets_and_api_responses() {
             path,
         ));
         failures.extend(collect_app_csp_failures(response.headers(), path));
+        if matches!(path, "/" | "/controls") {
+            // Without it a browser keeps showing the old interface after an update.
+            assert_eq!(
+                response.headers().get(header::CACHE_CONTROL),
+                Some(&header::HeaderValue::from_static("no-cache")),
+                "{path}"
+            );
+        }
         if path == "/controls" {
             let body = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
             assert!(

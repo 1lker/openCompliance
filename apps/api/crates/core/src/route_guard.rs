@@ -927,6 +927,7 @@ impl ApiRoutes {
             .nest_service("/.well-known", well_known)
             .nest_service("/assets", assets_service(web_dist))
             .fallback_service(ServeDir::new(web_dist).fallback(page))
+            .layer(middleware::map_response(revalidate_page))
             .layer(middleware::from_fn(app_robots))
             .layer(middleware::from_fn(move |request: Request, next: Next| {
                 let security_headers = security_headers.clone();
@@ -1111,6 +1112,22 @@ fn assets_service(web_dist: &Path) -> Router {
                 response
             },
         ))
+}
+
+/// A page names the scripts of its own release, so a browser asks for it again on every visit:
+/// without this header it would guess how long to keep it from the file's age, and show the old
+/// interface for hours after an update. The file's date is left out, because going back to an
+/// earlier release serves an older file, which a date comparison would call unchanged.
+async fn revalidate_page(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    let is_page = headers
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value.as_bytes().starts_with(b"text/html"));
+    if is_page && !headers.contains_key(header::CACHE_CONTROL) {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        headers.remove(header::LAST_MODIFIED);
+    }
+    response
 }
 
 /// The API's own routes, for a handler that calls them on behalf of its caller: the MCP server

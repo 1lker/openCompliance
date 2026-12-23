@@ -4,8 +4,15 @@
 
 The first administrator comes from the setup link (see [Run locally](self-hosting.md#run-locally)). In preview mode, an administrator adds people under **Settings > Members** and sends each the invitation link the app shows once. The link carries a single-use sign-in code after `#`, so the code never reaches server logs; it lasts seven days until the person first signs in, and a new link for someone who has signed in before lasts 15 minutes. On the deployment host, an operator can also issue a 15-minute, single-use sign-in code. A session ends after 24 hours without use and at the latest 7 days after sign-in; see [How long a session lasts](#how-long-a-session-lasts). Switching authentication modes invalidates earlier preview sessions and unused codes. Send links and codes through a private channel. When server email is configured (the `OPEN_COMPLIANCE_SMTP_*` settings), the link dialog also offers to email the link to the person's contact email; the server sends it at once and keeps neither the link nor a delivery record.
 
+If the only administrator can no longer sign in, get a code for them on the deployment host. The command finds the administrator, or lists them when there are several so you can name one, and never makes a new member:
+
 ```sh
-docker compose exec -T app open-compliance-api issue-access default owner operator
+docker compose exec -T app open-compliance-api sign-in-code
+```
+
+`issue-access` gives a role to the member ID you name. An ID it does not know becomes a new member, so never use it to get an administrator back in:
+
+```sh
 docker compose exec -T app open-compliance-api issue-access default external-reviewer reviewer CHECK_ID
 docker compose exec -T app open-compliance-api revoke-access default external-reviewer
 ```

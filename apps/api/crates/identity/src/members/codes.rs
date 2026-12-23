@@ -3,7 +3,7 @@
 use sqlx::PgPool;
 
 use super::store;
-use crate::access::{Role, grant, lock_workspace};
+use crate::access::{DEMO_WORKSPACE, Role, WORKSPACE as EXAMPLE_WORKSPACE, grant, lock_workspace};
 
 #[cfg(any(test, feature = "test-support"))]
 pub async fn issue_code(
@@ -37,6 +37,22 @@ pub async fn issue_in(
     )
     .await?;
     Ok(issued.code)
+}
+
+/// Every workspace administrator as `(workspace, member)`, without the demo's and the example's.
+pub async fn administrators(
+    connection: &mut sqlx::PgConnection,
+) -> Result<Vec<(String, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT workspace_id, member_id FROM workspace_members
+         WHERE role = 'operator' AND 'administrator' = ANY(presets)
+           AND workspace_id <> $1 AND workspace_id <> $2
+         ORDER BY workspace_id, member_id",
+    )
+    .bind(DEMO_WORKSPACE)
+    .bind(EXAMPLE_WORKSPACE)
+    .fetch_all(connection)
+    .await
 }
 
 pub async fn revoke(pool: &PgPool, workspace: &str, member: &str) -> Result<(), sqlx::Error> {

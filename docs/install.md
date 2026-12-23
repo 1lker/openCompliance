@@ -8,22 +8,27 @@ For a team deployment, follow the [cloud installer](../deploy/cloud/README.md) o
 
 ## Start a local server
 
-Install Git, OpenSSL and Docker Engine 28 or later with Compose. Clone the repository and change into it.
+Install Git, OpenSSL and Docker Engine 28 or later with Compose. Then run:
 
 ```sh
 git clone https://github.com/1lker/openCompliance.git
 cd openCompliance
+scripts/setup.sh
+docker compose up -d --wait
 ```
 
-On a fresh checkout, generate the database password once. Keep the same password for later starts and store a backup in your password manager. Never commit the file.
+`scripts/setup.sh` runs once. It writes two things that later starts, updates and backups need:
 
-```sh
-(umask 077 && set -C && password=$(openssl rand -hex 24) && echo "OPEN_COMPLIANCE_POSTGRES_PASSWORD=$password" > .env)
-docker compose up --build -d
-curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
-```
+- `.env`, with a new database password, the release to run and the Compose files. Every later `docker compose` command in this folder reads it, also in a new terminal.
+- `secrets/encryption-secret`, which protects connector credentials and signing keys in the database.
 
-If you already have a `.env` file, set `OPEN_COMPLIANCE_POSTGRES_PASSWORD` there instead. If the health check fails, inspect `docker compose ps` and the [operations guide](operations.md).
+Copy both into your password manager. Git ignores them, so never add them to a commit. The script never replaces a value that is there, and on a folder that is set up already it changes nothing.
+
+The server runs the published image, so nothing is built on your machine. It starts again on its own after a crash or a reboot, as long as Docker itself starts with the machine (`sudo systemctl enable docker` on most Linux servers). `docker compose stop` keeps it stopped.
+
+If the health check fails, inspect `docker compose ps` and `docker compose logs app`, and see the [operations guide](operations.md).
+
+To build the image from source instead, remove `compose.image.yaml:` from the `COMPOSE_FILE` line in `.env` and run `docker compose up --build -d --wait`. The first build compiles the whole server: allow up to an hour on a small machine, and at least 8 GB of memory.
 
 ## Claim the workspace
 
@@ -33,7 +38,7 @@ Find the private setup link in the app logs.
 docker compose logs app | grep -A1 "no administrator yet"
 ```
 
-Open the link on the same machine. Name the workspace and yourself. Keep the link out of tickets and screenshots.
+Open the link on the same machine. Name the workspace and yourself, and enter your work email: the app needs it later to let you set a password. Keep the link out of tickets and screenshots.
 
 The first sign-in opens a short setup beside a preview of your workspace. Enter your company's website to have the name and logo suggested from its public home page, check them, and pick the frameworks you are working towards. Choose **Set up later** to skip it; everything it asks can be changed afterwards in **Settings** and **Frameworks**.
 
@@ -42,3 +47,49 @@ The sidebar has three groups: **Evidence**, **Program** and **Audits**, with **H
 To use the interface in another language, see [languages](languages.md).
 
 Continue to [your first framework](first-framework.md).
+
+## Add storage to a server you already have
+
+A server started without `scripts/setup.sh`, for example by the quick start of 0.1.5 or earlier, keeps working after an update. Until it has an evidence volume and an encryption secret, document uploads and saving a connector's credentials stay off. To turn them on:
+
+1. [Take a backup](workspace-recovery.md#take-a-backup), and update the checkout to a release that has the script, as [Update by hand](updates.md#update-by-hand) shows. Leave the server running.
+2. Run the script in the same folder, then start the server from the settings it saved:
+
+   ```sh
+   scripts/setup.sh
+   docker compose up -d --wait
+   ```
+
+   It takes the password from the running database, checks that it works, and saves it in `.env`. Your records stay where they are.
+
+The script stops, and changes nothing, when the server runs with more Compose files than `compose.yaml` and `compose.image.yaml`, or has one of the two settings already. Then add what is missing by hand:
+
+1. Make the secret, if the server has none. The app runs as user 10001 in its container, so that user owns the file.
+
+   ```sh
+   sudo install -d -m 0755 /etc/open-compliance
+   openssl rand -base64 32 | sudo install -o 10001 -g 10001 -m 0400 /dev/stdin /etc/open-compliance/encryption-secret
+   ```
+
+2. Put the settings in `.env`. `COMPOSE_FILE` names the files your server uses today, in the same order (`docker compose ls` lists them), and the two new ones at the end. `OPEN_COMPLIANCE_POSTGRES_PASSWORD` is the password it was installed with. This example is a server behind the HTTPS proxy, whose own settings go in the file too:
+
+   ```sh
+   OPEN_COMPLIANCE_POSTGRES_PASSWORD=...
+   OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/etc/open-compliance/encryption-secret
+   COMPOSE_FILE=compose.yaml:compose.image.yaml:compose.https.yaml:compose.evidence-store.yaml:compose.encryption-secret.yaml
+   ```
+
+3. Run `docker compose up -d --wait`, then `docker compose run --rm --no-deps app check-deployment`.
+
+## The database password is lost
+
+The password was only in the terminal that installed the server, and Compose now starts the database without it or with another one. The records are safe. Give the database a new password:
+
+```sh
+echo "OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+docker compose up -d --wait db
+docker compose exec -T db sh -c 'psql -U portable -d portable -c "ALTER ROLE portable PASSWORD '"'"'$POSTGRES_PASSWORD'"'"'"'
+docker compose up -d --wait
+```
+
+Run them in the folder of the server, in a terminal where `OPEN_COMPLIANCE_POSTGRES_PASSWORD` is not set (`unset OPEN_COMPLIANCE_POSTGRES_PASSWORD`). If `.env` has no `COMPOSE_FILE` line, add `-f` for each file your server uses, as you did before.

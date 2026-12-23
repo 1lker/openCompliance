@@ -10,15 +10,16 @@ Google Cloud, AWS and Oracle Cloud each have a one-step install that creates a s
 
 ## Run locally
 
-Install Docker Engine 28 or newer with Compose, set a unique password for the bundled PostgreSQL service (`compose.yaml` ships no default password), and run:
+Install Docker Engine 28 or newer with Compose, and run:
 
 ```sh
-export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
-docker compose up --build -d
-curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
+scripts/setup.sh
+docker compose up -d --wait
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The app and API share one port. Compose publishes it on loopback and keeps PostgreSQL on the internal `backend` network. Set `OPEN_COMPLIANCE_PORT` to use a different host port, and keep `OPEN_COMPLIANCE_POSTGRES_PASSWORD` in your environment or `.env` (using URL-safe characters such as `openssl rand -hex 24`) across restarts.
+[`scripts/setup.sh`](install.md#start-a-local-server) saves a unique password for the bundled PostgreSQL service (`compose.yaml` ships no default password), the release and the Compose files in `.env`, and makes the server encryption secret, so uploads and saved connector credentials work. Commands that name files with `-f` do not read the list in `.env`: name every file your server uses, or add the new one to `COMPOSE_FILE` in `.env` and leave `-f` out. The app, the database and the HTTPS proxy start again after a crash or a reboot unless you stopped them.
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The app and API share one port. Compose publishes it on loopback and keeps PostgreSQL on the internal `backend` network. Set `OPEN_COMPLIANCE_PORT` in `.env` to use a different host port. A database password of your own needs URL-safe characters, such as those of `openssl rand -hex 24`.
 
 On first start the server prints a one-time setup link, because no administrator exists yet:
 
@@ -114,16 +115,24 @@ Use a dedicated HTTPS hostname. The proxy sends a one-year HSTS policy for that 
 
 Configure [shared sign-in](sign-in-and-access.md#shared-sign-in-with-oidc) and register the exact callback for the public origin. For the settings below, that callback is `https://compliance.example.com/api/oidc/callback`.
 
+Set `OPEN_COMPLIANCE_AUTH_MODE` before the first start: `oidc` with shared sign-in, or `preview` for invitation links and sign-in codes. Behind HTTPS the server does not choose one by itself. Keep the settings in `.env`, so every later command and terminal has them:
+
 ```sh
-export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
-export OPEN_COMPLIANCE_AUTH_MODE=oidc
-export OPEN_COMPLIANCE_HTTPS_AUTHORITY=compliance.example.com
-export OPEN_COMPLIANCE_HTTPS_BIND=0.0.0.0
-export OPEN_COMPLIANCE_HTTPS_PORT=443
-export OPEN_COMPLIANCE_TLS_CERT_FILE=/secure/open-compliance/fullchain.pem
-export OPEN_COMPLIANCE_TLS_KEY_FILE=/secure/open-compliance/privkey.pem
+umask 077
+grep -qs '^OPEN_COMPLIANCE_POSTGRES_PASSWORD=.' .env \
+  || echo "OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+cat >> .env <<'EOF'
+OPEN_COMPLIANCE_AUTH_MODE=oidc
+OPEN_COMPLIANCE_HTTPS_AUTHORITY=compliance.example.com
+OPEN_COMPLIANCE_HTTPS_BIND=0.0.0.0
+OPEN_COMPLIANCE_HTTPS_PORT=443
+OPEN_COMPLIANCE_TLS_CERT_FILE=/secure/open-compliance/fullchain.pem
+OPEN_COMPLIANCE_TLS_KEY_FILE=/secure/open-compliance/privkey.pem
+EOF
 docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d
 ```
+
+For document uploads and connector credentials saved in the app, also add `-f compose.evidence-store.yaml -f compose.encryption-secret.yaml`, here and in every later command for this server, with the [server encryption secret](server-encryption.md) in place first.
 
 Set the authority to the ASCII hostname or canonical IPv4 address clients use. Supply only the host and, when needed, a port from 1 to 65535. Include a non-default port in the public callback. The overlay derives the app origin from this authority and serves only HTTPS on the published address and port. The operator supplies and renews certificates. Recreate the proxy after replacing its certificate or key.
 
