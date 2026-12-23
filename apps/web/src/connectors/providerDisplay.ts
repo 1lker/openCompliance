@@ -1,5 +1,5 @@
 import { connectorText } from "./connectorText";
-import type { WorkspaceAccess } from "../api";
+import type { Check, WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
@@ -440,14 +440,6 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
   },
 };
 
-/**
- * Whether the provider's tests read subscriptions or projects named by its settings or its
- * organization, where a source leaves without a member's decision on it.
- */
-export function readsCloudTargets(provider: ConnectorProvider): boolean {
-  return provider === "azure" || provider === "google_cloud";
-}
-
 /** Whether the signed-in member has capability to open this connector's setup screen. */
 export function canOpenProviderSetup(access: WorkspaceAccess, provider: string | null | undefined): boolean {
   if (access.role !== "operator" || !provider || !Object.hasOwn(providerDisplay, provider)) return false;
@@ -458,4 +450,13 @@ export function canOpenProviderSetup(access: WorkspaceAccess, provider: string |
 /** The connector whose own screen is at this address; that screen's title carries the connector's mark. */
 export function providerOfScreen(href: string): ConnectorProvider | undefined {
   return (Object.keys(providerDisplay) as ConnectorProvider[]).find((provider) => providerDisplay[provider].setup.href === href);
+}
+
+/**
+ * Whether a member's decision put the check's repository out of scope. Any other source is simply no longer read, and
+ * so is an Azure DevOps project, which nobody decides on.
+ */
+export function isScopeDecision(check: Check): boolean {
+  const provider = check.source?.provider;
+  return Boolean(check.outOfScope?.decidedBy) || provider === "github" || provider === "gitlab" || provider === "bitbucket";
 }

@@ -1,4 +1,3 @@
-import english from "../i18n/en/policies-risks-checks.json";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
@@ -8,7 +7,6 @@ import { isClosedRole } from "../members/transport";
 import { isPersonOf, peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import {
   decodeRosterCounts,
-  isPolicyRecipientState,
   normalizePolicyDraft,
   parseContentDispositionFilename,
   type DownloadedExport,
@@ -17,6 +15,7 @@ import {
   type PolicyRosterCounts,
   type PolicyRosterSourceKind,
 } from "../policies/transport";
+import { isPolicyRecipientState } from "../policies/recipientState";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
 import { ALLOW_MISSING_CHARACTERS } from "../pdf-characters/missingCharacters";
 import { sameMemberScope } from "../shared/access";
@@ -100,7 +99,8 @@ export type CreateAudiencePersonInput = Omit<Schemas["CreatePolicyDirectoryPerso
 export type MarkPersonLeftInput = Omit<Schemas["MarkPolicyPersonLeft"], "workspaceId" | "memberId" | "requestId">;
 export type CreateDirectoryExclusionInput = Omit<Schemas["CreatePolicyDirectoryExclusion"], "workspaceId" | "memberId" | "requestId">;
 
-export const DEFAULT_AGREEMENT_STATEMENT = english.ack.agreementStatement;
+/** What the server asks people to confirm when a workspace sets no words of its own; shown in the reader's language. */
+export const DEFAULT_AGREEMENT_STATEMENT = "I have read and understood this policy.";
 const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;
 
 const PARTICIPANT_STATES: ReadonlySet<string> = new Set<ParticipantAcknowledgementState>([

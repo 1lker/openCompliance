@@ -225,6 +225,52 @@ pub fn self_reported_json(workspace: &str, check: &str) -> String {
     )
 }
 
+/// A later result of what a check judged: the same rule on the same target or, for a rule a script
+/// reports, on the same subject.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NewerResult {
+    result: CheckStatus,
+    checked_at: DateTime<Utc>,
+}
+
+/// SQL: the newest [`NewerResult`] of the check `check` of `workspace` recorded after `checked_at`
+/// (all expressions), as JSON; NULL when the check is the newest itself. A removed result is left
+/// out, and so is an imported Prowler finding, whose scans are compared on their own page. Pull
+/// requests of one repository are told apart, as `live_connector_heads` does.
+pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> String {
+    format!(
+        "(SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at)
+          FROM (
+              SELECT run.id, run.status, run.checked_at
+              FROM connector_check_records own
+              JOIN live_connector_heads head
+                ON (head.workspace_id, head.provider, head.rule_id, head.target_id, head.scope)
+                 = (own.workspace_id, own.provider, own.rule_id, own.target_id, live_connector_scope(own))
+              JOIN checks run ON (run.workspace_id, run.id) = (head.workspace_id, head.check_id)
+              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
+                AND own.target_id NOT LIKE 'prowler:%'
+              UNION ALL
+              SELECT run.id, run.status, run.checked_at
+              FROM custom_rule_results own
+              JOIN custom_rule_results other
+                ON (other.workspace_id, other.rule_id, other.subject)
+                 = (own.workspace_id, own.rule_id, own.subject)
+              JOIN checks run
+                ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
+               AND run.tombstoned_at IS NULL
+              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
+                AND NOT EXISTS (
+                    SELECT 1 FROM connector_check_records judged
+                    WHERE (judged.workspace_id, judged.check_id) = (own.workspace_id, own.check_id)
+                )
+          ) newest
+          WHERE newest.checked_at > {checked_at}
+          ORDER BY newest.checked_at DESC, newest.id DESC
+          LIMIT 1)"
+    )
+}
+
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckSource {
@@ -251,8 +297,8 @@ pub(crate) struct CheckSource {
     health: Option<HealthState>,
 }
 
-/// What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer
-/// reads the subscription or project.
+/// What keeps a repository out of scope: a member's decision. Without one, the subscription, project,
+/// email domain or account is no longer read.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = RepositoryOutOfScope)]
@@ -428,6 +474,11 @@ pub struct CheckSummary {
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     retention_due_at: Option<DateTime<Utc>>,
+    /// The newest later result of the same rule on the same target or subject, when the request asks
+    /// for it and there is one.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    newer_result: Option<NewerResult>,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -704,8 +755,8 @@ pub fn left_by_aws_account(
 }
 
 /// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
-/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a subscription or
-/// project a cloud connector no longer reads ([`note_targets`]). Its callers ask
+/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a subscription,
+/// project, email domain or account no longer read ([`note_run_targets`]). Its callers ask
 /// about results that did not pass: back in scope, such a result of a GitHub pull request counts at once and
 /// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
@@ -814,26 +865,6 @@ fn latest_runs() -> String {
     )
 }
 
-/// Records which subscriptions or projects a cloud connector reads, from `read_from` on. The results
-/// of one it no longer reads count no more ([`left_behind`]); one that is back counts from its next
-/// run.
-pub async fn note_targets(
-    connection: &mut PgConnection,
-    workspace: &str,
-    provider: Provider,
-    targets: &[String],
-    read_from: DateTime<Utc>,
-) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT note_connector_targets($1, $2, $3, $4)")
-        .bind(workspace)
-        .bind(provider.as_str())
-        .bind(targets)
-        .bind(read_from)
-        .execute(connection)
-        .await
-        .map(|_| ())
-}
-
 /// Records that a run begun at `read_from` reads these targets, without a word on any other: one that
 /// had left before then is back.
 pub async fn note_targets_read(
@@ -853,7 +884,28 @@ pub async fn note_targets_read(
         .map(|_| ())
 }
 
-/// [`note_targets`] for the targets a connector's settings name, when its schedule starts: the server
+/// Records which subscriptions, projects or accounts a connector reads, at the end of a run that began
+/// at `read_from` and read all of `targets`. The results of one it no longer reads count no more
+/// ([`left_behind`]); one that is back counts from this run. When a run that began later read something
+/// else, the settings changed under this run, and it says nothing.
+pub async fn note_run_targets(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+    read_from: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT note_connector_run_targets($1, $2, $3, $4)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .bind(read_from)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
+/// [`note_run_targets`] for the targets a connector's settings name, when its schedule starts: the server
 /// starts it again after every change of the settings. False when nothing was recorded, because this
 /// installation is paused.
 pub async fn note_configured_targets(
@@ -886,9 +938,9 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// of them expressions. The one rule every screen, total and export reads: a failure and insufficient
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
 /// while no member has disconnected its source, turned it off, removed its settings or switched it to
-/// another account since. No result counts while its repository is out of scope, or its subscription or
-/// project is no longer read. Back in scope the
-/// repository counts from its next run, and a GitHub pull request that did not pass at once.
+/// another account since. No result counts while its repository is out of scope, or its subscription,
+/// project, email domain or account is no longer read. Back in scope the repository counts from its
+/// next run, and a GitHub pull request that did not pass at once.
 pub fn result_counts(
     workspace: &str,
     provider: &str,
@@ -951,6 +1003,8 @@ pub struct CheckSummaryFilters<'a> {
     pub repository: Option<&'a str>,
     /// Keep only current checks ([`current_check`]): the latest run of each rule on each target.
     pub current: bool,
+    /// Name each check's [`NewerResult`]. Only for a member who reads every check of the workspace.
+    pub newer_results: bool,
 }
 
 /// One page of authorized check summaries, newest first within each optional result band. `search` keeps checks whose title,
@@ -1022,6 +1076,11 @@ pub async fn summaries(
     } else {
         "NULL::jsonb"
     };
+    let newer_result = if filters.newer_results && reviewer.is_none() {
+        newer_result_json("checks.workspace_id", "checks.id", "checks.checked_at")
+    } else {
+        "NULL::jsonb".to_owned()
+    };
     let after = match &cursor {
         None => String::new(),
         Some(c) => {
@@ -1082,7 +1141,7 @@ pub async fn summaries(
                     'checkedAt', checks.checked_at, 'status', checks.status,
                     'provider', checks.provider, 'finding', checks.finding,
                     'explanation', checks.explanation, 'selfReported', {self_reported},
-                    'retentionDueAt', checks.retention_due_at
+                    'retentionDueAt', checks.retention_due_at, 'newerResult', {newer_result}
                 ) ORDER BY band, checked_at DESC, id), '[]'::jsonb), {counts}
          FROM page checks",
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),

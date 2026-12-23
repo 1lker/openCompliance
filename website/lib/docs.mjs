@@ -11,7 +11,7 @@ import { language, t } from "./docs-i18n.mjs";
 const groups = {
   start: [
     "README", "install", "self-hosting", "helm",
-    "concepts", "glossary", "languages", "migrations",
+    "updates", "concepts", "glossary", "languages", "migrations",
   ],
   connectors: [
     "first-connector", "connector-setup",
@@ -40,12 +40,12 @@ const groups = {
     "snyk-setup", "tenable-vm-setup", "task-sync",
   ],
   frameworks: [
-    "first-framework", "framework-packs", "controls", "risks",
-    "policies", "vendor-register", "privacy",
-    "access-reviews", "response",
+    "first-framework", "framework-packs", "controls", "tests", "risks",
+    "policies", "people", "access-reviews", "vendor-register", "vulnerabilities",
+    "changes", "response", "privacy",
   ],
   evidence: [
-    "first-audit", "approval-example", "evidence-documents", "signature-requests",
+    "first-audit", "internal-audits", "approval-example", "evidence-documents", "signature-requests",
     "offline-verification", "trust-center",
   ],
   integration: ["api", "embedding", "cli", "ai-drafting"],

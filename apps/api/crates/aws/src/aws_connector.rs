@@ -1004,6 +1004,19 @@ async fn record(
         combined_health(&health),
     )
     .await?;
+    // Every account the connection reads now. One it read under earlier settings is read no more.
+    let reads: Vec<String> = connected
+        .iter()
+        .map(|account| account.account_id.clone())
+        .collect();
+    open_compliance_connectors::checks::note_run_targets(
+        connection,
+        &config.workspace,
+        Provider::Aws,
+        &reads,
+        started_at,
+    )
+    .await?;
     let mut own_run = None;
     for run in runs {
         let id = sqlx::query_scalar::<_, i64>(

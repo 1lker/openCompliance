@@ -3,6 +3,7 @@ import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
 import { NONCONFORMITY_STATUS_LABELS } from "./constants";
+import { SeverityFact } from "./rowFacts";
 import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -41,7 +42,7 @@ import { Region } from "../ui/Region";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
-import { isReadyForEffectivenessReview, NONCONFORMITY_SOURCE_LABELS, SEVERITY_LABELS } from "./constants";
+import { isReadyForEffectivenessReview, NONCONFORMITY_SOURCE_LABELS } from "./constants";
 import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernanceRevisionHistory } from "./queries";
 import { engagementBackLink } from "./EngagementBackLink";
@@ -328,7 +329,7 @@ export default function NonconformityRecord({
         />
       </MetadataListItem>
       <MetadataListItem label={t("severity")}>
-        <Text>{SEVERITY_LABELS[nc.severity]}</Text>
+        <SeverityFact severity={nc.severity} isLabelled />
       </MetadataListItem>
       <MetadataListItem label={t("dueDate")}>
         {nc.status === "closed"
