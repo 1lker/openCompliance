@@ -35,6 +35,8 @@ const isNews = (result: CheckResult, checkedAt: string | null, scopes: readonly 
 function isStanding(row: ConnectorTestRow, scopes: readonly Scope[]) {
   if (row.result === null) return true;
   const recorded = row.checkId === null ? [] : scopes.filter((scope) => scope.checkId === row.checkId);
+  // A failure the catalogue has not read yet is news, whatever older failure of another target it still holds.
+  if (row.checkId !== null && recorded.length === 0 && isNews(row.result, row.checkedAt, scopes)) return true;
   const behind = recorded.length > 0 ? recorded : scopes.filter((scope) => scope.result === row.result);
   return behind.length > 0 ? behind.some((scope) => !scope.lapsed) : isNews(row.result, row.checkedAt, scopes);
 }
