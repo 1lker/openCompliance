@@ -2902,6 +2902,22 @@ fn is_warn_level(lint: &AdvisorLint) -> bool {
         .is_some_and(|level| level.eq_ignore_ascii_case("WARN"))
 }
 
+/// Whether the advisor gave no level this check knows, so the finding may be an error.
+fn is_unknown_level(lint: &AdvisorLint) -> bool {
+    !lint.level.as_deref().map(str::trim).is_some_and(|level| {
+        ["ERROR", "WARN", "INFO"]
+            .iter()
+            .any(|known| level.eq_ignore_ascii_case(known))
+    })
+}
+
+fn unknown_level_verdict(count: usize) -> ProjectVerdict {
+    ProjectVerdict::Insufficient(
+        CoverageReason::SourceUnavailable,
+        format!("{count} Security Advisor finding(s) have a level this check does not know."),
+    )
+}
+
 fn matches_lint_name(lint: &AdvisorLint, allowed: &[&str]) -> bool {
     let name = lint.name.trim();
     allowed.iter().any(|n| name.eq_ignore_ascii_case(n))
@@ -3001,7 +3017,19 @@ fn evaluate_security_advisor_rls(
                     }
                 })
                 .collect();
-            if findings.is_empty() {
+            let unknown = report
+                .lints
+                .iter()
+                .filter(|lint| {
+                    is_security_category(lint)
+                        && is_unknown_level(lint)
+                        && (matches_lint_name(lint, rls_exposure_lints)
+                            || matches_lint_name(lint, rls_warn_lints))
+                })
+                .count();
+            if findings.is_empty() && unknown > 0 {
+                unknown_level_verdict(unknown)
+            } else if findings.is_empty() {
                 let detail = if rls_warn_lints.is_empty() {
                     "Zero ERROR-level RLS or Data API exposure findings."
                 } else {
@@ -3290,7 +3318,18 @@ fn evaluate_security_advisor_critical(
                     ),
                 )
             } else {
-                ProjectVerdict::Passed("Zero unresolved ERROR-level security findings.".to_owned())
+                let unknown = report
+                    .lints
+                    .iter()
+                    .filter(|lint| is_security_category(lint) && is_unknown_level(lint))
+                    .count();
+                if unknown > 0 {
+                    unknown_level_verdict(unknown)
+                } else {
+                    ProjectVerdict::Passed(
+                        "Zero unresolved ERROR-level security findings.".to_owned(),
+                    )
+                }
             }
         },
     )

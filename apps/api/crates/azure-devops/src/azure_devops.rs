@@ -65,6 +65,9 @@ use crate::{
     valid_id,
 };
 
+/// Advanced Security severities below what the remediation time limits judge.
+const ADVSEC_LOWER_SEVERITIES: [&str; 5] = ["low", "medium", "note", "warning", "error"];
+
 pub const ENV_WORKSPACE: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE";
 pub(crate) const ENV_MANAGED_IDENTITY: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY";
 pub(crate) const ENV_CLIENT_ID: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_ID";
@@ -2068,7 +2071,9 @@ pub async fn run(
                             match alert.severity.as_str() {
                                 "critical" => critical_alerts.push(alert.clone()),
                                 "high" => high_alerts.push(alert.clone()),
-                                _ => {}
+                                severity if ADVSEC_LOWER_SEVERITIES.contains(&severity) => {}
+                                // A severity this check cannot place may be critical or high.
+                                _ => listing_complete = false,
                             }
                         }
                     }

@@ -113,6 +113,10 @@ pub struct DomainSignals {
     /// Absent when the catalogue could not be read, is switched off, or the read is older.
     #[serde(default)]
     pub breaches: Option<Vec<BreachNotice>>,
+    /// When `breaches` was read, set only when a later read could not read the catalogue and the
+    /// stored notices were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breaches_read_at: Option<DateTime<Utc>>,
     pub read_at: DateTime<Utc>,
 }
 
@@ -187,6 +191,7 @@ impl PublicSignalReader for SystemSignalReader {
                 security_txt,
                 website,
                 breaches,
+                breaches_read_at: None,
                 read_at: Utc::now(),
             }
         })

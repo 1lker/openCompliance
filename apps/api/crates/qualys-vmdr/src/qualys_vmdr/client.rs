@@ -367,18 +367,37 @@ fn parse_host_element(host_inner: &str) -> Result<Option<QualysHost>, xml::XmlEr
     Ok(Some(host))
 }
 
+/// Detection types Qualys reports that are not vulnerabilities.
+const NON_VULNERABILITY_TYPES: [&str; 3] = ["info", "information gathered", "practice"];
+
+/// One `<DETECTION>` as far as it could be read.
+enum ParsedDetection {
+    Detection(Box<QualysDetection>),
+    NotAVulnerability,
+    /// A vulnerability whose type, status or severity is missing or unknown.
+    Unreadable,
+}
+
 fn parse_detection_element(
     host_id: &str,
     host_ip: &Option<String>,
     host_dns: &Option<String>,
     detection_inner: &str,
-) -> Result<Option<QualysDetection>, xml::XmlError> {
+) -> Result<ParsedDetection, xml::XmlError> {
     let Some(raw_type) = xml::direct_text(detection_inner, "TYPE")? else {
-        return Ok(None);
+        return Ok(ParsedDetection::Unreadable);
     };
     let Some(detection_type) = QualysDetectionType::parse(&raw_type) else {
-        // Skip Info, Information Gathered, Practice, and other non-vulnerability types.
-        return Ok(None);
+        return Ok(
+            if NON_VULNERABILITY_TYPES
+                .iter()
+                .any(|known| raw_type.trim().eq_ignore_ascii_case(known))
+            {
+                ParsedDetection::NotAVulnerability
+            } else {
+                ParsedDetection::Unreadable
+            },
+        );
     };
     let Some(qid) = xml::direct_text(detection_inner, "QID")? else {
         return Err(xml::XmlError::Malformed);
@@ -387,12 +406,12 @@ fn parse_detection_element(
         return Err(xml::XmlError::Malformed);
     };
     let Some(status) = QualysDetectionStatus::parse(&raw_status) else {
-        return Ok(None);
+        return Ok(ParsedDetection::Unreadable);
     };
     let qds = parse_optional_u8(xml::direct_text(detection_inner, "QDS")?);
     let severity_level = parse_optional_u8(xml::direct_text(detection_inner, "SEVERITY")?);
     let Some(severity) = QualysSeverity::from_qds_or_level(qds, severity_level) else {
-        return Ok(None);
+        return Ok(ParsedDetection::Unreadable);
     };
 
     let unique_vuln_id = xml::direct_text(detection_inner, "UNIQUE_VULN_ID")?;
@@ -415,7 +434,7 @@ fn parse_detection_element(
     let is_ignored = parse_xml_bool_flag(xml::direct_text(detection_inner, "IS_IGNORED")?);
     let is_disabled = parse_xml_bool_flag(xml::direct_text(detection_inner, "IS_DISABLED")?);
 
-    Ok(Some(QualysDetection {
+    Ok(ParsedDetection::Detection(Box::new(QualysDetection {
         host_id: host_id.to_owned(),
         host_ip: host_ip.clone(),
         host_dns: host_dns.clone(),
@@ -435,7 +454,7 @@ fn parse_detection_element(
         protocol,
         is_ignored,
         is_disabled,
-    }))
+    })))
 }
 
 struct ParsedHostsPage {
@@ -494,6 +513,7 @@ struct ParsedDetectionsPage {
     detections: Vec<QualysDetection>,
     host_scans: Vec<DetectionHostScan>,
     next_warning: NextWarning,
+    unreadable: bool,
 }
 
 fn parse_detections_page(body: &[u8]) -> Result<ParsedDetectionsPage, SourceError> {
@@ -524,6 +544,7 @@ fn parse_detections_page(body: &[u8]) -> Result<ParsedDetectionsPage, SourceErro
 
     let mut detections = Vec::new();
     let mut host_scans = Vec::new();
+    let mut unreadable = false;
 
     if let Some(host_list) = xml::optional_single_direct_child(response, "HOST_LIST")
         .map_err(|_| SourceError::Unavailable)?
@@ -583,11 +604,12 @@ fn parse_detections_page(body: &[u8]) -> Result<ParsedDetectionsPage, SourceErro
                 let det_nodes = xml::direct_children(det_list, "DETECTION")
                     .map_err(|_| SourceError::Unavailable)?;
                 for det_inner in det_nodes.into_iter().flatten() {
-                    if let Some(detection) =
-                        parse_detection_element(&host_id, &host_ip, &host_dns, det_inner)
-                            .map_err(|_| SourceError::Unavailable)?
+                    match parse_detection_element(&host_id, &host_ip, &host_dns, det_inner)
+                        .map_err(|_| SourceError::Unavailable)?
                     {
-                        detections.push(detection);
+                        ParsedDetection::Detection(detection) => detections.push(*detection),
+                        ParsedDetection::NotAVulnerability => {}
+                        ParsedDetection::Unreadable => unreadable = true,
                     }
                 }
             }
@@ -598,6 +620,7 @@ fn parse_detections_page(body: &[u8]) -> Result<ParsedDetectionsPage, SourceErro
         detections,
         host_scans,
         next_warning,
+        unreadable,
     })
 }
 
@@ -1114,6 +1137,7 @@ impl QualysClient {
         let mut host_scans = Vec::new();
         let mut visited_pages = BTreeSet::new();
         let mut pages_fetched = 0usize;
+        let mut unreadable = false;
 
         loop {
             let page_key = canonical_page_key(&url);
@@ -1155,6 +1179,7 @@ impl QualysClient {
                 }
             };
 
+            unreadable |= parsed.unreadable;
             detections.extend(parsed.detections);
             host_scans.extend(parsed.host_scans);
             pages_fetched += 1;
@@ -1164,7 +1189,7 @@ impl QualysClient {
                     return DetectionsListing {
                         detections,
                         host_scans,
-                        error: None,
+                        error: unreadable.then_some(SourceError::Unavailable),
                     };
                 }
                 NextWarning::Empty => {

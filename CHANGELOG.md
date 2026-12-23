@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- More unknowns stay visible. Azure DevOps, Snyk, Supabase and Qualys findings with a severity, type or status the
+  product does not know no longer count as nothing, so those checks can now read as insufficient evidence. A vendor's
+  public signal no longer counts once the certificate or security.txt it saw has expired, the list says when the
+  signals were read, and breach notices stay when the catalogue cannot be read again. Pressing **Finish connecting
+  Slack** twice now connects once.
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.

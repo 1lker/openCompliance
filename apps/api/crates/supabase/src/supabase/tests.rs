@@ -272,6 +272,31 @@ async fn healthy_pro_org_passes_all_15_rules_replays_offline_and_leaks_no_secret
         assert!(incomplete[index].failing_resources().is_empty());
     }
 
+    // A finding with a level this code does not know is never read as nothing.
+    let mut unknown_level = roundtrip.inputs.clone();
+    unknown_level
+        .project_snapshots
+        .get_mut(PROD_PROJECT)
+        .unwrap()
+        .security_advisors
+        .as_mut()
+        .unwrap()
+        .lints
+        .push(rules::AdvisorLint {
+            name: "rls_disabled_in_public".into(),
+            level: Some("SEVERE".into()),
+            entity: Some("public.orders".into()),
+            categories: vec!["SECURITY".into()],
+            title: None,
+            detail: None,
+            cache_key: None,
+            remediation: None,
+        });
+    let unknown = rules::evaluate_all(WORKSPACE, &unknown_level);
+    for index in [6, 7] {
+        assert_eq!(unknown[index].outcome(), Outcome::InsufficientEvidence);
+    }
+
     // Unknown receipt version refuses replay.
     let mut unknown = roundtrip.clone();
     unknown.collector_version = "supabase-collector@0".to_owned();

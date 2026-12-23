@@ -3099,7 +3099,7 @@ pub fn evaluate_advsec_vulns(
     if !judged.listing_complete {
         return Some((
             Outcome::InsufficientEvidence,
-            "Advanced Security dependency or code alert listing could not be read in full"
+            "Advanced Security dependency or code alert listing could not be read in full, or an alert has a severity this check does not know"
                 .to_owned(),
         ));
     }

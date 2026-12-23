@@ -88,6 +88,9 @@ impl NamesPeople for VendorSignalDomain {
 pub struct VendorSignalSummary {
     pub met: i32,
     pub total: i32,
+    /// When the oldest listed domain was last read; null when one has never been read.
+    #[schema(required = true)]
+    pub read_at: Option<DateTime<Utc>>,
 }
 
 /// A vendor's listed domains with their signals.
@@ -109,44 +112,55 @@ pub struct VendorPublicSignals {
 /// `workspace_id`, `vendor_id`, `trust_page_url` and `security_page_url`), as JSON, or NULL
 /// while it lists no domain. Kept in step with [`summary`].
 pub(crate) fn summary_sql(vendor: &str) -> String {
-    let met = |signal: &str| {
-        format!("COALESCE(bool_and(d.signals->'{signal}'->>'state'='met'),false)::int")
+    // A stored read stays met only until the certificate or file it saw expires.
+    let met = |signal: &str, expiry: &str| {
+        format!(
+            "COALESCE(bool_and(COALESCE(d.signals->'{signal}'->>'state'='met'
+                AND COALESCE((d.signals->'{signal}'->>'{expiry}')::timestamptz>statement_timestamp(),true),false)),false)::int"
+        )
     };
     format!(
         "(SELECT jsonb_build_object(
             'met', {email}+{tls}+{security_txt}
                    +(({vendor}.trust_page_url IS NOT NULL OR {vendor}.security_page_url IS NOT NULL))::int,
-            'total', {SIGNAL_COUNT})
+            'total', {SIGNAL_COUNT},
+            'readAt', CASE WHEN count(*)=count(d.read_at) THEN min(d.read_at) END)
           FROM vendor_signal_domains d
           WHERE (d.workspace_id,d.vendor_id)=({vendor}.workspace_id,{vendor}.vendor_id)
           HAVING count(*)>0)",
-        email = met("email"),
-        tls = met("tls"),
-        security_txt = met("securityTxt"),
+        email = met("email", "expiresAt"),
+        tls = met("tls", "certificateExpiresAt"),
+        security_txt = met("securityTxt", "expiresAt"),
     )
 }
 
-/// The summary of `domains` for a vendor whose record does or does not name a trust page.
+/// The summary at `now` of `domains` for a vendor whose record does or does not name a trust
+/// page.
 pub fn summary(
     domains: &[Option<&DomainSignals>],
     trust_page: bool,
+    now: DateTime<Utc>,
 ) -> Option<VendorSignalSummary> {
     if domains.is_empty() {
         return None;
     }
-    let every = |state: fn(&DomainSignals) -> SignalState| {
-        i32::from(
-            domains
-                .iter()
-                .all(|signals| signals.is_some_and(|signals| state(signals) == SignalState::Met)),
-        )
+    let every = |holds: &dyn Fn(&DomainSignals) -> bool| {
+        i32::from(domains.iter().all(|signals| signals.is_some_and(holds)))
     };
+    let met = |state: SignalState, expires: Option<DateTime<Utc>>| {
+        state == SignalState::Met && expires.is_none_or(|expires| expires > now)
+    };
+    let read: Option<Vec<_>> = domains
+        .iter()
+        .map(|signals| signals.map(|signals| signals.read_at))
+        .collect();
     Some(VendorSignalSummary {
-        met: every(|signals| signals.email.state)
-            + every(|signals| signals.tls.state)
-            + every(|signals| signals.security_txt.state)
+        met: every(&|signals| met(signals.email.state, None))
+            + every(&|signals| met(signals.tls.state, signals.tls.certificate_expires_at))
+            + every(&|signals| met(signals.security_txt.state, signals.security_txt.expires_at))
             + i32::from(trust_page),
         total: SIGNAL_COUNT,
+        read_at: read.and_then(|read| read.into_iter().min()),
     })
 }
 
@@ -249,6 +263,7 @@ async fn respond(
             .map(|domain| domain.signals.as_ref())
             .collect::<Vec<_>>(),
         trust_page.is_some(),
+        Utc::now(),
     );
     Ok(VendorPublicSignals {
         access: member,
@@ -332,18 +347,6 @@ pub(super) async fn read_for_review(
     read_due(reader, listed, Some(REVIEW_READ_BUDGET)).await
 }
 
-/// SQL for what a review records of the public signals of the vendor at `vendor` (as
-/// [`summary_sql`] takes it): the summary with the time the oldest listed domain was read, as
-/// JSON, or NULL while the vendor lists no domain.
-pub(crate) fn review_snapshot_sql(vendor: &str) -> String {
-    format!(
-        "({summary} || jsonb_build_object('readAt', (
-            SELECT min(d.read_at) FROM vendor_signal_domains d
-            WHERE (d.workspace_id,d.vendor_id)=({vendor}.workspace_id,{vendor}.vendor_id))))",
-        summary = summary_sql(vendor),
-    )
-}
-
 /// What the vendor's public signals showed when a review was recorded.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -364,7 +367,15 @@ async fn store_read(
 ) -> Result<(), AppError> {
     sqlx::query(
         "UPDATE vendor_signal_domains
-         SET read_at = $4, signals = $5, reader_version = $6
+         SET read_at = $4, reader_version = $6,
+             -- A breach catalogue that was not read keeps the notices known before, with their date.
+             signals = CASE
+                 WHEN $5::jsonb->>'breaches' IS NULL AND signals->>'breaches' IS NOT NULL
+                 THEN $5::jsonb || jsonb_build_object(
+                     'breaches', signals->'breaches',
+                     'breachesReadAt', COALESCE(signals->'breachesReadAt', signals->'readAt'))
+                 ELSE $5::jsonb
+             END
          WHERE (workspace_id, vendor_id, domain) = ($1, $2, $3)",
     )
     .bind(workspace)

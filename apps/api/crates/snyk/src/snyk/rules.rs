@@ -1773,6 +1773,7 @@ fn assess_sla_from_monitored(
     let mut open_low: u32 = 0;
     let mut open_info: u32 = 0;
     let mut orphan_issue_count: u32 = 0;
+    let mut unknown_severity_count: u32 = 0;
     let mut ignored_count: u32 = 0;
     let mut ignored_critical: u32 = 0;
     let mut ignored_high: u32 = 0;
@@ -1832,7 +1833,12 @@ fn assess_sla_from_monitored(
                 match other {
                     "medium" => open_medium = open_medium.saturating_add(1),
                     "low" => open_low = open_low.saturating_add(1),
-                    _ => open_info = open_info.saturating_add(1),
+                    "info" => open_info = open_info.saturating_add(1),
+                    // It may be critical or high, so the result cannot pass.
+                    _ if !issue.ignored => {
+                        unknown_severity_count = unknown_severity_count.saturating_add(1);
+                    }
+                    _ => {}
                 }
                 if issue.ignored {
                     ignored_issues.push(IgnoredIssueRecord {
@@ -1895,6 +1901,13 @@ fn assess_sla_from_monitored(
             Outcome::InsufficientEvidence,
             format!(
                 "{orphan_issue_count} open Snyk project issue(s) referenced a project or target absent from the listings."
+            ),
+        )
+    } else if unknown_severity_count > 0 {
+        (
+            Outcome::InsufficientEvidence,
+            format!(
+                "{unknown_severity_count} open Snyk issue(s) have a severity this check does not know."
             ),
         )
     } else if monitored_for_sla.outcome != Outcome::Passed {
@@ -1988,6 +2001,7 @@ fn assess_sla_from_monitored(
         in_scope_repositories: sla_overrides,
         monitored: monitored_summary,
         orphan_issue_count,
+        unknown_severity_count,
         open_critical,
         oldest_open_critical_at: critical_bucket.oldest_open_at,
         open_high,
@@ -2322,10 +2336,17 @@ struct SlaJudged {
     in_scope_repositories: Vec<String>,
     monitored: MonitoredJudgedSummary,
     orphan_issue_count: u32,
+    /// Open issues whose severity is none of Snyk's known values. Absent from older records.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    unknown_severity_count: u32,
     open_critical: u32,
     oldest_open_critical_at: Option<DateTime<Utc>>,
     open_high: u32,
     oldest_open_high_at: Option<DateTime<Utc>>,
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl SlaJudged {
@@ -2365,7 +2386,7 @@ impl SlaJudged {
         if critical_overdue || high_overdue {
             return Some(ContractOutcome::Failed);
         }
-        if self.orphan_issue_count > 0 {
+        if self.orphan_issue_count > 0 || self.unknown_severity_count > 0 {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         if self.monitored.outcome(scan_window_days, observed_at)? != ContractOutcome::Passed {

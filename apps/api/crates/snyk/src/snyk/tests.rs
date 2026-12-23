@@ -121,6 +121,18 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
             collected.started_at,
         )
     };
+    // An open issue with a severity this code does not know keeps the SLA from passing.
+    let mut unknown = inputs.clone();
+    unknown
+        .issues
+        .retain(|issue| issue.effective_severity_level == "info");
+    assert!(!unknown.issues.is_empty());
+    unknown.issues[0].effective_severity_level = "severe".to_owned();
+    assert_eq!(
+        issues(&unknown).outcome(),
+        crate::connector_contract::Outcome::InsufficientEvidence
+    );
+
     assert_eq!(
         issues(&inputs)
             .failing_resources()
