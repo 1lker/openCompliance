@@ -264,7 +264,7 @@ pub(super) async fn exercise(pool: &PgPool) {
             sqlx::query(
                 "INSERT INTO company_signup_requests
                      (id,company,administrator,email,confirmation_digest,expires_at,requires_approval,verified_at)
-                 SELECT md5(id)||'0123456789a',company,administrator,upper(email),
+                 SELECT md5(id)||'0123456789a','Older request',administrator,upper(email),
                      sha256(confirmation_digest),expires_at,requires_approval,verified_at-interval '1 hour'
                  FROM company_signup_requests WHERE email=$1",
             )
@@ -302,6 +302,13 @@ pub(super) async fn exercise(pool: &PgPool) {
             process_pending(&deployment, &mailer).await;
             assert_eq!(members(pool, &email).await, 1);
             assert_eq!(mailbox.0.lock().unwrap().len(), sent + 1);
+            let older: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM company_signup_requests WHERE company='Older request'",
+            )
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(older, 0);
 
             // An invitation that waits to be sent again stays queued the same way.
             sqlx::query(

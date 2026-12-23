@@ -372,6 +372,14 @@ async fn keep_held(pool: &sqlx::PgPool) -> Result<(), AppError> {
     const HELD: &str = "r.verified_at IS NOT NULL AND r.confirmed_at IS NULL
         AND NOT r.requires_approval AND NOT r.notice_pending
         AND EXISTS (SELECT 1 FROM installation_identity WHERE mode='unconfirmed')";
+    // Confirming the copy waits for this lock, so it can't fall between the two statements.
+    let mut tx = pool.begin().await.map_err(db)?;
+    if !open_compliance_core::installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(db)?
+    {
+        return Ok(());
+    }
     for statement in [
         format!(
             "DELETE FROM company_signup_requests r WHERE {HELD} AND EXISTS (
@@ -386,11 +394,11 @@ async fn keep_held(pool: &sqlx::PgPool) -> Result<(), AppError> {
         ),
     ] {
         sqlx::query(sqlx::AssertSqlSafe(statement))
-            .execute(pool)
+            .execute(&mut *tx)
             .await
             .map_err(db)?;
     }
-    Ok(())
+    tx.commit().await.map_err(db)
 }
 
 async fn sweep(state: &AppState, mailer: Option<&Mailer>) -> Result<(), AppError> {
