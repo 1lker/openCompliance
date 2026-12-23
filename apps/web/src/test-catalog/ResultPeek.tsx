@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
-import { checkDetailQuery, failingFinding } from "../evidence/checkFinding";
+import { checkDetailQuery, isImportedCheck, openingFinding } from "../evidence/checkFinding";
 import { readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError } from "../shared/apiError";
@@ -30,9 +30,10 @@ function normalized(text: string) {
   return text.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-/** A summary may include a preamble before quoting the entire rule. Neither is a finding. */
+/** A summary may include a preamble before quoting the entire rule, and an imported one describes its test. Neither is a finding. */
 function recordedFinding(run: Check, entry?: TestCatalogEntry) {
-  const finding = failingFinding(run);
+  if (isImportedCheck(run)) return undefined;
+  const finding = openingFinding(run);
   if (!finding) return undefined;
   const text = normalized(finding.text);
   const ruleText = [run.rule, entry?.current.checks, entry?.current.passesWhen, entry?.resourceScope];

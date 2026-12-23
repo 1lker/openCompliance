@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 
 use super::{
     AccessDecision, AccessReviewDetail, TEXT_MAX, bound_to_session, lock_open_review, read_detail,
-    reviewer_scope,
+    reviewer_scope, work,
 };
 use crate::{ApiError, AppError, AppState, ErrorCode, access, access::Member, errors, validation};
 
@@ -138,9 +138,14 @@ async fn decide_undecided(
         return Err(errors::invalid());
     }
     lock_open_review(&mut tx, member, id).await?;
+    // An account that needs a second person counts as undecided for everybody but who decided it.
+    let again = work::read_decide_again(&mut tx, &member.workspace_id, id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let found: Vec<(bool, bool)> = sqlx::query_as(
         "SELECT (account.member_id IS NOT DISTINCT FROM $4 OR $4 = ANY(account.linked_members)),
                 account.decision IS NOT NULL
+                    AND (account.decided_by_member_id = $4 OR account.id <> ALL($6))
          FROM access_review_accounts account
          JOIN access_reviews review
            ON (review.workspace_id, review.id) = (account.workspace_id, account.review_id)
@@ -155,6 +160,7 @@ async fn decide_undecided(
     .bind(&accounts)
     .bind(&member.member_id)
     .bind(reviewer_scope(member))
+    .bind(&again)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;

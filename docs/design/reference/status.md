@@ -40,7 +40,7 @@ Rules: DESIGN.md §2.1 (forms and the three weights), §2.2 (families), §2.4 (o
 
 ### Placement for new status information
 
-[Preserve existing chips and columns](../../../DESIGN.md#preserve-visible-information-and-actions) when grouping, filtering or resizing. In a result card with multiple targets, keep each target’s status visible beside its name.
+[Preserve existing chips and columns](../../../DESIGN.md#preserve-visible-information-and-actions) when grouping, filtering or resizing. With multiple targets, keep each target’s status visible beside its name.
 
 1. The page title, tab, segmented value, filter value, region or `RowSection` heading or card group label names the
    state: no chip for it. Under an alarm heading (`Needs attention`, `Overdue`) a more specific reason is the plain

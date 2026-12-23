@@ -17,7 +17,8 @@ export function ProofRow({ tone, isTimed = false, isFile = false, title, detail,
   isTimed?: boolean;
   /** A file that has no state of its own: a document takes the place of the mark. */
   isFile?: boolean;
-  title: string;
+  /** The row's name; a run is named by its time, as a `DateText`. */
+  title: ReactNode;
   detail?: ReactNode;
   /** What belongs to the row and can be pressed on its own, such as its file. */
   body?: ReactNode;
