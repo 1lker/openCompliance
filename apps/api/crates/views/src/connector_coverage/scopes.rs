@@ -1667,7 +1667,7 @@ async fn azure_devops_scopes(
                     SELECT 1
                     FROM jsonb_array_elements(checks) AS item
                     WHERE item->>'ruleId' = 'ado-public-projects-approved'
-                      -- A run from before migration 0634 names the organization itself.
+                      -- A run from before migration 0623 names the organization itself.
                       AND item->>'targetId' IN (organization, $3)
                       AND item->>'coverage' <> 'complete'
                 ) AS org_gap

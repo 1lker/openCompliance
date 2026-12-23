@@ -401,7 +401,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   could not be read once holds its test back only until the list is read again. When an account, subscription, project,
   domain or repository is read again and still fails, people are told again. The digest email says when a due task is
   on a source nothing reads any more, so that it can be closed without proof. After the update the number of failed
-  tests can go down. Upgrade applies migration `0634_code_hosts_left_behind`.
+  tests can go down. Upgrade applies migration `0623_code_hosts_left_behind`.
 - Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
   administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
   read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
