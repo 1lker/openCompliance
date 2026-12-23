@@ -12,7 +12,7 @@
 | Not applicable | The source has nothing the rule applies to. |
 | No current result | No run has a result that still counts. |
 
-A pass stops counting when it is more than 8 days old, or when its connector was disconnected, turned off or pointed at another account. A failure stays until a later run replaces it.
+A pass stops counting when it is more than 8 days old, or when its connector was disconnected, turned off or pointed at another account. A failure stays until a later run replaces it. When a repository, subscription, project, email domain or account is no longer read, its failures stop counting too. The old results of a GitHub, GitLab, Bitbucket or Azure DevOps account you moved away from are the exception and stay. [The API guide](api.md) has the exact rules.
 
 A test that needs a value of yours, such as the days allowed for a fix, shows it under **Settings** on its page. A setting without a published default starts empty, and the test records insufficient evidence until you set it. A change applies from the next run.
 
