@@ -134,7 +134,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   reads another account than before, where the connector's settings or the source name the account. After the update the
   number of failed and passed tests can go down where a repository is out of scope. A remediation task whose source is
   gone (repository out of scope, connector or AWS account disconnected) shows "Close by decision", which closes it with
-  a note. Upgrade applies migration `0607_connector_results_left_behind`.
+  a note. Upgrade applies migration `0608_connector_results_left_behind`.
 - An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
   longer lists selections for audits, and the document that proves a closure shows once their audit selects it.
 - The audit handoff package now holds the vendors, incidents, change records and vulnerabilities selected for the
