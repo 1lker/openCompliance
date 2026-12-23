@@ -88,7 +88,7 @@ pub const MIN_RISK_LEVEL: Parameter = Parameter {
     ignore_case: true,
 };
 
-/// Triage SLA in whole hours for `high` risk detections. Starts unset (`ISM_1228_TRIAGE_SLA_HOURS == None`).
+/// Triage SLA in whole hours for `high` risk detections. Starts unset: ISM-1228 states no number of hours.
 pub const HIGH_RISK_SLA_HOURS: Parameter = Parameter {
     key: "high_risk_sla_hours",
     label: "High-risk triage SLA",
@@ -100,7 +100,7 @@ pub const HIGH_RISK_SLA_HOURS: Parameter = Parameter {
     ignore_case: false,
 };
 
-/// Triage SLA in whole hours for `medium` risk detections. Starts unset (`ISM_1228_TRIAGE_SLA_HOURS == None`).
+/// Triage SLA in whole hours for `medium` risk detections. Starts unset: ISM-1228 states no number of hours.
 pub const MEDIUM_RISK_SLA_HOURS: Parameter = Parameter {
     key: "medium_risk_sla_hours",
     label: "Medium-risk triage SLA",
@@ -112,7 +112,7 @@ pub const MEDIUM_RISK_SLA_HOURS: Parameter = Parameter {
     ignore_case: false,
 };
 
-/// Triage SLA in whole hours for `low` risk detections. Starts unset (`ISM_1228_TRIAGE_SLA_HOURS == None`).
+/// Triage SLA in whole hours for `low` risk detections. Starts unset: ISM-1228 states no number of hours.
 pub const LOW_RISK_SLA_HOURS: Parameter = Parameter {
     key: "low_risk_sla_hours",
     label: "Low-risk triage SLA",

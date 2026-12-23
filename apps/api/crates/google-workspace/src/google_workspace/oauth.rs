@@ -470,8 +470,10 @@ impl DirectoryGrant {
         directory.collect(scope, self.0.secret()).await
     }
 
-    /// The same combined collection while also resolving any distinct Chrome Policy API
-    /// sub-namespaces named in operator-configured `extra_policy_schemas`.
+    /// The administrator collection, full user/policy reading, Essential Eight Chrome/device
+    /// reading, and system-defined security alert policies under the same access token. Also
+    /// resolves any distinct Chrome Policy API sub-namespaces named in operator-configured
+    /// `extra_policy_schemas`.
     pub async fn collect_all_with_policy_schemas(
         self,
         directory: &Directory,
