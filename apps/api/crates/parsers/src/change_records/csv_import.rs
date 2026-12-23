@@ -1,5 +1,6 @@
 use super::{
-    ChangeCategory, ChangeOutcome, ChangeType, TICKET_REF_MAX, valid_day, valid_timestamp,
+    ChangeCategory, ChangeOutcome, ChangeType, TICKET_REF_MAX, has_happened, valid_day,
+    valid_timestamp,
 };
 use crate::{
     AppError, ErrorCode,
@@ -529,6 +530,12 @@ impl<'a> ChangeCsv<'a> {
             let actual_at = if raw_actual.is_empty() {
                 None
             } else if let Some(dt) = parse_flexible_timestamp(raw_actual) {
+                if !has_happened(dt, Utc::now()) {
+                    parsed_rows.push(invalid_row(format!(
+                        "actual_at '{raw_actual}' is in the future"
+                    )));
+                    continue;
+                }
                 Some(dt)
             } else {
                 parsed_rows.push(invalid_row(format!("invalid actual_at '{raw_actual}'")));
@@ -539,6 +546,12 @@ impl<'a> ChangeCsv<'a> {
             let approved_at = if raw_approved.is_empty() {
                 None
             } else if let Some(dt) = parse_flexible_timestamp(raw_approved) {
+                if !has_happened(dt, Utc::now()) {
+                    parsed_rows.push(invalid_row(format!(
+                        "approved_at '{raw_approved}' is in the future"
+                    )));
+                    continue;
+                }
                 Some(dt)
             } else {
                 parsed_rows.push(invalid_row(format!("invalid approved_at '{raw_approved}'")));

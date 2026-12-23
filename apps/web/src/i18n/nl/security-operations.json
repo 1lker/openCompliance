@@ -556,6 +556,7 @@
     "codeScanningOff": "Codescans staan uit",
     "secretScanningOff": "Scans op geheimen staan uit",
     "incompleteCoverage": "Onvolledige dekking",
+    "unsharedAwsAccounts": "AWS-accounts die niet met u zijn gedeeld",
     "disconnected": "{{provider}} is niet verbonden",
     "disconnectedSince": "Sinds <date/>",
     "sharedEvidence": "Gedeeld bewijs",

@@ -1095,6 +1095,10 @@ pub(crate) async fn create(
         return Err(conflict(ErrorCode::RequestIdReused));
     }
 
+    if params.received_on > today_utc(connection).await? {
+        return Err(invalid());
+    }
+
     access::require_admitted_member(connection, workspace_id, &params.owner_member_id, &owners)
         .await?;
 

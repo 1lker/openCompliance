@@ -4,6 +4,7 @@ import { TightStack } from "../ui/layout";
 import { PeekBand } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
 import { gapSteps as steps } from "./gapSteps";
+import { heldBackByUnsharedAccounts } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
 function scheduledStep(reason: string | null) {
@@ -33,7 +34,7 @@ export function PeekGuidance({ entry, result }: {
     const fix = entry.howToFix.split(/\s+(?:When|If) evidence is insufficient\b/iu, 1)[0]?.trim();
     return fix ? <PeekBand title={title}>{fix}</PeekBand> : null;
   }
-  if (result !== "insufficient_evidence") return null;
+  if (result !== "insufficient_evidence" || heldBackByUnsharedAccounts(entry)) return null;
 
   return (
     <PeekBand title={title}>

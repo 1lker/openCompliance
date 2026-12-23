@@ -2158,6 +2158,22 @@ async fn connected_identities_cannot_decide_or_complete_their_own_access() {
     .execute(&mut *tx)
     .await
     .unwrap();
+    // A user of an added AWS account is listed after the account's name and is still the member.
+    let named = "Production (AWS account 444455556666): Dana";
+    let identities = [open_compliance_connectors::ReviewIdentity {
+        account: named.to_owned(),
+        user_name: Some("Dana".to_owned()),
+        ..Default::default()
+    }];
+    let linked = open_compliance_audit::access_reviews::live::linked_members(
+        &mut tx,
+        &f.workspace,
+        &identities,
+        &std::collections::BTreeMap::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(linked[named], ["dana"]);
     tx.commit().await.unwrap();
     let input = json!({"source":"connected","providers":["github"]});
     let (a, b) = tokio::join!(
