@@ -126,6 +126,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   stays possible.
 - A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
   export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
+- No result of a GitHub, GitLab, Bitbucket or Azure DevOps repository counts while the repository is out of scope, a
+  failure included, because no run can replace it. The check stays readable and says since when and by whose decision;
+  back in scope, the repository counts again from its next run. A pass also stops counting for good once a connector
+  reads another account than before, where the connector's settings or the source name the account. After the update
+  the number of failed and passed tests can go down where a repository is out of scope. A remediation task whose
+  source is gone (repository out of scope, connector or AWS account disconnected) shows "Close by decision", which
+  closes it with a note. Upgrade applies migration `0601_connector_results_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 

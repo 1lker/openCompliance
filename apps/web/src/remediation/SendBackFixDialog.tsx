@@ -82,7 +82,6 @@ export function SendBackFixDialog({
         onBlur={() => setTouched(true)}
         maxLength={TEXT_MAX}
         rows={4}
-        hasAutoFocus
         isDisabled={busy}
         status={touched && reasonError ? { type: "error", message: reasonError } : undefined}
       />

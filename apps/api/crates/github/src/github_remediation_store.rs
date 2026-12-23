@@ -247,6 +247,10 @@ pub(crate) async fn assign(
          WHERE link.workspace_id = $1 AND link.run_id = $2 AND link.check_id = $3
            AND run.outcome = 'failed' AND c.status = 'failed'
            AND c.tombstoned_at IS NULL
+           -- No run could prove a fix in a repository out of scope.
+           AND NOT connector_repository_left(
+               run.workspace_id, 'github', run.repository_id::text, c.checked_at,
+               statement_timestamp())
          FOR SHARE OF c",
     )
     .bind(workspace)

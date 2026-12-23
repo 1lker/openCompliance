@@ -204,7 +204,7 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
                     THEN 'github' END
            ),
            -- A connector removed from Open Compliance (migration 0573) counts as disconnected.
-           CASE WHEN task.source_kind='connector_check' AND task.failure_run_id IS NULL
+           CASE WHEN task.source_kind IN ('connector_check','github_scheduled_check')
                 THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
                       WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END
            ) AS connector_disconnected_at

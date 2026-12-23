@@ -229,6 +229,26 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
         &proof,
     )
     .await;
+    let left_behind = fixture_check(
+        &mut tx,
+        &evidence_store,
+        &workspace,
+        "remediation",
+        73,
+        None,
+        "2026-01-03T12:00:00Z",
+    )
+    .await;
+    fixture_run(
+        &mut tx,
+        &workspace,
+        3,
+        "2026-01-03T00:00:00Z",
+        "2026-01-04T00:00:00Z",
+        "failed",
+        &left_behind,
+    )
+    .await;
     let artifacts: Vec<(String, String)> = sqlx::query_as(
         "SELECT check_id, artifact_digest FROM github_change_captures
          WHERE workspace_id = $1 AND record IS NULL",
@@ -237,7 +257,7 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     .fetch_all(&mut *tx)
     .await
     .unwrap();
-    assert_eq!(artifacts.len(), 2);
+    assert_eq!(artifacts.len(), 3);
     let artifact = |check: &str| {
         let (_, digest) = artifacts.iter().find(|(id, _)| id == check).unwrap();
         evidence_directory.path().join("objects").join(digest)
@@ -538,6 +558,48 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     .await
     .unwrap();
     assert_eq!(total, 31);
+
+    // A task no run can close, because its repository was taken out of scope, closes with a note;
+    // back in scope, a run has to close it again, and nothing new opens on the old failure.
+    let third = |request: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": "alice", "requestId": request,
+            "failureRunId": "3", "failureCheckId": left_behind, "ownerMemberId": "alice",
+        })
+    };
+    let (status, open) = call(&app, HISTORY, cookie, Some(third("left"))).await;
+    assert_eq!(status, StatusCode::OK, "{open}");
+    let close_path = format!("/api/remediations/{}/close", open["id"].as_str().unwrap());
+    let close = json!({"workspaceId": workspace, "memberId": "alice", "note": "Out of scope."});
+    let decide = |decision: &'static str| {
+        sqlx::query(
+            "INSERT INTO github_repositories (workspace_id, installation_id, repository_id,
+                 full_name, accessible, decision, reason, decided_name, decided_by_member_id,
+                 decided_at)
+             VALUES ($1, 2, 51, 'example/remediation', true, $2,
+                     CASE WHEN $2 = 'out_of_scope' THEN 'Archived' END, 'example/remediation',
+                     CASE WHEN $2 = 'out_of_scope' THEN 'alice' END, now())
+             ON CONFLICT (workspace_id, installation_id, repository_id) DO UPDATE
+             SET decision = excluded.decision, reason = excluded.reason,
+                 decided_by_member_id = excluded.decided_by_member_id,
+                 decided_at = excluded.decided_at",
+        )
+        .bind(&workspace)
+        .bind(decision)
+        .execute(&pool)
+    };
+    for decision in ["out_of_scope", "selected"] {
+        decide(decision).await.unwrap();
+    }
+    let (status, refused) = call(&app, &close_path, cookie, Some(close.clone())).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "connector_connected");
+    decide("out_of_scope").await.unwrap();
+    let (status, refused) = call(&app, HISTORY, cookie, Some(third("again"))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+    let (status, closed) = call(&app, &close_path, cookie, Some(close)).await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(closed["status"], "closed_without_proof");
 }
 
 mod exception_retest;

@@ -82,7 +82,6 @@ export function CloseDecisionDialog({
         onBlur={() => setTouched(true)}
         maxLength={TEXT_MAX}
         rows={4}
-        hasAutoFocus
         isDisabled={busy}
         status={touched && noteError ? { type: "error", message: noteError } : undefined}
       />

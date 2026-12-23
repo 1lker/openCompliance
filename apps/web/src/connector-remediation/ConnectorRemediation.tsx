@@ -122,7 +122,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const retrospective = isRetrospectiveTask(task);
   const isAssignee = Boolean(task && !task.unowned && task.owner?.id === access.memberId);
   const canRecordFix = Boolean(open && retrospective && isAssignee && !task?.fixDocument);
-  const canCloseByDecision = Boolean(open && retrospective && mayAssign && !task?.fixDocument);
+  // No run can close a task whose source is gone, so a decision with a note does.
+  const canCloseByDecision = Boolean(open && (retrospective || task?.connectorDisconnected) && mayAssign && !task?.fixDocument);
   const mayManageFix = Boolean(fixed && byFix && access.role === "operator" && reachesSection(access, "verifyRemediation"));
   // Another member verifies a fix, unless no one else in the workspace holds program management.
   const mayVerify = Boolean(mayManageFix && task && (task.fixedBy?.id !== access.memberId || task.fixerMayVerify));
@@ -330,7 +331,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
           {fixFacts && task.fixDocument && (
             <MetadataListItem label={t("connectors.fixDocument")}><FixDocumentFact document={task.fixDocument} access={access} /></MetadataListItem>
           )}
-          {task.status === "verified" && task.closedBy === "decision" && (
+          {(task.status === "closed_without_proof" || (task.status === "verified" && task.closedBy === "decision")) && (
             <>
               <MetadataListItem label={t("connectors.closedBy")}>
                 <TaskActor person={task.verifiedBy} at={task.verifiedAt} />

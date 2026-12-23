@@ -16,6 +16,28 @@ CREATE TABLE connector_repositories_left (
     PRIMARY KEY (workspace_id, provider, repository_id)
 );
 
+-- The failures of a repository that a task waits for a run to close: a connector check names the
+-- repository in its target, and a task the GitHub schedule opened in the run that found it.
+CREATE FUNCTION connector_repository_task_checks(
+    workspace text, provider_name text, repository text
+) RETURNS TABLE (check_id text) LANGUAGE sql STABLE AS $$
+    SELECT record.check_id
+    FROM connector_check_records record
+    JOIN remediation_tasks task
+      ON (task.workspace_id, task.failure_check_id) = (record.workspace_id, record.check_id)
+    WHERE record.workspace_id = workspace AND record.provider = provider_name
+      AND split_part(record.target_id, '#', 1) = repository
+      AND task.source_kind IN ('connector_check', 'github_scheduled_check')
+    UNION
+    SELECT task.failure_check_id
+    FROM remediation_tasks task
+    JOIN github_scheduled_check_runs run
+      ON (run.workspace_id, run.id) = (task.workspace_id, task.failure_run_id)
+    WHERE task.workspace_id = workspace AND provider_name = 'github'
+      AND run.repository_id::text = repository
+      AND task.source_kind IN ('connector_check', 'github_scheduled_check')
+$$;
+
 -- Kept by the tables that hold the decisions, whichever code writes them. The arguments are the
 -- provider and the column of the repository's ID.
 CREATE FUNCTION note_connector_repository_scope() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -41,12 +63,8 @@ BEGIN
             WHERE known.returned_at IS NOT NULL;
         -- An open task on one of its failures can be closed without proof, which no run can give.
         INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
-        SELECT DISTINCT task.workspace_id, task.failure_check_id, source, statement_timestamp()
-        FROM remediation_tasks task
-        JOIN connector_check_records record
-          ON (record.workspace_id, record.check_id) = (task.workspace_id, task.failure_check_id)
-        WHERE task.workspace_id = NEW.workspace_id AND task.source_kind = 'connector_check'
-          AND record.provider = source AND split_part(record.target_id, '#', 1) = repository
+        SELECT NEW.workspace_id, waiting.check_id, source, statement_timestamp()
+        FROM connector_repository_task_checks(NEW.workspace_id, source, repository) waiting
         ON CONFLICT (workspace_id, check_id) DO NOTHING;
     ELSIF was_out OR NEW.decision IS NOT DISTINCT FROM 'selected' THEN
         UPDATE connector_repositories_left known
@@ -56,11 +74,9 @@ BEGIN
           AND known.returned_at IS NULL;
         IF FOUND THEN
             DELETE FROM removed_connector_check_records marker
-            USING connector_check_records record
+            USING connector_repository_task_checks(NEW.workspace_id, source, repository) waiting
             WHERE marker.workspace_id = NEW.workspace_id AND marker.provider = source
-              AND marker.record IS NULL
-              AND (record.workspace_id, record.check_id) = (marker.workspace_id, marker.check_id)
-              AND split_part(record.target_id, '#', 1) = repository;
+              AND marker.record IS NULL AND marker.check_id = waiting.check_id;
         END IF;
     END IF;
     RETURN NULL;
@@ -109,14 +125,11 @@ WHERE decision = 'out_of_scope'
 ORDER BY workspace_id, provider, repository_id, decided_at;
 
 INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
-SELECT DISTINCT task.workspace_id, task.failure_check_id, record.provider, known.left_at
+SELECT known.workspace_id, waiting.check_id, known.provider, known.left_at
 FROM connector_repositories_left known
-JOIN connector_check_records record
-  ON (record.workspace_id, record.provider) = (known.workspace_id, known.provider)
- AND split_part(record.target_id, '#', 1) = known.repository_id
-JOIN remediation_tasks task
-  ON (task.workspace_id, task.failure_check_id) = (record.workspace_id, record.check_id)
-WHERE task.source_kind = 'connector_check'
+CROSS JOIN LATERAL connector_repository_task_checks(
+    known.workspace_id, known.provider, known.repository_id
+) waiting
 ON CONFLICT (workspace_id, check_id) DO NOTHING;
 
 -- Whether, at a moment, a result read from a repository is one the repository left behind. A pull
