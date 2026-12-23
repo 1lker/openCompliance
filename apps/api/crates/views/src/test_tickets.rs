@@ -1483,7 +1483,14 @@ pub async fn read_statuses(state: &AppState, setup: &Setup) -> Result<(), AppErr
             .await
             .map_err(errors::database_unavailable)?;
     for workspace in workspaces {
-        read_workspace(state, setup, &workspace).await?;
+        // One workspace's error must not keep the others from their ticket statuses.
+        if let Err(error) = read_workspace(state, setup, &workspace).await {
+            tracing::warn!(
+                ?error,
+                workspace,
+                "A workspace's ticket statuses could not be read"
+            );
+        }
     }
     Ok(())
 }

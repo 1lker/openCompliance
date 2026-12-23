@@ -648,6 +648,7 @@
     "people_person_added": "Persona añadida",
     "people_person_left": "Persona marcada como baja",
     "people_departure_undone": "Baja deshecha",
+    "people_membership_kept": "Acceso a la aplicación conservado tras una baja",
     "people_manager_changed": "Superior cambiado",
     "scope_entry_added": "Entrada del alcance añadida",
     "scope_entry_revised": "Entrada del alcance modificada",
@@ -655,6 +656,7 @@
     "scope_entry_reentered": "Entrada de nuevo en el alcance",
     "access_review_started": "Revisión de accesos iniciada",
     "access_review_signed_off": "Revisión de accesos con visto bueno",
+    "access_review_signed_off_by_participant": "Revisión de accesos con visto bueno de alguien que participó",
     "access_review_repeat_started": "Repetición de la revisión de accesos activada",
     "access_review_repeat_stopped": "Repetición de la revisión de accesos detenida"
   },

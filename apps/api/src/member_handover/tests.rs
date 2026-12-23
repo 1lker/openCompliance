@@ -180,6 +180,32 @@ async fn an_administrator_picks_owners_who_may_own_each_kind_and_a_refused_membe
     // rest moves, and an exact retry answers the same instead of failing again.
     let control = seed::control(&pool, &workspace, LEAVER, "Access reviews", day).await;
     let risk = seed::risk(&pool, &workspace, LEAVER, "Supplier outage").await;
+    // What a handover does not move is counted: open and theirs only, and nobody else's.
+    for (owner, outcome) in [
+        (LEAVER, None),
+        (LEAVER, Some("done")),
+        ("marcus-owner", None),
+    ] {
+        sqlx::query(
+            "INSERT INTO ad_hoc_tasks (workspace_id, title, owner_member_id, due_on, repeat, created_by,
+                                       request_id, outcome, closed_by, closed_at)
+             VALUES ($1, 'Renew the badge printer lease', $2, $3, 'none', 'ada-admin', $4, $5,
+                     CASE WHEN $5 IS NULL THEN NULL ELSE 'ada-admin' END,
+                     CASE WHEN $5 IS NULL THEN NULL ELSE now() END)",
+        )
+        .bind(&workspace)
+        .bind(owner)
+        .bind(day)
+        .bind(format!("task-{owner}-{}", outcome.unwrap_or("open")))
+        .bind(outcome)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let owned = format!("/api/members/{LEAVER}/owned-work");
+    let (status, work) = call(&app, &owned, Some(&ada), None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    assert_eq!(work["otherWork"], json!([{"kind": "task", "total": 1}]));
     let (status, _) = call(
         &app,
         "/api/members/omar-owner/deactivate",

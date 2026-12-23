@@ -309,14 +309,14 @@ export type PageProps = Partial<PageHeaderProps> & {
    */
   keepsHeaderEmbedded?: boolean;
   /**
-   * A record whose `OutcomePanel` leads: the facts stand beside it as one plain narrow column, each label over its
-   * value, with no surface and no heading of their own, and stay in view while the content scrolls. In a narrow column
-   * they follow the content, because the panel already says who and when.
+   * The facts stand beside the content as one plain narrow column, each label over its value, with no surface and no
+   * heading of their own, and stay in view while the content scrolls. In a narrow column they follow the content;
+   * `leadFacts` names the ones a phone still shows under the title.
    */
   plainFacts?: boolean;
   /**
-   * The labels of at most two `plainFacts` a phone shows under the title, because the panel's sentence does not say
-   * them (who owns the record, when it is due). They leave the list after the content there; wider pages ignore this.
+   * The labels of at most two `plainFacts` a phone shows under the title, because no panel's sentence says them there
+   * (who owns the record, when it is due). They leave the list after the content there; wider pages ignore this.
    */
   leadFacts?: readonly string[];
   /** Page-level `Banner` rendered above `facts` and regions without drawing a divider beneath itself. */

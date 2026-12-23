@@ -103,9 +103,17 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("people_person_added", "Person added"),
     ("people_person_left", "Person marked as left"),
     ("people_departure_undone", "Departure undone"),
+    (
+        "people_membership_kept",
+        "App membership kept after a departure",
+    ),
     ("people_manager_changed", "Manager changed"),
     ("access_review_started", "Access review started"),
     ("access_review_signed_off", "Access review signed off"),
+    (
+        "access_review_signed_off_by_participant",
+        "Access review signed off by somebody who took part",
+    ),
     (
         "access_review_repeat_started",
         "Access review set to repeat",
