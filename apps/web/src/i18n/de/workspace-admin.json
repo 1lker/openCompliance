@@ -1863,6 +1863,7 @@
     "accessReviewLeft_other": "Noch {{value}} Konten",
     "accessReviewReady": "Bereit zum Abzeichnen",
     "accessReviewNoSigner": "Weiterer Programmmanager zum Abzeichnen nötig",
+    "accessReviewSoleDecider": "Jemand anderes muss über ein Konto entscheiden",
     "overdueAcknowledgements": "{{value}} überfällig",
     "auditRequestsUnassigned_one": "{{value}} Anfrage zuzuweisen",
     "auditRequestsUnassigned_other": "{{value}} Anfragen zuzuweisen",

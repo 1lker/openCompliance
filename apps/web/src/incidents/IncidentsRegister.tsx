@@ -58,7 +58,7 @@ import {
   BreachClockFact,
   INCIDENT_KIND_LABELS,
   INCIDENT_STATE_LABELS,
-  IncidentSeverityFact,
+  IncidentSeverityMark,
   IncidentStateText,
   severityLabel,
 } from "./display";
@@ -431,7 +431,7 @@ function IncidentsList({
               shown("reference") && <MachineText key="reference" as="span" type="supporting">{incident.reference}</MachineText>,
               shown("type") && incident.exerciseType ? EXERCISE_TYPE_LABELS[incident.exerciseType] : false,
               shown("owner") && personFact(incident.owner, [], incident.ownerActive ? undefined : false),
-              shown("severity") && <IncidentSeverityFact key="severity" severity={incident.severity} settings={page?.settings} />,
+              shown("severity") && <IncidentSeverityMark key="severity" severity={incident.severity} settings={page?.settings} />,
             ]}
           />
         )}
@@ -441,7 +441,7 @@ function IncidentsList({
           ...(isExercises
             ? [{ key: "type", size: "text" as const, content: incident.exerciseType ? EXERCISE_TYPE_LABELS[incident.exerciseType] : undefined }]
             : []),
-          { key: "severity", size: "short", content: <IncidentSeverityFact severity={incident.severity} settings={page?.settings} /> },
+          { key: "severity", size: "rating", content: <IncidentSeverityMark severity={incident.severity} settings={page?.settings} /> },
           { key: "owner", size: "person", content: <PersonCell person={incident.owner} label={personFact(incident.owner, [], incident.ownerActive ? undefined : false)} /> },
           // A place for the end fact only while a row of the list has one, so the title keeps the room.
           ...(hasEndFact ? [{ key: "end", size: "date" as const, content: endFact(incident) }] : []),

@@ -368,12 +368,18 @@ export type RowColumn = {
   size: "short" | "person" | "owner" | "level" | "reference" | "rating" | "text" | "phrase" | "date" | "due" | "time" | "long-time" | "reason" | "content" | "detail";
   /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
   content?: ReactNode;
+  /** The fact already says its column's name, visibly or for a screen reader only, so the row does not add it. */
+  namesItself?: boolean;
 };
 
 const RowColumnsContext = createContext(false);
 
 /** Set by `RegisterTable` while its box is wide enough for a row's facts to stand in columns and none of them is cut. */
 export const RowColumnsProvider = RowColumnsContext.Provider;
+
+/** The register's column names by fact key: a row in columns is one cell, so each fact says its column's name itself. */
+const RowColumnNamesContext = createContext<ReadonlyMap<string, string>>(new Map());
+export const RowColumnNamesProvider = RowColumnNamesContext.Provider;
 
 /** Whether this register's facts fit in aligned columns, including the page-wide fit check. */
 export function useRowColumns() {
@@ -475,6 +481,7 @@ export function RowSummary({
   title, status, meta, metaTitle, date, note, stackedDetail, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize, keepsActionSlot, wrapFacts, statusOnTitleLine, factsUnderTitle,
 }: RowSummaryProps) {
   const narrow = useIsNarrow();
+  const columnNames = useContext(RowColumnNamesContext);
   const inColumns = useRowColumns() && (keepsActionSlot || (columns !== undefined && columns.length > 0));
   if (inColumns) {
     return (
@@ -485,7 +492,10 @@ export function RowSummary({
             {columns.map((column) => (
               <div key={column.key} className="oc-list-row-column" data-oc-fact={column.key} data-size={column.size}>
                 {column.content !== undefined && column.content !== null && column.content !== false && column.content !== "" && (
-                  <Text type="supporting" color="secondary">{column.content}</Text>
+                  <Text type="supporting" color="secondary">
+                    {!column.namesItself && columnNames.has(column.key) && <VisuallyHidden>{`${columnNames.get(column.key)} `}</VisuallyHidden>}
+                    {column.content}
+                  </Text>
                 )}
               </div>
             ))}

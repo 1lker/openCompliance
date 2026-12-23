@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "監査チームに不要な証跡を取り下げるか、証跡を2つの監査案件に分けてから、もう一度エクスポートしてください。完了した監査案件は、先に再開してください。",
   "actionOutcome": {
     "effectiveOn": "是正は{{date}}に有効と判断されました。",
     "reviewedBy": "レビュー担当：{{person}}。",

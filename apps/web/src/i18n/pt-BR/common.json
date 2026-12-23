@@ -6,6 +6,9 @@
     "formerMember": "Ex-membro",
     "inProgress": "Em andamento"
   },
+  "change": {
+    "notConfirmed": "Sem confirmação. Tente novamente."
+  },
   "person": {
     "noOwner": "Sem responsável",
     "left": "Saiu do espaço de trabalho",

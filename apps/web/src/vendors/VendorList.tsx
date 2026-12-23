@@ -1,3 +1,4 @@
+import { personOption } from "../ui/people/personOption";
 import { sortHeader } from "../ui/layout/RegisterSort";
 import { isSharedByAll, visibleProperties } from "../ui/listDisplay";
 import { GroupedRegister, type PageGroups } from "../ui/layout/GroupedRegister";
@@ -150,7 +151,7 @@ export function VendorList({
       if (!map.has(vendor.owner.id)) map.set(vendor.owner.id, vendor.owner);
     }
     return [...map.values()]
-      .map((owner) => ({ value: owner.id, label: personName(owner) }))
+      .map((owner) => personOption(owner.id, personName(owner)))
       .sort((left, right) => left.label.localeCompare(right.label));
   }, [page?.owners, vendors]);
 
