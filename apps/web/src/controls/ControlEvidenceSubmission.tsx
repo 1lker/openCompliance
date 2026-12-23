@@ -29,6 +29,7 @@ import { validateEvidenceMetadata, type ManualEvidence } from "./manualEvidenceT
 import { isControlDate } from "./transport";
 import { reachesSection } from "../workspace-session/capabilities";
 import { Notice } from "../ui/states";
+import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
 
 type Method = "file" | "reference" | "existing";
 
@@ -123,7 +124,8 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
     const declared = period();
     if ((declared.coversFrom || declared.coversTo) && (!isControlDate(declared.coversFrom) || !isControlDate(declared.coversTo)
       || declared.coversFrom > declared.coversTo)) next.period = t("enterAPeriodStartOnOrBeforeIts");
-    if (method === "file" && (!file || file.size === 0)) next.file = t("chooseAFileToUpload");
+    if (method === "file" && !file) next.file = t("chooseAFileToUpload");
+    else if (method === "file" && file?.size === 0) next.file = uploadFailureMessages.document_empty ?? t("chooseAFileToUpload");
     let metadata;
     if (method === "reference") {
       const checksum = trimProgramText(digest).toLowerCase();
