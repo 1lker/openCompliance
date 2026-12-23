@@ -608,7 +608,7 @@ verify_image() {
         log "the image is signed, but not by $OC_VERIFY_REPOSITORY's image workflow for version $version: do not run it"
     else
         while IFS= read -r line; do [ -z "$line" ] || log "  $line"; done < <(tail -n 20 "$errors")
-        log "the check needs these addresses: $VERIFY_HOSTS"
+        log "if an address is out of reach: the check needs $VERIFY_HOSTS"
     fi
     rm -f "$errors"
     # The command exists once an install has finished, so without it this is a first install.
