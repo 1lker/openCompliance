@@ -638,10 +638,10 @@ pub async fn add(
         .await
         .map_err(errors::database_unavailable)?;
     }
-    period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
-    for selection in selections {
-        super::attach(&state, &mut tx, &member, &engagement, selection).await?;
-    }
+    let pinned_checks =
+        period::refusals(&state, &mut tx, &member, records, engagement.window()).await?;
+    super::attach_checks(&mut tx, &engagement, &pinned_checks).await?;
+    super::attach_reports(&mut tx, &engagement, &selections).await?;
     for selection in manual_evidence {
         manual_evidence::attach(&mut tx, &engagement, selection).await?;
     }

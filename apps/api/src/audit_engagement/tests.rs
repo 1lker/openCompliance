@@ -759,22 +759,72 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         StatusCode::FORBIDDEN
     );
 
-    // Seed additional valid disposition events so the route must refuse
-    // complete history instead of returning its ordinary paginated subset.
-    sqlx::query(
-        "INSERT INTO audit_engagement_feedback (
-            workspace_id, engagement_id, check_id, evidence_revision_digest, kind, disposition, message,
-            author_member_id, author_role, request_id, request_digest)
-         SELECT f.workspace_id, f.engagement_id, f.check_id, f.evidence_revision_digest, f.kind, f.disposition,
-                f.message, f.author_member_id, f.author_role, 'handoff-limit-' || extra, f.request_digest
-         FROM audit_engagement_feedback f CROSS JOIN generate_series(1, 947) extra
-         WHERE f.workspace_id = $1 AND f.engagement_id = $2 AND f.request_id = 'disposition'",
-    )
-    .bind(&workspace)
-    .bind(id)
-    .execute(&pool)
-    .await
-    .unwrap();
+    // Far more feedback than one ledger page, on two records: the older answer still counts.
+    let seed = |selection: Value, disposition: &'static str, name: &'static str, count: i32| {
+        sqlx::query(
+            "INSERT INTO audit_engagement_feedback (
+                workspace_id, engagement_id, check_id, evidence_revision_digest, kind, disposition, message,
+                author_member_id, author_role, request_id, request_digest)
+             SELECT f.workspace_id, f.engagement_id, $3, $4, f.kind, $5::review_recorded_disposition,
+                    f.message, f.author_member_id, f.author_role, $6 || extra, f.request_digest
+             FROM audit_engagement_feedback f CROSS JOIN generate_series(1, $7) extra
+             WHERE f.workspace_id = $1 AND f.engagement_id = $2 AND f.request_id = 'disposition'
+             ORDER BY extra",
+        )
+        .bind(workspace.clone())
+        .bind(id.to_owned())
+        .bind(selection["checkId"].as_str().unwrap().to_owned())
+        .bind(selection["evidenceRevisionDigest"].as_str().unwrap().to_owned())
+        .bind(disposition)
+        .bind(name)
+        .bind(count)
+        .execute(&pool)
+    };
+    seed(github.clone(), "exception_noted", "older-", 1)
+        .await
+        .unwrap();
+    seed(manual.clone(), "accepted", "newer-", 946)
+        .await
+        .unwrap();
+    let (status, standing) = call(&app, &detail, &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{standing}");
+    assert_eq!(
+        standing["recordFeedback"]["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| (&entry["selection"], &entry["disposition"]))
+            .collect::<Vec<_>>(),
+        [
+            (&manual, &json!("accepted")),
+            (&github, &json!("exception_noted"))
+        ]
+    );
+    let preview_path = format!("{export_path}-preview");
+    assert_eq!(
+        call(&app, &preview_path, &reviewer, None).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        send(
+            &app,
+            &export_path,
+            Some(&reviewer),
+            Some(reviewer_binding.clone())
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+    // Past the package's own limit both refuse, instead of leaving part of the history out.
+    seed(manual.clone(), "accepted", "handoff-limit-", 5_000)
+        .await
+        .unwrap();
+    let too_large = (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        json!({"error":"audit_handoff_too_large"}),
+    );
+    assert_eq!(call(&app, &preview_path, &reviewer, None).await, too_large);
     assert_eq!(
         call(
             &app,
@@ -783,10 +833,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
             Some(reviewer_binding.clone())
         )
         .await,
-        (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            json!({"error":"audit_handoff_too_large"})
-        )
+        too_large
     );
 
     let mut second = input;

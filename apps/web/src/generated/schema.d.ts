@@ -17876,6 +17876,8 @@ export interface components {
             /** @description Dated policy acknowledgement rosters frozen at selection. */
             policyRosters?: components["schemas"]["SelectedPolicyRosterSummary"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
+            /** @description Where each record stands with the reviewer. The ledger itself is read in pages. */
+            recordFeedback: components["schemas"]["RecordFeedback"];
             /**
              * @description Whether the engagement shows the program responsibilities (holders and holder changes for
              *     its period) to the audit team. Read them at `/api/audit-engagements/{id}/responsibilities`.
@@ -39793,6 +39795,14 @@ export interface components {
             reviewedOn: string;
             workspaceId: string;
         };
+        /** @description The newest disposition on each record and every open follow-up, whichever ledger page holds them. */
+        RecordFeedback: {
+            entries: components["schemas"]["AuditFeedbackEvent"][];
+            /** @description Turn state of each open follow-up in `entries`, by its ID. */
+            followUpStates: {
+                [key: string]: components["schemas"]["FollowUpTurnState"];
+            };
+        };
         /**
          * @description The kinds of record that carry comments.
          * @enum {string}
@@ -53635,7 +53645,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be */
+            /** @description Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 6,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -53703,7 +53713,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Handoff exceeds 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events */
+            /** @description The package would be refused as too large: more than 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 6,000 feedback events */
             422: {
                 headers: {
                     [name: string]: unknown;

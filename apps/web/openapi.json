@@ -5483,7 +5483,7 @@
             }
           },
           "422": {
-            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be",
+            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 6,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be",
             "content": {
               "application/json": {
                 "schema": {
@@ -5565,7 +5565,7 @@
             }
           },
           "422": {
-            "description": "Handoff exceeds 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events",
+            "description": "The package would be refused as too large: more than 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 6,000 feedback events",
             "content": {
               "application/json": {
                 "schema": {
@@ -109038,7 +109038,8 @@
           "selections",
           "responsibilitiesShared",
           "feedbackCount",
-          "reviewSummary"
+          "reviewSummary",
+          "recordFeedback"
         ],
         "properties": {
           "access": {
@@ -109163,6 +109164,10 @@
             "items": {
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
+          },
+          "recordFeedback": {
+            "$ref": "#/components/schemas/RecordFeedback",
+            "description": "Where each record stands with the reviewer. The ledger itself is read in pages."
           },
           "responsibilitiesShared": {
             "type": "boolean",
@@ -186159,6 +186164,32 @@
           }
         },
         "additionalProperties": false
+      },
+      "RecordFeedback": {
+        "type": "object",
+        "description": "The newest disposition on each record and every open follow-up, whichever ledger page holds them.",
+        "required": [
+          "entries",
+          "followUpStates"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditFeedbackEvent"
+            }
+          },
+          "followUpStates": {
+            "type": "object",
+            "description": "Turn state of each open follow-up in `entries`, by its ID.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FollowUpTurnState"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
       },
       "RecordKind": {
         "type": "string",

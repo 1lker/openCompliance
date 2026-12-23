@@ -621,42 +621,49 @@ export function EngagementDetailSheet({
     onAuthFailure,
   });
 
+  // The ledger loads a page at a time; where each record stands must not depend on which pages are loaded.
+  const recordFeedback = detail?.recordFeedback;
+  const recordEntries = useMemo(() => {
+    if (!recordFeedback) return feedbackEntries;
+    const loaded = new Set(feedbackEntries.map((entry) => entry.id));
+    return [...feedbackEntries, ...recordFeedback.entries.filter((entry) => !loaded.has(entry.id))];
+  }, [feedbackEntries, recordFeedback]);
   const hasExceptionDispositions = useMemo(
-    () => feedbackEntries.some((entry) => entry.kind === "disposition" && entry.disposition === "exception_noted"),
-    [feedbackEntries],
+    () => recordEntries.some((entry) => entry.kind === "disposition" && entry.disposition === "exception_noted"),
+    [recordEntries],
   );
   const dispositionsByTarget = useMemo(
-    () => latestDispositionsByTarget(feedbackEntries),
-    [feedbackEntries],
+    () => latestDispositionsByTarget(recordEntries),
+    [recordEntries],
   );
   const inspectedPolicyFollowUps = useMemo(
     () => (inspectedPolicy
-      ? followUpsForTarget(feedbackEntries, {
+      ? followUpsForTarget(recordEntries, {
           kind: "policy_version",
           policyId: inspectedPolicy.policyId,
           revision: inspectedPolicy.revision,
         })
       : []),
-    [feedbackEntries, inspectedPolicy],
+    [recordEntries, inspectedPolicy],
   );
   const inspectedRosterFollowUps = useMemo(
     () => (inspectedPolicyRosterId
-      ? followUpsForTarget(feedbackEntries, {
+      ? followUpsForTarget(recordEntries, {
           kind: "policy_roster",
           policyRosterId: inspectedPolicyRosterId,
         })
       : []),
-    [feedbackEntries, inspectedPolicyRosterId],
+    [recordEntries, inspectedPolicyRosterId],
   );
   const inspectedControlFollowUps = useMemo(
     () => (inspectedControl
-      ? followUpsForTarget(feedbackEntries, {
+      ? followUpsForTarget(recordEntries, {
           kind: "control",
           controlId: inspectedControl.controlId,
           revision: inspectedControl.revision,
         })
       : []),
-    [feedbackEntries, inspectedControl],
+    [recordEntries, inspectedControl],
   );
   const readEngagementNonconformities = useCallback(
     (before: string | null, signal: AbortSignal) =>
@@ -682,16 +689,16 @@ export function EngagementDetailSheet({
   const isoSoaDispositions = useMemo(() => {
     const soaId = detail?.iso27001Soa?.id;
     if (!soaId) return [];
-    return feedbackEntries.filter(
+    return recordEntries.filter(
       (entry) => entry.kind === "disposition"
         && entry.selection.kind === "iso27001_soa"
         && entry.selection.soaVersionId === soaId,
     );
-  }, [detail?.iso27001Soa?.id, feedbackEntries]);
+  }, [detail?.iso27001Soa?.id, recordEntries]);
 
   const riskSnapshotDispositions = useMemo(() => {
     const map = new Map<string, AuditFeedbackEvent[]>();
-    for (const entry of feedbackEntries) {
+    for (const entry of recordEntries) {
       if (entry.kind === "disposition" && entry.selection.kind === "risk_snapshot") {
         const list = map.get(entry.selection.snapshotId) ?? [];
         list.push(entry);
@@ -699,7 +706,7 @@ export function EngagementDetailSheet({
       }
     }
     return map;
-  }, [feedbackEntries]);
+  }, [recordEntries]);
 
   const prowlerChecks = useMemo(() => {
     if (!detail) return [];
@@ -2074,13 +2081,12 @@ export function EngagementDetailSheet({
                         const showWithdrawMenu = canManageProgram && !locked && !isWithdrawn;
                         const itemDisposition = !isWithdrawn ? dispositionsByTarget.get(key) : undefined;
                         const itemOpenFollowUps = !isWithdrawn
-                          ? followUpsForTarget(feedbackEntries, selection)
+                          ? followUpsForTarget(recordEntries, selection)
                             .map((entry) => ({
                               ...entry,
                               turnState: feedbackFollowUpStates[entry.id]
-                                ?? (entry.resolved
-                                  ? "resolved"
-                                  : entry.replyCount > 0
+                                ?? (entry.resolved ? "resolved" : recordFeedback?.followUpStates[entry.id])
+                                ?? (entry.replyCount > 0
                                     ? "waiting_on_reviewer"
                                     : "waiting_on_operator"),
                             }))

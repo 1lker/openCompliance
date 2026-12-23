@@ -1,10 +1,10 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::{
     AuditEngagement, AuditSelection, ENGAGEMENT_FIELDS, MAX_SELECTIONS, PEOPLE_SQL, SCOPE,
     assurance::assurance_sql,
-    period::{Governing, GoverningDateKind, PERIOD_STATE_SQL},
+    period::{self, Governing, GoverningDateKind, PERIOD_STATE_SQL},
 };
 use crate::{
     AppError, AppState, ErrorCode,
@@ -14,51 +14,69 @@ use crate::{
     github_store::{self, ReviewCapture},
 };
 
-pub(super) async fn attach(
-    state: &AppState,
+/// Attaches the reports among the selected records. `attach_checks` attaches the checks.
+pub(super) async fn attach_reports(
     tx: &mut Transaction<'_, Postgres>,
-    actor: &Member,
     engagement: &AuditEngagement,
-    selection: &AuditSelection,
+    selections: &[&AuditSelection],
 ) -> Result<(), AppError> {
-    let inserted = match selection {
-        AuditSelection::Check { check_id, evidence_revision_digest } => {
-            let governing = pin_check(state, tx, actor, check_id, evidence_revision_digest).await?;
-            if !governing.inside(engagement.window()) {
-                return Err(selection_unavailable());
-            }
-            let effective_on = governing.date;
-            sqlx::query(
-                "INSERT INTO audit_engagement_checks (workspace_id, engagement_id, check_id, evidence_revision_digest, effective_on)
-                 VALUES ($1, $2, $3, $4, $5)",
-            )
-            .bind(&actor.workspace_id)
-            .bind(&engagement.id)
-            .bind(check_id)
-            .bind(evidence_revision_digest)
-            .bind(effective_on)
-            .execute(&mut **tx)
-            .await
-        }
-        AuditSelection::Report { finding_id, report_id } => sqlx::query(
+    for selection in selections {
+        let AuditSelection::Report {
+            finding_id,
+            report_id,
+        } = selection
+        else {
+            continue;
+        };
+        let inserted = sqlx::query(
             "INSERT INTO audit_engagement_reports (workspace_id, engagement_id, finding_id, report_id)
              SELECT workspace_id, $2, finding_id, id FROM external_finding_reports
              WHERE workspace_id = $1 AND finding_id = $3 AND id = $4
                AND ($5::date IS NULL OR assessed_on >= $5) AND assessed_on < $6",
         )
-        .bind(&actor.workspace_id)
+        .bind(&engagement.workspace_id)
         .bind(&engagement.id)
         .bind(finding_id)
         .bind(report_id)
         .bind(engagement.window().from)
         .bind(engagement.window().until)
         .execute(&mut **tx)
-        .await,
+        .await
+        .map_err(errors::database_input)?;
+        if inserted.rows_affected() != 1 {
+            return Err(selection_unavailable());
+        }
     }
+    Ok(())
+}
+
+/// Attaches the checks `period::refusals` has just pinned in this transaction, in one statement.
+/// Their rows stay locked, so what it read about them still holds.
+pub(super) async fn attach_checks(
+    tx: &mut Transaction<'_, Postgres>,
+    engagement: &AuditEngagement,
+    pinned: &[period::PinnedCheck],
+) -> Result<(), AppError> {
+    if pinned.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<&str> = pinned.iter().map(|check| check.check_id.as_str()).collect();
+    let digests: Vec<&str> = pinned.iter().map(|check| check.digest.as_str()).collect();
+    let dates: Vec<NaiveDate> = pinned.iter().map(|check| check.effective_on).collect();
+    sqlx::query(
+        "INSERT INTO audit_engagement_checks
+             (workspace_id, engagement_id, check_id, evidence_revision_digest, effective_on)
+         SELECT $1, $2, c.check_id, c.digest, c.effective_on
+         FROM unnest($3::text[], $4::text[], $5::date[]) AS c (check_id, digest, effective_on)",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind(&ids)
+    .bind(&digests)
+    .bind(&dates)
+    .execute(&mut **tx)
+    .await
     .map_err(errors::database_input)?;
-    if inserted.rows_affected() != 1 {
-        return Err(selection_unavailable());
-    }
     Ok(())
 }
 

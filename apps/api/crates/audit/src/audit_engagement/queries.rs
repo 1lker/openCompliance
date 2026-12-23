@@ -14,7 +14,7 @@ use super::{
     MAX_ENGAGEMENT_RECORDS, PAGE_SIZE, PEOPLE_SQL, PinnedSelection, ReviewEvidenceKind,
     ReviewKindSummary, ReviewSummary, SCOPE, applicability_statement,
     assurance::assurance_sql,
-    controls, document_versions, engagement_in_scope, event, github_window_sample,
+    controls, document_versions, engagement_in_scope, event, feedback, github_window_sample,
     governance_records, handoff, iso27001_soa, manual_evidence, named_selections,
     period::{PERIOD_STATE_SQL, PeriodState},
     policies, policy_rosters, prowler, responsibilities, risk_snapshots, risks, team,
@@ -539,6 +539,7 @@ pub async fn read(
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
     let review_summary =
         review_summary(&mut tx, &engagement, &selections, &document_versions).await?;
+    let record_feedback = feedback::record_feedback(&mut tx, &member, &engagement).await?;
     let feedback_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit_engagement_feedback
          WHERE workspace_id = $1 AND engagement_id = $2",
@@ -643,6 +644,7 @@ pub async fn read(
         feedback_count,
         has_feedback: feedback_count > 0,
         review_summary,
+        record_feedback,
     }))
 }
 
