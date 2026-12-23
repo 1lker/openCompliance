@@ -396,8 +396,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
 - The other connectors name what failed too, instead of a provider ID: people by email or display name (Slack, Entra ID,
   1Password, JumpCloud, Tailscale, Google Workspace, KnowBe4, BambooHR, Rippling, Deel, Vercel, Netlify, Render), devices by
-  their name (Intune, Jamf Pro, Kandji, Fleet, SentinelOne, Sophos, CrowdStrike, Microsoft Defender), and projects,
-  sites, services, incidents and issues by their title. A record without a name keeps its ID, and accepted exceptions
+  their name (Intune, Jamf Pro, Kandji, Fleet, SentinelOne, Sophos, CrowdStrike, Microsoft Defender, Qualys, Tenable),
+  and projects, sites, services, incidents and issues by their title. A record without a name keeps its ID, and accepted exceptions
   still match on the ID. When a Cloudflare account has no active domain, the test says so and says it once.
 - Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
   administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
