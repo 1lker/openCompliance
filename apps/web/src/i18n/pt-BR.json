@@ -118,7 +118,7 @@
     "passwordLoading": "Carregando suas formas de acesso",
     "setPassword": "Definir senha",
     "setPasswordNotice": "Defina uma senha antes de sair",
-    "setPasswordNoticeDetail": "O link que você usou para entrar funciona só uma vez. Sem uma senha, você precisará de um novo link para voltar.",
+    "setPasswordNoticeDetail": "O link que você usou para entrar funciona só uma vez; sem uma senha, você precisará de um novo para voltar.",
     "replacePassword": "Definir uma nova senha",
     "replaceEffect": "A senha esquecida deixa de funcionar, junto com o aplicativo autenticador e os códigos de recuperação. Suas outras sessões são encerradas.",
     "changePassword": "Alterar senha",

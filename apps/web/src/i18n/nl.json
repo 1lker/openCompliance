@@ -118,7 +118,7 @@
     "passwordLoading": "Je inlogmethoden worden geladen",
     "setPassword": "Wachtwoord instellen",
     "setPasswordNotice": "Stel een wachtwoord in voordat je je afmeldt",
-    "setPasswordNoticeDetail": "De link waarmee je bent ingelogd, werkt maar één keer. Zonder wachtwoord heb je een nieuwe link nodig om terug te komen.",
+    "setPasswordNoticeDetail": "De link waarmee je bent ingelogd, werkt maar één keer, dus zonder wachtwoord heb je een nieuwe nodig om terug te komen.",
     "replacePassword": "Nieuw wachtwoord instellen",
     "replaceEffect": "Het vergeten wachtwoord werkt niet meer, net als de bijbehorende authenticatie-app en herstelcodes. Je andere sessies worden uitgelogd.",
     "changePassword": "Wachtwoord wijzigen",

@@ -118,7 +118,7 @@
     "passwordLoading": "Loading your sign-in methods",
     "setPassword": "Set password",
     "setPasswordNotice": "Set a password before you sign out",
-    "setPasswordNoticeDetail": "The link you signed in with works only once. Without a password you need a new link to come back.",
+    "setPasswordNoticeDetail": "The link you signed in with works only once, so without a password you need a new one to come back.",
     "replacePassword": "Set a new password",
     "replaceEffect": "The password you forgot stops working, with its authenticator app and recovery codes. Your other sessions are signed out.",
     "changePassword": "Change password",

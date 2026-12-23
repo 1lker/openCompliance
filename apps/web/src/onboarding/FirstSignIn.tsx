@@ -24,7 +24,7 @@ import { memberKeys } from "../members/queries";
 import { addMember, type MemberPreset } from "../members/transport";
 import {
   CLOUD_PROVIDER_LABELS, CODE_HOST_LABELS, DATA_KIND_LABELS, DEVICE_MANAGEMENT_LABELS, HEADCOUNT_LABELS, HR_SYSTEM_LABELS,
-  IDENTITY_PROVIDER_LABELS, MARKET_LABELS, PROFILE_STEPS, frameworkOrder, suggestedConnectors, suggestedFrameworks,
+  IDENTITY_PROVIDER_LABELS, MARKET_LABELS, PROFILE_STEPS, suggestedConnectors, suggestedFrameworks,
 } from "../program-profile/options";
 import {
   EMPTY_ANSWERS, programProfileKeys, programProfileQuery, saveProgramProfile, type ProgramAnswers, type ProgramProfile,
@@ -164,8 +164,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
     entry.kind === "family" || isEntryActive(entry) || (entry.pack.origin === "shipped" && !entry.pack.superseded)), [packs.data]);
   const suggested = useMemo(() => new Set(suggestedFrameworks(answers).map((entry) => entry.framework)), [answers]);
   const isSuggested = (entry: FrameworkEntry) => suggested.has(activationPack(entry)?.framework ?? "");
-  const place = (entry: FrameworkEntry) => frameworkOrder(activationPack(entry)?.framework ?? "", suggested);
-  const ordered = [...entries].sort((a, b) => place(a) - place(b));
+  const ordered = [...entries].sort((a, b) => Number(isSuggested(b)) - Number(isSuggested(a)));
   const selected = chosen ?? ordered.filter((entry) => isSuggested(entry) && !isEntryActive(entry)).map((entry) => entry.key);
   const picked = ordered.filter((entry) => isEntryActive(entry) || selected.includes(entry.key));
   const suggestedCount = ordered.filter(isSuggested).length;

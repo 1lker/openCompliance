@@ -118,7 +118,7 @@
     "passwordLoading": "サインイン方法を読み込んでいます",
     "setPassword": "パスワードを設定",
     "setPasswordNotice": "サインアウトする前にパスワードを設定してください",
-    "setPasswordNoticeDetail": "サインインに使ったリンクは一度しか使えません。パスワードがないと、次にサインインするとき新しいリンクが必要です。",
+    "setPasswordNoticeDetail": "サインインに使ったリンクは一度しか使えないため、パスワードがないと次回は新しいリンクが必要です。",
     "replacePassword": "新しいパスワードを設定",
     "replaceEffect": "忘れたパスワードは、その認証アプリと復旧コードとともに使えなくなります。ほかのセッションはサインアウトされます。",
     "changePassword": "パスワードを変更",

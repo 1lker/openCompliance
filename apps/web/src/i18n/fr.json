@@ -68,7 +68,7 @@
     "passwordLoading": "Chargement de vos méthodes de connexion",
     "setPassword": "Définir un mot de passe",
     "setPasswordNotice": "Définissez un mot de passe avant de vous déconnecter",
-    "setPasswordNoticeDetail": "Le lien avec lequel vous vous êtes connecté ne fonctionne qu’une fois. Sans mot de passe, il vous faudra un nouveau lien pour revenir.",
+    "setPasswordNoticeDetail": "Votre lien de connexion ne fonctionne qu’une fois : sans mot de passe, il vous en faudra un nouveau pour revenir.",
     "replacePassword": "Définir un nouveau mot de passe",
     "replaceEffect": "Le mot de passe oublié cesse de fonctionner, ainsi que son application d’authentification et ses codes de récupération. Vos autres sessions sont déconnectées.",
     "changePassword": "Modifier le mot de passe",

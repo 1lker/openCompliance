@@ -68,7 +68,7 @@
     "passwordLoading": "Caricamento dei metodi di accesso",
     "setPassword": "Imposta password",
     "setPasswordNotice": "Impostare una password prima di uscire",
-    "setPasswordNoticeDetail": "Il link usato per accedere funziona una sola volta. Senza password serve un nuovo link per rientrare.",
+    "setPasswordNoticeDetail": "Il link usato per accedere funziona una sola volta: senza password ne serve uno nuovo per rientrare.",
     "replacePassword": "Imposta una nuova password",
     "replaceEffect": "La password dimenticata smette di funzionare, insieme all’app di autenticazione e ai codici di recupero. Le altre sessioni vengono disconnesse.",
     "changePassword": "Modifica password",

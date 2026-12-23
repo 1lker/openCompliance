@@ -118,7 +118,7 @@
     "passwordLoading": "Ihre Anmeldemethoden werden geladen",
     "setPassword": "Passwort festlegen",
     "setPasswordNotice": "Legen Sie ein Passwort fest, bevor Sie sich abmelden",
-    "setPasswordNoticeDetail": "Der Link, mit dem Sie sich angemeldet haben, funktioniert nur einmal. Ohne Passwort brauchen Sie für die nächste Anmeldung einen neuen Link.",
+    "setPasswordNoticeDetail": "Ihr Anmeldelink funktioniert nur einmal, ohne Passwort brauchen Sie für die nächste Anmeldung also einen neuen.",
     "replacePassword": "Neues Passwort festlegen",
     "replaceEffect": "Das vergessene Passwort funktioniert nicht mehr, ebenso seine Authentifizierungs-App und Wiederherstellungscodes. Ihre anderen Sitzungen werden abgemeldet.",
     "changePassword": "Passwort ändern",

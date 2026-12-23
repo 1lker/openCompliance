@@ -112,16 +112,6 @@ export function suggestedFrameworks(answers: Answers): FrameworkSuggestion[] {
   return suggestions;
 }
 
-/** The frameworks buyers ask for most, wherever they are: what the setup lists next to the ones it suggests. */
-const WIDELY_ASKED = ["aicpa-soc2-security", "iso-iec-27001", "eu-gdpr", "pci-dss", "hipaa-security-rule", "nist-csf"];
-
-/** A framework's place in a list of choices: the suggested first, then the widely asked, then the rest. */
-export function frameworkOrder(framework: string, suggested: { has: (framework: string) => boolean }): number {
-  if (suggested.has(framework)) return 0;
-  const place = WIDELY_ASKED.indexOf(framework);
-  return place === -1 ? WIDELY_ASKED.length + 1 : place + 1;
-}
-
 /** The connectors that match the systems named, each once, in the order the questions ask. */
 export function suggestedConnectors(answers: Answers): ConnectorProvider[] {
   const named = [

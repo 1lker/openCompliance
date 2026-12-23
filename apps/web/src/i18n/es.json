@@ -118,7 +118,7 @@
     "passwordLoading": "Cargando sus métodos de inicio de sesión",
     "setPassword": "Establecer contraseña",
     "setPasswordNotice": "Establezca una contraseña antes de cerrar sesión",
-    "setPasswordNoticeDetail": "El enlace con el que inició sesión funciona una sola vez. Sin contraseña necesitará un enlace nuevo para volver.",
+    "setPasswordNoticeDetail": "El enlace con el que inició sesión funciona una sola vez, así que sin contraseña necesitará uno nuevo para volver.",
     "replacePassword": "Establecer una contraseña nueva",
     "replaceEffect": "La contraseña olvidada deja de funcionar, junto con su aplicación de autenticación y sus códigos de recuperación. Se cierran sus otras sesiones.",
     "changePassword": "Cambiar contraseña",
