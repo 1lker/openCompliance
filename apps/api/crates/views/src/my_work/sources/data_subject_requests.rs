@@ -1,9 +1,10 @@
 use open_compliance_audit::data_subject_requests::store::DSR_OWNERS;
 
 use super::super::{Source, WorkAction, WorkKind};
-use crate::control_register::TODAY_UTC;
+use crate::{control_register::TODAY_UTC, route_guard::PRIVACY};
 
-/// Open data subject requests owned by the member, governed by their live statutory GDPR Art. 12(3)
+/// Open data subject requests owned by the member. One that nobody who may own it still owns goes to
+/// the members who can assign it, since the legal deadline runs on without them. Governed by their live statutory GDPR Art. 12(3)
 /// deadline (initial or extended due date plus completed and active identity-verification wait
 /// pause days, matching `data_subject_requests::store`).
 ///
@@ -61,7 +62,14 @@ fn query(extra: &str) -> String {
 }
 
 fn items() -> String {
-    query("\n           AND d.owner_member_id = $2")
+    query(&format!(
+        "\n           AND (d.owner_member_id = $2 OR (NOT ({active}) AND EXISTS (
+               SELECT 1 FROM workspace_members reader
+               WHERE reader.workspace_id = $1 AND reader.member_id = $2 AND {assigns}
+           )))",
+        active = active_owner(),
+        assigns = PRIVACY.member_sql("reader"),
+    ))
 }
 
 fn everyone() -> String {

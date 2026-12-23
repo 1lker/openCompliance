@@ -2,7 +2,10 @@ use std::collections::BTreeMap;
 
 use sqlx::{PgConnection, Postgres, Transaction};
 
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    policy_steps::listed_policy_ids,
+};
 use crate::{
     AppError, AppState,
     access::Member,
@@ -45,7 +48,8 @@ pub(super) const EVIDENCE: Source = Source {
 
 /// Required policies of active shipped frameworks whose adopted carrier control has no current
 /// linked policy in force, assigned to the carrier control's owner when that owner manages the
-/// program, or to program management otherwise.
+/// program, or to program management otherwise. A linked policy that waits to be published or was sent
+/// back is listed by `policy_steps` instead.
 pub(super) const POLICIES: Source = Source {
     kind: WorkKind::SetupPolicy,
     action: WorkAction::PublishPolicy,
@@ -240,8 +244,14 @@ fn policy_items_where(owner_clause: &str) -> String {
                  AND l.unlinked_at IS NULL
                  AND p.retired_at IS NULL
                  AND lc.state = 'in_force'
+           )
+           AND c.id NOT IN (
+               SELECT l.control_id FROM program_policy_control_links l
+               WHERE l.workspace_id = $1 AND l.unlinked_at IS NULL
+                 AND l.policy_id::text IN ({listed})
            ){owner_clause}",
         controls = current_control_definitions(),
+        listed = listed_policy_ids(),
     )
 }
 

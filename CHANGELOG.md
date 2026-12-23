@@ -13,6 +13,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   documentation and was not tried on a real organization yet.
 - Removing the AWS connection also removes the accounts added beside it, so a later setup does not read them unasked.
   A leaver's record keeps one AWS system when the connection moves to another account.
+- My work lists what it left out: evidence submitted for review, changes waiting for an approver, proposed
+  acceptances and false positives of vulnerabilities, unfinished actions of a risk's treatment plan, policies whose
+  periodic review is due, policies approved but not published or sent back for changes, documents that wait for
+  a signature, due reviews of AI systems, obligations, data protection impact assessments and transfer
+  assessments, and open actions of a management review. Each reaches only the people who can act on it. Two
+  evidence requests on one control show what each asks for, and a mention in a request's comments opens in My
+  work, where its assignee can answer.
+- Records whose owner left, or cannot open them, no longer wait on nobody: vendors, vulnerabilities, processing
+  activities, incident follow-ups and breach deadlines are in the program managers' My work, data subject requests
+  in that of the members who can assign them, and such assets count as assets without an owner. A corrective
+  action leaves its owner's queue once they report it completed, because only someone else may verify it.
+- A message on an audit request that is sent twice, for example after a lost connection, is stored once.
 
 ## 0.2.0 (2026-12-23)
 
