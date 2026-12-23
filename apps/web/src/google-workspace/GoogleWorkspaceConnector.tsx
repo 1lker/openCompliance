@@ -497,6 +497,7 @@ export default function GoogleWorkspaceConnector({
       overlays={overlays}
       results={{
         rows: googleTestRows(viewState.latest),
+        completeFor: "google_workspace",
         connection: { disconnected: blocked, running: runRequested, nextRunAt: scheduleEnabled ? schedule?.nextRunAt ?? null : null, latestRun: null },
       }}
     >
