@@ -9844,6 +9844,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same message sent again within two minutes; nothing was added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Message posted",
             "content": {
@@ -42057,6 +42067,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The signed PDF could not show some characters of the text or the name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
@@ -42522,6 +42542,88 @@
           },
           "500": {
             "description": "Document could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/documents/{id}/uses": {
+      "get": {
+        "tags": [
+          "control_register::document_uses"
+        ],
+        "operationId": "listEvidenceDocumentUses",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each evidence item the document is linked to and each control it is evidence for itself, with its newest version there and until when it counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUses"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot open the document; the attempt is recorded; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Uses could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -52887,6 +52989,16 @@
               }
             }
           },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Export unavailable",
             "content": {
@@ -61711,6 +61823,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "allowMissingCharacters",
+            "in": "path",
+            "description": "Take the file with a mark in the place of each character it cannot show. Without it such a\nfile is refused with those characters named.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -61765,6 +61886,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -66232,6 +66363,17 @@
           "control_register::policies::pdf"
         ],
         "operationId": "downloadPoliciesInForcePdf",
+        "parameters": [
+          {
+            "name": "allowMissingCharacters",
+            "in": "path",
+            "description": "Take the file with a mark in the place of each character it cannot show. Without it such a\nfile is refused with those characters named.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "One PDF with the revision in force of every policy that is not retired, each from a new page, in title order",
@@ -66274,6 +66416,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the texts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -69165,6 +69317,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "allowMissingCharacters",
+            "in": "path",
+            "description": "Take the file with a mark in the place of each character it cannot show. Without it such a\nfile is refused with those characters named.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -69229,6 +69390,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -78027,6 +78198,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The PDF record could not show some characters of the name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "public"
@@ -84122,6 +84303,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The signed PDF could not show some characters of the text or the title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -84188,6 +84379,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The certificate could not show some characters of the name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -84940,6 +85141,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -86490,6 +86701,280 @@
         "x-required-capability": "test_settings:workspace"
       }
     },
+    "/api/test-catalog/{ruleId}/ticket": {
+      "get": {
+        "tags": [
+          "test_tickets"
+        ],
+        "operationId": "readTestTicket",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The test's or custom rule's identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest ticket opened from the test with the status last read, and where a new one would go",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestTicketView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role may not read tickets; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The ticket could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      },
+      "post": {
+        "tags": [
+          "test_tickets"
+        ],
+        "operationId": "openTestTicket",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The test's or custom rule's identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenTestTicket"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The ticket was created in the connected tracker with exactly this text, and its link is kept on the test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestTicketView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid title or description",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "tickets_not_connected: no tracker is connected, or tickets now go somewhere else than `destination`; test_not_failing: the latest results do not fail; ticket_already_open: the test's ticket is not closed yet; ticket_may_exist: the last ticket may still be open, so `another` must say that a second one is wanted; connector_unavailable: this server connects no real account; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "tracker_key_refused: the tracker refused the key; tracker_issue_refused: it refused the issue, for example for a field the project requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The ticket could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "tracker_unavailable: nothing was created; ticket_outcome_unknown: the tracker did not answer, so the ticket may exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/test-catalog/{ruleId}/ticket/draft": {
+      "get": {
+        "tags": [
+          "test_tickets"
+        ],
+        "operationId": "draftTestTicket",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "The test's or custom rule's identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a ticket for the test's failing results would say. Nothing is sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketDraft"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "tickets_not_connected: no tracker is connected; test_not_failing: the latest results do not fail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The results could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/test-selection": {
       "get": {
         "tags": [
@@ -86660,6 +87145,316 @@
           },
           "404": {
             "description": "No such connector",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/ticket-connection": {
+      "get": {
+        "tags": [
+          "test_tickets"
+        ],
+        "operationId": "readTicketConnection",
+        "responses": {
+          "200": {
+            "description": "Where tickets from failed tests go, without the key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "test_tickets"
+        ],
+        "operationId": "saveTicketConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveTicketConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved after the tracker confirmed the team or project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is missing or malformed, or the key cannot create issues in that team or project",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The server has no encryption secret, or connects no real account; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "tracker_key_refused: the tracker refused the key; tracker_site_unknown: no Jira site has the address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "tracker_unavailable: the tracker did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "test_tickets"
+        ],
+        "operationId": "removeTicketConnection",
+        "responses": {
+          "200": {
+            "description": "Removed with its key. Tickets already opened stay in the tracker and keep their link here, and their status is no longer read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This server connects no real account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/ticket-connection/targets": {
+      "post": {
+        "tags": [
+          "test_tickets"
+        ],
+        "operationId": "listTicketTargets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindTicketTargets"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The teams or projects the key can create issues in. Nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketTargets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A value is missing or malformed, or no saved key fits it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This server connects no real account; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "tracker_key_refused: the tracker refused the key; tracker_site_unknown: no Jira site has the address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "tracker_unavailable: the tracker did not answer",
             "content": {
               "application/json": {
                 "schema": {
@@ -88008,6 +88803,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF record of accepted terms could not show some characters of the new terms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -133948,6 +134753,106 @@
           }
         }
       },
+      "DocumentUse": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlTitle",
+          "itemName",
+          "version",
+          "isFileDeleted",
+          "evidenceOn",
+          "state",
+          "dueOn",
+          "cadence"
+        ],
+        "properties": {
+          "cadence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItemCadence",
+                "description": "How the evidence item is collected. Only `periodic` evidence can fall due. Null for\nevidence of the control itself."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day it counts, or counted when it is stale; null when no date ends it, and for\nstale evidence of the control itself, whose end no record keeps."
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The date that version is evidence for."
+          },
+          "isFileDeleted": {
+            "type": "boolean",
+            "description": "Whether that version's file was deleted; its fingerprint remains."
+          },
+          "itemName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The evidence item the document answers; null when it is evidence for the control itself."
+          },
+          "state": {
+            "$ref": "#/components/schemas/DocumentUseState"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The newest version of the document used here."
+          }
+        }
+      },
+      "DocumentUseState": {
+        "type": "string",
+        "description": "Whether the document counts today where it is used, on the server's clock.",
+        "enum": [
+          "current",
+          "due_soon",
+          "stale",
+          "other_evidence",
+          "awaiting_review",
+          "replaced",
+          "earlier_revision",
+          "file_deleted",
+          "not_applicable",
+          "item_retired",
+          "control_retired"
+        ]
+      },
+      "DocumentUses": {
+        "type": "object",
+        "required": [
+          "access",
+          "uses"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentUse"
+            }
+          }
+        }
+      },
       "DocumentVersion": {
         "type": "object",
         "required": [
@@ -134067,6 +134972,14 @@
               "$ref": "#/components/schemas/BreachNotice"
             },
             "description": "Breaches the public catalogue listed for the domain at readAt; empty when it listed none.\nAbsent when the catalogue could not be read, is switched off, or the read is older."
+          },
+          "breachesReadAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When `breaches` was read, set only when a later read could not read the catalogue and the\nstored notices were kept."
           },
           "email": {
             "$ref": "#/components/schemas/EmailSignal"
@@ -138636,6 +139549,7 @@
           "false_positive_already_decided",
           "false_positive_pending",
           "fleet_run_in_progress",
+          "pdf_characters_missing",
           "people_source_changed",
           "people_source_not_connected",
           "personio_run_in_progress",
@@ -139094,12 +140008,21 @@
           "supabase_run_in_progress",
           "tenable_vm_run_in_progress",
           "tenant_and_client_required",
+          "test_not_failing",
           "text_required",
           "threat_not_applicable",
+          "ticket_already_open",
+          "ticket_may_exist",
+          "ticket_outcome_unknown",
+          "tickets_not_connected",
           "tier_required",
           "token_seal_failed",
           "token_unavailable",
           "too_many_controls",
+          "tracker_issue_refused",
+          "tracker_key_refused",
+          "tracker_site_unknown",
+          "tracker_unavailable",
           "training_audience_empty",
           "training_audience_unknown",
           "training_completion_date_invalid",
@@ -142158,6 +143081,10 @@
           "format"
         ],
         "properties": {
+          "allowMissingCharacters": {
+            "type": "boolean",
+            "description": "Take a PDF with a mark in the place of each character it cannot show. Without it such a file\nis refused with those characters named."
+          },
           "approvalId": {
             "type": [
               "string",
@@ -142232,6 +143159,10 @@
           "format"
         ],
         "properties": {
+          "allowMissingCharacters": {
+            "type": "boolean",
+            "description": "Take a PDF with a mark in the place of each character it cannot show. Without it such a file\nis refused with those characters named."
+          },
           "format": {
             "$ref": "#/components/schemas/Soc2DocumentFormat"
           },
@@ -142662,6 +143593,25 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FindTicketTargets": {
+        "type": "object",
+        "required": [
+          "account"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/TicketAccount"
+          },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lists only the Jira projects whose name or key contains this."
           }
         },
         "additionalProperties": false
@@ -163725,6 +164675,26 @@
           }
         }
       },
+      "MissingCharacters": {
+        "type": "object",
+        "description": "Why a PDF was not written: characters of its text that it cannot show.",
+        "required": [
+          "error",
+          "characters"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each character once, in the order they appear; a long list ends early."
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          }
+        }
+      },
       "MongodbAtlasAccessListEntry": {
         "type": "object",
         "properties": {
@@ -171627,6 +172597,34 @@
             "type": "string"
           }
         }
+      },
+      "OpenTestTicket": {
+        "type": "object",
+        "description": "The text exactly as the person approved it.",
+        "required": [
+          "title",
+          "description",
+          "destination"
+        ],
+        "properties": {
+          "another": {
+            "type": "boolean",
+            "description": "The person knows the last ticket may still exist and opens another one."
+          },
+          "description": {
+            "type": "string",
+            "description": "Plain text, at most 10,000 characters: a paragraph per line, and `- ` starts a list item."
+          },
+          "destination": {
+            "$ref": "#/components/schemas/TicketDestination",
+            "description": "Where the form said the ticket goes. The server sends nothing anywhere else."
+          },
+          "title": {
+            "type": "string",
+            "description": "One line, at most 255 characters."
+          }
+        },
+        "additionalProperties": false
       },
       "OpenThreadCount": {
         "type": "object",
@@ -196694,6 +197692,29 @@
         },
         "additionalProperties": false
       },
+      "SaveTicketConnection": {
+        "type": "object",
+        "required": [
+          "account",
+          "targetId"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/TicketAccount"
+          },
+          "issueTypeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for Jira."
+          },
+          "targetId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SaveVendorQuestionnaireDraft": {
         "type": "object",
         "description": "Request body for saving or replacing a vendor's in-progress review questionnaire draft.",
@@ -209189,6 +210210,117 @@
           }
         }
       },
+      "TestTicket": {
+        "type": "object",
+        "description": "The latest ticket opened from a test.",
+        "required": [
+          "provider",
+          "key",
+          "url",
+          "state",
+          "statusName",
+          "statusReadAt",
+          "openedBy",
+          "openedAt"
+        ],
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As the tracker numbers it, such as `ENG-123`; null while `unconfirmed`."
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/TicketProvider"
+          },
+          "state": {
+            "$ref": "#/components/schemas/TestTicketState"
+          },
+          "statusName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The status as the tracker names it; null until it was read."
+          },
+          "statusReadAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TestTicketState": {
+        "type": "string",
+        "enum": [
+          "unconfirmed",
+          "open",
+          "closed",
+          "removed",
+          "not_visible",
+          "unfollowed"
+        ]
+      },
+      "TestTicketView": {
+        "type": "object",
+        "description": "A test's ticket, and where the next one would go.",
+        "required": [
+          "access",
+          "ruleId",
+          "ticket",
+          "destination",
+          "canConnect"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canConnect": {
+            "type": "boolean",
+            "description": "An administrator can connect a tracker on this server."
+          },
+          "destination": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TicketDestination",
+                "description": "Null while no tracker is connected."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "ticket": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TestTicket"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "ThreadResolutionChange": {
         "type": "object",
         "description": "Resolves or reopens a thread as the signed-in member.",
@@ -209340,6 +210472,335 @@
           "environmental",
           "technical"
         ]
+      },
+      "TicketAccount": {
+        "type": "object",
+        "description": "What opens the tracker: a key, and for Jira the site and the account it belongs to.",
+        "required": [
+          "provider"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The email of the Atlassian account the token belongs to."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/TicketProvider"
+          },
+          "site": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Jira site, such as `example.atlassian.net`."
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A Linear API key or a Jira API token. Leave it out to keep the saved one, which works only\nfor the same provider, site and email.",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "TicketConnection": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TicketDestination"
+          },
+          {
+            "type": "object",
+            "required": [
+              "readable"
+            ],
+            "properties": {
+              "accountEmail": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "keyRefusedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the tracker first refused the saved key, for example because it expired; absent while\nthe key works."
+              },
+              "readable": {
+                "type": "boolean",
+                "description": "False when the server cannot open the saved key (another encryption secret)."
+              }
+            }
+          }
+        ],
+        "description": "The connection as saved, without its key."
+      },
+      "TicketDestination": {
+        "type": "object",
+        "description": "Where a ticket goes. The form that shows it sends it back with the text.",
+        "required": [
+          "provider",
+          "accountId",
+          "accountName",
+          "targetId",
+          "targetName"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string",
+            "description": "The Linear workspace's name or the Jira site's host."
+          },
+          "issueTypeId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issueTypeName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the Jira issue will be; absent for Linear."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/TicketProvider"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string",
+            "description": "The team or project, with its key."
+          }
+        },
+        "additionalProperties": false
+      },
+      "TicketDraft": {
+        "type": "object",
+        "description": "What a ticket would say, for the person to read and change before anything is sent.",
+        "required": [
+          "access",
+          "ruleId",
+          "title",
+          "checks",
+          "howToFix",
+          "failing",
+          "moreResults",
+          "destination"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checks": {
+            "type": "string",
+            "description": "What the test checks."
+          },
+          "destination": {
+            "$ref": "#/components/schemas/TicketDestination"
+          },
+          "failing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketFailure"
+            }
+          },
+          "howToFix": {
+            "type": "string",
+            "description": "How to fix it, or for a custom test what makes it pass."
+          },
+          "moreResults": {
+            "type": "integer",
+            "description": "Failing results beyond those listed.",
+            "minimum": 0
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TicketFailure": {
+        "type": "object",
+        "description": "One failing result of a test: an account, repository or subject, and what fails in it.",
+        "required": [
+          "name",
+          "nameMayIdentify",
+          "resources",
+          "mayIdentify",
+          "more",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the result says, when it names no resource. It may name people, too."
+          },
+          "mayIdentify": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Those that are, or may be, people, accounts or a person's devices. A ticket counts them and\nleaves their names out unless the member adds them."
+          },
+          "more": {
+            "type": "integer",
+            "description": "Failing resources beyond those named.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "The account, repository or subject the test read."
+          },
+          "nameMayIdentify": {
+            "type": "boolean",
+            "description": "Whether `name` may identify a person, so a ticket leaves it out unless the member adds it."
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The failing resources the result names that are known not to be people."
+          }
+        }
+      },
+      "TicketIssueType": {
+        "type": "object",
+        "description": "One kind of issue a Jira project takes.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "TicketProvider": {
+        "type": "string",
+        "enum": [
+          "linear",
+          "jira"
+        ]
+      },
+      "TicketSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "canSaveSecrets",
+          "canChange",
+          "openTickets"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canChange": {
+            "type": "boolean",
+            "description": "False on the example, demo and read-only servers, which connect no real account."
+          },
+          "canSaveSecrets": {
+            "type": "boolean",
+            "description": "The server can seal a key (it has an encryption secret)."
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TicketConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "openTickets": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tickets not closed in the tracker yet, which removing the connection stops following."
+          }
+        }
+      },
+      "TicketTarget": {
+        "type": "object",
+        "description": "A Linear team or a Jira project tickets can go to.",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "issueTypes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "issueTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketIssueType"
+            },
+            "description": "What a Jira issue can be, without sub-tasks; empty for Linear."
+          },
+          "key": {
+            "type": "string",
+            "description": "The key in front of its issue numbers, such as `ENG`."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "TicketTargets": {
+        "type": "object",
+        "required": [
+          "access",
+          "accountName",
+          "targets",
+          "incomplete"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "incomplete": {
+            "type": "boolean",
+            "description": "There are more than are listed, so the person searches for the one they need."
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketTarget"
+            },
+            "description": "The teams or projects the key can create issues in."
+          }
+        }
       },
       "Tier": {
         "type": "string",
@@ -216061,12 +217522,21 @@
         "description": "How many of the signals hold for a vendor: email-domain protection, TLS and security.txt\neach hold when they are met on every listed domain; the trust page when the vendor's record\nnames a trust or security page. A count of facts, never a rating.",
         "required": [
           "met",
-          "total"
+          "total",
+          "readAt"
         ],
         "properties": {
           "met": {
             "type": "integer",
             "format": "int32"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the oldest listed domain was last read; null when one has never been read."
           },
           "total": {
             "type": "integer",
@@ -218379,7 +219849,18 @@
           "sign_off_access_review",
           "answer_audit_request",
           "send_audit_answer",
-          "decide_audit_answer"
+          "decide_audit_answer",
+          "review_evidence",
+          "approve_change",
+          "decide_vulnerability_acceptance",
+          "confirm_false_positive",
+          "open_risk_treatment",
+          "record_policy_review",
+          "revise_policy",
+          "sign_document",
+          "review_governance_record",
+          "review_privacy_assessment",
+          "complete_management_review_action"
         ]
       },
       "WorkCheckAccount": {
@@ -218682,7 +220163,20 @@
           "ad_hoc_task",
           "offboarding_overdue",
           "access_review",
-          "audit_request"
+          "audit_request",
+          "evidence_review",
+          "change_approval",
+          "vulnerability_decision",
+          "risk_treatment_item",
+          "policy_review",
+          "policy_publication",
+          "policy_changes",
+          "document_signature",
+          "ai_system_review",
+          "obligation_review",
+          "dpia_review",
+          "transfer_assessment_review",
+          "management_review_action"
         ]
       },
       "WorkModel": {

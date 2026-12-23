@@ -292,6 +292,20 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
+    // The PDF record of the acceptance has to show the name it was signed with.
+    let (status, refused) = call_json(
+        &fx.app,
+        Method::POST,
+        &format!("{grant_uri}/accept"),
+        None,
+        Some(json!({ "name": "Ana லீ", "ndaVersion": 1 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        refused,
+        json!({"error":"pdf_characters_missing","characters":["ல","ீ"]})
+    );
     let (status, accepted) = call_json(
         &fx.app,
         Method::POST,

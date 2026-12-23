@@ -579,6 +579,7 @@
     "tenable_vm_collected": "Se ejecutó la comprobación de Tenable VM",
     "tenable_vm_schedule_configured": "Programación de Tenable VM actualizada",
     "test_setting_changed": "Se modificó un ajuste de la prueba",
+    "test_ticket_requested": "Ticket enviado desde una prueba",
     "trust_center_access_approved": "Solicitud de acceso al Centro de confianza aprobada",
     "trust_center_access_declined": "Solicitud de acceso al Centro de confianza denegada",
     "trust_center_access_link_reissued": "Se emitió un nuevo enlace de acceso al Centro de confianza",

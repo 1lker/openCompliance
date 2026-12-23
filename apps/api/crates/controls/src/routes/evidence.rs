@@ -236,6 +236,13 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/documents/{id}/uses",
+            route_guard::get(
+                MembersRecordingRefusals(OWN_CONTROLS),
+                control_register::document_uses::list,
+            ),
+        )
+        .route(
             "/documents/{id}/versions",
             route_guard::post(
                 MembersRecordingRefusals(OWN_CONTROLS),

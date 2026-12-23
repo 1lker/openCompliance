@@ -503,7 +503,8 @@
     "withdrawn": "Die für Sie freigegebenen Dokumente wurden zurückgezogen. Bitten Sie die Organisation um einen neuen Link.",
     "after": "Nach Ihrer Zustimmung",
     "error": "Zustimmung konnte nicht erfasst werden. Versuchen Sie es erneut.",
-    "pageTitle": "{{title}} – freigegebene Dokumente"
+    "pageTitle": "{{title}} – freigegebene Dokumente",
+    "nameCharacters": "Der PDF-Nachweis kann diese Zeichen Ihres Namens nicht darstellen: {{characters}}. Schreiben Sie Ihren Namen in lateinischen Buchstaben."
   },
   "fullName": "Vollständiger Name",
   "downloadTitle": "{{title}} herunterladen",

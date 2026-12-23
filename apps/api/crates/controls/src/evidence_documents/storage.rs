@@ -106,7 +106,7 @@ pub fn attachment(content_type: &str, file_name: &str, bytes: Vec<u8>) -> Respon
 
 /// A document in the member's workspace. Another workspace's document, or one the member may not
 /// read, is reported exactly like a missing one.
-pub(super) async fn workspace_document(
+pub(crate) async fn workspace_document(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,

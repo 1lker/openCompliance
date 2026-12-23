@@ -17,6 +17,7 @@ import {
   type PolicyRosterSourceKind,
 } from "../policies/transport";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
+import { ALLOW_MISSING_CHARACTERS } from "../pdf-characters/missingCharacters";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload, readApiError } from "../shared/apiError";
 import {
@@ -438,8 +439,13 @@ export function assignedPolicyPdfPath(assignmentId: string) {
 }
 
 /** The assigned revision's PDF, read first so a failure is reported on the page instead of replacing it. */
-export async function downloadAssignedPolicyPdf(assignmentId: string, signal: AbortSignal): Promise<DownloadedExport> {
-  const response = await fetch(assignedPolicyPdfPath(assignmentId), { method: "GET", cache: "no-store", signal });
+export async function downloadAssignedPolicyPdf(
+  assignmentId: string,
+  signal: AbortSignal,
+  allowMissingCharacters = false,
+): Promise<DownloadedExport> {
+  const query = allowMissingCharacters ? `?${ALLOW_MISSING_CHARACTERS}` : "";
+  const response = await fetch(assignedPolicyPdfPath(assignmentId) + query, { method: "GET", cache: "no-store", signal });
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   const blob = await response.blob();
   return { blob, filename: parseContentDispositionFilename(response.headers.get("content-disposition"), "policy.pdf") };

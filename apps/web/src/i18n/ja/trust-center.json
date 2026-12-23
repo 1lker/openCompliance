@@ -503,7 +503,8 @@
     "withdrawn": "共有文書の公開が取り下げられました。共有元に新しいリンクを依頼してください。",
     "after": "同意後",
     "error": "同意を記録できませんでした。再試行してください。",
-    "pageTitle": "{{title}}：共有文書"
+    "pageTitle": "{{title}}：共有文書",
+    "nameCharacters": "PDFの記録に表示できない文字がお名前に含まれています: {{characters}}。お名前をローマ字で入力してください。"
   },
   "fullName": "氏名",
   "downloadTitle": "{{title}}をダウンロード",

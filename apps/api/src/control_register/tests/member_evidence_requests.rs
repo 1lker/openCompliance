@@ -322,4 +322,104 @@ async fn a_participant_uploads_only_for_an_open_request_of_their_own_and_submits
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{own}");
+
+    // The document's own page says what it is evidence for as the control does. A submission is
+    // evidence once it is accepted, and the answer names no request, prompt or member.
+    let uses = async || {
+        let id = uploaded[1].as_str().unwrap();
+        let path = format!("/api/documents/{id}/uses");
+        let (status, body) = call(&fixture.app, &path, Some(&operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let uses = body["uses"].as_array().unwrap().clone();
+        let text = body["uses"].to_string();
+        assert!(!text.contains("March access review export") && !text.contains("engineer"));
+        uses.into_iter()
+            .map(|found| (found["itemName"].clone(), found["state"].clone()))
+            .collect::<Vec<_>>()
+    };
+    let write = async |path: String, request_id: &str, mut body: Value| {
+        body["workspaceId"] = json!(fixture.workspace);
+        body["memberId"] = json!("operator");
+        body["requestId"] = json!(request_id);
+        let (status, answer) = call(&fixture.app, &path, Some(&operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{answer}");
+        answer
+    };
+    let on_control = |state: &str| (Value::Null, json!(state));
+    assert_eq!(uses().await, [on_control("awaiting_review")]);
+    write(
+        format!("{requests}/{}/review", ids[1]),
+        "accept",
+        json!({"attempt":1,"review":{"kind":"accepted","reason":"Complete."}}),
+    )
+    .await;
+    assert_eq!(uses().await, [on_control("current")]);
+    write(
+        format!("{CONTROLS}/{control}/revisions"),
+        "schedule",
+        json!({"expectedRevision":1,"title":"Quarterly access review",
+            "objective":"Review who can reach production.","scope":"Production",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2030-03-01",
+            "evidenceCadence":"periodic_manual","evidenceInterval":"quarterly"}),
+    )
+    .await;
+    assert_eq!(uses().await, [on_control("earlier_revision")]);
+
+    // A pin on the control itself stays a use beside an item that holds the document, and counts
+    // only for the quarter it covers.
+    let pins = format!("{CONTROLS}/{control}/document-pins");
+    let pin = |evidence_on: Value| json!({"expectedRevision":2,"documentId":uploaded[1],"version":1,"evidenceOn":evidence_on});
+    write(pins.clone(), "old-pin", pin(json!("2026-03-15"))).await;
+    assert_eq!(uses().await, [on_control("stale")]);
+    let items = format!("{CONTROLS}/{control}/evidence-items");
+    let today = chrono::Utc::now().date_naive();
+    let days_ago = |days: u64| today - chrono::Days::new(days);
+    let item = async |name: &str, cadence: &str, interval: Value| {
+        let body = json!({"name":name,"description":"Who visited.","type":"record",
+            "cadence":cadence,"interval":interval,"providingRole":"Office",
+            "need":"suggested","requiredWhen":null,"rule":null});
+        let created = write(items.clone(), cadence, body).await;
+        format!(
+            "{items}/{}/documents",
+            created["item"]["id"].as_str().unwrap()
+        )
+    };
+    let link = |document: &Value, on: chrono::NaiveDate| json!({"documentId":document,"version":1,"evidenceOn":on});
+    let log = item("Visitor log", "when_it_happens", Value::Null).await;
+    write(log, "link", link(&uploaded[1], today)).await;
+    let on_item = (json!("Visitor log"), json!("current"));
+    let used = uses().await;
+    assert_eq!((used.len(), &used[0]), (2, &on_item));
+    write(pins, "new-pin", pin(json!(today))).await;
+    assert_eq!(uses().await, [on_item.clone(), on_control("current")]);
+
+    // Newer evidence counts today only while it is not late itself.
+    let review = item("Visitor review", "periodic", json!("quarterly")).await;
+    write(review.clone(), "first", link(&uploaded[1], days_ago(400))).await;
+    write(review.clone(), "second", link(&uploaded[0], days_ago(300))).await;
+    let late = (json!("Visitor review"), json!("stale"));
+    assert_eq!(uses().await, [on_item.clone(), late, on_control("current")]);
+    write(review, "third", link(&uploaded[0], today)).await;
+    let followed = (json!("Visitor review"), json!("other_evidence"));
+    assert_eq!(uses().await, [on_item, followed, on_control("current")]);
+
+    // A pin whose file was deleted counts for nothing and stays listed.
+    sqlx::query(
+        "UPDATE evidence_document_versions SET tombstoned_at = statement_timestamp()
+         WHERE workspace_id = $1 AND document_id = $2::bigint",
+    )
+    .bind(&fixture.workspace)
+    .bind(uploaded[1].as_str().unwrap())
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let lost = |name: Value| (name, json!("file_deleted"));
+    assert_eq!(
+        uses().await,
+        [
+            lost(json!("Visitor log")),
+            lost(json!("Visitor review")),
+            lost(Value::Null)
+        ]
+    );
 }

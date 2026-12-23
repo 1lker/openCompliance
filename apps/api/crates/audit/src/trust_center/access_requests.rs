@@ -25,6 +25,7 @@ use super::{
 use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Member},
+    control_register::policies::pdf::require_printable,
     errors::{self, conflict, invalid, not_found},
     evidence_documents,
     limits::{BODY_LIMIT_2K, BODY_LIMIT_8K, TEXT_MAX, TITLE_MAX},
@@ -1384,7 +1385,8 @@ pub async fn public_grant(
         (status = 400, description = "Invalid acceptance", body = crate::ApiError),
         (status = 404, description = "Unknown link", body = crate::ApiError),
         (status = 409, description = "The terms shown are not the version of this grant", body = crate::ApiError),
-        (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError)
+        (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
+        (status = 422, description = "The PDF record could not show some characters of the name", body = crate::control_register::policies::pdf::MissingCharacters)
     )
 )]
 pub async fn accept_terms(
@@ -1405,6 +1407,8 @@ pub async fn accept_terms(
         return Err(conflict(ErrorCode::Conflict));
     }
     if grant.nda_accepted_at.is_none() {
+        // The record of the acceptance prints the name.
+        require_printable(&name)?;
         let accepted_at: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
             .fetch_one(&mut *tx)
             .await
@@ -1419,7 +1423,8 @@ pub async fn accept_terms(
             accepted_at,
             nda_version: input.nda_version,
             nda_text: grant.nda_text.as_deref().unwrap_or_default(),
-        });
+        })
+        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
         sqlx::query(
             "UPDATE trust_center_access_requests
              SET nda_accepted_at = $3, nda_accepted_name = $4, nda_pdf = $5
@@ -1567,21 +1572,26 @@ async fn nda_record_bytes(
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok(row.map(|row| {
-        row.nda_pdf.unwrap_or_else(|| {
-            nda_pdf::render(&nda_pdf::NdaRecord {
-                trust_center_title: &row.title,
-                request_id: id,
-                requester_name: &row.requester_name,
-                requester_email: &row.requester_email,
-                organisation: &row.organisation,
-                accepted_name: &row.nda_accepted_name,
-                accepted_at: row.nda_accepted_at,
-                nda_version: row.nda_version,
-                nda_text: &row.nda_text,
-            })
-        })
-    }))
+    row.map(|row| {
+        row.nda_pdf.map_or_else(
+            || {
+                nda_pdf::render(&nda_pdf::NdaRecord {
+                    trust_center_title: &row.title,
+                    request_id: id,
+                    requester_name: &row.requester_name,
+                    requester_email: &row.requester_email,
+                    organisation: &row.organisation,
+                    accepted_name: &row.nda_accepted_name,
+                    accepted_at: row.nda_accepted_at,
+                    nda_version: row.nda_version,
+                    nda_text: &row.nda_text,
+                })
+                .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))
+            },
+            Ok,
+        )
+    })
+    .transpose()
 }
 
 #[utoipa::path(

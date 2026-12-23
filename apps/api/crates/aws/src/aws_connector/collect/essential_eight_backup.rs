@@ -2724,6 +2724,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
         unread: Vec::new(),
         settings: None,
         blocking_settings: Vec::new(),
+        organization: None,
         judged: None,
     };
     if min_retention_days.is_none() && outcome == Outcome::InsufficientEvidence {

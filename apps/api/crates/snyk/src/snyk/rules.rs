@@ -1773,6 +1773,7 @@ fn assess_sla_from_monitored(
     let mut open_low: u32 = 0;
     let mut open_info: u32 = 0;
     let mut orphan_issue_count: u32 = 0;
+    let mut unknown_severity_count: u32 = 0;
     let mut ignored_count: u32 = 0;
     let mut ignored_critical: u32 = 0;
     let mut ignored_high: u32 = 0;
@@ -1830,9 +1831,12 @@ fn assess_sla_from_monitored(
             "high" => high_bucket.record(issue, project, repository, age, &mut open_findings),
             other => {
                 match other {
-                    "medium" => open_medium = open_medium.saturating_add(1),
+                    "medium" | "moderate" => open_medium = open_medium.saturating_add(1),
                     "low" => open_low = open_low.saturating_add(1),
-                    _ => open_info = open_info.saturating_add(1),
+                    "info" => open_info = open_info.saturating_add(1),
+                    // It may be critical or high, which count even when ignored in Snyk, so
+                    // the result cannot pass.
+                    _ => unknown_severity_count = unknown_severity_count.saturating_add(1),
                 }
                 if issue.ignored {
                     ignored_issues.push(IgnoredIssueRecord {
@@ -1874,6 +1878,9 @@ fn assess_sla_from_monitored(
     let overdue_high = high_bucket.overdue;
 
     let mut coverage = sla_coverage(inputs, orphan_issue_count);
+    if unknown_severity_count > 0 {
+        coverage = coverage.and(true, CoverageReason::NotStated);
+    }
     let mut missing_parameters = Vec::new();
     let primary_error = inputs.primary_error();
 
@@ -1895,6 +1902,13 @@ fn assess_sla_from_monitored(
             Outcome::InsufficientEvidence,
             format!(
                 "{orphan_issue_count} open Snyk project issue(s) referenced a project or target absent from the listings."
+            ),
+        )
+    } else if unknown_severity_count > 0 {
+        (
+            Outcome::InsufficientEvidence,
+            format!(
+                "{unknown_severity_count} open Snyk issue(s) have a severity this check does not know."
             ),
         )
     } else if monitored_for_sla.outcome != Outcome::Passed {
@@ -1988,6 +2002,7 @@ fn assess_sla_from_monitored(
         in_scope_repositories: sla_overrides,
         monitored: monitored_summary,
         orphan_issue_count,
+        unknown_severity_count,
         open_critical,
         oldest_open_critical_at: critical_bucket.oldest_open_at,
         open_high,
@@ -2134,6 +2149,18 @@ pub fn scan_complete_for_feed(inputs: &Inputs, failure: Option<Failure>) -> bool
         && inputs.missing_permissions.is_empty()
         && !inputs.orgs.is_empty()
         && !has_orphan_active_project_issues(inputs)
+        // The feed leaves out a severity it cannot place, so closing on it would be wrong.
+        && !has_unplaced_severity(inputs)
+}
+
+/// Whether an open issue the feed reads states a severity it neither records nor knows to leave
+/// out.
+fn has_unplaced_severity(inputs: &Inputs) -> bool {
+    inputs.issues.iter().any(|issue| {
+        is_active_open_security_issue_candidate(issue)
+            && FeedSeverity::parse_snyk(&issue.effective_severity_level).is_none()
+            && issue.effective_severity_level != "info"
+    })
 }
 
 fn best_cvss(issue: &SnykIssue) -> (Option<&'static str>, Option<i16>, Option<String>) {
@@ -2322,10 +2349,17 @@ struct SlaJudged {
     in_scope_repositories: Vec<String>,
     monitored: MonitoredJudgedSummary,
     orphan_issue_count: u32,
+    /// Open issues whose severity is none of Snyk's known values. Absent from older records.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    unknown_severity_count: u32,
     open_critical: u32,
     oldest_open_critical_at: Option<DateTime<Utc>>,
     open_high: u32,
     oldest_open_high_at: Option<DateTime<Utc>>,
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl SlaJudged {
@@ -2365,7 +2399,7 @@ impl SlaJudged {
         if critical_overdue || high_overdue {
             return Some(ContractOutcome::Failed);
         }
-        if self.orphan_issue_count > 0 {
+        if self.orphan_issue_count > 0 || self.unknown_severity_count > 0 {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         if self.monitored.outcome(scan_window_days, observed_at)? != ContractOutcome::Passed {

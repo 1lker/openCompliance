@@ -1171,11 +1171,15 @@ pub async fn assign(
     Ok(Json(detail))
 }
 
+/// The same text from the same person right after itself, within this many seconds, is one message sent twice.
+const MESSAGE_RESEND_SECONDS: f64 = 120.0;
+
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/messages", operation_id = "postAuditEngagementRequestMessage",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID")),
     request_body = PostAuditRequestMessage,
     responses(
+        (status = 200, description = "The same message sent again within two minutes; nothing was added", body = AuditRequestDetail),
         (status = 201, description = "Message posted", body = AuditRequestDetail),
         (status = 400, description = "Invalid message", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
@@ -1201,6 +1205,33 @@ pub async fn post_message(
     team::require_changeable(&engagement)?;
     let locked = lock_request(&mut tx, &member, &engagement, &request_id).await?;
     let request = locked.id;
+    let thread = match input.thread {
+        AuditRequestThread::Internal => "internal",
+        AuditRequestThread::Shared => "shared",
+    };
+    // The request row is locked, so a repeat of a send whose answer got lost finds the first one.
+    let repeated: bool = sqlx::query_scalar(
+        "SELECT COALESCE((
+             SELECT last.author_member_id = $4 AND last.body = $5
+                    AND last.posted_at > statement_timestamp() - make_interval(secs => $6)
+             FROM audit_engagement_request_messages last
+             WHERE (last.workspace_id, last.request_id, last.thread) = ($1, $2, $3)
+             ORDER BY last.id DESC LIMIT 1), FALSE)",
+    )
+    .bind(&member.workspace_id)
+    .bind(request)
+    .bind(thread)
+    .bind(&member.member_id)
+    .bind(&body)
+    .bind(MESSAGE_RESEND_SECONDS)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if repeated {
+        let detail = load_detail(&mut tx, member, &engagement, &request.to_string()).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((StatusCode::OK, Json(detail)));
+    }
     let message_id: i64 = sqlx::query_scalar(
         "INSERT INTO audit_engagement_request_messages
              (workspace_id, request_id, thread, body, author_member_id, author_role)
@@ -1209,10 +1240,7 @@ pub async fn post_message(
     )
     .bind(&member.workspace_id)
     .bind(request)
-    .bind(match input.thread {
-        AuditRequestThread::Internal => "internal",
-        AuditRequestThread::Shared => "shared",
-    })
+    .bind(thread)
     .bind(&body)
     .bind(&member.member_id)
     .bind(member.role)

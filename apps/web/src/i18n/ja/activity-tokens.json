@@ -578,6 +578,7 @@
     "tenable_vm_collected": "Tenable VMのチェックを実行",
     "tenable_vm_schedule_configured": "Tenable VMのスケジュールを更新",
     "test_setting_changed": "テスト設定を変更",
+    "test_ticket_requested": "テストからチケットを送信",
     "trust_center_access_approved": "トラストセンターのアクセス申請を承認",
     "trust_center_access_declined": "トラストセンターのアクセス申請を不承認",
     "trust_center_access_link_reissued": "トラストセンターのアクセスリンクを再発行",

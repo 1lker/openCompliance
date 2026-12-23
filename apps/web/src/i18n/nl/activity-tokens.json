@@ -578,6 +578,7 @@
     "tenable_vm_collected": "Controle voor Tenable VM uitgevoerd",
     "tenable_vm_schedule_configured": "Planning voor Tenable VM bijgewerkt",
     "test_setting_changed": "Testinstelling gewijzigd",
+    "test_ticket_requested": "Ticket verstuurd vanuit een test",
     "trust_center_access_approved": "Toegangsverzoek voor Trust Center goedgekeurd",
     "trust_center_access_declined": "Toegangsverzoek voor Trust Center geweigerd",
     "trust_center_access_link_reissued": "Toegangslink voor Trust Center opnieuw uitgegeven",

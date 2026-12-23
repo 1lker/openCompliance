@@ -9,23 +9,24 @@ The image `ghcr.io/1lker/opencompliance` is published with these tags:
 | Tag | What it follows |
 | --- | --- |
 | `latest` | The newest release |
-| `0.1` | The newest release of 0.1, so only fixes within that line |
-| `0.1.5` | That release only. It never changes |
+| `0.2` | The newest release of 0.2, so only fixes within that line |
+| `0.2.0` | That release only. It never changes |
 | `main` | Every change to the main branch. Not for a workspace your company relies on |
 
-Pin a release such as `0.1.5` when you want to choose when to update, and `latest` or `0.1` when an automatic update may move you on its own.
+Pin a release such as `0.2.0` when you want to choose when to update, and `latest` or `0.2` when an automatic update may move you on its own.
 
 ## Before an update
 
 - An update applies every database migration since your version in one start, so you can skip releases.
 - Migrations only go forward. An older version refuses to start on a database a newer one has migrated. To go back, swap in the copy the app took before migrating ([Undo an update](workspace-recovery.md#undo-an-update)) or restore the backup taken before the update.
 - Take a backup first: [Backup, restore, and upgrade](workspace-recovery.md). If updates run on their own, schedule a nightly backup so a recent one always exists.
+- If a backup stops with "Private evidence archive is missing a database-referenced object", see [A backup stops after a file was deleted](workspace-recovery.md#a-backup-stops-after-a-file-was-deleted).
 
 ## Update by hand
 
 | Install | Command |
 | --- | --- |
-| [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.1.6` moves to another release |
+| [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.2.1` moves to another release |
 | Docker Compose with the published image | [Three steps](#docker-compose-by-hand): the files of the new release, its number, and a new start |
 | Docker Compose built from source | `git pull` and then `docker compose up --build -d` |
 | [Kubernetes with Helm](helm.md#upgrade) | Download the new chart and run `helm upgrade` |
@@ -71,7 +72,7 @@ Add `:deploy/compose/auto-update.yaml` to the end of the `COMPOSE_FILE` line in 
 docker compose -f compose.yaml -f compose.image.yaml -f deploy/compose/auto-update.yaml up -d
 ```
 
-- Choose the tag with `OPEN_COMPLIANCE_VERSION`: `latest` for every release, or `0.1` for fixes only. A full release number such as `0.1.5` never changes, so Watchtower has nothing to update.
+- Choose the tag with `OPEN_COMPLIANCE_VERSION`: `latest` for every release, or `0.2` for fixes only. A full release number such as `0.2.0` never changes, so Watchtower has nothing to update.
 - Watchtower reads the Docker socket, which gives it full control of Docker on the host. Leave the file out if that is not acceptable, and use a notification instead.
 - To change the time, edit the `--schedule` line. It is a cron expression with seconds first.
 - The original `containrrr/watchtower` was archived in December 2025. The file uses its maintained fork, `nickfedor/watchtower`, pinned to one version.
@@ -86,7 +87,7 @@ To be told about a new release without changing anything, run [Diun](https://cra
 # deploy/open-compliance/values.yaml
 image:
   repository: ghcr.io/1lker/opencompliance
-  tag: "0.1.5"
+  tag: "0.2.0"
 ```
 
 Add `renovate.json` at the repository root:
