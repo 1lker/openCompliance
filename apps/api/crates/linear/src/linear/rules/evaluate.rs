@@ -6,8 +6,9 @@ use chrono::{DateTime, Duration, Utc};
 
 use super::types::{
     AccessJudgedInputs, AccessParameters, Actor, ApprovalAssignment, Assessment, AssignmentChange,
-    AttachmentsFetch, HistoryFetch, Inputs, JudgedInputs, ObservedTicket, Outcome, Parameters,
-    ReplayError, SourceError, StateTransition, TicketResult, TicketStanding, coverage_reason,
+    AttachmentsFetch, HistoryFetch, Inputs, JudgedInputs, LinkedPullRequest, ObservedTicket,
+    Outcome, Parameters, ReplayError, SourceError, StateTransition, TicketResult, TicketStanding,
+    coverage_reason,
 };
 use crate::{
     connector_contract::{Coverage, CoverageReason, settle},
@@ -172,6 +173,36 @@ pub(crate) fn reaches_target(
         current_state,
         target_states,
     )
+}
+
+/// The undecided result of an issue whose state or assignment history cannot be relied on.
+fn unreadable_history(
+    ticket: &ObservedTicket,
+    emergency_label_matched: Option<String>,
+    linked_pull_requests: Vec<LinkedPullRequest>,
+    error: SourceError,
+) -> TicketResult {
+    TicketResult {
+        identifier: ticket.identifier.clone(),
+        issue_id: ticket.issue_id.clone(),
+        team_key: ticket.team_key.clone(),
+        labels: ticket.labels.clone(),
+        title: ticket.title.clone(),
+        current_state: ticket.current_state.clone(),
+        requester: ticket.requester.clone(),
+        assignee: ticket.assignee.clone(),
+        approval_assignment: None,
+        implementation_assignment: None,
+        approver: None,
+        approval_at: None,
+        implemented_at: None,
+        emergency_label_matched,
+        retrospective_deadline: None,
+        transitions: Vec::new(),
+        linked_pull_requests,
+        standing: TicketStanding::UnreadableHistory,
+        reason: history_error_reason(error),
+    }
 }
 
 struct DomainSpec<'a> {
@@ -406,19 +437,8 @@ fn evaluate_domain(
             (Vec::new(), None)
         };
 
-        let history = match &ticket.history {
-            HistoryFetch::Error { error } => Err(*error),
+        let transitions = match &ticket.history {
             HistoryFetch::Ok { transitions, .. } => {
-                let changes = if spec.use_assignment_history {
-                    verified_assignments(ticket, &approved_set, &target_set, inputs.observed_at)
-                } else {
-                    Ok(&[][..])
-                };
-                changes.map(|changes| (transitions, changes))
-            }
-        };
-        let (transitions, changes) = match history {
-            Ok((transitions, changes)) => {
                 let mut sorted = transitions.clone();
                 sorted.sort_by(|a, b| {
                     (a.created_at, &a.from_state, &a.to_state).cmp(&(
@@ -427,35 +447,20 @@ fn evaluate_domain(
                         &b.to_state,
                     ))
                 });
-                (sorted, changes)
+                sorted
             }
-            Err(error) => {
-                coverage = coverage.and(true, coverage_reason(error));
+            HistoryFetch::Error { error } => {
+                coverage = coverage.and(true, coverage_reason(*error));
                 if let Some(att_error) = attachments_error {
                     coverage = coverage.and(true, coverage_reason(att_error));
                 }
                 counts.record_undecided()?;
-                ticket_results.push(TicketResult {
-                    identifier: ticket.identifier.clone(),
-                    issue_id: ticket.issue_id.clone(),
-                    team_key: ticket.team_key.clone(),
-                    labels: ticket.labels.clone(),
-                    title: ticket.title.clone(),
-                    current_state: ticket.current_state.clone(),
-                    requester: ticket.requester.clone(),
-                    assignee: ticket.assignee.clone(),
-                    approval_assignment: None,
-                    implementation_assignment: None,
-                    approver: None,
-                    approval_at: None,
-                    implemented_at: None,
+                ticket_results.push(unreadable_history(
+                    ticket,
                     emergency_label_matched,
-                    retrospective_deadline: None,
-                    transitions: Vec::new(),
                     linked_pull_requests,
-                    standing: TicketStanding::UnreadableHistory,
-                    reason: history_error_reason(error),
-                });
+                    *error,
+                ));
                 continue;
             }
         };
@@ -541,6 +546,30 @@ fn evaluate_domain(
         let Some(first_candidate_idx) = entries.iter().position(|&ts| ts >= candidate_window_start)
         else {
             continue;
+        };
+
+        // Only a judged issue needs to know who held it. One that is not implemented yet, or was
+        // implemented before the window, is left out above whatever its assignments look like.
+        let changes = if spec.use_assignment_history {
+            match verified_assignments(ticket, &approved_set, &target_set, inputs.observed_at) {
+                Ok(changes) => changes,
+                Err(error) => {
+                    coverage = coverage.and(true, coverage_reason(error));
+                    if let Some(att_error) = attachments_error {
+                        coverage = coverage.and(true, coverage_reason(att_error));
+                    }
+                    counts.record_undecided()?;
+                    ticket_results.push(unreadable_history(
+                        ticket,
+                        emergency_label_matched,
+                        linked_pull_requests,
+                        error,
+                    ));
+                    continue;
+                }
+            }
+        } else {
+            &[]
         };
 
         let creator = trimmed_actor_id(ticket.requester.as_ref());

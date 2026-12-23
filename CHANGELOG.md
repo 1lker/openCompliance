@@ -193,6 +193,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   connector and framework, with a PDF for a management review. It reads the results already recorded. A period without
   results is shown as a gap. Where results were deleted under the retention rules, the test counts say so and the
   requirements met have no figure. Upgrade applies migration `0606_deleted_connector_results`.
+- Linear change approvals no longer read insufficient evidence because of an issue that is not implemented yet, or was
+  implemented before the audit period, and was approved and assigned in the same step.
 
 ## 0.2.0 (2026-12-23)
 
