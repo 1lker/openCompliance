@@ -593,7 +593,7 @@ export default function ManagementReviewRecord({
     >
       {tab === "inputs" && (
         <>
-          <ManagementReviewOutcome review={review} actions={detail.actions} isPinned={isPinned} onOpenActions={() => onTab("decisions")} />
+          <ManagementReviewOutcome review={review} actions={detail.actions} isPinned={isPinned || !operator} onOpenActions={() => onTab("decisions")} />
           <Region title={t("requiredReviewTopics")}>
             <Rows aria-label={t("managementReviewInputs")}>
               {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {

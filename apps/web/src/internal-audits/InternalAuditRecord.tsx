@@ -419,7 +419,7 @@ export default function InternalAuditRecord({
             audit={audit}
             findings={detail.findings}
             seesActions={operator && !isPinned}
-            isPinned={isPinned}
+            isPinned={isPinned || !operator}
             onOpenFindings={() => onTab("findings")}
           />
           <Region title={t("programAndIndependence")}>

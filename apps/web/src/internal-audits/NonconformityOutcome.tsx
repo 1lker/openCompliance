@@ -94,6 +94,8 @@ export function NonconformityOutcome({ nc, reviews, isPinned, onRecordCause, onC
   const details: OutcomeStep["target"] = { sectionId: ACTION_DETAILS_ID };
   const act = (onSelect?: () => void): OutcomeStep["target"] => (onSelect ? { onSelect } : undefined);
   const isOpen = nc.status === "open";
+  // A shared revision may have been followed by a later one, so it is never marked late today.
+  const isLate = isOpen && nc.overdue && !isPinned;
   const isProven = nc.status === "closed" && review?.outcome === "effective";
   const steps: OutcomeStep[] = [
     { key: "found", label: t("actionOutcome.found"), state: "done", date: nc.discoveredOn, target: details },
@@ -106,9 +108,9 @@ export function NonconformityOutcome({ nc, reviews, isPinned, onRecordCause, onC
     {
       key: "action",
       label: t("actionOutcome.actionDone"),
-      state: !isOpen ? "done" : nc.overdue ? "late" : nc.rootCause ? "now" : "todo",
+      state: !isOpen ? "done" : isLate ? "late" : nc.rootCause ? "now" : "todo",
       date: isOpen ? nc.dueOn : undefined, isDue: true,
-      note: isOpen && nc.overdue ? t("scheduleOverdue") : undefined,
+      note: isLate ? t("scheduleOverdue") : undefined,
       target: isOpen ? act(onCompleteAction) : details,
     },
     {

@@ -20,7 +20,8 @@ const count = (key: string, value: number) => auditText(`opening.${key}`, { coun
 
 /**
  * `seesActions` is false for a shared revision, which may leave out links: a missing one is then no fact about the audit.
- * A pinned revision may have been followed by a later one, so it never says that the audit is late today.
+ * A pinned revision may have been followed by a later one, so it never says that the audit is late today. Whoever does not
+ * manage the program only ever reads a shared revision, also at an address that names none.
  */
 export function internalAuditOpening(audit: InternalAudit, findings: readonly InternalAuditFinding[], { seesActions, isPinned }: {
   seesActions: boolean;
