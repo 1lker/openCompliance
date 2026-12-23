@@ -644,7 +644,11 @@
         "failed": "El modelo de IA no pudo revisar este archivo.",
         "not_sent": "Este documento es restringido, por lo que no se envió al modelo de IA."
       },
-      "lookCloser": "Conviene revisarlo",
+      "needsALook": "Por revisar",
+      "nothingToLookAt": "La nota no señala nada que convenga mirar de cerca.",
+      "moreLines_one": "{{length}} línea más",
+      "moreLines_many": "{{length}} líneas más",
+      "moreLines_other": "{{length}} líneas más",
       "aspect": {
         "readable": "Texto",
         "subject": "Tema",
@@ -654,7 +658,6 @@
         "steering": "Texto dirigido a una IA"
       },
       "reason": {
-        "text_read": "Se pudo leer el texto del archivo.",
         "text_partly_read": "Solo se pudo leer una parte del texto del archivo.",
         "no_text": "El archivo no contiene texto legible. Puede ser un escaneo o una imagen.",
         "file_unreadable": "No se pudo abrir el archivo. Puede estar bloqueado o dañado.",

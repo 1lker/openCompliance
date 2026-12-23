@@ -644,7 +644,11 @@
         "failed": "Il modello di IA non è riuscito a esaminare questo file.",
         "not_sent": "Questo documento è ad accesso limitato, quindi non è stato inviato al modello di IA."
       },
-      "lookCloser": "Da guardare meglio",
+      "needsALook": "Da controllare",
+      "nothingToLookAt": "La nota non segnala nulla da guardare meglio.",
+      "moreLines_one": "{{length}} altra riga",
+      "moreLines_many": "Altre {{length}} righe",
+      "moreLines_other": "Altre {{length}} righe",
       "aspect": {
         "readable": "Testo",
         "subject": "Argomento",
@@ -654,7 +658,6 @@
         "steering": "Testo rivolto a un’IA"
       },
       "reason": {
-        "text_read": "Il testo del file è stato letto.",
         "text_partly_read": "È stato possibile leggere solo una parte del testo.",
         "no_text": "Il file non contiene testo leggibile. Potrebbe essere una scansione o un’immagine.",
         "file_unreadable": "Impossibile aprire il file. Potrebbe essere bloccato o danneggiato.",

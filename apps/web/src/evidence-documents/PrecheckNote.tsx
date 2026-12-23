@@ -6,10 +6,11 @@ import type { EvidenceRequest } from "../controls/evidenceRequestTransport";
 import { controlHref } from "../controls/links";
 import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
+import { formatCount, formatDate } from "../ui/format";
 import { ContentStack, PageFailure, TextLink, TightStack } from "../ui/layout";
 import type { GroupTone } from "../ui/layout/GroupMark";
 import { ProofList, ProofRow } from "../ui/layout/ProofRows";
+import { FoldedRows } from "../ui/layout/Rows";
 import { precheckKey, readPrechecks, type EvidencePrecheck, type PrecheckFinding } from "./prechecks";
 
 /** No tone is green: a note never says that evidence is good, only where a reviewer should look. Each sentence says the rest. */
@@ -63,7 +64,11 @@ function usePlace() {
   };
 }
 
-function FindingRow({ finding }: { finding: PrecheckFinding }) {
+/** That all text could be read says nothing a reviewer can use, so that line is left out. */
+type ShownFinding = PrecheckFinding & { reason: Exclude<PrecheckFinding["reason"], "text_read"> };
+const isShown = (finding: PrecheckFinding): finding is ShownFinding => finding.reason !== "text_read";
+
+function FindingRow({ finding }: { finding: ShownFinding }) {
   const { t } = useTranslation("evidence-connectors");
   const placeName = usePlace();
   const { source } = finding;
@@ -72,7 +77,7 @@ function FindingRow({ finding }: { finding: PrecheckFinding }) {
       tone={TONES[finding.outcome]}
       title={t(`evidence.precheck.aspect.${finding.aspect}`)}
       isFile={finding.outcome === "seems_to_fit"}
-      state={finding.outcome === "look_closer" ? t("evidence.precheck.lookCloser") : undefined}
+      state={finding.outcome === "look_closer" ? t("evidence.precheck.needsALook") : undefined}
       detail={t(`evidence.precheck.reason.${finding.reason}`, {
         date: finding.from ? formatDate(finding.from) : "",
         from: finding.from ? formatDate(finding.from) : "",
@@ -92,9 +97,22 @@ function FindingRow({ finding }: { finding: PrecheckFinding }) {
  * One AI note: that a model wrote it, what it points to with the place in the file, and never a verdict. The model's
  * words are not shown: every sentence is ours, and every quotation was found again in the file by the server.
  */
-function PrecheckNote({ note, currentVersion }: { note: EvidencePrecheck; currentVersion?: number }) {
+function PrecheckNote({ note, currentVersion, isBrief }: { note: EvidencePrecheck; currentVersion?: number; isBrief: boolean }) {
   const { t } = useTranslation("evidence-connectors");
-  const findings = [...note.findings].sort((left, right) => ORDER.indexOf(left.outcome) - ORDER.indexOf(right.outcome));
+  const findings = note.findings.filter(isShown).sort((left, right) => ORDER.indexOf(left.outcome) - ORDER.indexOf(right.outcome));
+  const folded = isBrief ? findings.filter((finding) => finding.outcome === "seems_to_fit") : [];
+  const open = findings.filter((finding) => !folded.includes(finding));
+  const list = (shown: ShownFinding[]) => (
+    <ProofList label={t("evidence.precheck.title")}>
+      {shown.map((finding, index) => <FindingRow key={`${finding.reason}:${index}`} finding={finding} />)}
+    </ProofList>
+  );
+  const readBy = note.model && note.checkedAt && (
+    <Text type="supporting" color="secondary">
+      <Trans t={t} i18nKey="evidence.precheck.readBy" values={{ model: note.model }}
+        components={{ date: <DateText value={note.checkedAt} withTime /> }} />
+    </Text>
+  );
   return (
     <TightStack>
       {currentVersion !== undefined && (
@@ -109,28 +127,26 @@ function PrecheckNote({ note, currentVersion }: { note: EvidencePrecheck; curren
       )}
       <Text color="secondary">{note.state !== "done" ? t(`evidence.precheck.state.${note.state}`)
         : note.model ? t("evidence.precheck.canBeWrong") : t("evidence.precheck.notAsked")}</Text>
-      {findings.length > 0 && (
-        <ProofList label={t("evidence.precheck.title")}>
-          {findings.map((finding, index) => <FindingRow key={`${finding.reason}:${index}`} finding={finding} />)}
-        </ProofList>
-      )}
-      {note.model && note.checkedAt && (
-        <Text type="supporting" color="secondary">
-          <Trans t={t} i18nKey="evidence.precheck.readBy" values={{ model: note.model }}
-            components={{ date: <DateText value={note.checkedAt} withTime /> }} />
-        </Text>
-      )}
+      {open.length > 0 && list(open)}
+      {folded.length > 0 && open.length === 0 && <Text>{t("evidence.precheck.nothingToLookAt")}</Text>}
+      {folded.length > 0 ? (
+        <FoldedRows label={t("evidence.precheck.moreLines", { count: folded.length, length: formatCount(folded.length) })}>
+          <TightStack>{list(folded)}{readBy}</TightStack>
+        </FoldedRows>
+      ) : readBy}
     </TightStack>
   );
 }
 
 /**
  * The notes on a document, or why they could not be read. With `currentVersion` each names the control it is for, and
- * its version when a newer one was uploaded since.
+ * its version when a newer one was uploaded since. `isBrief` folds the lines that need no look, for a form whose
+ * decision has to stay in view.
  */
-export function PrecheckNotes({ notes, currentVersion, isFailed, isRetrying, onRetry }: {
+export function PrecheckNotes({ notes, currentVersion, isBrief = false, isFailed, isRetrying, onRetry }: {
   notes: EvidencePrecheck[];
   currentVersion?: number;
+  isBrief?: boolean;
   isFailed: boolean;
   isRetrying: boolean;
   onRetry: () => void;
@@ -141,7 +157,7 @@ export function PrecheckNotes({ notes, currentVersion, isFailed, isRetrying, onR
   }
   return (
     <ContentStack>
-      {notes.map((note, index) => <PrecheckNote key={`${note.version}:${note.controlId}:${note.evidenceRequestId}:${note.attempt}:${index}`} note={note} currentVersion={currentVersion} />)}
+      {notes.map((note, index) => <PrecheckNote key={`${note.version}:${note.controlId}:${note.evidenceRequestId}:${note.attempt}:${index}`} note={note} currentVersion={currentVersion} isBrief={isBrief} />)}
     </ContentStack>
   );
 }

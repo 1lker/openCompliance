@@ -62,14 +62,14 @@ The note stands beside the document, the evidence request and the review form. I
 
 | Line | What it says |
 |---|---|
-| **Text** | Whether the file's text could be read, in whole or in part |
+| **Text** | Only when the text could not be read, or only in part |
 | **Subject** | Whether the file seems to be about what was asked |
 | **Date** | When the file says it was made; a missing or future date is pointed out |
 | **Period** | The period the file covers and, for an evidence request, whether it includes the dates the evidence was given for |
 | **Asked for** | Words of the request that nothing in the file seems to answer, three at most |
 | **Words for AI models** | That the file holds text addressed to a model |
 
-What needs a closer look comes first, then what the note can't tell. Each line names the page, row, slide or paragraph it relies on. The note can be wrong. It never accepts or refuses evidence, and no control, request or test reads it.
+What needs a closer look comes first, then what the note can't tell. The review form folds the other lines, so that the decision stays in view. Each line names the page, row, slide or paragraph it relies on. The note can be wrong. It never accepts or refuses evidence, and no control, request or test reads it.
 
 - **The file cannot steer the note.** The model's own sentences are never shown. The server keeps a quotation only if it finds the same words in the file, reads and compares the dates in those words itself, and names a missing part only in the words of the request. A date that can be read in two ways, such as 05/10/2026, is not told; one with dots, such as 05.10.2026, is read day first. A quarter is not told when the file speaks of a fiscal year. If the file, its title or its name holds instructions for a model, the note says so and says nothing else about the file. The server knows the usual English wording of such instructions and does not send a file that holds it; it relies on the model to report others. The model has no tools and reaches no other record. A file can still mislead a model with false content, as it can mislead a person.
 - **Who sees it.** Only members who may open the document.

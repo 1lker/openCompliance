@@ -644,7 +644,11 @@
         "failed": "O modelo de IA não conseguiu examinar este arquivo.",
         "not_sent": "Este documento é restrito e, por isso, não foi enviado ao modelo de IA."
       },
-      "lookCloser": "Olhe com atenção",
+      "needsALook": "A verificar",
+      "nothingToLookAt": "A nota não aponta nada que precise de mais atenção.",
+      "moreLines_one": "Mais {{length}} linha",
+      "moreLines_many": "Mais {{length}} linhas",
+      "moreLines_other": "Mais {{length}} linhas",
       "aspect": {
         "readable": "Texto",
         "subject": "Assunto",
@@ -654,7 +658,6 @@
         "steering": "Texto dirigido a uma IA"
       },
       "reason": {
-        "text_read": "O texto do arquivo pôde ser lido.",
         "text_partly_read": "Só foi possível ler uma parte do texto do arquivo.",
         "no_text": "O arquivo não contém texto legível. Pode ser uma digitalização ou uma imagem.",
         "file_unreadable": "Não foi possível abrir o arquivo. Ele pode estar bloqueado ou danificado.",

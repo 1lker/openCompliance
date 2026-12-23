@@ -630,7 +630,10 @@
         "failed": "Het AI-model kon dit bestand niet bekijken.",
         "not_sent": "Dit document is beperkt toegankelijk en is daarom niet naar het AI-model gestuurd."
       },
-      "lookCloser": "Kijk beter",
+      "needsALook": "Nakijken",
+      "nothingToLookAt": "De notitie wijst op niets dat extra aandacht vraagt.",
+      "moreLines_one": "Nog {{length}} regel",
+      "moreLines_other": "Nog {{length}} regels",
       "aspect": {
         "readable": "Tekst",
         "subject": "Onderwerp",
@@ -640,7 +643,6 @@
         "steering": "Tekst voor AI-modellen"
       },
       "reason": {
-        "text_read": "De tekst van het bestand kon worden gelezen.",
         "text_partly_read": "Slechts een deel van de tekst kon worden gelezen.",
         "no_text": "Het bestand bevat geen leesbare tekst. Het is misschien een scan of een afbeelding.",
         "file_unreadable": "Het bestand kon niet worden geopend. Het is misschien vergrendeld of beschadigd.",

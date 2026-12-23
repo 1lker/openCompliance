@@ -630,7 +630,10 @@
         "failed": "AIモデルはこのファイルを確認できませんでした。",
         "not_sent": "この文書は「取扱制限」のため、AIモデルに送信していません。"
       },
-      "lookCloser": "詳しく確認",
+      "needsALook": "要確認",
+      "nothingToLookAt": "このメモに、詳しく確認すべき点はありません。",
+      "moreLines_one": "ほか{{length}}行",
+      "moreLines_other": "ほか{{length}}行",
       "aspect": {
         "readable": "テキスト",
         "subject": "内容",
@@ -640,7 +643,6 @@
         "steering": "AI向けの文章"
       },
       "reason": {
-        "text_read": "ファイルのテキストを読み取れました。",
         "text_partly_read": "ファイルのテキストは一部しか読み取れませんでした。",
         "no_text": "読み取れるテキストがありません。スキャンか画像の可能性があります。",
         "file_unreadable": "ファイルを開けませんでした。ロックされているか、壊れている可能性があります。",

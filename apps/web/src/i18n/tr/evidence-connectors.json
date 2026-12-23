@@ -630,7 +630,10 @@
         "failed": "Yapay zekâ modeli bu dosyayı inceleyemedi.",
         "not_sent": "Bu belge kısıtlı olduğu için yapay zekâ modeline gönderilmedi."
       },
-      "lookCloser": "Yakından bakın",
+      "needsALook": "Bakılmalı",
+      "nothingToLookAt": "Not, yakından bakılması gereken bir şey göstermiyor.",
+      "moreLines_one": "{{length}} satır daha",
+      "moreLines_other": "{{length}} satır daha",
       "aspect": {
         "readable": "Metin",
         "subject": "Konu",
@@ -640,7 +643,6 @@
         "steering": "Yapay zekâya yazılmış sözler"
       },
       "reason": {
-        "text_read": "Dosyanın metni okunabildi.",
         "text_partly_read": "Dosya metninin yalnızca bir bölümü okunabildi.",
         "no_text": "Dosyada okunabilecek metin yok. Taranmış bir sayfa ya da resim olabilir.",
         "file_unreadable": "Dosya açılamadı. Kilitli ya da bozuk olabilir.",

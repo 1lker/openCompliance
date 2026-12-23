@@ -630,7 +630,10 @@
         "failed": "The AI model couldn't check this file.",
         "not_sent": "This document is restricted, so it wasn't sent to the AI model."
       },
-      "lookCloser": "Look closer",
+      "needsALook": "Needs a look",
+      "nothingToLookAt": "The note points to nothing that needs a closer look.",
+      "moreLines_one": "{{length}} more line",
+      "moreLines_other": "{{length}} more lines",
       "aspect": {
         "readable": "Text",
         "subject": "Subject",
@@ -640,7 +643,6 @@
         "steering": "Words for AI models"
       },
       "reason": {
-        "text_read": "The file's text could be read.",
         "text_partly_read": "Only part of the file's text could be read.",
         "no_text": "The file holds no text that can be read. It may be a scan or a picture.",
         "file_unreadable": "The file couldn't be opened. It may be locked or damaged.",

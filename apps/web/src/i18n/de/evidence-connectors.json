@@ -630,7 +630,10 @@
         "failed": "Das KI-Modell konnte diese Datei nicht prüfen.",
         "not_sent": "Dieses Dokument ist als eingeschränkt eingestuft und wurde nicht an das KI-Modell gesendet."
       },
-      "lookCloser": "Genauer ansehen",
+      "needsALook": "Bitte prüfen",
+      "nothingToLookAt": "Die Notiz weist auf nichts hin, das genauer anzusehen ist.",
+      "moreLines_one": "{{length}} weitere Zeile",
+      "moreLines_other": "{{length}} weitere Zeilen",
       "aspect": {
         "readable": "Text",
         "subject": "Thema",
@@ -640,7 +643,6 @@
         "steering": "Text an KI-Modelle"
       },
       "reason": {
-        "text_read": "Der Text der Datei konnte gelesen werden.",
         "text_partly_read": "Nur ein Teil des Textes konnte gelesen werden.",
         "no_text": "Die Datei enthält keinen lesbaren Text. Sie ist vielleicht ein Scan oder ein Bild.",
         "file_unreadable": "Die Datei konnte nicht geöffnet werden. Sie ist vielleicht gesperrt oder beschädigt.",

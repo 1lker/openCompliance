@@ -644,7 +644,11 @@
         "failed": "Le modèle d’IA n’a pas pu examiner ce fichier.",
         "not_sent": "Ce document est à diffusion restreinte et n’a pas été envoyé au modèle d’IA."
       },
-      "lookCloser": "À regarder de près",
+      "needsALook": "À vérifier",
+      "nothingToLookAt": "La note ne signale rien à regarder de près.",
+      "moreLines_one": "{{length}} autre ligne",
+      "moreLines_many": "{{length}} autres lignes",
+      "moreLines_other": "{{length}} autres lignes",
       "aspect": {
         "readable": "Texte",
         "subject": "Sujet",
@@ -654,7 +658,6 @@
         "steering": "Texte destiné à une IA"
       },
       "reason": {
-        "text_read": "Le texte du fichier a pu être lu.",
         "text_partly_read": "Seule une partie du texte a pu être lue.",
         "no_text": "Le fichier ne contient aucun texte lisible. Il s’agit peut-être d’un scan ou d’une image.",
         "file_unreadable": "Le fichier n’a pas pu être ouvert. Il est peut-être verrouillé ou endommagé.",

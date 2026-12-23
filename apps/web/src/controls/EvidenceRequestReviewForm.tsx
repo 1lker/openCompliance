@@ -110,7 +110,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
         </FormSection>
         {(precheck.notes.length > 0 || precheck.isFailed) && (
           <FormSection title={t("evidence-connectors:evidence.precheck.title")}>
-            <PrecheckNotes {...precheck} />
+            <PrecheckNotes {...precheck} isBrief />
           </FormSection>
         )}
         <FormSection title={t("review")}>
