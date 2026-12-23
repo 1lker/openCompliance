@@ -113,6 +113,7 @@ export default function EditPublishedDocumentDialog({
   const { t } = useTranslation("trust-center");
   const [publishedDoc, setPublishedDoc] = useState(openedDocument);
   const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
+  const [changedBack, setChangedBack] = useState(false);
   const [publicTitle, setPublicTitle] = useState(publishedDoc.publicTitle);
   const [publicSummary, setPublicSummary] = useState(publishedDoc.publicSummary ?? "");
   const [documentAccess, setDocumentAccess] = useState<TrustCenterDocumentAccess>(publishedDoc.access ?? "public");
@@ -128,7 +129,7 @@ export default function EditPublishedDocumentDialog({
     : errors.publicSummary
       ? { field: "publicSummary", message: errors.publicSummary }
       : null;
-  const serverError = useServerError(error, firstProblem);
+  const serverError = useServerError(error || (changedBack ? t("failure.changedSince") : ""), firstProblem);
 
   const [pendingDisclosure, setPendingDisclosure] = useState<PendingDisclosure | null>(null);
   const wasBusyRef = useRef(busy);
@@ -190,11 +191,8 @@ export default function EditPublishedDocumentDialog({
     if (focusInvalid) focusFirstInvalid(formRef.current);
   }, [focusInvalid]);
 
-  /**
-   * Brings the form up to date after a refused save: what the operator entered stays, and the changes are named.
-   * Answers whether anything the form shows changed.
-   */
-  function showSavedChanges(saved: TrustCenterDocument): boolean {
+  /** Brings the form up to date after a refused save: what the operator entered stays, and the changes are named. */
+  function showSavedChanges(saved: TrustCenterDocument) {
     const fields: SavedField<FormState>[] = [
       { key: "version", label: t("document.version"), show: (values) => formatCount(values.version) },
       { key: "publicTitle", label: t("document.title"), show: (values) => values.publicTitle },
@@ -213,14 +211,14 @@ export default function EditPublishedDocumentDialog({
     setPublicSummary(merged.draft.publicSummary);
     setDocumentAccess(merged.draft.access);
     setSavedChanges(merged.changes);
-    return merged.changes.length > 0;
+    // Changed and changed back: there is nothing to name, and what was entered can be saved again.
+    setChangedBack(merged.changes.length === 0);
   }
 
-  async function save(input: EditPublishedDocumentInput, read = publishedDoc) {
+  async function save(input: EditPublishedDocumentInput) {
     serverError.submitted();
-    const saved = await onSubmit(read, input);
-    // Changed and changed back: what the operator read still stands, so the save goes out on the newer state.
-    if (saved && !showSavedChanges(saved)) await save(input, saved);
+    const saved = await onSubmit(publishedDoc, input);
+    if (saved) showSavedChanges(saved);
   }
 
   function submit() {
@@ -234,6 +232,7 @@ export default function EditPublishedDocumentDialog({
     }
     setErrors({});
     setSavedChanges([]);
+    setChangedBack(false);
     const trimmedTitle = publicTitle.trim();
     const trimmedSummary = publicSummary.trim();
     const input: EditPublishedDocumentInput = {

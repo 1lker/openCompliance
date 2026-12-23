@@ -276,13 +276,19 @@ test("keeps what was typed and shows the newer version when the publication chan
   const typedSummary = "Covers the platform, the API and the support process.";
   const putRequests: unknown[] = [];
   await signedInAs(page, operator);
-  await page.route(/\/api\/trust-center(?:\?|$)/, (route) => route.fulfill({ json: overview }));
+  let releaseRead = () => {};
+  let read = Promise.resolve();
+  await page.route(/\/api\/trust-center(?:\?|$)/, async (route) => {
+    await read;
+    await route.fulfill({ json: overview });
+  });
   await page.route(`**/api/trust-center/documents/${publishedDoc.id}`, (route) => {
     if (route.request().method() !== "PUT") return route.fallback();
     putRequests.push(route.request().postDataJSON());
     if (putRequests.length > 1) return route.fulfill({ json: { access: operator, document: { ...newer, publicSummary: typedSummary, access: "on_request" } } });
     // Another operator published version 2 under a new title while the server checked version 1's PDF.
     overview = makeOverview({ documents: [newer] });
+    read = new Promise((resolve) => { releaseRead = resolve; });
     return route.fulfill({ status: 409, json: { error: "document_changed" } });
   });
 
@@ -293,8 +299,13 @@ test("keeps what was typed and shows the newer version when the publication chan
   const summary = editDialog.getByRole("textbox", { name: /^Public summary/ });
   await summary.fill(typedSummary);
   await editDialog.getByRole("radio", { name: "On request" }).check();
+  const reading = page.waitForRequest((request) => request.method() === "GET" && /\/api\/trust-center(?:\?|$)/.test(request.url()));
   await editDialog.getByRole("button", { name: "Save changes", exact: true }).click();
 
+  // Text typed before the newer version has been read would be lost, so the form stays locked until then.
+  await reading;
+  await expect(summary).toBeDisabled();
+  releaseRead();
   await expect(editDialog.getByRole("region", { name: "The record changed since you opened it" })).toContainText(newer.publicTitle);
   await expect(summary).toHaveValue(typedSummary);
   await editDialog.getByRole("button", { name: "Save changes", exact: true }).click();
