@@ -683,7 +683,6 @@
   "hold": "Löschsperre",
   "hours_one": "{{total}} Stunde",
   "hours_other": "{{total}} Stunden",
-  "inactive": "Hat den Arbeitsbereich verlassen",
   "incident": "Vorfall",
   "independentApprover": "Unabhängige genehmigende Person",
   "internalAudit": "Internes Audit",

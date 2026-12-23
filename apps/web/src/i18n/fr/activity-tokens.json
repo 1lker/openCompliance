@@ -685,7 +685,6 @@
   "hours_one": "{{total}} heure",
   "hours_other": "{{total}} heures",
   "hours_many": "{{total}} heures",
-  "inactive": "Départ de l’espace de travail",
   "incident": "Incident",
   "independentApprover": "Approbateur indépendant",
   "internalAudit": "Audit interne",

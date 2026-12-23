@@ -86,7 +86,7 @@ function TimedRosterDetails({ fields }: { fields: TimedRosterFields }) {
 
 /**
  * Revision, version and sequential numeric audit item references read as numbers rather than
- * copyable machine identifiers, avoiding oversized copy buttons beside short numbers in list rows.
+ * copyable machine identifiers, avoiding oversized copy buttons beside short numbers.
  */
 function isNumberedId(field: string, value: string): boolean {
   return numberedTargets.has(field) || (field === "auditItemId" && /^\d+$/.test(value));
@@ -165,7 +165,7 @@ function ActivityNamedTarget({ target, omitLinkHref }: { target: NamedTarget; om
   );
 }
 
-/** Three-layer desktop layout for retention, redaction, and withdrawal lifecycle events: primary target, supporting metadata, and reason. */
+/** Three lines for retention, redaction, and withdrawal lifecycle events: primary target, supporting metadata, and reason. */
 function LifecycleNamedTargets({
   named,
   retentionDueAt,
@@ -214,7 +214,7 @@ function LifecycleNamedTargets({
   );
 }
 
-/** A line of recorded text, wrapping cleanly inside narrow cells without overflowing. */
+/** A line of recorded text, wrapping without overflowing. */
 function ActivityText({ label, value, supporting = false }: { label: string; value: string; supporting?: boolean }) {
   return (
     <WrittenText type={supporting ? "supporting" : undefined} color={supporting ? "secondary" : undefined}>

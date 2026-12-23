@@ -685,7 +685,6 @@
   "hours_one": "{{total}} ora",
   "hours_many": "{{total}} ore",
   "hours_other": "{{total}} ore",
-  "inactive": "Ha lasciato l’area di lavoro",
   "incident": "Incidente",
   "independentApprover": "Approvatore indipendente",
   "internalAudit": "Audit interno",

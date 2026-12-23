@@ -683,7 +683,6 @@
   "hold": "Hold",
   "hours_one": "{{total}} hour",
   "hours_other": "{{total}} hours",
-  "inactive": "Left the workspace",
   "incident": "Incident",
   "independentApprover": "Independent approver",
   "internalAudit": "Internal audit",

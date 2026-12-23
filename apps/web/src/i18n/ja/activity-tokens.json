@@ -683,7 +683,6 @@
   "hold": "法的保全",
   "hours_one": "{{total}}時間",
   "hours_other": "{{total}}時間",
-  "inactive": "ワークスペースから退出済み",
   "incident": "インシデント",
   "independentApprover": "独立した承認者",
   "internalAudit": "内部監査",
