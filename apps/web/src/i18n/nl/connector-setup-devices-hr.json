@@ -3,89 +3,89 @@
     "admin": "Je hebt een BambooHR-full admin nodig om een toegangsniveau en een gebruiker te maken.",
     "user": "Maak een aparte gebruiker met een aangepast View-only-toegangsniveau dat bij elke medewerker de status, het werk-e-mailadres, de in- en uitdienstdatum, de afdeling, de functietitel en de leidinggevende ziet.",
     "fieldsLink": "Velden die hij moet zien",
-    "key": "Open als die gebruiker rechtsboven het accountmenu > API Keys > Add New Key. Noem de sleutel Open Compliance en kopieer hem (wordt één keer getoond).",
-    "connect": "Kies Verbinding maken met BambooHR, vul het subdomein van je bedrijf in (het deel vóór .bamboohr.com), plak de sleutel en kies Opslaan en verbinden."
+    "key": "Meld je aan als die gebruiker. Klik linksonder op je naam en kies API Keys > Add New Key. Noem de sleutel Open Compliance en kopieer hem (wordt één keer getoond).",
+    "connect": "Kies „Verbinding maken met BambooHR” en vul het subdomein van je bedrijf in (het deel vóór .bamboohr.com). Plak de API-sleutel of een bestaand OAuth-toegangstoken met de scope employee. Laat het andere veld leeg en kies „Opslaan en verbinden”."
   },
   "deel": {
-    "prereq": "De Customer Due Diligence van je organisatie moet zijn afgerond, en je hebt het recht developer_center.manage nodig.",
-    "token": "Open in Deel Developer Center > Access tokens > Generate new token en kies een Organization-token.",
-    "preset": "Kies de voorinstelling Read-only. Zet Hide compensation data aan en laat Hide personally identifiable information uit: de lijst heeft de werk-e-mailadressen nodig.",
-    "connect": "Kopieer het token, kies Verbinding maken met Deel, plak het en kies Opslaan en verbinden. Het token verloopt na 90 dagen, tenzij je iets anders koos."
+    "prereq": "Deel vereist dat de Customer Due Diligence van je organisatie is afgerond. Meld je aan als Org Admin of als IT Developer Admin met developer_center.manage.",
+    "token": "Open All Settings (tandwielpictogram) > Services > Developer > Tokens. Kies Create token (Generate new token in de oudere interface). Vul bij Token name een naam in en selecteer Organization token.",
+    "preset": "Kies onder Access Read-only. Zet onder Limits and privacy Hide compensation data aan en laat Hide personally identifiable information uit, zodat zakelijke e-mailadressen zichtbaar blijven. Controleer Expires (standaard 90 dagen in de nieuwe interface).",
+    "connect": "Controleer de instellingen en kies Create token. Kopieer het token voordat je Done kiest. Deel toont het maar één keer. Kies „Verbinding maken met Deel”, plak het token en kies „Opslaan en verbinden”."
   },
   "personio": {
-    "admin": "Je hebt een Personio-beheerder nodig die API-inloggegevens mag beheren.",
-    "credential": "Open in Personio Settings > Integrations > API credentials > Generate new credential en noem hem Open Compliance.",
-    "scope": "Geef alleen leestoegang tot Persons (personio:persons:read). Meer is niet nodig.",
-    "connect": "Kies Verbinding maken met Personio, plak de Client ID en het Client secret en kies Opslaan en verbinden."
+    "admin": "Je hebt Personio Core Pro nodig en bewerkrechten voor Marketplace Integration en API.",
+    "credential": "Ga naar Marketplace > Connected Integrations > Create custom integration. Noem de integratie Open Compliance.",
+    "scope": "Selecteer onder Access rights Read only voor Employees (personio:persons:read). Selecteer onder Readable employee attributes de velden voor persoons-ID, zakelijk e-mailadres, status van de persoon en van het dienstverband, begin- en einddatum van het dienstverband, beëindigingsdatum en ID van de leidinggevende.",
+    "connect": "Kopieer de Client ID en het API secret. Kies „Verbinding maken met Personio”, plak ze in „Client-ID” en „Clientgeheim” en kies „Opslaan en verbinden”."
   },
   "rippling": {
-    "owner": "Je hebt het recht Create and manage API Tokens nodig, op een account dat bij het bedrijf blijft (liefst een aparte servicebeheerder) en waarvan het rechtenprofiel elke medewerker, afdeling en elk apparaat ziet. Rippling trekt een token in wanneer de eigenaar vertrekt. De apparaatcontrole vereist Rippling IT.",
-    "token": "Open Developer > API credentials > New API token en kies alleen deze scopes, geen read-write-scope:",
-    "connect": "Kopieer het token, kies Verbinding maken met Rippling, plak het en kies Opslaan en verbinden. Laat het schema aan: een token dat 30 dagen niet wordt gebruikt, verloopt."
+    "owner": "Je bedrijf heeft de API-SKU van Rippling nodig, en voor de apparaatcontrole ook Rippling IT. Meld je aan met een account dat Create and manage API Tokens heeft en alle medewerkers, afdelingen en apparaten kan zien. Gebruik bij voorkeur een apart beheeraccount voor deze koppeling. Rippling trekt het token in wanneer de eigenaar vertrekt.",
+    "token": "Ga naar Developer > API credentials > New API token. Vul Name, Unique identifier en API version in. Selecteer alleen deze leesscopes:",
+    "connect": "Kies Create en kopieer het token meteen. Rippling toont het maar één keer. Kies „Verbinding maken met Rippling”, plak het in „API-token” en kies „Opslaan en verbinden”. Laat de planning aan staan. Tokens verlopen na meer dan 30 dagen zonder gebruik."
   },
   "knowbe4": {
-    "plan": "De Reporting API vereist een Platinum-, Diamond-, SAT Foundation- of SAT Advanced-abonnement, en je moet KnowBe4-accountbeheerder zijn.",
-    "token": "Open in KnowBe4 Account Settings > Account Integrations > API > Reporting API, zet toegang tot de Reporting API aan en kopieer het token. Gebruik nooit de User Event API-sleutel.",
-    "connect": "Kies Verbinding maken met KnowBe4, vul het Reporting API-adres van je regio in (us, eu, ca, uk of de, zoals https://eu.api.knowbe4.com), plak het token en kies Opslaan en verbinden.",
+    "plan": "Voor de Reporting API is een Platinum-, Diamond-, SAT Foundations- of SAT Advanced-abonnement nodig. Meld je aan als beheerder van het KnowBe4-account.",
+    "token": "Selecteer in KSAT je e-mailadres > Account Settings > Account Integrations > API. Zet Enable Report API Access aan. Open Reporting API > + Create New API Token. Vul een naam in, zet Status aan en selecteer Create Token. Klik op het token om het te kopiëren voordat je het venster sluit. Gebruik nooit de User Event API key.",
+    "connect": "Kies „Verbinding maken met KnowBe4”, vul het Reporting API-adres van je regio in (us, eu, ca, uk of de, zoals https://eu.api.knowbe4.com), plak het token en kies „Opslaan en verbinden”.",
     "roster": "De trainingscontrole heeft ook een personenlijst nodig van een HR-connector, zoals BambooHR, Deel, Personio of Rippling."
   },
   "jamfPro": {
     "prereq": "Je hebt Jamf Pro 11.30 of nieuwer nodig en een account dat API-rollen en -clients mag beheren.",
-    "role": "Open Settings > System > API roles and clients. Kies bij API Roles New, noem hem Open Compliance read-only en voeg alleen het recht Read Computers toe.",
-    "client": "Kies bij API Clients New, noem hem Open Compliance, kies die rol, zet Enable API client aan en sla op. Kies daarna Generate client secret.",
-    "connect": "Kies Verbinding maken met Jamf Pro, vul het adres in waarop je Jamf Pro opent, plak de Client ID en het Client Secret (wordt één keer getoond) en kies Opslaan en verbinden."
+    "role": "Open Settings > System > API Roles and Clients. Kies onder API Roles New, noem de rol Open Compliance read-only, voeg alleen Read Computers toe en kies Save.",
+    "client": "Kies onder API Clients New, noem de client Open Compliance, selecteer die rol en stel Access Token Lifetime in seconden in. Kies Save en daarna Edit > Enable API Client > Save. Kies Generate Client Secret > Create Secret.",
+    "connect": "Kies „Verbinding maken met Jamf Pro”, vul het HTTPS-adres van de server in, plak de Client ID en het Client Secret (wordt één keer getoond) en kies „Opslaan en verbinden”."
   },
   "kandji": {
     "admin": "Meld je in Kandji (Iru) aan als aparte servicebeheerder: wie een beheerder verwijdert, verwijdert ook diens tokens.",
     "api": "API-toegang moet aan staan voor je tenant. Antwoordt de eerste leesactie met 404, vraag dan de support van Kandji (Iru) om het aan te zetten.",
-    "token": "Open Settings > Access. Kopieer Your organization's API URL, kies dan bij API Token Add Token, noem het Open Compliance en kopieer het token (wordt één keer getoond).",
-    "permissions": "Kies Manage API Permissions en geef alleen de leesrechten Device information en FileVault. Geef nooit rechten voor herstelsleutels, bypasscodes of schrijven.",
-    "connect": "Kies Verbinding maken met Kandji (Iru), plak de API-URL en het token en kies Opslaan en verbinden."
+    "token": "Open Settings > Access. Kies Add API Token voor je eerste token of Add Token voor een volgend token. Noem het Open Compliance, vul een beschrijving in en kies Create. Kies meteen Copy Token. Je kunt het maar één keer bekijken.",
+    "permissions": "Kies Next en daarna onder Manage API Permissions Configure. Geef onder Prism alleen leestoegang tot Device information en FileVault. Geef nooit machtigingen voor herstelsleutels, bypasscodes of schrijven. Kies Save en kopieer daarna de API-URL van je organisatie.",
+    "connect": "Kies „Verbinding maken met Kandji (Iru)”, plak de API-URL en het token en kies „Opslaan en verbinden”."
   },
   "fleet": {
     "admin": "Je hebt de rol Admin in Fleet nodig om gebruikers te maken.",
-    "user": "Maak een gebruiker die alleen de API gebruikt, met de rol Observer. Met fleetctl wordt het token getoond; voeg de gebruiker in Fleet toe onder Settings > Users.",
-    "team": "Om één team te lezen, geef je de gebruiker in plaats daarvan Observer op dat team en kopieer je het teamnummer uit het adres van de teampagina (team_id=…).",
-    "connect": "Kies Verbinding maken met Fleet, vul het adres in waarop je Fleet opent en eventueel het teamnummer, plak het token en kies Opslaan en verbinden."
+    "user": "Voer voor alle hosts de opdracht hieronder uit als beheerder en kopieer het token. Open in de interface Settings > Users, voeg een gebruiker met alleen API-toegang toe en selecteer Observer.",
+    "team": "Gebruik voor één vloot (in Fleet 4 „team” genoemd) Fleet Premium en wijs Observer alleen voor die vloot toe in plaats van de algemene opdracht uit te voeren. Kopieer de numerieke ID.",
+    "connect": "Kies „Verbinding maken met Fleet”. Vul het HTTPS-adres van de server in en plak het token. Vul bij Fleet 4 het teamnummer in bij „Team-ID” om op team te filteren. Laat „Team-ID” bij Fleet 5 leeg: dan geldt de vloottoegang van de gebruiker. Kies „Opslaan en verbinden”."
   },
   "crowdstrikeFalcon": {
     "admin": "Je hebt de rol Falcon Administrator nodig om API-clients te maken.",
     "client": "Open in de Falcon-console Support and resources > API clients and keys > Create API client en noem hem open-compliance-read-only.",
-    "scopes": "Vink alleen deze Read-scopes aan, nooit een Write-scope: Hosts, Alerts, Assets, Sensor update policies, Vulnerabilities, en Network scanning als je netwerkscans controleert.",
+    "scopes": "Selecteer Read voor Hosts, Alerts, Assets, Sensor update policies en Vulnerabilities. Voeg Network scanning (Read) alleen toe als je netwerkscans vereist. Laat alle Write-scopes uitgevinkt en kies Create.",
     "scopesLink": "Wat elke scope leest",
-    "connect": "Kies Verbinding maken met CrowdStrike Falcon, vul het API-adres van je cloud in (US-1 https://api.crowdstrike.com, US-2 https://api.us-2.crowdstrike.com, EU-1 https://api.eu-1.crowdstrike.com, US-GOV-1 https://api.laggar.gcw.crowdstrike.com), plak de Client ID en het Secret (wordt één keer getoond) en kies Opslaan en verbinden."
+    "connect": "Kies „Verbinding maken met CrowdStrike Falcon”, vul het API-adres van je cloud in (US-1 https://api.crowdstrike.com, US-2 https://api.us-2.crowdstrike.com, EU-1 https://api.eu-1.crowdstrike.com, US-GOV-1 https://api.laggar.gcw.crowdstrike.com), plak de Client ID en het Secret (wordt één keer getoond) en kies „Opslaan en verbinden”."
   },
   "sentinelone": {
     "admin": "Je hebt een Admin-rol op het account (of de site) nodig om servicegebruikers te maken.",
-    "user": "Open in de Management Console Settings > Users > Service Users > Create New Service User. Geef de gebruiker de rol Viewer op het account (of op de ene site die gelezen wordt) en kies een vervaldatum.",
-    "connect": "Kopieer het getoonde API-token, kies Verbinding maken met SentinelOne, vul het consoleadres zonder pad in (zoals https://usea1-example.sentinelone.net), plak het token en kies Opslaan en verbinden.",
+    "user": "Open in de Management Console Settings > Users > Service Users > Create Service User. Geef de gebruiker de rol Viewer op het account (of op de ene site die je wilt lezen) en kies een vervaldatum.",
+    "connect": "Kopieer het getoonde API-token, kies „Verbinding maken met SentinelOne”, vul het consoleadres zonder pad in (zoals https://usea1-example.sentinelone.net), plak het token en kies „Opslaan en verbinden”.",
     "renew": "Vervang het token vóór de vervaldatum."
   },
   "sophosCentral": {
-    "admin": "Je hebt de rol Super Admin in Sophos Central nodig om API-inloggegevens te beheren.",
-    "credential": "Open in Sophos Central Global Settings > API Credentials Management > Add Credential, noem hem Open Compliance en kies de rol Service Principal Read-Only.",
-    "connect": "Kies Verbinding maken met Sophos Central, plak de Client ID en het Client Secret (wordt één keer getoond) en kies Opslaan en verbinden.",
+    "admin": "Meld je in Sophos Fusion Admin als Super Admin aan bij je tenant om API-inloggegevens te beheren.",
+    "credential": "Open Global Settings > Access Control > API Credentials > Add Credential. Vul Open Compliance in als naam, voeg een beschrijving toe, selecteer Service Principal Read-Only en kies Add.",
+    "connect": "Kopieer de Client ID en toon en kopieer daarna het Client Secret (wordt één keer getoond). Kies „Verbinding maken met Sophos Central”, plak beide waarden en kies „Opslaan en verbinden”.",
     "renew": "Sophos verwijdert verlopen inloggegevens zonder waarschuwing; vervang ze dus voordat ze verlopen."
   },
   "qualysVmdr": {
     "registration": "Instructies voor de eerste keer inloggen bij Qualys",
-    "admin": "Je hebt een Manager in Qualys nodig om gebruikers toe te voegen, en je abonnement moet API-toegang bevatten.",
-    "user": "Open in Qualys Users > New User. Geef de rol Reader, zet API access aan en wijs elke host of tag binnen de scope toe. Gebruik nooit Auditor: die ziet geen gescande hosts.",
-    "password": "Meld je één keer aan als die gebruiker om het wachtwoord in te stellen.",
-    "connect": "Kies Verbinding maken met Qualys VMDR, kies je platform aan de hand van het adres waarop je je aanmeldt (qualysguard.qualys.com is US1, qualysguard.qg2.apps.qualys.com is US2, qualysguard.qualys.eu is EU1, enzovoort), vul gebruikersnaam en wachtwoord in en kies Opslaan en verbinden."
+    "admin": "Je Qualys-abonnement moet API-toegang bevatten. Een Manager, User Administrator of Unit Manager kan de gebruiker toevoegen.",
+    "user": "Open in VM/VMDR Users > Users > New > User. Wijs de rol Reader toe, schakel API-toegang in en neem alle hosts of tags binnen het toepassingsgebied op. Gebruik niet de rol Auditor, want die kan geen VM-scanresultaten zien.",
+    "password": "Open de registratie-e-mail van het nieuwe account. Heeft het account alleen API-toegang, gebruik dan de accountgegevens om vóór het verbinden via /msp/acceptEULA.php de licentieovereenkomst van Qualys te accepteren. Met webtoegang meld je je aan en vul je het formulier First Login in.",
+    "connect": "Kies „Verbinding maken met Qualys VMDR”. Vul de platformcode in voor de URL in je registratie-e-mail (US1 voor qualysguard.qualys.com, US2 voor qualysguard.qg2.apps.qualys.com of EU1 voor qualysguard.qualys.eu), daarna de gebruikersnaam en het wachtwoord, en kies „Opslaan en verbinden”."
   },
   "tenableVm": {
     "govCloud": "Op FedRAMP GovCloud (fedcloud) vereisen asset-exports de rol Administrator. Zonder die rol tonen controles die de export nodig hebben onvoldoende bewijs.",
     "govCloudLink": "Exportregels van Tenable",
     "admin": "Je hebt een Administrator in Tenable Vulnerability Management nodig om de gebruiker te maken.",
-    "user": "Maak in Tenable Vulnerability Management een aparte gebruiker met de rol Basic, Can View op All Assets en Can View op scans.",
+    "user": "Maak voor de commerciële versie van Tenable VM een aparte gebruiker met de rol Basic, Can View op All Assets en Can View op de scans binnen het toepassingsgebied.",
     "userLink": "Smalste alleen-lezenrol",
-    "keys": "Open als die gebruiker Settings > My Account > API Keys > Generate en kopieer beide sleutels (worden één keer getoond).",
-    "connect": "Kies Verbinding maken met Tenable VM, plak beide sleutels, laat Implementatie leeg voor cloud.tenable.com (of vul fedcloud in) en kies Opslaan en verbinden."
+    "keys": "Meld je aan als die gebruiker en open het gebruikersmenu > My Profile > API Keys. Selecteer Generate. Dit vervangt bestaande sleutels. Lees de waarschuwing, selecteer opnieuw Generate en kopieer beide sleutels voordat je het tabblad sluit.",
+    "connect": "Kies „Verbinding maken met Tenable VM”, plak beide sleutels, laat „Implementatie” leeg voor cloud.tenable.com (of vul fedcloud in) en kies „Opslaan en verbinden”."
   },
   "snyk": {
-    "plan": "De Snyk-API en serviceaccounts vereisen Snyk Enterprise, en je hebt de rol Group Admin nodig (of Org Admin voor één organisatie).",
-    "account": "Open in Snyk Settings > Service accounts van je groep en maak er een met de rol Group Viewer (of, in de instellingen van één organisatie, een met een aangepaste alleen-lezenrol). Kopieer het token (wordt één keer getoond).",
-    "connect": "Kies Verbinding maken met Snyk, kies je regio (SNYK-US-01 voor app.snyk.io, SNYK-US-02, SNYK-EU-01 of SNYK-AU-01), plak het token en kies Opslaan en verbinden. Om één organisatie te lezen, voeg je de Organization ID toe uit Settings > General."
+    "plan": "Voor serviceaccounts is Snyk Enterprise nodig. Een Group Admin kan er een maken voor een groep of organisatie. Een Group Member die ook Org Admin is, kan er een maken voor die organisatie.",
+    "account": "Ga in de groep of organisatie naar Settings > Service accounts > Create a service account. Vul een unieke naam in. Kies voor een groep Group Viewer. Gebruik voor één organisatie een aangepaste rol met alleen View Organization, View Projects en View Project history. Kies Create en kopieer het API-token voordat je het venster sluit. Snyk toont het maar één keer.",
+    "connect": "Kies „Verbinding maken met Snyk”, kies je regio (SNYK-US-01 voor app.snyk.io, SNYK-US-02, SNYK-EU-01 of SNYK-AU-01), plak het token en kies „Opslaan en verbinden”. Om één organisatie te lezen, voeg je de Organization ID toe uit Settings > General."
   }
 }

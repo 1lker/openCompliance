@@ -1,5 +1,7 @@
 # Compliance terms
 
+What the words in Open Compliance mean, from control and evidence to program scope, so that a team and its auditor read a record the same way.
+
 - **Control** — a commitment the team can evaluate, such as independent approval for production changes.
 - **Check** — a recorded evaluation of a versioned rule against observations.
 - **Observation** — a recorded fact with a source and timestamp.

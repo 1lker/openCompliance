@@ -4,7 +4,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
@@ -59,10 +59,9 @@ function byStartYear(audits: Plan[]) {
   return years;
 }
 
-export function AuditProgramme({ access, toolbar, onAccessChange }: {
+export function AuditProgramme({ access, toolbar }: {
   access: WorkspaceAccess;
   toolbar: ReactNode;
-  onAccessChange: () => void;
 }) {
   const { t } = useTranslation();
   const narrow = useIsNarrow();
@@ -94,10 +93,6 @@ export function AuditProgramme({ access, toolbar, onAccessChange }: {
       if (error instanceof EngagementApiError && error.status === 409) void query.refetch();
     },
   });
-  const failure = query.error ?? save.error;
-  useEffect(() => {
-    if (failure instanceof EngagementApiError && [401, 403].includes(failure.status)) onAccessChange();
-  }, [failure, onAccessChange]);
 
   function open(next: Editor) {
     save.reset();

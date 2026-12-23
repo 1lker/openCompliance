@@ -724,12 +724,14 @@ export const LIFECYCLES = {
     get late() { return failure(commonText("lifecycle.offboarding_checklist.late")); },
     get open() { return progress(commonText("lifecycle.offboarding_checklist.open")); },
     get overdue() { return failure(commonText("lifecycle.offboarding_checklist.overdue")); },
+    get nothing_to_check() { return plain(commonText("lifecycle.offboarding_checklist.nothing_to_check")); },
   },
   offboarding: {
     get on_time() { return done(commonText("lifecycle.offboarding.on_time")); },
     get late() { return failure(commonText("lifecycle.offboarding.late")); },
     get open() { return progress(commonText("lifecycle.offboarding.open")); },
     get overdue() { return failure(commonText("lifecycle.offboarding.overdue")); },
+    get nothing_to_check() { return plain(commonText("lifecycle.offboarding.nothing_to_check")); },
   },
   new_hire: {
     get in_progress() { return progress(commonText("lifecycle.new_hire.in_progress")); },

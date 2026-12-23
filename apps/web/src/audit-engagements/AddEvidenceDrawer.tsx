@@ -379,6 +379,8 @@ export default function AddEvidenceDrawer({
   const isoSlots = isoSoaNewSlots + selectedRiskSnapshots.length;
   const chosenSlots = standardChosen + isoSlots;
   const hasAnySelection = standardChosen > 0 || selectedIsoSoa !== null || selectedRiskSnapshots.length > 0;
+  const addsUnredactedChecks = canonicalSelections.some((selection) => selection.kind === "check")
+    && !engagement.restrictedExportClasses?.includes("check_receipts");
   const committedCount = heldCount + chosenSlots;
   const effectiveCount = committedCount + pendingCheckCount;
   const remainingCapacity = Math.max(MAX_ENGAGEMENT_SELECTIONS - heldCount, 0);
@@ -845,7 +847,10 @@ export default function AddEvidenceDrawer({
                   refusals={refusals}
                   extraTrayItems={extraTrayItems}
                   replacementCount={isReplacingIsoSoa ? 1 : 0}
-                  trayExtraNote={isReplacingIsoSoa ? auditT("soaReplacementUsesExistingSlot") : undefined}
+                  trayExtraNote={[
+                    isReplacingIsoSoa && auditT("soaReplacementUsesExistingSlot"),
+                    addsUnredactedChecks && auditT("unredactedChecksCanNamePeople"),
+                  ].filter(Boolean).join(" · ") || undefined}
                   policyVersionsSlot={(
                     <PolicyRosterPicker
                       access={access}

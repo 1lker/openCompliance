@@ -183,7 +183,7 @@ Supply a new `idempotency_key` for each create, publication, submission or messa
 
 The entire MCP request must fit in 64 KiB, including the JSON envelope. For `create_questionnaire`, the base64 field accepts at most 61,440 characters (45 KiB decoded). Long metadata reduces the usable file size.
 
-Use the app for approvals, signatures, access grants, credentials, evidence file uploads and changes to connected inventories. For questionnaires the create tool accepts base64 CSV or XLSX content and an edited answer is saved without approval.
+Use the app for approvals, signatures, access grants, credentials, evidence file uploads and changes to connected inventories. For questionnaires the create tool accepts a base64 CSV, XLSX or DOCX file or PDF form and an edited answer is saved without approval.
 
 ### Record coverage
 
@@ -388,4 +388,4 @@ Set `OPEN_COMPLIANCE_SIGNUP_CONFIRMATION_EMAILS_PER_HOUR` to a positive whole nu
 
 Each API process also limits policy reads to 60 per minute per source. In 15 minutes a source can submit eight applications and try 20 confirmations. Each source has separate limits of 20 requests and 20 confirmations per domain. IPv4 uses the address and IPv6 uses the /64 network. Each receiving inbox has three verification emails per 15 minutes across sources on that process. For this limit only, the server ignores `+tags`, and treats dotted Gmail addresses and their googlemail.com aliases as the same inbox. Delivery and duplicate review use the confirmed address including its tag.
 
-A 429 response includes `Retry-After`. So does `503 server_busy`, which any route answers when the server has no free database connection. Send the request again after that time. A `504` can mean that the server lost its database connection before the answer arrived, so a change may have been saved: send it again with the same `Idempotency-Key`, or read the record first. Configure trusted proxy addresses and enforce additional limits at the edge on public deployments.
+A 429 response includes `Retry-After`. So does `503 server_busy`, which any route answers when the server has no free database connection. A route that reads a questionnaire, a framework workbook or a staged migration archive also answers it when other files take too long. Send the request again after that time. A `504` can mean that the server lost its database connection before the answer arrived, so a change may have been saved: send it again with the same `Idempotency-Key`, or read the record first. Configure trusted proxy addresses and enforce additional limits at the edge on public deployments.

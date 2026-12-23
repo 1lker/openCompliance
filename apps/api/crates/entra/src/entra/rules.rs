@@ -1403,12 +1403,13 @@ fn observations(snapshot: &Snapshot, evidence: &Evidence) -> Vec<Observation> {
 }
 
 /// Attach only a complete set, after fitting observations so names never displace evidence.
-/// Use the same normalized identifiers as the observations, without personal labels.
+/// Each is matched by the same normalized identifier as the observations, and named by what the
+/// tenant calls it when the run read a name.
 pub(super) fn name_failures<'a>(
     check: CheckResult,
     config: &Config,
     kind: &str,
-    ids: impl IntoIterator<Item = &'a str>,
+    failures: impl IntoIterator<Item = (&'a str, Option<&'a str>)>,
 ) -> CheckResult {
     if check.outcome() != Outcome::Failed
         || check.collection().coverage.state() != CoverageState::Complete
@@ -1416,7 +1417,7 @@ pub(super) fn name_failures<'a>(
         return check;
     }
     let mut resources = Vec::new();
-    for id in ids {
+    for (id, name) in failures {
         if resources.len() == FAILING_RESOURCES_MAX
             || id.trim().is_empty()
             || id.chars().any(char::is_control)
@@ -1424,7 +1425,11 @@ pub(super) fn name_failures<'a>(
         {
             return check;
         }
-        resources.push(FailingResource::new(format!("{kind}/{id}"), id));
+        resources.push(FailingResource::named_or_id(
+            format!("{kind}/{id}"),
+            name,
+            id,
+        ));
     }
     portable::without_unfit_resources(
         &config.workspace,
@@ -1485,7 +1490,15 @@ pub fn result_with_roster(
         .accounts
         .iter()
         .filter(|account| account.outcome == AccountOutcome::Failed)
-        .map(|account| account.object_id.as_str());
+        .map(|account| {
+            (
+                account.object_id.as_str(),
+                account
+                    .user_principal_name
+                    .as_deref()
+                    .or(account.display_name.as_deref()),
+            )
+        });
     let check = if complete {
         name_failures(check, config, "user", failed)
     } else {
