@@ -272,6 +272,7 @@
   "thePeriodHasNotStarted": "期間開始前です",
   "collectionIsListedHereOnceThePeriodStarts": "期間が始まると収集状況がここに表示されます。",
   "githubIsNotConnected": "GitHub未接続",
+  "askAnAdministratorToConnectGitHub": "GitHubの接続を管理者に依頼してください。接続後、収集状況がここに表示されます。",
   "onceGitHubIsConnectedAndRepositoriesAreSelectedTheir": "GitHubに接続してリポジトリを選択すると収集状況がここに表示されます。",
   "noGitHubRepositoryInScope": "対象のGitHubリポジトリなし",
   "noGitHubRepositoryWasSelectedForCollectionDuringThe": "期間中に収集対象として選択されたGitHubリポジトリはありません。",

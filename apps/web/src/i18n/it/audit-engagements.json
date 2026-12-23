@@ -272,6 +272,7 @@
   "thePeriodHasNotStarted": "Periodo non ancora iniziato",
   "collectionIsListedHereOnceThePeriodStarts": "La raccolta comparirà qui all’inizio del periodo.",
   "githubIsNotConnected": "GitHub non è connesso",
+  "askAnAdministratorToConnectGitHub": "Chiedi a un amministratore di connettere GitHub. La raccolta comparirà poi qui.",
   "onceGitHubIsConnectedAndRepositoriesAreSelectedTheir": "Dopo la connessione a GitHub e la selezione dei repository, la raccolta comparirà qui.",
   "noGitHubRepositoryInScope": "Nessun repository GitHub nell’ambito",
   "noGitHubRepositoryWasSelectedForCollectionDuringThe": "Nessun repository GitHub selezionato per la raccolta nel periodo.",

@@ -272,6 +272,7 @@
   "thePeriodHasNotStarted": "Dönem başlamadı",
   "collectionIsListedHereOnceThePeriodStarts": "Dönem başladığında veri toplama bilgileri burada listelenir.",
   "githubIsNotConnected": "GitHub bağlı değil",
+  "askAnAdministratorToConnectGitHub": "GitHub'ı bağlamasını bir yöneticiden isteyin. Ardından veri toplama bilgileri burada listelenir.",
   "onceGitHubIsConnectedAndRepositoriesAreSelectedTheir": "GitHub bağlanıp depolar seçildiğinde veri toplama bilgileri burada listelenir.",
   "noGitHubRepositoryInScope": "Kapsamda GitHub deposu yok",
   "noGitHubRepositoryWasSelectedForCollectionDuringThe": "Dönem boyunca veri toplamak için GitHub deposu seçilmedi.",

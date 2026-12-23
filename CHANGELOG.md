@@ -254,7 +254,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An audit engagement opens for a custom role that manages the program without contributing to it. It cannot
   attach evidence documents to answers, choose the owner of a request or raise a corrective action there. Internal
   audits, management reviews and corrective actions show as text instead of links, and checks it cannot add say why.
-- An audit engagement offers "Open GitHub connection" only to members who can open that page.
+- An audit engagement offers "Open GitHub connection" only to members who can open that page, and tells other program
+  managers whom to ask.
 - When the server has no free database connection, starting an access review says to try again. It could name a system
   such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
   changes to evidence requests that the busy server refused now say that nothing was saved.
