@@ -15,6 +15,7 @@ import { COVERAGE_FORMS, coverageBesideResult } from "../ui/status/CoverageText"
 import type { ConnectorTestRow } from "./connectorTestRow";
 import { asSentence, connectorText } from "./connectorText";
 import { CountedRows, useCountedRow } from "./countedRows";
+import type { ConnectorProvider } from "./transport";
 import { findingText, useRowFindings } from "./rowFindings";
 
 /** How many tests of a group show before the rest is one press away. What failed always shows in full. */
@@ -58,6 +59,8 @@ export type ConnectorPageResults = {
   gap?: string | null;
   /** The page's rows come from the test catalogue, which already says what counts. */
   isCounted?: boolean;
+  /** The page reads only some of this connector's tests itself; the rest come from the test catalogue. */
+  completeFor?: ConnectorProvider;
 };
 
 /** Tests without a result have never run, unless the result of one no longer counts. */
@@ -183,7 +186,7 @@ function useTestRow({ rows, reasonOf, settingsNamed, withTime }: TestRowsProps) 
 
   /** Why a result is short of decided, and what would settle it. */
   const gap = (row: ConnectorTestRow): string => {
-    if (!isReady(row)) return "";
+    if (row.result === null) return "";
     const isNamed = settingsNamed?.has(row.ruleId) ?? false;
     const reasons = (row.coverageReasons ?? []).filter((reason) => !isNamed || (reason !== "setting_not_set" && reason !== "overlapping_settings"));
     if (reasonOf && !reasonOf(row)) return "";
@@ -214,7 +217,7 @@ function useTestRow({ rows, reasonOf, settingsNamed, withTime }: TestRowsProps) 
             {why && <InlineFacts items={[why]} />}
           </>
         )}
-        state={item.status === "unavailable" ? t("providers.common.notAvailable")
+        state={item.status === "unavailable" && item.result === null ? t("providers.common.notAvailable")
           : isResultNamed && item.result ? [item.result === "not_run" ? notRunLabel([item]) : CHECK_RESULT_FORMS[item.result].label, partial].filter(Boolean).join(" · ") : partial}
         date={item.checkedAt}
         withTime={withTime}
@@ -236,10 +239,10 @@ export function ConnectorTestGroups({ action, ...props }: TestRowsProps & { acti
   const { row, gap } = useTestRow(props);
   if (rows.length === 0) return null;
   if (!rows.every(isReady)) {
-    const known = [...rows].sort((a, b) => Number(isReady(b)) - Number(isReady(a)) || byUrgency(a, b));
+    const known = [...rows].sort((a, b) => Number(b.result !== null) - Number(a.result !== null) || byUrgency(a, b));
     return (
-      <DecisionGroup title={t("providers.common.tests")} count={testsOf(rows).size} action={action}>
-        {known.map((item) => row(item, false, isReady(item)))}
+      <DecisionGroup title={t("providers.common.tests")} count={rows.some((item) => item.isPartOfList) ? undefined : testsOf(rows).size} action={action}>
+        {known.map((item) => row(item, false, item.result !== null))}
       </DecisionGroup>
     );
   }
@@ -282,7 +285,7 @@ export function ConnectorTestList({ label, ...props }: TestRowsProps & { label: 
 }
 
 /** A connection page's body: what its tests say, the tests by result, then what else the page shows. */
-export function ConnectorResults({ name, rows, reasonOf, settingsNamed, withTime, connection, gap, isCounted, children }: ConnectorPageResults & {
+export function ConnectorResults({ name, rows, reasonOf, settingsNamed, withTime, connection, gap, isCounted, completeFor, children }: ConnectorPageResults & {
   name: string;
   children?: ReactNode;
 }) {
@@ -299,5 +302,5 @@ export function ConnectorResults({ name, rows, reasonOf, settingsNamed, withTime
       </OutcomeBody>
     </>
   );
-  return isCounted ? body(rows) : <CountedRows rows={rows} disconnected={disconnected}>{body}</CountedRows>;
+  return isCounted ? body(rows) : <CountedRows rows={rows} disconnected={disconnected} completeFor={completeFor}>{body}</CountedRows>;
 }

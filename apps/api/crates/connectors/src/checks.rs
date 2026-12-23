@@ -251,7 +251,8 @@ pub(crate) struct CheckSource {
     health: Option<HealthState>,
 }
 
-/// The decision that keeps a repository out of scope.
+/// What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer
+/// reads the subscription or project.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = RepositoryOutOfScope)]
@@ -703,7 +704,8 @@ pub fn left_by_aws_account(
 }
 
 /// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
-/// AWS account ([`left_by_aws_account`]) or a repository a member took out of scope. Its callers ask
+/// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a subscription or
+/// project a cloud connector no longer reads ([`note_targets`]). Its callers ask
 /// about results that did not pass: back in scope, such a result of a GitHub pull request counts at once and
 /// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
@@ -785,6 +787,69 @@ fn latest_runs() -> String {
     )
 }
 
+/// Records which subscriptions or projects a cloud connector reads, from `read_from` on. The results
+/// of one it no longer reads count no more ([`left_behind`]); one that is back counts from its next
+/// run.
+pub async fn note_targets(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+    read_from: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT note_connector_targets($1, $2, $3, $4)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .bind(read_from)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
+/// Records that a run begun at `read_from` reads these targets, without a word on any other: one that
+/// had left before then is back.
+pub async fn note_targets_read(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+    read_from: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT connector_targets_back($1, $2, $3, $4)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .bind(read_from)
+        .execute(connection)
+        .await
+        .map(|_| ())
+}
+
+/// [`note_targets`] for the targets a connector's settings name, when its schedule starts: the server
+/// starts it again after every change of the settings. False when nothing was recorded, because this
+/// installation is paused.
+pub async fn note_configured_targets(
+    pool: &PgPool,
+    workspace: &str,
+    provider: Provider,
+    targets: &[String],
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(false);
+    }
+    // The database's time, as every `left_at`: a run that began before is told from one that did not.
+    sqlx::query("SELECT note_connector_targets($1, $2, $3, statement_timestamp())")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .bind(targets)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
 /// Days a connector's pass keeps counting. Every enabled connector schedule runs at least every
 /// 168 hours, so an older pass means the connector stopped running or the target is never read
 /// again.
@@ -794,7 +859,8 @@ pub const PASS_COUNTS_DAYS: i32 = 8;
 /// of them expressions. The one rule every screen, total and export reads: a failure and insufficient
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
 /// while no member has disconnected its source, turned it off, removed its settings or switched it to
-/// another account since. No result counts while its repository is out of scope. Back in scope the
+/// another account since. No result counts while its repository is out of scope, or its subscription or
+/// project is no longer read. Back in scope the
 /// repository counts from its next run, and a GitHub pull request that did not pass at once.
 pub fn result_counts(
     workspace: &str,

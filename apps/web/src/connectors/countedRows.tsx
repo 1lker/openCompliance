@@ -9,9 +9,12 @@ import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { PageFailure } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { lacksViewCapability } from "../workspace-session/capabilities";
+import { catalogueRow } from "./catalogueRow";
 import type { ConnectorTestRow } from "./connectorTestRow";
 import { timestampMs } from "./latestScope";
+import { providerDisplay } from "./providerDisplay";
 import { targetCountsText } from "./targetResults";
+import type { ConnectorProvider } from "./transport";
 
 /** The most urgent result first. A test without a result that counts ranks above a pass. */
 const WORST_FIRST = ["failed", "insufficient_evidence", "not_run", "passed", "not_applicable"] as const satisfies readonly CheckResult[];
@@ -110,9 +113,11 @@ export const useCountedRow = () => useContext(CountedRow);
  * reads as passed, and what failed stays named. A member who may not open Tests would see every row as recorded; every
  * role that opens a connector's page can open Tests today.
  */
-export function CountedRows<Row extends ConnectorTestRow>({ rows, disconnected, children }: {
+export function CountedRows<Row extends ConnectorTestRow>({ rows, disconnected, completeFor, children }: {
   rows: readonly Row[];
   disconnected: boolean;
+  /** Adds this connector's tests that the page has no row for, as Tests counts them, so none of them fails unseen. */
+  completeFor?: ConnectorProvider;
   children: (rows: readonly ConnectorTestRow[]) => ReactNode;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -141,14 +146,16 @@ export function CountedRows<Row extends ConnectorTestRow>({ rows, disconnected, 
   // An answer from before the page opened may be from before the disconnect.
   const isOutdated = disconnected && catalog.isError;
 
-  const provide = (judge: (row: ConnectorTestRow) => ConnectorTestRow) => (
-    <CountedRow.Provider value={judge}>{children(rows.map(judge))}</CountedRow.Provider>
+  const provide = (judge: (row: ConnectorTestRow) => ConnectorTestRow, unread: readonly ConnectorTestRow[] = []) => (
+    <CountedRow.Provider value={judge}>{children([...rows.map(judge), ...unread])}</CountedRow.Provider>
   );
   if (!isReadable || rows.length === 0) return children(rows);
   // A page that reads the same catalogue itself says in its own notice that the read failed.
   const isOnlyReader = queryClient.getQueryCache().find({ queryKey, exact: true })?.getObserversCount() === 1;
   const status = catalog.isError && !catalog.isFetching ? "unavailable" : "loading";
-  const withhold = (row: ConnectorTestRow): ConnectorTestRow => (needsSomeone(row) ? row : { ...row, status, result: null });
+  // Where the catalogue brings the other tests, a failure kept until then is no share of all of them.
+  const kept = completeFor && !catalog.data ? { status, isPartOfList: true } as const : {};
+  const withhold = (row: ConnectorTestRow): ConnectorTestRow => (needsSomeone(row) ? { ...row, ...kept } : { ...row, ...kept, status, result: null });
   if (!catalog.data) {
     return (
       <>
@@ -160,6 +167,8 @@ export function CountedRows<Row extends ConnectorTestRow>({ rows, disconnected, 
     );
   }
   const entries = new Map(catalog.data.entries.map((entry) => [entry.ruleId, entry]));
+  const read = new Set(rows.map((row) => row.ruleId));
+  const unread = completeFor ? catalog.data.entries.filter((entry) => entry.provider === completeFor && !read.has(entry.ruleId)) : [];
   return (
     <>
       {catalog.isError && isOnlyReader && (
@@ -171,10 +180,15 @@ export function CountedRows<Row extends ConnectorTestRow>({ rows, disconnected, 
           onRetry={() => void refetch()}
         />
       )}
-      {provide((row) => {
-        const judged = countedRow(row, entries.get(row.ruleId));
-        return isOutdated ? withhold(judged) : judged;
-      })}
+      {provide(
+        (row) => {
+          const judged = countedRow(row, entries.get(row.ruleId));
+          return isOutdated ? withhold(judged) : judged;
+        },
+        unread
+          .map((entry) => catalogueRow(entry, providerDisplay[entry.provider].label))
+          .map((row) => (isOutdated ? withhold(row) : row)),
+      )}
     </>
   );
 }

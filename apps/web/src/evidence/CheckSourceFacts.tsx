@@ -6,6 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
 import { testRecordHref } from "../test-catalog/route";
+import { readsCloudTargets } from "../connectors/providerDisplay";
 import { changesSettings } from "../test-catalog/TestSettings";
 import { MachineText, TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -171,9 +172,15 @@ export function CheckSubject({ check }: { check: Check }) {
     : <Text>{check.source?.targetName ?? check.repository}</Text>;
 }
 
-/** Says that a check's result no longer counts, and since when its repository is out of scope. */
-export function OutOfScopeResult({ since }: { since: string }) {
-  return <Trans ns="controls-frameworks" i18nKey="outOfScopeResult" components={{ date: <DateText value={since} /> }} />;
+/** Says that a check's result no longer counts, and since when its repository, subscription or project is out of scope. */
+export function OutOfScopeResult({ since, source }: { since: string; source: CheckSource | null | undefined }) {
+  return (
+    <Trans
+      ns="controls-frameworks"
+      i18nKey={source && readsCloudTargets(source.provider) ? "sourceLeftResult" : "outOfScopeResult"}
+      components={{ date: <DateText value={since} /> }}
+    />
+  );
 }
 
 /**
@@ -216,11 +223,13 @@ export function CheckSourceFacts({
       <MetadataListItem label={t("outOfScope")}>
         <Text><Trans ns="controls-frameworks" i18nKey="outOfScopeSince" components={{ date: <DateText value={check.outOfScope.since} /> }} /></Text>
       </MetadataListItem>
-      <MetadataListItem label={t("outOfScopeBy")}>
-        {check.outOfScope.decidedBy
-          ? <Person person={check.outOfScope.decidedBy} inline />
-          : <Text color="secondary">{commonText("status.unknown")}</Text>}
-      </MetadataListItem>
+      {!(source && readsCloudTargets(source.provider)) && (
+        <MetadataListItem label={t("outOfScopeBy")}>
+          {check.outOfScope.decidedBy
+            ? <Person person={check.outOfScope.decidedBy} inline />
+            : <Text color="secondary">{commonText("status.unknown")}</Text>}
+        </MetadataListItem>
+      )}
     </>
   );
   if (!source) return <>{location}{scopeDecision}</>;

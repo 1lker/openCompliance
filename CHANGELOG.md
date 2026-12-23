@@ -302,8 +302,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - On a restored or drill copy whose collection is paused, **Add domain**, **Read again** and **Check website** on a
   vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
 - A connector's page counts a result only where the Tests screen counts it, so its totals can be lower after the update.
-  Tests that no active framework needs are listed in a group of their own. The Google Workspace page still shows one of
-  its tests only; Tests shows them all. Email domains now counts its tests, not one row for each domain.
+  Tests that no active framework needs are listed in a group of their own. The Google Workspace page shows all of its
+  tests now, where it showed one. Email domains now counts its tests, not one row for each domain.
+- No result counts any more for an Azure subscription or Google Cloud project that the connector no longer reads, as for
+  a repository out of scope: it was taken out of the settings, or a complete run of the Google Cloud organization no
+  longer lists it. Before, its last failure stayed on Tests, Home and the controls for good, while the connector's own
+  page had dropped it. The change counts from the server's start with the new settings, or from that complete run. A
+  subscription or project that is read again counts from that run. After the update the number of failed tests can go
+  down. Upgrade applies migration `0614_cloud_targets_left_behind`.
+- A restored copy waits for an administrator to confirm it before it approves Trust Center requests automatically or
+  creates workspaces from confirmed company sign-ups. The newest sign-up of each address is kept until then; on a copy
+  confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
 
 ## 0.2.0 (2026-12-23)
 
