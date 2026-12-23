@@ -7,6 +7,7 @@ use crate::{
     capabilities::Capability,
     control_register::PAGE_SIZE,
     errors::{conflict, database_input, database_unavailable, forbidden, not_found, unprocessable},
+    evidence_documents::readable_sql,
     people::{self, person_sql},
     route_guard::READ_CHANGES,
     validation::{parse_positive_id, positive_id},
@@ -289,25 +290,37 @@ pub(crate) fn change_select_sql(scope: ViewerScope<'_>, projection: ChangeProjec
     format!("{CHANGE_SELECT_PREFIX}{approval}, {count_sql}{CHANGE_SELECT_SUFFIX}")
 }
 
-const EVIDENCE_DOCUMENT_SELECT: &str = concat!(
-    "SELECT
-        l.document_id::text AS document_id,
-        d.title,
-        d.classification::text AS classification,
-        v.file_name,
-        l.document_version AS version,
-        'sha256:' || v.content_digest AS digest,
-        l.linked_at,
-        ",
-    person_sql!("l.workspace_id", "l.linked_by_member_id"),
-    " AS linked_by
-     FROM change_record_evidence_documents l
-     JOIN evidence_documents d
-       ON (d.workspace_id, d.id) = (l.workspace_id, l.document_id)
-     JOIN evidence_document_versions v
-       ON (v.workspace_id, v.document_id, v.version)
-        = (l.workspace_id, l.document_id, l.document_version)"
-);
+/// SQL: the documents linked to a change (`l`), each with its digest only where the condition
+/// `readable` holds.
+fn evidence_document_select(readable: &str) -> String {
+    format!(
+        "SELECT
+             l.document_id::text AS document_id,
+             d.title,
+             d.classification::text AS classification,
+             v.file_name,
+             l.document_version AS version,
+             CASE WHEN {readable} THEN 'sha256:' || v.content_digest END AS digest,
+             l.linked_at,
+             {linked_by} AS linked_by
+         FROM change_record_evidence_documents l
+         JOIN evidence_documents d
+           ON (d.workspace_id, d.id) = (l.workspace_id, l.document_id)
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version)
+            = (l.workspace_id, l.document_id, l.document_version)",
+        linked_by = person_sql!("l.workspace_id", "l.linked_by_member_id"),
+    )
+}
+
+/// SQL condition on a linked document (`l`): the member may open it through `/documents`.
+fn document_readable(member: &Member) -> String {
+    if member.reads_uploaded_documents() {
+        readable_sql(member, "l.workspace_id", "l.document_id")
+    } else {
+        "FALSE".to_owned()
+    }
+}
 
 /// Minimal locked row used when applying lifecycle transitions.
 #[derive(sqlx::FromRow)]
@@ -524,9 +537,10 @@ pub(crate) async fn fetch_evidence_documents(
         ViewerScope::Participant(_) => return Ok(Vec::new()),
         // The names an approver sees listed on the decision screen; the files stay with `/documents`.
         ViewerScope::Workspace | ViewerScope::Approver(_) => sqlx::query_as::<_, ChangeEvidenceDocument>(sqlx::AssertSqlSafe(format!(
-            "{EVIDENCE_DOCUMENT_SELECT}
+            "{}
              WHERE l.workspace_id = $1 AND l.change_id = $2
-             ORDER BY l.document_id ASC"
+             ORDER BY l.document_id ASC",
+            evidence_document_select(&document_readable(member))
         )))
         .bind(&member.workspace_id)
         .bind(change_id)
@@ -629,9 +643,10 @@ pub async fn for_handoff(
         .ok_or_else(not_found)?;
     let mut evidence_documents =
         sqlx::query_as::<_, ChangeEvidenceDocument>(sqlx::AssertSqlSafe(format!(
-            "{EVIDENCE_DOCUMENT_SELECT}
+            "{}
              WHERE l.workspace_id = $1 AND l.change_id = $2
-             ORDER BY l.document_id ASC"
+             ORDER BY l.document_id ASC",
+            evidence_document_select("TRUE")
         )))
         .bind(workspace_id)
         .bind(change_id)
