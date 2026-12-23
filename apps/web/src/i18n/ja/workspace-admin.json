@@ -946,7 +946,7 @@
     "kubernetesPods": "特権コンテナー",
     "kubernetesLabels": "Pod Securityの適用ラベル",
     "kubernetesSecrets": "保存時のSecretの暗号化",
-    "kubernetesSetup": "viewロールとClusterRoleBindingを一覧する権限を持つ専用のServiceAccountを使用してください。",
+    "kubernetesSetup": "名前空間、Pod、NetworkPolicy、ClusterRoleBindingの一覧だけができる専用のServiceAccountを使用してください。",
     "kubernetesRefused": "対象リソースのlist権限を確認してください。",
     "kubernetesRequired": "クラスターを接続すると、Kubernetesの証拠を収集できます。",
     "kubernetesUnknown": "APIではストレージの暗号化を確認できません。Secretは読み取りません。",

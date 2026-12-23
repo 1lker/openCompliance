@@ -2021,7 +2021,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "Jeton du ServiceAccount",
-        "hint": "Lié à la ClusterRole view et à la règle list supplémentaire sur les liaisons"
+        "hint": "Lié à une ClusterRole qui liste seulement les namespaces, pods, NetworkPolicies et ClusterRoleBindings"
       },
       "TAILSCALE_CLIENT_ID": {
         "label": "ID client OAuth",

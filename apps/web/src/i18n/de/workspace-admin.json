@@ -946,7 +946,7 @@
     "kubernetesPods": "Privilegierte Container",
     "kubernetesLabels": "Pod-Security-Durchsetzungslabels",
     "kubernetesSecrets": "Verschlüsselung von Secrets im Ruhezustand",
-    "kubernetesSetup": "Verwenden Sie ein eigenes ServiceAccount mit view und der Berechtigung, ClusterRoleBindings aufzulisten.",
+    "kubernetesSetup": "Verwenden Sie ein eigenes ServiceAccount, das nur Namespaces, Pods, NetworkPolicies und ClusterRoleBindings auflisten darf.",
     "kubernetesRefused": "Prüfen Sie die list-Berechtigungen für die betroffenen Ressourcen.",
     "kubernetesRequired": "Verbinden Sie einen Cluster, um Kubernetes-Nachweise zu erfassen.",
     "kubernetesUnknown": "Die API kann die Speicherverschlüsselung nicht bestätigen. Es werden keine Secrets gelesen.",

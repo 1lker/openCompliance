@@ -946,7 +946,7 @@
     "kubernetesPods": "Privileged containers",
     "kubernetesLabels": "Pod Security enforcement labels",
     "kubernetesSecrets": "Secrets encryption at rest",
-    "kubernetesSetup": "Use a dedicated ServiceAccount with view and permission to list ClusterRoleBindings.",
+    "kubernetesSetup": "Use a dedicated ServiceAccount that can only list namespaces, pods, NetworkPolicies and ClusterRoleBindings.",
     "kubernetesRefused": "Check the list permissions for the affected resources.",
     "kubernetesRequired": "Connect a cluster to collect Kubernetes evidence.",
     "kubernetesUnknown": "The API cannot verify storage encryption. No Secrets are read.",

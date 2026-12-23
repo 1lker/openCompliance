@@ -37,6 +37,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   **Settings > Workspace**. When the secret was changed or removed, the server's log says to put it back, and the
   sign-in page tells members whose authenticator codes cannot be checked to use a recovery code or a sign-in link. See
   [A server without an encryption secret](docs/sign-in-and-access.md#a-server-without-an-encryption-secret).
+- The Kubernetes setup steps give the connector a role of its own that only lists namespaces, pods, network policies
+  and cluster role bindings, in place of the built-in `view` role. A connected cluster keeps working as it is; to
+  narrow it, apply the role from the [guide](docs/connectors/kubernetes-setup.md) and remove the `view` binding.
 
 ## 0.3.0 (2026-12-24)
 

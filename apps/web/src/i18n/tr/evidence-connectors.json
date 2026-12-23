@@ -1619,7 +1619,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount belirteci",
-        "hint": "view küme rolüne ve bağlamaları listeleme kuralına sahip hesap için"
+        "hint": "Yalnızca ad alanı, pod, NetworkPolicy ve ClusterRoleBinding listeleyen bir ClusterRole’e bağlı hesap için"
       },
       "SENTRY_URL": {
         "label": "Sentry adresi",

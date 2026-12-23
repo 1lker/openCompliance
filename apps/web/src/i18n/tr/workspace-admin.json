@@ -946,7 +946,7 @@
     "kubernetesPods": "Ayrıcalıklı kapsayıcılar",
     "kubernetesLabels": "Pod Security uygulama etiketleri",
     "kubernetesSecrets": "Depolanan Secret verilerinin şifrelenmesi",
-    "kubernetesSetup": "view rolüne ve ClusterRoleBinding nesnelerini listeleme iznine sahip özel bir ServiceAccount kullanın.",
+    "kubernetesSetup": "Yalnızca ad alanı, pod, NetworkPolicy ve ClusterRoleBinding listeleyebilen özel bir ServiceAccount kullanın.",
     "kubernetesRefused": "İlgili kaynakları listeleme izinlerini kontrol edin.",
     "kubernetesRequired": "Kubernetes kanıtlarını toplamak için bir küme bağlayın.",
     "kubernetesUnknown": "API, depolama şifrelemesini doğrulayamaz. Secret nesneleri okunmaz.",

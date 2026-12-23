@@ -8,12 +8,11 @@ Connect one cluster to a private workspace. The connector sends only HTTPS GET r
 
    ```sh
    kubectl -n evidence create serviceaccount oc-reader
-   kubectl create clusterrolebinding oc-reader-view --clusterrole=view --serviceaccount=evidence:oc-reader
-   kubectl create clusterrole oc-reader-bindings --verb=list --resource=clusterrolebindings.rbac.authorization.k8s.io
-   kubectl create clusterrolebinding oc-reader-bindings --clusterrole=oc-reader-bindings --serviceaccount=evidence:oc-reader
+   kubectl create clusterrole oc-reader --verb=list --resource=namespaces,pods,networkpolicies.networking.k8s.io,clusterrolebindings.rbac.authorization.k8s.io
+   kubectl create clusterrolebinding oc-reader --clusterrole=oc-reader --serviceaccount=evidence:oc-reader
    ```
 
-2. The built-in [view ClusterRole](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#user-facing-roles) covers namespaces, pods and NetworkPolicies. The last two commands grant just the additional `list` verb on `clusterrolebindings` in `rbac.authorization.k8s.io`. Without it the bindings check has insufficient evidence. Do not grant cluster-admin.
+2. This [ClusterRole](https://kubernetes.io/docs/reference/access-authn-authz/rbac/) lets the account list namespaces, pods, NetworkPolicies and ClusterRoleBindings, which is all the connector reads. The built-in `view` role is broader: it also reads ConfigMaps and pod logs. Without `list` on `clusterrolebindings` the bindings check has insufficient evidence. Do not grant cluster-admin.
 3. In a trusted [kubeconfig](https://kubernetes.io/docs/reference/config-api/kubeconfig.v1/), find the selected cluster’s `server` and the PEM CA file referenced by `certificate-authority`. If embedded, decode `certificate-authority-data` from base64. Use an HTTPS DNS name with an optional port and no path. Private networks are supported for self-hosted clusters. Localhost, IP literals, link-local destinations and redirects are rejected.
 4. Issue a [short-lived token](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_token/) with `kubectl -n evidence create token oc-reader`. Keep it private and rotate it before expiry. In **Connectors** open **Kubernetes**, choose **Connect Kubernetes**, enter the server, CA and token and save. Run the checks and review each permission before enabling a schedule.
 

@@ -104,8 +104,8 @@
   },
   "kubernetes": {
     "role": "Bitten Sie einen Clusteradministrator, ein eigenes ServiceAccount in einem von Ihnen verwalteten Namespace zu erstellen.",
-    "create": "Gewähren Sie über ein ClusterRoleBinding die eingebaute ClusterRole view in allen Namespaces. Der Konnektor listet Namespaces, Pods und NetworkPolicies auf.",
-    "permissions": "Binden Sie für cluster-admin-Bindungen eine zusätzliche ClusterRole, die nur list auf clusterrolebindings in rbac.authorization.k8s.io erlaubt. Zugriff auf Secrets ist nicht nötig.",
+    "create": "Erstellen Sie eine ClusterRole, die nur list auf Namespaces, Pods, NetworkPolicies und ClusterRoleBindings erlaubt.",
+    "permissions": "Gewähren Sie sie über ein ClusterRoleBinding in allen Namespaces. Der Konnektor liest sonst nichts; Zugriff auf Secrets, ConfigMaps oder Logs ist nicht nötig.",
     "slug": "Nehmen Sie aus dem vertrauenswürdigen Cluster-Eintrag der kubeconfig die HTTPS-Serveradresse und das PEM-CA-Zertifikat. Dekodieren Sie certificate-authority-data aus Base64, falls eingebettet.",
     "connect": "Führen Sie für das Konto kubectl -n NAMESPACE create token NAME aus. Wählen Sie „Kubernetes verbinden“ und geben Sie Server, CA und Token ein. Ersetzen Sie das Token, bevor es abläuft."
   },
