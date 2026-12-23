@@ -124,7 +124,7 @@ impl ItemRow {
         let newer = self
             .item_latest_on
             .filter(|latest| *latest > self.evidence_on)
-            .map(|latest| on(latest).0);
+            .map(on);
         let state = if self.is_control_retired {
             DocumentUseState::ControlRetired
         } else if status == EvidenceItemStatus::Retired {
@@ -140,7 +140,7 @@ impl ItemRow {
                 (EvidenceItemCadence::KeptCurrent, _) if newer.is_some() => {
                     DocumentUseState::Replaced
                 }
-                _ if newer.is_some_and(|state| state != EvidenceItemState::Stale) => {
+                _ if newer.is_some_and(|(state, _)| state != EvidenceItemState::Stale) => {
                     DocumentUseState::OtherEvidence
                 }
                 (_, EvidenceItemState::DueSoon) => DocumentUseState::DueSoon,
@@ -158,7 +158,10 @@ impl ItemRow {
             is_file_deleted: self.is_file_deleted,
             evidence_on: self.evidence_on,
             state,
-            due_on: due_on.filter(|_| state.has_last_day()),
+            // Behind late newer evidence, the item has been waiting since that evidence ran out.
+            due_on: newer
+                .map_or(due_on, |(_, due_on)| due_on)
+                .filter(|_| state.has_last_day()),
             cadence: Some(item.cadence),
             item_name: Some(item.name),
         }
