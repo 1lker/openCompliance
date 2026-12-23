@@ -49076,7 +49076,7 @@
             }
           },
           "409": {
-            "description": "The newest version is completed (assessment_version_completed), or the threat is not rated applicable (threat_not_applicable)",
+            "description": "The newest version is completed (assessment_version_completed), the threat is not rated applicable (threat_not_applicable), or it already has another linked risk (threat_already_linked)",
             "content": {
               "application/json": {
                 "schema": {
@@ -142928,6 +142928,7 @@
           "tenant_and_client_required",
           "test_not_failing",
           "text_required",
+          "threat_already_linked",
           "threat_not_applicable",
           "ticket_already_open",
           "ticket_may_exist",
