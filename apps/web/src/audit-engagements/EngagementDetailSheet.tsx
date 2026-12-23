@@ -115,6 +115,7 @@ import {
   selectionTitles,
   withdrawnByPerson,
   type EngagementSectionId,
+  wasInvited,
 } from "./helpers";
 import InviteReviewerDrawer from "./InviteReviewerDrawer";
 import PinnedControls from "./PinnedControls";
@@ -1462,7 +1463,8 @@ export function EngagementDetailSheet({
                   code: invited.accessCode,
                 });
               } else {
-                toast.done(invited.reviewer.signedIn
+                // Adding a member who is already here sends them no invitation.
+                toast.done(invited.reviewer.signedIn || input.person.kind === "member"
                   ? auditT("nameIsOnTheAuditTeam", { name })
                   : auditT("nameIsInvitedTheInvitationCompletesAtTheirFirst", { name }));
                 scheduleDrawerFocus(() => (invitingRef.current || issuedCodeRef.current ? null : inviteButton.current));
@@ -1745,7 +1747,9 @@ export function EngagementDetailSheet({
   const showDetails = activeSection === "details";
 
   const activeReviewerCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null).length;
-  const pendingSignInCount = detail.reviewers.filter((reviewer) => reviewer.removedAt === null && !reviewer.signedIn).length;
+  const pendingSignIns = detail.reviewers.filter((reviewer) => reviewer.removedAt === null && !reviewer.signedIn);
+  const pendingSignInCount = pendingSignIns.length;
+  const allPendingInvited = pendingSignIns.every(wasInvited);
   const reviewSummaryTotal = detail.reviewSummary
     ? detail.reviewSummary.accepted
       + detail.reviewSummary.waitingForReview
@@ -1891,8 +1895,8 @@ export function EngagementDetailSheet({
       ? [{
         id: "pending-sign-ins",
         form: "progress" as const,
-        label: auditT("quantityNotYetSignedIn", { quantity: translate("counts.invitedReviewer", { count: pendingSignInCount, value: inlineCount(pendingSignInCount) }) }),
-        detail: auditT("invitationCompletesAtFirstSignIn"),
+        label: auditT("quantityNotYetSignedIn", { quantity: translate(allPendingInvited ? "counts.invitedReviewer" : "counts.reviewer", { count: pendingSignInCount, value: inlineCount(pendingSignInCount) }) }),
+        detail: allPendingInvited ? auditT("invitationCompletesAtFirstSignIn") : undefined,
         section: hasTeamSection ? ("team" as const) : undefined,
       }]
       : []),

@@ -12,6 +12,7 @@ import { Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { Person } from "../ui/Person";
 import { Region } from "../ui/Region";
+import { wasInvited } from "./helpers";
 import type { AuditEngagement, EngagementReviewer } from "./types";
 import { EmptyState } from "../ui/states";
 
@@ -26,7 +27,7 @@ function reviewerSupport(reviewer: EngagementReviewer) {
   return [
     reviewer.lead ? translate("lead") : null,
     reviewer.signedIn ? translate("signedIn")
-      : reviewer.invitationIssued === false ? adminText("members.notSignedIn") : translate("invitedNotSignedInYet"),
+      : wasInvited(reviewer) ? translate("invitedNotSignedInYet") : adminText("members.notSignedIn"),
   ];
 }
 
@@ -104,7 +105,7 @@ export function EngagementTeamSection({
                   items={[
                     ...(onNewLink && !reviewer.signsInWithProvider ? [
                       {
-                        label: linkActionLabel({ signedIn: reviewer.signedIn, invitationIssued: reviewer.invitationIssued !== false }),
+                        label: linkActionLabel({ signedIn: reviewer.signedIn, invitationIssued: wasInvited(reviewer) }),
                         isDisabled: busy,
                         onClick: () => onNewLink(reviewer),
                       },

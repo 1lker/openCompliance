@@ -263,6 +263,11 @@ export function isEngagementReviewer(value: unknown): value is EngagementReviewe
     && typeof value.signedIn === "boolean";
 }
 
+/** Whether a sign-in link was ever issued to the reviewer; only an operator's read says that none was. */
+export function wasInvited(reviewer: EngagementReviewer): boolean {
+  return reviewer.invitationIssued !== false;
+}
+
 export function isAuditEngagement(value: unknown): value is AuditEngagement {
   return isRecord(value)
     && PERIOD_STATES.has(value.periodState)

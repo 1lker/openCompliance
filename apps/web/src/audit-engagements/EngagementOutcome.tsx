@@ -23,7 +23,7 @@ export type OpenPoint = {
   id: string;
   form: "attention" | "progress";
   label: string;
-  detail: string;
+  detail?: string | undefined;
   section?: EngagementSectionId;
 };
 
@@ -135,7 +135,7 @@ export function EngagementOutcome({ access, engagement, facts, summary, hasReque
                 key={id}
                 title={label}
                 status={<StatusMark form={form} label={auditT(form === "attention" ? "needsAttention" : "inProgress")} />}
-                meta={<Text type="supporting" color="secondary">{detail}</Text>}
+                meta={detail && <Text type="supporting" color="secondary">{detail}</Text>}
                 href={section ? hrefOf(section) : undefined}
                 onActivate={section ? () => onSelectSection(section) : undefined}
               />
