@@ -164,6 +164,18 @@ pub fn summary(
     })
 }
 
+/// A stored read shows as met only until the certificate or file it saw expires, so a domain's
+/// rows agree with the count above them.
+fn expire(signals: &mut DomainSignals, now: DateTime<Utc>) {
+    let expired = |expires: Option<DateTime<Utc>>| expires.is_some_and(|expires| expires <= now);
+    if signals.tls.state == SignalState::Met && expired(signals.tls.certificate_expires_at) {
+        signals.tls.state = SignalState::NotMet;
+    }
+    if signals.security_txt.state == SignalState::Met && expired(signals.security_txt.expires_at) {
+        signals.security_txt.state = SignalState::NotMet;
+    }
+}
+
 fn bind_session(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
@@ -257,13 +269,20 @@ async fn respond(
 ) -> Result<VendorPublicSignals, AppError> {
     let mut domains = domains(connection, &member.workspace_id, vendor_id).await?;
     people::as_seen_by(member.role, domains.iter_mut());
+    let now = Utc::now();
+    for signals in domains
+        .iter_mut()
+        .filter_map(|domain| domain.signals.as_mut())
+    {
+        expire(signals, now);
+    }
     let summary = summary(
         &domains
             .iter()
             .map(|domain| domain.signals.as_ref())
             .collect::<Vec<_>>(),
         trust_page.is_some(),
-        Utc::now(),
+        now,
     );
     Ok(VendorPublicSignals {
         access: member,

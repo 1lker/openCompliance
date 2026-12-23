@@ -205,6 +205,10 @@ async fn a_review_is_recorded_with_the_stored_read_when_a_domain_does_not_answer
     .unwrap();
     let (_, listed) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
     assert_eq!(listed["summary"]["met"], 1, "{listed}");
+    assert_eq!(
+        listed["domains"][0]["signals"]["tls"]["state"], "not_met",
+        "{listed}"
+    );
     let (status, again) = s.read_again(&vendor).await;
     assert_eq!(status, StatusCode::OK, "{again}");
     let kept = &again["domains"][0]["signals"];
