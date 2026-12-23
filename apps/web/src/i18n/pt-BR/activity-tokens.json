@@ -468,6 +468,7 @@
     "management_review_created": "Análise crítica pela direção criada",
     "management_review_revised": "Análise crítica pela direção revisada",
     "member_added": "Membro adicionado",
+    "member_email_changed": "E-mail do membro alterado",
     "member_role_changed": "Função do membro alterada",
     "microsoft_defender_endpoint_collected": "Verificação de Microsoft Defender for Endpoint executada",
     "microsoft_defender_endpoint_schedule_configured": "Agendamento de Microsoft Defender for Endpoint atualizado",

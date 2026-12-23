@@ -18,6 +18,10 @@ pub(crate) const OIDC_SUBJECT_MAX_BYTES: usize = 255;
 pub enum MemberError {
     NotFound,
     MemberExists,
+    /// The identity provider provisions the member (SCIM) and sets their details.
+    ManagedByDirectory,
+    /// The member may do more than the administrator who asks, whose own role is limited.
+    HasMoreRights,
     LastOperator,
     RoleUnchanged,
     IdentityTaken,
@@ -40,6 +44,8 @@ impl fmt::Display for MemberError {
         formatter.write_str(match self {
             Self::NotFound => "member not found",
             Self::MemberExists => "member already exists",
+            Self::ManagedByDirectory => "the identity provider manages this member",
+            Self::HasMoreRights => "the member has permissions the administrator does not",
             Self::LastOperator => "the last administrator cannot lose administration",
             Self::RoleUnchanged => "member already has this role",
             Self::IdentityTaken => "identity or member is already linked",
@@ -59,6 +65,8 @@ impl From<MemberError> for AppError {
         match error {
             MemberError::NotFound => errors::not_found(),
             MemberError::MemberExists => errors::conflict(ErrorCode::MemberExists),
+            MemberError::ManagedByDirectory => errors::conflict(ErrorCode::PersonManagedElsewhere),
+            MemberError::HasMoreRights => errors::conflict(ErrorCode::MemberHasMoreRights),
             MemberError::LastOperator => errors::conflict(ErrorCode::LastOperator),
             MemberError::RoleUnchanged => errors::conflict(ErrorCode::RoleUnchanged),
             MemberError::IdentityTaken => errors::conflict(ErrorCode::IdentityLinked),
@@ -364,6 +372,18 @@ pub struct ChangeRole {
     /// manager. Refused for an external role.
     #[serde(default)]
     pub(crate) presets: Vec<Preset>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeEmail {
+    pub(crate) workspace_id: String,
+    pub(crate) member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub(crate) request_id: String,
+    /// The member's new contact email, which they also sign in with when they use a password.
+    #[schema(min_length = 3, max_length = 254)]
+    pub(crate) contact_email: String,
 }
 
 /// The presets named for `role`, each once and in matrix order. Only an internal member holds

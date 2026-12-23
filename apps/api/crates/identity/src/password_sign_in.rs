@@ -1541,23 +1541,40 @@ async fn password_step(
     if !access::local_sign_in_is_current(&mut tx, &state.access).await? {
         return Err(errors::not_found());
     }
-    // The password row first, as the second step and every change to the password take it,
-    // and only for the password that was just proved: one changed or removed while it was
-    // being checked starts nothing.
-    let still_kept = sqlx::query_scalar::<_, i32>(
-        "SELECT 1 FROM member_passwords
+    // The member's row first, as every sign-in holds it, then the password row, and only for the
+    // password that was just proved: one changed or removed while it was being checked starts
+    // nothing.
+    let still_kept = access::hold_membership(&mut tx, &member.workspace_id, &member.member_id)
+        .await?
+        && sqlx::query_scalar::<_, i32>(
+            "SELECT 1 FROM member_passwords
          WHERE workspace_id = $1 AND member_id = $2 AND password_hash = $3
            AND confirmed_at IS NOT NULL
          FOR NO KEY UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .bind(&proved)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .is_some();
-    if !still_kept {
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(&proved)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .is_some();
+    // The email too: a change of it holds the member's row, so it waits and then ends this step,
+    // or went first and is seen here.
+    let still_theirs = still_kept
+        && sqlx::query_scalar::<_, i32>(
+            "SELECT 1 FROM workspace_member_profiles
+             WHERE workspace_id = $1 AND member_id = $2
+               AND lower(btrim(contact_email)) = lower($3)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(email)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .is_some();
+    if !still_theirs {
         drop(tx);
         under_way.answered();
         attempt.failed(state, counted, Some(member));

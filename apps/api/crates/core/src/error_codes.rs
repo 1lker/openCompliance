@@ -489,6 +489,7 @@ define_error_codes! {
     MemberBusy => "member_busy",
     MemberEmailMissing => "member_email_missing",
     MemberEmailShared => "member_email_shared",
+    MemberHasMoreRights => "member_has_more_rights",
     MemberExists => "member_exists",
     MentionNotReadable => "mention_not_readable",
     MetricsTokenInvalid => "metrics_token_invalid",

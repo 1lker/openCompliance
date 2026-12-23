@@ -117,6 +117,7 @@ function MemberPeekBody({
         ...(member.role === "operator"
           ? [{ label: t("members.changePermissions"), onClick: () => onAction(member, "presets", true) }]
           : []),
+        { label: t(member.contactEmail ? "members.editEmail.action" : "members.editEmail.add"), onClick: () => onAction(member, "email", true) },
         ...(method === "accessCode" || !member.identityLinked
           ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code", true) }]
           : []),
