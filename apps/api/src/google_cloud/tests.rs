@@ -969,7 +969,7 @@ async fn disabled_egress_and_private_rules_do_not_fail_and_ranges_are_a_paramete
         ));
     }
     let ipv6 = firewall(
-        json!({ "name": "v6", "sourceRanges": ["::/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22"] }] }),
+        json!({ "name": "v6", "sourceRanges": ["::/0"], "allowed": [{ "IPProtocol": "tcp", "ports": ["22", "8080"] }] }),
     );
     let by_default = run(&ipv6, &Parameters::default()).await;
     assert!(failed(&by_default, rules::NO_PUBLIC_SSH));

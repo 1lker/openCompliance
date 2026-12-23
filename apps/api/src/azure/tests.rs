@@ -813,7 +813,7 @@ async fn private_sources_and_deny_rules_do_not_fail_and_the_sources_are_a_parame
         collect::NETWORK_API,
         json!([nsg(json!([nsg_rule("every-ipv6", "::/0", "*")]))]),
     );
-    let found = results(&recorded, parameters()).await;
+    let found = results(&recorded, Parameters::default()).await;
     for rule in [
         rules::NSG_NO_RDP,
         rules::NSG_NO_SSH,

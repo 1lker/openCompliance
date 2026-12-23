@@ -8,8 +8,14 @@ use super::*;
 const ADMINISTRATOR: &str = "5b10a2844c20165700ede21g";
 
 /// What `list_spaces` says about one space of a site that answers `mode`, `permissions` and
-/// `roles`. `None` is a refused read.
-async fn access(mode: Option<&str>, permissions: Value, roles: Option<Value>) -> Option<bool> {
+/// `roles`, and how the listing ended. `None` is answered with HTTP 404. Permissions that are JSON
+/// null are not answered before the deadline.
+async fn access(
+    mode: Option<&str>,
+    permissions: Value,
+    roles: Option<Value>,
+) -> (Option<bool>, Option<SourceError>) {
+    let unanswered = permissions.is_null();
     let answers = [
         (
             SPACES_PATH.to_owned(),
@@ -31,6 +37,9 @@ async fn access(mode: Option<&str>, permissions: Value, roles: Option<Value>) ->
     let site = Router::new()
         .fallback(
             |State(answers): State<[(String, Option<Value>); 4]>, uri: Uri| async move {
+                if unanswered && uri.path().ends_with("/permissions") {
+                    std::future::pending::<()>().await;
+                }
                 answers
                     .into_iter()
                     .find(|(path, _)| path == uri.path())
@@ -47,12 +56,17 @@ async fn access(mode: Option<&str>, permissions: Value, roles: Option<Value>) ->
         .unwrap()
         .list_spaces(
             &Credential::new("reader@northwind.example", "synthetic").unwrap(),
-            Instant::now() + REQUEST_TIMEOUT,
+            Instant::now()
+                + if unanswered {
+                    Duration::from_secs(1)
+                } else {
+                    REQUEST_TIMEOUT
+                },
         )
         .await;
     server.abort();
-    assert_eq!((listing.spaces.len(), listing.error), (1, None));
-    listing.spaces[0].anonymous_access
+    assert_eq!(listing.spaces.len(), 1);
+    (listing.spaces[0].anonymous_access, listing.error)
 }
 
 #[tokio::test]
@@ -81,16 +95,23 @@ async fn a_space_opened_to_anonymous_visitors_by_a_role_never_reads_as_closed() 
         ),
         // Role assignments that could not be read, and listings that name nobody.
         (Some("ROLES"), administrator.clone(), None, None),
-        (None, administrator.clone(), None, None),
+        (None, json!([]), None, None),
         (Some("ROLES"), json!([]), Some(json!([])), None),
         (Some("PRE_ROLES"), json!([]), None, None),
-        // A site without roles is decided by its permission assignments.
+        // A site without roles, by its own word or because it has no such addresses, is decided by
+        // its permission assignments.
+        (None, administrator.clone(), None, Some(false)),
         (Some("PRE_ROLES"), administrator, None, Some(false)),
     ] {
         assert_eq!(
             access(mode, permissions.clone(), roles.clone()).await,
-            expected,
+            (expected, None),
             "{mode:?} {permissions} {roles:?}"
         );
     }
+    // Running out of time leaves the space undecided and says why.
+    assert_eq!(
+        access(Some("ROLES"), Value::Null, None).await,
+        (None, Some(SourceError::PaginationGap))
+    );
 }

@@ -1,7 +1,7 @@
 //! Read-only calls to one Confluence Cloud site: `GET /wiki/api/v2/spaces`, page by page, and
 //! `GET /wiki/api/v2/spaces/{id}/permissions` for each space. A site that gives access with space
 //! roles names anonymous visitors in `GET /wiki/api/v2/spaces/{id}/role-assignments`, so that is
-//! read too unless `GET /wiki/api/v2/space-role-mode` says the site has no roles.
+//! read too unless the site has no roles (`GET /wiki/api/v2/space-role-mode`).
 //!
 //! Strictly HTTP `GET` with redirects disabled (`Policy::none()`) so the `Authorization` header
 //! never leaks cross-origin. The next page is asked for by the cursor Confluence names in
@@ -91,6 +91,18 @@ struct Page<T> {
     results: Vec<T>,
     #[serde(default, rename = "_links")]
     links: Option<Links>,
+}
+
+/// What a site says about space roles, which Confluence documents only for sites that have them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SpaceRoles {
+    /// The site says it has none.
+    None,
+    /// The site has roles, or did not say.
+    Used,
+    /// The site answered HTTP 404. Reading the mode takes no more than access to Confluence, which
+    /// listing the spaces proved, so the site has no such address unless its spaces say otherwise.
+    NotFound,
 }
 
 #[derive(Deserialize)]
@@ -322,20 +334,23 @@ impl Confluence {
         }
     }
 
-    /// Whether the site may give access with space roles. A mode that could not be read counts as
-    /// yes, so that the role assignments are asked for and a refusal leaves the space undecided.
-    async fn may_use_roles(
+    /// What the site says about space roles. A failed read other than "not found" counts as in
+    /// use, so that the role assignments are asked for and a refusal leaves the space undecided.
+    async fn space_roles(
         &self,
         token: &Credential,
         deadline: Instant,
-    ) -> Result<bool, SourceError> {
+    ) -> Result<SpaceRoles, SourceError> {
         let mut url = self.origin.clone();
         url.set_path(ROLE_MODE_PATH);
         match self.fetch_page(url, token, deadline).await {
-            Ok(bytes) => Ok(serde_json::from_slice::<RoleMode>(&bytes)
-                .map_or(true, |found| found.mode != PRE_ROLES)),
+            Ok(bytes) => Ok(match serde_json::from_slice::<RoleMode>(&bytes) {
+                Ok(found) if found.mode == PRE_ROLES => SpaceRoles::None,
+                _ => SpaceRoles::Used,
+            }),
+            Err(SourceError::NotFound) => Ok(SpaceRoles::NotFound),
             Err(error @ (SourceError::Authentication | SourceError::RateLimited)) => Err(error),
-            Err(_) => Ok(true),
+            Err(_) => Ok(SpaceRoles::Used),
         }
     }
 
@@ -346,26 +361,32 @@ impl Confluence {
         &self,
         token: &Credential,
         id: &str,
-        roles: bool,
+        roles: SpaceRoles,
         deadline: Instant,
     ) -> Result<bool, SourceError> {
-        let mut listed = false;
-        for assignments in ["permissions", "role-assignments"] {
-            if assignments == "role-assignments" && !roles {
-                continue;
-            }
-            let path = format!("{SPACES_PATH}/{id}/{assignments}");
-            match self.assigned_to_anonymous(token, &path, deadline).await? {
-                Some(true) => return Ok(true),
-                Some(false) => listed = true,
-                None => {}
-            }
+        let path = |assignments: &str| format!("{SPACES_PATH}/{id}/{assignments}");
+        let by_permission = self
+            .assigned_to_anonymous(token, &path("permissions"), deadline)
+            .await?;
+        if by_permission == Some(true) {
+            return Ok(true);
         }
-        if listed {
-            Ok(false)
+        let by_role = if roles == SpaceRoles::None {
+            None
         } else {
-            Err(SourceError::InvalidResponse)
-        }
+            match self
+                .assigned_to_anonymous(token, &path("role-assignments"), deadline)
+                .await
+            {
+                // The account has the permission each read needs, because it listed the space and
+                // read its permission assignments: neither address exists on this site.
+                Err(SourceError::NotFound) if roles == SpaceRoles::NotFound => None,
+                read => read?,
+            }
+        };
+        by_role
+            .or(by_permission)
+            .ok_or(SourceError::InvalidResponse)
     }
 
     /// Whether any assignment of one listing belongs to anonymous visitors, reading every page.
@@ -481,7 +502,7 @@ impl Confluence {
                 }
             }
         }
-        let roles = match self.may_use_roles(token, deadline).await {
+        let roles = match self.space_roles(token, deadline).await {
             Ok(roles) => roles,
             Err(error) => {
                 return Listing {
