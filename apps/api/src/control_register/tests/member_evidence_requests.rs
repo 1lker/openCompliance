@@ -378,7 +378,7 @@ async fn a_participant_uploads_only_for_an_open_request_of_their_own_and_submits
         let body = json!({"name":name,"description":"Who visited.","type":"record",
             "cadence":cadence,"interval":interval,"providingRole":"Office",
             "need":"suggested","requiredWhen":null,"rule":null});
-        let created = write(items.clone(), name, body).await;
+        let created = write(items.clone(), cadence, body).await;
         format!(
             "{items}/{}/documents",
             created["item"]["id"].as_str().unwrap()
