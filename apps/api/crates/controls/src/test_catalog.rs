@@ -764,6 +764,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::okta_connector::log_streams::RULE,
     ]);
     rules.extend(crate::okta_connector::posture::RULES);
+    rules.extend(crate::okta_connector::posture::HISTORICAL_RULES);
     rules.extend([
         crate::rippling::rules::RULE,
         crate::rippling::rules::RULE_V1,

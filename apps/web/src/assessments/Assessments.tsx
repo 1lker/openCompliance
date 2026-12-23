@@ -21,6 +21,7 @@ import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import AssessmentForm from "./AssessmentForm";
+import { AssessmentOutcome } from "./AssessmentOutcome";
 import { AssessmentFacts, AssessmentRecord, ReviewDate } from "./AssessmentRecord";
 import { canManage, type Kind, type Version, useAssessments, viewOf } from "./queries";
 
@@ -173,6 +174,9 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
         primaryAction={create}
         notice={failure}
         overlays={form}
+        facts={row && !failure ? <AssessmentFacts row={row} /> : undefined}
+        plainFacts
+        leadFacts={[t("assessment.status"), t("assessment.owner")]}
         breadcrumbs={
           <Breadcrumbs label={t("processing.navigation")}>
             <BreadcrumbItem href={workspaceHref(view)}>{title}</BreadcrumbItem>
@@ -181,9 +185,12 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
         }
       >
         {query.isLoading ? (
-          <PageSkeleton kind="record" label={t("assessment.loading")} />
+          <PageSkeleton kind="record" label={t("assessment.loading")} hasOutcome />
         ) : row && !failure ? (
-          <AssessmentRecord access={access} kind={kind} row={row} />
+          <>
+            <AssessmentOutcome kind={kind} row={row} />
+            <AssessmentRecord access={access} kind={kind} row={row} />
+          </>
         ) : null}
       </Page>
     );

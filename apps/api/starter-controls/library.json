@@ -2931,7 +2931,7 @@
         "auth0.mfa-required@1",
         "doppler.service-account-tokens@1",
         "okta.users-mfa-required@1",
-        "okta.password-policy@1",
+        "okta.password-policy@2",
         "okta.session-limits@1"
       ],
       "mappings": [

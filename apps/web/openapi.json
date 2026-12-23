@@ -11085,7 +11085,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | participant | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | participant | reviewer"
       },
       "post": {
         "tags": [
@@ -11650,7 +11650,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | participant | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | participant | reviewer"
       },
       "put": {
         "tags": [
@@ -38432,6 +38432,9 @@
         "responses": {
           "204": {
             "description": "Recorded"
+          },
+          "429": {
+            "description": "This address reported too much in the last minute or day; the banner sends a refused choice again later"
           }
         },
         "x-required-capability": "public"
@@ -39844,7 +39847,7 @@
             }
           },
           "409": {
-            "description": "Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
+            "description": "Request already closed or changed since it was read, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
             "content": {
               "application/json": {
                 "schema": {
@@ -45170,6 +45173,47 @@
         "x-required-capability": "program_management:workspace | tester"
       }
     },
+    "/api/feedback": {
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "operationId": "getFeedbackDestination",
+        "responses": {
+          "200": {
+            "description": "Where Send feedback leads for this member: this project's public GitHub repository (internal members only), the address this server's operator named, or nowhere",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/framework-packs": {
       "get": {
         "tags": [
@@ -49240,7 +49284,7 @@
             }
           },
           "409": {
-            "description": "Incident is closed, breach assessment exists when downgrading to security-only, or request ID conflict",
+            "description": "Incident is closed or changed since it was read, breach assessment exists when downgrading to security-only, or request ID conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -49433,7 +49477,7 @@
             }
           },
           "409": {
-            "description": "Incident is closed or request ID conflict",
+            "description": "Incident is closed, the assessment changed since it was read, or request ID conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -70399,6 +70443,198 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/policy-audience/people/import/apply": {
+      "post": {
+        "tags": [
+          "control_register::policies::audience::import"
+        ],
+        "operationId": "applyPeopleImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRegisterImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every new row of the confirmed preview added as someone who works here; nobody already in the directory is changed. A retry adds nothing and answers the same",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The import would no longer do what was previewed (import_preview_changed), or the request ID imported another file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The people could not be stored; none was added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-audience/people/import/preview": {
+      "post": {
+        "tags": [
+          "control_register::policies::audience::import"
+        ],
+        "operationId": "previewPeopleImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterImportFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What importing the file would do, row by row, or why it cannot be read; nothing is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The people directory could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/policy-audience/people/sync": {
       "post": {
         "tags": [
@@ -77122,7 +77358,7 @@
             }
           },
           "429": {
-            "description": "Too many requests are waiting or arrived in the last hour",
+            "description": "Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -77738,7 +77974,7 @@
             }
           },
           "429": {
-            "description": "Too many requests",
+            "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -77823,7 +78059,7 @@
             }
           },
           "429": {
-            "description": "Too many submissions",
+            "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -77935,7 +78171,7 @@
             }
           },
           "429": {
-            "description": "Too many requests",
+            "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -83624,6 +83860,799 @@
           }
         },
         "x-required-capability": "public"
+      }
+    },
+    "/api/soc2-documents": {
+      "get": {
+        "tags": [
+          "soc2_documents"
+        ],
+        "operationId": "listSoc2Documents",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 SOC 2 documents, newest first, each at its current revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Soc2DocumentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Documents could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      },
+      "post": {
+        "tags": [
+          "soc2_documents"
+        ],
+        "operationId": "createSoc2Document",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSoc2Document"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Soc2DocumentResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Draft written from the records, with a marked gap for whatever is not recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Soc2DocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid details, or an audit of another report type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Audit not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request ID was used for another request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/soc2-documents/{id}": {
+      "get": {
+        "tags": [
+          "soc2_documents"
+        ],
+        "operationId": "getSoc2Document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "description": "A revision to read; the current one when left out",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document at the revision asked for, with its gaps, approvals, signed copies and revisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Soc2DocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document or revision not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      },
+      "put": {
+        "tags": [
+          "soc2_documents"
+        ],
+        "operationId": "reviseSoc2Document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseSoc2Document"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved as a new revision, which is a draft until it is approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Soc2DocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid details or section",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone saved in between (revision_changed), or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/soc2-documents/{id}/approval": {
+      "post": {
+        "tags": [
+          "soc2_documents"
+        ],
+        "operationId": "approveSoc2Document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveSoc2Document"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The current revision is approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Soc2DocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid approval, or a singleOperator mark from an independent approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied, or someone who edited the draft without singleOperator (independent_approver_required); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone saved in between (revision_changed), the records changed since the text was written (soc2_document_records_changed), or the period or date is not over yet (soc2_document_period_open)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The document still has gaps or missing details; nothing was approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Soc2DocumentIncomplete"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Approval could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/soc2-documents/{id}/exports": {
+      "post": {
+        "tags": [
+          "soc2_documents"
+        ],
+        "operationId": "exportSoc2Document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportSoc2Document"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The revision as an editable Word document or a PDF; its first line names the approval, or says that it is a draft",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Attachment filename naming the document, its revision and whether it is a draft"
+              }
+            },
+            "content": {
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid export",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document or revision not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Export unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
+      }
+    },
+    "/api/soc2-documents/{id}/signed-copies": {
+      "post": {
+        "tags": [
+          "soc2_documents"
+        ],
+        "operationId": "addSoc2DocumentSignedCopy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddSoc2SignedCopy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stored evidence document is linked as the signed copy of the approved revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Soc2DocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document, or stored evidence document version, not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The revision is not approved (soc2_document_not_approved)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Link could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/soc2-documents/{id}/signed-copies/{copy_id}/withdraw": {
+      "post": {
+        "tags": [
+          "soc2_documents"
+        ],
+        "operationId": "withdrawSoc2DocumentSignedCopy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "copy_id",
+            "in": "path",
+            "description": "Signed copy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WithdrawSoc2SignedCopy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file no longer counts as a signed copy; it stays in Evidence documents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Soc2DocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document or signed copy not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Withdrawal could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/starter-controls": {
@@ -95756,7 +96785,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -96471,7 +97500,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -97210,7 +98239,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace | reviewer"
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       }
     },
     "/api/vulnerabilities/{id}/owner": {
@@ -103919,6 +104948,37 @@
         },
         "additionalProperties": false
       },
+      "AddSoc2SignedCopy": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision",
+          "documentId",
+          "documentVersion"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "documentVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The approved revision that was signed."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AddVendorSignalDomain": {
         "type": "object",
         "description": "Adds a domain to a vendor and reads its signals.",
@@ -105598,6 +106658,31 @@
           "singleOperator": {
             "type": "boolean",
             "description": "Required when the approver is the last draft editor; rejected when the approver is independent."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApproveSoc2Document": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Required when you edited the text since its last independent approval; rejected when the approver is independent."
           },
           "workspaceId": {
             "type": "string"
@@ -112683,7 +113768,8 @@
           "trust_center_publication",
           "legal_hold",
           "active_member",
-          "open_remediation"
+          "open_remediation",
+          "soc2_signed_copy"
         ]
       },
       "BrandAccent": {
@@ -112733,7 +113819,8 @@
           "dataSubjectsExemptionBasis",
           "art33Checklist",
           "art34Checklist",
-          "restrictedFieldsRedacted"
+          "restrictedFieldsRedacted",
+          "updatedAt"
         ],
         "properties": {
           "approximateDataSubjects": {
@@ -112934,6 +114021,14 @@
                 "type": "null"
               }
             ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the stored assessment last changed, which a save sends back; null before anything is stored."
           }
         }
       },
@@ -115949,6 +117044,13 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "enteredSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
           },
           "health": {
             "oneOf": [
@@ -123946,6 +125048,48 @@
           },
           "title": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateSoc2Document": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "kind",
+          "reportType",
+          "details"
+        ],
+        "properties": {
+          "details": {
+            "$ref": "#/components/schemas/Soc2DocumentDetails"
+          },
+          "engagementId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A SOC 2 audit of the same report type. Its scope and vendors narrow the draft."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Soc2DocumentKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reportType": {
+            "$ref": "#/components/schemas/Soc2ReportType"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
@@ -137049,6 +138193,10 @@
           "slack_unavailable",
           "snowflake_run_in_progress",
           "snyk_run_in_progress",
+          "soc2_document_incomplete",
+          "soc2_document_not_approved",
+          "soc2_document_period_open",
+          "soc2_document_records_changed",
           "sophos_central_run_in_progress",
           "source_authentication_failed",
           "source_coverage_incomplete",
@@ -140197,6 +141345,31 @@
         },
         "additionalProperties": false
       },
+      "ExportSoc2Document": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "revision",
+          "format"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/Soc2DocumentFormat"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ExportStatementRequest": {
         "type": "object",
         "required": [
@@ -140378,6 +141551,60 @@
           "confirmed",
           "rejected"
         ]
+      },
+      "Feedback": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "This project's public GitHub repository.",
+            "required": [
+              "destination"
+            ],
+            "properties": {
+              "destination": {
+                "type": "string",
+                "enum": [
+                  "github"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The address the operator of this server named.",
+            "required": [
+              "address",
+              "destination"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "destination": {
+                "type": "string",
+                "enum": [
+                  "address"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Not offered to this member, or turned off on this server.",
+            "required": [
+              "destination"
+            ],
+            "properties": {
+              "destination": {
+                "type": "string",
+                "enum": [
+                  "off"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Where feedback goes, for the member who asks."
       },
       "FeedbackDocumentAttachment": {
         "type": "object",
@@ -142153,7 +143380,7 @@
           "checkNotPassing": {
             "type": "integer",
             "format": "int64",
-            "description": "Fresh controls held back from evidenced by a failed, incomplete or not reported pinned\ncheck."
+            "description": "Fresh controls held back from evidenced by a failed, incomplete or not reported check,\npinned or of the control's own connector tests."
           },
           "current": {
             "type": "integer",
@@ -142166,7 +143393,7 @@
           "evidenced": {
             "type": "integer",
             "format": "int64",
-            "description": "Controls counted as evidenced: fresh, with no failed, incomplete or not reported pinned\ncheck."
+            "description": "Controls counted as evidenced: fresh, with every required evidence item current and no\nfailed, incomplete or not reported check."
           },
           "neverProvided": {
             "type": "integer",
@@ -147331,12 +148558,13 @@
       },
       "HolderKind": {
         "type": "string",
-        "description": "What keeps a document version: a control pin or evidence request submission, an open audit\nengagement selection, an active legal hold, or an active Trust Center publication.",
+        "description": "What keeps a document version: a control pin or evidence request submission, an open audit\nengagement selection, an active legal hold, an active Trust Center publication, or a SOC 2\ndocument whose signed copy it is.",
         "enum": [
           "control",
           "audit_engagement",
           "legal_hold",
-          "trust_center"
+          "trust_center",
+          "soc2_document"
         ]
       },
       "HrPerson": {
@@ -147875,25 +149103,32 @@
           "invalid_characters",
           "invalid_date",
           "invalid_link",
+          "invalid_email",
           "unknown",
           "ambiguous",
           "needs_other",
           "repeated_in_file",
           "extra_cells",
           "owner_unknown",
-          "owner_ambiguous"
+          "owner_ambiguous",
+          "person_left",
+          "source_decides",
+          "same_name"
         ]
       },
       "ImportMatch": {
         "type": "object",
-        "description": "The record on the register that a row's name matches.",
+        "description": "The record on the register that a row's name or address matches.",
         "required": [
-          "id",
           "name"
         ],
         "properties": {
           "id": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent for a team member the people directory has no record of yet."
           },
           "name": {
             "type": "string",
@@ -168152,6 +169387,10 @@
             ],
             "description": "The group the role is held through; null when it is assigned to the user directly."
           },
+          "inactive": {
+            "type": "boolean",
+            "description": "Whether Okta says that the assignment itself is not active; left out when it is."
+          },
           "label": {
             "type": [
               "string",
@@ -170414,7 +171653,7 @@
       },
       "PageDesign": {
         "type": "string",
-        "description": "How the public page is laid out. Every design shows the same sections; only where the links to\nthem stand and how the sections are framed differ.",
+        "description": "How the public page is laid out. Every design shows the same sections in the same\norder; only the layout and the look differ.",
         "enum": [
           "classic",
           "sidebar",
@@ -185658,6 +186897,13 @@
           "notes"
         ],
         "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address a person is matched by. Absent for the other registers."
+          },
           "existing": {
             "oneOf": [
               {
@@ -191862,6 +193108,17 @@
           "requestId": {
             "type": "string"
           },
+          "startedFrom": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StartedFrom",
+                "description": "The draft text the editor started from. An in-place save keeps the revision number, so only this text\nshows that someone else saved the draft in between; the save is then refused with `revision_changed`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "title": {
             "type": "string",
             "maxLength": 160
@@ -192244,6 +193501,52 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviseSoc2Document": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "title",
+          "details"
+        ],
+        "properties": {
+          "details": {
+            "$ref": "#/components/schemas/Soc2DocumentDetails",
+            "description": "A section nobody edited is written again from the records when a detail changes."
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Soc2SectionInput"
+            },
+            "description": "Only the sections this save changes; the others stay as they are."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1
           },
           "workspaceId": {
             "type": "string"
@@ -195224,7 +196527,7 @@
           },
           "evidenced": {
             "type": "boolean",
-            "description": "Fresh (current or due soon) and no pinned check on the current revision failed, lacked\nevidence or passed for a custom rule that is not reported."
+            "description": "Fresh (current or due soon), no required evidence item missing or stale, and no check fails,\nlacks evidence or passed for a custom rule that is not reported: neither one pinned to the\ncurrent revision nor one of the control's own connector tests today."
           },
           "freshness": {
             "$ref": "#/components/schemas/Freshness",
@@ -201304,6 +202607,517 @@
           }
         }
       },
+      "Soc2DocumentApproval": {
+        "type": "object",
+        "required": [
+          "approvedBy",
+          "approvedAt",
+          "singleOperator"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "True when the approver had edited the draft themselves."
+          }
+        }
+      },
+      "Soc2DocumentAudit": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "Soc2DocumentDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Soc2DocumentSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "currentRevision",
+              "sections",
+              "missingDetails",
+              "approvableFrom",
+              "editedByYou",
+              "signedCopies",
+              "revisions"
+            ],
+            "properties": {
+              "approvableFrom": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "The first day the document can be approved, while its period or date is not over yet."
+              },
+              "currentRevision": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The newest revision, which an edit or an approval must name."
+              },
+              "editedByYou": {
+                "type": "boolean",
+                "description": "True when you edited the text since its last independent approval, so your approval is not independent."
+              },
+              "missingDetails": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Soc2MissingDetail"
+                }
+              },
+              "revisions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Soc2DocumentRevision"
+                },
+                "description": "The newest 50 revisions, newest first."
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Soc2DocumentSection"
+                }
+              },
+              "signedCopies": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Soc2DocumentSignedCopy"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "Soc2DocumentDetails": {
+        "type": "object",
+        "description": "The facts a document names. Each is optional while the document is a draft.",
+        "required": [
+          "companyName",
+          "auditorFirm",
+          "asOf",
+          "periodFrom",
+          "periodThrough",
+          "reportDate",
+          "bridgeThrough",
+          "signatoryName",
+          "signatoryTitle"
+        ],
+        "properties": {
+          "asOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date a type 1 report speaks about."
+          },
+          "auditorFirm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The audit firm that issues or issued the report."
+          },
+          "bridgeThrough": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Last day a bridge letter covers, not in the future."
+          },
+          "companyName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "periodFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "First day of the report's period, for a type 2 report."
+          },
+          "periodThrough": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Last day of the report's period, included."
+          },
+          "reportDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Date of the issued report, on a bridge letter only."
+          },
+          "signatoryName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who signs for management, on an assertion or a letter."
+          },
+          "signatoryTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Soc2DocumentFormat": {
+        "type": "string",
+        "enum": [
+          "docx",
+          "pdf"
+        ]
+      },
+      "Soc2DocumentIncomplete": {
+        "type": "object",
+        "description": "Why a document cannot be approved yet.",
+        "required": [
+          "error",
+          "gaps",
+          "missingDetails"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missingDetails": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Soc2MissingDetail"
+            }
+          }
+        }
+      },
+      "Soc2DocumentKind": {
+        "type": "string",
+        "enum": [
+          "system_description",
+          "management_assertion",
+          "bridge_letter"
+        ]
+      },
+      "Soc2DocumentPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "documents",
+          "total",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Soc2DocumentSummary"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Soc2DocumentResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "document"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "document": {
+            "$ref": "#/components/schemas/Soc2DocumentDetail"
+          }
+        }
+      },
+      "Soc2DocumentRevision": {
+        "type": "object",
+        "required": [
+          "revision",
+          "revisedBy",
+          "revisedAt",
+          "approval"
+        ],
+        "properties": {
+          "approval": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Soc2DocumentApproval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Soc2DocumentSection": {
+        "type": "object",
+        "required": [
+          "key",
+          "heading",
+          "body",
+          "gaps",
+          "recordsChanged",
+          "recorded"
+        ],
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the text still marks as missing."
+          },
+          "heading": {
+            "type": "string",
+            "description": "The heading the document prints, in English like its text."
+          },
+          "key": {
+            "type": "string"
+          },
+          "recorded": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the records give now, when they changed. Only for members who manage the program: it\nnames scope, which an approver does not read."
+          },
+          "recordsChanged": {
+            "type": "boolean",
+            "description": "True when the records now give other text than this section was last compared with. The\ndocument cannot be approved until someone compares them. Only on the current revision."
+          }
+        }
+      },
+      "Soc2DocumentSignedCopy": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "documentId",
+          "documentVersion",
+          "title",
+          "fileName",
+          "addedBy",
+          "addedAt"
+        ],
+        "properties": {
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "addedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "documentVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "Soc2DocumentState": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "approved",
+          "signed"
+        ]
+      },
+      "Soc2DocumentSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "reportType",
+          "title",
+          "engagement",
+          "details",
+          "revision",
+          "state",
+          "gapCount",
+          "revisedBy",
+          "revisedAt",
+          "approval"
+        ],
+        "properties": {
+          "approval": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Soc2DocumentApproval",
+                "description": "The approval of the current revision."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "details": {
+            "$ref": "#/components/schemas/Soc2DocumentDetails"
+          },
+          "engagement": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Soc2DocumentAudit",
+                "description": "The audit the document was started from."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gapCount": {
+            "type": "integer",
+            "description": "Marked gaps and missing details of the current revision.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Soc2DocumentKind"
+          },
+          "reportType": {
+            "$ref": "#/components/schemas/Soc2ReportType"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/Soc2DocumentState"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "Soc2MissingDetail": {
+        "type": "string",
+        "description": "A detail an approval needs.",
+        "enum": [
+          "companyName",
+          "auditorFirm",
+          "asOf",
+          "periodFrom",
+          "periodThrough",
+          "reportDate",
+          "bridgeThrough",
+          "signatoryName",
+          "signatoryTitle"
+        ]
+      },
+      "Soc2ReportType": {
+        "type": "string",
+        "enum": [
+          "type1",
+          "type2"
+        ]
+      },
+      "Soc2SectionInput": {
+        "type": "object",
+        "required": [
+          "key",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "maxLength": 40000,
+            "minLength": 1
+          },
+          "compared": {
+            "type": "string",
+            "description": "The `recorded` text the writer compared this section with. It settles that difference only:\nwhen the records changed again since, the section still says so."
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SophosCentralAssessment": {
         "type": "object",
         "description": "Full assessment stored in the receipt and returned on the connection view.",
@@ -202039,6 +203853,25 @@
             "$ref": "#/components/schemas/VendorRevisionBinding"
           }
         ]
+      },
+      "StartedFrom": {
+        "type": "object",
+        "description": "Title and content of a draft as its editor read them.",
+        "required": [
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 16000
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          }
+        },
+        "additionalProperties": false
       },
       "StarterLibrary": {
         "type": "object",
@@ -205737,6 +207570,13 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "enteredSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
+          },
           "overlappingSettings": {
             "type": "array",
             "items": {
@@ -205814,6 +207654,13 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "enteredSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
           },
           "lastCompleteRunAt": {
             "type": [
@@ -209919,6 +211766,7 @@
         "required": [
           "workspaceId",
           "memberId",
+          "expectedUpdatedAt",
           "intakeChannel",
           "processingRole",
           "requesterType",
@@ -209932,6 +211780,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The request's `updatedAt` as the editor read it. The save is refused when the request changed since."
           },
           "intakeChannel": {
             "$ref": "#/components/schemas/DsrIntakeChannel"
@@ -210291,6 +212144,7 @@
           "workspaceId",
           "memberId",
           "requestId",
+          "expectedUpdatedAt",
           "title",
           "description",
           "kind",
@@ -210324,6 +212178,11 @@
           "detectedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since."
           },
           "isExercise": {
             "type": "boolean"
@@ -211628,6 +213487,14 @@
               "string",
               "null"
             ]
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The assessment's `updatedAt` as the editor read it, or null when nothing was stored yet. The save is\nrefused when the stored assessment changed since."
           },
           "flagAsBreach": {
             "type": "boolean",
@@ -215221,6 +217088,22 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WithdrawSoc2SignedCopy": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"

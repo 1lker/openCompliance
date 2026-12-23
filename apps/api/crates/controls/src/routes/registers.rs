@@ -7,7 +7,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, Token};
 use open_compliance_core::route_guard::{
     self, ADMINISTER_OR_MANAGE_PROGRAM, APPROVE, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS,
-    READ_PROWLER_IMPORTS,
+    READ_CHANGES, READ_PROWLER_IMPORTS, READ_VULNERABILITIES,
 };
 
 use crate::{
@@ -58,12 +58,9 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/vulnerabilities",
-            route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
-                vulnerabilities::list,
-            )
-            .post(Members(MANAGE_PROGRAM), vulnerabilities::create)
-            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+            route_guard::get(Members(READ_VULNERABILITIES), vulnerabilities::list)
+                .post(Members(MANAGE_PROGRAM), vulnerabilities::create)
+                .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
         )
         .route(
             "/vulnerabilities/policy",
@@ -105,19 +102,13 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/vulnerabilities/{id}",
-            route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
-                vulnerabilities::detail,
-            )
-            .post(Members(MANAGE_PROGRAM), vulnerabilities::update)
-            .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
+            route_guard::get(Members(READ_VULNERABILITIES), vulnerabilities::detail)
+                .post(Members(MANAGE_PROGRAM), vulnerabilities::update)
+                .layer(DefaultBodyLimit::max(vulnerabilities::BODY_LIMIT)),
         )
         .route(
             "/vulnerabilities/{id}/history",
-            route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
-                vulnerabilities::history,
-            ),
+            route_guard::get(Members(READ_VULNERABILITIES), vulnerabilities::history),
         )
         .route(
             "/vulnerabilities/{id}/owner",
@@ -183,15 +174,12 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/changes",
-            route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Participant, Role::Reviewer])),
-                change_records::routes::list,
-            )
-            .post(
-                Members(MANAGE_PROGRAM.or(&[Role::Participant])),
-                change_records::routes::create,
-            )
-            .layer(DefaultBodyLimit::max(change_records::BODY_LIMIT)),
+            route_guard::get(Members(READ_CHANGES), change_records::routes::list)
+                .post(
+                    Members(MANAGE_PROGRAM.or(&[Role::Participant])),
+                    change_records::routes::create,
+                )
+                .layer(DefaultBodyLimit::max(change_records::BODY_LIMIT)),
         )
         .route(
             "/changes/systems",
@@ -226,15 +214,12 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/changes/{id}",
-            route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Participant, Role::Reviewer])),
-                change_records::routes::detail,
-            )
-            .put(
-                Members(MANAGE_PROGRAM.or(&[Role::Participant])),
-                change_records::routes::update,
-            )
-            .layer(DefaultBodyLimit::max(change_records::BODY_LIMIT)),
+            route_guard::get(Members(READ_CHANGES), change_records::routes::detail)
+                .put(
+                    Members(MANAGE_PROGRAM.or(&[Role::Participant])),
+                    change_records::routes::update,
+                )
+                .layer(DefaultBodyLimit::max(change_records::BODY_LIMIT)),
         )
         .route(
             "/changes/{id}/submit",

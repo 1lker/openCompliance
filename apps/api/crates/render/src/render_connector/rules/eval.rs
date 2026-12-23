@@ -4543,6 +4543,26 @@ fn eval_postgres_high_availability(ctx: &Context<'_>) -> CheckResult {
         })
         .collect();
     let mut coverage = Coverage::complete();
+    // Production was named and no database belongs to it: a typo or a rebuilt environment.
+    if in_scope.is_empty() && !prod_envs.is_empty() && !ctx.inputs.postgres.is_empty() {
+        facts.push(
+            "scope-unmatched",
+            "Production scope matches no database",
+            format!(
+                "None of the {} Render Postgres instance(s) is in the configured production environments.",
+                ctx.inputs.postgres.len()
+            ),
+            "Render GET /v1/postgres",
+        );
+        return ctx.finish(
+            POSTGRES_HIGH_AVAILABILITY,
+            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Outcome::InsufficientEvidence,
+            facts,
+            "No Render Postgres instance matches the configured production environments."
+                .to_owned(),
+        );
+    }
     let mut failed: usize = 0;
     let mut plan_gated: usize = 0;
     let mut unknown: usize = 0;
@@ -5179,6 +5199,7 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
             &["Production environment IDs", "Production service IDs"],
         );
     }
+    let git_service_count = git_services.len();
     let in_scope: Vec<&super::Service> = if prod_envs.is_empty() && prod_svcs.is_empty() {
         git_services
     } else {
@@ -5193,6 +5214,33 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
             })
             .collect()
     };
+    // Production was named and no service belongs to it: a typo or a rebuilt service. Production
+    // that runs from images only does belong to it, and has nothing to deploy from a branch.
+    let production_runs_from_images = ctx.inputs.services.iter().any(|svc| {
+        svc.is_active()
+            && (prod_svcs.contains(svc.id.as_str())
+                || svc
+                    .environment_id
+                    .as_deref()
+                    .is_some_and(|env_id| prod_envs.contains(env_id)))
+    });
+    if in_scope.is_empty() && git_service_count > 0 && !production_runs_from_images {
+        facts.push(
+            "scope-unmatched",
+            "Production scope matches no service",
+            format!(
+                "None of the {git_service_count} Git-backed Render service(s) is in the configured production scope."
+            ),
+            "Render GET /v1/services",
+        );
+        return ctx.finish(
+            SERVICES_DEPLOY_AFTER_CI_OR_MANUAL,
+            Coverage::interrupted(true, CoverageReason::UnconfirmedRoster),
+            Outcome::InsufficientEvidence,
+            facts,
+            "No Render service matches the configured production scope.".to_owned(),
+        );
+    }
     let mut failed: usize = 0;
     let mut unknown: usize = 0;
     for svc in &in_scope {

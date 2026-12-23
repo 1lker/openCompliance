@@ -163,6 +163,7 @@ pub enum BlockerKind {
     LegalHold,
     ActiveMember,
     OpenRemediation,
+    Soc2SignedCopy,
 }
 
 /// One active holder blocking deletion of an evidence record.

@@ -155,6 +155,12 @@ impl SnowflakeUserType {
         matches!(self, Self::Service)
     }
 
+    /// People have `TYPE = 'PERSON'` or no type
+    /// (https://docs.snowflake.com/en/sql-reference/sql/create-user).
+    pub fn is_person(&self) -> bool {
+        matches!(self, Self::Person | Self::Unset)
+    }
+
     pub fn label(&self) -> &str {
         match self {
             Self::Person => "PERSON",
@@ -194,6 +200,15 @@ impl SnowflakeUser {
     /// Active means neither disabled nor soft-deleted in `ACCOUNT_USAGE.USERS`.
     pub fn is_active(&self) -> bool {
         !self.disabled && self.deleted_on.is_none()
+    }
+
+    /// The address a person is matched by: `EMAIL`, or the login name when it is an address.
+    pub fn matchable_email(&self) -> Option<&str> {
+        [self.email.as_deref(), Some(self.login_name.as_str())]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .find(|address| address.contains('@'))
     }
 
     /// Inactive descriptor for `connector_contract::leavers::Account`.

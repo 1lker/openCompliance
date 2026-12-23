@@ -13,6 +13,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveTime, Utc};
 use serde::Serialize;
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{AuditTarget, engagement_in_scope, event};
@@ -107,6 +108,49 @@ pub(super) struct Window {
 pub(super) struct Health {
     pub(super) at: DateTime<Utc>,
     pub(super) connected: bool,
+}
+
+/// GitHub's health changes that decide the period, oldest first: the last one before it starts and
+/// every one until it ends. Before its first health event GitHub was never set up: not connected.
+/// A member's disconnect records no health event, so it is added as the last change.
+pub(super) async fn github_health(
+    connection: &mut PgConnection,
+    workspace: &str,
+    from: DateTime<Utc>,
+    until: DateTime<Utc>,
+) -> Result<Vec<Health>, AppError> {
+    let mut health = sqlx::query_as::<_, (DateTime<Utc>, bool)>(sqlx::AssertSqlSafe(format!(
+        "SELECT recorded_at, state IN {CONNECTED_STATES} FROM connector_health_events
+         WHERE workspace_id = $1 AND provider = 'github' AND recorded_at < $2
+           AND recorded_at >= COALESCE((
+               SELECT max(recorded_at) FROM connector_health_events
+               WHERE workspace_id = $1 AND provider = 'github' AND recorded_at <= $3
+           ), '-infinity')
+         ORDER BY recorded_at, id"
+    )))
+    .bind(workspace)
+    .bind(until)
+    .bind(from)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .map(|(at, connected)| Health { at, connected })
+    .collect::<Vec<_>>();
+    let disconnected_at: Option<DateTime<Utc>> =
+        sqlx::query_scalar("SELECT connector_disconnected_at($1, 'github')")
+            .bind(workspace)
+            .fetch_one(connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if let Some(at) = disconnected_at.filter(|at| *at < until) {
+        health.retain(|change| change.at < at);
+        health.push(Health {
+            at,
+            connected: false,
+        });
+    }
+    Ok(health)
 }
 
 /// A window opening (+1) or closing (-1) at a boundary: whether it is complete, and its failure.
@@ -235,7 +279,9 @@ pub async fn read(
     let mut github_connected = false;
     let mut unchecked_connectors = Vec::new();
     for (provider, connected) in sqlx::query_as::<_, (String, bool)>(sqlx::AssertSqlSafe(format!(
-        "SELECT DISTINCT ON (provider) provider, state IN {CONNECTED_STATES} FROM connector_health_events
+        "SELECT DISTINCT ON (provider) provider,
+                state IN {CONNECTED_STATES} AND connector_disconnected_at($1, provider) IS NULL
+         FROM connector_health_events
          WHERE workspace_id = $1 ORDER BY provider, recorded_at DESC, id DESC"
     )))
     .bind(workspace)
@@ -309,25 +355,7 @@ pub async fn read(
         .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-        // Before its first health event GitHub was never set up: not connected.
-        let health = sqlx::query_as::<_, (DateTime<Utc>, bool)>(sqlx::AssertSqlSafe(format!(
-            "SELECT recorded_at, state IN {CONNECTED_STATES} FROM connector_health_events
-             WHERE workspace_id = $1 AND provider = 'github' AND recorded_at < $2
-               AND recorded_at >= COALESCE((
-                   SELECT max(recorded_at) FROM connector_health_events
-                   WHERE workspace_id = $1 AND provider = 'github' AND recorded_at <= $3
-               ), '-infinity')
-             ORDER BY recorded_at, id"
-        )))
-        .bind(workspace)
-        .bind(until)
-        .bind(from)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .into_iter()
-        .map(|(at, connected)| Health { at, connected })
-        .collect::<Vec<_>>();
+        let health = github_health(&mut tx, workspace, from, until).await?;
         // The windows of every listed repository, from every installation that reached it: a
         // reinstall keeps its history.
         let listed = repositories

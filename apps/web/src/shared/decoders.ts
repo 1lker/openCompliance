@@ -129,3 +129,8 @@ export function isValidId(value: unknown): value is string {
 export function isRecordActorId(value: unknown): value is string {
   return isValidId(value) || (typeof value === "string" && /^service:[1-9][0-9]{0,18}$/.test(value));
 }
+
+/** Whether `value` is a record's ID as the server writes it: a positive 64-bit integer in decimal. */
+export function isProgramRecordId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
+}
