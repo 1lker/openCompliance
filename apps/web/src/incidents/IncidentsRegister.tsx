@@ -414,7 +414,7 @@ function IncidentsList({
       : undefined;
     if (incident.nextReport) {
       const report = <NextReportFact next={incident.nextReport} />;
-      if (!incident.breach) return report;
+      if (!breach) return report;
       return reportIsDueFirst(incident.nextReport, incident.breach) ? <TightStack>{report}{breach}</TightStack> : <TightStack>{breach}{report}</TightStack>;
     }
     if (breach) return breach;
