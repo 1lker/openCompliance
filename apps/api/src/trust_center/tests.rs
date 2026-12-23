@@ -1524,11 +1524,32 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         assert_eq!(page["frameworks"][0]["status"], status, "{page}");
         assert_eq!(page["frameworks"][0]["certificate"].is_null(), expired);
         told.push(kind.to_owned());
-        // A proof past its day can't leave "Compliant" behind when it is withdrawn, and nobody is told
-        // about a word that is on no page.
+        // A proof past its day can't leave "Compliant" behind when it is withdrawn or taken off the
+        // framework, and nobody is told about a word that is on no page.
         if expired {
             let (answer, refused) = withdraw(Some("keep")).await;
             assert_eq!(answer, StatusCode::CONFLICT, "{refused}");
+            let pack: String = sqlx::query_scalar(
+                "SELECT pack_id::text FROM trust_center_frameworks WHERE workspace_id = $1",
+            )
+            .bind(&fx.workspace)
+            .fetch_one(&fx.pool)
+            .await
+            .unwrap();
+            let (answer, refused) = call_json(
+                &fx.app,
+                Method::PUT,
+                "/api/trust-center/settings",
+                Some(&fx.operator),
+                Some(json!({
+                    "workspaceId": fx.workspace, "memberId": "priya", "subprocessorsEnabled": false,
+                    "expectedUpdatedAt": settings_version(&fx.app, &fx.operator).await,
+                    "frameworks": [{ "packId": pack, "status": "compliant" }]
+                })),
+            )
+            .await;
+            assert_eq!(answer, StatusCode::CONFLICT, "{refused}");
+            assert_eq!(refused["error"], "framework_status_undecided");
         }
         for listed in [false, true, true] {
             sqlx::query(
