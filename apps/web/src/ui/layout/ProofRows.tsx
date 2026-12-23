@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { ChevronRight, Clock, FileText } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { DateText } from "../DateText";
@@ -10,7 +11,7 @@ import "./proof-rows.css";
  * quiet line, then the state in words with its day. The row's name opens it (`href` or `onOpen`); an `action` is the one
  * thing that would settle it, and a `menu` holds the rest. The mark repeats the state's words, so it has no name.
  */
-export function ProofRow({ tone, isTimed = false, isFile = false, title, detail, body, state, date, href, onOpen, openHint, action, menu }: {
+export function ProofRow({ tone, isTimed = false, isFile = false, title, detail, body, state, date, dateLink, href, onOpen, openHint, action, menu }: {
   tone: GroupTone;
   /** A day has passed or is near: a clock takes the place of the mark. */
   isTimed?: boolean;
@@ -22,6 +23,8 @@ export function ProofRow({ tone, isTimed = false, isFile = false, title, detail,
   body?: ReactNode;
   state?: ReactNode;
   date?: string | null;
+  /** Where the day itself goes, when that is not where the row goes: the check behind a test's result. */
+  dateLink?: { href: string; label: string };
   href?: string;
   onOpen?: () => void;
   /** What pressing the name does, where the name alone does not say it (`View history`). */
@@ -43,7 +46,9 @@ export function ProofRow({ tone, isTimed = false, isFile = false, title, detail,
       </div>
       <span className="oc-proof-state">
         {state && <span className="oc-proof-word">{state}</span>}
-        {date && <>{" "}<DateText value={date} /></>}
+        {date && <>{" "}{dateLink
+          ? <a className="oc-proof-date" href={dateLink.href} title={dateLink.label} aria-describedby={titleId}><DateText value={date} /><VisuallyHidden>{` · ${dateLink.label}`}</VisuallyHidden></a>
+          : <DateText value={date} />}</>}
       </span>
       <span className="oc-proof-end">
         {action && <Button size="sm" variant="secondary" label={action.label} aria-describedby={titleId}

@@ -111,16 +111,8 @@ export default function KnowBe4Notice({ connection, dataFailure }: {
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.knowbe4.knowbe4IsDisconnected2")}
-        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier2")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {

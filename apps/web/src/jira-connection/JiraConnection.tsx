@@ -1,8 +1,6 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -185,23 +183,6 @@ function buildTestRows(
     }
   }
   return rows;
-}
-
-function JiraTestsTable({ rows, running, settingsNamed }: {
-  rows: readonly JiraTestRow[];
-  running: boolean;
-  /** The tests whose unset or overlapping settings the page's notice names. */
-  settingsNamed: ReadonlySet<string>;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <ConnectorTestsTable
-      label={t("providers.jira.jiraCloudTests")}
-      rows={rows}
-      running={running}
-      settingsNamed={(ruleId) => settingsNamed.has(ruleId)}
-    />
-  );
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
@@ -398,14 +379,8 @@ export default function JiraConnection({ access }: {
       notice={<JiraNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows, connection, settingsNamed }}
     >
-      <ConnectorTestsRegion
-        running={running}
-        description={t("providers.jira.theJiraCloudChecksThatRunOnThis")}
-      >
-        <JiraTestsTable rows={testRows} running={running} settingsNamed={settingsNamed} />
-      </ConnectorTestsRegion>
-
       <JiraTicketsRegion connection={connection} settingsNamed={settingsNamed.has(JIRA_RULE_ID)} />
 
       <JiraAccessRequestsRegion connection={connection} settingsNamed={settingsNamed.has(JIRA_ACCESS_RULE_ID)} />

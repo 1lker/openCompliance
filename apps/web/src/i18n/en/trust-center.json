@@ -335,6 +335,7 @@
     "list": "Trust Center documents"
   },
   "ready": {
+    "publish": "Publish Trust Center",
     "summary": "A summary under the heading",
     "addSummary": "Add summary",
     "document": "A published document",

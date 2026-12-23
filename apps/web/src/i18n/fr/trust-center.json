@@ -342,6 +342,7 @@
     "list": "Documents du Trust Center"
   },
   "ready": {
+    "publish": "Publier le Trust Center",
     "summary": "Un résumé sous l’en-tête",
     "addSummary": "Ajouter un résumé",
     "document": "Un document publié",

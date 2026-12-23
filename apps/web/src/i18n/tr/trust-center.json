@@ -335,6 +335,7 @@
     "list": "Güven Merkezi belgeleri"
   },
   "ready": {
+    "publish": "Trust Center’ı yayımla",
     "summary": "Başlığın altında bir özet",
     "addSummary": "Özet ekle",
     "document": "Yayımlanmış bir belge",

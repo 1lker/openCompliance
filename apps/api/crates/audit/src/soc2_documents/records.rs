@@ -208,15 +208,15 @@ pub(super) async fn read(
     )
     .await?;
     // Only what the public page shows is published: not while the page or this section is hidden.
-    let commitments = sqlx::query_as::<_, (String, String)>(
+    let commitments = sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT title, description FROM trust_center_commitments
-         WHERE workspace_id = $1
+         WHERE workspace_id = $1 AND {}
            AND NOT EXISTS (SELECT 1 FROM trust_center_settings settings
                            WHERE settings.workspace_id = $1
-                             AND (NOT settings.public_visible
-                                  OR 'commitments' = ANY(settings.hidden_sections)))
+                             AND 'commitments' = ANY(settings.hidden_sections))
          ORDER BY position",
-    )
+        crate::trust_center::is_public_sql("$1")
+    )))
     .bind(workspace)
     .fetch_all(&mut *connection)
     .await
