@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use super::{
     Config, Failure, Trigger,
     collect::valid_okta_id,
-    roster::{self, Entry},
+    roster::{self, Entry, KnownLogin},
     rules::{self, Outcome, Receipt},
 };
 use crate::{
@@ -168,6 +168,8 @@ pub struct Connection {
     #[schema(required = true)]
     latest_run: Option<Run>,
     roster: Vec<Entry>,
+    /// Logins earlier runs read, for the accounts the latest run lists without one.
+    known_logins: Vec<KnownLogin>,
 }
 
 type Okta = Option<Extension<Arc<Config>>>;
@@ -212,6 +214,7 @@ async fn read_connection(
                 .collect(),
             latest_run: None,
             roster: Vec::new(),
+            known_logins: Vec::new(),
         });
     };
     let workspace = member.workspace_id.clone();
@@ -293,6 +296,13 @@ async fn read_connection(
             }),
         })
         .collect();
+    let unnamed: Vec<&str> = latest_run
+        .iter()
+        .flat_map(|run| &run.receipt.assessment.accounts)
+        .filter(|account| account.login.is_none())
+        .map(|account| account.user_id.as_str())
+        .collect();
+    let known_logins = roster::known_logins(tx, &workspace, &unnamed).await?;
     Ok(Connection {
         access: member,
         configured: true,
@@ -305,6 +315,7 @@ async fn read_connection(
         scopes,
         latest_run,
         roster: roster::entries(tx, &workspace).await?,
+        known_logins,
     })
 }
 

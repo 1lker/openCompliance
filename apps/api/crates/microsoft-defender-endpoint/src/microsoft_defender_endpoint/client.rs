@@ -447,13 +447,6 @@ impl DefenderClient {
         self
     }
 
-    /// Overrides the Microsoft Graph origin for synthetic HTTP tests.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_graph_origin(mut self, graph_origin: Url) -> Self {
-        self.graph_origin = graph_origin;
-        self
-    }
-
     /// Acquires a fresh bearer token scoped to `https://api.securitycenter.microsoft.com/.default`.
     pub async fn token(
         &self,
