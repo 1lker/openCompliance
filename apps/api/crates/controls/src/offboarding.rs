@@ -40,7 +40,10 @@
 //! passed) or open (not removed yet, still in time). Everything is derived when it is read, so
 //! the record of a leaver always follows the evidence the workspace holds.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BTreeSet},
+};
 
 use axum::{
     Json,
@@ -566,6 +569,20 @@ struct Connector {
     view: OffboardingConnector,
 }
 
+impl Connector {
+    /// Whether a confirmation recorded under `key` is for this system. AWS is one system per
+    /// connection, so one recorded while its settings named another account still counts.
+    fn confirmed_by(&self, key: &str) -> bool {
+        key == self.key
+            || (self.view.provider == Provider::Aws
+                && key.rsplit_once('/').is_some_and(|(system, _)| {
+                    self.key
+                        .rsplit_once('/')
+                        .is_some_and(|(own, _)| own == system)
+                }))
+    }
+}
+
 async fn settings(
     connection: &mut PgConnection,
     workspace: &str,
@@ -651,6 +668,7 @@ async fn systems(
 /// The connected systems a leaver's access is followed in. AWS is one system per connection, under
 /// the account in its settings: a member confirms a removal there for every account it reads, so an
 /// added account asks for nothing more and its name stays out of the records shared with auditors.
+/// Once the settings name another account, the results of the earlier one add no second system.
 async fn connectors(
     connection: &mut PgConnection,
     workspace: &str,
@@ -691,6 +709,11 @@ async fn connectors(
             })
         })
         .collect();
+    connectors.sort_by_key(|connector| Reverse(connector.view.last_run_at));
+    let mut aws_rules = BTreeSet::new();
+    connectors.retain(|connector| {
+        connector.view.provider != Provider::Aws || aws_rules.insert(connector.rule_id.clone())
+    });
     for connector in &mut connectors {
         connector.view.key.clone_from(&connector.key);
     }
@@ -1217,7 +1240,10 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         let found = evidence.found.get(&(departure.id, connector.key.clone()));
         let confirmation = evidence.confirmations.iter().find(|row| {
             row.departure_id == departure.id
-                && row.connector_key.as_deref() == Some(connector.key.as_str())
+                && row
+                    .connector_key
+                    .as_deref()
+                    .is_some_and(|key| connector.confirmed_by(key))
         });
         let last_active = found.and_then(|found| found.last_active);
         // A later run that finds the account active overrules both kinds of evidence.
@@ -2126,12 +2152,19 @@ pub async fn confirm(
                 .ok_or_else(errors::not_found)?;
             (Some(system), None, definition.evidence_required)
         } else if let Some(key) = input.item_key.strip_prefix("connector:") {
-            let known = connectors(&mut tx, &member.workspace_id, &leaver_rules())
+            let connector = connectors(&mut tx, &member.workspace_id, &leaver_rules())
                 .await?
                 .into_iter()
-                .any(|connector| connector.key == key);
-            if !known {
-                return Err(errors::not_found());
+                .find(|connector| connector.key == key)
+                .ok_or_else(errors::not_found)?;
+            // The unique index sees only the same key. The locked departure keeps this check true.
+            let confirmed = confirmations(&mut tx, &member.workspace_id, &[id])
+                .await?
+                .iter()
+                .filter_map(|row| row.connector_key.as_deref())
+                .any(|key| connector.confirmed_by(key));
+            if confirmed {
+                return Err(errors::conflict(ErrorCode::OffboardingAlreadyConfirmed));
             }
             (None, Some(key.to_owned()), true)
         } else {

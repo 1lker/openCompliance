@@ -23,7 +23,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    azure_devops, bitbucket, cloudflare,
+    aws_connector, azure_devops, bitbucket, cloudflare,
     connector_contract::{Provider, schedule},
     connector_inventory, device_roster, digitalocean_connector, errors, gitlab,
     jumpcloud_connector, mongodb_atlas_connector, render_connector,
@@ -677,6 +677,22 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_input)?;
+    if connection.provider == Provider::Aws && !sets_a_value {
+        let removed = saved_settings::current(&mut *tx, scope, connection)
+            .await
+            .map_err(errors::database_unavailable)?
+            .iter()
+            .all(|field| field.source == Source::Unset);
+        if removed {
+            aws_connector::accounts::stop_reading_all(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+        }
+    }
     if let Some(fence) = &live {
         fence
             .confirm_identity(&mut tx, &member.workspace_id, connection.provider)

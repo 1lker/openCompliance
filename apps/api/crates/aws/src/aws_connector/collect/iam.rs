@@ -233,6 +233,7 @@ fn settled(
         unread: Vec::new(),
         settings: None,
         blocking_settings: Vec::new(),
+        organization: None,
         judged: None,
         finding: failed.then(|| {
             super::CheckFinding::new(

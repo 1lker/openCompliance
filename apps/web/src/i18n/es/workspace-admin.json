@@ -1161,6 +1161,7 @@
     "remove": "Quitar conexión",
     "confirmRemove": "¿Quitar la conexión de {{label}}?",
     "removeHint": "Las claves y los datos de la cuenta guardados se eliminan de este servidor y sus pruebas dejan de ejecutarse. Las ejecuciones, comprobaciones y recibos anteriores siguen siendo legibles y exportables. Para volver a ejecutar sus pruebas, conéctelo de nuevo.",
+    "removeAwsHint": "Las claves y los datos de la cuenta guardados se eliminan de este servidor y sus pruebas dejan de ejecutarse. Las ejecuciones, comprobaciones y recibos anteriores siguen siendo legibles y exportables. Para volver a ejecutar sus pruebas, conéctelo de nuevo. También se eliminan las cuentas añadidas. Para volver a leerlas, añádalas después de conectar de nuevo.",
     "removed": "Conexión de {{label}} quitada.",
     "removeFailed": "No se pudo quitar la conexión de {{label}}. Inténtelo de nuevo.",
     "removeServerSet": "{{label}} está configurado en el entorno del servidor, así que no se puede quitar aquí.",

@@ -955,19 +955,26 @@ async fn record(
     .bind(&connected_ids)
     .execute(&mut *connection)
     .await?;
+    let mut accounts = collected.accounts;
+    // An account removed, or removed and added again, while the run read it records nothing and
+    // says nothing about the others.
+    accounts.retain(|account| {
+        connected.iter().any(|current| {
+            current.account_id == account.config.account_id && current.added_at == account.added_at
+        })
+    });
+    collect::identity_center::settle_members(
+        accounts
+            .iter_mut()
+            .map(|account| &mut account.reading.evaluations),
+    );
     let mut runs = Vec::new();
     let mut read_ids = Vec::new();
     let mut health = Vec::new();
-    for account in collected.accounts {
-        // An account removed, or removed and added again, while the run read it records nothing.
-        let still_connected = connected.iter().any(|current| {
-            current.account_id == account.config.account_id && current.added_at == account.added_at
-        });
-        if still_connected {
-            read_ids.push(account.config.account_id.clone());
-            health.push(account.reading.health);
-            runs.push(record_account(connection, account, started_at).await?);
-        }
+    for account in accounts {
+        read_ids.push(account.config.account_id.clone());
+        health.push(account.reading.health);
+        runs.push(record_account(connection, account, started_at).await?);
     }
     // An account added while the run read the others is a gap in the connection's health and in
     // what this collection listed.

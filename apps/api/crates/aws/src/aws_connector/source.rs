@@ -1174,6 +1174,22 @@ pub(crate) enum OrganizationStatus {
     Member,
 }
 
+/// What AWS Organizations DescribeOrganization answered for one account.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AccountOrganization {
+    pub(crate) status: OrganizationStatus,
+    /// The organization's own ID and its management account; none for a standalone account, or when
+    /// AWS left either out.
+    pub(crate) organization: Option<Organization>,
+}
+
+/// One AWS organization, as every account in it reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Organization {
+    pub(crate) id: String,
+    pub(crate) management_account: String,
+}
+
 /// Lifecycle status of an AWS IAM Identity Center instance (`sso:ListInstances`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum IdentityCenterInstanceStatus {
@@ -1199,6 +1215,9 @@ pub(crate) struct IdentityCenterInstanceRegion {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct IdentityCenterInstance {
     pub(crate) arn: String,
+    /// The account that owns the instance (`InstanceMetadata.OwnerAccountId`): the management
+    /// account for the organization's instance. None when AWS omitted it.
+    pub(crate) owner_account_id: Option<String>,
     pub(crate) identity_store_id: String,
     pub(crate) name: Option<String>,
     pub(crate) status: IdentityCenterInstanceStatus,
@@ -1797,7 +1816,7 @@ pub(crate) trait Source: Sync {
     ) -> impl Future<Output = Result<Page<SecurityHubThreatFinding>, CallError>> + Send;
     fn organization_status(
         &self,
-    ) -> impl Future<Output = Result<OrganizationStatus, CallError>> + Send;
+    ) -> impl Future<Output = Result<AccountOrganization, CallError>> + Send;
     /// Whether IAM lists any role under the Identity Center reserved path.
     fn has_identity_center_roles(&self) -> impl Future<Output = Result<bool, CallError>> + Send;
     /// One page of AWS IAM Identity Center instances in a Region (`sso:ListInstances`).

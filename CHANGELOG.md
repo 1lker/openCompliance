@@ -12,6 +12,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
   working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
   Upgrade applies migration `0588_aws_accounts`.
+- The three AWS IAM Identity Center tests no longer stay at insufficient evidence for a member account that people reach
+  through the Identity Center of its organization, once another connected account read that instance in full in the same
+  run. Removing the AWS connection also removes the accounts added beside it, so a later setup does not read them
+  unasked. A leaver's record keeps one AWS system when the connection moves to another account.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.
