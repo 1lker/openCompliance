@@ -97,6 +97,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   offset of the next ones.
 - An Okta private key that cannot be used is refused when it is saved, instead of being saved and failing at the first
   run.
+- My work and Home load faster in a workspace with many open remediation tasks (migration
+  `0600_faster_proof_lookup`).
 
 ## 0.2.0 (2026-12-23)
 
