@@ -64,7 +64,8 @@ jobs:
           fi
           git fetch --quiet --depth=1 origin "$BASE_SHA"
           # The checkout is the merge commit, so this is exactly the pull request's change.
-          files=$(git diff --name-only "$BASE_SHA" HEAD)
+          # A moved file counts at its old path too, and paths are printed unquoted.
+          files=$(git -c core.quotePath=false diff --no-renames --name-only "$BASE_SHA" HEAD)
           printf '%s\n' "$files"
           has() { grep -Eq "$1" <<< "$files" && echo true || echo false; }
           rust=$(has '^(apps/api/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|scripts/test-database\.sh$|\.config/nextest\.toml$|apps/web/openapi\.json$|apps/web/src/generated/|\.github/workflows/checks\.yml$)')

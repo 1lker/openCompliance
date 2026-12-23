@@ -66,6 +66,7 @@ jobs:
         with:
           fetch-depth: 0
           # All commits, but file contents only when the scan reads them: a full clone is over 2 GB.
+          # They are fetched without a token, which needs a public repository; otherwise the scan fails.
           filter: blob:none
           persist-credentials: false
       - name: Install gitleaks
