@@ -2,11 +2,14 @@
 
 use lopdf::{Dictionary, Document, Object, xref::XrefEntry};
 
+use crate::pdf_load::object_streams;
+
 /// How deep the parts of one object may be nested.
 const DEPTH_MAX: usize = 64;
 
 /// Entries that start something, carry a file or point to one, or that a change would break.
 const REFUSED_KEYS: &[&[u8]] = &[
+    b"AA",
     b"JS",
     b"JavaScript",
     b"EmbeddedFiles",
@@ -53,12 +56,85 @@ const REFUSED_KINDS: &[&[u8]] = &[
 /// What a link a person clicks may open.
 const LINKS: &[&[u8]] = &[b"http://", b"https://", b"mailto:", b"tel:"];
 
-pub(super) fn is_inert(document: &Document) -> bool {
-    is_inert_dictionary(document, &document.trailer, 0)
+/// Names of the above that are refused wherever the file has them, also in what another reader may
+/// find and this one does not: an earlier version of an object, or an entry given twice. They are
+/// long enough not to turn up in compressed data by chance.
+const REFUSED_NAMES: &[&[u8]] = &[
+    b"JavaScript",
+    b"Launch",
+    b"SubmitForm",
+    b"ImportData",
+    b"EmbeddedFile",
+    b"EmbeddedFiles",
+    b"RichMedia",
+    b"RichMediaExecute",
+    b"Rendition",
+    b"GoTo3DView",
+];
+/// The longest of these names, each character of which may be written as `#` and two digits.
+const REFUSED_NAME_BYTES: usize = 16 * 3;
+
+pub(super) fn is_inert(pdf: &[u8], document: &Document) -> bool {
+    let Ok(streams) = object_streams(document) else {
+        return false;
+    };
+    !names_something_refused(pdf)
+        && !streams
+            .iter()
+            .any(|content| names_something_refused(content))
+        && opens_quietly(document)
+        && is_inert_dictionary(document, &document.trailer, 0)
         && document
             .objects
             .values()
             .all(|object| is_inert_object(document, object, 0))
+}
+
+/// Whether the bytes hold one of [`REFUSED_NAMES`], also with its characters escaped.
+fn names_something_refused(bytes: &[u8]) -> bool {
+    let is_name = |byte: &u8| byte.is_ascii_graphic() && !b"()<>[]{}/%".contains(byte);
+    let digit = |byte: Option<&u8>| char::from(*byte?).to_digit(16);
+    bytes
+        .iter()
+        .enumerate()
+        .filter(|(_, byte)| **byte == b'/')
+        .any(|(at, _)| {
+            let written = &bytes[at + 1..];
+            let mut written = written[..written.len().min(REFUSED_NAME_BYTES)].iter();
+            let mut name = Vec::new();
+            while let Some(byte) = written.next().filter(|byte| is_name(byte)) {
+                let after = written.as_slice();
+                match (digit(after.first()), digit(after.get(1))) {
+                    (Some(high), Some(low)) if *byte == b'#' => {
+                        name.push(u8::try_from(high * 16 + low).unwrap_or_default());
+                        written = after[2..].iter();
+                    }
+                    _ => name.push(*byte),
+                }
+            }
+            REFUSED_NAMES.contains(&name.as_slice())
+        })
+}
+
+/// Whether opening the file only shows a page of it.
+fn opens_quietly(document: &Document) -> bool {
+    let Ok(catalog) = document.catalog() else {
+        return false;
+    };
+    if !catalog.has(b"OpenAction") {
+        return true;
+    }
+    match catalog.get_deref(b"OpenAction", document) {
+        Ok(Object::Dictionary(action)) => {
+            !action.has(b"Next")
+                && action
+                    .get_deref(b"S", document)
+                    .and_then(Object::as_name)
+                    .is_ok_and(|kind| kind == b"GoTo")
+        }
+        Ok(Object::Array(_) | Object::Name(_) | Object::String(..)) => true,
+        _ => false,
+    }
 }
 
 fn is_inert_object(document: &Document, object: &Object, depth: usize) -> bool {

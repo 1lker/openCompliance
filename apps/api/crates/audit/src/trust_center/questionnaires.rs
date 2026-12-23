@@ -38,6 +38,8 @@ async fn intake(state: &AppState, slug: &str) -> Result<Transaction<'static, Pos
 }
 
 // A few simultaneous compressed workbooks can otherwise monopolize the blocking pool.
+/// PDF forms of visitors that may be read at a time, so that members keep the rest of the PDF slots.
+static FORMS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 static PARSERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 fn mailbox(value: &str) -> Option<String> {
@@ -127,8 +129,11 @@ pub async fn create(
     .map_err(|_| invalid())??;
     let uploaded = if form::is_pdf(&bytes) && !is_csv {
         // The turn is kept until the form is read, also when the visitor is gone.
+        let turn = FORMS
+            .try_acquire()
+            .map_err(|_| AppError::too_many_requests(ErrorCode::RateLimited))?;
         let form = tokio::spawn(async move {
-            let _permit = permit;
+            let _permits = (permit, turn);
             form::read(bytes.clone()).await.map(|form| (form, bytes))
         });
         let (form, bytes) = form.await.map_err(|_| invalid())?.map_err(|_| invalid())?;

@@ -18,7 +18,7 @@ import { inboxKeys } from "../inbox/transport";
 import { ControlScopeError } from "../controls/transport";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError, apiErrorCode } from "../shared/apiError";
-import { withRequestTimeout } from "../shared/timeouts";
+import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -290,20 +290,21 @@ export default function QuestionnaireRecord({
     if (exporting) return;
     setExporting(format);
     try {
-      const signal = withRequestTimeout();
-      const { blob, filename, sent } = await exportQuestionnaire(access, questionnaireId, format, signal).then(
+      // Writing the answers into a file takes longer than a read, and each file has its own time.
+      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS));
+      const { blob, filename, sent } = await exported(format).then(
         (file) => ({ ...file, sent: format }),
         // An email can always go with the answers as rows.
         async (error: unknown) => {
           if (!reply || format === "csv" || !(error instanceof ApiError) || error.status !== 503) throw error;
-          return { ...await exportQuestionnaire(access, questionnaireId, "csv", signal), sent: "csv" as const };
+          return { ...await exported("csv"), sent: "csv" as const };
         },
       );
       if (reply && !open && questionnaire.requesterEmail) {
         const attachments: Parameters<typeof replyDraft>[3] = [{ format: sent, answers: blob }];
         // What the customer's file has no place for goes along as CSV.
         const partly = sent === "file" && written < questions.length;
-        if (partly) attachments.push({ format: "csv", answers: (await exportQuestionnaire(access, questionnaireId, "csv", signal)).blob });
+        if (partly) attachments.push({ format: "csv", answers: (await exported("csv")).blob });
         const message = sent === "csv" ? "questionnaires.message" : partly ? "questionnaires.messageBoth" : "questionnaires.messageFile";
         const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"), t(message), attachments);
         saveBlob(draft, t("questionnaires.draftName"));

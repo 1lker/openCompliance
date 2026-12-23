@@ -2,11 +2,14 @@
 //! than the file's size, the pages in order, and the bundled faces as font objects. Only for the
 //! child process of [`crate::pdf_process`], whose limits hold the rest.
 
-use std::{cell::Cell, collections::HashSet};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+};
 
 use lopdf::{
     DecompressError, Dictionary, Document, LoadOptions, Object, ObjectId, ObjectStream, Stream,
-    dictionary,
+    dictionary, xref::XrefEntry,
 };
 use open_compliance_core::evidence_store::MAX_OBJECT_BYTES;
 
@@ -85,18 +88,7 @@ fn object_stream_size(stream: &Stream, room: usize) -> Result<usize, Unstampable
     let (Some(index), Some(members)) = (content.get(..first), content.get(first..)) else {
         return Err(Unstampable::Unreadable);
     };
-    // The index as lopdf reads it: numbers between white space, and comments to the line's end.
-    let numbers = std::str::from_utf8(index)
-        .map_err(|_| Unstampable::Unreadable)?
-        .split(['\r', '\n'])
-        .flat_map(|line| {
-            line.split('%')
-                .next()
-                .unwrap_or_default()
-                .split_whitespace()
-        })
-        .map(|number| number.parse::<usize>().map_err(|_| Unstampable::Unreadable))
-        .collect::<Result<Vec<usize>, _>>()?;
+    let numbers = index_numbers(index)?;
     let entries: Vec<&[usize]> = numbers.chunks_exact(2).collect();
     for (position, entry) in entries.iter().enumerate() {
         let (number, start) = (entry[0], entry[1]);
@@ -116,6 +108,70 @@ fn object_stream_size(stream: &Stream, room: usize) -> Result<usize, Unstampable
         }
     }
     Ok(content.len())
+}
+
+/// The index of an object stream as lopdf reads it: numbers between white space, and comments to the
+/// line's end. Each pair is a member's object number and where it starts.
+fn index_numbers(index: &[u8]) -> Result<Vec<usize>, Unstampable> {
+    std::str::from_utf8(index)
+        .map_err(|_| Unstampable::Unreadable)?
+        .split(['\r', '\n'])
+        .flat_map(|line| {
+            line.split('%')
+                .next()
+                .unwrap_or_default()
+                .split_whitespace()
+        })
+        .map(|number| number.parse().map_err(|_| Unstampable::Unreadable))
+        .collect()
+}
+
+/// The inflated object streams of a loaded file, once it is sure that every reader finds the same
+/// objects in them: none lists an object twice, and the cross-reference table points at each member
+/// by its true place. lopdf goes by the number alone, and other readers by the place.
+pub fn object_streams(document: &Document) -> Result<Vec<Vec<u8>>, Unstampable> {
+    let mut members: HashMap<u32, Vec<usize>> = HashMap::new();
+    let mut contents = Vec::new();
+    for (id, object) in &document.objects {
+        let Object::Stream(stream) = object else {
+            continue;
+        };
+        if !stream.dict.has_type(b"ObjStm") {
+            continue;
+        }
+        // Loading held them to the same room all together.
+        let content = stream
+            .get_plain_content_with_limit(MAX_OBJECT_BYTES)
+            .map_err(load_error)?;
+        let first = stream.dict.get(b"First").and_then(Object::as_i64)?;
+        let index = usize::try_from(first)
+            .ok()
+            .and_then(|first| content.get(..first))
+            .ok_or(Unstampable::Unreadable)?;
+        let numbers: Vec<usize> = index_numbers(index)?
+            .chunks_exact(2)
+            .map(|entry| entry[0])
+            .collect();
+        if numbers.iter().collect::<HashSet<_>>().len() != numbers.len() {
+            return Err(Unstampable::Unreadable);
+        }
+        members.insert(id.0, numbers);
+        contents.push(content);
+    }
+    let is_true_place = |number: u32, entry: &XrefEntry| match entry {
+        XrefEntry::Compressed { container, index } => members
+            .get(container)
+            .and_then(|numbers| numbers.get(usize::from(*index)))
+            .is_some_and(|at| u32::try_from(*at) == Ok(number)),
+        _ => true,
+    };
+    document
+        .reference_table
+        .entries
+        .iter()
+        .all(|(number, entry)| is_true_place(*number, entry))
+        .then_some(contents)
+        .ok_or(Unstampable::Unreadable)
 }
 
 /// Every page of the page tree once, in order (ISO 32000-1, 7.7.3). Unlike lopdf's own walk,

@@ -43,6 +43,10 @@ const FIELDS_MAX: usize = 5_000;
 const DEPTH_MAX: usize = 32;
 /// Most widgets of one form, over all its fields.
 const WIDGETS_MAX: usize = 20_000;
+/// Most widgets of a field an answer goes into: the answer is drawn in each of them.
+const ANSWER_WIDGETS_MAX: usize = 100;
+/// The room a returned file keeps for the letters of its answers, which the trial does not know.
+const LETTERS_ROOM: usize = 2 * 1024 * 1024;
 /// The longest full name of a field an answer goes into.
 const NAME_MAX: usize = 1_000;
 /// The fewest words of a tick box's label that make it a question and not one of its answers.
@@ -293,7 +297,7 @@ fn label(text: &str) -> Option<String> {
 fn read_form(pdf: &[u8]) -> Result<Form, Unstampable> {
     let document = open(pdf)?;
     let fields = fields(&document)?;
-    let mut is_returnable = is_returnable(&document, &fields);
+    let mut is_returnable = is_returnable(pdf, &document, &fields);
     drop(document);
     let mut names: HashMap<&str, usize> = HashMap::new();
     for field in &fields {
@@ -316,7 +320,8 @@ fn read_form(pdf: &[u8]) -> Result<Form, Unstampable> {
             && !field.name.is_empty()
             && field.name.chars().count() <= NAME_MAX
             && storable(&field.name) == field.name
-            && field.max_length != Some(0);
+            && field.max_length != Some(0)
+            && field.widgets.len() <= ANSWER_WIDGETS_MAX;
         let mut asked = Asked::default();
         if is_ours && let Some(choices) = field.choices() {
             choice_bytes += choices.iter().map(String::len).sum::<usize>();
@@ -341,7 +346,8 @@ fn read_form(pdf: &[u8]) -> Result<Form, Unstampable> {
         .map(|question| question.asked.clone())
         .collect();
     if is_returnable && asked.iter().any(|asked| asked.place.is_some()) {
-        is_returnable = write(pdf, trial(&asked)).is_ok();
+        is_returnable = write(pdf, trial(&asked))
+            .is_ok_and(|filled| filled.len() + LETTERS_ROOM <= MAX_OBJECT_BYTES);
     }
     Ok(Form {
         questions,
@@ -386,10 +392,10 @@ fn open(pdf: &[u8]) -> Result<Document, Unstampable> {
 
 /// Whether the file may be kept, changed and given back: nothing in it acts on its own, nobody
 /// signed it, and an update can point back to its cross-reference table.
-fn is_returnable(document: &Document, fields: &[Field]) -> bool {
+fn is_returnable(pdf: &[u8], document: &Document, fields: &[Field]) -> bool {
     document.xref_recovery != Some(XrefRecovery::Reconstructed)
         && fields.iter().all(|field| !field.is_signed)
-        && safety::is_inert(document)
+        && safety::is_inert(pdf, document)
 }
 
 /// What a field passes on to those below it.
@@ -656,6 +662,8 @@ impl<'a> Reader<'a> {
                 text => (text, text),
             };
             let shown = storable(&decode_text_string(shown).ok()?).trim().to_owned();
+            // A value that can't be read could not be compared once it is written.
+            decode_text_string(stored).ok()?;
             let stored = stored.as_str().ok()?.to_vec();
             // Two options that look alike but store something else can't be told apart.
             if options
@@ -803,7 +811,7 @@ fn values(fields: &[Field]) -> BTreeMap<String, Vec<(Option<String>, Vec<Vec<u8>
 fn write(pdf: &[u8], answers: Vec<Filling>) -> Result<Vec<u8>, Unstampable> {
     let document = open(pdf)?;
     let fields = fields(&document)?;
-    if !is_returnable(&document, &fields) {
+    if !is_returnable(pdf, &document, &fields) {
         return Err(Unstampable::Unreadable);
     }
     let mut expected = values(&fields);
