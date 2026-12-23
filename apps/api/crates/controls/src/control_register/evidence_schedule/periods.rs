@@ -27,6 +27,7 @@ use crate::{
         evidence_requests::{
             REQUEST_AWAITING_SUBMISSION, REQUEST_UNANSWERED,
             roles::{ASSIGNEES, active_in},
+            tell_assignee,
         },
         manual_evidence::EvidenceDates,
         record_activity,
@@ -741,9 +742,20 @@ async fn request_period_inner(
     .fetch_optional(&mut *connection)
     .await;
     Ok(match created {
-        Ok(Some(_)) => PeriodRequestOutcome::Created {
-            revision: plan.revision,
-        },
+        Ok(Some(request)) => {
+            tell_assignee(
+                connection,
+                input.workspace,
+                input.requested_by,
+                input.control,
+                request,
+            )
+            .await
+            .map_err(PeriodRequestError::Read)?;
+            PeriodRequestOutcome::Created {
+                revision: plan.revision,
+            }
+        }
         Ok(None) => PeriodRequestOutcome::Overlaps,
         Err(error) if overlap_violation(&error) => PeriodRequestOutcome::Overlaps,
         Err(error) => return Err(PeriodRequestError::Write(error)),

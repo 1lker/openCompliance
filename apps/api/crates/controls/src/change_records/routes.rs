@@ -41,6 +41,7 @@ use super::{
         record_activity, require_system_in_workspace, resolve_evidence_documents,
         reviewer_sampled_sql, self_approval_refused, self_rejection_refused, viewer_scope,
     },
+    tell,
 };
 
 #[utoipa::path(
@@ -460,6 +461,14 @@ pub async fn create(
                     Some(id),
                 )
                 .await?;
+                tell::approvers(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                    id,
+                    &request_id,
+                )
+                .await?;
             }
             (StatusCode::CREATED, id)
         }
@@ -760,6 +769,14 @@ pub async fn submit(
             Some(change_id),
         )
         .await?;
+        tell::approvers(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            change_id,
+            &request_id,
+        )
+        .await?;
     }
 
     let change = fetch_change_for_member(&mut tx, &member, locked.id).await?;
@@ -945,6 +962,7 @@ pub async fn approve(
             Some(change_id),
         )
         .await?;
+        tell::requester(&mut tx, &member, change_id, &request_id).await?;
     }
 
     let mut change = fetch_change(
@@ -1066,6 +1084,7 @@ pub async fn reject(
             Some(change_id),
         )
         .await?;
+        tell::requester(&mut tx, &member, change_id, &request_id).await?;
     }
 
     let mut change = fetch_change(
@@ -1253,6 +1272,17 @@ pub async fn implement(
             Some(change_id),
         )
         .await?;
+        // Approvers were already asked about a change that was submitted first.
+        if locked.state == ChangeState::Draft {
+            tell::approvers(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                change_id,
+                &request_id,
+            )
+            .await?;
+        }
     }
 
     let mut change = fetch_change(

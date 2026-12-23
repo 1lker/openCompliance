@@ -194,6 +194,8 @@
   "owner": "Sorumlu",
   "evidenceHealth": "Kanıt durumu",
   "nextReview": "Sonraki inceleme",
+  "noNextReview": "Sonraki inceleme yok",
+  "setTheNextReviewOrChooseNone": "Sonraki inceleme tarihini girin veya Sonraki inceleme yok seçeneğini işaretleyin.",
   "revision": "Revizyon",
   "definition": "Tanım",
   "externalCode": "Harici kod",

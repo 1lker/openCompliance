@@ -194,6 +194,8 @@
   "owner": "Owner",
   "evidenceHealth": "Evidence health",
   "nextReview": "Next review",
+  "noNextReview": "No next review",
+  "setTheNextReviewOrChooseNone": "Set the next review date, or choose No next review.",
   "revision": "Revision",
   "definition": "Definition",
   "externalCode": "External code",

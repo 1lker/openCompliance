@@ -299,11 +299,21 @@ async fn emit_reviewer_invited_notification(
     lead: bool,
     audit_event_id: i64,
 ) -> Result<(), AppError> {
-    let query = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("engagement", &engagement.id)
-        .finish();
-    let link_path = format!("/audits/engagements?{query}");
     let mut payload = Map::new();
+    // Until its access window opens the auditor cannot read the engagement: the notice then says
+    // when it opens and links to the list, without naming the audit.
+    let opens_on = engagement
+        .access_starts_on
+        .filter(|day| *day > Utc::now().date_naive());
+    let link_path = if let Some(day) = opens_on {
+        payload.insert("opensOn".to_owned(), json!(day));
+        "/audits/engagements".to_owned()
+    } else {
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("engagement", &engagement.id)
+            .finish();
+        format!("/audits/engagements?{query}")
+    };
     payload.insert("engagementId".to_owned(), json!(engagement.id));
     payload.insert("engagementTitle".to_owned(), json!(engagement.title));
     payload.insert("reviewerMemberId".to_owned(), json!(reviewer_member_id));

@@ -1304,4 +1304,33 @@ async fn draft_engagement_invites_emit_on_release_and_dedupe_on_replay() {
         2,
         "replayed release must record 0 duplicate invite events"
     );
+
+    // 5. An auditor who cannot open the engagement yet is told when it opens, not its name or ID.
+    sqlx::query(
+        "UPDATE audit_engagements SET access_starts_on = '2998-01-01'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&workspace)
+    .bind(&eng_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, body) = call(
+        &app,
+        &invite_path,
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "manager",
+            "requestId": "early-inv-c",
+            "person": { "kind": "member", "memberId": "auditor-c" },
+            "lead": false,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rows = outbox_rows(&pool, &workspace).await;
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[2].payload.0["opensOn"], "2998-01-01");
+    assert_eq!(rows[2].link_path, "/audits/engagements");
 }

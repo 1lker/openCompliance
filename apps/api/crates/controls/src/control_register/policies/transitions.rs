@@ -10,15 +10,69 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    PolicyLifecycleState, PolicyReviewDecision, PolicyRevisionResponse, bind_actor, record_event,
-    require_current, require_policy, revision, revision_number, validate_calendar_date,
+    PolicyLifecycleState, PolicyReviewDecision, PolicyRevision, PolicyRevisionResponse, bind_actor,
+    record_event, require_current, require_policy, revision, revision_number,
+    validate_calendar_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
     control_register::{invalid, policy_templates, positive_id, text},
     errors, limits,
+    notices::{self, Approvers, Change},
+    notification_events::NotificationEventKind,
+    route_guard::APPROVE,
 };
+
+fn policy_link(revision: &PolicyRevision) -> String {
+    format!("/policies?policy={}", revision.policy_id)
+}
+
+fn policy_change<'a>(
+    member: &'a Member,
+    revision: &'a PolicyRevision,
+    link: &'a str,
+) -> Change<'a> {
+    Change {
+        workspace: &member.workspace_id,
+        actor: Some(&member.member_id),
+        kind: "policy",
+        id: &revision.policy_id,
+        title: &revision.title,
+        link,
+    }
+}
+
+/// Asks the revision's named approvers for their decision, or without names every member who approves
+/// and did not write it.
+async fn ask_approvers(
+    connection: &mut PgConnection,
+    member: &Member,
+    revision: &PolicyRevision,
+) -> Result<(), AppError> {
+    let named: Vec<String> = revision
+        .participants
+        .iter()
+        .filter(|participant| participant.duty == "approver" && participant.decision.is_none())
+        .map(|participant| participant.person.id.clone())
+        .collect();
+    let mut authors = vec![revision.created_by_member_id.as_str()];
+    authors.extend(revision.edited_by_member_ids.iter().map(String::as_str));
+    notices::approval_asked(
+        connection,
+        policy_change(member, revision, &policy_link(revision)),
+        NotificationEventKind::PolicyApprovalRequested,
+        &revision.revision.to_string(),
+        if named.is_empty() {
+            Approvers::All(APPROVE)
+        } else {
+            Approvers::Named(named)
+        },
+        &authors,
+    )
+    .await
+    .map_err(errors::database_unavailable)
+}
 
 /// The text still carries a placeholder of a starter policy template.
 #[derive(Serialize, ToSchema)]
@@ -248,6 +302,9 @@ pub async fn submit(
         StatusCode::CREATED
     };
     let revision = revision(&mut tx, &member, id, number).await?;
+    if status == StatusCode::CREATED {
+        ask_approvers(&mut tx, &member, &revision).await?;
+    }
     open_compliance_core::route_guard::record_writes::finish(
         &mut tx,
         &revision.policy_id,
@@ -426,6 +483,16 @@ pub async fn review(
         .await
         .map_err(errors::database_input)?;
         record_event(&mut tx, &member, id, number, "policy_revision_reviewed").await?;
+        if let Some(submission) = &current.submission {
+            notices::decided(
+                &mut tx,
+                policy_change(&member, &current, &policy_link(&current)),
+                &number.to_string(),
+                &submission.submitted_by_member_id,
+            )
+            .await
+            .map_err(errors::database_unavailable)?;
+        }
         if input.decision == PolicyReviewDecision::Approved {
             super::signatures::request(&mut tx, &member, id, number).await?;
         }

@@ -205,6 +205,8 @@
   "owner": "Responsabile",
   "evidenceHealth": "Stato delle evidenze",
   "nextReview": "Prossimo riesame",
+  "noNextReview": "Nessun prossimo riesame",
+  "setTheNextReviewOrChooseNone": "Impostare la data del prossimo riesame o scegliere \"Nessun prossimo riesame\".",
   "revision": "Revisione",
   "definition": "Definizione",
   "externalCode": "Codice esterno",
