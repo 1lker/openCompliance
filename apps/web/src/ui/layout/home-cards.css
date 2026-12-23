@@ -420,10 +420,6 @@
   padding: var(--spacing-5);
 }
 
-.oc-home-panel[data-flush="true"] {
-  padding: 0;
-}
-
 /* An action below a summary starts at the content edge on phones. */
 .oc-home-card .oc-divider-row:first-child {
   padding-block-start: 0;

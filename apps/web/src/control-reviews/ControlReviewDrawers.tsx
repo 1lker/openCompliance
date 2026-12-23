@@ -20,6 +20,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { reviewOutcomes, type ControlReviewOutcome, type ControlReviewSchedule } from "./transport";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
   get confirmed_unchanged() { return translate("stillAccurateNoNewRevision"); },
@@ -127,7 +128,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       </FormSection>
       {needsWork && (
         <FormSection title={t("remediation")}>
-          <PersonPicker access={access} role="operator" label={t("fixOwner")} value={owner}
+          <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("fixOwner")} value={owner}
             onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
             knownPeople={control.owner ? [control.owner] : undefined} />
           <RadioList label={t("severity")} value={severity ?? ""} isRequired isDisabled={busy}
