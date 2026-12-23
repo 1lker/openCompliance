@@ -388,15 +388,15 @@ impl Fixture {
     async fn evidenced_control(&self, rule: &str) -> i64 {
         let control = self.long_standing_control().await;
         sqlx::query(
-        "UPDATE program_controls SET evidence_cadence='continuous_automated',automated_rule=$3||'@1'
-         WHERE workspace_id=$1 AND id=$2",
-    )
-    .bind(&self.workspace)
-    .bind(control)
-    .bind(rule)
-    .execute(&self.pool)
-    .await
-    .unwrap();
+            "UPDATE program_controls SET evidence_cadence='continuous_automated',automated_rule=$3||'@1'
+             WHERE workspace_id=$1 AND id=$2",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(rule)
+        .execute(&self.pool)
+        .await
+        .unwrap();
         sqlx::query(
             "INSERT INTO control_manual_evidence
             (workspace_id,control_id,control_revision,title,document_reference,document_digest,
