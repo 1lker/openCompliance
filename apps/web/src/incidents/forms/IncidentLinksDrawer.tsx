@@ -243,7 +243,7 @@ function IncidentLinksDrawerBody({
       formRef={formRef}
     >
       {savedChanges.length > 0 && (
-        <SavedChangesNotice changes={savedChanges} lastChange={{ by: incident.updatedBy, at: incident.updatedAt }} />
+        <SavedChangesNotice changes={savedChanges} lastChange={{ by: incident.updatedBy }} />
       )}
       {!incident.ownerActive && (
         <FormSection title={t("sectionOwnership")}>
