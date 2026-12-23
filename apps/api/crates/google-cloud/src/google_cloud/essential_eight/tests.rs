@@ -185,6 +185,12 @@ fn e8_compliant() -> Recorded {
         Ok(json!({ "items": [] })),
     );
     source.set(
+        format!(
+            "{COMPUTE}/projects/{PROJECT}/aggregated/firewallPolicies?returnPartialSuccess=true"
+        ),
+        Ok(json!({})),
+    );
+    source.set(
         format!("{SQL_ADMIN}/projects/{PROJECT}/instances"),
         Ok(json!({ "items": [] })),
     );

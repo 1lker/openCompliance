@@ -3370,6 +3370,16 @@ fn sub_assessment_exploitability(additional: &Value) -> Exploitability {
     }
 }
 
+/// Whether an Update Manager record is of an assessment that looked at the machine. A failed or
+/// unfinished one is written with a fresh date too, and found nothing because it read nothing.
+/// Azure Resource Graph does not document the status for assessments, so a record without one
+/// counts.
+fn patch_assessment_ran(record: &Value) -> bool {
+    properties(record)["status"]
+        .as_str()
+        .is_none_or(|status| matches!(status, "Succeeded" | "CompletedWithWarnings"))
+}
+
 fn vm_id_from_patch_resource(id: &str) -> Option<String> {
     let lower = normalize(id);
     lower
@@ -3403,7 +3413,12 @@ fn defender_vulnerability_sla(snapshot: &Snapshot, as_of: DateTime<Utc>) -> Eval
     let vm_coverage = DefenderVmCoverage::from_snapshot(snapshot);
 
     let mut patch_assessed_vms: HashSet<String> = HashSet::new();
-    for record in &snapshot.patch_assessment_results.items {
+    for record in snapshot
+        .patch_assessment_results
+        .items
+        .iter()
+        .filter(|record| patch_assessment_ran(record))
+    {
         if let Some(vm_id) = record["id"].as_str().and_then(vm_id_from_patch_resource) {
             patch_assessed_vms.insert(vm_id);
         }
@@ -3417,7 +3432,11 @@ fn defender_vulnerability_sla(snapshot: &Snapshot, as_of: DateTime<Utc>) -> Eval
     if snapshot.virtual_machines.vms.items.is_empty() {
         let scanning_active = vm_coverage.any_active_plan()
             || !snapshot.patch_software_patches.items.is_empty()
-            || !snapshot.patch_assessment_results.items.is_empty();
+            || snapshot
+                .patch_assessment_results
+                .items
+                .iter()
+                .any(patch_assessment_ran);
         if !scanning_active {
             eval.undecided();
             eval.fact(
@@ -4562,10 +4581,17 @@ fn defender_vulnerability_scanning_coverage(
     }
 
     let mut latest_patch_scan: HashMap<String, DateTime<Utc>> = HashMap::new();
+    // Machines whose assessment is still running or did not finish: it neither shows a scan nor
+    // proves there is none.
+    let mut unfinished_patch_scan: HashSet<String> = HashSet::new();
     for record in &snapshot.patch_assessment_results.items {
         let Some(vm_id) = record["id"].as_str().and_then(vm_id_from_patch_resource) else {
             continue;
         };
+        if !patch_assessment_ran(record) {
+            unfinished_patch_scan.insert(vm_id);
+            continue;
+        }
         let ts = parse_rfc3339(&properties(record)["lastModifiedDateTime"])
             .or_else(|| parse_rfc3339(&properties(record)["startDateTime"]));
         if let Some(ts) = ts {
@@ -4582,6 +4608,7 @@ fn defender_vulnerability_scanning_coverage(
 
     if !vm_coverage.any_paid_defender_plan
         && latest_patch_scan.is_empty()
+        && unfinished_patch_scan.is_empty()
         && vm_coverage.unhealthy_assessments.is_empty()
         && vm_coverage.healthy_va_vms.is_empty()
     {
@@ -4672,6 +4699,16 @@ fn defender_vulnerability_scanning_coverage(
                     "VM scan not verified",
                     format!(
                         "{vm_name}: vulnerability scan coverage could not be verified because a source was not read in full."
+                    ),
+                );
+            }
+            None if unfinished_patch_scan.contains(&vm_id) => {
+                eval.undecided();
+                eval.fact(
+                    obs_key,
+                    "VM scan not finished",
+                    format!(
+                        "{vm_name}: the latest Update Manager assessment has not finished successfully, so it does not show whether the machine was scanned within {cadence_label}."
                     ),
                 );
             }

@@ -962,7 +962,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 checks: "Inspects num_nodes, standby_connection, and engine edition on production-scoped Managed Database clusters using engine-specific HA minimums (2+ nodes with standby_connection for pg/advanced_pg/mysql/valkey/redis; 3+ nodes without standby_connection for advanced_mysql/mongodb/kafka/opensearch).",
                 passes_when: "Every in-scope production Managed Database cluster meets its engine's HA minimum (num_nodes >= 2 with standby_connection for pg/advanced_pg/mysql/valkey/redis; num_nodes >= 3 for advanced_mysql/mongodb/kafka/opensearch).",
                 fails_when: "An in-scope production cluster on an HA-capable Advanced Edition (advanced_pg with < 2 nodes or missing standby_connection; advanced_mysql with < 3 nodes) does not meet its HA minimum.",
-                insufficient_when: "No production scope parameter is configured, required read scopes are missing, an engine is unrecognized, or a production cluster runs on Standard Edition PG/MySQL or lacks paid multi-node HA capacity on MongoDB/Valkey/Caching/Kafka/OpenSearch (paid HA add-on reads insufficientEvidence, never fail).",
+                insufficient_when: "No production scope parameter is configured or it matches no cluster, required read scopes are missing, an engine is unrecognized, or a production cluster runs on Standard Edition PG/MySQL or lacks paid multi-node HA capacity on MongoDB/Valkey/Caching/Kafka/OpenSearch (paid HA add-on reads insufficientEvidence, never fail).",
                 ..RuleVersion::BASE
             },
             RuleVersion {
@@ -1030,7 +1030,7 @@ pub const CATALOG: &[CatalogRule] = &[
             checks: "Inspects surge_upgrade ($0) and ha ($40/month paid add-on) on production-scoped DOKS clusters.",
             passes_when: "Every in-scope production DOKS cluster has both ha: true and surge_upgrade: true.",
             fails_when: "An in-scope production DOKS cluster has surge_upgrade: false.",
-            insufficient_when: "No production scope parameter is configured, kubernetes:read/tag:read is missing, or an in-scope cluster has ha: false (paid HA add-on reads insufficientEvidence, never fail).",
+            insufficient_when: "No production scope parameter is configured or it matches no cluster, kubernetes:read/tag:read is missing, or an in-scope cluster has ha: false (paid HA add-on reads insufficientEvidence, never fail).",
             ..RuleVersion::BASE
         }],
     },

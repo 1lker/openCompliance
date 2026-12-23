@@ -506,7 +506,7 @@ pub(super) async fn insert_metadata(
     id: i64,
     input: NewManualEvidence<'_>,
 ) -> Result<ManualEvidence, AppError> {
-    require_dated_by_upload(connection, input.evidence_on, None).await?;
+    require_dated_by_upload(connection, input.evidence_on, input.dates.covers_to).await?;
     let evidence = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO control_manual_evidence
              (workspace_id,control_id,control_revision,title,document_reference,document_digest,
