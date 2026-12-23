@@ -91,6 +91,9 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
   const shared = reviewer ? say("sharedOnly") : undefined;
   const joined = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" ") || undefined;
 
+  // Nobody has to run a test that is not counted.
+  const needsRun = testEntryNotNeeded(entry, reviewer) ? undefined : say("needsRun");
+
   if (entry.state === "disabled" && !(reviewer && entry.scopes.length === 0)) {
     // One target's result is the test's own only when the test read no other.
     const last = entry.scopes.length === 1 ? entry.scopes[0] : undefined;
@@ -117,7 +120,7 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
   }
   if (entry.scopes.length === 0 || entry.state === "never_run") {
     // Older runs can stand in the list below although none of them counts.
-    if (hasRuns) return { lead: say("noCurrent"), rest: reviewer ? undefined : say("needsRun") };
+    if (hasRuns) return { lead: say("noCurrent"), rest: reviewer ? undefined : needsRun };
     if (reviewer) return { lead: say("noneShared") };
     const { cadence } = entry;
     return {
@@ -126,7 +129,7 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
         : cadence.intervalHours === 1 ? say("runsHourly") : say("runsEvery", { value: formatCount(cadence.intervalHours) }),
     };
   }
-  if (testEntryLapsed(entry)) return { lead: lapsedText(entry.provider), rest: say("needsRun") };
+  if (testEntryLapsed(entry)) return { lead: lapsedText(entry.provider), rest: needsRun };
   if (result === "failed") {
     const finding = check.data && leadFinding(check.data);
     if (several) return { lead: inTargets("failed", "failed"), rest: joined(finding && asSentence(finding), shared), isLeadSaid: Boolean(finding) };

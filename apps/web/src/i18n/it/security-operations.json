@@ -641,7 +641,7 @@
       "notApplicableInRepositories": "Questo test non è applicabile in {{value}} dei {{total}} repository.",
       "notApplicableInAccounts": "Questo test non è applicabile in {{value}} dei {{total}} account.",
       "notApplicableInTargets": "Questo test non è applicabile in {{value}} dei {{total}} ambiti letti.",
-      "undecidedOn": "Il {{date}} non c’erano prove sufficienti per decidere questo test.",
+      "undecidedOn": "Il {{date}} non c’erano evidenze sufficienti per decidere questo test.",
       "failedInRepositories": "Questo test non è stato superato in {{value}} dei {{total}} repository.",
       "failedInAccounts": "Questo test non è stato superato in {{value}} dei {{total}} account.",
       "failedInTargets": "Questo test non è stato superato in {{value}} dei {{total}} ambiti letti.",
