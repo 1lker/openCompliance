@@ -34,6 +34,8 @@ pub(crate) enum Place {
     /// Keep the rows of the authorised page whose field has this value. Never forwarded to the
     /// route.
     Filter(&'static str),
+    /// Where the lists of the authorised record start. Never forwarded to the route.
+    ListOffset,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -56,14 +58,18 @@ pub(crate) struct Tool {
 
 /// The tool whose route answers with far more on each row than a list needs.
 const LIST_TESTS: &str = "list_tests";
-/// The most of the test catalogue the server reads before it keeps what `list_tests` returns.
-const TEST_CATALOGUE_LIMIT: usize = 8 * 1024 * 1024;
+/// The tool whose route answers with every record of an audit at once.
+const GET_AUDIT: &str = "get_audit";
+/// Records of each list of an audit in one answer. A full audit holds 300, with a note on each.
+const AUDIT_PAGE_SIZE: usize = 50;
+/// The most the server reads of a route whose answer it narrows before it returns it.
+const NARROWED_ANSWER_LIMIT: usize = 8 * 1024 * 1024;
 
 impl Tool {
     /// The most of the route's answer to read when the answer itself may carry `answer_limit`.
     pub(crate) fn read_limit(&self, answer_limit: usize) -> usize {
-        if self.name == LIST_TESTS {
-            TEST_CATALOGUE_LIMIT
+        if self.name == LIST_TESTS || self.name == GET_AUDIT {
+            NARROWED_ANSWER_LIMIT
         } else {
             answer_limit
         }
@@ -516,6 +522,42 @@ fn test_rows(tool: &Tool, arguments: Option<&Value>, catalogue: &Value) -> Value
     )
 }
 
+/// Keeps one page of every list of an audit and says how long the longer ones are.
+fn page_audit_lists(audit: &mut Value, offset: usize) {
+    let end = offset.saturating_add(AUDIT_PAGE_SIZE);
+    let mut totals = Map::new();
+    let mut keep_page = |name: &str, list: &mut Value| {
+        let Some(rows) = list.as_array_mut() else {
+            return;
+        };
+        if rows.len() > AUDIT_PAGE_SIZE {
+            totals.insert(name.to_owned(), json!(rows.len()));
+        }
+        rows.truncate(end);
+        rows.drain(..offset.min(rows.len()));
+    };
+    let Some(record) = audit.as_object_mut() else {
+        return;
+    };
+    for (name, value) in record.iter_mut() {
+        if name == "recordFeedback" {
+            keep_page(name, &mut value["entries"]);
+        } else {
+            keep_page(name, value);
+        }
+    }
+    if totals.is_empty() {
+        return;
+    }
+    let longest = totals.values().filter_map(Value::as_u64).max();
+    let has_more = longest.is_some_and(|rows| rows > end as u64);
+    record.insert("listTotals".to_owned(), Value::Object(totals));
+    record.insert(
+        "nextOffset".to_owned(),
+        if has_more { json!(end) } else { Value::Null },
+    );
+}
+
 /// Anonymous submissions can reach both reads and the updated records returned by writes.
 pub(super) fn description(path: &str, text: &str) -> String {
     if [
@@ -562,6 +604,21 @@ pub(crate) fn select_record(
         read.body = json!({"tests": test_rows(tool, arguments, &catalogue)})
             .to_string()
             .into();
+        return;
+    }
+    if tool.name == GET_AUDIT {
+        let mut audit: Value = serde_json::from_slice(&read.body).unwrap_or_default();
+        let offset = arguments
+            .and_then(|given| match &given["offset"] {
+                // The schema asks for a number, but `address` also takes its digits as text.
+                Value::String(digits) => digits.parse().ok(),
+                number => number
+                    .as_u64()
+                    .and_then(|offset| usize::try_from(offset).ok()),
+            })
+            .unwrap_or_default();
+        page_audit_lists(&mut audit, offset);
+        read.body = audit.to_string().into();
         return;
     }
     let mut selectors = tool
@@ -704,11 +761,19 @@ pub(crate) const TOOLS: &[Tool] = &[
         ],
     },
     Tool {
-        name: "get_audit",
+        name: GET_AUDIT,
         title: "Audit",
-        description: "An audit engagement and its selected evidence.",
+        description: "An audit engagement, its selected evidence and the auditor's latest answer on each record. Lists hold 50 rows per answer: for a longer list listTotals has its length, and nextOffset is where the next rows start, null once all were read.",
         path: "/audit-engagements/{audit_id}",
-        arguments: &[path("audit_id", "The audit ID.")],
+        arguments: &[
+            path("audit_id", "The audit ID."),
+            Argument {
+                name: "offset",
+                description: "Omit for the first rows of every list. Pass nextOffset from the previous answer for the next ones.",
+                kind: Kind::Number,
+                place: Place::ListOffset,
+            },
+        ],
     },
     Tool {
         name: "list_access_reviews",
@@ -2395,10 +2460,10 @@ pub(crate) fn address(tool: &Tool, arguments: Option<&Value>) -> Result<String, 
             (Place::Query(name) | Place::RequiredQuery(name), Some(given)) => {
                 query.push(format!("{name}={}", encode(&value(argument, given)?)));
             }
-            (Place::Select(..) | Place::Filter(_), Some(given)) => {
+            (Place::Select(..) | Place::Filter(_) | Place::ListOffset, Some(given)) => {
                 value(argument, given)?;
             }
-            (Place::Query(_) | Place::Filter(_), None) => {}
+            (Place::Query(_) | Place::Filter(_) | Place::ListOffset, None) => {}
         }
     }
     if query.is_empty() {
@@ -2999,6 +3064,40 @@ mod tests {
         assert!(refused(json!({"query": "a\nb"})).0.contains("one line"));
         assert!(refused(json!({"query": "x".repeat(161)})).0.contains("160"));
         assert!(address(controls, Some(&json!(["x"]))).is_err());
+
+        // Every record of a large audit is read once across the pages, with its answer.
+        let audit = find("get_audit").unwrap();
+        let rows = |count: usize| (0..count).collect::<Vec<_>>();
+        let mut read = (rows(0), rows(0));
+        let mut offset = Value::Null;
+        loop {
+            let arguments = json!({"audit_id": "a", "offset": offset});
+            assert_eq!(
+                address(audit, Some(&arguments)).unwrap(),
+                "/audit-engagements/a"
+            );
+            let mut answer = open_compliance_core::route_guard::InternalAnswer {
+                status: axum::http::StatusCode::OK,
+                body: json!({"selections": rows(120), "recordFeedback": {"entries": rows(70)}})
+                    .to_string()
+                    .into(),
+                too_large: false,
+            };
+            select_record(audit, Some(&arguments), &mut answer, true);
+            let page: Value = serde_json::from_slice(&answer.body).unwrap();
+            let kept = |list: &Value| serde_json::from_value::<Vec<usize>>(list.clone()).unwrap();
+            read.0.extend(kept(&page["selections"]));
+            read.1.extend(kept(&page["recordFeedback"]["entries"]));
+            assert_eq!(
+                page["listTotals"],
+                json!({"selections": 120, "recordFeedback": 70})
+            );
+            offset = page["nextOffset"].clone();
+            if offset.is_null() {
+                break;
+            }
+        }
+        assert_eq!(read, (rows(120), rows(70)));
 
         let risk = find("get_risk").unwrap();
         assert!(
