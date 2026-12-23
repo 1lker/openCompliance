@@ -111,6 +111,7 @@
     "replaceError": "Impossible de remplacer le correctif. Réessayez.",
     "recordError": "Impossible d’enregistrer le correctif. Réessayez.",
     "verifiedClosed": "Correctif vérifié. La tâche est clôturée.",
+    "fixChanged": "Le correctif a été remplacé après l’ouverture de cette tâche. Rien n’a été enregistré. Vérifiez le nouveau correctif, puis décidez à nouveau.",
     "verifyError": "Impossible de vérifier le correctif. Réessayez.",
     "sentBack": "Correctif renvoyé. La tâche revient à la personne qui en est chargée.",
     "sendBackError": "Impossible de renvoyer le correctif. Réessayez.",

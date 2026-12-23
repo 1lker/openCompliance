@@ -111,6 +111,7 @@
     "replaceError": "Düzeltme değiştirilemedi. Tekrar deneyin.",
     "recordError": "Düzeltme kaydedilemedi. Tekrar deneyin.",
     "verifiedClosed": "Düzeltme doğrulandı. Görev kapatıldı.",
+    "fixChanged": "Bu görevi açtıktan sonra düzeltme değiştirildi. Hiçbir şey kaydedilmedi. Yeni düzeltmeyi inceleyin, sonra yeniden karar verin.",
     "verifyError": "Düzeltme doğrulanamadı. Tekrar deneyin.",
     "sentBack": "Düzeltme geri gönderildi. Görev, atanan kişiye geri döndü.",
     "sendBackError": "Düzeltme geri gönderilemedi. Tekrar deneyin.",

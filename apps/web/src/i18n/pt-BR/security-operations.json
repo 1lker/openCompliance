@@ -111,6 +111,7 @@
     "replaceError": "Não foi possível substituir a correção. Tente novamente.",
     "recordError": "Não foi possível registrar a correção. Tente novamente.",
     "verifiedClosed": "Correção verificada. A tarefa foi encerrada.",
+    "fixChanged": "A correção foi substituída depois que você abriu esta tarefa. Nada foi registrado. Verifique a nova correção e decida novamente.",
     "verifyError": "Não foi possível verificar a correção. Tente novamente.",
     "sentBack": "Correção devolvida. A tarefa voltou para a pessoa designada.",
     "sendBackError": "Não foi possível devolver a correção. Tente novamente.",

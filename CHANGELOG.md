@@ -11,12 +11,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
   the page now lists it with its label, person and time and says so, instead of not opening.
 - A decision is recorded only on the version that was read. If a policy, a change, an access review, an incident
-  exercise, a risk, an ISO 27001 register, the Statement of Applicability, a processing activity or a control changed
-  after the approver opened it, the decision is refused and the newer version can be read before deciding again.
+  exercise, a risk, an ISO 27001 register, the Statement of Applicability, a processing activity, a control, a
+  vulnerability, a corrective action or the fix of a remediation task changed after the approver opened it, the
+  decision is refused and the newer version can be read before deciding again.
   Scripts that decide through `/api` must send the version they read, or get a 400 that names the missing field:
   `expectedUpdatedAt` to approve or reject a change and to approve an exercise, `expectedLatestDecisionAt` to sign
-  off an access review, and `expectedDraftEdits` to review a policy whose draft was saved again before it was
-  submitted.
+  off an access review, `expectedDraftEdits` to review a policy whose draft was saved again before it was
+  submitted, `expectedUpdatedAt` to decide on accepting a vulnerability or on a false positive, `expectedRevision`
+  to review whether a corrective action was effective, and `expectedFixedAt` to verify a fix or send it back.
 - Two changes in the incident API: the first breach assessment of an incident must also send `expectedUpdatedAt`, as
   `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
