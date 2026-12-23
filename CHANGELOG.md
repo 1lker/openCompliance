@@ -102,6 +102,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - While a new workspace is being set up, Home leads with the next setup step. Work that is overdue, due within
   7 days or waiting on you comes first, and so do failed checks and broken connections. The step stops leading once
   an auditor joins an engagement, or 90 days after the first framework was activated.
+- Trust Center: Edit details keeps what was typed when someone else changed the document meanwhile, and shows the
+  newer values beside it.
+- The server log gives a reason of its own when the shared OIDC provider could not be reached during a sign-in.
 
 ## 0.2.0 (2026-12-23)
 
