@@ -259,14 +259,27 @@ pub(super) async fn exercise(pool: &PgPool) {
         );
         if attempt == 0 {
             // A paused copy creates and mails nothing, and keeps the confirmed request past its time.
-            let sent = mailbox.0.lock().unwrap().len();
+            // Someone who had no answer and asked again still gets one workspace.
             pause(pool, true).await;
-            sqlx::query("UPDATE company_signup_requests SET expires_at=now()-interval '1 day' WHERE email=$1")
+            sqlx::query(
+                "INSERT INTO company_signup_requests
+                     (id,company,administrator,email,confirmation_digest,expires_at,requires_approval,verified_at)
+                 SELECT md5(id)||'0123456789a',company,administrator,upper(email),
+                     sha256(confirmation_digest),expires_at,requires_approval,verified_at-interval '1 hour'
+                 FROM company_signup_requests WHERE email=$1",
+            )
+            .bind(&email)
+            .execute(pool)
+            .await
+            .unwrap();
+            let sent = mailbox.0.lock().unwrap().len();
+            sqlx::query("UPDATE company_signup_requests SET expires_at=now()-interval '1 day' WHERE lower(email)=lower($1)")
                 .bind(&email).execute(pool).await.unwrap();
             process_pending(&deployment, &mailer).await;
             assert_eq!(members(pool, &email).await, 0);
             pause(pool, false).await;
             process_pending(&deployment, &mailer).await;
+            assert_eq!(members(pool, &email).await, 1);
             assert_eq!(mailbox.0.lock().unwrap().len(), sent + 1);
 
             // An invitation that waits to be sent again stays queued the same way.

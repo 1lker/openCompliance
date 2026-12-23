@@ -66,6 +66,13 @@ impl Delivery {
 
 async fn retry(state: &AppState, workspace: &str) -> Result<Option<Delivery>, AppError> {
     let mut tx = state.pool.begin().await.map_err(db)?;
+    // A copy still holds the invitations of the installation it was copied from.
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(db)?
+    {
+        return Ok(None);
+    }
     access::require_current_sign_in(&mut tx, &state.access).await?;
     let Some((id, member, recipient, digest)) =
         sqlx::query_as::<_, (String, String, String, Vec<u8>)>(
@@ -144,15 +151,6 @@ pub async fn deliver_due(state: &AppState, mailer: &Mailer) {
     .is_err()
     {
         tracing::error!("Invitation retry cleanup failed");
-    }
-    // A copy still holds the invitations of the installation it was copied from.
-    match open_compliance_core::installation_identity::is_paused(&state.pool).await {
-        Ok(false) => {}
-        Ok(true) => return,
-        Err(_) => {
-            tracing::error!("Invitation retries skipped: the pause state could not be read");
-            return;
-        }
     }
     // Visit each candidate at most once. Recheck eligibility under the row locks
     // in retry, since another worker can claim or finish a delivery in between.

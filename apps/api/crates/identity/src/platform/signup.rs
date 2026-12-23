@@ -288,6 +288,14 @@ async fn notify_duplicate(
 
 async fn process(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
     let mut tx = state.pool.begin().await.map_err(db)?;
+    // With approval nothing is mailed here: the request only reaches the operator's list.
+    if !state.access.signup_approval
+        && open_compliance_core::installation_identity::is_paused_held(&mut tx)
+            .await
+            .map_err(db)?
+    {
+        return Ok(false);
+    }
     let Some(request) = sqlx::query_as::<_, CompanyRequest>(
         "SELECT id,company,administrator,email,expires_at,confirmed_at,possible_duplicate FROM company_signup_requests
          WHERE verified_at IS NOT NULL AND confirmed_at IS NULL AND requires_approval=$1
@@ -356,23 +364,38 @@ async fn process(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
     Ok(true)
 }
 
-async fn sweep(state: &AppState, mailer: Option<&Mailer>) -> Result<(), AppError> {
-    // Without approval, a confirmed request creates a workspace and mails its invitation. A paused
-    // installation keeps such a request until it is confirmed, however long that takes. With approval
-    // nothing is mailed here: the request only reaches the operator's list.
-    let held = !state.access.signup_approval
-        && open_compliance_core::installation_identity::is_paused(&state.pool)
+/// Without approval, a confirmed request creates a workspace and mails its invitation, so it waits
+/// while a copy is not confirmed yet. Keeps such requests past their 24 hours, and only the newest
+/// of an address: nobody has an answer yet, so a person may have asked twice. A copy confirmed as a
+/// drill never creates them, and there they expire.
+async fn keep_held(pool: &sqlx::PgPool) -> Result<(), AppError> {
+    const HELD: &str = "r.verified_at IS NOT NULL AND r.confirmed_at IS NULL
+        AND NOT r.requires_approval AND NOT r.notice_pending
+        AND EXISTS (SELECT 1 FROM installation_identity WHERE mode='unconfirmed')";
+    for statement in [
+        format!(
+            "DELETE FROM company_signup_requests r WHERE {HELD} AND EXISTS (
+                SELECT 1 FROM company_signup_requests n WHERE lower(n.email)=lower(r.email)
+                AND n.verified_at IS NOT NULL AND n.confirmed_at IS NULL
+                AND NOT n.requires_approval AND NOT n.notice_pending
+                AND (n.verified_at,n.id)>(r.verified_at,r.id))"
+        ),
+        format!(
+            "UPDATE company_signup_requests r SET expires_at=statement_timestamp()+interval '24 hours'
+             WHERE {HELD} AND r.expires_at<statement_timestamp()+interval '23 hours'"
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(pool)
             .await
             .map_err(db)?;
-    if held {
-        sqlx::query(
-            "UPDATE company_signup_requests SET expires_at=statement_timestamp()+interval '24 hours'
-             WHERE verified_at IS NOT NULL AND confirmed_at IS NULL AND NOT requires_approval
-             AND expires_at<statement_timestamp()+interval '23 hours'",
-        )
-        .execute(&state.pool)
-        .await
-        .map_err(db)?;
+    }
+    Ok(())
+}
+
+async fn sweep(state: &AppState, mailer: Option<&Mailer>) -> Result<(), AppError> {
+    if !state.access.signup_approval && state.access.signup_enabled() {
+        keep_held(&state.pool).await?;
     }
     sqlx::query("DELETE FROM company_signup_requests WHERE expires_at<=statement_timestamp()")
         .execute(&state.pool)
@@ -380,7 +403,6 @@ async fn sweep(state: &AppState, mailer: Option<&Mailer>) -> Result<(), AppError
         .map_err(db)?;
     if state.access.signup_enabled()
         && let Some(mailer) = mailer
-        && !held
     {
         for _ in 0..WORK_BATCH {
             if !process(state, mailer).await? {
