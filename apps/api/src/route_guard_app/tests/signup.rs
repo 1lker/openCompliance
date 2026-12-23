@@ -277,6 +277,27 @@ pub(super) async fn exercise(pool: &PgPool) {
                 .bind(&email).execute(pool).await.unwrap();
             process_pending(&deployment, &mailer).await;
             assert_eq!(members(pool, &email).await, 0);
+            // A copy confirmed as a drill never creates it, so there a request expires.
+            sqlx::query("UPDATE installation_identity SET mode='drill'")
+                .execute(pool)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO company_signup_requests
+                     (id,company,administrator,email,confirmation_digest,expires_at,requires_approval,verified_at)
+                 VALUES (repeat('d',43),'Drill','Ada','drill@example.org',sha256('drill'),
+                     now()-interval '1 minute',false,now()-interval '1 day')",
+            )
+            .execute(pool)
+            .await
+            .unwrap();
+            process_pending(&deployment, &mailer).await;
+            let left: Vec<String> = sqlx::query_scalar("SELECT email FROM company_signup_requests")
+                .fetch_all(pool)
+                .await
+                .unwrap();
+            assert!(!left.contains(&"drill@example.org".to_owned()));
+            assert_eq!(mailbox.0.lock().unwrap().len(), sent);
             pause(pool, false).await;
             process_pending(&deployment, &mailer).await;
             assert_eq!(members(pool, &email).await, 1);
