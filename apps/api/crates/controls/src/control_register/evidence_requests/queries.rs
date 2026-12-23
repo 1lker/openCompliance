@@ -82,7 +82,7 @@ pub const PINNED_REQUEST_JOINS: &str = "JOIN program_controls control ON (contro
       ON (revision.workspace_id,revision.control_id,revision.revision)=(request.workspace_id,request.control_id,request.later_control_revision)";
 
 /// SQL: one submission (`submission`) with the evidence it proposes as JSON, without the digest
-/// and size of a stored document `member` may not read.
+/// and size of a file made from an access review `member` may not read.
 fn submission_json(member: &Member, submission: &str) -> String {
     let readable = holder_readable(member, submission);
     let record_readable = evidence_file_readable(

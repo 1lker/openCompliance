@@ -24,7 +24,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { changesControl } from "../workspace-session/capabilities";
+import { changesControl, reachesSection } from "../workspace-session/capabilities";
 import { EvidenceAcceptanceText, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { ManualEvidence } from "./manualEvidenceTransport";
@@ -136,7 +136,7 @@ export default function ControlManualEvidence({
               {item.document && (
                 <>
                   <MetadataListItem label={t("storedFile")}>
-                    <EvidenceFile file={item.document} canDownload />
+                    <EvidenceFile file={item.document} canDownload={reachesSection(access, "evidenceDocuments")} />
                   </MetadataListItem>
                   <MetadataListItem label={t("contentType")}>
                     <MachineText as="span">{item.document.contentType}</MachineText>
@@ -223,7 +223,7 @@ export default function ControlManualEvidence({
                 onOpen={() => setInspected(item)}
                 body={(
                   <TightStack>
-                    <EvidenceFile file={item.document} canDownload />
+                    <EvidenceFile file={item.document} canDownload={reachesSection(access, "evidenceDocuments")} />
                     {item.acceptance && <EvidenceAcceptanceText acceptance={item.acceptance} />}
                   </TightStack>
                 )}

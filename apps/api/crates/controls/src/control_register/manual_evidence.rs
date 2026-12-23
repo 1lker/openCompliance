@@ -38,8 +38,8 @@ pub fn evidence_fields(evidence: &str) -> String {
     )
 }
 
-/// [`evidence_fields`] as `member` may read them: without the digest and size of a stored
-/// document the member may not read.
+/// [`evidence_fields`] as `member` may read them: without the digest and size of a file
+/// made from an access review the member may not read.
 fn evidence_fields_for(member: &Member, evidence: &str) -> String {
     let readable = evidence_file_readable(
         member,
@@ -276,7 +276,7 @@ pub struct ManualEvidence {
     pub control_revision: i32,
     pub(super) title: String,
     pub(super) document_reference: String,
-    /// Null when none was given, and when the member may not read the stored document.
+    /// Null when none was given, and for a file made from an access review the member may not read.
     #[schema(required = true)]
     pub document_digest: Option<String>,
     pub(crate) evidence_on: NaiveDate,
@@ -312,14 +312,14 @@ pub struct ManualEvidence {
 pub(crate) struct StoredEvidenceFile {
     pub(crate) document_id: String,
     pub(crate) version: i32,
-    /// SHA-256 the server computed over the stored bytes, prefixed with sha256:. Absent when the
-    /// member may not read the document.
+    /// SHA-256 the server computed over the stored bytes, prefixed with sha256:. Absent for a
+    /// file made from an access review the member may not read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub(crate) digest: Option<String>,
     pub(crate) file_name: String,
     pub(crate) content_type: String,
-    /// Absent when the member may not read the document.
+    /// Absent for a file made from an access review the member may not read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub(crate) size_bytes: Option<i64>,

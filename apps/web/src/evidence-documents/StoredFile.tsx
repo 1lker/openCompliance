@@ -8,8 +8,8 @@ import { downloadHref, formatBytes } from "./transport";
 
 /**
  * The stored file evidence carries: its name, version and size. Where the reader may open the
- * document library, the file downloads through it. The API leaves the digest and size out for a
- * reader who may not open this document: it then shows no size and no download.
+ * document library, the file downloads through it. The API leaves the digest and size out of a
+ * file made from an access review the reader may not open: it then shows no size and no download.
  */
 export function StoredFile({ file, canDownload }: { file: StoredEvidenceFile; canDownload: boolean }) {
   const { t } = useTranslation("evidence-connectors");

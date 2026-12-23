@@ -33178,7 +33178,7 @@ export interface components {
             /** Format: int32 */
             controlRevision: number;
             document: components["schemas"]["StoredEvidenceFile"] | null;
-            /** @description Null when none was given, and when the member may not read the stored document. */
+            /** @description Null when none was given, and for a file made from an access review the member may not read. */
             documentDigest: string | null;
             documentReference: string;
             /** Format: date */
@@ -46230,15 +46230,15 @@ export interface components {
         StoredEvidenceFile: {
             contentType: string;
             /**
-             * @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. Absent when the
-             *     member may not read the document.
+             * @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. Absent for a
+             *     file made from an access review the member may not read.
              */
             digest?: string;
             documentId: string;
             fileName: string;
             /**
              * Format: int64
-             * @description Absent when the member may not read the document.
+             * @description Absent for a file made from an access review the member may not read.
              */
             sizeBytes?: number;
             /**
@@ -46322,7 +46322,7 @@ export interface components {
         SubmittedEvidence: components["schemas"]["EvidenceDates"] & {
             /** Format: int32 */
             controlRevision: number;
-            /** @description Null when none was given, and when the member may not read the stored document. */
+            /** @description Null when none was given, and for a file made from an access review the member may not read. */
             documentDigest: string | null;
             documentReference: string;
             /**

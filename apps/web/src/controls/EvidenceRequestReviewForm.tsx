@@ -27,6 +27,7 @@ import {
 import type { EvidenceRequest, ReviewDraft } from "./evidenceRequestTransport";
 import { firstProblem } from "./formProblems";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
+import { reachesSection } from "../workspace-session/capabilities";
 import { isControlDate } from "./transport";
 
 type Decision = ReviewDraft["kind"];
@@ -99,12 +100,12 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
           <ManualEvidenceDetails
             evidence={evidence}
             file={submission.document}
-            canDownload={access.role === "operator"}
+            canDownload={reachesSection(access, "evidenceDocuments")}
             showReceiptDetails
             hideControlRevision
           />
         </TightStack>
-        <RequestHistory request={request} canDownload={access.role === "operator"} level={3} />
+        <RequestHistory request={request} canDownload={reachesSection(access, "evidenceDocuments")} level={3} />
         </FormSection>
         <FormSection title={t("review")}>
         <RadioList
