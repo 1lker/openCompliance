@@ -29,7 +29,7 @@
     "fewer": "São {{value}} a menos do que em {{date}}.",
     "more": "São {{value}} a mais do que em {{date}}.",
     "same": "São tantos quanto em {{date}}.",
-    "noResult_one": "Outro teste não teve resultado.",
+    "noResult_one": "Mais {{value}} teste não teve resultado.",
     "noResult_many": "Outros {{value}} testes não tiveram resultado.",
     "noResult_other": "Outros {{value}} testes não tiveram resultado."
   },

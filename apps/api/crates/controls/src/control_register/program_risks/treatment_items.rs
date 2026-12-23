@@ -24,6 +24,7 @@ use crate::{
     control_register::{LATEST_CONTROL_REVISION, PAGE_SIZE},
     errors::{self, conflict, forbidden, invalid, not_found},
     limits,
+    notices::{self, Change},
     people::{NamesPeople, PersonRef, person_sql},
     valid_id,
     validation::{optional_text, positive_id, text},
@@ -165,6 +166,15 @@ pub struct CancelRiskTreatmentItem {
     expected_revision: i32,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CompleteRiskTreatmentItem {
+    workspace_id: String,
+    member_id: String,
+    #[schema(minimum = 1)]
+    expected_revision: i32,
+}
+
 #[derive(Serialize, ToSchema)]
 pub struct RiskTreatmentItemResponse {
     access: Member,
@@ -240,6 +250,31 @@ async fn record_event(
     .await
     .map_err(errors::database_unavailable)?;
     Ok(())
+}
+
+/// Tells the owner that the item is theirs. They may not be able to open the risk, and find the item
+/// in My work.
+async fn tell_owner(
+    connection: &mut PgConnection,
+    member: &Member,
+    item_id: i64,
+    title: &str,
+    owner: &str,
+) -> Result<(), AppError> {
+    notices::assigned(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "risk_treatment_item",
+            id: &item_id.to_string(),
+            title,
+            link: "/my-work",
+        },
+        owner,
+    )
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 async fn read_one(
@@ -499,6 +534,9 @@ pub async fn create(
 
     let (status, item) = if let Some(item_id) = created {
         record_event(&mut tx, &member, "risk_treatment_item_created", item_id).await?;
+        if input.status != RiskTreatmentItemStatus::Completed {
+            tell_owner(&mut tx, &member, item_id, &title, &input.owner_member_id).await?;
+        }
         let item = read_one(&mut tx, &member.workspace_id, risk_id, item_id).await?;
         (StatusCode::CREATED, item)
     } else {
@@ -574,18 +612,19 @@ pub async fn update(
     require_risk(&mut tx, &member, risk_id, true).await?;
     closure::require_open_risk(&mut tx, &member, risk_id).await?;
 
-    let (current_revision, cancelled_at) = sqlx::query_as::<_, (i32, Option<DateTime<Utc>>)>(
-        "SELECT revision, cancelled_at FROM program_risk_treatment_items
-         WHERE workspace_id = $1 AND risk_id = $2 AND id = $3
-         FOR UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(risk_id)
-    .bind(item_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+    let (current_revision, cancelled_at, current_owner) =
+        sqlx::query_as::<_, (i32, Option<DateTime<Utc>>, String)>(
+            "SELECT revision, cancelled_at, owner_member_id FROM program_risk_treatment_items
+             WHERE workspace_id = $1 AND risk_id = $2 AND id = $3
+             FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(risk_id)
+        .bind(item_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
 
     if cancelled_at.is_some() {
         return Err(conflict(ErrorCode::ItemAlreadyCancelled));
@@ -631,9 +670,141 @@ pub async fn update(
     .map_err(errors::database_input)?;
 
     record_event(&mut tx, &member, "risk_treatment_item_updated", item_id).await?;
+    if current_owner != input.owner_member_id && input.status != RiskTreatmentItemStatus::Completed
+    {
+        tell_owner(&mut tx, &member, item_id, &title, &input.owner_member_id).await?;
+    }
     let item = read_one(&mut tx, &member.workspace_id, risk_id, item_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
+    Ok(Json(RiskTreatmentItemResponse {
+        access: member,
+        item,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/program/risks/{id}/treatment-items/{item_id}",
+    operation_id = "readRiskTreatmentItem",
+    params(
+        ("id" = String, Path, description = "Risk ID"),
+        ("item_id" = String, Path, description = "Treatment plan item ID")
+    ),
+    responses(
+        (status = 200, description = "The treatment plan item, for its owner or a member who manages the program", body = RiskTreatmentItemResponse),
+        (status = 400, description = "Invalid identifiers", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Role not allowed", body = ApiError),
+        (status = 404, description = "Item unavailable in this scope", body = ApiError),
+        (status = 500, description = "Treatment plan item could not be read", body = ApiError)
+    )
+)]
+pub async fn read(
+    State(state): State<AppState>,
+    Path((id, item_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<RiskTreatmentItemResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let risk_id = positive_id(&id)?;
+    let item_id = positive_id(&item_id)?;
+    let item = read_one(&mut tx, &member.workspace_id, risk_id, item_id).await?;
+    if member
+        .program_work_scope()
+        .is_some_and(|own| own != item.owner_member_id)
+    {
+        return Err(not_found());
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(RiskTreatmentItemResponse {
+        access: member,
+        item,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/program/risks/{id}/treatment-items/{item_id}/complete",
+    operation_id = "completeRiskTreatmentItem",
+    params(
+        ("id" = String, Path, description = "Risk ID"),
+        ("item_id" = String, Path, description = "Treatment plan item ID")
+    ),
+    request_body = CompleteRiskTreatmentItem,
+    responses(
+        (status = 200, description = "Treatment plan item completed by its owner or a member who manages the program, or already completed", body = RiskTreatmentItemResponse),
+        (status = 400, description = "Invalid identifiers or revision", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, role or session binding refused", body = ApiError),
+        (status = 404, description = "Risk or item unavailable in this scope", body = ApiError),
+        (status = 409, description = "item_already_cancelled, revision_changed or risk_closed", body = ApiError),
+        (status = 500, description = "Treatment plan item could not be completed", body = ApiError)
+    )
+)]
+pub async fn complete(
+    State(state): State<AppState>,
+    Path((id, item_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<CompleteRiskTreatmentItem>, JsonRejection>,
+) -> Result<Json<RiskTreatmentItemResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let risk_id = positive_id(&id)?;
+    let item_id = positive_id(&item_id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    validate_actor(&member, &input.workspace_id, &input.member_id)?;
+    if input.expected_revision < 1 {
+        return Err(invalid());
+    }
+
+    require_risk(&mut tx, &member, risk_id, true).await?;
+    let (status, current_revision, cancelled) =
+        sqlx::query_as::<_, (RiskTreatmentItemStatus, i32, bool)>(
+            "SELECT status, revision, cancelled_at IS NOT NULL FROM program_risk_treatment_items
+             WHERE workspace_id = $1 AND risk_id = $2 AND id = $3
+               AND ($4::text IS NULL OR owner_member_id = $4)
+             FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(risk_id)
+        .bind(item_id)
+        .bind(member.program_work_scope())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+    if cancelled {
+        return Err(conflict(ErrorCode::ItemAlreadyCancelled));
+    }
+    if status != RiskTreatmentItemStatus::Completed {
+        closure::require_open_risk(&mut tx, &member, risk_id).await?;
+        if current_revision != input.expected_revision {
+            return Err(conflict(ErrorCode::RevisionChanged));
+        }
+        let next_revision = current_revision
+            .checked_add(1)
+            .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
+        sqlx::query(
+            "UPDATE program_risk_treatment_items
+             SET status = 'completed',
+                 completed_at = statement_timestamp(),
+                 revision = $4,
+                 updated_by_member_id = $5,
+                 updated_at = statement_timestamp()
+             WHERE workspace_id = $1 AND risk_id = $2 AND id = $3",
+        )
+        .bind(&member.workspace_id)
+        .bind(risk_id)
+        .bind(item_id)
+        .bind(next_revision)
+        .bind(&member.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        record_event(&mut tx, &member, "risk_treatment_item_updated", item_id).await?;
+    }
+
+    let item = read_one(&mut tx, &member.workspace_id, risk_id, item_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RiskTreatmentItemResponse {
         access: member,
         item,

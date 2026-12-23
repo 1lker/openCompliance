@@ -1780,7 +1780,7 @@ pub fn result(
             .scan_definitions
             .iter()
             .filter(|s| s.standing.is_failing())
-            .map(|s| ("network-scan", s.id.as_str())),
+            .map(|s| (("network-scan", s.id.as_str()), None)),
     )
 }
 

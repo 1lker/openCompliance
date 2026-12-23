@@ -727,7 +727,7 @@
     "couldNotLoadTrainings": "No se pudieron cargar las formaciones.",
     "newTraining": "Nueva formación",
     "emptyTitle": "Aún no hay formaciones",
-    "emptyTrainings": "Añada una formación como enlace, vídeo o archivo y asígnela a todos o a grupos. Cada persona la completará desde Mi trabajo.",
+    "emptyTrainings": "Elija una formación incluida o añada un texto, un enlace, un vídeo o un archivo y asígnela a personas, a grupos o a todos. Se completa desde «Mi trabajo».",
     "couldNotRefreshTrainings": "No se pudieron actualizar las formaciones.",
     "trainings": "Formaciones"
   },

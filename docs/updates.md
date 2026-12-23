@@ -50,6 +50,24 @@ An install from the quick start stays on the release it was installed with until
    docker compose up -d --wait
    ```
 
+   The app answers once it has copied the database and applied the new migrations. That takes seconds on a small database and minutes on a large one, and the command waits up to 30 minutes for it. Do not stop the app meanwhile.
+
+If step 3 fails or takes long, read what the app says:
+
+```sh
+docker compose logs app
+```
+
+- **No error, and no `Listening` line at the end:** it is still working. Wait, also when the command has given up: the app goes on by itself. Ctrl+C is safe once `docker compose ps` lists the app as `Up`, and only ends the waiting. Earlier it can leave the app stopped: run `docker compose up -d --wait` again.
+- **`Listening`:** the update is done, and `docker compose ps` shows the app as healthy within seconds. If it does not, waiting longer will not help. Ask what is missing ([Health checks](operations.md#health-checks-liveness-and-readiness)), with your own port if you changed it:
+
+  ```sh
+  curl -s http://127.0.0.1:3000/api/health/ready
+  ```
+
+- **"Migration … failed":** the message gives the reason. Fix it and run `docker compose up -d --wait` again, or go back to the version you had: [Undo an update](workspace-recovery.md#undo-an-update).
+- **"Could not copy the database":** nothing was changed. The message says what to fix.
+
 If you installed 0.1.5 or earlier from the README, the password and the version are not in `.env`, and the commands need `-f compose.yaml -f compose.image.yaml`. After step 1, with the server still running, [`scripts/setup.sh`](install.md#add-storage-to-a-server-you-already-have) saves them for you, and also turns on document uploads and saved connector credentials. Then go on with step 3.
 
 In step 2 name a release, `latest` or `0.2`, whichever you want to follow. With `latest` or `0.2`, step 3 alone moves you to the newest image, but do step 1 too from time to time.

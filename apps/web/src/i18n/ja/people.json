@@ -710,7 +710,7 @@
     "couldNotLoadTrainings": "研修を読み込めませんでした。",
     "newTraining": "新規研修",
     "emptyTitle": "研修はまだありません",
-    "emptyTrainings": "研修をリンク、動画、ファイルとして追加し、全員またはグループに割り当てます。各人が「自分の作業」から受講して修了します。",
+    "emptyTrainings": "組み込みの研修を選ぶか、テキスト、リンク、動画、ファイルを追加し、個人、グループ、または全員に割り当てます。対象者は「自分の作業」で修了します。",
     "couldNotRefreshTrainings": "研修を更新できませんでした。",
     "trainings": "研修"
   },

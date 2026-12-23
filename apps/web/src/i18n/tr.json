@@ -546,7 +546,7 @@
     "about": "Open Compliance hakkında",
     "skipToContent": "İçeriğe geç",
     "tagline": "Uyum süreçlerinizi kendi sunucularınızda otomatikleştirin.",
-    "detail": "Kullandığınız sistemlerden kanıt toplayın ve bunları SOC 2, ISO 27001, GDPR ve diğer gerekliliklere göre değerlendirin.",
+    "detail": "Kullandığınız sistemlerden kanıt toplayın ve bunları SOC 2, ISO 27001, GDPR ve diğer gereksinimlere göre değerlendirin.",
     "footer": "Açık kaynak · Kendi sunucunuzda · Apache 2.0"
   },
   "date": {
@@ -768,7 +768,7 @@
     "retry": "Tekrar dene",
     "connect": "Bağla",
     "manage": "Yönet",
-    "connectNamed": "{{name}} bağla",
+    "connectNamed": "{{name}} bağlantısını kur",
     "manageNamed": "{{name}} ayarlarını yönet",
     "actions": "{{name}} işlemleri",
     "remove": "Kaldır",
