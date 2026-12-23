@@ -147603,6 +147603,13 @@
             },
             "description": "Selected nonconformities and corrective actions at their pinned revisions."
           },
+          "notIncluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotIncluded"
+            },
+            "description": "Records selected for this engagement of kinds the package does not carry, by kind. The\nsigned manifest names them too."
+          },
           "opinionNotice": {
             "type": "string",
             "description": "What the package is and is not: evidence and reviewer dispositions, never the audit opinion\nor certification decision, which the independent auditor or certification body makes."
@@ -147994,7 +148001,8 @@
           "sections",
           "redacted",
           "omitted",
-          "blocking"
+          "blocking",
+          "notIncluded"
         ],
         "properties": {
           "access": {
@@ -148003,6 +148011,13 @@
           "blocking": {
             "$ref": "#/components/schemas/HandoffPreviewBlocking",
             "description": "Records that block the export."
+          },
+          "notIncluded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotIncluded"
+            },
+            "description": "Records selected for this engagement of kinds the package does not carry, by kind."
           },
           "omitted": {
             "$ref": "#/components/schemas/HandoffPreviewOmitted",
@@ -166924,6 +166939,39 @@
             "type": "string"
           }
         }
+      },
+      "NotIncluded": {
+        "type": "object",
+        "description": "How many records of one kind were selected for the engagement and are not in the package.",
+        "required": [
+          "kind",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotIncludedKind"
+          }
+        }
+      },
+      "NotIncludedKind": {
+        "type": "string",
+        "description": "A kind of record an engagement can select and a handoff package does not carry.",
+        "enum": [
+          "vendors",
+          "dataSubjectRequests",
+          "incidents",
+          "changes",
+          "vulnerabilities",
+          "processingRecords",
+          "impactAssessments",
+          "transferAssessments",
+          "responsibilityRegister"
+        ]
       },
       "NotificationCategory": {
         "type": "string",

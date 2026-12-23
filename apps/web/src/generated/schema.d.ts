@@ -28895,6 +28895,11 @@ export interface components {
             /** @description Selected nonconformities and corrective actions at their pinned revisions. */
             nonconformities?: components["schemas"]["SelectedNonconformity"][];
             /**
+             * @description Records selected for this engagement of kinds the package does not carry, by kind. The
+             *     signed manifest names them too.
+             */
+            notIncluded?: components["schemas"]["NotIncluded"][];
+            /**
              * @description What the package is and is not: evidence and reviewer dispositions, never the audit opinion
              *     or certification decision, which the independent auditor or certification body makes.
              */
@@ -29030,6 +29035,8 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description Records that block the export. */
             blocking: components["schemas"]["HandoffPreviewBlocking"];
+            /** @description Records selected for this engagement of kinds the package does not carry, by kind. */
+            notIncluded: components["schemas"]["NotIncluded"][];
             /** @description Records left out of a successful export. */
             omitted: components["schemas"]["HandoffPreviewOmitted"];
             /**
@@ -34138,6 +34145,17 @@ export interface components {
             entryId: string;
             title: string;
         };
+        /** @description How many records of one kind were selected for the engagement and are not in the package. */
+        NotIncluded: {
+            /** Format: int32 */
+            count: number;
+            kind: components["schemas"]["NotIncludedKind"];
+        };
+        /**
+         * @description A kind of record an engagement can select and a handoff package does not carry.
+         * @enum {string}
+         */
+        NotIncludedKind: "vendors" | "dataSubjectRequests" | "incidents" | "changes" | "vulnerabilities" | "processingRecords" | "impactAssessments" | "transferAssessments" | "responsibilityRegister";
         /**
          * @description Canonical notification category shared across `notification_events`, `in_app_notifications`,
          *     `member_notification_preferences`, and `notification_destinations.events`.
