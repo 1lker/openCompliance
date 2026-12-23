@@ -20,7 +20,7 @@ import {
   ASSIGNABLE_OPERATOR_REACH,
   ASSIGNABLE_ROLES,
 } from "./evidenceRequestRoles";
-import { createEvidenceRequest, type EvidenceRequest, type RequestDraft } from "./evidenceRequestTransport";
+import { createEvidenceRequest, type RequestDraft } from "./evidenceRequestTransport";
 import { ControlScopeError, isControlDate, type Control } from "./transport";
 import { useDefaultAssignee } from "./useDefaultAssignee";
 import { Notice } from "../ui/states";
@@ -33,16 +33,12 @@ export function RequestEvidenceDrawer({
   access,
   control,
   onClose,
-  onCreated,
-  onStaleControl,
   onReloadControl,
   onAccessError,
 }: {
   access: WorkspaceAccess;
   control: Control;
   onClose: () => void;
-  onCreated?: (request: EvidenceRequest) => void;
-  onStaleControl?: () => void;
   onReloadControl?: (signal: AbortSignal) => Promise<Control | undefined>;
   onAccessError: (failure: unknown) => boolean;
 }) {
@@ -96,11 +92,10 @@ export function RequestEvidenceDrawer({
     setBusy(true);
     setError("");
     void createEvidenceRequest(access, control, draft, id, withRequestTimeout(controller.signal)).then(
-      (saved) => {
+      () => {
         if (controller.signal.aborted) return;
         requestKey.current = undefined;
         toast.done(t("evidenceRequestSent"));
-        onCreated?.(saved);
         onClose();
       },
       (failure: unknown) => {
@@ -116,7 +111,6 @@ export function RequestEvidenceDrawer({
           setError(t("theControlOrAssigneeIsUnavailable"));
         } else if (code === "revision_changed") {
           requestKey.current = undefined;
-          onStaleControl?.();
           if (onReloadControl) {
             setStale(true);
             setReloadError("");

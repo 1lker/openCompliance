@@ -38,8 +38,8 @@ impl From<store::StoreError> for RunError {
 /// A run's hold on the workspace's Snowflake schedule row and its connector inventory fence.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
     pub(crate) inventory_fence: Option<DateTime<Utc>>,
 }
 

@@ -61,7 +61,7 @@ fn verifications_where(filter: &str) -> String {
                 task.title AS title,
                 COALESCE(task.vendor_name,CASE WHEN task.dsr_id IS NOT NULL THEN 'Data subject request' END) AS detail,
                 CASE WHEN {on_time} THEN NULL ELSE task.due_on END AS due_on,
-                CASE WHEN {on_time} THEN (task.fixed_at AT TIME ZONE 'UTC')::date END AS waiting_since,
+                CASE WHEN {on_time} THEN task.fixed_at END AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM ({open_remediations}) task
@@ -91,7 +91,7 @@ pub(super) fn open(filter: &str) -> String {
                 task.title AS title,
                 COALESCE(task.vendor_name,CASE WHEN task.dsr_id IS NOT NULL THEN 'Data subject request' END) AS detail,
                 task.due_on AS due_on,
-                NULL::date AS waiting_since,
+                NULL::timestamptz AS waiting_since,
                 task.owner_member_id AS owner_member_id,
                 ({owned}) AS owner_active,
                 FALSE AS can_move_due_date
