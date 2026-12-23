@@ -17,7 +17,7 @@ const PAST_SHOWN = 3;
 
 /**
  * What changed between two reads of a vendor's public signals: the changes nobody has seen yet first, each with its
- * date and the public address it was read from.
+ * date and the public address it was read from. While nothing has changed, one line says so.
  */
 export function SignalChanges({ changes, domains, isMarking, onSeen }: {
   changes: readonly VendorSignalChange[];
@@ -43,6 +43,15 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
     isHeadingNext.current = false;
     document.getElementById(headingId)?.focus();
   });
+  const isUnread = domains.some(hasUnread);
+  if (shown.length === 0) {
+    return (
+      <InlineFacts items={[
+        since ? <>{t("signalChanges.noneSince")} <DateText value={since} /></> : t("signalChanges.notCompared"),
+        isUnread && t("signalChanges.someUnread"),
+      ]} />
+    );
+  }
   return (
     <Region
       title={t("signalChanges.title")}
@@ -56,16 +65,10 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
           onClick={() => onSeen(open.map((change) => change.id), focusHeading)} />
         : undefined}
     >
-      {shown.length > 0 ? (
-        <Rows aria-label={t("signalChanges.title")}>
-          {shown.map((change) => <ChangeRow key={change.id} change={change} />)}
-        </Rows>
-      ) : (
-        <Text color="secondary">
-          {since ? <>{t("signalChanges.noneSince")} <DateText value={since} /></> : t("signalChanges.notCompared")}
-        </Text>
-      )}
-      {domains.some(hasUnread) && <Text color="secondary">{t("signalChanges.someUnread")}</Text>}
+      <Rows aria-label={t("signalChanges.title")}>
+        {shown.map((change) => <ChangeRow key={change.id} change={change} />)}
+      </Rows>
+      {isUnread && <Text color="secondary">{t("signalChanges.someUnread")}</Text>}
       {shown.length < changes.length && (
         <Button label={t("signalChanges.showAll", { value: formatCount(changes.length) })} variant="ghost"
           onClick={() => { setShowsAll(true); focusHeading(); }} />
