@@ -81,7 +81,7 @@ import {
   testEntryNotNeeded,
   testEntryResult,
   testEntryWaitsForSource,
-  undecidedReason,
+  resultReason,
 } from "./display";
 import {
   buildCatalogSearch,
@@ -524,7 +524,7 @@ function CatalogList({
       ...(!reviewer && rows.some((entry) => entry.state === "disabled") ? [{ key: "source", label: t("tests.source") }] : []),
       ...(shown("owner") && rows.some((entry) => entry.owner) ? [{ key: "owner", label: t("common.owner") }] : []),
       ...(shown("supports") ? [{ key: "supports", label: t("tests.requirements") }] : []),
-      ...(rows.some((entry) => undecidedReason(entry, reviewer) !== undefined) ? [{ key: "cadence", label: t("tests.reason") }] : []),
+      ...(rows.some((entry) => resultReason(entry, reviewer) !== undefined) ? [{ key: "cadence", label: t("tests.reason") }] : []),
       ...(shown("run") ? [{ key: "run", label: t("tests.lastCompleteRun") }] : []),
       ...(inResultGroup ? [] : [{ key: "status", label: t("tests.result") }]),
     ];
@@ -540,7 +540,7 @@ function CatalogList({
     const columnsFor = (inResultGroup: boolean, rows: readonly TestCatalogEntry[]): TableColumn<TestCatalogEntry>[] => {
       const hasDisabledRows = !reviewer && rows.some((entry) => entry.state === "disabled");
       const hasOwners = shown("owner") && rows.some((entry) => entry.owner);
-      const hasReasons = rows.some((entry) => undecidedReason(entry, reviewer) !== undefined);
+      const hasReasons = rows.some((entry) => resultReason(entry, reviewer) !== undefined);
       return [{
       key: "title",
       header: t("tests.test"),
@@ -548,7 +548,7 @@ function CatalogList({
       renderCell: (entry) => {
         const isCurrent = peekRuleId === entry.ruleId;
         const disabled = entry.state === "disabled" && !reviewer;
-        const reason = undecidedReason(entry, reviewer);
+        const reason = resultReason(entry, reviewer);
         const source = disabled ? disabledReason(entry) : undefined;
         const supports = shown("supports") ? supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) : undefined;
         const owner = shown("owner") ? ownerText(entry) : undefined;

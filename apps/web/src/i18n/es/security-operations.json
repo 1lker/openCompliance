@@ -544,6 +544,7 @@
     "licence": "Requiere un plan o complemento de pago del proveedor",
     "unconfirmedRoster": "Queda por resolver una discrepancia en la lista de personal",
     "missingSetting": "Falta un ajuste de la prueba",
+    "enteredSettings": "{{settings}}: valor introducido en este espacio de trabajo, no comprobado por Open Compliance",
     "overlappingSettings": "Los ajustes de la prueba se solapan",
     "connectHr": "Conectar un sistema de RR. HH.",
     "noPeopleRoster": "Sin lista de personal de un sistema de RR. HH.",

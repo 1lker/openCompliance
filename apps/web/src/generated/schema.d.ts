@@ -20093,6 +20093,11 @@ export interface components {
         CheckSource: {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * @description Labels of the settings a pass rests on although the source does not report their value:
+             *     they were entered in the workspace and are not checked.
+             */
+            enteredSettings?: string[];
             health: components["schemas"]["ConnectorHealth"] | null;
             /**
              * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
@@ -34891,6 +34896,8 @@ export interface components {
         OktaRoleGrant: {
             /** @description The group the role is held through; null when it is assigned to the user directly. */
             groupId: string | null;
+            /** @description Whether Okta says that the assignment itself is not active; left out when it is. */
+            inactive?: boolean;
             label: string | null;
             /** @description The Okta role type, such as `SUPER_ADMIN` or `CUSTOM`. */
             roleType: string;
@@ -46033,6 +46040,11 @@ export interface components {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
             /**
+             * @description Labels of the settings a pass rests on although the source does not report their value:
+             *     they were entered in the workspace and are not checked.
+             */
+            enteredSettings?: string[];
+            /**
              * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
              *     coverage reasons.
              */
@@ -46065,6 +46077,11 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * @description Labels of the settings a pass rests on although the source does not report their value:
+             *     they were entered in the workspace and are not checked.
+             */
+            enteredSettings?: string[];
             /**
              * Format: date-time
              * @description The most recent run that read its full scope, whatever its outcome.

@@ -117063,6 +117063,13 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "enteredSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
+          },
           "health": {
             "oneOf": [
               {
@@ -169398,6 +169405,10 @@
             ],
             "description": "The group the role is held through; null when it is assigned to the user directly."
           },
+          "inactive": {
+            "type": "boolean",
+            "description": "Whether Okta says that the assignment itself is not active; left out when it is."
+          },
           "label": {
             "type": [
               "string",
@@ -207577,6 +207588,13 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "enteredSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
+          },
           "overlappingSettings": {
             "type": "array",
             "items": {
@@ -207654,6 +207672,13 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "enteredSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
           },
           "lastCompleteRunAt": {
             "type": [
