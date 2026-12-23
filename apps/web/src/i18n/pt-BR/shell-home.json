@@ -396,7 +396,7 @@
     "addVendors": "Adicionar fornecedores",
     "assessRisks": "Avaliar riscos",
     "reviewTrainings": "Analisar treinamentos",
-    "approveAcceptedRisks": "Aprovar riscos aceitos",
+    "reviewAcceptedRisks": "Revisar riscos aceitos",
     "inviteAnAuditor": "Convidar auditor",
     "createAnEngagement": "Criar trabalho de auditoria",
     "noFrameworkActive": "Nenhum referencial ativo",

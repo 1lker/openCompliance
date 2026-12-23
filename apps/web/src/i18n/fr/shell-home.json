@@ -396,7 +396,7 @@
     "addVendors": "Ajouter des fournisseurs",
     "assessRisks": "Apprécier les risques",
     "reviewTrainings": "Examiner les formations",
-    "approveAcceptedRisks": "Approuver les risques acceptés",
+    "reviewAcceptedRisks": "Examiner les risques acceptés",
     "inviteAnAuditor": "Inviter un auditeur",
     "createAnEngagement": "Créer une mission",
     "noFrameworkActive": "Aucun référentiel actif",

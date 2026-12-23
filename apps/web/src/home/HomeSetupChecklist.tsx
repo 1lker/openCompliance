@@ -25,7 +25,7 @@ import { SetupStageText, SetupStepMark, type SetupStageState } from "../ui/statu
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { WorkspaceView } from "../workspace-session/types";
 import { LoadedAt, useHomeRead } from "./homeReads";
-import { isRoadmapStep, phaseSteps, SETUP_PHASES, setupOrder } from "./setupPhases";
+import { isRoadmapStep, openPhase, phaseSteps, SETUP_PHASES, setupOrder } from "./setupPhases";
 import {
   rememberedComplete,
   rememberComplete,
@@ -181,7 +181,7 @@ function actionOf(step: SetupStep, checklist: Checklist): Action {
     case "training_completed":
       return { label: t("setup.reviewTrainings"), view: "people", href: peopleHref({ tab: "trainings" }) };
     case "risks_approved":
-      return { label: t("setup.approveAcceptedRisks"), view: "risk-register", href: workspaceHref("risk-register", { treatment: "accept" }) };
+      return { label: t("setup.reviewAcceptedRisks"), view: "risk-register", href: workspaceHref("risk-register", { treatment: "accept" }) };
     case "auditor_invited":
       return counts(step)
         ? { label: t("setup.inviteAnAuditor"), view: "engagements", href: workspaceHref("engagements") }
@@ -352,8 +352,7 @@ function ChecklistRows({ groups, profile, access, byStage }: {
   }
 
   const steps = new Map(groups.flatMap((group) => group.rows.map((row) => [row.key, row] as const)));
-  const current = SETUP_PHASES.find((phase) =>
-    (phase === "getSetUp" && profile?.action) || phaseSteps(phase).some((key) => steps.get(key)?.action));
+  const current = openPhase((key) => Boolean(steps.get(key)?.action), Boolean(profile?.action));
   // One phase at a time: its open steps under the progress bar. The stage view lists every stage and step.
   const currentRows = current && [
     ...(current === "getSetUp" && profile ? [profile] : []),
@@ -387,7 +386,7 @@ function ChecklistRows({ groups, profile, access, byStage }: {
   );
 }
 
-function useProfileStep(access: WorkspaceAccess, enabled: boolean) {
+export function useProfileStep(access: WorkspaceAccess, enabled: boolean) {
   const canRead = enabled && !lacksViewCapability(access, "program-profile");
   const profile = useQuery({ ...programProfileQuery(access), enabled: canRead });
   if (!canRead || !profile.isSuccess) return { loading: canRead && profile.isPending };

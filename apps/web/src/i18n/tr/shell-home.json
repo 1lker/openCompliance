@@ -395,7 +395,7 @@
     "addVendors": "Tedarikçi ekle",
     "assessRisks": "Riskleri değerlendir",
     "reviewTrainings": "Eğitimleri incele",
-    "approveAcceptedRisks": "Kabul edilen riskleri onayla",
+    "reviewAcceptedRisks": "Kabul edilen riskleri gözden geçir",
     "inviteAnAuditor": "Denetçi davet et",
     "createAnEngagement": "Denetim çalışması oluştur",
     "noFrameworkActive": "Etkin çerçeve yok",

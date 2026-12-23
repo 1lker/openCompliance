@@ -395,7 +395,7 @@
     "addVendors": "Add vendors",
     "assessRisks": "Assess risks",
     "reviewTrainings": "Review training",
-    "approveAcceptedRisks": "Approve accepted risks",
+    "reviewAcceptedRisks": "Review accepted risks",
     "inviteAnAuditor": "Invite an auditor",
     "createAnEngagement": "Create an engagement",
     "noFrameworkActive": "No framework active",

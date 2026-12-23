@@ -395,7 +395,7 @@
     "addVendors": "Anbieter hinzufügen",
     "assessRisks": "Risiken bewerten",
     "reviewTrainings": "Schulungen prüfen",
-    "approveAcceptedRisks": "Akzeptierte Risiken freigeben",
+    "reviewAcceptedRisks": "Akzeptierte Risiken prüfen",
     "inviteAnAuditor": "Auditor einladen",
     "createAnEngagement": "Auditauftrag erstellen",
     "noFrameworkActive": "Kein Regelwerk aktiv",

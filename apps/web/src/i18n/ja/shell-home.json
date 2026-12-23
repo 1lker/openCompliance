@@ -395,7 +395,7 @@
     "addVendors": "ベンダーを追加",
     "assessRisks": "リスクを評価",
     "reviewTrainings": "研修状況をレビュー",
-    "approveAcceptedRisks": "受容したリスクを承認",
+    "reviewAcceptedRisks": "受容したリスクを確認",
     "inviteAnAuditor": "監査人を招待",
     "createAnEngagement": "監査案件を作成",
     "noFrameworkActive": "有効なフレームワークなし",

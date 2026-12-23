@@ -11,7 +11,9 @@ import { workspaceHref } from "../routes/paths";
 import { HomeCard, MeterLine, MeterList } from "../ui/layout";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import { useProfileStep } from "./HomeSetupChecklist";
 import { setupChecklistQuery } from "./setupChecklist";
+import { openPhase, phaseSteps } from "./setupPhases";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -25,19 +27,25 @@ function countOf(done: number, total: number) {
 
 /**
  * A people step of the setup checklist, with whether the checklist above shows its count now: Home says a figure once,
- * so it stays here only when the checklist is complete or its completed row is outside the compact view.
+ * so it stays here whenever the checklist does not list the step: it is complete, or its compact view shows another
+ * phase or leaves the finished step out.
  */
 function usePeopleStep(access: WorkspaceAccess, key: "policies_acknowledged" | "training_completed") {
   const byStage = useRouterState({ select: (state) => state.location.hash === "setup-stages" });
-  const checklist = useQuery({
-    ...setupChecklistQuery(access),
-    enabled: access.workspaceId !== "demo" && reachesSection(access, "setupChecklist"),
-  });
-  const step = checklist.data?.stages.flatMap((stage) => stage.steps).find((entry) => entry.key === key);
+  const isRead = access.workspaceId !== "demo" && reachesSection(access, "setupChecklist");
+  const checklist = useQuery({ ...setupChecklistQuery(access), enabled: isRead });
+  const profile = useProfileStep(access, isRead);
+  const steps = checklist.data?.stages.flatMap((stage) => stage.steps) ?? [];
+  const step = steps.find((entry) => entry.key === key);
   const counted = step && step.state !== "not_available" ? step : undefined;
+  const phase = openPhase(
+    (other) => steps.some((entry) => entry.key === other && entry.state === "to_do"),
+    Boolean(profile.step?.action),
+  );
+  const isListed = byStage || (counted?.state === "to_do" && phase !== undefined && phaseSteps(phase).includes(key));
   return {
     step: counted,
-    isInChecklist: Boolean(counted) && !checklist.isError && !checklist.data?.complete && (counted?.state !== "done" || byStage),
+    isInChecklist: Boolean(counted) && !checklist.isError && !checklist.data?.complete && isListed,
   };
 }
 
