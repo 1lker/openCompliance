@@ -151,6 +151,7 @@ function decodeSignals(value: unknown): DomainSignals {
     readAt: value.readAt,
     website: websiteFindings(value.website),
     breaches: breachNotices(value.breaches),
+    ...(isNonNegativeSafeInteger(value.breachesUnreadable) ? { breachesUnreadable: value.breachesUnreadable } : {}),
     ...(isTimestamp(value.breachesReadAt) ? { breachesReadAt: value.breachesReadAt } : {}),
     email: { state: value.email.state, checks },
     tls: {

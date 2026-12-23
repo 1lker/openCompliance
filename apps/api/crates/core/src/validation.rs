@@ -71,22 +71,24 @@ pub fn single_line_text(value: &str, maximum: usize) -> Option<String> {
         .then(|| value.to_owned())
 }
 
-/// A person's display name: [`single_line_text`] that also holds no character that reorders,
-/// hides or breaks the text around it where the name is shown (bidirectional controls, zero-width
-/// characters, the line and paragraph separators), so a name cannot pass for another's.
+/// Whether a character reorders, hides or breaks the text around it without showing itself:
+/// bidirectional controls, zero-width characters, the line and paragraph separators.
+pub const fn hides_or_reorders(character: char) -> bool {
+    matches!(
+        character,
+        '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+/// A person's display name: [`single_line_text`] that also holds no character that
+/// [hides or reorders](hides_or_reorders) the text around it, so a name cannot pass for another's.
 pub fn person_name(value: &str, maximum: usize) -> Option<String> {
     let name = single_line_text(value, maximum)?;
-    (!name.chars().any(|character| {
-        matches!(
-            character,
-            '\u{061C}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'..='\u{2069}'
-                | '\u{FEFF}'
-        )
-    }))
-    .then_some(name)
+    (!name.chars().any(hides_or_reorders)).then_some(name)
 }
 
 /// Trims a contact email address and accepts one `local@domain` value up to [`EMAIL_MAX`] Unicode

@@ -69,7 +69,7 @@ async fn a_domain_that_resolves_to_a_private_address_is_never_contacted() {
     assert_eq!(signals.security_txt.problem.as_deref(), refused);
     assert!(signals.website.is_none());
     assert!(signals.breaches.is_none());
-    assert!(!reader.is_public("internal.example").await);
+    assert_eq!(reader.is_public("internal.example").await, Some(false));
     // The breach catalogue was never looked up, so the internal name did not leave for it.
     let asked = asked.lock().unwrap();
     assert!(!asked.is_empty() && asked.iter().all(|host| host == "internal.example"));

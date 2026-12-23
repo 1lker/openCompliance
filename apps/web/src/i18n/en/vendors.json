@@ -472,6 +472,7 @@
   "registered": "{{name}} is already in the register.",
   "riskId": "Risk {{id}}",
   "domainLimit": "A vendor lists at most {{number}} domains. Remove one first.",
+  "collectionPaused": "Collection is paused. Ask an administrator to confirm the installation.",
   "removed": "{{domain}} removed",
   "removeFailed": "{{domain}} could not be removed. Try again.",
   "added": "{{domain}} added",

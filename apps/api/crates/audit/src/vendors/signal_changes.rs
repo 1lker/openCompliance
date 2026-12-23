@@ -136,14 +136,16 @@ impl NamesPeople for VendorSignalChange {
 }
 
 /// SQL predicate: the change `change` still waits to be seen. One that ended by itself, or whose
-/// domain is no longer listed or was removed and listed again since, does not.
+/// domain is no longer listed or was removed and listed again since, does not, unless the server
+/// itself took the domain off and the change outlives it.
 pub fn open_sql(change: &str) -> String {
     format!(
-        "({change}.seen_at IS NULL AND {change}.ended_at IS NULL AND EXISTS (
+        "({change}.seen_at IS NULL AND {change}.ended_at IS NULL
+          AND ({change}.outlives_domain OR EXISTS (
             SELECT 1 FROM vendor_signal_domains listed
             WHERE (listed.workspace_id, listed.vendor_id, listed.domain)
                 = ({change}.workspace_id, {change}.vendor_id, {change}.domain)
-              AND listed.added_at <= {change}.found_at))"
+              AND listed.added_at <= {change}.found_at)))"
     )
 }
 

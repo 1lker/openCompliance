@@ -472,6 +472,7 @@
   "registered": "{{name}} ya figura en el registro.",
   "riskId": "Riesgo {{id}}",
   "domainLimit": "Un proveedor admite hasta {{number}} dominios. Quite uno primero.",
+  "collectionPaused": "La recopilación está en pausa. Pida a un administrador que confirme la instalación.",
   "removed": "Se quitó {{domain}}",
   "removeFailed": "No se pudo quitar {{domain}}. Inténtelo de nuevo.",
   "added": "Se añadió {{domain}}",
