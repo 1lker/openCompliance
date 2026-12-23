@@ -104917,7 +104917,7 @@
         "operationId": "readSetupChecklist",
         "responses": {
           "200": {
-            "description": "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet",
+            "description": "Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or asks nothing of the workspace (not available)",
             "content": {
               "application/json": {
                 "schema": {

@@ -394,6 +394,8 @@
     "tierVendors": "Tier vendors",
     "addVendors": "Add vendors",
     "assessRisks": "Assess risks",
+    "reviewTrainings": "Review training",
+    "approveAcceptedRisks": "Approve accepted risks",
     "inviteAnAuditor": "Invite an auditor",
     "createAnEngagement": "Create an engagement",
     "noFrameworkActive": "No framework active",
@@ -1002,6 +1004,10 @@
     "vendors_tiered_other": "{{done}} of {{total}} vendors tiered",
     "risks_assessed_one": "{{done}} of {{total}} risk assessed and treated",
     "risks_assessed_other": "{{done}} of {{total}} risks assessed and treated",
+    "training_completed_one": "{{done}} of {{total}} assigned training completed",
+    "training_completed_other": "{{done}} of {{total}} assigned trainings completed",
+    "risks_approved_one": "{{done}} of {{total}} accepted risk approved",
+    "risks_approved_other": "{{done}} of {{total}} accepted risks approved",
     "auditor_invited_one": "{{done}} of {{total}} engagement has an auditor",
     "auditor_invited_other": "{{done}} of {{total}} engagements have an auditor"
   },
@@ -1019,6 +1025,8 @@
     "connectors_working": "No connector set up yet",
     "vendors_tiered": "No vendor listed yet",
     "risks_assessed": "No risk recorded yet",
+    "training_completed": "No training assigned yet",
+    "risks_approved": "No risk accepted yet",
     "auditor_invited": "No engagement yet"
   },
   "noneMapped": {

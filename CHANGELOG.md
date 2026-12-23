@@ -49,6 +49,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Linear change approvals no longer read insufficient evidence because of an issue that is not implemented yet, or was
   implemented before the audit period, and was approved and assigned in the same step.
 - Home, My work, Controls and Frameworks load much faster in a workspace with many test results.
+- The setup checklist on Home counts finished training and approved risk acceptances, once a workspace assigns training
+  or accepts a risk. A checklist that read complete can open again for them.
 - An audit request asks before it is withdrawn, and an auditor can no longer ask for something by a date that has
   passed, alone or in an imported list.
 - Well-known public mail services such as gmail.com can no longer be added to **Approve on arrival** in the Trust

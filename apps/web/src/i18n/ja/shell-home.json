@@ -394,6 +394,8 @@
     "tierVendors": "ベンダーのランクを設定",
     "addVendors": "ベンダーを追加",
     "assessRisks": "リスクを評価",
+    "reviewTrainings": "研修状況をレビュー",
+    "approveAcceptedRisks": "受容したリスクを承認",
     "inviteAnAuditor": "監査人を招待",
     "createAnEngagement": "監査案件を作成",
     "noFrameworkActive": "有効なフレームワークなし",
@@ -1002,6 +1004,10 @@
     "vendors_tiered_other": "ランク設定済みのベンダー {{done}} / {{total}} 件",
     "risks_assessed_one": "評価・対応済みのリスク {{done}} / {{total}} 件",
     "risks_assessed_other": "評価・対応済みのリスク {{done}} / {{total}} 件",
+    "training_completed_one": "修了した割り当て済みの研修 {{done}} / {{total}} 件",
+    "training_completed_other": "修了した割り当て済みの研修 {{done}} / {{total}} 件",
+    "risks_approved_one": "承認済みの受容リスク {{done}} / {{total}} 件",
+    "risks_approved_other": "承認済みの受容リスク {{done}} / {{total}} 件",
     "auditor_invited_one": "監査人がいる監査案件 {{done}} / {{total}} 件",
     "auditor_invited_other": "監査人がいる監査案件 {{done}} / {{total}} 件"
   },
@@ -1019,6 +1025,8 @@
     "connectors_working": "設定済みコネクタなし",
     "vendors_tiered": "登録ベンダーなし",
     "risks_assessed": "リスクの記録なし",
+    "training_completed": "研修の割り当てなし",
+    "risks_approved": "受容したリスクなし",
     "auditor_invited": "監査案件なし"
   },
   "noneMapped": {

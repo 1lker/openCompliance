@@ -11,6 +11,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { packHref } from "../framework-packs/pack-display";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { firstOpenStep, programProfileQuery } from "../program-profile/transport";
+import { peopleHref } from "../people-register/route";
 import { workKindLabel } from "../my-work/WorkTable";
 import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
@@ -177,6 +178,10 @@ function actionOf(step: SetupStep, checklist: Checklist): Action {
         : { label: t("setup.addVendors"), view: "vendors", href: workspaceHref("vendors") };
     case "risks_assessed":
       return { label: t("setup.assessRisks"), view: "risk-register", href: workspaceHref("risk-register") };
+    case "training_completed":
+      return { label: t("setup.reviewTrainings"), view: "people", href: peopleHref({ tab: "trainings" }) };
+    case "risks_approved":
+      return { label: t("setup.approveAcceptedRisks"), view: "risk-register", href: workspaceHref("risk-register", { treatment: "accept" }) };
     case "auditor_invited":
       return counts(step)
         ? { label: t("setup.inviteAnAuditor"), view: "engagements", href: workspaceHref("engagements") }
@@ -186,7 +191,7 @@ function actionOf(step: SetupStep, checklist: Checklist): Action {
   }
 }
 
-/** A step the product cannot do yet is neither counted nor shown. */
+/** A step that asks nothing of this workspace is neither counted nor shown. */
 function wordsOf(step: SetupStep) {
   if (step.state === "not_available" || !i18n.exists(`shell-home:none.${step.key}`)) return;
   return {
@@ -229,7 +234,7 @@ function frameworksActiveFact(count: SetupCount, checklist: Checklist) {
 /**
  * Each roadmap step keeps one fact regardless of the number of active frameworks.
  * When several frameworks are active, a framework step summarizes how many frameworks are complete; the
- * per-framework detail stays on the page the stage opens. A step the product cannot do yet gives no fact.
+ * per-framework detail stays on the page the stage opens. A step that asks nothing of this workspace gives no fact.
  */
 function stepFacts(step: SetupStep, checklist: Checklist): string[] {
   const words = wordsOf(step);

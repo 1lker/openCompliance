@@ -394,6 +394,8 @@
     "tierVendors": "Leveranciers indelen",
     "addVendors": "Leveranciers toevoegen",
     "assessRisks": "Risico’s beoordelen",
+    "reviewTrainings": "Trainingen beoordelen",
+    "approveAcceptedRisks": "Geaccepteerde risico’s goedkeuren",
     "inviteAnAuditor": "Auditor uitnodigen",
     "createAnEngagement": "Opdracht aanmaken",
     "noFrameworkActive": "Geen normenkader actief",
@@ -1002,6 +1004,10 @@
     "vendors_tiered_other": "{{done}} van {{total}} leveranciers ingedeeld",
     "risks_assessed_one": "{{done}} van {{total}} risico beoordeeld en behandeld",
     "risks_assessed_other": "{{done}} van {{total}} risico’s beoordeeld en behandeld",
+    "training_completed_one": "{{done}} van {{total}} toegewezen training voltooid",
+    "training_completed_other": "{{done}} van {{total}} toegewezen trainingen voltooid",
+    "risks_approved_one": "{{done}} van {{total}} geaccepteerd risico goedgekeurd",
+    "risks_approved_other": "{{done}} van {{total}} geaccepteerde risico’s goedgekeurd",
     "auditor_invited_one": "{{done}} van {{total}} opdracht met auditor",
     "auditor_invited_other": "{{done}} van {{total}} opdrachten met auditor"
   },
@@ -1019,6 +1025,8 @@
     "connectors_working": "Nog geen connector ingesteld",
     "vendors_tiered": "Nog geen leverancier vermeld",
     "risks_assessed": "Nog geen risico vastgelegd",
+    "training_completed": "Nog geen training toegewezen",
+    "risks_approved": "Nog geen risico geaccepteerd",
     "auditor_invited": "Nog geen opdracht"
   },
   "noneMapped": {

@@ -394,6 +394,8 @@
     "tierVendors": "Tedarikçileri sınıflandır",
     "addVendors": "Tedarikçi ekle",
     "assessRisks": "Riskleri değerlendir",
+    "reviewTrainings": "Eğitimleri incele",
+    "approveAcceptedRisks": "Kabul edilen riskleri onayla",
     "inviteAnAuditor": "Denetçi davet et",
     "createAnEngagement": "Denetim çalışması oluştur",
     "noFrameworkActive": "Etkin çerçeve yok",
@@ -1002,6 +1004,10 @@
     "vendors_tiered_other": "Sınıflandırılan tedarikçi sayısı: {{done}}/{{total}}",
     "risks_assessed_one": "Değerlendirilen ve işlenen risk sayısı: {{done}}/{{total}}",
     "risks_assessed_other": "Değerlendirilen ve işlenen risk sayısı: {{done}}/{{total}}",
+    "training_completed_one": "Tamamlanan atanmış eğitim sayısı: {{done}}/{{total}}",
+    "training_completed_other": "Tamamlanan atanmış eğitim sayısı: {{done}}/{{total}}",
+    "risks_approved_one": "Onaylanan kabul edilmiş risk sayısı: {{done}}/{{total}}",
+    "risks_approved_other": "Onaylanan kabul edilmiş risk sayısı: {{done}}/{{total}}",
     "auditor_invited_one": "Denetçi atanan çalışma sayısı: {{done}}/{{total}}",
     "auditor_invited_other": "Denetçi atanan çalışma sayısı: {{done}}/{{total}}"
   },
@@ -1019,6 +1025,8 @@
     "connectors_working": "Henüz entegrasyon kurulmadı",
     "vendors_tiered": "Henüz tedarikçi listelenmedi",
     "risks_assessed": "Henüz risk kaydedilmedi",
+    "training_completed": "Henüz eğitim atanmadı",
+    "risks_approved": "Henüz risk kabul edilmedi",
     "auditor_invited": "Henüz denetim çalışması yok"
   },
   "noneMapped": {

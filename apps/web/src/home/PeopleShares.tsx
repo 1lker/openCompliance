@@ -23,26 +23,39 @@ function countOf(done: number, total: number) {
   return t("home.share", { done: formatCount(done), total: formatCount(total) });
 }
 
-/** Acknowledgements recorded, out of those assigned for a policy revision in force, as the setup checklist counts them. */
-function useAcknowledgements(access: WorkspaceAccess) {
+/**
+ * A people step of the setup checklist, with whether the checklist above shows its count now: Home says a figure once,
+ * so it stays here only when the checklist is complete or its completed row is outside the compact view.
+ */
+function usePeopleStep(access: WorkspaceAccess, key: "policies_acknowledged" | "training_completed") {
   const byStage = useRouterState({ select: (state) => state.location.hash === "setup-stages" });
   const checklist = useQuery({
     ...setupChecklistQuery(access),
     enabled: access.workspaceId !== "demo" && reachesSection(access, "setupChecklist"),
   });
-  const step = checklist.data?.stages.flatMap((stage) => stage.steps).find((entry) => entry.key === "policies_acknowledged");
-  if (!step || step.state === "not_available") return undefined;
-  // Keep the figure here when the checklist is complete or its completed row is outside the compact view.
-  if (!checklist.isError && !checklist.data?.complete && (step.state !== "done" || byStage)) return undefined;
+  const step = checklist.data?.stages.flatMap((stage) => stage.steps).find((entry) => entry.key === key);
+  const counted = step && step.state !== "not_available" ? step : undefined;
+  return {
+    step: counted,
+    isInChecklist: Boolean(counted) && !checklist.isError && !checklist.data?.complete && (counted?.state !== "done" || byStage),
+  };
+}
+
+/** Acknowledgements recorded, out of those assigned for a policy revision in force, as the setup checklist counts them. */
+function useAcknowledgements(access: WorkspaceAccess) {
+  const { step, isInChecklist } = usePeopleStep(access, "policies_acknowledged");
+  if (!step || isInChecklist) return undefined;
   return step.counts.reduce((sum, count) => ({ done: sum.done + count.done, total: sum.total + count.total }), { done: 0, total: 0 });
 }
 
 /** Completions out of the people each training is assigned to, excluded people left out. */
 function useTrainingCompletion(access: WorkspaceAccess) {
+  const { isInChecklist } = usePeopleStep(access, "training_completed");
   const trainings = useQuery({
     ...trainingsQuery(access),
     enabled: access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts") && !isRoleRestricted(access, "people"),
   });
+  if (isInChecklist) return undefined;
   return trainings.data?.trainings.reduce((sum, training) => ({
     done: sum.done + training.counts.complete,
     total: sum.total + training.counts.assigned - training.counts.excluded,
