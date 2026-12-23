@@ -472,7 +472,9 @@ async fn generate(
     member: &Member,
     call: Call,
 ) -> Result<Option<(String, Vec<DraftingSource>)>, AppError> {
-    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    let mut tx = open_compliance_core::connection_wait::begin(&state.pool)
+        .await
+        .map_err(database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, member).await?;
     let settings = Settings::load(&mut tx, &member.workspace_id).await?;
     let testing = matches!(call, Call::Test);
@@ -520,7 +522,9 @@ async fn generate(
     } else {
         completion.await?
     };
-    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    let mut tx = open_compliance_core::connection_wait::begin(&state.pool)
+        .await
+        .map_err(database_unavailable)?;
     access::require_same_member(&mut tx, state, headers, member).await?;
     if Settings::load(&mut tx, &member.workspace_id).await?.version != settings.version {
         return Err(errors::conflict(ErrorCode::DraftUnavailable));

@@ -417,6 +417,39 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   text their language lacks still shows in English.
 - Vulnerabilities, incidents and corrective actions show their severity as the same level chip as risks: bars for low,
   medium and high, and a filled square for critical. Incidents keep their columns when a severity has a long name.
+- Custom rules, HIPAA risk assessments, Prowler scans, security questionnaires, SOC 2 documents, applicability
+  statements, import reports, evidence requests, external findings and a framework's preview show their facts beside
+  the content without a box, as the other records do. A phone shows the two that matter most under the title and the
+  rest after the content.
+- A test's page opens with what its last run found, in one sentence. A test that reads several repositories or accounts
+  shows how many failed, passed or have no current result, and lists each with its own state.
+- Tests, connector coverage, the setup checklist and audit request lists load faster in a workspace with many test
+  results, and a long activity export takes about half the time.
+- A two-person team can finish an access review. When no program manager is left who took no part, one who did signs,
+  also when they decided on some of the accounts. Nobody decides on their own access, the review's main reviewer never
+  signs, and somebody else must have decided at least one account and every kept account that matches no member; the page
+  puts those back under To decide for that person. The page says so before the sign-off, and the record,
+  the evidence and the export show an auditor who decided each account and that the signer took part. The record
+  and the evidence also name program managers who had taken no part but lost that role or left while the review was
+  open, with the day. Somebody let in again with `issue-access` counts as working here again; the command refuses it
+  while another member has the same email address.
+- Undoing a departure says when the app membership stays closed, also when it was ended under Members or its custom role
+  was deleted. Policies that waited for the person keep the due date they had. Activity shows when somebody left a
+  leaver's app membership open on purpose (migration 0621). Somebody added again under a new member ID with the same
+  email address no longer signs an access review off as if they had not taken part.
+- When the answer to a change of several records is lost, the dialog says "Not confirmed. Try again." instead of
+  "Nothing was changed", because the change may have been saved. Trying again finishes it without saving it twice, and
+  closing the dialog reads the list again. This covers new owners, vulnerability statuses, evidence requests and the
+  changes in My work. When the server loses its database connection while it saves such a change, it answers `504`
+  instead of `500`, so the app no longer takes that for a change that was refused.
+- One connected system whose stored data cannot be read no longer hides the other systems when an access review starts:
+  it is listed as "Not working".
+- With text at 200% on a phone, lists, records, My work, Inbox, Home, Frameworks, Settings and the organisation chart no
+  longer split words, cut names and dates, or scroll sideways. Owner filters show each person's initials. An AWS
+  asset's history says "Marked as not seen", because the same event is written when its account is no longer read.
+- Keyboard and screen reader use: the focus no longer gets lost after you save an answer in a security questionnaire,
+  fill its answers, or switch between the password and the sign-in link, and first setup moves it to a missing name. A
+  screen reader hears the column name before each fact in a list, and which questionnaire fields are optional.
 
 ## 0.2.0 (2026-12-23)
 

@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
 import { formatInlineCount } from "../i18n/privacy";
@@ -57,6 +57,7 @@ export default function AnswerQuestionDrawer({
   onSaved,
   onStale,
   onAuthFailure,
+  returnFocusFallbackRef,
 }: {
   access: WorkspaceAccess;
   questionnaireId: string;
@@ -69,6 +70,8 @@ export default function AnswerQuestionDrawer({
   /** Reads the question again after a save was refused because it changed. */
   onStale: () => Promise<void>;
   onAuthFailure: (error?: ApiError) => void;
+  /** Takes the focus when a saved answer moved the question to another tab. */
+  returnFocusFallbackRef: RefObject<HTMLElement | null>;
 }) {
   const drafting = useDraftingAction(access);
   const { t } = useTranslation("privacy");
@@ -220,6 +223,7 @@ export default function AnswerQuestionDrawer({
       title={question.section ? question.section : t("questionnaires.questionNumber", { position: formatInlineCount(question.position) })}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
+      returnFocusFallbackRef={returnFocusFallbackRef}
       onSubmit={submit}
       cancelLabel={t("actions.cancel")}
       submitLabel={t("questionnaires.save")}
@@ -243,6 +247,7 @@ export default function AnswerQuestionDrawer({
           value={searchBox.draft}
           onChange={searchBox.onChange}
           onKeyDown={searchBox.onKeyDown}
+          isOptional
           isDisabled={busy}
         />
         {searchText !== "" && (results.length > 0 ? (
@@ -266,7 +271,7 @@ export default function AnswerQuestionDrawer({
             ))}
           </RadioList>
         ) : library.isFetched && (
-          <Text type="supporting" color="secondary">{t("questionnaires.noResults")}</Text>
+          <Text type="supporting" color="secondary" role="status">{t("questionnaires.noResults")}</Text>
         ))}
       </FormSection>
       <FormSection title={t("questionnaires.answer")} description={drafting.available ? t(visitor ? "aiDraft.visitorIntro" : "aiDraft.intro") : undefined}
@@ -294,6 +299,7 @@ export default function AnswerQuestionDrawer({
             value={choice}
             placeholder={t("questionnaires.chooseChoice")}
             status={choiceMissing && choice === null ? { type: "error", message: t("questionnaires.choiceRequired") } : undefined}
+            isOptional={!approved}
             isDisabled={busy}
             onChange={(option) => {
               // Text that is only the choice before it does not stay beside another one.
@@ -307,6 +313,7 @@ export default function AnswerQuestionDrawer({
           label={t("questionnaires.answer")}
           value={answer}
           onChange={writeAnswer}
+          isOptional={!approved || choice !== null}
           status={problem ? { type: "error", message: problem } : undefined}
           isDisabled={busy}
         />
