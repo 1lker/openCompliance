@@ -271,6 +271,7 @@ export default function TrainingPeek({
                       title={<Text><bdi>{person.displayName}</bdi></Text>}
                       status={<PeopleStatus kind="training" state={person.state} />}
                       meta={<InlineFacts items={personFacts(person)} />}
+                      wrapFacts={person.state !== "complete" && Boolean(person.completion)}
                       menu={person.state === "excluded" ? undefined : (
                         <MoreMenu
                           alignment="end"
