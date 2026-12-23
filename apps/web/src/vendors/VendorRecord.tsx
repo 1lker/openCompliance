@@ -83,6 +83,7 @@ import { VendorOutcome } from "./VendorOutcome";
 import { VendorSection } from "./VendorSection";
 import { VendorSignals } from "./VendorSignals";
 import { TextLink } from "../ui/layout/TextLink";
+import { VENDOR_OWNER } from "../shared/ownerEligibility";
 
 export type VendorCapabilities = {
   canManage: boolean;
@@ -325,6 +326,7 @@ export function VendorRecord({
             value: (
               <OwnerField
                 access={access}
+                eligible={VENDOR_OWNER}
                 owner={vendor.owner}
                 canChange={canManage && vendor.status !== "ended"}
                 onSave={async (ownerMemberId, requestId) => {

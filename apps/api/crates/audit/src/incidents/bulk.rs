@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    store::{INCIDENT_OWNERS, db_now, record_incident_event, tell_owner},
+    store::{db_now, record_incident_event, tell_owner},
     types::IncidentState,
     validation::bind_request,
 };
@@ -32,6 +32,7 @@ use crate::{
         OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
     },
     errors::{self, invalid},
+    route_guard::INCIDENT_OWNERS,
     valid_id,
 };
 

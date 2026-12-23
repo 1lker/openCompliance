@@ -10,6 +10,7 @@
     "noOwner": "No owner",
     "left": "Left the workspace",
     "formerOperator": "No longer an operator",
+    "cannotOpen": "Can't open this record",
     "unnamed": "Name not set",
     "you": "You"
   },

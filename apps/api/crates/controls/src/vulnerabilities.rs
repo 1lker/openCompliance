@@ -20,7 +20,7 @@ use crate::{
     errors::{self, conflict, invalid, invalid_code},
     notices::{self, Change},
     people,
-    route_guard::MANAGE_PROGRAM,
+    route_guard::{MANAGE_PROGRAM, VULNERABILITY_OWNERS},
     valid_id,
     validation::positive_id,
 };
@@ -295,11 +295,11 @@ pub async fn create(
         return Err(invalid_code(ErrorCode::InvalidFoundDate));
     }
 
-    access::require_workspace_role(
+    access::require_admitted_member(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        Role::Operator,
+        &VULNERABILITY_OWNERS,
     )
     .await?;
     if let Some(scope_id) = affected_scope_id {
@@ -551,15 +551,15 @@ pub async fn update(
     }
     require_version_read(&locked, input.expected_updated_at)?;
 
-    // Only a new owner has to be an active operator. A vulnerability whose owner has left keeps that
+    // Only a new owner has to be able to open it. A vulnerability whose owner has left keeps that
     // owner through a status or details edit, as it does through the bulk status change, so someone
     // else can move the work along; naming another owner is the reassignment.
     if locked.owner_member_id != input.owner_member_id {
-        access::require_workspace_role(
+        access::require_admitted_member(
             &mut tx,
             &member.workspace_id,
             &input.owner_member_id,
-            Role::Operator,
+            &VULNERABILITY_OWNERS,
         )
         .await?;
     }
@@ -693,13 +693,23 @@ pub async fn change_owner(
         return Err(conflict(ErrorCode::VulnerabilityNotOpen));
     }
 
-    access::require_workspace_role(
-        &mut tx,
-        &member.workspace_id,
-        &input.owner_member_id,
-        Role::Operator,
-    )
-    .await?;
+    if locked.owner_member_id != input.owner_member_id {
+        access::require_admitted_member(
+            &mut tx,
+            &member.workspace_id,
+            &input.owner_member_id,
+            &VULNERABILITY_OWNERS,
+        )
+        .await?;
+    } else {
+        access::require_workspace_role(
+            &mut tx,
+            &member.workspace_id,
+            &input.owner_member_id,
+            Role::Operator,
+        )
+        .await?;
+    }
 
     if locked.owner_member_id != input.owner_member_id {
         sqlx::query(

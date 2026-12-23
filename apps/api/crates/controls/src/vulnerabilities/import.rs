@@ -37,8 +37,9 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member, Role},
+    access::{self, Member},
     errors::{self, conflict, invalid, invalid_code},
+    route_guard::{ANY_OPERATOR, Admits, VULNERABILITY_OWNERS},
     valid_id,
     validation::positive_id,
 };
@@ -287,14 +288,17 @@ async fn load_active_scope_map(
     Ok((by_id, by_name))
 }
 
-async fn load_operator_ids(
+/// The members `admits` admits.
+async fn load_member_ids(
     connection: &mut PgConnection,
     workspace_id: &str,
+    admits: &Admits,
 ) -> Result<HashSet<String>, AppError> {
-    let ids = sqlx::query_scalar::<_, String>(
-        "SELECT member_id FROM workspace_members
-         WHERE workspace_id = $1 AND role = 'operator'",
-    )
+    let ids = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
+        "SELECT member.member_id FROM workspace_members member
+         WHERE member.workspace_id = $1 AND {}",
+        admits.member_sql("member")
+    )))
     .bind(workspace_id)
     .fetch_all(connection)
     .await
@@ -347,8 +351,13 @@ async fn build_import_plan(
             if !valid_id(owner) {
                 return Err(invalid());
             }
-            access::require_workspace_role(connection, &member.workspace_id, owner, Role::Operator)
-                .await?;
+            access::require_admitted_member(
+                connection,
+                &member.workspace_id,
+                owner,
+                &VULNERABILITY_OWNERS,
+            )
+            .await?;
             owner.to_owned()
         }
         None => member.member_id.clone(),
@@ -386,7 +395,8 @@ async fn build_import_plan(
     let max_day = max_found_day(connection).await?;
     let (scope_by_id, scope_by_name) =
         load_active_scope_map(connection, &member.workspace_id).await?;
-    let operators = load_operator_ids(connection, &member.workspace_id).await?;
+    let operators = load_member_ids(connection, &member.workspace_id, &ANY_OPERATOR).await?;
+    let owners = load_member_ids(connection, &member.workspace_id, &VULNERABILITY_OWNERS).await?;
     let existing_list =
         load_existing_scanner_findings(connection, &member.workspace_id, &scanner_name).await?;
     let existing_by_key: HashMap<String, &ExistingScannerFinding> = existing_list
@@ -530,12 +540,20 @@ async fn build_import_plan(
         let raw_owner = cell_of(&columns, row, Column::Owner).trim();
         let (owner_member_id, owner_explicit) = if !has_owner || raw_owner.is_empty() {
             (default_owner.clone(), false)
-        } else if operators.contains(raw_owner) {
+        } else if owners.contains(raw_owner)
+            // A later scan may name the owner the vulnerability already has.
+            || (operators.contains(raw_owner)
+                && existing_by_key
+                    .get(&cell_of(&columns, row, Column::ExternalKey).trim().to_lowercase())
+                    .is_some_and(|existing| existing.owner_member_id == raw_owner))
+        {
             (raw_owner.to_owned(), true)
         } else {
-            errors.push(format!(
-                "Owner '{raw_owner}' is not an active operator in this workspace."
-            ));
+            errors.push(if operators.contains(raw_owner) {
+                format!("Owner '{raw_owner}' can't open vulnerabilities, so they can't own one.")
+            } else {
+                format!("Owner '{raw_owner}' is not an active operator in this workspace.")
+            });
             (default_owner.clone(), true)
         };
 

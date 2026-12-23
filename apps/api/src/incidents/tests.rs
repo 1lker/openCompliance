@@ -1395,6 +1395,37 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
     assert_eq!(st, StatusCode::CONFLICT, "{flip_err}");
     assert_eq!(flip_err["error"], "exercise_flag_immutable");
 
+    // A member who cannot open incidents is no owner of one.
+    let owner_change = |request: &str| {
+        json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": request,
+            "ownerMemberId": "sam"
+        })
+    };
+    let owner_path = format!("{INCIDENTS}/{inc_id}/owner");
+    let set_sam = async |preset: Preset| {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1 AND member_id = 'sam'",
+        )
+        .bind(&f.workspace)
+        .bind([preset])
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    };
+    let (st, refused) = send_json(
+        &f.app,
+        Method::POST,
+        &owner_path,
+        Some(&f.operator),
+        Some(owner_change("sf-owner-refused")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "{refused}");
+    set_sam(Preset::ComplianceManager).await;
+
     // Change owner and severity via single-fact endpoints.
     let (st, owner_ok) = send_json(
         &f.app,
@@ -1411,6 +1442,21 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
     .await;
     assert_eq!(st, StatusCode::OK, "{owner_ok}");
     assert_eq!(owner_ok["incident"]["owner"]["displayName"], "Sam Patel");
+    assert_eq!(owner_ok["incident"]["owner"]["canOpen"], true);
+
+    // An owner who can no longer open it stays, and the record says so.
+    set_sam(Preset::ControlOwner).await;
+    let (st, kept) = send_json(
+        &f.app,
+        Method::POST,
+        &owner_path,
+        Some(&f.operator),
+        Some(owner_change("sf-owner-kept")),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{kept}");
+    assert_eq!(kept["incident"]["owner"]["canOpen"], false);
+    set_sam(Preset::ComplianceManager).await;
 
     let (st, sev_ok) = send_json(
         &f.app,

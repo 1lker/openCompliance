@@ -9,7 +9,7 @@ import { useActionToast } from "../feedback";
 import { Person, personName, type PersonRecord } from "../Person";
 import { PersonPicker, type ReadRoleLabels } from "../pickers/PersonPicker";
 import "./owner-field.css";
-import type { CONTROL_OWNER, TASK_OWNER } from "../../shared/ownerEligibility";
+import type { OwnerEligibility } from "../../shared/ownerEligibility";
 
 /**
  * Saves the chosen member as the record's owner. It resolves once the record on screen names the new owner and
@@ -34,7 +34,7 @@ export type OwnerFieldProps = {
   /** The roles an owner may hold, when more than one may: it replaces `role`. */
   roles?: readonly AssignmentRole[];
   /** Which operators may own the record, when not every operator may: the filter the server applies to the save. */
-  eligible?: typeof CONTROL_OWNER | typeof TASK_OWNER;
+  eligible?: OwnerEligibility;
   readRoleLabels?: ReadRoleLabels;
   isBoundedToCell?: boolean;
   /** What the field names: `Owner` unless the record calls it something else, such as `Holder`. */

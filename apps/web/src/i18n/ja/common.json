@@ -10,6 +10,7 @@
     "noOwner": "責任者なし",
     "left": "ワークスペースから退出済み",
     "formerOperator": "オペレーターではなくなりました",
+    "cannotOpen": "この記録を開けません",
     "unnamed": "名前未設定",
     "you": "自分"
   },

@@ -11,11 +11,11 @@ use super::{
     revise, tiering, today, valid_date, vendor_member, writer,
 };
 use crate::{
-    ApiError, AppError, AppState, ErrorCode,
-    access::{self, Role},
+    ApiError, AppError, AppState, ErrorCode, access,
     config::DueSoonWindow,
     errors::{self, conflict, invalid},
     limits::TEXT_MAX,
+    route_guard::VENDOR_OWNERS,
     valid_id,
     validation::{optional_text, text},
 };
@@ -89,11 +89,11 @@ pub async fn create(
             }),
         ));
     };
-    access::require_workspace_role(
+    access::require_admitted_member(
         &mut tx,
         &member.workspace_id,
         &input.fields.owner_member_id,
-        Role::Operator,
+        &VENDOR_OWNERS,
     )
     .await?;
     let draft = input

@@ -968,6 +968,7 @@ function decodePersonRef(value: unknown): VendorOwnerRef {
     || !isNonEmptyString(value.id)
     || typeof value.displayName !== "string"
     || (value.active !== undefined && typeof value.active !== "boolean")
+    || (value.canOpen !== undefined && typeof value.canOpen !== "boolean")
   ) {
     throw new ApiError(500);
   }
@@ -975,6 +976,7 @@ function decodePersonRef(value: unknown): VendorOwnerRef {
     id: value.id,
     displayName: value.displayName,
     ...(value.active !== undefined ? { active: value.active } : {}),
+    ...(value.canOpen !== undefined ? { canOpen: value.canOpen } : {}),
   };
 }
 

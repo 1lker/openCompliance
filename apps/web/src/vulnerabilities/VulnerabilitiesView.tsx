@@ -117,6 +117,7 @@ import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import { TextLink } from "../ui/layout/TextLink";
+import { VULNERABILITY_OWNER } from "../shared/ownerEligibility";
 
 function statusOptions() {
   return VULNERABILITY_STATUSES.map((value) => ({ value, label: statusLabels[value] }));
@@ -229,6 +230,7 @@ export default function VulnerabilitiesView({
   const ownerBatch = useMemo<OwnerBatchRegister<BulkVulnerabilityResult>>(() => ({
     noun: VULNERABILITY_NOUN,
     requestPrefix: "vuln-owner",
+    eligible: VULNERABILITY_OWNER,
     describe: (count) => t("vulnerabilities.chooseBulkOwner", { count, number: formatInlineCount(count) }),
     reassign: (_access, ids, ownerMemberId, requestId, signal) =>
       changeOwners({ ids, ownerMemberId, requestId, signal }),
@@ -380,6 +382,7 @@ export default function VulnerabilitiesView({
   const ownerField = (item: Vulnerability, size?: "supporting") => (
     <OwnerField
       access={access}
+      eligible={VULNERABILITY_OWNER}
       owner={item.owner}
       operator={item.ownerActive}
       canChange={canChangeOwner(item)}

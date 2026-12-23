@@ -135,6 +135,17 @@ impl Admits {
         ) && self.external.is_empty()
     }
 
+    /// SQL predicate: the member at `member` of workspace `workspace` (both SQL expressions) is one
+    /// this admits. False for a member who left.
+    pub fn holder_sql(&self, workspace: &str, member: &str) -> String {
+        format!(
+            "EXISTS (SELECT 1 FROM workspace_members holder
+                     WHERE (holder.workspace_id, holder.member_id) = ({workspace}, {member})
+                       AND {})",
+            self.member_sql("holder")
+        )
+    }
+
     /// SQL predicate: the `workspace_members` row `alias` is a member this admits, by the same
     /// matrix as [`Admits::admits`], for a query that asks who may hold or answer a record.
     pub fn member_sql(&self, alias: &str) -> String {
@@ -231,6 +242,21 @@ pub const READ_VENDORS: Admits = Admits {
     ]),
     external: &[Role::Reviewer],
 };
+/// Internal members of the workspace in any preset.
+pub const ANY_OPERATOR: Admits = Admits {
+    internal: Internal::Anyone,
+    external: &[],
+};
+/// Members who may own a vendor: the internal members who can open it.
+pub const VENDOR_OWNERS: Admits = Admits {
+    internal: READ_VENDORS.internal,
+    external: &[],
+};
+/// Members who may own a vulnerability: those who open every one. An approver opens only those
+/// with an acceptance proposal.
+pub const VULNERABILITY_OWNERS: Admits = MANAGE_PROGRAM;
+/// Members who may own an incident: the internal members who can open it.
+pub const INCIDENT_OWNERS: Admits = MANAGE_PROGRAM;
 /// Reads of the change register: program management, approval (narrowed to changes that wait for a
 /// decision or carry one), participants (their own requests) and external reviewers (changes
 /// sampled in their open audit engagements).

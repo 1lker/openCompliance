@@ -19,7 +19,7 @@ import {
   reassignControlOwners,
   type BulkControlOwnerOutcome,
 } from "./transport";
-import { CONTROL_OWNER } from "../shared/ownerEligibility";
+import { CONTROL_OWNER, type OwnerEligibility } from "../shared/ownerEligibility";
 
 type OwnerField = "owner";
 
@@ -57,7 +57,7 @@ export type OwnerBatchRegister<Outcome> = {
   /** Prefix of the request ID that makes a retried batch replay the first attempt's outcome. */
   requestPrefix: string;
   /** Which operators may own these records, when not every operator may. */
-  eligible?: typeof CONTROL_OWNER;
+  eligible?: OwnerEligibility;
   /** The dialog's explanation of what the batch changes, for this many selected records. */
   describe: (count: number) => string;
   reassign: (access: WorkspaceAccess, ids: readonly string[], ownerMemberId: string, requestId: string, signal: AbortSignal) => Promise<Outcome>;

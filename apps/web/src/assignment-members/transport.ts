@@ -75,6 +75,9 @@ export async function listAssignmentMembers(
   if (query.reach !== undefined) {
     params.set("reach", query.reach);
   }
+  if (query.ownerOf !== undefined) {
+    params.set("ownerOf", query.ownerOf);
+  }
 
   const response = await fetch(`/api/workspace/members?${params.toString()}`, {
     method: "GET",

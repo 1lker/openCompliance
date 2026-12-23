@@ -59,6 +59,8 @@
     "extra_cells": "この行のセルが見出しより多くなっています。区切り文字を含むテキストは引用符で囲んでください。",
     "owner_unknown": "「{{value}}」はチームメンバーではないため、責任者は {{owner}} になります。",
     "owner_unknown_none": "「{{value}}」はチームメンバーではないため、責任者なしになります。",
+    "owner_no_access": "「{{value}}」はこれらの記録にアクセスできないため、責任者は {{owner}} になります。",
+    "owner_no_access_none": "「{{value}}」はこれらの記録にアクセスできないため、責任者なしになります。",
     "owner_ambiguous": "「{{value}}」という名前のチームメンバーが複数いるため、責任者は {{owner}} になります。",
     "owner_ambiguous_none": "「{{value}}」という名前のチームメンバーが複数いるため、責任者なしになります。",
     "repeated_in_file_people": "{{line}} 行目に同じメールアドレスがあります。",

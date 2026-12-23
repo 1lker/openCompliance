@@ -16,23 +16,27 @@ export { unnamedPersonLabel, personName };
 
 /**
  * A person as the API returns them: always with a display name. `active` (still a member of the
- * workspace) is sent to operators only; other roles never learn whether someone left.
+ * workspace) is sent to operators only; other roles never learn whether someone left. `canOpen`, sent to
+ * operators for the owner of a vendor, a vulnerability or an incident, is whether they may open that record.
  */
-export type PersonRecord = { id: string; displayName: string; active?: boolean };
+export type PersonRecord = { id: string; displayName: string; active?: boolean; canOpen?: boolean };
 
 export const noOwnerLabel = (): string => commonText("person.noOwner");
 /** A member ID with no person in the response: a gap to close on the server, never shown as the ID. */
 export const unknownMemberLabel = (): string => commonText("status.unknownMember");
 export const inactivePersonLabel = (): string => commonText("person.left");
+const cannotOpenLabel = (): string => commonText("person.cannotOpen");
 export const formerOperatorLabel = (): string => commonText("person.formerOperator");
 
 /**
  * Why a named person can no longer act here: they left the workspace, or (when the record says
- * whether they may still own or be assigned work) they are a member but no longer an operator.
+ * whether they may still own or be assigned work) they are a member but no longer an operator, or
+ * they are one who cannot open the record.
  */
 export function personStatus(person: PersonRecord | null | undefined, operator?: boolean): string | null {
   if (person?.active === false) return inactivePersonLabel();
   if (operator === false) return formerOperatorLabel();
+  if (person?.canOpen === false) return cannotOpenLabel();
   return null;
 }
 

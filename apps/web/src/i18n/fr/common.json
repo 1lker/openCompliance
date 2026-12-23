@@ -10,6 +10,7 @@
     "noOwner": "Pas de responsable",
     "left": "Départ de l’espace de travail",
     "formerOperator": "N’est plus opérateur",
+    "cannotOpen": "Ne peut pas ouvrir cette fiche",
     "unnamed": "Nom non défini",
     "you": "Vous"
   },

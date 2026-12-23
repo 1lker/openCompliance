@@ -59,6 +59,8 @@
     "extra_cells": "Deze rij heeft meer cellen dan de kop. Zet tekst met een scheidingsteken tussen aanhalingstekens.",
     "owner_unknown": "‘{{value}}’ is geen teamlid; {{owner}} wordt de eigenaar.",
     "owner_unknown_none": "‘{{value}}’ is geen teamlid; het record krijgt geen eigenaar.",
+    "owner_no_access": "‘{{value}}’ heeft geen toegang tot deze records; {{owner}} wordt de eigenaar.",
+    "owner_no_access_none": "‘{{value}}’ heeft geen toegang tot deze records; het record krijgt geen eigenaar.",
     "owner_ambiguous": "Meer dan één teamlid heet ‘{{value}}’; {{owner}} wordt de eigenaar.",
     "owner_ambiguous_none": "Meer dan één teamlid heet ‘{{value}}’; het record krijgt geen eigenaar.",
     "repeated_in_file_people": "Regel {{line}} heeft hetzelfde e-mailadres.",

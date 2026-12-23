@@ -67,6 +67,8 @@ import {
   DateTimeField,
   type UtcDateTimeDraft,
 } from "../../ui/DateTimeField";
+import { INCIDENT_OWNER } from "../../shared/ownerEligibility";
+import { personStatus } from "../../ui/Person";
 
 export interface IncidentFormDrawerProps {
   access: WorkspaceAccess;
@@ -593,7 +595,9 @@ function IncidentFormDrawerBody({
       <PersonPicker
         access={access}
         role="operator"
+        {...INCIDENT_OWNER}
         label={t("owner")}
+        description={incident?.owner.id === draft.ownerMemberId ? personStatus(incident.owner) ?? undefined : undefined}
         value={draft.ownerMemberId}
         onChange={(value) => { setDraft((current) => ({ ...current, ownerMemberId: value })); clearField("owner"); }}
         onAuthFailure={onAccessChange}

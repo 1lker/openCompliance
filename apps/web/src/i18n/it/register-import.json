@@ -68,6 +68,8 @@
     "extra_cells": "Questa riga ha più celle dell’intestazione. Metti tra virgolette il testo che contiene un separatore.",
     "owner_unknown": "“{{value}}” non fa parte del team; il responsabile sarà {{owner}}.",
     "owner_unknown_none": "“{{value}}” non fa parte del team; il record non avrà un responsabile.",
+    "owner_no_access": "“{{value}}” non ha accesso a questi record; il responsabile sarà {{owner}}.",
+    "owner_no_access_none": "“{{value}}” non ha accesso a questi record; il record non avrà un responsabile.",
     "owner_ambiguous": "Più membri del team si chiamano “{{value}}”; il responsabile sarà {{owner}}.",
     "owner_ambiguous_none": "Più membri del team si chiamano “{{value}}”; il record non avrà un responsabile.",
     "repeated_in_file_people": "La riga {{line}} ha lo stesso indirizzo e-mail.",

@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::access::Role;
+use crate::{access::Role, route_guard::Admits};
 
 /// A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when
 /// the member never set one.
@@ -19,6 +19,11 @@ pub struct PersonRef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub active: Option<bool>,
+    /// Whether the member may open the record that names them, on the owners of vendors,
+    /// vulnerabilities and incidents. Sent to operators only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub can_open: Option<bool>,
 }
 
 /// A record that names people.
@@ -39,6 +44,7 @@ pub fn as_seen_by<'a, T: NamesPeople + 'a>(
     for record in records {
         for person in record.people() {
             person.active = None;
+            person.can_open = None;
         }
     }
 }
@@ -117,6 +123,15 @@ pub fn person_json(workspace: &str, member: &str) -> String {
     )
 }
 
+/// [`person_json`] for the owner of a record, never NULL, with whether `owners` admits them.
+pub fn owner_json(workspace: &str, member: &str, owners: &Admits) -> String {
+    format!(
+        "(({}) || jsonb_build_object('canOpen', {}))",
+        person_json(workspace, member),
+        owners.holder_sql(workspace, member),
+    )
+}
+
 /// Test helper: `value` as a tester, reviewer or participant reads it: every person object
 /// without its membership status.
 #[cfg(any(test, feature = "test-support"))]
@@ -126,7 +141,7 @@ pub fn without_status(value: &serde_json::Value) -> serde_json::Value {
             let person = map.contains_key("id") && map.contains_key("displayName");
             serde_json::Value::Object(
                 map.iter()
-                    .filter(|(key, _)| !(person && key.as_str() == "active"))
+                    .filter(|(key, _)| !(person && matches!(key.as_str(), "active" | "canOpen")))
                     .map(|(key, item)| (key.clone(), without_status(item)))
                     .collect(),
             )
@@ -149,6 +164,9 @@ pub fn mark_left(value: &mut serde_json::Value, id: &str) {
                 && map.contains_key("active")
             {
                 map.insert("active".into(), serde_json::Value::Bool(false));
+                if let Some(can_open) = map.get_mut("canOpen") {
+                    *can_open = serde_json::Value::Bool(false);
+                }
             }
             map.values_mut().for_each(|value| mark_left(value, id));
         }

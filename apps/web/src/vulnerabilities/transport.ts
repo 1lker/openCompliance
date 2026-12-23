@@ -156,9 +156,13 @@ function decodePerson(value: unknown, expectedId: string, context: string): Pers
   const rec = asRecord(value, context);
   if (rec.id !== expectedId || typeof rec.displayName !== "string") failDecode(context);
   if (rec.active !== undefined && rec.active !== null && typeof rec.active !== "boolean") failDecode(context);
-  return typeof rec.active === "boolean"
-    ? { id: expectedId, displayName: rec.displayName, active: rec.active }
-    : { id: expectedId, displayName: rec.displayName };
+  if (rec.canOpen !== undefined && typeof rec.canOpen !== "boolean") failDecode(context);
+  return {
+    id: expectedId,
+    displayName: rec.displayName,
+    ...(typeof rec.active === "boolean" ? { active: rec.active } : {}),
+    ...(typeof rec.canOpen === "boolean" ? { canOpen: rec.canOpen } : {}),
+  };
 }
 
 function decodeNullablePerson(value: unknown, expectedId: string | null, context: string): PersonRecord | null {

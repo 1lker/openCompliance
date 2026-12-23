@@ -103720,7 +103720,7 @@
           {
             "name": "after",
             "in": "query",
-            "description": "Copy nextAfter from the preceding page using the same role, prefix, and capability filter",
+            "description": "Copy nextAfter from the preceding page using the same role, prefix, capability and ownerOf filter",
             "required": false,
             "schema": {
               "type": "string"
@@ -103743,6 +103743,15 @@
             "schema": {
               "$ref": "#/components/schemas/Reach"
             }
+          },
+          {
+            "name": "ownerOf",
+            "in": "query",
+            "description": "Restrict operator results to members who may own this kind of record, on top of any capability filter (requires role=operator)",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OwnedRecord"
+            }
           }
         ],
         "responses": {
@@ -103757,7 +103766,7 @@
             }
           },
           "400": {
-            "description": "Invalid role, capability, reach, prefix or cursor",
+            "description": "Invalid role, capability, reach, ownerOf, prefix or cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -153382,6 +153391,7 @@
           "repeated_in_file",
           "extra_cells",
           "owner_unknown",
+          "owner_no_access",
           "owner_ambiguous",
           "person_left",
           "source_decides",
@@ -176455,6 +176465,15 @@
           "policy"
         ]
       },
+      "OwnedRecord": {
+        "type": "string",
+        "description": "A record whose owner has to be able to open it.",
+        "enum": [
+          "vendor",
+          "vulnerability",
+          "incident"
+        ]
+      },
       "OwnedWork": {
         "type": "object",
         "description": "The work a member owns, one group per kind.",
@@ -180301,6 +180320,10 @@
           "active": {
             "type": "boolean",
             "description": "Whether the member still belongs to this workspace, in any role. Whether they may still\nown or be assigned work is a separate field of the record. Sent to operators only."
+          },
+          "canOpen": {
+            "type": "boolean",
+            "description": "Whether the member may open the record that names them, on the owners of vendors,\nvulnerabilities and incidents. Sent to operators only."
           },
           "displayName": {
             "type": "string"

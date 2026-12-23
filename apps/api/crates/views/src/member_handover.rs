@@ -51,12 +51,12 @@ use crate::{
     members::{example_roster, store, types::MemberError, types::MemberRow, types::valid_presets},
     my_work::{
         WorkKind,
-        bulk::{self, ANY_OPERATOR, ParsedItem},
+        bulk::{self, ParsedItem},
     },
     needs_attention::open_remediations,
     people::profile_display_name_sql,
     remediation_tasks::REMEDIATION_OWNERS,
-    route_guard::Admits,
+    route_guard::{ANY_OPERATOR, Admits},
     valid_id,
     validation::{positive_id, text},
 };

@@ -68,6 +68,8 @@
     "extra_cells": "Esta fila tiene más celdas que el encabezado. Pon entre comillas el texto que contenga un separador.",
     "owner_unknown": "«{{value}}» no es del equipo; el responsable será {{owner}}.",
     "owner_unknown_none": "«{{value}}» no es del equipo; el registro quedará sin responsable.",
+    "owner_no_access": "«{{value}}» no tiene acceso a estos registros; el responsable será {{owner}}.",
+    "owner_no_access_none": "«{{value}}» no tiene acceso a estos registros; el registro quedará sin responsable.",
     "owner_ambiguous": "Hay más de un miembro del equipo llamado «{{value}}»; el responsable será {{owner}}.",
     "owner_ambiguous_none": "Hay más de un miembro del equipo llamado «{{value}}»; el registro quedará sin responsable.",
     "repeated_in_file_people": "La línea {{line}} tiene la misma dirección de correo.",

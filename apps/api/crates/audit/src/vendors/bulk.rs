@@ -25,11 +25,12 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member, Role},
+    access::{self, Member},
     control_register::revisions::{
         OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
     },
     errors::{self, conflict, invalid},
+    route_guard::VENDOR_OWNERS,
     valid_id,
 };
 
@@ -146,11 +147,11 @@ pub async fn reassign_owner(
     if locked.len() != sorted.len() {
         return Err(errors::not_found());
     }
-    access::require_workspace_role(
+    access::require_admitted_member(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        Role::Operator,
+        &VENDOR_OWNERS,
     )
     .await?;
 

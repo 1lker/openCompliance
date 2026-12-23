@@ -46,6 +46,8 @@ type RoleSource = {
   capability?: ListAssignmentMembersQuery["capability"];
   /** Minimum reach required for `capability` on `role=operator` queries. */
   reach?: ListAssignmentMembersQuery["reach"];
+  /** Restricts `role=operator` queries to internal members who may own this kind of record. */
+  ownerOf?: ListAssignmentMembersQuery["ownerOf"];
   people?: never;
   readPage?: never;
   pageKey?: never;
@@ -68,6 +70,7 @@ type PageSource = {
   roles?: never;
   capability?: never;
   reach?: never;
+  ownerOf?: never;
   people?: never;
 };
 
@@ -79,6 +82,7 @@ type ListSource = {
   roles?: never;
   capability?: never;
   reach?: never;
+  ownerOf?: never;
   onAuthFailure?: never;
   onReturnedIdsChange?: never;
   disabledMemberReason?: never;
@@ -224,7 +228,7 @@ export function PersonPicker(props: PersonPickerProps) {
   const singleRole = activeRoles.length === 1 ? activeRoles[0] : undefined;
   const scopeKey = access
     ? JSON.stringify([
-      access.workspaceId, access.memberId, access.role, rolesKey, props.capability ?? "", props.reach ?? "", props.pageKey ?? "",
+      access.workspaceId, access.memberId, access.role, rolesKey, props.capability ?? "", props.reach ?? "", props.ownerOf ?? "", props.pageKey ?? "",
     ])
     : "";
   // A new scope forgets every name, every returned ID and the chosen member.
@@ -282,6 +286,7 @@ export function PersonPicker(props: PersonPickerProps) {
               ...(targetRole === "operator" && current.capability !== undefined
                 ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
                 : {}),
+              ...(targetRole === "operator" && current.ownerOf !== undefined ? { ownerOf: current.ownerOf } : {}),
               ...(search !== "" ? { prefix: search } : {}),
             }, withRequestTimeout(own.signal)),
           })));
@@ -389,6 +394,7 @@ export function PersonPicker(props: PersonPickerProps) {
         ...(targetRole === "operator" && current.capability !== undefined
           ? { capability: current.capability, ...(current.reach !== undefined ? { reach: current.reach } : {}) }
           : {}),
+        ...(targetRole === "operator" && current.ownerOf !== undefined ? { ownerOf: current.ownerOf } : {}),
         prefix: value,
       }, withRequestTimeout(controller.signal))))).then(
       (pages) => {

@@ -68,6 +68,8 @@
     "extra_cells": "Cette ligne a plus de cellules que l’en-tête. Mettez entre guillemets le texte qui contient un séparateur.",
     "owner_unknown": "« {{value}} » ne fait pas partie de l’équipe ; le responsable sera {{owner}}.",
     "owner_unknown_none": "« {{value}} » ne fait pas partie de l’équipe ; l’élément n’aura pas de responsable.",
+    "owner_no_access": "« {{value}} » n’a pas accès à ces éléments ; le responsable sera {{owner}}.",
+    "owner_no_access_none": "« {{value}} » n’a pas accès à ces éléments ; l’élément n’aura pas de responsable.",
     "owner_ambiguous": "Plusieurs membres de l’équipe s’appellent « {{value}} » ; le responsable sera {{owner}}.",
     "owner_ambiguous_none": "Plusieurs membres de l’équipe s’appellent « {{value}} » ; l’élément n’aura pas de responsable.",
     "repeated_in_file_people": "La ligne {{line}} porte la même adresse e-mail.",

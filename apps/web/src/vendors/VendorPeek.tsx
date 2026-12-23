@@ -26,6 +26,7 @@ import type { VendorTask } from "./VendorDrawers";
 import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
 import { awaitsFirstReview, primaryLabel, primaryTask, vendorMenuItems } from "./VendorRecord";
 import { PeekNotFound } from "../ui/states";
+import { VENDOR_OWNER } from "../shared/ownerEligibility";
 
 /**
  * Side peek over the Vendors register (DESIGN.md 1.2 & 1.3): shows the vendor's lifecycle state,
@@ -155,6 +156,7 @@ export function VendorPeek({
                   value: (
                     <OwnerField
                       access={access}
+                      eligible={VENDOR_OWNER}
                       owner={vendor.owner}
                       canChange={canManage && vendor.status !== "ended"}
                       onSave={async (ownerMemberId, requestId) => {

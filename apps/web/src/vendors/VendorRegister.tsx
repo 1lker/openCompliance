@@ -37,11 +37,13 @@ import { VendorList } from "./VendorList";
 import { VendorPeek } from "./VendorPeek";
 import { VendorQuestionnairePage } from "./VendorQuestionnairePage";
 import { VendorRecord } from "./VendorRecord";
+import { VENDOR_OWNER } from "../shared/ownerEligibility";
 
 /** Bulk Reassign owner on the Vendors list: each moved vendor gets a new revision; ended vendors keep their owner. */
 const vendorOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "ended">> = {
   noun: { get one() { return translate("vendorNoun"); }, get many() { return translate("vendorsNoun"); } },
   requestPrefix: "vendor-owner",
+  eligible: VENDOR_OWNER,
   describe: (count) => translate("reassign", { count, number: formatInlineCount(count) }),
   reassign: reassignVendorOwners,
 };

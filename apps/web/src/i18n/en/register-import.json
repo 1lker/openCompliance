@@ -59,6 +59,8 @@
     "extra_cells": "This row has more cells than the header. Put text that holds a separator in quotes.",
     "owner_unknown": "“{{value}}” is not a team member, so {{owner}} will be the owner.",
     "owner_unknown_none": "“{{value}}” is not a team member, so it will have no owner.",
+    "owner_no_access": "“{{value}}” does not have access to these records, so {{owner}} will be the owner.",
+    "owner_no_access_none": "“{{value}}” does not have access to these records, so it will have no owner.",
     "owner_ambiguous": "More than one team member is called “{{value}}”, so {{owner}} will be the owner.",
     "owner_ambiguous_none": "More than one team member is called “{{value}}”, so it will have no owner.",
     "repeated_in_file_people": "Line {{line}} has the same email address.",

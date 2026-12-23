@@ -19,9 +19,10 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     errors::{self, invalid},
     limits::{TEXT_MAX, TITLE_MAX},
+    route_guard::VENDOR_OWNERS,
 };
 
 const NAME: &str = "name";
@@ -99,6 +100,7 @@ const FORMAT: Format = Format {
     name_max: TITLE_MAX,
     found_by: FoundBy::Name,
     owner_required: true,
+    owners: VENDOR_OWNERS,
 };
 
 const DATA: [(&str, DataShared); 4] = [
@@ -255,11 +257,11 @@ async fn insert(
     fields: &VendorFields,
     request_id: &str,
 ) -> Result<(), AppError> {
-    access::require_workspace_role(
+    access::require_admitted_member(
         connection,
         &member.workspace_id,
         &fields.owner_member_id,
-        Role::Operator,
+        &VENDOR_OWNERS,
     )
     .await?;
     let id = sqlx::query_scalar::<_, i64>(

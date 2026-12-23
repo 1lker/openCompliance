@@ -30252,7 +30252,7 @@ export interface components {
             value?: string | null;
         };
         /** @enum {string} */
-        ImportIssueCode: "required" | "too_long" | "too_many" | "not_allowed" | "invalid_characters" | "invalid_date" | "invalid_link" | "invalid_email" | "unknown" | "ambiguous" | "needs_other" | "repeated_in_file" | "extra_cells" | "owner_unknown" | "owner_ambiguous" | "person_left" | "source_decides" | "same_name";
+        ImportIssueCode: "required" | "too_long" | "too_many" | "not_allowed" | "invalid_characters" | "invalid_date" | "invalid_link" | "invalid_email" | "unknown" | "ambiguous" | "needs_other" | "repeated_in_file" | "extra_cells" | "owner_unknown" | "owner_no_access" | "owner_ambiguous" | "person_left" | "source_decides" | "same_name";
         /** @description The record on the register that a row's name or address matches. */
         ImportMatch: {
             /** @description Absent for a team member the people directory has no record of yet. */
@@ -36658,6 +36658,11 @@ export interface components {
          * @enum {string}
          */
         OwnedKind: "control" | "risk" | "evidence_request" | "remediation_task" | "corrective_action" | "policy";
+        /**
+         * @description A record whose owner has to be able to open it.
+         * @enum {string}
+         */
+        OwnedRecord: "vendor" | "vulnerability" | "incident";
         /** @description The work a member owns, one group per kind. */
         OwnedWork: {
             access: components["schemas"]["Member"];
@@ -37813,6 +37818,11 @@ export interface components {
              *     own or be assigned work is a separate field of the record. Sent to operators only.
              */
             active?: boolean;
+            /**
+             * @description Whether the member may open the record that names them, on the owners of vendors,
+             *     vulnerabilities and incidents. Sent to operators only.
+             */
+            canOpen?: boolean;
             displayName: string;
             id: string;
         };
@@ -133664,12 +133674,14 @@ export interface operations {
                 role: components["schemas"]["Role"];
                 /** @description Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters */
                 prefix?: string;
-                /** @description Copy nextAfter from the preceding page using the same role, prefix, and capability filter */
+                /** @description Copy nextAfter from the preceding page using the same role, prefix, capability and ownerOf filter */
                 after?: string;
                 /** @description Restrict operator results to members whose presets or custom role grant this capability (requires role=operator) */
                 capability?: components["schemas"]["Capability"];
                 /** @description Minimum reach required for capability; defaults to workspace (requires capability) */
                 reach?: components["schemas"]["Reach"];
+                /** @description Restrict operator results to members who may own this kind of record, on top of any capability filter (requires role=operator) */
+                ownerOf?: components["schemas"]["OwnedRecord"];
             };
             header?: never;
             path?: never;
@@ -133686,7 +133698,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemberPage"];
                 };
             };
-            /** @description Invalid role, capability, reach, prefix or cursor */
+            /** @description Invalid role, capability, reach, ownerOf, prefix or cursor */
             400: {
                 headers: {
                     [name: string]: unknown;

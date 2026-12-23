@@ -23,8 +23,9 @@ use crate::{
     config::DueSoonWindow,
     control_register::TODAY_UTC,
     errors::{self, conflict, forbidden, invalid, not_found},
-    people::{self, PersonRef, person_sql},
-    route_guard, valid_id,
+    people::{self, PersonRef, owner_json, person_sql},
+    route_guard::{self, VULNERABILITY_OWNERS},
+    valid_id,
     validation::positive_id,
 };
 
@@ -292,9 +293,8 @@ pub fn vulnerability_fields(window_param: &str, reader: Reader, member_param: &s
              v.found_at,
              v.due_date,
              v.policy_days_at_recording,
-             v.owner_member_id, ",
-            person_sql!("v.workspace_id", "v.owner_member_id"),
-            " AS owner,
+             v.owner_member_id,
+             {owner} AS owner,
              EXISTS (SELECT 1 FROM workspace_members owner
                      WHERE owner.workspace_id = v.workspace_id
                        AND owner.member_id = v.owner_member_id
@@ -337,6 +337,7 @@ pub fn vulnerability_fields(window_param: &str, reader: Reader, member_param: &s
             person_sql!("v.workspace_id", "v.updated_by_member_id"),
             " AS updated_by"
         ),
+        owner = owner_json("v.workspace_id", "v.owner_member_id", &VULNERABILITY_OWNERS),
         effective_status = EFFECTIVE_STATUS_SQL,
         timeliness = timeliness,
         closure_document_visible = closure_document_visible,

@@ -35,16 +35,10 @@ use crate::{
         store::{TASK_OPEN, update_nonconformity_task},
         tell_owner,
     },
-    route_guard::{Admits, Internal},
+    route_guard::{ANY_OPERATOR, VENDOR_OWNERS},
     valid_id,
     validation::{optional_text, positive_id, text},
     vendors,
-};
-
-/// Internal members of the workspace in any preset (for risks and vendors).
-pub(crate) const ANY_OPERATOR: Admits = Admits {
-    internal: Internal::Anyone,
-    external: &[],
 };
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -355,11 +349,15 @@ async fn require_eligible_owner(
                     return Err(unprocessable(ErrorCode::InvalidRemediationOwner));
                 }
             }
-            WorkKind::RiskOwner
-            | WorkKind::VendorReview
+            WorkKind::RiskOwner => {
+                if !ANY_OPERATOR.admits(&target) {
+                    return Err(unprocessable(ErrorCode::InvalidRemediationOwner));
+                }
+            }
+            WorkKind::VendorReview
             | WorkKind::VendorCertificate
             | WorkKind::VendorAgreementRenewal => {
-                if !ANY_OPERATOR.admits(&target) {
+                if !VENDOR_OWNERS.admits(&target) {
                     return Err(unprocessable(ErrorCode::InvalidRemediationOwner));
                 }
             }

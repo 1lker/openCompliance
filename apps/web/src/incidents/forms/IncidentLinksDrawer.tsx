@@ -22,6 +22,7 @@ import {
   type LinkedOption,
 } from "./LinkedRecordsField";
 import { linkedValue, personValue } from "./savedValues";
+import { INCIDENT_OWNER } from "../../shared/ownerEligibility";
 
 export interface IncidentLinksDrawerProps {
   access: WorkspaceAccess;
@@ -250,6 +251,7 @@ function IncidentLinksDrawerBody({
         <PersonPicker
           access={access}
           role="operator"
+          {...INCIDENT_OWNER}
           label={t("owner")}
           description={t("theCurrentOwnerLeftTheWorkspaceChoose")}
           value={draft.ownerMemberId}

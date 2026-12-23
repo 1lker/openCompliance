@@ -47,6 +47,8 @@ import {
   trimText,
   useIncidentWrite,
 } from "./formHelpers";
+import { INCIDENT_OWNER } from "../../shared/ownerEligibility";
+import { personStatus } from "../../ui/Person";
 
 export type SingleFactAction = "owner" | "severity" | "state" | "engagement";
 
@@ -157,7 +159,9 @@ function ChangeOwnerDialog({
       <PersonPicker
         access={access}
         role="operator"
+        {...INCIDENT_OWNER}
         label={t("owner")}
+        description={incident.owner.id === ownerMemberId ? personStatus(incident.owner) ?? undefined : undefined}
         value={ownerMemberId}
         onChange={(value) => { setOwnerMemberId(value); setProblem(null); write.clearError(); }}
         onAuthFailure={onAccessChange}

@@ -12,7 +12,7 @@ use crate::{
     config::DueSoonWindow,
     errors::{self, conflict, invalid, not_found},
     notices,
-    route_guard::READ_VENDORS,
+    route_guard::{READ_VENDORS, VENDOR_OWNERS},
     validation::positive_id,
 };
 
@@ -336,11 +336,19 @@ pub(super) async fn revise(
                 let today = today(&mut tx).await?;
                 let before = (*draft).clone();
                 let next = apply(*draft, today, &member)?.settle(Some(&before), today)?;
-                // Verify the owner is an active workspace operator whenever the change sets or
-                // changes the owner; transitions that preserve the existing owner (such as
-                // reopening an ended vendor whose prior owner left) keep the historical owner
-                // so operators can reopen and reassign ownership.
-                if change.require_active_owner || next.owner_member_id != before.owner_member_id {
+                // A new owner has to be able to open the vendor. Naming the current owner again
+                // only asks that they still work here. A change that preserves the owner (such as
+                // reopening an ended vendor whose prior owner left) keeps the historical owner so
+                // operators can reopen and reassign ownership.
+                if next.owner_member_id != before.owner_member_id {
+                    access::require_admitted_member(
+                        &mut tx,
+                        &member.workspace_id,
+                        &next.owner_member_id,
+                        &VENDOR_OWNERS,
+                    )
+                    .await?;
+                } else if change.require_active_owner {
                     access::require_workspace_role(
                         &mut tx,
                         &member.workspace_id,
