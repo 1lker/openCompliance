@@ -15,6 +15,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
+- The Google Cloud firewall tests (no public SSH, RDP or other ports) now look for firewall policies. After the
+  update they can turn from passed to insufficient evidence: where a firewall policy is attached, because the rules
+  inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the
+  commands shown in the app, add `compute.firewallPolicies.list` to it; Security Reviewer already has it. In
+  organization scope the Compute Engine API must also be on in the service account's own project.
 - Owner choices for controls, tests, corrective actions and remediation tasks list only people who may own them, so
   the save is no longer refused.
 - A control's next review date set by its last review is shown as such in the edit form, instead of an older date
@@ -28,11 +33,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An auditor who completes an audit is told why the access ended, and the People register samples
   leave out an auditor whom the register knows only from signing in, and say how many were left out.
 - The offline check of a handoff package prints the last day of the period, not the day after it.
-- The Google Cloud firewall tests (no public SSH, RDP or other ports) now look for firewall policies. After the
-  update they can turn from passed to insufficient evidence: where a firewall policy is attached, because the rules
-  inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the
-  commands shown in the app, add `compute.firewallPolicies.list` to it; Security Reviewer already has it. In
-  organization scope the Compute Engine API must also be on in the service account's own project.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.
