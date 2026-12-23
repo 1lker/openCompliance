@@ -1500,6 +1500,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
     let is_multi_hr = !roster.sources.is_empty();
     let source = hr_roster_source_label(roster, ctx.inputs.hr_roster_provider);
     let mut accounts_by_email: BTreeMap<String, Vec<&TeamMember>> = BTreeMap::new();
+    let mut members_without_email: usize = 0;
     for member in &ctx.inputs.members {
         let normalized = member.email.trim().to_ascii_lowercase();
         if !normalized.is_empty() {
@@ -1507,6 +1508,8 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                 .entry(normalized)
                 .or_default()
                 .push(member);
+        } else if !v1 && !is_inactive_member(member) {
+            members_without_email = members_without_email.saturating_add(1);
         }
     }
     let mut holders: BTreeMap<&str, usize> = BTreeMap::new();
@@ -1565,6 +1568,23 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
             .map(Vec::as_slice)
             .unwrap_or_default();
         match matched {
+            [] if members_without_email > 0 => {
+                undecided = undecided.saturating_add(1);
+                coverage = coverage.and(true, CoverageReason::NotStated);
+                let from = if is_multi_hr {
+                    format!(" (from {person_source})")
+                } else {
+                    String::new()
+                };
+                facts.push_undecided(
+                    leaver_key(1, &person.id),
+                    "Undecided leaver (member without email)",
+                    format!(
+                        "{email}{from} matches no Render member, but members that are not inactive came without an email address: {members_without_email}. Removal cannot be confirmed."
+                    ),
+                    member_source,
+                );
+            }
             [] => {
                 passed = passed.saturating_add(1);
                 let detail = if is_multi_hr {

@@ -515,6 +515,22 @@ async fn end_to_end_compliant_collection_passes_all_29_rules_and_never_calls_sec
     );
     assert_replays_all(&collected.receipt.inputs);
 
+    // Someone who left and matches no member stays undecided while an active member has no email
+    // address; an inactive one leaves nothing open.
+    let mut unclear = collected.receipt.inputs.clone();
+    unclear.members[0].email = String::new();
+    for (status, expected) in [
+        ("inactive", Outcome::Passed),
+        ("active", Outcome::InsufficientEvidence),
+    ] {
+        unclear.members[0].status = Some(status.to_owned());
+        assert_eq!(
+            check_of(&unclear, "render-leavers-removed").outcome(),
+            expected
+        );
+        assert_replays_all(&unclear);
+    }
+
     // Confirm secret-exposing Render endpoints are NEVER called.
     for path in fake.called_paths() {
         for forbidden in [

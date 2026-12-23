@@ -50,7 +50,7 @@ fn breaches_where(extra: &str) -> String {
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 i.reference || ' · ' || i.title AS title, NULL::text AS detail,
                 ((b.aware_at + interval '{deadline_hours} hours') AT TIME ZONE 'UTC')::date AS due_on,
-                NULL::date AS waiting_since,
+                NULL::timestamptz AS waiting_since,
                 i.owner_member_id AS owner_member_id,
                 ({active}) AS owner_active,
                 FALSE AS can_move_due_date,
@@ -102,7 +102,7 @@ fn follow_ups_where(extra: &str) -> String {
         "SELECT f.id::text AS id, f.incident_id::text AS parent_id, NULL::int AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 i.reference || ' · ' || f.title AS title, i.title AS detail,
-                f.due_on AS due_on, NULL::date AS waiting_since,
+                f.due_on AS due_on, NULL::timestamptz AS waiting_since,
                 f.owner_member_id AS owner_member_id,
                 ({active}) AS owner_active,
                 FALSE AS can_move_due_date

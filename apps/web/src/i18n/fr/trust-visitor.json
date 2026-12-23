@@ -69,7 +69,7 @@
     "title": "Envoyer un questionnaire",
     "contact": "Coordonnées",
     "name": "Nom complet",
-    "emailHint": "L’équipe conserve votre nom et votre adresse e-mail pour vous répondre, jusqu’à ce qu’elle les efface ou refuse votre questionnaire.",
+    "emailHint": "L’équipe conserve votre nom, votre adresse e-mail et votre fichier pour vous répondre, jusqu’à ce qu’elle les efface ou refuse votre questionnaire.",
     "file": "Questionnaire de sécurité",
     "format": "CSV ou XLSX, jusqu’à {{size}} Mo",
     "hint": "Utilisez une colonne intitulée « Question » ou indiquez une question par ligne. Jusqu’à {{limit}} questions.",
