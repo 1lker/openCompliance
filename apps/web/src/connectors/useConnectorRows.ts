@@ -81,6 +81,8 @@ export type ConnectorListRow = ConnectorRow | FileImportRow | TaskSyncRow;
 
 /** The first status by which a server says that it failed; one below it refuses the request. */
 const SERVER_ERROR_STATUS = 500;
+/** The server asks to wait: the read can work a moment later, so it is a failure and not a refusal. */
+const RATE_LIMITED_STATUS = 429;
 
 type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 
@@ -199,7 +201,8 @@ function useTaskSyncRows(access: WorkspaceAccess) {
     && !isRoleRestricted(access, "task-sync") && !lacksViewCapability(access, "task-sync");
   const settings = useQuery({ ...taskSyncSettingsQuery(access), enabled, retry: false, meta: { shellBackground: true } });
   const data = enabled ? settings.data : undefined;
-  const isRefused = settings.error instanceof ApiError && settings.error.status < SERVER_ERROR_STATUS;
+  const isRefused = settings.error instanceof ApiError
+    && settings.error.status < SERVER_ERROR_STATUS && settings.error.status !== RATE_LIMITED_STATUS;
   const isFailed = enabled && !data && settings.isError && !isRefused;
   const rows: TaskSyncRow[] = data
     ? [{ provider: TASK_SYNC_ROW, kind: "task_sync", connected: TASK_SYNC_PROVIDERS.filter((provider) => data[provider] !== undefined) }]

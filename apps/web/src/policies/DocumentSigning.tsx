@@ -122,7 +122,7 @@ export function SignatureInbox({ access, children, empty }: {
     <>
       {tasks.isError && <PageFailure kind="load" title={t("policies.couldNotLoadSignatureRequests")}
         onRetry={() => void tasks.refetch()} isRetrying={tasks.isFetching} />}
-      <SignatureRequests access={access} />
+      <SignatureRequests access={access} isFailureShown={!tasks.isError} />
       {pending?.length ? (
         <Region level={2} title={t("policies.awaitingYourSignature")}>
           <Rows kind="records" aria-label={t("policies.signatureRequests")}>

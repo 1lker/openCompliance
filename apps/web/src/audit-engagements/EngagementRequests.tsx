@@ -665,6 +665,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
             <WrittenText>{current.detail}</WrittenText>
           </PeekBlock>
         )}
+        {unsaved.dialog}
         {write.error && <Banner status="error" title={write.error} />}
         {detail.isError && <PageFailure kind="load" title={auditT("theRequestCouldNotBeLoaded")} onRetry={() => void detail.refetch()} />}
         {!shown && !detail.isError && <RegionSkeleton label={auditT("loadingRequest")} rows={3} />}
@@ -695,7 +696,6 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
           </>
         )}
       </InfoDrawer>
-      {unsaved.dialog}
       <ConfirmDialog
         isOpen={drawer === "withdraw"}
         title={auditT("withdrawValue", { value: current.title })}
@@ -852,7 +852,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
         </ContentStack>
       ))}
       {open && (
-        <RequestPanel access={access} engagement={engagement} request={open} locked={locked}
+        <RequestPanel key={open.id} access={access} engagement={engagement} request={open} locked={locked}
           onClose={() => setOpenId(null)} onChanged={refresh} onAuthFailure={onAuthFailure} />
       )}
       {drawer === "new" && (

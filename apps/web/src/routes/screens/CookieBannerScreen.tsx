@@ -53,14 +53,15 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
     title: t("cookies.defaultTitle", { lng: language }),
     message: t("cookies.defaultMessage", { lng: language }),
   });
-  const unsaved = useUnsavedText(draft !== undefined, t("cookies.name"), {
+  const saved: BannerSettings = notice?.settings ?? {
+    origin: "", categories: ["analytics"], texts: [defaults(languages.find(language => language === i18n.language) ?? "en")],
+  };
+  const settings = draft?.settings ?? saved;
+  const unsaved = useUnsavedText(JSON.stringify(settings) !== JSON.stringify(saved), t("cookies.name"), {
     isSaving: busy,
     // The tabs of this page keep what was typed.
     isKept: ({ current, next }) => current.pathname === next.pathname,
   });
-  const settings = draft?.settings ?? notice?.settings ?? {
-    origin: "", categories: ["analytics"], texts: [defaults(languages.find(language => language === i18n.language) ?? "en")],
-  };
   const update = (patch: Partial<BannerSettings>) => {
     setError(undefined);
     setDraft({ version: draft?.version ?? version, settings: { ...settings, ...patch } });
@@ -103,7 +104,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
     });
   }
 
-  if (isError) return (
+  if (isError && !data) return (
     <Page type="settings" title={t("cookies.name")}>
       <Notice status="error" title={t("cookies.error")} action={refresh} />
     </Page>
@@ -133,6 +134,8 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
         }))}
         onSelect={id => onNavigateSearch(viewSearchForLocation(workspaceHref("cookie-banner"), "?tab=" + id))}
       />
+      {unsaved.dialog}
+      {isError && <Notice status="error" title={t("cookies.error")} action={refresh} />}
       {tab === "records" ? (
         <SettingsGroup title={t("cookies.records")} description={t("cookies.recent")}>
           {data.decisions.length ? (
@@ -163,7 +166,6 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
         </SettingsGroup>
       ) : (
         <>
-          {unsaved.dialog}
           {error && <Notice status="error" title={t(`cookies.${error}`)} action={error === "conflict"
             ? <Button variant="secondary" label={t("cookies.refresh")} onClick={() => { setDraft(undefined); setError(undefined); void refetch(); }} />
             : undefined} />}

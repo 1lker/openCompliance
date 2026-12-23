@@ -52,6 +52,10 @@ export function useUnsavedText(isDirty: boolean, subject: string, { isSaving = f
   useEffect(() => {
     if (blocker.status === "blocked" && isSessionLocked()) blocker.reset();
   }, [blocker]);
+  // The save that was running when the person left went through: there is nothing left to ask about.
+  useEffect(() => {
+    if (blocker.status === "blocked" && !isDirty) blocker.proceed();
+  }, [blocker, isDirty]);
 
   function guard(action: () => void) {
     if (holds()) setWaiting({ action });

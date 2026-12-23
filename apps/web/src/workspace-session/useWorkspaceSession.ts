@@ -51,6 +51,8 @@ const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   "evidence-retention": new Set(["tab", "evidenceClass", "status"]),
   // The Frameworks page's own two tabs and its search; a framework (`pack`), a statement and a peek still wait.
   frameworks: new Set(["tab", "q"]),
+  // The tabs share one form, which must not be taken down while the session is checked.
+  "cookie-banner": new Set(["tab"]),
   governance: new Set(["tab", "q", "page", "owner", "status", "due"]),
   engagements: new Set(["after"]),
   findings: new Set(["q", "status", "after"]),
