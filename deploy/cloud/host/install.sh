@@ -313,7 +313,7 @@ JSON
     log "installing Docker Engine from download.docker.com"
     local keyring=/etc/apt/keyrings/docker.asc codename arch
     install -d -m 0755 /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$keyring.new" || return 1
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$keyring.new"
     gpg --show-keys --with-colons "$keyring.new" | grep -q "^fpr:::::::::$DOCKER_KEY_FINGERPRINT:" \
         || fail "Docker's signing key does not have the expected fingerprint"
     mv "$keyring.new" "$keyring"
@@ -541,7 +541,7 @@ install_gh() {
     log "installing the GitHub CLI from cli.github.com"
     local keyring=/etc/apt/keyrings/githubcli-archive-keyring.gpg arch
     install -d -m 0755 /etc/apt/keyrings
-    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o "$keyring.new"
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o "$keyring.new" || return 1
     gpg --show-keys --with-colons "$keyring.new" | grep -q "^fpr:::::::::$GITHUB_CLI_SIGNER:" \
         || fail "the GitHub CLI's signing key does not have the expected fingerprint"
     mv "$keyring.new" "$keyring"
