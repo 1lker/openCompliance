@@ -48,6 +48,7 @@ import { engagementBackLink } from "./EngagementBackLink";
 import { useFrameworkReferenceLabels } from "./frameworks";
 import { InternalAuditRevisionItem } from "./RevisionHistoryEntries";
 import { internalAuditHref, nonconformityHref, type AuditRecordTab } from "./route";
+import { InternalAuditOutcome } from "./InternalAuditOutcome";
 import { AuditStatusText, FindingGradeText } from "./StatusBadges";
 import { listInternalAuditRevisions } from "./transport";
 import type { InternalAudit, InternalAuditDetail, InternalAuditFinding, PinnedGovernanceRead } from "./types";
@@ -308,7 +309,7 @@ export default function InternalAuditRecord({
               onRetry={() => void detailQuery.refetch()}
             />
           ) : (
-            <PageSkeleton kind="record" label={t("loadingInternalAudit")} />
+            <PageSkeleton kind="record" label={t("loadingInternalAudit")} hasOutcome hasTabs />
           )}
         </ContentStack>
       </Page>
@@ -399,6 +400,7 @@ export default function InternalAuditRecord({
       summary={isPinned
         ? t("auditPinned", { id: audit.id, revision: formatCount(audit.revision) })
         : t("auditRevision", { id: audit.id, revision: formatCount(audit.revision) })}
+      isSummaryQuiet
       headingRef={headingRef}
       primaryAction={canMutate && audit.status !== "completed"
         ? <Button label={t("reviseAudit")} variant="primary" onClick={() => onRevise(detail)} />
@@ -406,12 +408,20 @@ export default function InternalAuditRecord({
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
-      facts={tab === "overview" ? facts : undefined}
-      factsOnTab
+      facts={facts}
+      plainFacts
+      leadFacts={[t("auditor"), t("plannedDate")]}
       overlays={overlays}
     >
       {tab === "overview" && (
         <>
+          <InternalAuditOutcome
+            audit={audit}
+            findings={detail.findings}
+            seesActions={operator && !isPinned}
+            isPinned={isPinned}
+            onOpenFindings={() => onTab("findings")}
+          />
           <Region title={t("programAndIndependence")}>
             <ContentStack>
               {audit.auditorAffiliation && (

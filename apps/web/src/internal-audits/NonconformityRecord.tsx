@@ -356,6 +356,7 @@ export default function NonconformityRecord({
       summary={isPinned
         ? t("ncPinnedRevision", { id: nc.id, revision: formatCount(nc.revision) })
         : t("ncRevision", { id: nc.id, revision: formatCount(nc.revision) })}
+      isSummaryQuiet
       headingRef={headingRef}
       primaryAction={(
         <>
