@@ -6,12 +6,12 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
-use open_compliance_parsers::evidence_documents::file_type::{XLSX, name_matches};
+use open_compliance_parsers::evidence_documents::file_type::{DOCX, XLSX, name_matches};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 
 use super::{
-    QuestionnaireFileProblem, SecurityQuestionState, hex, parse, read_questionnaire,
+    QuestionnaireFileProblem, SecurityQuestionState, document, hex, parse, read_questionnaire,
     read_questions, workbook,
 };
 use crate::{
@@ -21,8 +21,6 @@ use crate::{
     validation,
 };
 
-/// The extension of the workbooks that are kept.
-const EXTENSION: &str = ".xlsx";
 /// The longest name stored, as for evidence documents.
 const NAME_MAX: usize = crate::evidence_documents::FILE_NAME_LIMIT;
 
@@ -36,6 +34,28 @@ pub struct Uploaded {
     problem: Option<QuestionnaireFileProblem>,
 }
 
+/// What the file asks for each question, in their order.
+pub(super) fn locate(
+    bytes: Vec<u8>,
+    visitor: bool,
+    questions: &[parse::ParsedQuestion],
+) -> Vec<workbook::Asked> {
+    if document::is_document(&bytes) {
+        document::locate(bytes, visitor, questions)
+    } else {
+        workbook::locate(bytes, visitor, questions)
+    }
+}
+
+/// Whether an answer in every place found leaves a file that reads back as it should.
+pub(super) fn can_fill(bytes: Vec<u8>, asked: &[workbook::Asked]) -> bool {
+    if document::is_document(&bytes) {
+        document::can_fill(bytes, asked)
+    } else {
+        workbook::can_fill(bytes, asked)
+    }
+}
+
 /// Why no answer could be written into this file, whichever columns are chosen.
 pub(super) fn problem(
     bytes: &[u8],
@@ -44,7 +64,9 @@ pub(super) fn problem(
 ) -> Option<QuestionnaireFileProblem> {
     if !workbook::is_archive(bytes) {
         Some(QuestionnaireFileProblem::NotExcel)
-    } else if bytes.len() > MAX_OBJECT_BYTES || !workbook::returnable(bytes, visitor) {
+    } else if bytes.len() > MAX_OBJECT_BYTES
+        || !(workbook::returnable(bytes, visitor) || document::returnable(bytes, visitor))
+    {
         Some(QuestionnaireFileProblem::Unsafe)
     } else if !keeps_files {
         Some(QuestionnaireFileProblem::NoStorage)
@@ -63,23 +85,28 @@ impl Uploaded {
     ) -> Self {
         let digest = hex(&Sha256::digest(&bytes));
         let mut problem = problem(&bytes, visitor, true);
+        let is_document = document::is_document(&bytes);
         let mut asked = if problem.is_none() {
-            workbook::locate(bytes.clone(), visitor, &questions)
+            locate(bytes.clone(), visitor, &questions)
         } else {
             Vec::new()
         };
         if problem.is_none()
-            && (asked.iter().all(|asked| asked.place.is_none())
-                || !workbook::can_fill(bytes.clone(), &asked))
+            && (asked.iter().all(|asked| asked.place.is_none()) || !can_fill(bytes.clone(), &asked))
         {
             problem = Some(QuestionnaireFileProblem::NoAnswerCells);
         }
         asked.resize_with(questions.len(), workbook::Asked::default);
-        let name = if name_matches(XLSX, &name) {
+        let (media_type, extension) = if is_document {
+            (DOCX, ".docx")
+        } else {
+            (XLSX, ".xlsx")
+        };
+        let name = if name_matches(media_type, &name) {
             name
         } else {
-            let kept: String = name.chars().take(NAME_MAX - EXTENSION.len()).collect();
-            format!("{kept}{EXTENSION}")
+            let kept: String = name.chars().take(NAME_MAX - extension.len()).collect();
+            format!("{kept}{extension}")
         };
         Self {
             digest,
@@ -191,7 +218,7 @@ pub async fn discard(state: &AppState, digest: String) {
     operation_id = "downloadAnsweredSecurityQuestionnaire",
     params(("id" = String, Path, description = "Security questionnaire ID")),
     responses(
-        (status = 200, description = "The customer's own Excel file with every approved answer in its cell; the cell of an answer that is not approved is left as the customer sent it", body = Vec<u8>, content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        (status = 200, description = "The customer's own Excel or Word file with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it", body = Vec<u8>, content_type = "application/octet-stream"),
         (status = 400, description = "Invalid questionnaire ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -239,12 +266,19 @@ pub async fn download(
             })
         })
         .collect();
-    let filled = tokio::task::spawn_blocking(move || workbook::fill(bytes, answers))
+    let is_document = document::is_document(&bytes);
+    let fill = if is_document {
+        document::fill
+    } else {
+        workbook::fill
+    };
+    let filled = tokio::task::spawn_blocking(move || fill(bytes, answers))
         .await
         .ok()
         .flatten()
         .ok_or_else(unavailable)?;
+    let media_type = if is_document { DOCX } else { XLSX };
     Ok(open_compliance_core::attachment::response(
-        XLSX, &name, filled,
+        media_type, &name, filled,
     ))
 }

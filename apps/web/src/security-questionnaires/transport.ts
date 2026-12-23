@@ -20,6 +20,16 @@ export type FileProblem = Schemas["QuestionnaireFileProblem"];
 export type SheetPreview = Schemas["QuestionnaireSheetPreview"];
 export type SheetChoice = Schemas["QuestionnaireSheetChoice"];
 
+/** Whether the text beside a dropdown's choice has a place of its own. */
+export function hasCommentPlace(place: SecurityQuestion["answerPlace"]): boolean {
+  return place?.kind === "cell" ? place.commentCell !== null : place?.kind === "table_cell" && place.commentColumn !== null;
+}
+
+/** The number of a Word table that has no line above it, from the name it goes by. */
+export function tableNumber(name: string): string | undefined {
+  return /^#(\d+)$/.exec(name)?.[1];
+}
+
 export type QuestionnaireDetail = { questionnaire: SecurityQuestionnaire; questions: SecurityQuestion[] };
 export type QuestionnairePage = { items: SecurityQuestionnaire[]; nextBefore: string | null };
 export type AnswerPage = { items: QuestionnaireAnswer[]; nextBefore: string | null };
@@ -67,15 +77,20 @@ function isCustomerText(value: unknown): value is string {
   return typeof value === "string" && value !== "";
 }
 
-function isHeader(value: unknown): value is string | null {
+function isShownText(value: unknown): value is string | null {
   return value === null || isCustomerText(value);
 }
 
 function isAnswerPlace(value: unknown): value is SecurityQuestion["answerPlace"] {
-  return value === null || (isRecord(value) && value.kind === "cell" && isCustomerText(value.sheet)
-    && isNonBlankString(value.cell) && isOptionalText(value.commentCell)
-    && isHeader(value.header) && isHeader(value.commentHeader) && typeof value.hidden === "boolean"
-    && (value.replaces === null || isCustomerText(value.replaces)));
+  if (value === null) return true;
+  if (!isRecord(value)) return false;
+  if (value.kind === "below") return isPositiveSafeInteger(value.question);
+  if (!isShownText(value.header) || !isShownText(value.commentHeader) || !isShownText(value.replaces)) return false;
+  if (value.kind === "cell") {
+    return isCustomerText(value.sheet) && isNonBlankString(value.cell) && isOptionalText(value.commentCell) && typeof value.hidden === "boolean";
+  }
+  return value.kind === "table_cell" && isCustomerText(value.table) && isPositiveSafeInteger(value.row) && isColumn(value.column)
+    && (value.commentColumn === null || isColumn(value.commentColumn));
 }
 
 function isQuestion(value: unknown): value is SecurityQuestion {
@@ -115,6 +130,7 @@ function isOptionalText(value: unknown) {
 
 function isSheetPreview(value: unknown): value is SheetPreview {
   return isRecord(value) && typeof value.name === "string"
+    && (value.tableNumber === null || isPositiveSafeInteger(value.tableNumber))
     && (value.headerRow === null || isPositiveSafeInteger(value.headerRow))
     && (value.questionColumn === null || isColumn(value.questionColumn))
     && (value.sectionColumn === null || isColumn(value.sectionColumn))
@@ -225,7 +241,9 @@ export async function exportQuestionnaire(access: WorkspaceAccess, id: string, f
     throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   const blob = await response.blob();
-  return { blob, filename: parseContentDispositionFilename(response.headers.get("Content-Disposition"), translate(format === "file" ? "questionnaires.answeredFilename" : "questionnaires.filename", { id })) };
+  return { blob, filename: parseContentDispositionFilename(response.headers.get("Content-Disposition"), format === "file"
+    ? translate("questionnaires.answeredFilename", { id, extension: blob.type.includes("wordprocessingml") ? "docx" : "xlsx" })
+    : translate("questionnaires.filename", { id })) };
 }
 
 export async function listAnswers(access: WorkspaceAccess, q: string, before: string | null,

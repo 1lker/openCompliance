@@ -25,7 +25,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { AnswerSource, languageName, LibrarySource } from "./AnswerSource";
 import { questionnaireKeys } from "./queries";
 import {
-  answerQuestion, createAnswer, listAnswers, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
+  answerQuestion, createAnswer, hasCommentPlace, listAnswers, tableNumber, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
 
 /** The choice an answer opens with, such as "Yes" in "Yes, for every account"; the person sees it before approving. */
@@ -183,6 +183,27 @@ export default function AnswerQuestionDrawer({
     });
   }
 
+  /** Where the approved answer goes in the customer's file. */
+  function goesInto() {
+    if (!answerPlace) return t("questionnaires.noCell");
+    if (answerPlace.kind === "below") return t("questionnaires.goesBelow");
+    if (answerPlace.kind === "table_cell") {
+      const number = tableNumber(answerPlace.table);
+      const place = t("questionnaires.goesIntoTable", {
+        table: number ? t("questionnaires.tableNumber", { number }) : answerPlace.table,
+        row: named(formatNumber(answerPlace.row), answerPlace.header),
+      });
+      return choices.length > 0 && answerPlace.commentHeader
+        ? `${place}. ${t("questionnaires.textIntoComment", { comment: answerPlace.commentHeader })}` : place;
+    }
+    const { sheet, commentCell } = answerPlace;
+    const cell = named(answerPlace.cell, answerPlace.header);
+    const place = choices.length > 0 && commentCell
+      ? t("questionnaires.goesIntoBoth", { sheet, cell, comment: named(commentCell, answerPlace.commentHeader) })
+      : t("questionnaires.goesInto", { sheet, cell });
+    return answerPlace.hidden ? `${place} ${t("questionnaires.cellHidden")}` : place;
+  }
+
   const results = library.data?.items ?? [];
   return (
     <FormDrawer
@@ -201,14 +222,7 @@ export default function AnswerQuestionDrawer({
         <Text><bdi>{question.question}</bdi></Text>
         {hasFile && (
           <Text type="supporting" color="secondary">
-            {answerPlace
-              ? choices.length > 0 && answerPlace.commentCell
-                ? t("questionnaires.goesIntoBoth", {
-                  sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header), comment: named(answerPlace.commentCell, answerPlace.commentHeader),
-                })
-                : t("questionnaires.goesInto", { sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header) })
-              : t("questionnaires.noCell")}
-            {answerPlace?.hidden && ` ${t("questionnaires.cellHidden")}`}
+            {goesInto()}
           </Text>
         )}
         <TextInput
@@ -281,11 +295,12 @@ export default function AnswerQuestionDrawer({
           status={problem ? { type: "error", message: problem } : undefined}
           isDisabled={busy}
         />
-        {choices.length > 0 && answerPlace && !answerPlace.commentCell && typed !== "" && typed !== choice && (
+        {choices.length > 0 && answerPlace && !hasCommentPlace(answerPlace) && typed !== "" && typed !== choice && (
           <Notice status="info" title={t("questionnaires.choiceOnly")} description={t("questionnaires.choiceOnlyHint")} />
         )}
-        {answerPlace?.replaces && (
-          <Notice status="warning" title={t("questionnaires.replacesText", { cell: answerPlace.cell })} description={answerPlace.replaces} />
+        {answerPlace && answerPlace.kind !== "below" && answerPlace.replaces && (
+          <Notice status="warning" description={answerPlace.replaces}
+            title={answerPlace.kind === "cell" ? t("questionnaires.replacesText", { cell: answerPlace.cell }) : t("questionnaires.replacesDocumentText")} />
         )}
         {overtaken && question.answer && typed !== question.answer.trim() && (
           <Notice status="info" title={t("questionnaires.savedMeanwhile")} description={question.answer} />

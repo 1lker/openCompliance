@@ -163,7 +163,7 @@ const NON_PERSONAL: &[&str] = &[
     "stateChangedAt", "statementId", "statementTitle", "status", "stepKey", "strategy", "subject",
     "submittedAt", "submittedByMemberId", "subprocessorsUrl", "summary", "supersededByScanId",
     "supersededOn", "suppressionNote", "syncRecord", "systemId", "systemKind", "systemName",
-    "systemScopeEntryId", "targetEnd", "targetId", "targetKind", "targetName", "targetOn",
+    "systemScopeEntryId", "table", "targetEnd", "targetId", "targetKind", "targetName", "targetOn",
     "targetRef", "targetStart", "testRuleId", "testSetting", "testSettingLabel", "testTitle",
     "testerMemberId", "testingGuardrails", "testingNote", "text", "thirdCountryTransfers", "thread",
     "threat", "threatKey", "tier", "tierAssessedOn", "timelineNextBefore", "timeliness", "title",

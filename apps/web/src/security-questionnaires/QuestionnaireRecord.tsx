@@ -38,7 +38,7 @@ import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyAct
 import { replyDraft } from "./reply";
 import { questionnairesHref } from "./route";
 import {
-  completeQuestionnaire, exportQuestionnaire, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
+  completeQuestionnaire, exportQuestionnaire, hasCommentPlace, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
 import { saveBlob } from "../shared/download";
 import { useBulkDraft } from "./useBulkDraft";
@@ -71,7 +71,7 @@ function emptyTab(tab: QuestionTab, open: boolean): { title: string; description
 
 /** Whether the customer's file takes only the choice of an answer, as it has no cell for the text beside it. */
 function isTextLeftOut({ answerPlace, choice, answer }: SecurityQuestion): boolean {
-  return Boolean(answerPlace && !answerPlace.commentCell && choice && answer && choice !== answer);
+  return Boolean(answerPlace && !hasCommentPlace(answerPlace) && choice && answer && choice !== answer);
 }
 
 /**
@@ -198,7 +198,7 @@ export default function QuestionnaireRecord({
   /** Answers the customer's file gets, whole: approved, with a cell for the choice and for the text beside it. */
   const placed = questions.filter((question) => question.state === "approved" && question.answerPlace);
   const written = placed.filter((question) => !isTextLeftOut(question)).length;
-  /** Questions whose answer has no sure cell in the customer's file. */
+  /** Questions whose answer has no sure place in the customer's file. */
   const withoutCell = hasFile ? questions.filter((question) => !question.answerPlace).length : 0;
   const withoutText = questions.filter(isTextLeftOut).length;
   const open = questionnaire.status === "open";
