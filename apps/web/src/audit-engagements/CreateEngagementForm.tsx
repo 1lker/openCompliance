@@ -670,10 +670,8 @@ function CreateEngagementForm({
   const windowValid = !windowSample || (windowFits(windowSample.window, windowFrom, periodUntil)
     && (windowSample.window.populationCount === 0 || windowSample.samples.length > 0));
   const canonicalWindow = useMemo(() => (windowSample ? canonicalWindowSample(windowSample) : undefined), [windowSample]);
-  const canSubmit = titleValid
-    && assuranceValid
-    && periodValid
-    && accessValid
+  const scopeStepValid = titleValid && assuranceValid && periodValid && accessValid;
+  const canSubmit = scopeStepValid
     && evidenceCount >= 1
     && pendingCheckCount === 0
     && effectiveCount <= MAX_ENGAGEMENT_SELECTIONS
@@ -769,7 +767,10 @@ function CreateEngagementForm({
 
   async function handleSubmit() {
     const signal = lifetimeRef.current?.signal;
-    if (!signal || signal.aborted || submittingRef.current || !canSubmit) return;
+    if (!signal || signal.aborted || submittingRef.current) return;
+    // The first step can stop fitting while this one is open: its last day of access may pass at midnight.
+    if (!scopeStepValid) setStep("scope");
+    if (!canSubmit) return;
     // A scope lookup refused while this drawer stays open (it holds what was typed) does not block the next save: the
     // server judges the create again, and a refusal reaches the session as before.
     scopeInvalid.current = false;

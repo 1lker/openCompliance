@@ -13,6 +13,7 @@ import { RemediationPerson, TabularTimestamp } from "./RemediationPrimitives";
 import type { ActionFeedback, RemediationTask } from "./types";
 import { Notice } from "../ui/states";
 import { TASK_OWNER } from "../shared/ownerEligibility";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export interface RemediationOwnerPanelProps {
@@ -64,6 +65,7 @@ export function RemediationOwnerPanel({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     submitOwner();
+    if (showMissing) focusFirstInvalidNextFrame(event.currentTarget);
   }
 
   const ownerSelector = (

@@ -280,7 +280,11 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
           variant="secondary"
           isLoading={write.busy && adding}
           isDisabled={write.busy && !adding}
-          onClick={showMissing ?? addToRiskRegister}
+          onClick={(event) => {
+            // A form with something missing only names it, so this goes the way of the main button and moves focus too.
+            if (showMissing) event.currentTarget.closest("form")?.requestSubmit();
+            else addToRiskRegister();
+          }}
         />
       ) : undefined}
     >

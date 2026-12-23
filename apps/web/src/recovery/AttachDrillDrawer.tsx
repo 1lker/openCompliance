@@ -167,6 +167,7 @@ export function AttachDrillDrawer({
   const emptyText = (controls?.length ?? 0) > 0 && attachableControls.length === 0
     ? t("recovery.picker.noOwn")
     : t("recovery.picker.empty");
+  const nothingToAttach = controls !== undefined && !loading && !retrying && !loadError && attachableControls.length === 0;
 
   async function submit() {
     const signal = lifetime.current?.signal;
@@ -225,6 +226,7 @@ export function AttachDrillDrawer({
       isSubmitting={busy}
       isSubmitDisabled={(loading || retrying) && !selectedControl}
       onMissing={showMissing}
+      disabledReason={nothingToAttach ? emptyText : undefined}
       isDirty={Boolean(controlId)}
       error={error ? t(error) : undefined}
     >

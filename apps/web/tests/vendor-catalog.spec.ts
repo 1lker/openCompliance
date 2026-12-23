@@ -147,6 +147,7 @@ test("picking a catalog vendor fills what the catalog knows, leaves the operator
   await drawer.getByRole("combobox", { name: /^Data shared/ }).click();
   await page.getByRole("option", { name: "Personal data", exact: true }).click();
   await expectPressNamesMissingField(drawer, add);
+  expect(writes).toHaveLength(0);
   await drawer.getByRole("combobox", { name: /^Processing role/ }).click();
   await page.getByRole("option", { name: /^Processor\b/ }).click();
   await expect(add).toBeEnabled();

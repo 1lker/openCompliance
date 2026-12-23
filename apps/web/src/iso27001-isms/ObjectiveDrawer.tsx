@@ -339,6 +339,8 @@ export default function ObjectiveDrawer({
           value={selectedControls}
           onChange={(next) => { setSelectedControls(next); resetCreateRequestId(); setError(""); }}
           isDisabled={busy}
+          status={linkedControlIds.length > LINKED_ITEMS_MAX
+            ? { type: "error", message: t("linkAtMostControls", { limit: formatCount(LINKED_ITEMS_MAX) }) } : undefined}
           onAccessError={(failure) => {
             if (isAuthError(failure)) onAccessChange(failure);
           }}

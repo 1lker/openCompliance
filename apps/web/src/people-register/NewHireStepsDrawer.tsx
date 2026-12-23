@@ -207,8 +207,12 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
             error={error}
           >
             <CheckboxInput label={t("newHires.trackStep")} description={step.tracked && !tracked ? t("newHires.trackOffHint") : t(`newHires.trackHint.${step.kind as "policies"}`)}
-              value={tracked} onChange={change(setTracked)} isDisabled={save.isPending} />
-            {hasOwner(step) && (tracked || !isDays(dueOffsetDays)) && <>{ownerPicker(step, false)}{daysField}</>}
+              value={tracked} onChange={change((next: boolean) => {
+                setTracked(next);
+                // The day count leaves with tracking, so one that can't be saved goes back to the saved one.
+                if (!next && !isDays(dueOffsetDays)) setOffset(String(step.dueOffsetDays ?? 0));
+              })} isDisabled={save.isPending} />
+            {hasOwner(step) && tracked && <>{ownerPicker(step, false)}{daysField}</>}
           </FormDrawer>
         )}
       </OverlayPresence>
