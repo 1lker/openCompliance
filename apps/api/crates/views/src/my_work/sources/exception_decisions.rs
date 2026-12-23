@@ -12,7 +12,8 @@ use crate::{
 
 /// Exception proposals waiting for an independent decision from an internal member whose presets
 /// grant approval and who is neither the proposer nor the owner, nor owns a control the check is
-/// evidence for or the compensating control it relies on. A proposal that can no longer be
+/// evidence for or the compensating control it relies on. When nobody is independent, every approver
+/// is asked, because one of them may still decide as a single operator. A proposal that can no longer be
 /// decided is not work (`$9`). The work has no deadline: it is dated by the day the proposal was
 /// made, and the approver sees how long it has waited.
 pub(super) const SOURCE: Source = Source {
@@ -73,10 +74,25 @@ fn all_pending(org_rules_param: &str, installation_param: &str) -> String {
 fn candidates(org_rules_param: &str, installation_param: &str) -> String {
     format!(
         "{pending}
-           AND p.owner_member_id<>$2 AND p.proposed_by_member_id<>$2
-           AND NOT {owns}",
+           AND ({mine} OR NOT EXISTS (
+               SELECT 1 FROM workspace_members approver
+               LEFT JOIN workspace_member_profiles profile
+                 ON (profile.workspace_id,profile.member_id)=(approver.workspace_id,approver.member_id)
+               WHERE approver.workspace_id=p.workspace_id AND profile.deactivated_at IS NULL
+                 AND {approves} AND {theirs}))",
         pending = all_pending(org_rules_param, installation_param),
-        owns = owns_control("$2", "p.check_id", "p.compensating_control_id"),
+        mine = independent("$2"),
+        approves = APPROVE.member_sql("approver"),
+        theirs = independent("approver.member_id"),
+    )
+}
+
+/// SQL: whether the member `member` is independent of the proposal `p`, as `decide` requires unless
+/// the approval is marked as made by a single operator.
+fn independent(member: &str) -> String {
+    format!(
+        "(p.owner_member_id<>{member} AND p.proposed_by_member_id<>{member} AND NOT {owns})",
+        owns = owns_control(member, "p.check_id", "p.compensating_control_id"),
     )
 }
 

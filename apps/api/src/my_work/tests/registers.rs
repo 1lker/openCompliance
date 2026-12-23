@@ -196,7 +196,7 @@ async fn seed_dsr(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn seed_vulnerability(
+pub(super) async fn seed_vulnerability(
     pool: &PgPool,
     workspace: &str,
     owner: &str,
