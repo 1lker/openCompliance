@@ -24,7 +24,7 @@ use open_compliance_email_domain::{
     public_signals::{DomainSignals, PublicSignalReader, READER_VERSION, SignalState},
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{Connection, FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
@@ -391,6 +391,28 @@ pub(super) async fn store_reads(
     Ok(())
 }
 
+/// Stores the reads made for a review. The review is the person's work: when a read cannot be
+/// stored, the review keeps what was read before.
+pub(super) async fn store_for_review(
+    connection: &mut PgConnection,
+    workspace: &str,
+    vendor_id: i64,
+    reads: &HashMap<String, DomainSignals>,
+) -> Result<(), AppError> {
+    let mut attempt = connection
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    match store_reads(&mut attempt, workspace, vendor_id, reads).await {
+        Ok(()) => attempt.commit().await,
+        Err(error) => {
+            tracing::warn!(?error, "A review was recorded without its new signal reads");
+            attempt.rollback().await
+        }
+    }
+    .map_err(errors::database_unavailable)
+}
+
 /// The vendor's listed domains, in the transaction that checks a review before its reads.
 pub(super) async fn listed(
     connection: &mut PgConnection,
@@ -423,7 +445,7 @@ pub struct ReviewSignals {
 
 /// Stores a read, unless a later one is stored already, and keeps what changed since the last.
 /// `pages` says which security pages are still there, when they were looked at. Returns whether a
-/// loss waits for a later read to confirm it.
+/// loss waits for a later read to confirm it, or `None` when a later read was stored already.
 pub(super) async fn store_read(
     connection: &mut PgConnection,
     workspace: &str,
@@ -431,7 +453,7 @@ pub(super) async fn store_read(
     domain: &str,
     signals: &DomainSignals,
     pages: Option<&BTreeMap<String, Option<bool>>>,
-) -> Result<bool, AppError> {
+) -> Result<Option<bool>, AppError> {
     let Some(known) = sqlx::query_scalar::<_, Option<sqlx::types::Json<Known>>>(
         "SELECT known_signals FROM vendor_signal_domains
          WHERE (workspace_id, vendor_id, domain) = ($1, $2, $3)
@@ -446,8 +468,9 @@ pub(super) async fn store_read(
     .await
     .map_err(errors::database_unavailable)?
     else {
-        return Ok(false);
+        return Ok(None);
     };
+    let signals = &signals.storable();
     let known = signal_changes::record(
         &mut *connection,
         workspace,
@@ -488,7 +511,7 @@ pub(super) async fn store_read(
     .execute(connection)
     .await
     .map_err(errors::database_input)?;
-    Ok(is_loss_open)
+    Ok(Some(is_loss_open))
 }
 
 #[utoipa::path(

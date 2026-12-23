@@ -95,6 +95,9 @@ export function generatedDetail(item: WorkItem, detail: string): string {
       ? "myWork.vulnerabilityFalsePositive"
       : "myWork.vulnerabilityAcceptance");
   }
+  if (item.kind === "privacy_approval") {
+    return translate(`myWork.privacyApproval.${item.id.split(":", 1)[0]}`);
+  }
   if (item.kind !== "setup_step") return detail;
   const key = setupKey(item);
   if (!key) return detail;

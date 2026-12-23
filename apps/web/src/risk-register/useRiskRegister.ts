@@ -215,6 +215,7 @@ export function useRiskRegister(
     mutationSignal: () => (listBusy ? undefined : lifetime.current?.signal),
     remember: (item: Risk) => {
       if (!isDefaultList) return;
+      void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.wholeList(access, normalizedFilters), exact: true });
       const cached = queryClient.getQueryData<RiskInfiniteData>(queryKey);
       const listed = cached?.pages.some((entry) => entry.items.some(({ id }) => id === item.id)) ?? false;
       const only = cached?.pages.length === 1 ? cached.pages[0] : undefined;
@@ -249,7 +250,7 @@ export function useRiskRegister(
         void queryClient.invalidateQueries({ queryKey, exact: true });
       }
     },
-  }), [fetchNextPage, isDefaultList, listBusy, loadedAt, outOfScope, page, pageFailed, query, queryClient, queryKey, readByHand,
+  }), [access, fetchNextPage, isDefaultList, listBusy, loadedAt, normalizedFilters, outOfScope, page, pageFailed, query, queryClient, queryKey, readByHand,
     rejectScope, shownIndex, status, withdrawRead, withdrawScope]);
 
   const invalidateLists = useCallback(() => {

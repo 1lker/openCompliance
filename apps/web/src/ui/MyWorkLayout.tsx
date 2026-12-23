@@ -45,7 +45,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   audit_request: MessageCircleQuestion,
   evidence_review: FileUp, change_approval: GitPullRequest, vulnerability_decision: ShieldAlert,
   risk_treatment_item: Target, policy_review: FileText, policy_publication: FileText, policy_changes: FileText, document_signature: FileText,
-  ai_system_review: Scale, obligation_review: Scale, dpia_review: IdCard, transfer_assessment_review: IdCard, management_review_action: CalendarCheck,
+  ai_system_review: Scale, obligation_review: Scale, privacy_approval: IdCard, dpia_review: IdCard, transfer_assessment_review: IdCard, management_review_action: CalendarCheck,
 };
 
 /**
@@ -64,7 +64,7 @@ const WORK_TINTS: Record<string, "violet" | "blue" | "teal" | "pink"> = {
   vulnerability: "violet", risk_owner: "violet", risk_acceptance_decision: "violet",
   risk_acceptance_review: "violet", risk_owner_acceptance: "violet",
   risk_treatment_item: "violet", vulnerability_decision: "violet", evidence_review: "blue", policy_review: "teal", policy_publication: "teal", policy_changes: "teal", document_signature: "teal",
-  dpia_review: "pink", transfer_assessment_review: "pink", management_review_action: "blue",
+  privacy_approval: "pink", dpia_review: "pink", transfer_assessment_review: "pink", management_review_action: "blue",
 };
 
 /** Use the same work-kind mark in the Home queue and My work. */

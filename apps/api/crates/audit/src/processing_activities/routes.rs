@@ -155,12 +155,16 @@ pub async fn detail(
     } else {
         None
     };
+    let waiting_screening = store::waiting_screening(&mut tx, &member.workspace_id, id).await?;
+    let waiting_dpia = store::waiting_dpia(&mut tx, &member.workspace_id, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProcessingActivityDetail {
         access: member,
         activity,
         latest_screening,
         latest_dpia,
+        waiting_screening,
+        waiting_dpia,
     }))
 }
 

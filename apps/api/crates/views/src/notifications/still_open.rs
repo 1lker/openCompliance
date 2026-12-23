@@ -92,7 +92,7 @@ pub(super) async fn still_open(
             },
             None => Ok(READ_VULNERABILITIES.admits(member)),
         },
-        "incidents" | "people" => Ok(MANAGE_PROGRAM.admits(member)),
+        "incidents" | "people" | "privacy" => Ok(MANAGE_PROGRAM.admits(member)),
         "policies" => Ok(READ_POLICIES.admits(member)),
         "tests" => Ok(READ_TESTS.admits(member)),
         "controls" => match link.get("request") {

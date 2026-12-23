@@ -19,7 +19,7 @@ use reqwest::{Url, header};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::Lookup;
+use super::{Lookup, is_public};
 
 const CATALOGUE: &str = "https://haveibeenpwned.com/api/v3/breaches";
 
@@ -149,6 +149,10 @@ pub(super) async fn read(domain: &str, lookup: &Lookup) -> Option<Vec<BreachNoti
 }
 
 async fn fetch(domain: &str, lookup: &Lookup) -> Option<Vec<BreachNotice>> {
+    // The name of a host inside somebody's network must not leave it.
+    if !is_public(domain, lookup).await {
+        return None;
+    }
     let url = Url::parse_with_params(CATALOGUE, [("Domain", site(domain))]).ok()?;
     let target = net_guard::resolve_and_validate_http_url_with_lookup(
         url.as_str(),

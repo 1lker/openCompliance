@@ -250,7 +250,7 @@ The server reads the public signals of vendors' domains on its own, every day by
 | --- | --- |
 | unset or `daily` | Every listed domain is read once a day. |
 | `weekly` | Every listed domain is read once a week. |
-| `off` | The server reads nothing on its own. Use it on a closed network. A person can still press **Read again**. |
+| `off` | The server reads nothing on its own. Use it on a closed network. A person can still press **Read again**, and recording a review still reads the vendor's domains. |
 
 The server does not start with any other value. `OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES=off` stops only the requests to the breach catalogue. [Reads on a schedule](vendor-register.md#reads-on-a-schedule) explains what is read and when a change is announced.
 

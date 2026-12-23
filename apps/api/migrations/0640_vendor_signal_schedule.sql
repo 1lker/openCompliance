@@ -15,6 +15,14 @@ CREATE INDEX vendor_signal_domains_next_read ON vendor_signal_domains (next_read
 -- domain: the schedule never lists one again after that.
 ALTER TABLE vendors ADD COLUMN signal_domain_settled_at timestamptz;
 
+-- Removals were not recorded until now. A review that kept signals shows that the vendor listed a
+-- domain; when it lists none any more, a person removed it.
+UPDATE vendors v SET signal_domain_settled_at = statement_timestamp()
+WHERE EXISTS (SELECT 1 FROM vendor_reviews r
+              WHERE (r.workspace_id, r.vendor_id) = (v.workspace_id, v.id) AND r.public_signals IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains d
+                  WHERE (d.workspace_id, d.vendor_id) = (v.workspace_id, v.id));
+
 CREATE TABLE vendor_signal_changes (
     workspace_id text NOT NULL,
     id bigint GENERATED ALWAYS AS IDENTITY,

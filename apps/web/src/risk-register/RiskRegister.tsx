@@ -48,7 +48,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
-import { invalidateIso27001Readiness, riskRegisterKeys } from "./queries";
+import { invalidateIso27001Readiness, riskRegisterKeys, useWholeRiskList } from "./queries";
 import RiskClosureDialog, { type RiskClosureMode } from "./RiskClosureDialog";
 import RiskControlPeek from "./RiskControlPeek";
 import StarterRisksDrawer from "../starter-risks/StarterRisksDrawer";
@@ -234,17 +234,18 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   // Use the same scoped, ordered pages as the register. Never report partial counts as totals.
   const cache = queryClient.getQueryState<InfiniteData<RiskListPage>>(riskRegisterKeys.risks(access, listFilters));
   const pages = records.page ? cache?.data?.pages : undefined;
-  const morePages = pages?.at(-1)?.hasMore;
   const [requestedMatrix, setRequestedMatrix] = useState(false);
   const loadMatrix = !route.riskId && Boolean(matrix || requestedMatrix || records.page?.counts);
-  useEffect(() => {
-    if (loadMatrix && morePages && !records.busy && cache?.status === "success") records.retryPage();
-  }, [cache?.status, loadMatrix, morePages, records]);
+  const holdsAll = pages?.at(-1)?.hasMore === false;
+  const wholeList = useWholeRiskList(access, listFilters, loadMatrix && pages !== undefined && !holdsAll);
+  // A failed re-read leaves the figures from before a save, so the matrix offers Retry instead of showing them.
+  const allPages = holdsAll ? pages : pages && !wholeList.isError && wholeList.data?.pages;
+  const morePages = pages && !allPages;
 
   const allRisks = useMemo(() => {
-    if (!pages || morePages) return EMPTY_RISKS;
-    return [...new Map(pages.flatMap((page) => page.items.map((risk) => [risk.id, risk] as const))).values()];
-  }, [morePages, pages]);
+    if (!allPages) return EMPTY_RISKS;
+    return [...new Map(allPages.flatMap((page) => page.items.map((risk) => [risk.id, risk] as const))).values()];
+  }, [allPages]);
   const matches = useMemo(() => matrix ? allRisks.filter((risk) => riskCells(risk).includes(matrix)) : null, [allRisks, matrix]);
   const offset = (records.pageNumber - 1) * REGISTER_PAGE_SIZE;
   const items = useMemo(() => matches
@@ -898,8 +899,8 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const matrixView = morePages
     ? !loadMatrix
       ? <Button label={t("risks.showMatrix")} variant="secondary" onClick={() => setRequestedMatrix(true)} />
-      : cache?.status === "error"
-        ? <Button label={t("risks.retryMatrix")} variant="secondary" onClick={records.retryPage} />
+      : wholeList.isError
+        ? <Button label={t("risks.retryMatrix")} variant="secondary" onClick={() => void wholeList.refetch()} />
         : <RegionSkeleton label={t("risks.loadingMatrix")} rows={3} />
     : (allRisks.length || (matrix && records.page))
       ? <RiskMatrix risks={allRisks} selected={matrix} onChange={changeMatrix} isOpen={groups.groupOpen(MATRIX_GROUP, false)}

@@ -66,10 +66,11 @@ test("reads the bundled approval outcomes and exact evidence", async ({ page }, 
   await expect(table.getByRole("link", { name: /^Change approval #/ })).toHaveCount(scenarios.length);
   for (const [index, { number, outcome, headSha, reviewedSha, dismissals }] of scenarios.entries()) {
     const title = `Change approval #${number}`;
-    const row = table.getByRole("row").filter({
+    // The group's heading names the result of its rows.
+    const row = table.getByRole("table", { name: outcome, exact: true }).getByRole("row").filter({
       has: page.getByRole("link", { name: `${title} ${repository}`, exact: true }),
     });
-    await expect(row.getByText(outcome, { exact: true })).toBeVisible();
+    await expect(row).toBeVisible();
     // A row opens the check in the list's peek; its full record is one step further.
     await row.getByRole("link").click();
     await page.getByText("Open full record", { exact: true }).click();

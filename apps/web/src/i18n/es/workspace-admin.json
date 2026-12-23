@@ -1738,6 +1738,7 @@
       "ai_system_review": "Revisión de sistema de IA",
       "obligation_review": "Revisión de obligación",
       "dpia_review": "Revisión de EIPD",
+      "privacy_approval": "Aprobación de privacidad",
       "transfer_assessment_review": "Revisión de evaluación de transferencia",
       "management_review_action": "Acción de la revisión por la dirección"
     },
@@ -1929,7 +1930,12 @@
       "scope": "Alcance: {{text}}"
     },
     "vulnerabilityAcceptance": "Aceptación de riesgo propuesta",
-    "vulnerabilityFalsePositive": "Falso positivo propuesto"
+    "vulnerabilityFalsePositive": "Falso positivo propuesto",
+    "privacyApproval": {
+      "dpia": "EIPD por aprobar",
+      "transfer": "Evaluación de transferencia por aprobar",
+      "screening": "Análisis previo de la EIPD por aprobar"
+    }
   },
   "assistants": {
     "permission": {

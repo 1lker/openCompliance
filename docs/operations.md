@@ -90,6 +90,15 @@ Before an update applies new migrations, the app copies its database on the same
 | --- | --- | --- |
 | `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS` | `on` | `off` skips the copy. Set it to `off` when more than one server uses the database, because the copy needs the database to itself. Invalid values stop startup. |
 
+## Vendor signal reads
+
+The server contacts the domains of the vendors in the register, and a public breach catalogue, on its own. [Vendors' public signals](self-hosting.md#vendors-public-signals) lists what is contacted and what is sent.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS` | `daily` | How often each domain is read: `daily`, `weekly`, or `off` for a server on a closed network. Invalid values stop startup. |
+| `OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES` | `on` | `off` never asks the breach catalogue. Invalid values stop startup. |
+
 ## Sign-in throttling
 
 `POST /api/session` enforces in-process rate limits on repeated failed access-code attempts per source IP and per targeted workspace member. Once either threshold is reached, further attempts receive `429 Too Many Requests` with a `Retry-After` header (in seconds) and `{"error":"rate_limited"}`.

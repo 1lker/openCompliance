@@ -145,7 +145,7 @@ pub async fn run_once(
         })
         .await;
     // Listed after the reads, so a domain listed now takes its place in the interval next time.
-    if let Err(error) = list_websites(pool).await {
+    if let Err(error) = list_websites(pool, reader).await {
         tracing::warn!(?error, "Vendors' website domains were not listed");
     }
     announce(pool).await
@@ -191,23 +191,29 @@ struct Due {
     pages: Vec<String>,
 }
 
-/// Takes the domains that are due, longest waiting first, and moves them on so that no other
-/// server reads them too.
+/// Takes the domains that are due and moves them on so that no other server reads them too. Each
+/// workspace gets one before any gets its next, longest waiting first, so a workspace with
+/// thousands of domains does not hold up the others.
 async fn claim(connection: &mut PgConnection) -> Result<Vec<Due>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE vendor_signal_domains d
          SET next_read_at = statement_timestamp() + make_interval(secs => $1)
-         FROM (SELECT domain.workspace_id, domain.vendor_id, domain.domain,
-                      array_remove(ARRAY[vendor.security_page_url, vendor.trust_page_url], NULL) AS pages
-               FROM vendor_signal_domains domain
-               JOIN vendor_current vendor USING (workspace_id, vendor_id)
-               WHERE domain.next_read_at <= statement_timestamp() AND vendor.status <> 'ended'
-                 AND {}
-               ORDER BY domain.next_read_at
+         FROM (SELECT domain.workspace_id, domain.vendor_id, domain.domain, turn.pages
+               FROM (SELECT waiting.workspace_id, waiting.vendor_id, waiting.domain,
+                            array_remove(ARRAY[vendor.security_page_url, vendor.trust_page_url], NULL) AS pages,
+                            row_number() OVER (PARTITION BY waiting.workspace_id
+                                               ORDER BY waiting.next_read_at) AS place
+                     FROM vendor_signal_domains waiting
+                     JOIN vendor_current vendor USING (workspace_id, vendor_id)
+                     WHERE waiting.next_read_at <= statement_timestamp() AND vendor.status <> 'ended'
+                       AND {}) turn
+               JOIN vendor_signal_domains domain USING (workspace_id, vendor_id, domain)
+               WHERE domain.next_read_at <= statement_timestamp()
+               ORDER BY turn.place, domain.next_read_at
                LIMIT $2 FOR UPDATE OF domain SKIP LOCKED) due
          WHERE (d.workspace_id, d.vendor_id, d.domain) = (due.workspace_id, due.vendor_id, due.domain)
          RETURNING d.workspace_id, d.vendor_id, d.domain, d.known_signals, due.pages",
-        is_read("domain.workspace_id"),
+        is_read("waiting.workspace_id"),
     )))
     .bind(RETRY_SECONDS)
     .bind(DOMAINS_PER_TICK)
@@ -238,10 +244,11 @@ async fn read_one(
         Some(&pages),
     )
     .await?;
-    let wait = if is_loss_open {
-        CONFIRM_SECONDS
-    } else {
-        schedule.seconds()
+    let wait = match is_loss_open {
+        Some(true) => CONFIRM_SECONDS,
+        Some(false) => schedule.seconds(),
+        // Somebody's later read is stored already: the claim has this one looked at again soon.
+        None => return Ok(()),
     };
     sqlx::query(
         "UPDATE vendor_signal_domains
@@ -278,8 +285,13 @@ async fn read_pages(
 
 /// Lists the domain of a vendor's website when nobody listed or removed one: otherwise a vendor
 /// would be read only once somebody had opened its signals. An address with a path can belong to a
-/// profile on somebody else's site, so it counts only for a vendor from the catalogue.
-async fn list_websites(pool: &PgPool) -> Result<(), AppError> {
+/// profile on somebody else's site, so it counts only for a vendor from the catalogue. A host that
+/// is not public, or has no address now, is left for a later look; the order is random so that
+/// such hosts never hold up the rest.
+async fn list_websites(
+    pool: &PgPool,
+    reader: &Arc<dyn PublicSignalReader>,
+) -> Result<(), AppError> {
     let vendors: Vec<(String, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT vendor.workspace_id, vendor.vendor_id, vendor.website
          FROM vendor_current vendor
@@ -291,7 +303,7 @@ async fn list_websites(pool: &PgPool) -> Result<(), AppError> {
                            WHERE (listed.workspace_id, listed.vendor_id)
                                = (vendor.workspace_id, vendor.vendor_id))
            AND {}
-         ORDER BY vendor.vendor_id LIMIT $1",
+         ORDER BY random() LIMIT $1",
         is_read("vendor.workspace_id"),
     )))
     .bind(WEBSITES_PER_TICK)
@@ -299,8 +311,14 @@ async fn list_websites(pool: &PgPool) -> Result<(), AppError> {
     .await
     .map_err(errors::database_unavailable)?;
     for (workspace, vendor_id, website) in vendors {
+        let domain = website_domain(&website);
+        if let Some(domain) = &domain
+            && !reader.is_public(domain).await
+        {
+            continue;
+        }
         // One vendor that cannot be stored must not hold up the others, nor the messages.
-        if let Err(error) = list_website(pool, &workspace, vendor_id, &website).await {
+        if let Err(error) = list_website(pool, &workspace, vendor_id, domain.as_deref()).await {
             tracing::warn!(?error, "A vendor's website domain was not listed");
         }
     }
@@ -311,14 +329,14 @@ async fn list_website(
     pool: &PgPool,
     workspace: &str,
     vendor_id: i64,
-    website: &str,
+    domain: Option<&str>,
 ) -> Result<(), AppError> {
     let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
     let vendor = scope(&mut tx, workspace, vendor_id, true).await?;
     if vendor.status == VendorStatus::Ended {
         return Ok(());
     }
-    if let Some(domain) = website_domain(website) {
+    if let Some(domain) = domain {
         sqlx::query(
                 "INSERT INTO vendor_signal_domains (workspace_id, vendor_id, domain, added_by_member_id)
                  SELECT $1, $2, $3, $4
@@ -343,6 +361,39 @@ fn website_domain(website: &str) -> Option<String> {
     let url = Url::parse(website).ok()?;
     let host = url.domain()?;
     validated_domain(host.strip_prefix("www.").unwrap_or(host)).ok()
+}
+
+/// Takes the domain the server listed off the vendor when its website no longer names it, so the
+/// schedule lists the corrected one. A domain a person listed stays.
+pub(super) async fn follow_website(
+    connection: &mut PgConnection,
+    workspace: &str,
+    vendor_id: i64,
+    website: Option<&str>,
+) -> Result<(), AppError> {
+    let dropped = sqlx::query(
+        "DELETE FROM vendor_signal_domains
+         WHERE (workspace_id, vendor_id, added_by_member_id) = ($1, $2, $3)
+           AND domain IS DISTINCT FROM $4",
+    )
+    .bind(workspace)
+    .bind(vendor_id)
+    .bind(SYSTEM_MEMBER_ID)
+    .bind(website.and_then(website_domain))
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if dropped.rows_affected() > 0 {
+        sqlx::query(
+            "UPDATE vendors SET signal_domain_settled_at = NULL WHERE (workspace_id, id) = ($1, $2)",
+        )
+        .bind(workspace)
+        .bind(vendor_id)
+        .execute(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    Ok(())
 }
 
 /// Leaves it to people from now on which domains the vendor lists.

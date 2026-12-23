@@ -57,7 +57,11 @@ pub fn parse(body: &str) -> Parsed {
             {
                 parsed.contacts.push(value.to_owned());
             }
-            "policy" if parsed.policy.is_none() && value.starts_with("https://") => {
+            "policy"
+                if parsed.policy.is_none()
+                    && value.starts_with("https://")
+                    && !value.chars().any(char::is_control) =>
+            {
                 parsed.policy = Some(value.to_owned());
             }
             "expires" if parsed.expires.is_none() => {
