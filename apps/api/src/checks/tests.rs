@@ -584,8 +584,15 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                              UPDATE connector_check_records SET target_id = '43'
                              WHERE workspace_id = $1 AND check_id = 'run-b'
                          )
-                         UPDATE live_connector_heads SET target_id = '43'
-                         WHERE workspace_id = $1 AND check_id = 'run-b'",
+                         INSERT INTO live_connector_heads
+                             (workspace_id, provider, rule_id, target_id, scope, check_id, checked_at)
+                         SELECT workspace_id, provider, rule_id, given.target, scope, given.id,
+                                checked_at
+                         FROM live_connector_heads,
+                              (VALUES ('43', 'run-b'), ('42', 'run-a')) AS given(target, id)
+                         WHERE workspace_id = $1 AND check_id = 'run-b'
+                         ON CONFLICT (workspace_id, provider, rule_id, target_id, scope)
+                         DO UPDATE SET check_id = excluded.check_id",
                         true,
                     ),
                     (

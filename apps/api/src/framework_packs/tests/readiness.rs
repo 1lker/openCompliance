@@ -5,9 +5,13 @@ use chrono::{Days, NaiveDate};
 use tempfile::TempDir;
 
 use super::*;
+use crate::evidence_retention::engine::{DeleteRecordParams, delete_record_to_tombstone};
+use crate::evidence_retention::{DeletionTrigger, EvidenceRetentionClass};
 use crate::evidence_store::EvidenceStore;
 
 const PACK: &str = "/api/framework-packs/custom/readiness-ops/2026";
+/// A connector test this release ships.
+const RULE: &str = "aws-identity-center-leavers-deactivated";
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
 fn control_body(workspace: &str, request: &str, title: &str) -> Value {
@@ -325,6 +329,432 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     assert_eq!(status, StatusCode::OK, "{then}");
     assert_eq!(then["readiness"]["judgedOn"], json!(today - Days::new(1)));
     assert!(periods_of(&then, "Quarterly control").is_some(), "{then}");
+
+    a_past_day_counts_an_automated_item_through_the_controls_own_test().await;
+    a_failure_attached_later_holds_the_days_before_it_was_attached().await;
+    a_custom_test_checks_a_control_from_the_day_it_named_it().await;
+    a_past_day_doubts_pull_requests_while_a_window_was_not_read().await;
+    a_past_day_doubts_aws_passes_while_an_account_was_not_read().await;
 }
 
-impl Fixture {}
+/// The first of the days the Trends checks below read, counted back from today.
+const TREND_DAYS: u64 = 3;
+/// When a connector run was recorded: before those days, and recent enough for a pass to count.
+const RUN_DAYS_AGO: i32 = 5;
+/// A run too old for a pass to count; a failure still does.
+const OLD_RUN_DAYS_AGO: i32 = 40;
+
+impl Fixture {
+    /// One requirement with a control, both on record long before the days Trends is read for.
+    async fn long_standing_control(&self) -> i64 {
+        self.import_pack(1).await;
+        let control = self.control("Automated control", "R1").await;
+        for (table, column) in [
+            ("program_controls", "created_at"),
+            ("framework_requirement_mappings", "mapped_at"),
+            ("framework_pack_activations", "recorded_at"),
+        ] {
+            self.backdate(table, column, 400, "TRUE").await;
+        }
+        control
+    }
+
+    /// Records a run of `rule`, on a target of its own, as the check `id`.
+    async fn connector_run(&self, id: &str, rule: &str, status: &str, days_ago: i32) {
+        sqlx::query(
+            "WITH run AS (
+                 INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+                 VALUES ($1,$5,'Synthetic run','Synthetic','northwind-production',
+                         statement_timestamp()-make_interval(days=>$4),$3::check_status,$2||'@1')
+                 RETURNING workspace_id,id
+             )
+             INSERT INTO connector_check_records
+                 (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
+                  coverage_reasons,record)
+             SELECT workspace_id,id,CASE WHEN $2 LIKE 'github.%' THEN 'github' ELSE 'aws' END,
+                    $2,$2||'@1',id,id,'complete','{}','{}' FROM run",
+        )
+        .bind(&self.workspace)
+        .bind(rule)
+        .bind(status)
+        .bind(days_ago)
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// A long-standing control checked by `rule`, with evidence of its own, so that only the test
+    /// can keep its requirement from being met.
+    async fn evidenced_control(&self, rule: &str) -> i64 {
+        let control = self.long_standing_control().await;
+        sqlx::query(
+            "UPDATE program_controls SET evidence_cadence='continuous_automated',automated_rule=$3||'@1'
+             WHERE workspace_id=$1 AND id=$2",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(rule)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO control_manual_evidence
+            (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+             evidence_on,submitted_by_member_id,request_id,recorded_at)
+         VALUES ($1,$2,1,'Review','review','sha256:'||repeat('b',64),$3,'operator','manual',
+                 statement_timestamp()-interval '10 days')",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(self.today().await - Days::new(10))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        control
+    }
+
+    /// How many tests failed, passed and had no result at the end of the last seven days, today
+    /// included, whether or not they ran in them.
+    async fn tests_this_week(&self) -> [Option<i64>; 3] {
+        /// Long enough for the report to be cut into weeks.
+        const PERIOD_DAYS: u64 = 41;
+        let today = self.today().await;
+        let (status, trends) = call(
+            &self.app,
+            &format!(
+                "/api/workspace/trends?from={}&to={today}",
+                today - Days::new(PERIOD_DAYS)
+            ),
+            Some(&self.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{trends}");
+        let week = trends["tests"].as_array().unwrap().last().unwrap().clone();
+        ["failed", "passed", "noResult"].map(|result| week[result].as_i64())
+    }
+
+    /// Deletes the check `id` the way a retention run does.
+    async fn delete_result(&self, id: &str) {
+        let mut tx = self.pool.begin().await.unwrap();
+        delete_record_to_tombstone(
+            &mut tx,
+            DeleteRecordParams {
+                workspace_id: &self.workspace,
+                evidence_class: EvidenceRetentionClass::ConnectorReceipts,
+                record_id: id,
+                actor_member_id: "operator",
+                trigger: DeletionTrigger::Schedule,
+                reason: "Synthetic retention",
+                dsr_request_id: None,
+                verify_due: false,
+                check_blockers: false,
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// The requirements met on each of the last days and today, as Trends reads them; none where it
+    /// shows a gap.
+    async fn met_by_day(&self) -> Vec<Option<i64>> {
+        let today = self.today().await;
+        let (status, trends) = call(
+            &self.app,
+            &format!(
+                "/api/workspace/trends?from={}&to={today}",
+                today - Days::new(TREND_DAYS)
+            ),
+            Some(&self.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{trends}");
+        trends["frameworks"][0]["requirements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|figure| figure["met"].as_i64())
+            .collect()
+    }
+}
+
+/// A past day follows today's rule: a required automated evidence item is covered by the test it
+/// reads, though nobody attached a result.
+async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
+    let f = fixture().await;
+    let control = f.long_standing_control().await;
+    let (status, created) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-items"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId":f.workspace,"memberId":"operator","requestId":"automated-item",
+            "name":"Automated result","description":"Required automated evidence item.",
+            "type":"automated","cadence":"continuous","interval":null,"providingRole":"Engineering",
+            "need":"required","requiredWhen":null,"rule":format!("{RULE}@1")
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    f.backdate("control_evidence_items", "created_at", 400, "TRUE")
+        .await;
+    f.backdate("control_evidence_item_revisions", "revised_at", 400, "TRUE")
+        .await;
+    f.connector_run("run", RULE, "passed", RUN_DAYS_AGO).await;
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+
+    // A pass counts until a member disconnects its source, on a past day as today.
+    assert_eq!(f.tests_this_week().await, [Some(0), Some(1), Some(0)]);
+    sqlx::query(
+        "INSERT INTO connector_inventory (workspace_id,provider,resources,updated_by_member_id,
+                                          disconnected_by_member_id,disconnected_at)
+         VALUES ($1,'aws','{northwind-production}','operator','operator',
+                 statement_timestamp()-interval '2 days')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
+    assert_eq!(f.tests_this_week().await, [Some(0), Some(0), Some(1)]);
+
+    // Connecting it again leaves the days without it as they were, and the old pass gone.
+    for sql in [
+        "INSERT INTO connector_settings_removals
+             (workspace_id,provider,removed_at,removed_by_member_id,restored_at)
+         SELECT workspace_id,provider,disconnected_at,'operator',statement_timestamp()
+         FROM connector_inventory WHERE workspace_id=$1",
+        "UPDATE connector_inventory SET disconnected_at=NULL,disconnected_by_member_id=NULL
+         WHERE workspace_id=$1",
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
+
+    // Once retention has deleted the result, the days it counted on are a gap, never a figure.
+    f.delete_result("run").await;
+    assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
+}
+
+/// A failed result somebody attaches today still held its control back on the days before.
+async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
+    let f = fixture().await;
+    let control = f.evidenced_control(RULE).await;
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+
+    // Deleting a failure that a later run had replaced changes no day.
+    f.connector_run("old", RULE, "failed", OLD_RUN_DAYS_AGO)
+        .await;
+    assert_eq!(f.met_by_day().await, [Some(0); 4]);
+    // A failure counts until a later run replaces it, also in a week in which its test did not run.
+    assert_eq!(f.tests_this_week().await, [Some(1), Some(0), Some(0)]);
+    f.connector_run("newer", RULE, "passed", RUN_DAYS_AGO).await;
+    sqlx::query(
+        "UPDATE connector_check_records SET target_id='old' WHERE workspace_id=$1 AND check_id='newer'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    f.delete_result("old").await;
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+    f.connector_run("run", RULE, "failed", RUN_DAYS_AGO).await;
+    assert_eq!(f.met_by_day().await, [Some(0); 4]);
+    let (status, review) = call(&f.app, "/api/checks/run/review", Some(&f.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    let (status, linked) = call(
+        &f.app,
+        &format!("/api/controls/{control}/evidence-links"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId":f.workspace,"memberId":"operator","expectedRevision":1,"checkId":"run",
+            "evidenceRevisionDigest":review["evidenceRevisionDigest"]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(f.met_by_day().await, [Some(0); 4]);
+
+    // One that nothing had replaced still counted, however old: its days have no figure.
+    f.connector_run("unreplaced", RULE, "failed", OLD_RUN_DAYS_AGO)
+        .await;
+    f.delete_result("unreplaced").await;
+    assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
+
+    // A failure does not count on the days its repository was out of scope. Once it is back, a pull
+    // request's counts again, and a pass elsewhere does not speak for one that no run has read since.
+    let f = fixture().await;
+    f.evidenced_control(RULE).await;
+    f.connector_run("old", RULE, "failed", OLD_RUN_DAYS_AGO)
+        .await;
+    for (sql, met) in [
+        (
+            "WITH heads AS (UPDATE live_connector_heads SET provider='gitlab',target_id='old#1'
+                            WHERE workspace_id=$1)
+             UPDATE connector_check_records SET provider='gitlab',target_id='old#1'
+             WHERE workspace_id=$1",
+            [Some(0); 4],
+        ),
+        (
+            "INSERT INTO connector_repositories_left (workspace_id,provider,repository_id,left_at)
+             VALUES ($1,'gitlab','old',statement_timestamp()-interval '2 days')",
+            [Some(0), Some(1), Some(1), Some(1)],
+        ),
+        (
+            "UPDATE connector_repositories_left SET returned_at=statement_timestamp()-interval '1 day'
+             WHERE workspace_id=$1",
+            [Some(0), Some(1), Some(0), Some(0)],
+        ),
+        (
+            "WITH heads AS (UPDATE live_connector_heads SET target_id='old' WHERE workspace_id=$1)
+             UPDATE connector_check_records SET target_id='old' WHERE workspace_id=$1",
+            [Some(0), Some(1), Some(1), Some(1)],
+        ),
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(f.met_by_day().await, met, "{sql}");
+    }
+    f.connector_run("other", RULE, "passed", RUN_DAYS_AGO).await;
+    sqlx::query(
+        "WITH heads AS (UPDATE live_connector_heads SET provider='gitlab' WHERE workspace_id=$1)
+         UPDATE connector_check_records SET provider='gitlab' WHERE workspace_id=$1",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.met_by_day().await, [Some(0), Some(1), Some(0), Some(0)]);
+}
+
+/// A custom test somebody maps to a control today did not check it on the days before.
+async fn a_custom_test_checks_a_control_from_the_day_it_named_it() {
+    let f = fixture().await;
+    let control = f.long_standing_control().await;
+    let rule = "custom.synthetic";
+    let execute = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .bind(rule)
+            .bind(control)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    };
+    execute(
+        "INSERT INTO custom_rules (workspace_id,id,title,description,passes_when,fails_when,
+                                   cadence_hours,created_by_member_id,created_at,request_id,conditions)
+         SELECT $1,$2,'Custom','Custom','Passes','Fails',24,'operator',
+                statement_timestamp()-interval '400 days','custom','{}' WHERE $3::bigint>0",
+    )
+    .await;
+    f.connector_run("run", rule, "passed", RUN_DAYS_AGO).await;
+    assert_eq!(f.met_by_day().await, [Some(0); 4]);
+    // A pass a script reported ends with the cadence of its test; a failure stays.
+    f.connector_run("pushed", "custom.pushed", "passed", RUN_DAYS_AGO)
+        .await;
+    for sql in [
+        "INSERT INTO custom_rules (workspace_id,id,title,description,passes_when,fails_when,
+                                   cadence_hours,created_by_member_id,created_at,request_id)
+         VALUES ($1,'custom.pushed','Pushed','Pushed','Passes','Fails',24,'operator',
+                 statement_timestamp()-interval '400 days','pushed')",
+        "INSERT INTO custom_rule_results (workspace_id,check_id,rule_id,subject,reported_outcome,
+                                          observed_at,coverage,evaluation)
+         SELECT workspace_id,id,'custom.pushed','synthetic',status,checked_at,'complete','{}'
+         FROM checks WHERE workspace_id=$1 AND id='pushed'",
+        "DELETE FROM connector_check_records WHERE workspace_id=$1 AND check_id='pushed'",
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(f.tests_this_week().await, [Some(0), Some(0), Some(2)]);
+    f.backdate("checks", "checked_at", 0, "id='pushed'").await;
+    assert_eq!(f.tests_this_week().await, [Some(0), Some(1), Some(1)]);
+    execute(
+        "INSERT INTO custom_rule_versions (workspace_id,rule_id,version,title,description,
+             passes_when,fails_when,cadence_hours,conditions,control_ids,recorded_by_member_id,request_id)
+         VALUES ($1,$2,2,'Custom','Custom','Passes','Fails',24,'{}',ARRAY[$3::bigint],'operator','second')",
+    )
+    .await;
+    execute(
+        "UPDATE custom_rules SET version=2,control_ids=ARRAY[$3::bigint]
+         WHERE workspace_id=$1 AND id=$2",
+    )
+    .await;
+    assert_eq!(f.met_by_day().await, [Some(0), Some(0), Some(0), Some(1)]);
+
+    // Its deleted failure leaves no gap on the days the test did not check the control.
+    f.connector_run("old", rule, "failed", OLD_RUN_DAYS_AGO)
+        .await;
+    assert_eq!(f.met_by_day().await, [Some(0); 4]);
+    f.delete_result("old").await;
+    assert_eq!(f.met_by_day().await, [Some(0), Some(0), Some(0), Some(1)]);
+}
+
+/// A passed pull request proves nothing from the day a scheduled run left others unread.
+async fn a_past_day_doubts_pull_requests_while_a_window_was_not_read() {
+    let f = fixture().await;
+    let rule = crate::connector_contract::github::RULE.id;
+    f.evidenced_control(rule).await;
+    f.connector_run("run", rule, "passed", RUN_DAYS_AGO).await;
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+    for sql in [
+        "INSERT INTO github_check_schedules
+             (workspace_id,installation_id,repository_id,start_at,interval_hours,enabled,next_due_at)
+         VALUES ($1,2,51,'2026-01-01T00:00:00Z',24,true,'2026-01-02T00:00:00Z')",
+        "INSERT INTO github_scheduled_check_runs
+             (workspace_id,id,installation_id,repository_id,due_at,window_from,recorded_at,
+              rule_version,outcome,complete,reason)
+         SELECT $1,1,2,51,at,at-interval '1 day',at,'1','insufficient_evidence',false,'synthetic'
+         FROM (SELECT statement_timestamp()-interval '2 days' AS at) run",
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
+}
+
+/// A pass on one AWS account proves nothing while another is connected and was not read.
+async fn a_past_day_doubts_aws_passes_while_an_account_was_not_read() {
+    let f = fixture().await;
+    f.evidenced_control(RULE).await;
+    f.connector_run("run", RULE, "passed", RUN_DAYS_AGO).await;
+    for (sql, expected) in [
+        (
+            "INSERT INTO aws_accounts
+                 (workspace_id,account_id,name,role_arn,external_id,added_by_member_id,added_at)
+             VALUES ($1,'111122223333','Synthetic','arn:aws:iam::111122223333:role/synthetic',
+                     'synthetic','operator',statement_timestamp()-interval '2 days')",
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
+        (
+            "UPDATE aws_accounts SET external_id=NULL,removed_by_member_id='operator',
+                    removed_at=statement_timestamp()-interval '1 day'
+             WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(f.met_by_day().await, expected);
+    }
+}

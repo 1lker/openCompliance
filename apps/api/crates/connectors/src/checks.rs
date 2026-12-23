@@ -784,9 +784,28 @@ pub fn result_counts(
     result: &str,
     checked_at: &str,
 ) -> String {
+    result_counts_at(
+        workspace,
+        provider,
+        target,
+        result,
+        checked_at,
+        "statement_timestamp()",
+    )
+}
+
+/// SQL: [`result_counts`] as of the moment `at`, for a figure of a past day.
+pub fn result_counts_at(
+    workspace: &str,
+    provider: &str,
+    target: &str,
+    result: &str,
+    checked_at: &str,
+    at: &str,
+) -> String {
     format!(
-        "connector_result_counts({workspace}, {provider}, {target}, {result}, {checked_at}, \
-         statement_timestamp(), {PASS_COUNTS_DAYS})"
+        "connector_result_counts({workspace}, {provider}, {target}, {result}, {checked_at}, {at}, \
+         {PASS_COUNTS_DAYS})"
     )
 }
 

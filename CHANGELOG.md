@@ -134,7 +134,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   reads another account than before, where the connector's settings or the source name the account. After the update the
   number of failed and passed tests can go down where a repository is out of scope. A remediation task whose source is
   gone (repository out of scope, connector or AWS account disconnected) shows "Close by decision", which closes it with
-  a note. Upgrade applies migration `0605_connector_results_left_behind`.
+  a note. Upgrade applies migration `0607_connector_results_left_behind`.
 - An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
   longer lists selections for audits, and the document that proves a closure shows once their audit selects it.
 - The audit handoff package now holds the vendors, incidents, change records and vulnerabilities selected for the
@@ -195,6 +195,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A connector's page opens with one sentence and a bar: how many tests failed or have insufficient evidence, what the last
   run could not read, and when the next run is. The tests follow by result, those that need work first, and a failed
   test names what failed. The list of connectors opens with a bar that filters it.
+- The Trust Center of a new workspace starts closed and opens when you choose **Publish Trust Center**. Migration
+  `0605_trust_center_starts_closed` keeps the page of every workspace in use as it is, so the update closes no page that
+  is public now.
+- Audits has a Trends tab: how test results and the requirements met in each framework changed over a chosen period, by
+  connector and framework, with a PDF for a management review. It reads the results already recorded. A period without
+  results is shown as a gap. Where results were deleted under the retention rules, the test counts say so and the
+  requirements met have no figure. Upgrade applies migration `0606_deleted_connector_results`.
 
 ## 0.2.0 (2026-12-23)
 

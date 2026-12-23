@@ -1931,6 +1931,7 @@
   "dateRangeLast7": "Últimos 7 dias",
   "dateRangeLast30": "Últimos 30 dias",
   "dateRangeLast90": "Últimos 90 dias",
+  "dateRangeLast365": "Últimos 12 meses",
   "dateRangeThisYear": "Este ano",
   "dateRangeBetween": "{{from}} – {{to}}",
   "dateRangeFrom": "A partir de {{date}}",

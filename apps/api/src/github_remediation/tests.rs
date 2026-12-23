@@ -610,7 +610,7 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     let (status, moved) = call(&app, "/api/remediations", cookie, Some(back)).await;
     assert_eq!(status, StatusCode::OK, "{moved}");
     assert_eq!(moved["id"], open["id"]);
-    assert_eq!(moved["ownerMemberId"], "alice");
+    assert_eq!(moved["owner"]["id"], "alice");
     let (status, closed) = call(&app, &close_path, cookie, Some(close)).await;
     assert_eq!(status, StatusCode::OK, "{closed}");
     assert_eq!(closed["status"], "closed_without_proof");
