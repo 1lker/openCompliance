@@ -46,7 +46,8 @@ The details are under "Some results can change after the update".
   before, it also clears the name, email and department in their **People** entry. Left alone are anyone who works here
   again, whom the last read of an HR system or directory still lists as working here, or whose entry is under an open
   legal hold on people records. An entry left alone keeps its details, and that member cannot be erased a second time.
-  [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays.
+  [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays. The copy of the
+  database made before the update and older backups still contain those people's names.
 - **GitLab that was disconnected before the update**: if the first attempt to connect it again is refused, write a new
   token. A connected GitLab keeps running.
 - **With Docker Compose, take the files of 0.3.0 too**, not only the image
@@ -72,9 +73,9 @@ The details are under "Some results can change after the update".
 - **One role sees more.** A member who is only an approver can now read and approve the ISO 27001 Statement of
   Applicability and the ISMS registers, on **Frameworks**. They cannot change or export them.
 - A server that follows the image tag `0.2` stays on 0.2.x: move to `0.3` or `latest`.
-- **Let a long update finish.** On a large database the migrations can take minutes. `docker compose up -d --wait` and a
-  cloud install now wait up to 30 minutes for them. If a migration fails, the log names it and the copy of the database
-  that undoes the update.
+- **Let a long update finish.** On a large database the migrations can take minutes: with a million test results they
+  took 68 seconds in our trial. `docker compose up -d --wait` and a cloud install now wait up to 30 minutes for them. If
+  a migration fails, the log names it and the copy of the database that undoes the update.
 - **Scripts that use the API.** These updates now have to say which version of the record they were made on. Without the
   field the answer is a `400` that names it, and a record that changed since it was read is not overwritten.
 
@@ -316,6 +317,8 @@ the update stay as they are, and most of the changes appear with the next run.
   can no longer be dated before the person's known first day, and the form points out a leaving day before it.
 - *File sizes:* the cells of a questionnaire or framework workbook may hold 64 MiB of text together, and the files of a
   staged migration archive at least 256 MiB. A larger file is refused.
+- The CSV export of the record of processing activities writes every cell as text, as the other CSV exports do. Files
+  that were kept before stay as they are.
 - *Vendor questionnaire:* **None currently held** clears the other certifications. An older answer that held both reads
   as unanswered.
 - *HIPAA:* when two people add the same threat to the risk register, the first linked risk stays linked and the second
