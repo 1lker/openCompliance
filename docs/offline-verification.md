@@ -23,7 +23,7 @@ Run `scripts/test-portable-evidence.sh` for the synthetic end-to-end verificatio
 
 Open an audit engagement and choose **Export handoff**. The panel exports a ZIP package and lists every earlier export with who made it, when, the engagement's state at the time, the manifest digest and the package file size. The package holds:
 
-- `manifest.json`: the format version, both signing public keys and their SHA-256 fingerprints, the export time, the exporter, the engagement's state, the statement that the package is not a certification decision or an audit opinion, each section with whether it is included, not selected or not available yet, and the size and SHA-256 of every payload file.
+- `manifest.json`: the format version, both signing public keys and their SHA-256 fingerprints, the export time, the exporter, the engagement's state, the statement that the package is not a certification decision or an audit opinion, each section with whether it is included, not selected or not available yet, and the size and SHA-256 of every payload file. The `selectedEvidence` section names selected records the package does not carry (vendors, incidents, change records, vulnerabilities and privacy records), and `verify-handoff` prints that line.
 - `manifest.sig`: the Ed25519 signature over the exact bytes of `manifest.json`.
 - `manifest.ml-dsa-65.sig`: the ML-DSA-65 (FIPS 204) signature over those same bytes, with an empty context.
 - `handoff.json`: the engagement, its audit team, the selected evidence as pinned, every disposition and follow-up, and the Statement of Applicability when one is selected.

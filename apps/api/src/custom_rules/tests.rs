@@ -844,6 +844,18 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
     // Retiring a failing test closes its task, which no later run could, and none opens again.
     let open = || test_owners::open_for_workspace(&pool, &workspace);
     assert_eq!(open().await.unwrap(), 1);
+    let told: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'assignment' AND actor_member_id IS NULL",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        told, 1,
+        "the owner is told about the task the server opened"
+    );
     let retired = retire(&app, &cookie, "custom.repositories-are-private", "retire").await;
     assert_eq!(retired.status, StatusCode::OK, "{}", retired.text);
     assert_eq!(open().await.unwrap(), 0);

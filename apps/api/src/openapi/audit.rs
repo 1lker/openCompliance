@@ -287,9 +287,11 @@ define_openapi! {
         access_reviews::schedule::stop_schedule,
         access_reviews::read,
         access_reviews::decide,
+        access_reviews::keep::keep,
         access_reviews::record_removal,
         access_reviews::record_change,
         access_reviews::export,
+        access_reviews::evidence::add,
         access_reviews::sign_off
     )
 }

@@ -318,6 +318,7 @@ pub async fn download_document_redaction(
     let document_id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     let redaction_id = positive_id(&redaction_id)?;
+    evidence_documents::require_readable(&mut tx, &member, document_id).await?;
 
     let row: DownloadRedactionRow = sqlx::query_as(
         "SELECT original_digest, redacted_digest, redacted_content_digest,

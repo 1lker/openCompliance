@@ -30,6 +30,7 @@ import {
   documentEventLabels,
   exampleRoleSwitched,
   policyEventLabelResolvers,
+  signatureEventLabels,
   recordCommentEventLabels,
   reportFileDownloaded,
   reviewerEventKinds,
@@ -59,6 +60,7 @@ const labels = new Map<string, () => string>([
   ...riskLifecycleEventLabels,
   ...riskRevisionEventLabels,
   ...policyEventLabelResolvers,
+  ...signatureEventLabels,
   ...auditPolicyEventLabels,
   ...documentEventLabels,
   ...vendorReadEventLabels,
@@ -111,6 +113,8 @@ const labels = new Map<string, () => string>([
   ["custom_rule_created", () => translate("events.custom_rule_created")],
   ["custom_rule_revised", () => translate("events.custom_rule_revised")],
   ["custom_rule_retired", () => translate("events.custom_rule_retired")],
+  ["aws_account_added", () => translate("events.aws_account_added")],
+  ["aws_account_removed", () => translate("events.aws_account_removed")],
   ["aws_schedule_configured", () => translate("events.aws_schedule_configured")],
   ["azure_schedule_configured", () => translate("events.azure_schedule_configured")],
   ["entra_roster_changed", () => translate("events.entra_roster_changed")],
@@ -599,6 +603,9 @@ const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
 const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
 
 export function actionLabel(event: ActivityEvent): string {
+  if (event.unreadableKind !== null) {
+    return translate("detailsUnreadable", { label: eventKindLabel(event.unreadableKind) });
+  }
   if (event.typedName) return translate("events.policyByLink");
   if (event.auditPhaseChange) {
     const { kind, assuranceType } = event.auditPhaseChange;
@@ -759,6 +766,7 @@ const trustCenterChangedFieldLabels = {
   get title() { return translate("publicTitle"); },
   get summary() { return translate("publicSummary"); },
   get version() { return translate("versionLower"); },
+  get access() { return translate("publicAccess"); },
 } as const;
 
 /**

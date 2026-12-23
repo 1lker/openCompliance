@@ -46,6 +46,7 @@ pub(crate) use ingest::existing_upload;
 pub use ingest::offered;
 pub(crate) use storage::{discard_unreferenced, record, workspace_document};
 
+pub use open_compliance_core::document_access::{is_readable, readable_sql, require_readable};
 use settings::DocumentLimits;
 
 use open_compliance_core::limits::PAGE_SIZE;
@@ -104,8 +105,10 @@ pub async fn list(
         .filter(|search| !search.trim().is_empty())
         .map(|search| text(search, TITLE_LIMIT))
         .transpose()?;
+    let readable = readable_sql(&member, "d.workspace_id", "d.id");
     let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "SELECT count(*) FROM evidence_documents d WHERE d.workspace_id = $1 AND {DOCUMENT_FILTER}"
+        "SELECT count(*) FROM evidence_documents d WHERE d.workspace_id = $1 AND {readable}
+           AND {DOCUMENT_FILTER}"
     )))
     .bind(&member.workspace_id)
     .bind(&search)
@@ -125,7 +128,8 @@ pub async fn list(
              WHERE (latest.workspace_id, latest.document_id) = (d.workspace_id, d.id)
              ORDER BY latest.version DESC LIMIT 1
          ) v ON TRUE
-         WHERE d.workspace_id = $1 AND {DOCUMENT_FILTER} AND ($4::bigint IS NULL OR d.id < $4)
+         WHERE d.workspace_id = $1 AND {readable} AND {DOCUMENT_FILTER}
+           AND ($4::bigint IS NULL OR d.id < $4)
          ORDER BY d.id DESC LIMIT $5"
     )))
     .bind(&member.workspace_id)
@@ -236,6 +240,7 @@ pub async fn download(
     let id = positive_id(&id)?;
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     let Query(query) = query.map_err(|_| invalid())?;
+    require_readable(&mut tx, &member, id).await?;
     let stored = sqlx::query_as::<_, DocumentVersion>(sqlx::AssertSqlSafe(format!(
         "SELECT {VERSION_FIELDS} FROM evidence_document_versions v
          WHERE (v.workspace_id, v.document_id, v.version) = ($1, $2, $3)"

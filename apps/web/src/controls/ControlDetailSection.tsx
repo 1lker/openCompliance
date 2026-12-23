@@ -390,6 +390,7 @@ export default function ControlDetailSection({
             onReloadControl={onReloadControl}
             onControlChange={onControlChange}
             onRefreshEvidence={refreshEvidence}
+            onRefreshControl={onRefreshControl}
           />
         </>
       )}

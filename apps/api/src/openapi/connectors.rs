@@ -73,6 +73,8 @@ define_openapi! {
         aws_connector::routes::verify,
         aws_connector::routes::run_now,
         aws_connector::routes::configure_schedule,
+        aws_connector::routes::add_account,
+        aws_connector::routes::remove_account,
         entra::routes::read,
         entra::routes::run_now,
         entra::routes::configure_schedule,
