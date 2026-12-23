@@ -321,19 +321,28 @@ fn unescaped(formula: &str) -> Option<String> {
 ///
 /// Read as it stands and with its escaped characters, as it is not known which Excel does.
 fn stays_inside(formula: &str) -> bool {
+    is_inside(formula, false)
+}
+
+/// `is_kept` for a formula that Google Sheets kept as a text: one in another is none of its own,
+/// and reading each twice would take ever longer the deeper they stand.
+fn is_inside(formula: &str, is_kept: bool) -> bool {
     match unescaped(formula) {
-        Some(read) if read != formula => reads_inside(&read) && reads_inside(formula),
-        Some(_) => reads_inside(formula),
+        Some(read) if read != formula => {
+            reads_inside(&read, is_kept) && reads_inside(formula, is_kept)
+        }
+        Some(_) => reads_inside(formula, is_kept),
         None => false,
     }
 }
 
-fn reads_inside(formula: &str) -> bool {
+fn reads_inside(formula: &str, is_kept: bool) -> bool {
     // Google Sheets keeps a formula Excel cannot work out as a text, and runs it again when it
     // opens the file: `IFERROR(__xludf.DUMMYFUNCTION("IMPORTXML(""https…"")"),"")`.
     let lower = formula.to_ascii_lowercase();
     let kept = lower.match_indices(KEPT_FORMULA).all(|(at, name)| {
-        kept_text(&formula[at + name.len()..]).is_some_and(|kept| stays_inside(&kept))
+        !is_kept
+            && kept_text(&formula[at + name.len()..]).is_some_and(|kept| is_inside(&kept, true))
     });
     if !kept {
         return false;

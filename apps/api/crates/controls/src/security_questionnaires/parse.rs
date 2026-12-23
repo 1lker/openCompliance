@@ -816,20 +816,21 @@ fn doubt(
             .zip(row.get(&column))
             .is_some_and(|(above, cell)| fold(above) == fold(cell))
     };
-    // A column such as "Type" that says something about the question above, too.
+    // A column such as "Type" that says something about each question, so also in the row above.
     let is_described = |column: u32| {
-        header
-            .and_then(|header| header.get(&column))
-            .is_some_and(|name| header_names(name, &words.other, false))
-            && header.is_some_and(|header| {
-                rows[..index]
-                    .iter()
-                    .rev()
-                    .find(|(_, above)| above.contains_key(&question))
-                    .is_none_or(|(_, above)| {
-                        std::ptr::eq(above, header) || above.contains_key(&column)
-                    })
-            })
+        header.is_some_and(|header| {
+            header
+                .get(&column)
+                .is_some_and(|name| header_names(name, &words.other, false))
+                && rows[..index].last().is_none_or(|(_, above)| {
+                    std::ptr::eq(above, header) || above.contains_key(&column)
+                })
+        })
+    };
+    // Beside a whole question, "Incident response" is a topic. "Requirement" may be a header.
+    let may_be_header = match row.get(&question) {
+        Some(cell) => is_short(cell),
+        None => row.len() > 1,
     };
     let all_short = row.len() > 1 && row.values().all(|cell| is_short(cell));
     let named: Vec<u32> = row
@@ -840,7 +841,6 @@ fn doubt(
             let is_answer = header_names(name, &words.answer, false);
             let is_comment =
                 Some(column) != columns.comment_column && is_ours(name, &words.comment);
-            // "Incident response" may be a topic, a type or an answer the customer wrote.
             let is_named = if column == question {
                 row.len() > 1 && is_ours(name, &words.answer)
             } else if Some(column) == columns.answer_column {
@@ -850,7 +850,7 @@ fn doubt(
             } else if Some(column) == columns.section_column || is_described(column) {
                 is_ours(name, &words.answer)
             } else {
-                is_answer || is_comment
+                is_ours(name, &words.answer) || may_be_header && (is_answer || is_comment)
             };
             is_named && !is_kind(column) && !is_same(column)
         })
@@ -863,10 +863,15 @@ fn doubt(
     let is_one_of = |names: &[String]| {
         cell.as_ref().is_some_and(|cell| names.contains(cell)) && !is_kind(answer)
     };
+    // The answers go on in the same column, but the comments may not.
+    let row_only = match columns.comment_column {
+        Some(column) if row.contains_key(&column) && !is_same(column) => Doubt::Below,
+        _ => Doubt::Row,
+    };
     if !named.is_empty() {
         // "Expected response" in the same column is another one than "Response".
         let is_plain = named == [answer] && is_one_of(&words.answer) && !is_theirs(&row[&answer]);
-        return if is_plain { Doubt::Row } else { Doubt::Below };
+        return if is_plain { row_only } else { Doubt::Below };
     }
     // The comment column has its name again.
     if !is_same(answer)
@@ -888,7 +893,7 @@ fn doubt(
     if is_other {
         Doubt::Below
     } else if is_same(answer) {
-        Doubt::Row
+        row_only
     } else {
         Doubt::None
     }
@@ -1243,7 +1248,7 @@ mod tests {
         // A topic or a type that has the word in it stops nothing.
         assert_eq!(
             places(
-                "Topic,Question,Type,Answer\nLogs,A?,Text answer,\nIncident response,B?,Yes/No answer,\n"
+                "Control,Question,Type,Answer\nLogs,A?,Text answer,\nIncident response,B?,Yes/No answer,\n"
             ),
             [(2, 1, Some(3)), (3, 1, Some(3))]
         );
@@ -1469,7 +1474,7 @@ mod tests {
         };
         // Choosing the section by hand does not open the customer's text to an answer.
         let again =
-            "Unit,Question,Vendor response\nx,A?,\nUnit,Question,Vendor response\ny,B?,Text\n";
+            "Area,Question,Vendor response\nx,A?,\nArea,Question,Vendor response\ny,B?,Text\n";
         let mut by_hand = preview(again.into()).unwrap()[0].layout;
         by_hand.section_column = Some(0);
         let by_hand = parse_chosen(again.into(), &[choose("", by_hand)]).unwrap();

@@ -70,7 +70,7 @@ pub enum AnswerPlace {
         #[serde(rename = "commentHeader")]
         #[schema(required = true)]
         comment_header: Option<String>,
-        /// Whether the workbook hides the sheet.
+        /// Whether the workbook hides the cell: its sheet, row or column.
         hidden: bool,
         /// The start of the text the cell already has, which the answer replaces.
         #[schema(required = true)]
@@ -171,6 +171,15 @@ struct Rules {
 }
 
 impl Rules {
+    /// Whether the sheet hides the cell's row or column.
+    fn is_hidden(&self, row: u32, column: u32) -> bool {
+        self.hidden_rows.contains(&row)
+            || self
+                .hidden_columns
+                .iter()
+                .any(|(from, to)| (*from..=*to).contains(&column))
+    }
+
     fn read(xml: &str) -> Option<Self> {
         let mut reader = Reader::from_str(xml);
         let mut rules = Self::default();
@@ -653,6 +662,7 @@ fn ask(
         .filter(|at| {
             // A comment never replaces the customer's text; an answer says what it replaces.
             *at != (row, column)
+                && !rules.is_hidden(at.0, at.1)
                 && text(*at).is_none()
                 && !rules.has_formula(at.0, at.1)
                 && !rules.validations.iter().any(|validation| {
@@ -669,12 +679,7 @@ fn ask(
             comment_cell: comment.map(|(row, column)| cell_name(row, column)),
             header: spot.answer_name.clone(),
             comment_header: comment.and(spot.comment_name.clone()),
-            hidden: lists.book.is_hidden(sheet)
-                || rules.hidden_rows.contains(&row)
-                || rules
-                    .hidden_columns
-                    .iter()
-                    .any(|(from, to)| (from..=to).contains(&&column)),
+            hidden: lists.book.is_hidden(sheet) || rules.is_hidden(row, column),
             replaces: text((row, column)).map(|text| shortened(text.trim())),
         }),
         choices,
@@ -1289,6 +1294,7 @@ pub(super) mod tests {
             r#"<f>IF(A1="_x0022_",WEBSERVICE(A1),"_x0022_")</f>"#,
             "<f>WEBSERVICE(A1)<f></f></f>",
             "<f><f><f>A1</f></f></f>",
+            r#"<f>DUMMYFUNCTION("DUMMYFUNCTION(""A1"")")</f>"#,
             "<f><v>\"</v>WEBSERVICE(A1)</f>",
             "<f>\"<f>WEBSERVICE(A1)</f></f>",
             r#"<cfvo type="formula" val="WEBSERVICE(&quot;https://example.com&quot;)"/>"#,
