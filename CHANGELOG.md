@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Two people who answer the same HIPAA safeguard, rate the same threat or edit the same incident exercise record no longer
+  undo each other: the second one sees the newer values beside what was typed. Scripts that change these through `/api`
+  must send `expectedUpdatedAt`, or get a 400 that names the field: the answer's `answeredAt` or the rating's `ratedAt`
+  (`null` when there was none), and the incident's `updatedAt` for its exercise record. The assistant tool
+  `update_incident_exercise` takes it as `expected_updated_at`.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
