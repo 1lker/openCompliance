@@ -829,7 +829,7 @@
     "noResults": "Sonuç yok",
     "thisAddressDoesNotMatchAny": "Bu adres hiçbir sayfayla eşleşmiyor. Sayfa taşınmış veya bağlantı eksik olabilir.",
     "couldNotLoadThisPage": "Sayfa yüklenemedi",
-    "theServerDidNotAnswerIn": "Sunucu zamanında yanıt vermedi. Hiçbir değişiklik yapılmadı. Biraz sonra tekrar deneyin.",
+    "nothingWasChangedTryAgain": "Hiçbir değişiklik yapılmadı. Biraz sonra tekrar deneyin.",
     "youDoNotHaveAccessTo": "Bu sayfaya erişiminiz yok",
     "goBack": "Geri dön",
     "recheckAccess": "Erişimi yeniden denetle",

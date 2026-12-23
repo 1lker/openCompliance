@@ -829,7 +829,7 @@
     "noResults": "Geen resultaten",
     "thisAddressDoesNotMatchAny": "Er is geen pagina op dit adres. Mogelijk is de pagina verplaatst of is de link onvolledig.",
     "couldNotLoadThisPage": "Kan deze pagina niet laden",
-    "theServerDidNotAnswerIn": "De server reageerde niet op tijd. Er is niets gewijzigd. Probeer het zo opnieuw.",
+    "nothingWasChangedTryAgain": "Er is niets gewijzigd. Probeer het zo opnieuw.",
     "youDoNotHaveAccessTo": "Je hebt geen toegang tot deze pagina",
     "goBack": "Terug",
     "recheckAccess": "Toegang opnieuw controleren",

@@ -583,7 +583,7 @@
   "selectedOwner": "Responsabile selezionato",
   "selectedFramework": "Framework selezionato",
   "couldNotLoadControls": "Impossibile caricare i controlli",
-  "theServerDidNotAnswerInTimeNothing": "Il server non ha risposto in tempo. Nessuna modifica effettuata. Riprovare tra poco.",
+  "nothingWasChangedTryAgain": "Nessuna modifica effettuata. Riprovare tra poco.",
   "goTo1": "Vai a {{value}}",
   "loadingControls": "Caricamento dei controlli",
   "evidenceState": "Stato delle evidenze",

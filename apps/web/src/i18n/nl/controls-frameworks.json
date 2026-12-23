@@ -572,7 +572,7 @@
   "selectedOwner": "Geselecteerde eigenaar",
   "selectedFramework": "Geselecteerd normenkader",
   "couldNotLoadControls": "Kan de maatregelen niet laden",
-  "theServerDidNotAnswerInTimeNothing": "De server reageerde niet op tijd. Er is niets gewijzigd. Probeer het zo opnieuw.",
+  "nothingWasChangedTryAgain": "Er is niets gewijzigd. Probeer het zo opnieuw.",
   "goTo1": "Naar {{value}}",
   "loadingControls": "Maatregelen laden",
   "evidenceState": "Bewijsstatus",

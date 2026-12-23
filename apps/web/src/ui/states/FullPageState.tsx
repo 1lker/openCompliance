@@ -71,7 +71,7 @@ function defaults(kind: FullPageStateKind, grantedBy: string | undefined) {
     case "load-failed":
       return {
         title: t("states.couldNotLoadThisPage"),
-        description: t("states.theServerDidNotAnswerIn"),
+        description: t("states.nothingWasChangedTryAgain"),
       };
     case "no-access":
       return {

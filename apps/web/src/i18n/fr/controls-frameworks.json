@@ -583,7 +583,7 @@
   "selectedOwner": "Responsable sélectionné",
   "selectedFramework": "Référentiel sélectionné",
   "couldNotLoadControls": "Impossible de charger les mesures",
-  "theServerDidNotAnswerInTimeNothing": "Le serveur n’a pas répondu à temps. Aucune modification effectuée. Réessayez dans un instant.",
+  "nothingWasChangedTryAgain": "Aucune modification effectuée. Réessayez dans un instant.",
   "goTo1": "Accéder à {{value}}",
   "loadingControls": "Chargement des mesures",
   "evidenceState": "État des preuves",

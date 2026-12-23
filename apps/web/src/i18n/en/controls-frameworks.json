@@ -572,7 +572,7 @@
   "selectedOwner": "Selected owner",
   "selectedFramework": "Selected framework",
   "couldNotLoadControls": "Could not load controls",
-  "theServerDidNotAnswerInTimeNothing": "The server did not answer in time. Nothing was changed; try again in a moment.",
+  "nothingWasChangedTryAgain": "Nothing was changed. Try again in a moment.",
   "goTo1": "Go to {{value}}",
   "loadingControls": "Loading controls",
   "evidenceState": "Evidence state",

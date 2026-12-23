@@ -572,7 +572,7 @@
   "selectedOwner": "Ausgewählte verantwortliche Person",
   "selectedFramework": "Ausgewähltes Regelwerk",
   "couldNotLoadControls": "Maßnahmen konnten nicht geladen werden",
-  "theServerDidNotAnswerInTimeNothing": "Der Server hat nicht rechtzeitig geantwortet. Es wurde nichts geändert. Versuchen Sie es gleich noch einmal.",
+  "nothingWasChangedTryAgain": "Es wurde nichts geändert. Versuchen Sie es gleich noch einmal.",
   "goTo1": "Zu {{value}}",
   "loadingControls": "Maßnahmen werden geladen",
   "evidenceState": "Nachweisstatus",

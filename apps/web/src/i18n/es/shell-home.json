@@ -857,7 +857,7 @@
     "noResults": "Sin resultados",
     "thisAddressDoesNotMatchAny": "Esta dirección no corresponde a ninguna página. Es posible que se haya movido o que el enlace esté incompleto.",
     "couldNotLoadThisPage": "No se pudo cargar esta página",
-    "theServerDidNotAnswerIn": "El servidor no respondió a tiempo. No se hizo ningún cambio. Inténtelo de nuevo en unos instantes.",
+    "nothingWasChangedTryAgain": "No se hizo ningún cambio. Inténtelo de nuevo en unos instantes.",
     "youDoNotHaveAccessTo": "No tiene acceso a esta página",
     "goBack": "Volver",
     "recheckAccess": "Volver a comprobar el acceso",

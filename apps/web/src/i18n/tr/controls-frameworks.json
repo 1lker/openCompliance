@@ -572,7 +572,7 @@
   "selectedOwner": "Seçilen sorumlu",
   "selectedFramework": "Seçilen çerçeve",
   "couldNotLoadControls": "Kontroller yüklenemedi",
-  "theServerDidNotAnswerInTimeNothing": "Sunucu zamanında yanıt vermedi. Değişiklik yapılmadı. Biraz sonra tekrar deneyin.",
+  "nothingWasChangedTryAgain": "Değişiklik yapılmadı. Biraz sonra tekrar deneyin.",
   "goTo1": "Git ({{value}})",
   "loadingControls": "Kontroller yükleniyor",
   "evidenceState": "Kanıt durumu",

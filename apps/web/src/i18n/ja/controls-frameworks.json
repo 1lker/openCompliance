@@ -572,7 +572,7 @@
   "selectedOwner": "選択した責任者",
   "selectedFramework": "選択したフレームワーク",
   "couldNotLoadControls": "管理策を読み込めませんでした",
-  "theServerDidNotAnswerInTimeNothing": "サーバーが時間内に応答しませんでした。変更はありません。しばらくしてから再度お試しください。",
+  "nothingWasChangedTryAgain": "変更はありません。しばらくしてから再度お試しください。",
   "goTo1": "{{value}}へ移動",
   "loadingControls": "管理策を読み込み中",
   "evidenceState": "証拠の状態",
