@@ -5,11 +5,13 @@
 //! byte for byte at the start of the copy, and a signature still covers the bytes it signed. It is
 //! written in the face the policy PDFs embed, so every letter of a name or title prints as itself.
 //!
-//! The stored file is untrusted input. A PDF that cannot carry the line is never served without
-//! it: publishing it on request is refused with the reason, and so is a download of one published
-//! before that check. Every file that is not a PDF is served as stored. The stamp runs in a child
-//! process with its own limits (`process`), so that a file the PDF library reads at a cost out of
-//! proportion to its size stops that process, not the server.
+//! The stored file is untrusted input. A PDF that cannot carry the line is not served without it:
+//! publishing it on request is refused with the reason, and so is a download of one published
+//! before that check. The one exception is an encrypted PDF, such as a report its auditor locked
+//! against changes: an operator may accept that it goes out as stored. Every file that is not a
+//! PDF is served as stored. The stamp runs in a child process with its own limits (`process`), so
+//! that a file the PDF library reads at a cost out of proportion to its size stops that process,
+//! not the server.
 
 use std::{
     collections::{HashMap, HashSet},

@@ -452,7 +452,8 @@
       "on_time": "No prazo",
       "late": "Em atraso",
       "open": "Em aberto",
-      "overdue": "Em atraso"
+      "overdue": "Em atraso",
+      "nothing_to_check": "Nada para verificar"
     },
     "new_hire": {
       "in_progress": "Em andamento",
@@ -474,7 +475,8 @@
       "on_time": "Removido no prazo",
       "late": "Removido com atraso",
       "open": "Em aberto",
-      "overdue": "Em atraso"
+      "overdue": "Em atraso",
+      "nothing_to_check": "Nada para verificar"
     },
     "training": {
       "complete": "Concluído",

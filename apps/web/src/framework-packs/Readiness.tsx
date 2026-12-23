@@ -1,6 +1,7 @@
 import { DescriptionTip } from "../ui/DescriptionTip";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/controlsFrameworks";
+import { testTitle } from "../i18n/testTitles";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -674,7 +675,7 @@ export function MissingList({
         const cols: Column<CheckRow>[] = [
           {
             key: "title", header: t("check"), width: proportional(2.0, { minWidth: 0 }),
-            renderCell: (row) => <Text dir="auto"><Link href={evidenceHref(row.checkId)} color="inherit">{row.title}</Link></Text>,
+            renderCell: (row) => <Text dir="auto"><Link href={evidenceHref(row.checkId)} color="inherit">{testTitle(row.title)}</Link></Text>,
           },
           {
             key: "control", header: t("control"), width: proportional(2.2, { minWidth: 0 }), narrow: "supporting",

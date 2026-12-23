@@ -2081,11 +2081,15 @@ fn error_observations(
     facts
 }
 
-fn host_resource(id: &str) -> Option<FailingResource> {
+fn host_resource(id: &str, name: &str) -> Option<FailingResource> {
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    Some(FailingResource::new(format!("host/{id}"), id))
+    Some(FailingResource::named_or_id(
+        format!("host/{id}"),
+        Some(name),
+        id,
+    ))
 }
 
 fn failed_scans(inputs: &Inputs, assessment: &ScannedAssessment) -> Option<Vec<FailingResource>> {
@@ -2117,7 +2121,7 @@ fn failed_scans(inputs: &Inputs, assessment: &ScannedAssessment) -> Option<Vec<F
         {
             continue;
         }
-        resources.push(host_resource(&host.id)?);
+        resources.push(host_resource(&host.id, &host.display_name())?);
     }
     Some(resources)
 }
@@ -2132,7 +2136,9 @@ fn overdue_hosts(assessment: &SlaAssessment) -> Option<Vec<FailingResource>> {
     let mut resources = Vec::new();
     for finding in &assessment.open_findings {
         match finding.status {
-            FindingSlaStatus::PastDeadline => resources.push(host_resource(&finding.asset_id)?),
+            FindingSlaStatus::PastDeadline => {
+                resources.push(host_resource(&finding.asset_id, &finding.asset_name)?)
+            }
             FindingSlaStatus::MissingFirstFound | FindingSlaStatus::DeadlineUnset => return None,
             FindingSlaStatus::WithinDeadline
             | FindingSlaStatus::Accepted

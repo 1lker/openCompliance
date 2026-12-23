@@ -757,6 +757,8 @@
   "publicAccess": "アクセス",
   "validUntil": "有効期限",
   "visitorsRead": "訪問者への表示",
+  "requesterName": "申請者名",
+  "requesterNotNamed": "ダウンロードには記載なし（暗号化された PDF を元のまま共有）",
   "visitorsReadCompliant": "文書なしで「準拠」のまま",
   "visitorsReadInProgress": "対応中",
   "visitorsReadName": "フレームワーク名のみ",

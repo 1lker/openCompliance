@@ -108,6 +108,15 @@ export function extractGateAnswerParams(
   return params;
 }
 
+/** The option of a multiple-choice question that says none of the others applies. */
+export const NONE_OPTION = "none";
+
+/** The options ticked after a change: "None" clears the others, and any other option clears "None". */
+export function withExclusiveNone(previous: readonly string[], next: readonly string[]): string[] {
+  if (!next.includes(NONE_OPTION) || next.length === 1) return [...next];
+  return previous.includes(NONE_OPTION) ? next.filter((option) => option !== NONE_OPTION) : [NONE_OPTION];
+}
+
 /** Formats a recorded answer into human-readable text for display and export. */
 export function formatAnswerLabel(
   question: ReviewQuestion,
@@ -255,8 +264,8 @@ function answerTriggersRule(
     }
     case "multi_choice": {
       if (!Array.isArray(value) || value.length === 0) return false;
-      if (question.id === "VRQ-GOV-02") return tier === "high" && value.includes("none");
-      if (question.id === "VRQ-PRI-10") return value.includes("none");
+      if (question.id === "VRQ-GOV-02") return tier === "high" && value.includes(NONE_OPTION);
+      if (question.id === "VRQ-PRI-10") return value.includes(NONE_OPTION);
       return false;
     }
     case "date": {
