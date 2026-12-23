@@ -5,12 +5,20 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Fragment, useState } from "react";
 import { Actions } from "../../ui/layout";
 import { FormDialog } from "../../ui/overlay/Dialogs";
-import { TRUST_CENTER_TITLE_MAX_CHARS, type TrustCenterLink, type TrustCenterSettings } from "../types";
+import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
+import { useOpenedSettings, type SaveOverRead } from "./useOpenedSettings";
+import { TRUST_CENTER_TITLE_MAX_CHARS, type TrustCenterLink, type TrustCenterOverview } from "../types";
 
 export interface EditContactInput {
   contactEmail: string | null;
   privacyUrl: string | null;
   links: TrustCenterLink[];
+}
+
+type FormState = { contactEmail: string; privacyUrl: string; links: TrustCenterLink[] };
+
+function formState({ settings }: TrustCenterOverview): FormState {
+  return { contactEmail: settings.contactEmail ?? "", privacyUrl: settings.privacyUrl ?? "", links: settings.links };
 }
 
 type LinkRow = { key: number; label: string; url: string };
@@ -40,24 +48,44 @@ function isEmail(value: string): boolean {
  * organisation's own links, in the order the public page lists them.
  */
 export default function EditContactDialog({
-  settings,
+  overview,
   busy,
   error,
   onClose,
   onSubmit,
 }: {
-  settings: TrustCenterSettings;
+  /** The Trust Center as it was when the form opened. */
+  overview: TrustCenterOverview;
   busy: boolean;
   error: string;
   onClose: () => void;
-  onSubmit: (input: EditContactInput) => void;
+  onSubmit: SaveOverRead<EditContactInput>;
 }) {
   const { t } = useTranslation("trust-center");
+  const { settings } = overview;
   const [contactEmail, setContactEmail] = useState(settings.contactEmail ?? "");
   const [privacyUrl, setPrivacyUrl] = useState(settings.privacyUrl ?? "");
   const [links, setLinks] = useState<LinkRow[]>(() => settings.links.map((link, key) => ({ key, ...link })));
   const [nextKey, setNextKey] = useState(settings.links.length);
   const [problems, setProblems] = useState<Problems>({});
+  const form = useOpenedSettings<FormState>(overview, {
+    values: formState,
+    fields: () => [
+      { key: "contactEmail", label: t("contact.email"), show: (values) => values.contactEmail || t("access.unset") },
+      { key: "privacyUrl", label: t("contact.privacy"), show: (values) => values.privacyUrl || t("access.unset") },
+      {
+        key: "links",
+        label: t("contact.links"),
+        show: (values) => values.links.map((link) => `${link.label}: ${link.url}`).join("\n") || t("contact.empty"),
+      },
+    ],
+    apply: (merged) => {
+      setContactEmail(merged.contactEmail);
+      setPrivacyUrl(merged.privacyUrl);
+      setLinks(merged.links.map((link, index) => ({ key: nextKey + index, ...link })));
+      setNextKey(nextKey + merged.links.length);
+    },
+  });
 
   function submit() {
     if (busy) return;
@@ -78,12 +106,14 @@ export default function EditContactDialog({
     }
     if (Object.keys(linkProblems).length > 0) next.links = linkProblems;
     setProblems(next);
+    form.clearChanges();
     if (next.contactEmail || next.privacyUrl || next.links) return;
-    onSubmit({
-      contactEmail: email || null,
-      privacyUrl: privacy || null,
-      links: links.map((link) => ({ label: link.label.trim(), url: link.url.trim() })),
-    });
+    const entered = links.map((link) => ({ label: link.label.trim(), url: link.url.trim() }));
+    void form.save(
+      { contactEmail: email, privacyUrl: privacy, links: entered },
+      { contactEmail: email || null, privacyUrl: privacy || null, links: entered },
+      onSubmit,
+    );
   }
 
   function updateLink(key: number, change: Partial<LinkRow>) {
@@ -105,10 +135,11 @@ export default function EditContactDialog({
       subtitle={t("visible")}
       submitLabel={t("save")}
       isSubmitting={busy}
-      error={error || undefined}
+      error={error || form.error || undefined}
       onClose={onClose}
       onSubmit={submit}
     >
+      {form.changes.length > 0 && <SavedChangesNotice changes={form.changes} />}
       <TextInput
         label={t("contact.email")}
         labelTooltip={t("contact.hint")}

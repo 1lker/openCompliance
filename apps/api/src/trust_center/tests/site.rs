@@ -337,6 +337,7 @@ impl Tenant {
             Some(&self.cookie),
             Some(json!({
                 "workspaceId": self.workspace, "memberId": "priya",
+                "expectedUpdatedAt": settings_version(app, &self.cookie).await,
                 "subprocessorsEnabled": false, "customDomain": domain,
             })),
         )

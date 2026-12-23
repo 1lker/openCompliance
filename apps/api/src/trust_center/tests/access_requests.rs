@@ -161,7 +161,8 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
         Some(&fx.operator),
         Some(json!({
             "workspaceId": fx.workspace, "memberId": "priya", "subprocessorsEnabled": false,
-            "ndaText": "Keep these documents confidential.", "accessDays": 7, "frameworksEnabled": true
+            "ndaText": "Keep these documents confidential.", "accessDays": 7, "frameworksEnabled": true,
+            "expectedUpdatedAt": null
         })),
     )
     .await;
@@ -255,7 +256,8 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
         Some(&fx.operator),
         Some(json!({
             "workspaceId": fx.workspace, "memberId": "priya", "subprocessorsEnabled": false,
-            "publicVisible": false
+            "publicVisible": false,
+            "expectedUpdatedAt": settings_version(&fx.app, &fx.operator).await
         })),
     )
     .await;
@@ -327,7 +329,8 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
         Some(&fx.operator),
         Some(json!({
             "workspaceId": fx.workspace, "memberId": "priya", "subprocessorsEnabled": false,
-            "publicVisible": true
+            "publicVisible": true,
+            "expectedUpdatedAt": settings_version(&fx.app, &fx.operator).await
         })),
     )
     .await;
@@ -624,8 +627,8 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
     let upload = format!("/api/public/trust-center/{slug}/questionnaires");
     let form = json!({"requestId":"first","name":"Ana","email":"ana@example.org",
                       "fileName":"Review.csv","file":STANDARD.encode("Question\nEncrypted?\nBackups?")});
-    let settings = |member: &str, visible: bool| {
-        json!({"workspaceId":slug, "memberId":member,
+    let settings = |member: &str, visible: bool, version: Value| {
+        json!({"workspaceId":slug, "memberId":member, "expectedUpdatedAt":version,
         "subprocessorsEnabled":false, "publicVisible":visible, "questionnaireUploadsEnabled":true})
     };
     let manager = sign_in_as(
@@ -644,7 +647,7 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
             Method::PUT,
             "/api/trust-center/settings",
             Some(&manager),
-            Some(settings("manager", true))
+            Some(settings("manager", true, Value::Null))
         )
         .await
         .0,
@@ -676,12 +679,13 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
                 .0,
             StatusCode::NOT_FOUND
         );
+        let version = settings_version(&fx.app, &fx.operator).await;
         let (status, saved) = call_json(
             &fx.app,
             Method::PUT,
             "/api/trust-center/settings",
             Some(&fx.operator),
-            Some(settings("priya", visible)),
+            Some(settings("priya", visible, version)),
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{saved}");
