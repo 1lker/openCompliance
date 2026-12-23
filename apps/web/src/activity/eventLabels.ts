@@ -601,6 +601,9 @@ const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
 const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
 
 export function actionLabel(event: ActivityEvent): string {
+  if (event.unreadableKind !== null) {
+    return translate("detailsUnreadable", { label: eventKindLabel(event.unreadableKind) });
+  }
   if (event.typedName) return translate("events.policyByLink");
   if (event.auditPhaseChange) {
     const { kind, assuranceType } = event.auditPhaseChange;

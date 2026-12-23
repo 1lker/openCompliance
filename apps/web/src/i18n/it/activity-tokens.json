@@ -129,6 +129,7 @@
   "defaultValue": "{{value}} (predefinito)",
   "defineRuleHint": "Definire una regola personalizzata nella sezione Test, quindi creare un token che ne invii i risultati.",
   "details": "Dettagli",
+  "detailsUnreadable": "{{label}} (non è stato possibile leggere i dettagli)",
   "document": "Documento",
   "documentVersion": "Versione del documento",
   "done": "Fine",

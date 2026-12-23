@@ -128,6 +128,7 @@
   "defaultValue": "{{value}} (standaard)",
   "defineRuleHint": "Definieer onder Tests een aangepaste regel en maak daarna een token om resultaten voor die regel te rapporteren.",
   "details": "Details",
+  "detailsUnreadable": "{{label}} (de details konden niet worden gelezen)",
   "document": "Document",
   "documentVersion": "Documentversie",
   "done": "Klaar",

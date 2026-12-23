@@ -8,8 +8,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - The Activity page opens again after somebody changes who can download a published Trust Center document, sends a
-  document for signature or signs in through an embedded link. A record whose details cannot be read now shows as
-  "Recorded activity" instead of keeping the whole page from opening.
+  document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
+  the page now lists it with its label, person and time and says so, instead of not opening.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.

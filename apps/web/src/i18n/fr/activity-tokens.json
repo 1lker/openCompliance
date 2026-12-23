@@ -129,6 +129,7 @@
   "defaultValue": "{{value}} (par défaut)",
   "defineRuleHint": "Définissez une règle personnalisée dans Tests, puis créez un jeton pour transmettre ses résultats.",
   "details": "Détails",
+  "detailsUnreadable": "{{label}} (les détails n'ont pas pu être lus)",
   "document": "Document",
   "documentVersion": "Version du document",
   "done": "Terminé",

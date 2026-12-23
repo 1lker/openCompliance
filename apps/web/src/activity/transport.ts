@@ -150,6 +150,8 @@ export type ActivityEvent = Omit<
   | DueDateChange
   | ScopeFirstDayChange
 > & {
+  /** The recorded kind of an event whose details could not be read; null on every other event. */
+  unreadableKind: string | null;
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
@@ -843,6 +845,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     expiresOn: value.entraRosterExpiresOn,
   });
   return {
+    unreadableKind: null,
     typedName: typeof value.typedName === "string" ? value.typedName : undefined,
     syncRecord: typeof value.syncRecord === "string" ? value.syncRecord : null,
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
@@ -885,20 +888,21 @@ function decodeEvent(value: unknown): ActivityEvent {
   };
 }
 
-/** The kind an event is shown under when its details cannot be read; no label names it, so it reads "Recorded activity". */
+/** The kind of an event whose details cannot be read, so that no screen expects the records its real kind names. */
 const UNREADABLE_EVENT_KIND = "unreadable";
 
 /**
- * One event of a page. Details this version cannot read leave the event in its place with who did it and when, so a
- * single record never takes the whole page down. An event without a valid ID, time, member or actor is still refused.
+ * One event of a page. Details this version cannot read leave the event in its place with what was done, who did it and
+ * when, and the control it is about, so a single record never takes the whole page down or goes missing from a
+ * control's activity. An event without a valid ID, time, kind, member or actor is still refused.
  */
 function readEvent(value: unknown): ActivityEvent {
   try {
     return decodeEvent(value);
   } catch (error) {
-    if (!isRecord(value)) throw error;
-    const { id, recordedAt, memberId, member, actorMemberId, actor } = value;
-    return decodeEvent({
+    if (!isRecord(value) || typeof value.kind !== "string") throw error;
+    const { id, recordedAt, kind, memberId, member, actorMemberId, actor, controlId, controlTitle } = value;
+    const event = decodeEvent({
       id,
       recordedAt,
       kind: UNREADABLE_EVENT_KIND,
@@ -911,6 +915,12 @@ function readEvent(value: unknown): ActivityEvent {
       auditEngagementId: null,
       auditItemId: null,
     });
+    return {
+      ...event,
+      unreadableKind: kind,
+      controlId: isPositiveId(controlId) ? controlId : null,
+      controlTitle: isPositiveId(controlId) && isNonBlankString(controlTitle) ? controlTitle : null,
+    };
   }
 }
 
