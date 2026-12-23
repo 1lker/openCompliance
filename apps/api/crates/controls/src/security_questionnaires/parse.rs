@@ -128,6 +128,7 @@ struct HeaderWords {
     theirs: BTreeMap<String, Vec<String>>,
     ours: BTreeMap<String, Vec<String>>,
     lower: BTreeMap<String, Vec<String>>,
+    closed: BTreeMap<String, Vec<String>>,
 }
 
 /// The words of every language that name each column, folded.
@@ -145,6 +146,8 @@ struct Words {
     ours: Vec<String>,
     /// Words that name a column of another table below the questions.
     lower: Vec<String>,
+    /// Phrases that say a block or a sheet is not ours to fill.
+    closed: Vec<String>,
 }
 
 static WORDS: LazyLock<Words> = LazyLock::new(|| {
@@ -167,6 +170,7 @@ static WORDS: LazyLock<Words> = LazyLock::new(|| {
         theirs: fold_all(words.theirs),
         ours,
         lower: fold_all(words.lower),
+        closed: fold_all(words.closed),
     }
 });
 
@@ -661,8 +665,11 @@ impl<'a> Groups<'a> {
             .map(|(_, row)| row)
             // A question, or a line such as "Company:, Acme".
             .filter(|row| {
-                !row.get(&question).is_some_and(|cell| !is_short(cell) || asks(cell))
-                    && !row.values().any(|cell| cell.trim_end().ends_with([':', '：']))
+                !row.get(&question)
+                    .is_some_and(|cell| !is_short(cell) || asks(cell))
+                    && !row
+                        .values()
+                        .any(|cell| cell.trim_end().ends_with([':', '：']))
             });
         Self(row, question)
     }
@@ -879,6 +886,26 @@ fn is_theirs(cell: &str) -> bool {
             cell.contains(word.as_str())
         }
     })
+}
+
+/// Whether a title or the name of a sheet says that the customer fills in what follows: "For
+/// internal use only", but not "For vendor use only".
+fn is_closed(title: &str) -> bool {
+    if title.len() > 4 * TITLE_MAX {
+        return false;
+    }
+    let title = fold(title);
+    WORDS
+        .closed
+        .iter()
+        .any(|phrase| title.contains(phrase.as_str()))
+        && !title
+            .split(|character: char| !character.is_alphanumeric())
+            .any(|token| {
+                token.chars().count() >= WORD_LETTERS_MIN
+                    && token != "the"
+                    && WORDS.ours.iter().any(|word| word == token)
+            })
 }
 
 /// The most words an abbreviation at the head of a column has, such as "No." or "Ref. no.".
@@ -1151,25 +1178,51 @@ impl<'a> AnswerCells<'a> {
     }
 
     /// Whether the row at `index` stands apart from the questions, as a title, an example, a list
-    /// of terms or a block the customer fills in does: the questions are numbered and it is not, or
-    /// it is a name after a gap where they are written out.
+    /// of terms or a block the customer fills in does: the questions are numbered and it is not, it
+    /// is a name where they are written out, or it looks like a title.
     fn is_apart(&self, rows: &[(u32, Row)], index: usize) -> bool {
         let row = &rows[index].1;
         let Some(asked) = row.get(&self.question) else {
             return false;
         };
+        let next = rows
+            .get(index + 1)
+            .filter(|(_, next)| next.contains_key(&self.question));
         if let Some(numbers) = self.numbers {
+            // "1, Access control" above "1.1" is a title.
+            let is_parent = |cell: &str| {
+                next.and_then(|(_, next)| next.get(&numbers))
+                    .and_then(|next| next.trim().strip_prefix(cell.trim().trim_end_matches('.')))
+                    .is_some_and(|rest| {
+                        rest.starts_with(['.', '-']) && rest.contains(char::is_numeric)
+                    })
+            };
             return match row.get(&numbers) {
-                Some(cell) => !is_reference(cell),
+                Some(cell) => !is_reference(cell) || !asks(asked) && is_parent(cell),
                 None => !asks(asked),
             };
         }
-        self.is_written_out
-            && !asks(asked)
-            && (is_short(asked) || row.contains_key(&self.answer))
-            && rows[self.first..=index]
+        if asks(asked) {
+            return false;
+        }
+        // A title stands alone and has a look of its own above questions that look alike.
+        let is_title = row.keys().all(|column| *column <= self.question)
+            && !row.contains_key(&self.answer)
+            && is_short(asked)
+            && self
+                .question_look(rows[index].0)
+                .zip(next.and_then(|(next, _)| self.question_look(*next)))
+                .is_some_and(|(look, next)| {
+                    !self.question_looks.contains(&look) && self.question_looks.contains(&next)
+                });
+        let is_after_break = || {
+            rows[self.first..=index]
                 .windows(2)
                 .any(|pair| pair[0].0 + 1 < pair[1].0 || !pair[0].1.contains_key(&self.question))
+        };
+        is_title
+            || self.is_written_out
+                && (is_short(asked) || row.contains_key(&self.answer) && is_after_break())
     }
 
     fn times(&self, cell: &str) -> usize {
@@ -1301,10 +1354,16 @@ const NUMBERED_MIN: usize = 3;
 fn numbering(rows: &[(u32, Row)], question: u32, answer: u32) -> (Option<u32>, bool) {
     let (mut all, mut written) = (0, 0);
     let mut counts: BTreeMap<u32, usize> = BTreeMap::new();
-    for (_, row) in rows {
+    // The questions up to the first break: what stands below may be something else.
+    let mut last = None;
+    for (number, row) in rows {
         let Some(asked) = row.get(&question) else {
             continue;
         };
+        if all >= NUMBERED_MIN && last.is_some_and(|last| last + 1 < *number) {
+            break;
+        }
+        last = Some(*number);
         all += 1;
         written += usize::from(asks(asked) || !is_short(asked));
         for (column, _) in row
@@ -1316,7 +1375,7 @@ fn numbering(rows: &[(u32, Row)], question: u32, answer: u32) -> (Option<u32>, b
     }
     let numbers = counts
         .into_iter()
-        .find(|(_, count)| *count >= NUMBERED_MIN && 2 * count > all)
+        .find(|(_, count)| *count >= NUMBERED_MIN && 2 * count >= all)
         .map(|(column, _)| column);
     (numbers, 2 * written > all)
 }
@@ -1635,6 +1694,8 @@ fn questions(
     // A person who chose no column for the answers or the comments gets none in the whole sheet.
     let no_answer = layout.answer_column.is_none() && answer_by_hand;
     let no_comment = layout.comment_column.is_none() && comment_by_hand;
+    // Below a title such as "For internal use only" nothing is filled, also under a new header.
+    let mut is_ours = !is_closed(sheet);
     let mut from = first;
     let mut header_row = layout.header_row;
     loop {
@@ -1657,6 +1718,7 @@ fn questions(
                 doubt(rows, index, header, &columns, cells)
             });
             is_certain &= doubt != Doubt::Below;
+            is_ours &= !(row.len() == 1 && row.values().any(|cell| is_closed(cell)));
             if let Some(column) = columns.section_column
                 && let Some(named) = text(row.get(&column).map_or("", String::as_str), TITLE_MAX)?
             {
@@ -1668,7 +1730,7 @@ fn questions(
             )? {
                 let spot = columns
                     .answer_column
-                    .filter(|_| is_certain && doubt == Doubt::None)
+                    .filter(|_| is_ours && is_certain && doubt == Doubt::None)
                     .map(|answer_column| Spot {
                         sheet: sheet.to_owned(),
                         row: *number,
@@ -1779,7 +1841,10 @@ fn questions(
 /// the customer's own list of answers, an example, or last year's.
 fn leave_answered(sheets: &mut [&mut Vec<ParsedQuestion>]) {
     let has = |found: &[ParsedQuestion], filled: bool| {
-        let mut spots = found.iter().filter_map(|asked| asked.spot.as_ref()).peekable();
+        let mut spots = found
+            .iter()
+            .filter_map(|asked| asked.spot.as_ref())
+            .peekable();
         spots.peek().is_some() && spots.all(|spot| spot.is_filled == filled)
     };
     if sheets.iter().any(|found| has(found, false)) {
@@ -1793,7 +1858,9 @@ fn leave_answered(sheets: &mut [&mut Vec<ParsedQuestion>]) {
 
 /// The questions of the sheets read, in order; with more than one sheet, a question with no
 /// section takes its sheet's name.
-fn combine(mut read: Vec<(String, Vec<ParsedQuestion>)>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+fn combine(
+    mut read: Vec<(String, Vec<ParsedQuestion>)>,
+) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     leave_answered(&mut read.iter_mut().map(|(_, found)| found).collect::<Vec<_>>());
     let read: Vec<_> = read
         .into_iter()
@@ -1859,7 +1926,7 @@ mod tests {
         );
         assert_eq!(
             places("Question,Vendor response\nA?,\nQuestion,Vendor response\nB?,Say how\n"),
-            [(2, 0, Some(1)), (0, 0, None)]
+            [(2, 0, Some(1)), (4, 0, Some(1))]
         );
         assert_eq!(
             places("Question,Status,Follow-up question,Answer\nIs it encrypted?,,Which?,\n"),
@@ -1988,6 +2055,19 @@ mod tests {
             answered("Question,Answer\nA? (Yes/No),Yes\nB,\n"),
             [true; 2]
         );
+        // What stands apart from the questions gets no answer: titles, terms, an example, and what
+        // the customer fills in.
+        let apart = "No.,Question,Answer\nExample,A?,Yes\n1,Access,\n1.1,B?,\n1.2,C?,\n2,D,\n,Reviewed by,\n,MFA,Two factors are needed.\n";
+        assert_eq!(
+            answered(apart),
+            [false, false, true, true, true, false, false]
+        );
+        let ours = "Question,Answer\nA?,\nFor internal use only\nB?,\nQuestion,Answer\nC?,\n";
+        assert_eq!(answered(ours), [true, false, false, false]);
+        let groups = ",,Supplier,,Bank,\nNo.,Question,Score,Evidence,Answer,Status\n1,A?,,,,\n";
+        assert_eq!(answered(groups), [false]);
+        let kinds = "Question type,Answer\nYes/No,Pick one\n\nNo.,Question,Answer\n1,A?,\n";
+        assert_eq!(places(kinds), [(4, 1, Some(2))]);
         // The same in a workbook, where the header and the title rows are bold.
         use crate::framework_packs::publisher::fixtures::zip;
         let formatted = |csv: &str, bold: &[usize]| -> Vec<bool> {
@@ -2033,16 +2113,19 @@ mod tests {
         assert_eq!(formatted(certificates, &[1, 3]), [true, false, false]);
         assert_eq!(formatted(certificates, &[1]), [true, false, false]);
         assert_eq!(formatted(twice, &[1, 3, 4]), [true, false, false, false]);
-        assert_eq!(formatted(&prompts, &[1, 2, 4]), [true; 6]);
+        assert_eq!(
+            formatted(&prompts, &[1, 2, 4]),
+            [false, true, false, true, true, true]
+        );
         let earlier = "Question,Answer\nMFA is on,Yes\nLogs are kept,In part\nBackups run,\n";
         assert_eq!(formatted(earlier, &[1]), [true; 3]);
         assert_eq!(answered(earlier), [false; 3]);
         let score = "Question,Answer,Score\nMFA is on,Yes,5\nLogs are kept,In part,3\n";
         assert_eq!(formatted(score, &[1]), [true; 2]);
         let sections = "Question,Answer\nMFA is on,Yes\nLogs are kept,In part\nAccess,\nReviews happen,Yearly\n";
-        assert_eq!(formatted(sections, &[1, 4]), [true; 4]);
+        assert_eq!(formatted(sections, &[1, 4]), [true, true, false, true]);
         let titled = "Question,Answer\nAccess,\nStaff sign in with one account,Central\nLogs are kept,90 days\n";
-        assert_eq!(formatted(titled, &[1, 2]), [true; 3]);
+        assert_eq!(formatted(titled, &[1, 2]), [false, true, true]);
         let codes = "Question,Details,Status,Answer\nA?,,,\nB?,,,\nSystem,RTO,RPO,\nCRM,4h,1h,\n";
         assert_eq!(formatted(codes, &[1, 4]), [true, true, false, false]);
         let topics =
@@ -2054,7 +2137,7 @@ mod tests {
         assert_eq!(formatted(long, &[1]), [true, true, false, false]);
         let numbered =
             "No.,Question,Answer\nSection 1,Access control,\n1.1,A?,\nSection 2,Logs,\n2.1,B?,\n";
-        assert_eq!(formatted(numbered, &[1, 2, 4]), [true; 4]);
+        assert_eq!(formatted(numbered, &[1, 2, 4]), [false, true, false, true]);
         let hint = "Question,Answer\n,Yes/No/NA\nLogs are kept,\n";
         assert_eq!(formatted(hint, &[1, 2]), [true]);
         let narrow =
@@ -2284,7 +2367,7 @@ mod tests {
         };
         // Choosing the section by hand does not open the customer's text to an answer.
         let again =
-            "Area,Question,Vendor response\nx,A?,\nArea,Question,Vendor response\ny,B?,Text\n";
+            "Area,Question,Vendor response\nx,A?,\nArea,Question,Response guidance\ny,B?,Text\n";
         let mut by_hand = preview(again.into()).unwrap()[0].layout;
         by_hand.section_column = Some(0);
         let by_hand = parse_chosen(again.into(), &[choose("", by_hand)]).unwrap();
