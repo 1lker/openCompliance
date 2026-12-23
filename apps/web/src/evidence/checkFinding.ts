@@ -74,15 +74,18 @@ export function summaryBesideRule(check: Pick<Check, "description" | "rule">): {
 }
 
 /** Connectors whose failed checks are summarised by what the run found, not by what the test looks at. */
-const FINDING_PROVIDERS: ReadonlySet<string> = new Set([
-  "bitbucket", "digitalocean", "email_domain", "entra", "kubernetes", "mongodb_atlas", "okta", "render", "snowflake",
-]);
+const FINDING_PROVIDERS = ["bitbucket", "digitalocean", "kubernetes", "mongodb_atlas", "render", "snowflake"];
 
-/** Single rules of other connectors that do the same, by the start of their check IDs; the public demo's have no source. */
+/** Connectors whose summary also says what could not be read when a check is undecided; the others may only count there. */
+const GAP_PROVIDERS = ["email_domain", "entra", "okta"];
+
+/** Single rules of other connectors that do both, by the start of their check IDs; the public demo's have no source. */
+const GAP_CHECK_IDS = ["demo-change-", "github-approval-", "slack-owner-admin-count-"];
+
+/** Single rules that state only a failure's finding there. */
 const FINDING_CHECK_IDS = [
-  "cloudflare-super-admin-count-", "demo-change-", "github-approval-", "google-alert-center-triage-",
-  "jumpcloud-admin-mfa-", "jumpcloud-users-mfa-", "microsoft-defender-endpoint-alerts-triaged-",
-  "microsoft-defender-endpoint-incidents-handled-", "slack-owner-admin-count-",
+  "cloudflare-super-admin-count-", "google-alert-center-triage-", "jumpcloud-admin-mfa-", "jumpcloud-users-mfa-",
+  "microsoft-defender-endpoint-alerts-triaged-", "microsoft-defender-endpoint-incidents-handled-",
 ];
 
 /**
@@ -132,15 +135,19 @@ function countedFinding(check: Check): Finding | undefined {
 }
 
 /**
- * Whether a failed check's summary is known to state its finding. Most connectors describe the test there, which reads
- * as a pass under a failure, so a source counts only when it is named here. One that quotes the rule never does.
+ * Whether a check's summary is known to state its finding, or what could not be read when it is undecided. Most
+ * connectors describe the test there, which reads as a pass under a failure, so a source counts only when it is named
+ * here. One that quotes the rule never does.
  */
 function summaryStatesFinding(check: Check): boolean {
   const rule = check.rule?.trim();
   if (isImportedCheck(check) || (rule && check.description?.includes(rule))) return false;
   if (NEUTRAL_CHECK_IDS.some((prefix) => check.id.startsWith(prefix))) return false;
-  return FINDING_CHECK_IDS.some((prefix) => check.id.startsWith(prefix))
-    || (check.source != null && FINDING_PROVIDERS.has(check.source.provider));
+  const failed = check.status === "failed";
+  const checkIds = failed ? [...GAP_CHECK_IDS, ...FINDING_CHECK_IDS] : GAP_CHECK_IDS;
+  const providers: readonly string[] = failed ? [...GAP_PROVIDERS, ...FINDING_PROVIDERS] : GAP_PROVIDERS;
+  return checkIds.some((prefix) => check.id.startsWith(prefix))
+    || (check.source != null && providers.includes(check.source.provider));
 }
 
 /**
@@ -172,6 +179,9 @@ type FindingInput = Pick<Check, "title" | "description" | "rule"> & {
   observations: readonly Pick<Check["observations"][number], "label" | "detail">[];
 };
 
+/** What a redacted copy of a receipt holds in place of a hidden value. */
+export const REDACTED_VALUE = "[REDACTED]";
+
 /** What a failed check found: the finding in words, where it was read, and those observations (none for a summary or a count). */
 export type Finding = { text: string; from: "parts" | "summary" | "observation" | "count"; observations: string[] };
 
@@ -197,5 +207,5 @@ function failingFinding(check: FindingInput, mayOpenWithTitle = false): Finding 
   if (description && !isNeutral) return { text: description, from: "summary", observations: [] };
   const only = check.observations.length === 1 ? check.observations[0]! : undefined;
   const text = only ? partOf(only.detail).text.trim() : "";
-  return only && text ? { text, from: "observation", observations: [only.label] } : undefined;
+  return only && text && text !== REDACTED_VALUE ? { text, from: "observation", observations: [only.label] } : undefined;
 }

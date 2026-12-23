@@ -565,7 +565,6 @@
     "disconnectedSince": "<date/>以降",
     "noCurrentResult": "現在の結果なし",
     "resultNoLongerCounts": "{{provider}}が接続されていないため、前回の結果は対象になりません。",
-    "resultLapsed": "前回の結果は古すぎるか、{{provider}}を再設定する前のものであるため、対象になりません。",
     "repositoryResultLapsed": "前回の結果は古すぎるか、リポジトリが対象範囲外とされたか、{{provider}}を再設定する前のものであるため、対象になりません。",
     "sourceResultLapsed": "前回の結果は古すぎるか、取得元が読み取られなくなったか、{{provider}}を再設定する前のものであるため、対象になりません。",
     "sharedEvidence": "共有証拠",

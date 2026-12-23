@@ -315,8 +315,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
 - Marking a management review complete asks first: it says what can no longer be changed, and when no decision is
   recorded yet.
-- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in its panel and, on wider
-  screens, in the list.
+- A requirement that waits only for a policy says "Policy not in force" beside "Not met", or "No policy linked" when none
+  is linked yet, in its panel and, on wider screens, in the list.
 - An active information security objective whose target date has passed shows as overdue, and the form says so when
   such a date is chosen.
 - The Vulnerabilities list keeps its named columns on a wide screen for people who can change an owner. The owner
@@ -372,6 +372,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   yet.
 - A control whose test reads "Insufficient evidence" no longer counts as passing because a check of that test that passed
   is attached to it. The attached check stays, and the test counts beside it.
+- A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
+  and what it means first, then the observations and the rule, with the facts of the shared revision beside them. It
+  says how much was read and whether the check still needs review, and leads to the previous and the next shared check.
+- The app opens faster. The server no longer holds back small answers on a connection that is already in use, about
+  40 ms for each one. The code most screens share is one file that arrives after the first page's own code, a screen
+  loads ahead when you point at its link, and the sidebar's screens load while the browser is idle (not when the
+  browser saves data or the connection is slow).
+- No result counts any more for an email domain a member removed, for a project of an Azure DevOps organization the
+  connection left, and for the account a connector read before it was set to another one (Okta, Entra ID, Google
+  Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
+  stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
+  one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
+  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
+  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
+  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 

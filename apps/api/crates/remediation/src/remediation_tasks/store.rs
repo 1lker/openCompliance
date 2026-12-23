@@ -24,9 +24,8 @@ pub use nonconformity::{
 };
 pub use queries::closures_without_proof;
 pub use sql::{
-    ONE_TASK_PER_CONTROL_REVIEW, ONE_TASK_PER_NONCONFORMITY, ONE_TASK_PER_VENDOR_FINDING,
-    SUBJECT_LOCK, another_verifier, finding_remediation_json, fixed_on_time, nonconformity_title,
-    reviewed_control_title,
+    ONE_TASK_PER_CONTROL_REVIEW, ONE_TASK_PER_VENDOR_FINDING, SUBJECT_LOCK, another_verifier,
+    finding_remediation_json, fixed_on_time, nonconformity_title, reviewed_control_title,
 };
 pub use types::{
     DueDateDefaults, FindingRemediationStatus, REMEDIATION_OWNERS, RemediationListStatus, Severity,
