@@ -13,6 +13,7 @@ import {
   processingRoleLabel,
   requesterTypeLabel,
 } from "./format";
+import { DSR_SECTION_IDS } from "./sections";
 import type { DataSubjectRequestDetail } from "./types";
 
 export type DsrDetailRequesterSectionProps = {
@@ -42,7 +43,7 @@ export function DsrDetailRequesterSection({
       : t("dsr.pseudonymized");
 
   return (
-    <Region title={t("dsr.requesterVerification")} meta={meta}>
+    <Region title={t("dsr.requesterVerification")} headingId={DSR_SECTION_IDS.requester} isFocusTarget meta={meta}>
       <ContentStack>
         <Facts placement="page">
           <MetadataListItem label={t("dsr.requesterCategory")}>

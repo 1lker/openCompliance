@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { OutcomePanel, OutcomeSteps, type OutcomeStep } from "../ui/layout/OutcomePanel";
+import { inOrderOfEvents } from "../ui/layout/outcomeStepOrder";
 import { personName, type PersonRecord } from "../ui/Person";
 import { changeOpening, isApprovalRecorded } from "./openingSentence";
 import type { ChangeRecordTab } from "./route";
@@ -74,7 +75,7 @@ export function ChangeOutcome({ record, hasNoApprover, onSelectTab }: {
     : [...submitted, ...decision, ...implemented, ...closed];
   return (
     <OutcomePanel lead={strong} rest={calm.join(" ") || undefined}>
-      <OutcomeSteps label={t("changes.opening.steps")} steps={steps} />
+      <OutcomeSteps label={t("changes.opening.steps")} steps={inOrderOfEvents(steps)} />
     </OutcomePanel>
   );
 }

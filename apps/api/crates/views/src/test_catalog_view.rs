@@ -15,8 +15,8 @@ use crate::{
     audit_engagement::team_open,
     checks::{CheckStatus, result_counts},
     connector_contract::{
-        CoverageReason, CoverageState, OVERLAPPING_SETTINGS_SQL, Provider, UNSET_SETTINGS_SQL,
-        github, health::HealthState,
+        CoverageReason, CoverageState, ENTERED_SETTINGS_SQL, OVERLAPPING_SETTINGS_SQL, Provider,
+        UNSET_SETTINGS_SQL, github, health::HealthState,
     },
     control_register::{
         LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
@@ -380,6 +380,10 @@ pub(crate) struct ScopeState {
     /// coverage reasons.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) overlapping_settings: Vec<String>,
+    /// Labels of the settings a pass rests on although the source does not report their value:
+    /// they were entered in the workspace and are not checked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) entered_settings: Vec<String>,
     /// Why the latest scheduled run did not read its whole window or found nothing
     /// to check, as the GitHub schedule records it.
     #[schema(required = true)]
@@ -469,6 +473,10 @@ pub(crate) struct Run {
     /// coverage reasons.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     overlapping_settings: Vec<String>,
+    /// Labels of the settings a pass rests on although the source does not report their value:
+    /// they were entered in the workspace and are not checked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    entered_settings: Vec<String>,
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -561,6 +569,7 @@ struct ResultRow {
     coverage_reasons: Vec<String>,
     unset_settings: Vec<String>,
     overlapping_settings: Vec<String>,
+    entered_settings: Vec<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
     lapsed: bool,
 }
@@ -594,6 +603,7 @@ impl ResultRow {
             coverage_reasons: reasons(&self.coverage_reasons),
             unset_settings: self.unset_settings,
             overlapping_settings: self.overlapping_settings,
+            entered_settings: self.entered_settings,
             run_reason: None,
             last_complete_run_at: self.last_complete_run_at,
             lapsed: self.lapsed,
@@ -634,6 +644,7 @@ impl ScheduledRow {
             coverage_reasons: Vec::new(),
             unset_settings: Vec::new(),
             overlapping_settings: Vec::new(),
+            entered_settings: Vec::new(),
             run_reason: self.reason,
             last_complete_run_at: self.last_complete_run_at,
             lapsed: self.lapsed,
@@ -761,7 +772,8 @@ async fn latest_results(
                     record.target_name, record.check_id, checks.status AS result, checks.checked_at,
                     record.coverage, record.coverage_reasons,
                     {UNSET_SETTINGS_SQL} AS unset_settings,
-                    {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings
+                    {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings,
+                    {ENTERED_SETTINGS_SQL} AS entered_settings
              FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
              WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
@@ -1208,6 +1220,7 @@ struct RunRow {
     coverage_reasons: Vec<String>,
     unset_settings: Vec<String>,
     overlapping_settings: Vec<String>,
+    entered_settings: Vec<String>,
 }
 
 pub enum DetailError {
@@ -1280,7 +1293,8 @@ pub async fn rule(
                     AS requested_scope,
                 checks.status AS result, checks.checked_at, record.coverage, record.coverage_reasons,
                 {UNSET_SETTINGS_SQL} AS unset_settings,
-                {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings
+                {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings,
+                {ENTERED_SETTINGS_SQL} AS entered_settings
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3
@@ -1317,6 +1331,7 @@ pub async fn rule(
             coverage_reasons: reasons(&row.coverage_reasons),
             unset_settings: row.unset_settings,
             overlapping_settings: row.overlapping_settings,
+            entered_settings: row.entered_settings,
         })
         .collect();
     let controls = if viewer.reviewer.is_some() {

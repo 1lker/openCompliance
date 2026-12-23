@@ -416,6 +416,9 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         .execute(&pool)
         .await
         .unwrap();
+        // The Tests page shows an auditor what an engagement of theirs selects.
+        crate::test_catalog::tests::select_for_reviewer(&pool, &workspace, "ungranted", winner)
+            .await;
         let removals = "DELETE FROM connector_settings_removals WHERE workspace_id = $1";
         for (lose, restore) in [
             (

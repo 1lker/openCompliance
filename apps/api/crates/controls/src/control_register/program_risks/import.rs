@@ -15,9 +15,9 @@ use crate::{
     errors::{self, invalid},
     limits::{TEXT_MAX, TITLE_MAX},
     register_import::{
-        self as shared, ApplyRegisterImport, Begin, Column, Format, ImportIssueCode, KnownName,
-        OWNER, Plan, Register, RegisterImportFile, RegisterImportPreview, RegisterImportResult,
-        RowReader,
+        self as shared, ApplyRegisterImport, Begin, Column, Format, FoundBy, ImportIssueCode,
+        KnownName, OWNER, Plan, Register, RegisterImportFile, RegisterImportPreview,
+        RegisterImportResult, RowReader,
     },
 };
 
@@ -86,6 +86,7 @@ const FORMAT: Format = Format {
     ],
     name: TITLE,
     name_max: TITLE_MAX,
+    found_by: FoundBy::Name,
     owner_required: true,
 };
 

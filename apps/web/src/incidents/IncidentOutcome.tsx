@@ -3,6 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { ListRow, Rows } from "../ui/layout";
 import { OutcomePanel, OutcomeSection, OutcomeSteps, type OutcomeStep } from "../ui/layout/OutcomePanel";
+import { inOrderOfEvents } from "../ui/layout/outcomeStepOrder";
 import { SegmentedBar } from "../ui/SegmentedBar";
 import { StatusMark } from "../ui/status/StatusMark";
 import { BreachClockText } from "./display";
@@ -89,7 +90,7 @@ export function IncidentOutcome({ incident, asOf, canManage, onContain, onResolv
           ]}
         />
       )}
-      <OutcomeSteps label={t("incidentOutcome.steps")} steps={steps} />
+      <OutcomeSteps label={t("incidentOutcome.steps")} steps={inOrderOfEvents(steps)} />
     </OutcomePanel>
   );
 }

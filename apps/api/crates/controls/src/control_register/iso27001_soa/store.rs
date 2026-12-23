@@ -20,8 +20,9 @@ use crate::{
         LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, TODAY_UTC,
         applicability_statements::ImplementationStatus,
         evidence_items::{
-            EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
-            current_control_revision_join_sql, item_state, latest_covering_evidence_on_sql,
+            CONTROL_INTERVAL_JOIN, EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
+            current_control_revision_join_sql, item_state_with_fallback,
+            latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_schedule,
         starter_controls::library,
@@ -159,6 +160,8 @@ struct RequiredItemRow {
     control_id: i64,
     definition: DbJson<EvidenceItemDefinition>,
     latest_on: Option<NaiveDate>,
+    /// The control's collection interval, for a periodic item that sets none of its own.
+    control_interval: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -414,6 +417,7 @@ pub(crate) async fn enrich_draft_entries(
         "snapshot.revision",
         "snapshot.definition",
     );
+    let own_tests_not_passing = evidence_schedule::own_tests_not_passing("c.workspace_id", "c.id");
     let not_reported = check_not_reported(
         "link.workspace_id",
         "link.check_id",
@@ -453,7 +457,7 @@ pub(crate) async fn enrich_draft_entries(
                               link.checked_at DESC, link.id DESC
                  ) pinned
                  WHERE pinned.result IN ('failed', 'insufficient_evidence')
-                    OR (pinned.result = 'passed' AND pinned.not_reported)) AS failing_check_count
+                    OR (pinned.result = 'passed' AND pinned.not_reported)) + {own_tests_not_passing} AS failing_check_count
          FROM program_controls c
          {LATEST_CONTROL_REVISION}
          CROSS JOIN LATERAL (
@@ -474,9 +478,11 @@ pub(crate) async fn enrich_draft_entries(
         latest_covering_evidence_on_sql("i", "latest.definition", "current_rev.revision", None);
     let required_items: Vec<RequiredItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.control_id, latest.definition,
-                {latest_on} AS latest_on
+                {latest_on} AS latest_on,
+                control_interval.value AS control_interval
          FROM control_evidence_items i
          {current_rev}
+         {CONTROL_INTERVAL_JOIN}
          CROSS JOIN LATERAL (
              SELECT r.definition, r.status FROM control_evidence_item_revisions r
              WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
@@ -494,8 +500,9 @@ pub(crate) async fn enrich_draft_entries(
     let mut missing_or_stale_doc: HashSet<i64> = HashSet::new();
     let mut due_soon_doc: HashSet<i64> = HashSet::new();
     for item in required_items {
-        let (state, _) = item_state(
+        let (state, _) = item_state_with_fallback(
             &item.definition.0,
+            item.control_interval.as_deref().and_then(parse_interval),
             EvidenceItemStatus::Active,
             item.latest_on,
             today,

@@ -4135,6 +4135,311 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
         .await;
     }
 
+    // SOC 2 documents: Alex approves management's text without editing it, never while the draft
+    // still marks something as missing, and an approved revision stays as it was approved.
+    let mut soc2_documents = Vec::new();
+    for (ws, member, cookie) in [
+        (&workspace, "priya", &manager),
+        (&foreign_workspace, "noor", &foreign_manager),
+    ] {
+        let (status, created) = call(
+            &app,
+            Method::POST,
+            "/api/soc2-documents",
+            cookie,
+            Some(json!({
+                "workspaceId": ws, "memberId": member, "requestId": "soc2-create",
+                "kind": "management_assertion", "reportType": "type1",
+                "details": {
+                    "companyName": "Northwind", "asOf": "2026-10-01",
+                    "signatoryName": "Priya Shah", "signatoryTitle": "Chief executive"
+                }
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        soc2_documents.push(created["document"].clone());
+    }
+    let soc2_path = format!(
+        "/api/soc2-documents/{}",
+        soc2_documents[0]["id"].as_str().unwrap()
+    );
+    let approval_path = format!("{soc2_path}/approval");
+    let approval = |member: &str, revision: i32| {
+        Some(json!({
+            "workspaceId": workspace, "memberId": member, "expectedRevision": revision
+        }))
+    };
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        &approval_path,
+        &alex,
+        approval("alex", 1),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(refused["error"], "soc2_document_incomplete");
+    let revision = |request: &str, expected: i32, text: &str| {
+        let sections: Vec<Value> = soc2_documents[0]["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|section| json!({"key": section["key"], "body": text}))
+            .collect();
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": request,
+            "expectedRevision": expected, "title": "Management assertion",
+            "details": soc2_documents[0]["details"], "sections": sections
+        }))
+    };
+    for (method, path) in [
+        (Method::POST, "/api/soc2-documents".to_owned()),
+        (Method::PUT, soc2_path.clone()),
+        (Method::POST, format!("{soc2_path}/signed-copies")),
+    ] {
+        assert_eq!(
+            call(&app, method.clone(), &path, &alex, Some(json!({}))).await,
+            wrong_role(),
+            "{method} {path}"
+        );
+    }
+    let (status, revised) = call(
+        &app,
+        Method::PUT,
+        &soc2_path,
+        &manager,
+        revision("soc2-fill", 1, "Written by management."),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revised}");
+    let (status, own) = call(
+        &app,
+        Method::POST,
+        &approval_path,
+        &manager,
+        approval("priya", 2),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{own}");
+    assert_eq!(own["error"], "independent_approver_required");
+    let (status, approved) = call(
+        &app,
+        Method::POST,
+        &approval_path,
+        &alex,
+        approval("alex", 2),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(approved["document"]["approval"]["approvedBy"]["id"], "alex");
+    let (status, edited) = call(
+        &app,
+        Method::PUT,
+        &soc2_path,
+        &manager,
+        revision("soc2-edit", 2, "Changed after the approval."),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["document"]["state"], "draft");
+    let (status, kept) = call(
+        &app,
+        Method::GET,
+        &format!("{soc2_path}?revision=2"),
+        &alex,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{kept}");
+    assert_eq!(kept["document"]["state"], "approved");
+    assert_eq!(
+        kept["document"]["sections"][0]["body"],
+        "Written by management."
+    );
+    assert_byte_identical_404(
+        &app,
+        &alex,
+        &format!(
+            "/api/soc2-documents/{}",
+            soc2_documents[1]["id"].as_str().unwrap()
+        ),
+        "/api/soc2-documents/999999999",
+    )
+    .await;
+    // Priya wrote this draft, so Omar's change of its title does not make Priya independent.
+    let omar = sign_in_as(&pool, &app, &workspace, "omar", Role::Operator, &[]).await;
+    let mut retitled = revision("soc2-title", 3, "Changed after the approval.").unwrap();
+    retitled["memberId"] = json!("omar");
+    let (status, retitled) = call(&app, Method::PUT, &soc2_path, &omar, Some(retitled)).await;
+    assert_eq!(status, StatusCode::OK, "{retitled}");
+    let (status, own) = call(
+        &app,
+        Method::POST,
+        &approval_path,
+        &manager,
+        approval("priya", 4),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{own}");
+    assert_eq!(own["error"], "independent_approver_required");
+    // Approving it alone does not make Priya independent of the same text later.
+    let mut alone = approval("priya", 4).unwrap();
+    alone["singleOperator"] = json!(true);
+    let (status, alone) = call(&app, Method::POST, &approval_path, &manager, Some(alone)).await;
+    assert_eq!(status, StatusCode::OK, "{alone}");
+    let mut retitled = revision("soc2-title-2", 4, "Changed after the approval.").unwrap();
+    retitled["memberId"] = json!("omar");
+    let (status, retitled) = call(&app, Method::PUT, &soc2_path, &omar, Some(retitled)).await;
+    assert_eq!(status, StatusCode::OK, "{retitled}");
+    let (status, own) = call(
+        &app,
+        Method::POST,
+        &approval_path,
+        &manager,
+        approval("priya", 5),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{own}");
+
+    // An incident recorded after a bridge letter was written stops its approval. Alex learns that
+    // the records changed, never what they say.
+    let letter_details = json!({
+        "companyName": "Northwind", "auditorFirm": "Larkspur Assurance LLP",
+        "periodFrom": "2025-11-01", "periodThrough": "2026-10-31", "reportDate": "2026-11-15",
+        "bridgeThrough": "2026-12-01",
+        "signatoryName": "Priya Shah", "signatoryTitle": "Chief executive"
+    });
+    let (status, letter) = call(
+        &app,
+        Method::POST,
+        "/api/soc2-documents",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "soc2-letter",
+            "kind": "bridge_letter", "reportType": "type2", "details": letter_details
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{letter}");
+    let letter_path = format!(
+        "/api/soc2-documents/{}",
+        letter["document"]["id"].as_str().unwrap()
+    );
+    let sections: Vec<Value> = ["changes", "next_report"]
+        .into_iter()
+        .map(|key| json!({"key": key, "body": "Written by management."}))
+        .collect();
+    let (status, filled) = call(
+        &app,
+        Method::PUT,
+        &letter_path,
+        &manager,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "soc2-letter-fill",
+            "expectedRevision": 1, "title": "Bridge letter", "details": letter_details,
+            "sections": sections
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{filled}");
+    assert_eq!(filled["document"]["gapCount"], 0, "{filled}");
+    let record_incident = |reference: &'static str| {
+        sqlx::query(
+            "INSERT INTO incidents (workspace_id, reference, kind, title, description, severity,
+                 detected_at, reported_at, reporter_member_id, owner_member_id,
+                 created_by_member_id, updated_by_member_id, request_id, request_digest)
+             VALUES ($1, $2, 'personal_data_breach', 'Mailbox opened', 'Synthetic', 'high',
+                 '2026-11-20', '2026-11-20', 'priya', 'priya', 'priya', 'priya', $2,
+                 decode(repeat('b', 64), 'hex'))",
+        )
+        .bind(&workspace)
+        .bind(reference)
+        .execute(&pool)
+    };
+    record_incident("INC-SOC2").await.unwrap();
+    let (status, refused) = call(
+        &app,
+        Method::POST,
+        &format!("{letter_path}/approval"),
+        &alex,
+        approval("alex", 2),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "soc2_document_records_changed");
+    let mut shown = String::new();
+    for (cookie, reads_records) in [(&manager, true), (&alex, false)] {
+        let (status, read) = call(&app, Method::GET, &letter_path, cookie, None).await;
+        assert_eq!(status, StatusCode::OK, "{read}");
+        let changed: Vec<&Value> = read["document"]["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|section| section["recordsChanged"] == true)
+            .collect();
+        assert_eq!(changed.len(), 1, "{read}");
+        assert_eq!(changed[0]["key"], "changes");
+        assert_eq!(changed[0]["recorded"].is_string(), reads_records, "{read}");
+        if let Some(recorded) = changed[0]["recorded"].as_str() {
+            shown = recorded.to_owned();
+        }
+    }
+    // A save settles only the change its writer saw, not an incident recorded in the meantime.
+    record_incident("INC-SOC2-2").await.unwrap();
+    for (expected, still_changed) in [(2, true), (3, false)] {
+        let (status, compared) = call(
+            &app,
+            Method::PUT,
+            &letter_path,
+            &manager,
+            Some(json!({
+                "workspaceId": workspace, "memberId": "priya", "expectedRevision": expected,
+                "requestId": format!("soc2-letter-compare-{expected}"), "title": "Bridge letter",
+                "details": letter_details,
+                "sections": [{"key": "changes", "body": "Written by management.", "compared": shown}]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{compared}");
+        let changes = compared["document"]["sections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|section| section["key"] == "changes")
+            .unwrap();
+        assert_eq!(changes["recordsChanged"], still_changed, "{compared}");
+        if let Some(recorded) = changes["recorded"].as_str() {
+            shown = recorded.to_owned();
+        }
+    }
+    // The system description counts incidents: Alex reads it, but not the incident register.
+    let (status, description) = call(
+        &app,
+        Method::POST,
+        "/api/soc2-documents",
+        &manager,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "soc2-description",
+            "kind": "system_description", "reportType": "type2",
+            "details": {"periodFrom": "2025-12-01", "periodThrough": "2026-11-30"}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{description}");
+    let path = format!(
+        "/api/soc2-documents/{}",
+        description["document"]["id"].as_str().unwrap()
+    );
+    let (status, read) = call(&app, Method::GET, &path, &alex, None).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    let read = read.to_string();
+    assert!(read.contains("2 incidents are recorded"), "{read}");
+    assert!(
+        !read.contains("Mailbox opened") && !read.contains("INC-SOC2"),
+        "{read}"
+    );
+
     // Check exceptions: Alex sees only checks with exception proposals, decides the pending
     // exception, and receives byte-identical 404 on unrelated/foreign/missing checks.
     let (status, summaries) = call(&app, Method::GET, "/api/check-summaries", &alex, None).await;

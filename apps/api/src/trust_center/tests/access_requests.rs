@@ -518,18 +518,51 @@ async fn expiry_decline_limits_and_other_workspaces() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(list["requests"], json!([]));
 
-    // At most 30 new requests an hour.
-    sqlx::query(
-        "INSERT INTO trust_center_access_requests (workspace_id, id, requester_name, requester_email, organisation, status, decided_by_member_id, decided_at)
-         SELECT $1, md5(g::text || $1), 'Flood', 'flood' || g || '@x.example', 'X', 'declined', 'priya', statement_timestamp()
-         FROM generate_series(1, 30) g",
-    )
-    .bind(&fx.workspace).execute(&fx.pool).await.unwrap();
-    let (status, body) = ask(&fx, &slug, "late@three.example", &[&private_id]).await;
-    assert_eq!(
-        (status, body["error"].as_str()),
-        (StatusCode::TOO_MANY_REQUESTS, Some("rate_limited"))
+    // One address has its share of the hour, repeats included, and leaves the rest to others.
+    let submissions = async |count: i32| {
+        sqlx::query("UPDATE trust_center_intake_limits SET submissions=$2 WHERE workspace_id=$1 AND kind='access_request'")
+            .bind(&fx.workspace)
+            .bind(count)
+            .execute(&fx.pool)
+            .await
+            .unwrap()
+    };
+    submissions(0).await;
+    let limited = (
+        StatusCode::TOO_MANY_REQUESTS,
+        Some("rate_limited".to_owned()),
     );
+    let from =
+        async |address: [u8; 4], email: &str| {
+            let peer = std::net::SocketAddr::from((address, 443));
+            let (status, body) = call_json(
+            &fx.app
+                .clone()
+                .layer(axum::Extension(axum::extract::ConnectInfo(peer))),
+            Method::POST,
+            &format!("/api/public/trust-center/{slug}/access-requests"),
+            None,
+            Some(json!({ "name": "Ana Lopez", "email": email, "organisation": "Example Buyer Ltd",
+                         "documentIds": [private_id] })),
+        )
+        .await;
+            (status, body["error"].as_str().map(str::to_owned))
+        };
+    for _ in 0..15 {
+        assert_eq!(
+            from([8, 8, 8, 8], "again@three.example").await.0,
+            StatusCode::ACCEPTED
+        );
+    }
+    assert_eq!(from([8, 8, 8, 8], "again@three.example").await, limited);
+    assert_eq!(
+        from([9, 9, 9, 9], "late@three.example").await.0,
+        StatusCode::ACCEPTED
+    );
+
+    // At most 30 an hour from everyone together, also when one only adds to a waiting request.
+    submissions(30).await;
+    assert_eq!(from([9, 9, 9, 9], "late@three.example").await, limited);
     questionnaire_intake(&fx, &other, &other_workspace).await;
 }
 

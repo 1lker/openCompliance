@@ -1,12 +1,13 @@
 //! Unified transactional blocker evaluation and per-record retention status endpoint.
 //!
-//! Evaluates all 6 holder categories for any record (whether expired or not):
+//! Evaluates all 7 holder categories for any record (whether expired or not):
 //! 1. Control pins, evidence links, and evidence request submissions (`ControlPin`)
 //! 2. Open audit engagements (`completed_at IS NULL AND revoked_at IS NULL`) (`OpenEngagement`)
 //! 3. Active Trust Center publications (`withdrawn_at IS NULL`) (`TrustCenterPublication`)
 //! 4. Active legal holds (`released_at IS NULL`) (`LegalHold`)
 //! 5. Active workspace memberships / expected Google Workspace admin roster entries (`ActiveMember`)
 //! 6. Open remediation tasks referencing a failing connector check (`OpenRemediation`)
+//! 7. SOC 2 documents a stored version is the signed copy of (`Soc2SignedCopy`)
 
 use axum::{
     Json,
@@ -197,6 +198,32 @@ pub async fn evaluate_blockers(
                         id: row.id,
                         label: row.label,
                         reason: Some("Published on the active Trust Center".to_owned()),
+                    });
+                }
+
+                let signed: Vec<IdLabelRow> = sqlx::query_as(
+                    "SELECT DISTINCT ON (signed.document_id) signed.document_id::text AS id,
+                            written.title AS label
+                     FROM soc2_document_signed_copies signed
+                     JOIN soc2_document_revisions written
+                       ON (written.workspace_id, written.document_id)
+                        = (signed.workspace_id, signed.document_id)
+                     WHERE signed.workspace_id = $1
+                       AND (signed.evidence_document_id, signed.evidence_document_version) = ($2, $3)
+                       AND signed.withdrawn_at IS NULL
+                     ORDER BY signed.document_id, written.revision DESC",
+                )
+                .bind(workspace_id)
+                .bind(document_id)
+                .bind(version)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in signed {
+                    blockers.push(RetentionBlocker {
+                        kind: BlockerKind::Soc2SignedCopy,
+                        id: row.id,
+                        label: row.label,
+                        reason: Some("Signed copy of a SOC 2 document".to_owned()),
                     });
                 }
             }

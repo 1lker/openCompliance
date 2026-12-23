@@ -25,7 +25,7 @@ use crate::{
         CheckResult, CoverageState, FailingResource, Outcome as ContractOutcome,
         health::HealthState, portable,
     },
-    test_settings::TestParameterValue,
+    test_settings::{Settings, TestParameterValue},
 };
 
 fn config(fake: &FakeOkta, key: std::path::PathBuf) -> Arc<Config> {
@@ -270,6 +270,20 @@ async fn sound_org() -> FakeOkta {
     fake
 }
 
+/// Adds a password policy for the accounts of an Active Directory, as strong as the one for Okta's.
+fn directory_policy(fake: &FakeOkta) {
+    let mut policies = password_policy(12, true, 10);
+    let mut directory = policies[0].clone();
+    directory["id"] = json!("pwddirectory");
+    directory["conditions"]["authProvider"]["provider"] = json!("ACTIVE_DIRECTORY");
+    policies.as_array_mut().unwrap().push(directory);
+    fake.set(PASSWORDS, Page::ok(policies));
+    fake.set(
+        "/api/v1/policies/pwddirectory/rules",
+        Page::ok(json!([{"id": "pwdrule2", "status": "ACTIVE", "priority": 1}])),
+    );
+}
+
 /// A weak rule fails and is named, a part that was not read, or that says something this release
 /// does not know, is insufficient evidence, and every record replays to the same outcome.
 async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &std::path::Path) {
@@ -281,7 +295,7 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
     let session = posture::policies::SESSION.id;
     let inactive = posture::accounts::INACTIVE.id;
     let super_admins = posture::accounts::SUPER_ADMINS.id;
-    let cases: [(&str, Change, Expected<'_>); 31] = [
+    let cases: [(&str, Change, Expected<'_>); 34] = [
         ("sound", |_| {}, &[]),
         (
             "no policy scope",
@@ -473,19 +487,54 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
             &[(super_admins, Unread, "")],
         ),
         (
-            "a directory sets the length of its accounts' passwords",
+            "more super administrators than allowed only with a status not known",
+            |fake| {
+                fake.set(
+                    &format!("/api/v1/groups/{CONTRACTORS}/roles"),
+                    Page::ok(json!([{"id": "rag2", "type": "SUPER_ADMIN", "status": "ACTIVE"}])),
+                );
+                fake.set(
+                    &format!("/api/v1/groups/{CONTRACTORS}/users"),
+                    Page::ok(json!([{"id": MARCUS, "status": "ACTIVE"},
+                        {"id": AIKO, "status": "ACTIVE"}])),
+                );
+                fake.set(
+                    &format!("/api/v1/users/{AIKO}"),
+                    Page::ok(json!({"id": AIKO, "status": "FROZEN"})),
+                );
+            },
+            &[(super_admins, Unread, "")],
+        ),
+        (
+            "the only super administrator role is not active",
+            |fake| {
+                fake.set(
+                    &format!("/api/v1/users/{PRIYA}/roles"),
+                    Page::ok(json!([{"id": "ra1", "type": "SUPER_ADMIN", "status": "INACTIVE"}])),
+                );
+            },
+            &[(super_admins, Unread, "")],
+        ),
+        (
+            "a policy for any provider reaches only directory accounts",
             |fake| {
                 let mut policies = password_policy(12, true, 10);
-                let mut directory = policies[0].clone();
-                directory["id"] = json!("pwddirectory");
-                directory["conditions"]["authProvider"]["provider"] = json!("ACTIVE_DIRECTORY");
-                policies.as_array_mut().unwrap().push(directory);
+                let mut rest = password_policy(4, true, 10)[0].take();
+                rest["id"] = json!("pwddirectory");
+                rest["priority"] = json!(2);
+                rest["conditions"]["authProvider"]["provider"] = json!("ANY");
+                policies.as_array_mut().unwrap().push(rest);
                 fake.set(PASSWORDS, Page::ok(policies));
                 fake.set(
                     "/api/v1/policies/pwddirectory/rules",
                     Page::ok(json!([{"id": "pwdrule2", "status": "ACTIVE", "priority": 1}])),
                 );
             },
+            &[(password, Unread, "")],
+        ),
+        (
+            "a directory sets the length of its accounts' passwords",
+            directory_policy,
             &[(password, Unread, "")],
         ),
         (
@@ -659,6 +708,55 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
         .find(|check| check.collection().rule.id == super_admins)
         .unwrap();
     assert_eq!(unset.outcome(), Unread);
+
+    // Okta does not report the directory's own password length. Until an operator enters it the
+    // check waits for it, and a pass that rests on it says so.
+    let entered = posture::policies::DIRECTORY_MIN_LENGTH.key;
+    let fake = sound_org().await;
+    directory_policy(&fake);
+    for (length, expected) in [(None, Unread), (Some(4), Failed), (Some(14), Passed)] {
+        let mut settings = RunSettings::defaults();
+        if let Some(count) = length {
+            settings.posture.password = settings
+                .posture
+                .password
+                .with(entered, TestParameterValue::Count { count });
+        }
+        let config = config(&fake, key.to_path_buf());
+        let collected =
+            observe_with_settings(&config, &northwind_roster(), &settings, deadline()).await;
+        let check = collected
+            .posture_checks
+            .iter()
+            .find(|check| check.collection().rule.id == password)
+            .unwrap();
+        assert_eq!(check.outcome(), expected, "{length:?}");
+        assert_eq!(replayed(check), expected, "{length:?}");
+        let waits: &[&str] = if expected == Unread { &[entered] } else { &[] };
+        let rests: &[&str] = if expected == Passed { &[entered] } else { &[] };
+        assert_eq!(check.blocking_settings(), waits, "{length:?}");
+        assert_eq!(check.entered_settings(), rests, "{length:?}");
+        assert_eq!(
+            check
+                .description()
+                .contains("not checked by Open Compliance"),
+            length.is_some()
+        );
+        // A record of the first version, which had no such setting, still replays.
+        let first = posture::JUDGES
+            .iter()
+            .find(|judge| judge.rule_version == posture::policies::PASSWORD_V1.version)
+            .unwrap();
+        let replay = (first.judge)(&portable::Judged {
+            settings: Settings::defaults(&[
+                posture::policies::MIN_LENGTH,
+                posture::policies::MAX_ATTEMPTS,
+            ]),
+            judged: &portable::export("northwind", check).unwrap().record["judged"],
+            finished_at: check.collection().run.finished_at,
+        });
+        assert_eq!(replay, Some(Unread));
+    }
 }
 
 fn replayed(check: &CheckResult) -> ContractOutcome {

@@ -5,6 +5,7 @@ import { formatCount } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, TightStack } from "../ui/layout";
 import { DecisionDone, DecisionFlags, DecisionGroup, DecisionLines, DecisionRow, DecisionValue } from "../ui/layout/DecisionRows";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection, OutcomeSteps, type OutcomeStep } from "../ui/layout/OutcomePanel";
+import { inOrderOfEvents } from "../ui/layout/outcomeStepOrder";
 import { Mark } from "../ui/marks/Mark";
 import { Person, personFact, personName } from "../ui/Person";
 import { SegmentedBar } from "../ui/SegmentedBar";
@@ -181,7 +182,7 @@ export function FinishedReview({ detail }: { detail: AccessReviewDetail }) {
           ]} />
         )}
         <OutcomeAttention items={open} />
-        <OutcomeSteps label={t("steps")} steps={steps} />
+        <OutcomeSteps label={t("steps")} steps={inOrderOfEvents(steps)} />
       </OutcomePanel>
       <OutcomeBody>
         <DecisionGroup id={SECTION.changed} title={t("whatChanged")} count={applied.length} empty={inPart(t("nothingChanged"))}>
