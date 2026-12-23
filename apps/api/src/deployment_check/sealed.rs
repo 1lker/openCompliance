@@ -180,11 +180,18 @@ pub(super) const COLUMNS: &[Column] = &[
 ];
 
 impl Column {
-    pub async fn read(
-        &self,
-        db: &mut PgConnection,
-        include_retired: bool,
-    ) -> Result<Vec<SealedRecord>, sqlx::Error> {
+    /// The column that says whether a value is sealed, for the values a server without an
+    /// encryption secret keeps too.
+    pub fn sealed_flag(&self) -> Option<&'static str> {
+        match self.purpose {
+            MemberTotpSecret => Some("totp_sealed"),
+            SignInProviderSecret => Some("secret_sealed"),
+            _ => None,
+        }
+    }
+
+    /// The SQL expression of the context a value is bound to.
+    fn context(&self) -> String {
         let bound = |context: &[&str]| {
             context
                 .iter()
@@ -205,14 +212,68 @@ impl Column {
                 bound(&own)
             );
         }
-        let filter = match self.purpose {
-            MemberTotpSecret => " AND totp_sealed",
-            SignInProviderSecret => " AND secret_sealed",
-            HandoffSigningKey if !include_retired => " AND retired_at IS NULL",
-            _ => "",
+        aad
+    }
+
+    pub async fn read(
+        &self,
+        db: &mut PgConnection,
+        include_retired: bool,
+    ) -> Result<Vec<SealedRecord>, sqlx::Error> {
+        let filter = match (self.sealed_flag(), self.purpose) {
+            (Some(flag), _) => format!(" AND {flag}"),
+            (None, HandoffSigningKey) if !include_retired => " AND retired_at IS NULL".to_owned(),
+            _ => String::new(),
+        };
+        self.rows(db, &filter).await
+    }
+
+    /// The values kept before the server had an encryption secret, as they are.
+    pub async fn read_unsealed(
+        &self,
+        db: &mut PgConnection,
+    ) -> Result<Vec<SealedRecord>, sqlx::Error> {
+        match self.sealed_flag() {
+            Some(flag) => self.rows(db, &format!(" AND NOT {flag}")).await,
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Puts `sealed` in the place of a value `read_unsealed` answered, and says how many rows
+    /// changed: none when another server sealed it, or somebody saved a new value, in between.
+    pub async fn replace_unsealed(
+        &self,
+        db: &mut PgConnection,
+        row: &SealedRecord,
+        sealed: Vec<u8>,
+    ) -> Result<u64, sqlx::Error> {
+        let Some(flag) = self.sealed_flag() else {
+            return Ok(0);
         };
         let sql = format!(
+            "UPDATE {table} SET {name} = $1, {flag} = true
+             WHERE NOT {flag} AND {name} = $2 AND {aad} = $3",
+            table = self.table,
+            name = self.name,
+            aad = self.context(),
+        );
+        let updated = sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(sealed)
+            .bind(&row.sealed)
+            .bind(&row.aad)
+            .execute(db)
+            .await?;
+        Ok(updated.rows_affected())
+    }
+
+    async fn rows(
+        &self,
+        db: &mut PgConnection,
+        filter: &str,
+    ) -> Result<Vec<SealedRecord>, sqlx::Error> {
+        let sql = format!(
             "SELECT ctid::text, {aad}, {name} FROM {table} WHERE {name} IS NOT NULL{filter}",
+            aad = self.context(),
             name = self.name,
             table = self.table
         );

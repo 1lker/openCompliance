@@ -23,7 +23,8 @@ function isProvider(value: unknown): value is SignInProvider {
 
 async function settings(path: string, access: WorkspaceAccess, options: RequestInit): Promise<SignInProviderSettings> {
   const data = await requestControlPayload(path, access, options);
-  if (!isRecord(data) || typeof data.offered !== "boolean" || typeof data.redirectUrl !== "string"
+  if (!isRecord(data) || typeof data.offered !== "boolean" || typeof data.sealsSecrets !== "boolean"
+    || typeof data.redirectUrl !== "string"
     || !Array.isArray(data.providers) || !data.providers.every(isProvider)) {
     throw new Error("Invalid sign-in provider settings");
   }

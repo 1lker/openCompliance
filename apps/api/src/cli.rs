@@ -238,6 +238,12 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
 
     let mut startup = startup.expect("server startup configuration was validated before startup");
     let encryption_secret = open_compliance_core::server_secret::configure()?;
+    if let Err(error) =
+        deployment_check::sealing::seal_sign_in_secrets(&pool, encryption_secret.as_ref()).await
+    {
+        // Every value still opens as it is; the next start seals the rest.
+        tracing::warn!(%error, "Could not check or seal the sign-in secrets");
+    }
     loop {
         if startup.runtime_access.policy.multi_workspace {
             if let Some(key) = crate::deployment::saved_connector_setting(&pool).await? {

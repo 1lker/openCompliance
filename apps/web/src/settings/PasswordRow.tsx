@@ -31,6 +31,7 @@ function refusalText(t: TFunction, failure: unknown, wrong: string): string {
     if (failure.status === 429) return signInErrorNotice(failure).title;
     switch (failure.code) {
       case "credentials_invalid": return wrong;
+      case "authenticator_unreadable": return t("account.authenticatorUnreadable");
       case "password_too_short": return t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH });
       case "member_email_missing": return t("account.passwordNeedsEmail");
       case "member_email_shared": return t("account.passwordEmailShared");

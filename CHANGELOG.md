@@ -31,6 +31,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- A server that gets its encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) only after members set up an
+  authenticator app, or after a sign-in provider was connected, now encrypts those sign-in secrets when it starts.
+  Nobody has to sign in or connect again. A server without an encryption secret says so to administrators in
+  **Settings > Workspace**. When the secret was changed or removed, the server's log says to put it back, and the
+  sign-in page tells members whose authenticator codes cannot be checked to use a recovery code or a sign-in link. See
+  [A server without an encryption secret](docs/sign-in-and-access.md#a-server-without-an-encryption-secret).
 
 ## 0.3.0 (2026-12-24)
 

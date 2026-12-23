@@ -26,7 +26,8 @@ and disconnect monitoring clients too.
 
    The command authenticates every sealed value before the first update, including retired
    signing keys. It re-seals with fresh nonces and the original authenticated context, checks
-   every value with the replacement and commits once. It leaves unsealed TOTP records alone.
+   every value with the replacement and commits once. It leaves sign-in
+   secrets kept from before the server had an encryption secret alone; the next start seals them.
    The underlying signing keys, tokens and passwords stay the same. Previously issued
    unsubscribe links and service-token rotation recovery proofs derived from the old secret
    may stop working. Finish outstanding token rotations first.

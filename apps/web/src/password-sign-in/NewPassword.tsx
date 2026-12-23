@@ -51,6 +51,9 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
       const wrong = t(recovery ? "signIn.wrongRecoveryCode" : "signIn.wrongResetCode");
       return { kind: "error", title: failure.code === "credentials_invalid" ? wrong : t("signIn.passwordRefused") };
     }
+    if (failure instanceof ApiError && failure.code === "authenticator_unreadable") {
+      return { kind: "error", title: t("signIn.authenticatorUnreadable") };
+    }
     if (failure instanceof ApiError && failure.code === "password_too_short") {
       return { kind: "error", title: t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH }) };
     }

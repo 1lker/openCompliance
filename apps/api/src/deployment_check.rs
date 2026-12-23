@@ -14,6 +14,7 @@ pub(crate) mod live;
 pub(crate) mod recovery;
 pub(crate) mod rotation;
 mod sealed;
+pub(crate) mod sealing;
 #[cfg(test)]
 mod tests;
 
