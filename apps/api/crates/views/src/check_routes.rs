@@ -80,7 +80,7 @@ pub fn routes() -> ApiRoutes {
     path = "/api/overview",
     operation_id = "getWorkspaceOverview",
     responses(
-        (status = 200, description = "Totals for the authorized current checks (the latest run of each rule on each target and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone", body = Overview),
+        (status = 200, description = "Totals for the authorized current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone", body = Overview),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Overview could not be read", body = ApiError)
     )
@@ -141,7 +141,7 @@ pub struct CheckSummaryQuery {
         ("result" = Option<String>, Query, description = "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result."),
         ("provider" = Option<String>, Query, description = "Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check."),
         ("repository" = Option<String>, Query, description = "Repository or target name to keep, ignoring case and surrounding whitespace."),
-        ("current" = Option<bool>, Query, description = "true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too."),
+        ("current" = Option<bool>, Query, description = "true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too."),
         ("groupByResult" = Option<bool>, Query, description = "Group by failed, insufficient_evidence, passed, then not_applicable and include filtered resultCounts. Defaults to false."),
         ("afterResult" = Option<checks::CheckStatus>, Query, description = "Copy status from nextCursor with afterCheckedAt and afterId. Required only for grouped cursors, otherwise omit."),
         ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),

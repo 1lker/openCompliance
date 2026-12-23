@@ -724,7 +724,7 @@ pub const CATALOG: [CatalogRule; 12] = [
             checks: "Code Security feature enablement (codeSecurityEnabled, which verifies feature activation rather than proving CodeQL or dependency-scanning pipelines ran on the default branch) plus active critical and high dependency and code alerts queried with criteria.onlyDefaultBranch=true (Azure DevOps falls back to the last run on any branch when no default-branch run exists).",
             passes_when: "Code Security is explicitly enabled (codeSecurityEnabled is true), alert listings are complete, and no active critical or high alert returned under criteria.onlyDefaultBranch=true exceeds the operator's remediation days.",
             fails_when: "Code Security is enabled and an active critical or high alert has been open longer than the operator's remediation days.",
-            insufficient_when: "Code Security is not enabled, not licensed, null or unreadable; alerts could not be read in full; an alert lacks firstSeenDate; or open critical/high alerts exist while critical_days or high_days is unset.",
+            insufficient_when: "Code Security is not enabled, not licensed, null or unreadable; alerts could not be read in full; an alert lacks firstSeenDate or a severity; or open critical/high alerts exist while critical_days or high_days is unset.",
             ..RuleVersion::BASE
         }],
     },
@@ -2970,6 +2970,31 @@ pub struct JudgedAdvSecVulns {
     pub listing_complete: bool,
     pub critical: AlertGroupSummary,
     pub high: AlertGroupSummary,
+    /// Active alerts Azure DevOps returned without a severity it defines, so any of them may be
+    /// critical or high. Absent from records made before it was counted.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub unstated_severity_count: usize,
+}
+
+impl JudgedAdvSecVulns {
+    /// Sorts the active `alerts` into the critical and the high ones, and counts those whose
+    /// severity is missing or not one Azure DevOps defines.
+    pub(crate) fn sort_alerts(
+        alerts: Vec<AdvSecAlert>,
+    ) -> (Vec<AdvSecAlert>, Vec<AdvSecAlert>, usize) {
+        let mut critical = Vec::new();
+        let mut high = Vec::new();
+        let mut unstated = 0usize;
+        for alert in alerts {
+            match alert.severity.as_str() {
+                "critical" => critical.push(alert),
+                "high" => high.push(alert),
+                "medium" | "low" | "note" | "warning" | "error" => {}
+                _ => unstated = unstated.saturating_add(1),
+            }
+        }
+        (critical, high, unstated)
+    }
 }
 
 fn check_alert_summary_sla(
@@ -3099,12 +3124,21 @@ pub fn evaluate_advsec_vulns(
     if !judged.listing_complete {
         return Some((
             Outcome::InsufficientEvidence,
-            "Advanced Security dependency or code alert listing could not be read in full, or an alert has a severity this check does not know"
+            "Advanced Security dependency or code alert listing could not be read in full"
                 .to_owned(),
         ));
     }
     if let Some(gap) = crit_gap.or(high_gap) {
         return Some((Outcome::InsufficientEvidence, gap));
+    }
+    if judged.unstated_severity_count > 0 {
+        return Some((
+            Outcome::InsufficientEvidence,
+            format!(
+                "Azure DevOps returned {} active alert(s) without a severity, so they may be critical or high",
+                judged.unstated_severity_count
+            ),
+        ));
     }
     let checked = judged
         .critical
@@ -3151,6 +3185,11 @@ pub(crate) fn advsec_vulns_check(
     }
     let coverage = if !blocking_settings.is_empty() {
         coverage.and(true, CoverageReason::SettingNotSet)
+    } else {
+        coverage
+    };
+    let coverage = if judged.unstated_severity_count > 0 {
+        coverage.and(true, CoverageReason::NotStated)
     } else {
         coverage
     };

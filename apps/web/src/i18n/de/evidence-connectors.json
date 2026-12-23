@@ -644,6 +644,7 @@
     "settingsCount_other": "{{count}}\u00a0Einstellungen",
     "unsetNames": "Nicht festgelegt: {{names}}",
     "noPeopleRoster": "Keine Personalliste aus einem HR-System",
+    "notStated": "Die Quelle machte nicht genug Angaben für eine Entscheidung",
     "noCompleteRun": "Kein vollständiger Lauf",
     "lastRunIncomplete": "Letzter Lauf unvollständig",
     "theSecretFileCannotBeRead": "Die Datei mit dem Geheimnis kann nicht gelesen werden.",

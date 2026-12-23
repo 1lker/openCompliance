@@ -65,9 +65,6 @@ use crate::{
     valid_id,
 };
 
-/// Advanced Security severities below what the remediation time limits judge.
-const ADVSEC_LOWER_SEVERITIES: [&str; 5] = ["low", "medium", "note", "warning", "error"];
-
 pub const ENV_WORKSPACE: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE";
 pub(crate) const ENV_MANAGED_IDENTITY: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY";
 pub(crate) const ENV_CLIENT_ID: &str = "OPEN_COMPLIANCE_AZURE_DEVOPS_CLIENT_ID";
@@ -2059,24 +2056,13 @@ pub async fn run(
         {
             let mut cov = enablement_cov.clone();
             let mut listing_complete = true;
-            let mut critical_alerts = Vec::new();
-            let mut high_alerts = Vec::new();
+            let mut listed_alerts = Vec::new();
             for res in [&obs.advsec_dep_alerts, &obs.advsec_code_alerts]
                 .into_iter()
                 .flatten()
             {
                 match res {
-                    Ok(alerts) => {
-                        for alert in alerts {
-                            match alert.severity.as_str() {
-                                "critical" => critical_alerts.push(alert.clone()),
-                                "high" => high_alerts.push(alert.clone()),
-                                severity if ADVSEC_LOWER_SEVERITIES.contains(&severity) => {}
-                                // A severity this check cannot place may be critical or high.
-                                _ => listing_complete = false,
-                            }
-                        }
-                    }
+                    Ok(alerts) => listed_alerts.extend(alerts.iter().cloned()),
                     Err(err) => {
                         listing_complete = false;
                         let (_, reason) = coverage_for_error(err);
@@ -2088,12 +2074,15 @@ pub async fn run(
                     }
                 }
             }
+            let (critical_alerts, high_alerts, unstated_severity_count) =
+                JudgedAdvSecVulns::sort_alerts(listed_alerts);
             let judged = JudgedAdvSecVulns {
                 read_status,
                 code_security_enabled: enablement_opt.and_then(|e| e.code_security_enabled),
                 listing_complete,
                 critical: AlertGroupSummary::from_alerts(&critical_alerts),
                 high: AlertGroupSummary::from_alerts(&high_alerts),
+                unstated_severity_count,
             };
             let judged_val = serde_json::to_value(&judged).expect("JudgedAdvSecVulns serializes");
             let perm_err = obs

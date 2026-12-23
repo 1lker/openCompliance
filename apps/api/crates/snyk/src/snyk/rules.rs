@@ -1878,6 +1878,9 @@ fn assess_sla_from_monitored(
     let overdue_high = high_bucket.overdue;
 
     let mut coverage = sla_coverage(inputs, orphan_issue_count);
+    if unknown_severity_count > 0 {
+        coverage = coverage.and(true, CoverageReason::NotStated);
+    }
     let mut missing_parameters = Vec::new();
     let primary_error = inputs.primary_error();
 

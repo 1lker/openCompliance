@@ -2081,5 +2081,6 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "{{language}} dili yüklenemedi. Tekrar denemek için sayfayı yenileyin. Kaydedilmemiş değişiklikler kaybolur."
+  "languageFailed": "{{language}} dili yüklenemedi. Tekrar denemek için sayfayı yenileyin. Kaydedilmemiş değişiklikler kaybolur.",
+  "stepDue": "Son tarih <date/>"
 }

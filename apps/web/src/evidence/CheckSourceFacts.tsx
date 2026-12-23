@@ -27,6 +27,7 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   get setting_not_set() { return translate("testSettingNotSet"); },
   get overlapping_settings() { return translate("overlappingTestSettings"); },
   get no_people_roster() { return translate("noPeopleRoster"); },
+  get not_stated() { return translate("notStated"); },
 };
 
 

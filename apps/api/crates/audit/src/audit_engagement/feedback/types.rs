@@ -388,6 +388,15 @@ pub struct AuditFeedbackCursor {
     pub(super) before: Option<String>,
 }
 
+/// The newest disposition on each record and every open follow-up, whichever ledger page holds them.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordFeedback {
+    pub(super) entries: Vec<AuditFeedbackEvent>,
+    /// Turn state of each open follow-up in `entries`, by its ID.
+    pub(super) follow_up_states: BTreeMap<String, FollowUpTurnState>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditFeedbackPage {

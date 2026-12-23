@@ -670,6 +670,240 @@
         "x-required-capability": "any_internal_member"
       }
     },
+    "/api/access-reviews/{id}/decisions/keep": {
+      "post": {
+        "tags": [
+          "access_reviews::keep"
+        ],
+        "operationId": "keepAccessReviewAccounts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepAccessAccounts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every account is kept; the review as it stands now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No account, more than 1,000, or an account named twice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "One is the viewer's own account (access_review_own_account), or the session does not match; nothing is kept; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review or an account unavailable in this scope; nothing is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Decisions could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/evidence": {
+      "post": {
+        "tags": [
+          "access_reviews::evidence"
+        ],
+        "operationId": "addAccessReviewEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAccessReviewEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The signed-off review is a restricted document pinned to the control; adding it to the same control again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required or session does not match; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access review or control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed off yet (access_review_not_ready), or the control is retired (control_retired)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The review exceeds the document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "CSV documents are disabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private storage unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/access-reviews/{id}/export": {
       "post": {
         "tags": [
@@ -4252,7 +4486,7 @@
             }
           },
           "422": {
-            "description": "The engagement exceeds 50 selections",
+            "description": "The engagement exceeds 300 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -4547,7 +4781,7 @@
             }
           },
           "409": {
-            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 50 pinned records (audit_selection_limit)",
+            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5366,7 +5600,7 @@
             }
           },
           "409": {
-            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records",
+            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 300 records",
             "content": {
               "application/json": {
                 "schema": {
@@ -5483,7 +5717,7 @@
             }
           },
           "422": {
-            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be",
+            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 6,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be",
             "content": {
               "application/json": {
                 "schema": {
@@ -5565,7 +5799,7 @@
             }
           },
           "422": {
-            "description": "Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events",
+            "description": "The package would be refused as too large: more than 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 6,000 feedback events",
             "content": {
               "application/json": {
                 "schema": {
@@ -6874,7 +7108,7 @@
             }
           },
           "409": {
-            "description": "SoA version is a draft, engagement is closed/revoked, selection already has feedback, or engagement exceeds 50 selections",
+            "description": "SoA version is a draft, engagement is closed/revoked, selection already has feedback, or engagement exceeds 300 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -10394,7 +10628,7 @@
             }
           },
           "409": {
-            "description": "Engagement is closed/revoked or would exceed 50 selections",
+            "description": "Engagement is closed/revoked or would exceed 300 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -12449,7 +12683,7 @@
           {
             "name": "current",
             "in": "query",
-            "description": "true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too.",
+            "description": "true keeps only current checks, which the overview totals count: the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check. Absent or false keeps earlier runs too.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -38472,6 +38706,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/controls/{id}/tests": {
+      "get": {
+        "tags": [
+          "control_register::own_tests"
+        ],
+        "operationId": "listControlTests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlTests"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Tests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/cookie-banner": {
       "get": {
         "tags": [
@@ -40510,7 +40826,7 @@
             }
           },
           "403": {
-            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record class the erasure touches (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the session binding is refused; or the route does not admit the member's role",
+            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record class the erasure touches (connector receipts need an operator, uploaded documents need program management and contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the session binding is refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -59387,17 +59703,7 @@
         "operationId": "callback",
         "responses": {
           "303": {
-            "description": "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), or when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), each a redirect to the sign-in screen"
-          },
-          "401": {
-            "description": "Identity sign-in was invalid or unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
+            "description": "App session created (lands on the validated return path, or My work for a reviewer and Home for other roles). A first sign-in of an identity no member has links it to the invited member it claims, by the invitation code the sign-in started from or, without one, by a verified email that is the contact email of exactly one invited member. No session when the reviewer's audit access has ended (`signIn=access_ended`), when the invitation the sign-in started from is no longer valid (`signIn=invitation_invalid`), when the identity belongs to no member and claims no invitation (`signIn=not_a_member`), or when the sign-in was cancelled at the provider or refused (`signIn=not_finished`), each a redirect to the sign-in screen"
           },
           "404": {
             "description": "OIDC is unavailable",
@@ -59483,7 +59789,7 @@
         "operationId": "getWorkspaceOverview",
         "responses": {
           "200": {
-            "description": "Totals for the authorized current checks (the latest run of each rule on each target and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
+            "description": "Totals for the authorized current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
             "content": {
               "application/json": {
                 "schema": {
@@ -81117,7 +81423,7 @@
             }
           },
           "403": {
-            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record of the evidence class (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role",
+            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record of the evidence class (connector receipts need an operator, uploaded documents need program management and contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -81198,7 +81504,7 @@
             }
           },
           "403": {
-            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record of the class the run names, or of every class when it names none (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role",
+            "description": "role_not_allowed: the privacy capability is required, and the member must also read every record of the class the run names, or of every class when it names none (connector receipts need an operator, uploaded documents need program management and contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -81383,10 +81689,7 @@
             "description": "Confirm an IdP launch"
           },
           "303": {
-            "description": "Verified assertion"
-          },
-          "401": {
-            "description": "Invalid sign-in"
+            "description": "Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`), or to the workspace settings for an administrator's connection test"
           }
         },
         "x-required-capability": "public"
@@ -87487,7 +87790,7 @@
             }
           },
           "409": {
-            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed)",
+            "description": "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, the publication changed since expectedUpdatedAt (revision_changed), or it changed while the PDF to share on request was checked (document_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -91585,7 +91888,7 @@
         "operationId": "getWorkspaceStatus",
         "responses": {
           "200": {
-            "description": "How many of the token's workspace's current checks (the latest run of each rule on each target and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name",
+            "description": "How many of the token's workspace's current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name",
             "content": {
               "application/json": {
                 "schema": {
@@ -103028,6 +103331,22 @@
           }
         }
       },
+      "AccessReviewControl": {
+        "type": "object",
+        "description": "A control, by ID and current title.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "AccessReviewDetail": {
         "type": "object",
         "description": "One access review with its frozen list and what the viewer may do with it.",
@@ -103039,7 +103358,9 @@
           "allAccounts",
           "canDecide",
           "canSignOff",
-          "lacksSigner"
+          "lacksSigner",
+          "evidence",
+          "suggestedControl"
         ],
         "properties": {
           "access": {
@@ -103064,6 +103385,17 @@
             "type": "boolean",
             "description": "Whether the viewer may sign the review off once it is ready: a program manager who is not\na reviewer of it and decided none of its accounts."
           },
+          "evidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewEvidence",
+                "description": "For program management, where a signed-off review was added as evidence; null while it was not."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lacksSigner": {
             "type": "boolean",
             "description": "Whether the open review has nobody in the workspace who may sign it off."
@@ -103078,6 +103410,17 @@
           },
           "review": {
             "$ref": "#/components/schemas/AccessReview"
+          },
+          "suggestedControl": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewControl",
+                "description": "For program management, once the review is signed off: the control to offer first."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -103116,6 +103459,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "AccessReviewEvidence": {
+        "type": "object",
+        "description": "The document a signed-off review is stored as, and the controls it is evidence for.",
+        "required": [
+          "documentId",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessReviewControl"
+            }
+          },
+          "documentId": {
+            "type": "string"
+          }
+        }
       },
       "AccessReviewPage": {
         "type": "object",
@@ -103174,6 +103536,7 @@
           "interval",
           "nextOn",
           "dueDays",
+          "failed",
           "failedProviders"
         ],
         "properties": {
@@ -103182,12 +103545,16 @@
             "format": "int32",
             "description": "How many days after its start each review is due."
           },
+          "failed": {
+            "type": "boolean",
+            "description": "Whether the review that was due did not start. The server tries again every hour."
+          },
           "failedProviders": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The systems whose accounts could not be read when the review was due to start; empty when\nnothing is wrong."
+            "description": "The systems whose accounts could not be read when the review was due to start; empty when\nnothing is wrong, or when it failed for another reason."
           },
           "id": {
             "type": "string"
@@ -104869,6 +105236,27 @@
             "description": "Increases with every edit; an edit names the version it read."
           }
         }
+      },
+      "AddAccessReviewEvidence": {
+        "type": "object",
+        "description": "Adds a signed-off review as evidence for a control.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "controlId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "AddEmailDomain": {
         "type": "object",
@@ -109059,7 +109447,8 @@
           "selections",
           "responsibilitiesShared",
           "feedbackCount",
-          "reviewSummary"
+          "reviewSummary",
+          "recordFeedback"
         ],
         "properties": {
           "access": {
@@ -109184,6 +109573,10 @@
             "items": {
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
+          },
+          "recordFeedback": {
+            "$ref": "#/components/schemas/RecordFeedback",
+            "description": "Where each record stands with the reviewer. The ledger itself is read in pages."
           },
           "responsibilitiesShared": {
             "type": "boolean",
@@ -119862,7 +120255,8 @@
           "unconfirmed_roster",
           "setting_not_set",
           "overlapping_settings",
-          "no_people_roster"
+          "no_people_roster",
+          "not_stated"
         ]
       },
       "ConnectorCoverageView": {
@@ -122577,6 +122971,67 @@
           }
         }
       },
+      "ControlTest": {
+        "type": "object",
+        "description": "One of the control's own tests with its current result: the worst across the newest run on\neach of its targets, as the Tests page reads it.",
+        "required": [
+          "ruleId",
+          "provider",
+          "title",
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string",
+            "description": "The connector the test reads."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "ruleId": {
+            "type": "string",
+            "description": "The test's rule without its version, as the Tests page addresses it."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ControlTests": {
+        "type": "object",
+        "required": [
+          "access",
+          "tests",
+          "testsWithoutResult",
+          "health"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ControlHealth",
+            "description": "The control's health read together with `tests`: it counts exactly these beside the checks\nlinked to the current revision, so the rest of its counts are the linked checks'."
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlTest"
+            },
+            "description": "Failed tests first, then those with insufficient evidence, then the passing ones."
+          },
+          "testsWithoutResult": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tests of the control that have no result to count today: a pass that is too old or whose\nsource is disconnected, and a test of a connected source that has not run. A test whose newest\nrun was not applicable, that no active framework needs, or whose source was never connected is\nnot one of them."
+          }
+        }
+      },
       "ControlWriteInput": {
         "allOf": [
           {
@@ -123220,21 +123675,21 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Control register records pinned at their current revision, included in the shared 50-item limit."
+                "description": "Control register records pinned at their current revision, included in the shared 300-item limit."
               },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/DocumentVersionSelection"
                 },
-                "description": "Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit."
+                "description": "Document versions pinned to controls, frozen with their digest and included in the shared 300-item limit."
               },
               "evidenceRequestUploadSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/EvidenceRequestUploadSelection"
                 },
-                "description": "Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit."
+                "description": "Document versions uploaded on evidence requests, frozen with their digest and included in the shared 300-item limit."
               },
               "frameworkPack": {
                 "oneOf": [
@@ -123268,7 +123723,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Internal audits pinned at their current revision, included in the shared 50-item limit."
+                "description": "Internal audits pinned at their current revision, included in the shared 300-item limit."
               },
               "iso27001SoaVersionId": {
                 "type": [
@@ -123282,21 +123737,21 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Management reviews pinned at their current revision, included in the shared 50-item limit."
+                "description": "Management reviews pinned at their current revision, included in the shared 300-item limit."
               },
               "manualEvidenceSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/ManualEvidenceSelection"
                 },
-                "description": "Manual metadata selections share the 50-item limit with selections."
+                "description": "Manual metadata selections share the 300-item limit with selections."
               },
               "nonconformityIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 50-item limit."
+                "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 300-item limit."
               },
               "periodFrom": {
                 "type": [
@@ -123319,28 +123774,28 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Policies, each pinned to the published revisions in force on the as-of date or during the\nperiod, and included in the shared 50-item limit."
+                "description": "Policies, each pinned to the published revisions in force on the as-of date or during the\nperiod, and included in the shared 300-item limit."
               },
               "policyRosterSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/PolicyRosterSelection"
                 },
-                "description": "Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 50-item limit."
+                "description": "Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 300-item limit."
               },
               "policyVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/PolicyVersionSelection"
                 },
-                "description": "Published policy revisions frozen immediately at selection, included in the shared 50-item limit."
+                "description": "Published policy revisions frozen immediately at selection, included in the shared 300-item limit."
               },
               "prowlerEvidenceSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/ProwlerEvidenceSelection"
                 },
-                "description": "Retained Prowler results, selected by exact control revision and included in the shared 50-item limit."
+                "description": "Retained Prowler results, selected by exact control revision and included in the shared 300-item limit."
               },
               "requestId": {
                 "type": "string"
@@ -123364,21 +123819,21 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Risk register records pinned at their current revision, included in the shared 50-item limit."
+                "description": "Risk register records pinned at their current revision, included in the shared 300-item limit."
               },
               "riskSnapshotIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Frozen Risk Assessment Snapshot IDs, included in the shared 50-item limit."
+                "description": "Frozen Risk Assessment Snapshot IDs, included in the shared 300-item limit."
               },
               "scopeEntryIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Program scope entries of this workspace, included in the shared 50-item limit."
+                "description": "Program scope entries of this workspace, included in the shared 300-item limit."
               },
               "selections": {
                 "type": "array",
@@ -123396,7 +123851,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Vendors the reviewer may read, included in the shared 50-item limit."
+                "description": "Vendors the reviewer may read, included in the shared 300-item limit."
               }
             }
           }
@@ -127201,7 +127656,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Since when the source of a test on connected data is disconnected, so that its results are\nfrom before then; null while it is connected; operators only."
+            "description": "Since when the source of a test on connected data is disconnected, so that its results are\nfrom before then; null while it is connected."
           }
         }
       },
@@ -129064,11 +129519,17 @@
           "memberId",
           "requestId",
           "decision",
-          "reason"
+          "reason",
+          "expectedUpdatedAt"
         ],
         "properties": {
           "decision": {
             "$ref": "#/components/schemas/FalsePositiveDecisionKind"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The vulnerability's `updatedAt` as the decider read it; a decision on a record that changed since is refused."
           },
           "memberId": {
             "type": "string"
@@ -129247,11 +129708,17 @@
           "memberId",
           "requestId",
           "decision",
-          "reason"
+          "reason",
+          "expectedUpdatedAt"
         ],
         "properties": {
           "decision": {
             "$ref": "#/components/schemas/AcceptanceDecisionKind"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The vulnerability's `updatedAt` as the decider read it; a decision on a record that changed since is refused."
           },
           "memberId": {
             "type": "string"
@@ -132761,7 +133228,8 @@
           "unavailable",
           "invalid_response",
           "not_supported",
-          "response_too_large"
+          "response_too_large",
+          "not_stated"
         ]
       },
       "DigitaloceanSpacesGrant": {
@@ -133309,10 +133777,8 @@
           "documentId",
           "documentTitle",
           "version",
-          "digest",
           "fileName",
           "contentType",
-          "sizeBytes",
           "uploadedAt",
           "evidenceOn",
           "pinnedByMemberId",
@@ -133333,7 +133799,7 @@
           },
           "digest": {
             "type": "string",
-            "description": "SHA-256 of the pinned bytes, prefixed with sha256:."
+            "description": "SHA-256 of the pinned bytes, prefixed with sha256:. Absent when the member may not read the\ndocument."
           },
           "documentId": {
             "type": "string"
@@ -133375,7 +133841,8 @@
           },
           "sizeBytes": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Absent when the member may not read the document."
           },
           "uploadedAt": {
             "type": "string",
@@ -137946,6 +138413,7 @@
           "acceptance_withdrawn",
           "access_ended",
           "access_request_decided",
+          "access_review_account_decided",
           "access_review_account_not_revoked",
           "access_review_completed",
           "access_review_not_ready",
@@ -138161,7 +138629,9 @@
           "exercise_not_closed",
           "exercise_results_required",
           "expected_draft_edits_required",
+          "expected_fixed_at_required",
           "expected_latest_decision_at_required",
+          "expected_revision_required",
           "expected_updated_at_required",
           "expiry_beyond_maximum",
           "expiry_too_late",
@@ -157161,7 +157631,11 @@
         ],
         "properties": {
           "activated": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`None` when JumpCloud left the field out, so nobody can say whether the user is active."
           },
           "email": {
             "type": [
@@ -157751,6 +158225,33 @@
           "intervalHours": {
             "type": "integer",
             "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "KeepAccessAccounts": {
+        "type": "object",
+        "description": "Keeps the access of several undecided accounts.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountIds"
+        ],
+        "properties": {
+          "accountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each account once, at most 1,000.",
+            "maxItems": 1000,
+            "minItems": 1
           },
           "memberId": {
             "type": "string"
@@ -186155,6 +186656,7 @@
           "workspaceId",
           "memberId",
           "requestId",
+          "expectedRevision",
           "reviewedOn",
           "outcome",
           "notes"
@@ -186172,6 +186674,12 @@
               "null"
             ],
             "format": "int32"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The revision the reviewer read; a review of a corrective action that was revised since is refused.",
+            "minimum": 1
           },
           "memberId": {
             "type": "string"
@@ -186197,6 +186705,32 @@
           }
         },
         "additionalProperties": false
+      },
+      "RecordFeedback": {
+        "type": "object",
+        "description": "The newest disposition on each record and every open follow-up, whichever ledger page holds them.",
+        "required": [
+          "entries",
+          "followUpStates"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditFeedbackEvent"
+            }
+          },
+          "followUpStates": {
+            "type": "object",
+            "description": "Turn state of each open follow-up in `entries`, by its ID.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/FollowUpTurnState"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
       },
       "RecordKind": {
         "type": "string",
@@ -199029,9 +199563,15 @@
         "required": [
           "workspaceId",
           "memberId",
+          "expectedFixedAt",
           "reason"
         ],
         "properties": {
+          "expectedFixedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The task's `fixedAt` as it was read; a decision on a fix that was replaced since is refused."
+          },
           "memberId": {
             "type": "string"
           },
@@ -207975,7 +208515,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Since when the rule's source is disconnected, so that its runs are from before then; absent\nwhile it is connected or when it never was, and for a reviewer."
+            "description": "Since when the rule's source is disconnected, so that its runs are from before then; absent\nwhile it is connected or when it never was."
           },
           "starterControls": {
             "type": "array",
@@ -208151,6 +208691,10 @@
               "type": "string"
             },
             "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "Present and true when the result no longer counts: it is not a failure, and it is too old or\nits source was disconnected, turned off or set up again since. It counts under no result."
           },
           "lastCompleteRunAt": {
             "type": [
@@ -213392,7 +213936,15 @@
           },
           "confirmNonPublicDisclosure": {
             "type": "boolean",
-            "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document."
+            "description": "Explicit operator acknowledgement required before switching to a different version of an\n`internal`, `confidential`, or `restricted` evidence document, or before one shared on\nrequest becomes a public download."
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The publication's `updatedAt` as the editor read it, or its `publishedAt` when it had none.\nAn update of a publication that changed since is refused with `revision_changed`. Required\nwith a non-public disclosure acknowledgement, which confirms what the editor read."
           },
           "memberId": {
             "type": "string"
@@ -216018,9 +216570,15 @@
         "type": "object",
         "required": [
           "workspaceId",
-          "memberId"
+          "memberId",
+          "expectedFixedAt"
         ],
         "properties": {
+          "expectedFixedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The task's `fixedAt` as it was read; a decision on a fix that was replaced since is refused."
+          },
           "memberId": {
             "type": "string"
           },

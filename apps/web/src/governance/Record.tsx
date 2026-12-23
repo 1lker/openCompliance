@@ -24,6 +24,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { vendorHref } from "../vendors/route";
 import { levels, records, relations, statuses, type Kind, type Named, type Relation, type Revision } from "./api";
 import { FrameworkRequirements } from "./FrameworkRequirements";
+import { GovernanceOutcome } from "./GovernanceOutcome";
 import { initialLinks } from "./RelatedFields";
 
 const hrefs = { controls: controlHref, risks: riskRecordHref, policies: policyRecordHref, vendors: vendorHref, activities: buildRecordHref };
@@ -128,9 +129,13 @@ export function Detail({ id, access, kind, onClose, onEdit, full, back, href, en
   const body = query.isError ? <PageFailure kind="load" title={code === 403 ? g("denied") : t(code === 404 ? "missing" : "load")}
     onRetry={() => void query.refetch()} /> : !record ? <PeekSkeleton label={t("loading")} />
     : <Contents access={access} record={record} full={full} shared={!onEdit} />;
-  if (full) return <Page type="record" title={title} status={status} facts={facts} primaryAction={edit}
+  const leadFacts = [t("owner"), kind === "obligation" ? t("source") : g("riskCategory")];
+  if (full) return <Page type="record" title={title} status={status} facts={facts} plainFacts leadFacts={leadFacts} primaryAction={edit}
     breadcrumbs={<Breadcrumbs label={t("title")}><BreadcrumbItem href={back}>{t(kind)}</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{title}</BreadcrumbItem></Breadcrumbs>}>{body}</Page>;
+      <BreadcrumbItem isCurrent>{title}</BreadcrumbItem></Breadcrumbs>}>
+      {record && <GovernanceOutcome record={record} shared={!onEdit} />}
+      {body}
+    </Page>;
   return <PeekPanel isOpen title={title} status={status} onClose={onClose} footer={record && <>
     <Button label={g("open")} variant="secondary" href={href} />{edit}
   </>}>{facts}{body}</PeekPanel>;

@@ -19,7 +19,9 @@ use super::{
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CheckResult, CoverageState, Outcome, health::HealthState, portable},
+    connector_contract::{
+        CheckResult, CoverageReason, CoverageState, Outcome, health::HealthState, portable,
+    },
     hr_roster::Status as HrStatus,
     test_settings::Value as SettingValue,
 };
@@ -186,6 +188,36 @@ async fn healthy_pro_org_passes_all_15_rules_replays_offline_and_leaks_no_secret
         verify_all_portable(&results);
     }
 
+    // A finding without a level is not a harmless one; the empty list above still passes.
+    let mut inputs = roundtrip.inputs.clone();
+    inputs
+        .project_snapshots
+        .get_mut(PROD_PROJECT)
+        .unwrap()
+        .security_advisors
+        .as_mut()
+        .unwrap()
+        .lints
+        .push(rules::AdvisorLint {
+            name: "rls_disabled_in_public".into(),
+            level: None,
+            entity: Some("public.orders".into()),
+            categories: vec!["SECURITY".into()],
+            title: None,
+            detail: None,
+            cache_key: None,
+            remediation: None,
+        });
+    let results = rules::evaluate_all(WORKSPACE, &inputs);
+    for index in [6, 7] {
+        assert_eq!(results[index].outcome(), Outcome::InsufficientEvidence);
+        assert_eq!(
+            results[index].collection().coverage.reasons(),
+            &[CoverageReason::NotStated]
+        );
+    }
+    verify_all_portable(&results);
+
     // Two accounts for one leaver and two tables in one project must remain independently selectable.
     let mut inputs = roundtrip.inputs.clone();
     for member in &mut inputs.members {
@@ -270,31 +302,6 @@ async fn healthy_pro_org_passes_all_15_rules_replays_offline_and_leaks_no_secret
     for index in [1, 6, 7] {
         assert_eq!(incomplete[index].outcome(), Outcome::Failed);
         assert!(incomplete[index].failing_resources().is_empty());
-    }
-
-    // A finding with a level this code does not know is never read as nothing.
-    let mut unknown_level = roundtrip.inputs.clone();
-    unknown_level
-        .project_snapshots
-        .get_mut(PROD_PROJECT)
-        .unwrap()
-        .security_advisors
-        .as_mut()
-        .unwrap()
-        .lints
-        .push(rules::AdvisorLint {
-            name: "rls_disabled_in_public".into(),
-            level: Some("SEVERE".into()),
-            entity: Some("public.orders".into()),
-            categories: vec!["SECURITY".into()],
-            title: None,
-            detail: None,
-            cache_key: None,
-            remediation: None,
-        });
-    let unknown = rules::evaluate_all(WORKSPACE, &unknown_level);
-    for index in [6, 7] {
-        assert_eq!(unknown[index].outcome(), Outcome::InsufficientEvidence);
     }
 
     // Unknown receipt version refuses replay.

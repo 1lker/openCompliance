@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     aws_connector,
-    checks::{CheckStatus, ResultCoverage},
+    checks::{CheckStatus, PASS_COUNTS_DAYS, ResultCoverage, source_gone},
     connector_contract::{
         Coverage, CoverageReason, FailingResource, Observation, Outcome, Provider, Target,
         imported::{
@@ -25,7 +25,7 @@ use crate::{
         },
         schedule::POLL_INTERVAL,
     },
-    control_register::{PAGE_SIZE, evidence_schedule::OWN_TEST_RESULT_DAYS},
+    control_register::PAGE_SIZE,
 };
 
 /// The version of the judging a receipt names.
@@ -197,20 +197,21 @@ fn account_name(names: &HashMap<String, String>, account_id: &str) -> String {
 }
 
 /// The latest collection of `source`, or `None` when it was never collected or its connector is
-/// disconnected. A listing the latest collection no longer reads, such as a region taken out of
-/// the selection, does not count.
+/// gone since ([`source_gone`]). A listing the latest collection no longer reads, such as a region
+/// taken out of the selection, does not count.
 pub(super) async fn collected(
     connection: &mut PgConnection,
     workspace: &str,
     source: Source,
 ) -> Result<Option<Collected>, sqlx::Error> {
-    sqlx::query_as(
+    let disconnected = source_gone("$1", "$2", "attempted_at", "statement_timestamp()");
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH latest AS (
              SELECT source, complete, attempted_at,
                     max(attempted_at) OVER () AS collected_at
              FROM asset_syncs
              WHERE workspace_id = $1 AND provider = $2 AND kind = $3
-               AND connector_disconnected_at($1, $2) IS NULL
+               AND NOT {disconnected}
          ), listings AS (
              -- A failed read of a whole AWS account names no service.
              SELECT * FROM latest
@@ -219,9 +220,9 @@ pub(super) async fn collected(
          )
          SELECT collected_at, bool_and(complete) AS complete, array_agg(source) AS sources,
                 COALESCE(array_agg(DISTINCT split_part(source, '/', 1))
-                    FILTER (WHERE $2 = 'aws' AND NOT complete), '{}') AS unread
+                    FILTER (WHERE $2 = 'aws' AND NOT complete), '{{}}') AS unread
          FROM listings GROUP BY collected_at",
-    )
+    )))
     .bind(workspace)
     .bind(source.provider().as_str())
     .bind(source.kind())
@@ -232,7 +233,7 @@ pub(super) async fn collected(
 
 /// Whether the collection is older than a connector test's result may be to still count.
 fn outdated(collected: &Collected) -> bool {
-    Utc::now() - collected.collected_at > Duration::days(i64::from(OWN_TEST_RESULT_DAYS))
+    Utc::now() - collected.collected_at > Duration::days(i64::from(PASS_COUNTS_DAYS))
 }
 
 /// SQL: the assets of a collection: `$1` is the workspace, `$2` the provider, `$3` the kind and

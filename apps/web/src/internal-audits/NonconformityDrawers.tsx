@@ -492,12 +492,15 @@ export function NonconformityFormDrawer({
 export function EffectivenessReviewDrawer({
   access,
   detail,
+  onStale,
   onSaved,
   onClose,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   detail: NonconformityDetail;
+  /** The corrective action was revised since this opened: reads it again beneath the drawer. */
+  onStale: () => void;
   onSaved: (updated: NonconformityDetail, message: string) => void;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
@@ -511,6 +514,7 @@ export function EffectivenessReviewDrawer({
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [stale, setStale] = useState(false);
   const requestIdRef = useRef(createRequestId("eff"));
   const controllerRef = useRef<AbortController | null>(null);
   useEffect(() => () => controllerRef.current?.abort(), []);
@@ -535,7 +539,7 @@ export function EffectivenessReviewDrawer({
     || notes !== "";
 
   async function submit() {
-    if (missing || busy || outcome === null) return;
+    if (missing || busy || stale || outcome === null) return;
     const controller = new AbortController();
     controllerRef.current = controller;
     setBusy(true);
@@ -544,7 +548,7 @@ export function EffectivenessReviewDrawer({
       const updated = await recordEffectivenessReview(
         access,
         nc.id,
-        { reviewedOn, outcome, notes: notes.trim() },
+        { expectedRevision: nc.revision, reviewedOn, outcome, notes: notes.trim() },
         requestIdRef.current,
         withRequestTimeout(controller.signal),
       );
@@ -563,6 +567,11 @@ export function EffectivenessReviewDrawer({
         return;
       }
       if (failure instanceof GovernanceApiError) {
+        if (failure.code === "revision_changed") {
+          setStale(true);
+          onStale();
+          return;
+        }
         if (failure.code === "same_person_effectiveness_review") {
           setError(t("youOwnThisCorrectiveActionAnotherMember"));
           return;
@@ -595,7 +604,8 @@ export function EffectivenessReviewDrawer({
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
-      error={error || undefined}
+      isSubmitDisabled={stale}
+      error={stale ? t("shell-home:savedChanges.decideAgain") : error || undefined}
     >
       {isSameAsOwner && (
         <Banner

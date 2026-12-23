@@ -511,7 +511,7 @@ function IncidentFormDrawerBody({
       formRef={formRef}
     >
       {incident && savedChanges.length > 0 && (
-        <SavedChangesNotice changes={savedChanges} lastChange={{ by: incident.updatedBy, at: incident.updatedAt }} />
+        <SavedChangesNotice changes={savedChanges} lastChange={{ by: incident.updatedBy }} />
       )}
       <FormSection title={t("basics")}>
       <TextInput

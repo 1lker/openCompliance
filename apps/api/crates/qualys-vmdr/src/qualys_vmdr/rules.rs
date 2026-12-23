@@ -1574,6 +1574,9 @@ fn assess_sla_from_scanned(
         })
         .count();
     let unread_count = u32::try_from(unread_count).unwrap_or(u32::MAX);
+    if unread_count > 0 {
+        coverage = coverage.and(true, CoverageReason::NotStated);
+    }
 
     let (outcome, reason) = if overdue_critical > 0 || overdue_high > 0 {
         // Proven SLA breaches ALWAYS fail, even when coverage is partial or hosts are stale.

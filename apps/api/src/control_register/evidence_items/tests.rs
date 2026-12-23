@@ -486,6 +486,7 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
         };
         vec![
             (base.clone(), None),
+            (format!("/api/controls/{control}/tests"), None),
             (format!("/api/required-documents?after={item}"), None),
             (base.clone(), Some(write("other-add"))),
             (format!("{base}/{item}/revisions"), None),
@@ -506,7 +507,7 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
     };
     let missing = requests("999999999", "999999999");
     let real = requests(&control, &item_id);
-    assert_eq!(missing.len(), 8);
+    assert_eq!(missing.len(), 9);
     for ((missing_path, missing_body), (path, body)) in missing.into_iter().zip(real) {
         let (missing_status, missing_answer) = call(
             &other.app,

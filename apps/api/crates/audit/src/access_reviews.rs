@@ -7,6 +7,8 @@
 //! member who created one and the member responsible for it count as its owners, so neither decides
 //! on it.
 
+pub mod evidence;
+pub mod keep;
 pub mod live;
 pub mod schedule;
 pub mod work;
@@ -30,7 +32,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
-    capabilities::{Capability, Preset, Reach},
+    capabilities::{Capability, Preset},
     control_register::{PAGE_SIZE, evidence_schedule::EvidenceInterval},
     errors,
     limits::{EMAIL_MAX, TEXT_MAX, TITLE_MAX},
@@ -286,6 +288,12 @@ pub struct AccessReviewDetail {
     pub can_sign_off: bool,
     /// Whether the open review has nobody in the workspace who may sign it off.
     pub lacks_signer: bool,
+    /// For program management, where a signed-off review was added as evidence; null while it was not.
+    #[schema(required = true)]
+    pub evidence: Option<evidence::AccessReviewEvidence>,
+    /// For program management, once the review is signed off: the control to offer first.
+    #[schema(required = true)]
+    pub suggested_control: Option<evidence::AccessReviewControl>,
 }
 
 #[derive(Deserialize)]
@@ -532,7 +540,7 @@ const ACCOUNT_SELECT: &str = concat!(
 
 /// Reads every review of the workspace.
 fn manages_program(member: &Member) -> bool {
-    member.reach(Capability::ProgramManagement) == Some(Reach::Workspace)
+    member.reads_access_reviews()
 }
 
 /// The member's own ID when they read only the reviews and accounts assigned to them.
@@ -756,6 +764,14 @@ async fn read_detail(
         && work::read_lacks_signer(&mut *connection, &member.workspace_id, id)
             .await
             .map_err(errors::database_unavailable)?;
+    let (added, suggested_control) = if open || !manages_program(member) {
+        (None, None)
+    } else {
+        (
+            evidence::read(&mut *connection, &member.workspace_id, id).await?,
+            evidence::suggested(&mut *connection, &member.workspace_id, id).await?,
+        )
+    };
     people::as_seen_by(member.role, [&mut review]);
     people::as_seen_by(member.role, &mut accounts);
     let is_reviewer = review.reviewer.id == member.member_id
@@ -773,6 +789,8 @@ async fn read_detail(
         can_decide: open && (manages_program(member) || is_reviewer),
         can_sign_off: open && manages_program(member) && !is_reviewer && !decided_any,
         lacks_signer,
+        evidence: added,
+        suggested_control,
         access: member.clone(),
         review,
         latest_decision_at: accounts

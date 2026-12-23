@@ -15,7 +15,8 @@ export function DecisionGroup({ id, title, count, hint, note, action, preview, e
   /** Lets a step of the page's `OutcomePanel` go to the group. */
   id?: string;
   title: string;
-  count: number;
+  /** Left out where the group shows one page of a longer list, whose size it does not know. */
+  count?: number;
   hint?: string;
   /** What is true of the whole group, such as a fact its system never reported, so no row repeats it. */
   note?: string;
@@ -45,7 +46,7 @@ export function DecisionGroup({ id, title, count, hint, note, action, preview, e
     <section className="oc-decision-group" id={id} tabIndex={id ? -1 : undefined} aria-labelledby={headingId}>
       <div className="oc-decision-group-head">
         <h2 id={headingId}>{title}</h2>
-        <span className="oc-decision-count">{formatCount(count)}</span>
+        {count !== undefined && <span className="oc-decision-count">{formatCount(count)}</span>}
         {hint && <DescriptionTip title={title} description={hint} />}
         {action && <span className="oc-decision-group-action">{action}</span>}
       </div>
