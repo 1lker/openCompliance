@@ -1161,6 +1161,7 @@
     "remove": "Quitar conexión",
     "confirmRemove": "¿Quitar la conexión de {{label}}?",
     "removeHint": "Las claves y los datos de la cuenta guardados se eliminan de este servidor y sus pruebas dejan de ejecutarse. Las ejecuciones, comprobaciones y recibos anteriores siguen siendo legibles y exportables. Para volver a ejecutar sus pruebas, conéctelo de nuevo.",
+    "removeAwsHint": "Las claves y los datos de la cuenta guardados se eliminan de este servidor y sus pruebas dejan de ejecutarse. Las ejecuciones, comprobaciones y recibos anteriores siguen siendo legibles y exportables. Para volver a ejecutar sus pruebas, conéctelo de nuevo. También se eliminan las cuentas añadidas. Para volver a leerlas, añádalas después de conectar de nuevo.",
     "removed": "Conexión de {{label}} quitada.",
     "removeFailed": "No se pudo quitar la conexión de {{label}}. Inténtelo de nuevo.",
     "removeServerSet": "{{label}} está configurado en el entorno del servidor, así que no se puede quitar aquí.",
@@ -1713,7 +1714,20 @@
       "ad_hoc_task": "Tarea",
       "offboarding_overdue": "Baja vencida",
       "access_review": "Revisión de accesos",
-      "audit_request": "Solicitud de auditoría"
+      "audit_request": "Solicitud de auditoría",
+      "evidence_review": "Evidencia por revisar",
+      "change_approval": "Aprobación de cambio",
+      "vulnerability_decision": "Decisión sobre vulnerabilidad",
+      "risk_treatment_item": "Tratamiento de riesgo",
+      "policy_review": "Revisión de política",
+      "policy_publication": "Política por publicar",
+      "policy_changes": "Cambios en la política",
+      "document_signature": "Firma",
+      "ai_system_review": "Revisión de sistema de IA",
+      "obligation_review": "Revisión de obligación",
+      "dpia_review": "Revisión de EIPD",
+      "transfer_assessment_review": "Revisión de evaluación de transferencia",
+      "management_review_action": "Acción de la revisión por la dirección"
     },
     "scope": {
       "mine": "Lo mío",
@@ -1892,7 +1906,9 @@
       "report": "1 hallazgo espera su informe.",
       "latestReport": "Último informe",
       "scope": "Alcance: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Aceptación de riesgo propuesta",
+    "vulnerabilityFalsePositive": "Falso positivo propuesto"
   },
   "assistants": {
     "permission": {

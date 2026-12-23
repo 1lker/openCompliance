@@ -9844,6 +9844,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same message sent again within two minutes; nothing was added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Message posted",
             "content": {
@@ -218537,7 +218547,18 @@
           "sign_off_access_review",
           "answer_audit_request",
           "send_audit_answer",
-          "decide_audit_answer"
+          "decide_audit_answer",
+          "review_evidence",
+          "approve_change",
+          "decide_vulnerability_acceptance",
+          "confirm_false_positive",
+          "open_risk_treatment",
+          "record_policy_review",
+          "revise_policy",
+          "sign_document",
+          "review_governance_record",
+          "review_privacy_assessment",
+          "complete_management_review_action"
         ]
       },
       "WorkCheckAccount": {
@@ -218840,7 +218861,20 @@
           "ad_hoc_task",
           "offboarding_overdue",
           "access_review",
-          "audit_request"
+          "audit_request",
+          "evidence_review",
+          "change_approval",
+          "vulnerability_decision",
+          "risk_treatment_item",
+          "policy_review",
+          "policy_publication",
+          "policy_changes",
+          "document_signature",
+          "ai_system_review",
+          "obligation_review",
+          "dpia_review",
+          "transfer_assessment_review",
+          "management_review_action"
         ]
       },
       "WorkModel": {

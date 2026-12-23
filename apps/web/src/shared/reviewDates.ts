@@ -4,3 +4,8 @@ export function aYearFromToday(): string {
   day.setUTCFullYear(day.getUTCFullYear() + 1);
   return day.toISOString().slice(0, 10);
 }
+
+/** Today's UTC date as YYYY-MM-DD, the day the server counts due dates by. */
+export function todayUtc(): string {
+  return new Date().toISOString().slice(0, 10);
+}

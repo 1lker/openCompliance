@@ -2,7 +2,35 @@ use chrono::NaiveDate;
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::types::Error;
-use crate::control_register::TODAY_UTC;
+use crate::{
+    control_register::TODAY_UTC,
+    notices::{self, Change},
+};
+
+/// What a notice calls the task: a request's reference can point to the person who made it.
+const NOTICE_TITLE: &str = "Data subject request task";
+
+async fn tell_owner(
+    connection: &mut PgConnection,
+    workspace: &str,
+    actor: &str,
+    task: i64,
+    owner: &str,
+) -> Result<(), sqlx::Error> {
+    notices::assigned(
+        connection,
+        Change {
+            workspace,
+            actor: Some(actor),
+            kind: "remediation_task",
+            id: &task.to_string(),
+            title: NOTICE_TITLE,
+            link: &format!("/my-work?peek=remediation_task%3A{task}"),
+        },
+        owner,
+    )
+    .await
+}
 
 /// Locks the parent data subject request pointing at task `id` before the task row itself,
 /// matching the `data_subject_requests -> dsr_affected_systems / remediation_tasks` lock order
@@ -143,6 +171,7 @@ pub async fn open_dsr_system_task(
     .bind(due_on)
     .execute(&mut *connection)
     .await?;
+    tell_owner(connection, workspace, actor, id, owner_member_id).await?;
     Ok(id)
 }
 
@@ -200,6 +229,7 @@ pub async fn reassign_dsr_system_task(
     .bind(owner_member_id)
     .execute(&mut *connection)
     .await?;
+    tell_owner(connection, workspace, actor, task_id, owner_member_id).await?;
     Ok(ReassignDsrTaskResult::Updated)
 }
 

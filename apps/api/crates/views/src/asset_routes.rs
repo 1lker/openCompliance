@@ -91,7 +91,7 @@ impl AssetState {
 #[serde(rename_all = "snake_case")]
 #[schema(as = AssetAttention)]
 pub enum Attention {
-    /// Active assets with no owner.
+    /// Active assets with no owner who is still an internal member.
     Unowned,
     /// Active assets in no scope entry.
     Unscoped,
@@ -341,6 +341,16 @@ macro_rules! unscoped {
     };
 }
 
+/// Whether an asset has nobody who answers for it: no owner, or one who is no longer an internal member.
+macro_rules! unowned {
+    () => {
+        "NOT EXISTS (
+            SELECT 1 FROM workspace_members owner
+            WHERE (owner.workspace_id, owner.member_id) = (asset.workspace_id, asset.owner_member_id)
+              AND owner.role = 'operator')"
+    };
+}
+
 const ASSET_COLUMNS: &str = concat!(
     "asset.id::text AS id, asset.kind, asset.provider, asset.provider_id,
     asset.name, asset.state, asset.classification,
@@ -380,7 +390,9 @@ const FILTERS: &str = concat!(
         WHEN 'other' THEN asset.provider <> 'aws'
         ELSE true END
     AND CASE $5::text
-        WHEN 'unowned' THEN asset.state = 'active' AND asset.owner_member_id IS NULL
+        WHEN 'unowned' THEN asset.state = 'active' AND ",
+    unowned!(),
+    "
         WHEN 'unscoped' THEN asset.state = 'active' AND ",
     unscoped!(),
     "
@@ -483,7 +495,9 @@ pub async fn list(
                 count(*) FILTER (WHERE asset.state <> 'retired' AND asset.kind = 'system')
                     AS systems,
                 count(*) FILTER (WHERE asset.state = 'not_seen') AS not_seen,
-                count(*) FILTER (WHERE asset.state = 'active' AND asset.owner_member_id IS NULL)
+                count(*) FILTER (WHERE asset.state = 'active' AND ",
+        unowned!(),
+        ")
                     AS unowned,
                 count(*) FILTER (WHERE asset.state = 'active' AND ",
         unscoped!(),
