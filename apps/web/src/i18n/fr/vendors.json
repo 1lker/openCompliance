@@ -710,6 +710,8 @@
     "noneSince": "Aucun changement confirmé depuis le",
     "lastRead": "Dernier relevé le",
     "someUnread": "Certains signaux n’ont pas été relevés.",
+    "securityTxtNotCompared": "Le fichier security.txt de {{domain}} n’a pas été comparé.",
+    "pageUnread": "Page de sécurité non relevée :",
     "notCompared": "Tous les signaux n’ont pas encore de relevé antérieur auquel être comparés.",
     "breachOn": "Violation du",
     "expiredOn": "Expiré le",

@@ -571,10 +571,14 @@ struct Untold {
     name: String,
     /// The vendor's owner while they can open its signals; program management is told otherwise.
     recipient: Option<String>,
+    /// Whether the recipient was told of other changes within the last day.
+    is_recipient_told: bool,
+    /// Whether anybody in the workspace was.
+    is_anybody_told: bool,
 }
 
-/// The changes one message tells, by vendor.
-type ByVendor<'a> = BTreeMap<i64, Vec<&'a Untold>>;
+/// A workspace's changes by who is told of them and by vendor.
+type ByRecipient<'a> = BTreeMap<(Option<&'a str>, i64), Vec<&'a Untold>>;
 
 impl Untold {
     /// The change with where it was read and when, as a message lists it.
@@ -590,7 +594,9 @@ impl Untold {
 
 /// Tells each owner once about the changes nobody told them of, all of them in one message.
 /// An owner told within the last day hears of the next ones when that day has passed; My work
-/// lists them at once.
+/// lists them at once. Changes without an owner go to every program manager, owners among them, so
+/// they wait until nobody was told within the last day, and the workspace's other changes wait with
+/// them: whoever gets both then gets them in one message.
 async fn announce(pool: &PgPool) -> Result<(), AppError> {
     let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
     // Two servers that tell at once would not see each other's messages and break the quiet day.
@@ -602,9 +608,18 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
     if !is_turn {
         return Ok(());
     }
-    let changes: Vec<Untold> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let mut changes: Vec<Untold> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.workspace_id, c.id, c.vendor_id, c.kind, c.domain, c.found_at,
-                vendor.name, owner.member_id AS recipient
+                vendor.name, owner.member_id AS recipient,
+                EXISTS (SELECT 1 FROM vendor_signal_changes told
+                        WHERE told.workspace_id = c.workspace_id
+                          AND (told.announced_to IS NULL OR told.announced_to = owner.member_id)
+                          AND told.announced_at > statement_timestamp() - make_interval(secs => $1))
+                    AS is_recipient_told,
+                EXISTS (SELECT 1 FROM vendor_signal_changes told
+                        WHERE told.workspace_id = c.workspace_id
+                          AND told.announced_at > statement_timestamp() - make_interval(secs => $1))
+                    AS is_anybody_told
          FROM vendor_signal_changes c
          JOIN vendor_current vendor USING (workspace_id, vendor_id)
          LEFT JOIN LATERAL (
@@ -614,11 +629,6 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
                AND p.deactivated_at IS NULL AND {manages}
          ) owner ON TRUE
          WHERE c.announced_at IS NULL AND vendor.status <> 'ended' AND {open} AND {read}
-           AND NOT EXISTS (
-               SELECT 1 FROM vendor_signal_changes told
-               WHERE told.workspace_id = c.workspace_id
-                 AND told.announced_to IS NOT DISTINCT FROM owner.member_id
-                 AND told.announced_at > statement_timestamp() - make_interval(secs => $1))
          ORDER BY c.workspace_id, c.vendor_id, c.id
          FOR UPDATE OF c SKIP LOCKED",
         manages = MANAGE_PROGRAM.member_sql("m"),
@@ -630,21 +640,32 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
     .await
     .map_err(errors::database_unavailable)?;
 
-    let mut told: BTreeMap<(&str, Option<&str>), ByVendor> = BTreeMap::new();
+    let without_owner: BTreeSet<String> = changes
+        .iter()
+        .filter(|change| change.recipient.is_none())
+        .map(|change| change.workspace_id.clone())
+        .collect();
+    changes.retain(|change| {
+        !if without_owner.contains(&change.workspace_id) {
+            change.is_anybody_told
+        } else {
+            change.is_recipient_told
+        }
+    });
+
+    let mut told: BTreeMap<&str, ByRecipient> = BTreeMap::new();
     for change in &changes {
-        told.entry((&change.workspace_id, change.recipient.as_deref()))
+        told.entry(&change.workspace_id)
             .or_default()
-            .entry(change.vendor_id)
+            .entry((change.recipient.as_deref(), change.vendor_id))
             .or_default()
             .push(change);
     }
-    for ((workspace, recipient), vendors) in told {
-        let ids: Vec<i64> = vendors.values().flatten().map(|change| change.id).collect();
-        let batch = format!(
-            "vendor-signals:{}",
-            ids.iter().max().copied().unwrap_or_default()
-        );
-        for (vendor_id, changes) in &vendors {
+    for (workspace, vendors) in told {
+        let newest = vendors.values().flatten().map(|change| change.id).max();
+        // One batch for the workspace: each person gets one message with the vendors they are told of.
+        let batch = format!("vendor-signals:{}", newest.unwrap_or_default());
+        for ((recipient, vendor_id), changes) in &vendors {
             let kinds: BTreeSet<SignalChangeKind> =
                 changes.iter().map(|change| change.kind).collect();
             let summary = match (changes.as_slice(), kinds.first()) {
@@ -652,7 +673,7 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
                 _ => summary_of_many(changes.len()),
             };
             let scope = match recipient {
-                Some(owner) => RecipientScope::members([owner]),
+                Some(owner) => RecipientScope::members([*owner]),
                 None => RecipientScope::capability(Capability::ProgramManagement),
             };
             let event = NewNotificationEvent::new(
@@ -681,18 +702,19 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
             notification_events::emit_in_connection(&mut tx, event)
                 .await
                 .map_err(errors::database_unavailable)?;
+            let ids: Vec<i64> = changes.iter().map(|change| change.id).collect();
+            sqlx::query(
+                "UPDATE vendor_signal_changes
+                 SET announced_at = statement_timestamp(), announced_to = $3
+                 WHERE workspace_id = $1 AND id = ANY($2)",
+            )
+            .bind(workspace)
+            .bind(&ids)
+            .bind(recipient)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
         }
-        sqlx::query(
-            "UPDATE vendor_signal_changes
-             SET announced_at = statement_timestamp(), announced_to = $3
-             WHERE workspace_id = $1 AND id = ANY($2)",
-        )
-        .bind(workspace)
-        .bind(&ids)
-        .bind(recipient)
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
     }
     tx.commit().await.map_err(errors::database_unavailable)
 }

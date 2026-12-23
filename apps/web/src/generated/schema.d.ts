@@ -49953,6 +49953,16 @@ export interface components {
              * @description When the schedule reads it next; null when it is not read on a schedule.
              */
             nextReadAt: string | null;
+            /**
+             * @description The security and trust pages on this domain that the schedule last looked at and could not
+             *     read; empty when the vendor is not read on a schedule.
+             */
+            pagesUnread: string[];
+            /**
+             * @description Whether the last read could not compare security.txt with earlier ones, because its only
+             *     contact holds hidden characters and no contact was ever shown.
+             */
+            securityTxtNotCompared: boolean;
             signals: components["schemas"]["DomainSignals"] | null;
         };
         /**

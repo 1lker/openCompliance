@@ -249,6 +249,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
   server now contacts vendors' domains and the breach catalogue on its own; set
   `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
+- A vendor's **What changed** names what the last read left out: a security page that could not be read, and a
+  `security.txt` that was not compared because its contact is not shown. A program manager who also owns vendors
+  gets one message a day about public signals instead of two; for that, new changes can wait up to a day while a
+  vendor has no owner. My work shows them at once.
 - When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
   with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
   be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a

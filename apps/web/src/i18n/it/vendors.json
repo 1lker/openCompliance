@@ -710,6 +710,8 @@
     "noneSince": "Nessuna modifica confermata dal",
     "lastRead": "Ultima lettura:",
     "someUnread": "Alcuni segnali non sono stati letti.",
+    "securityTxtNotCompared": "Il file security.txt di {{domain}} non è stato confrontato.",
+    "pageUnread": "Pagina sulla sicurezza non letta:",
     "notCompared": "Non tutti i segnali hanno ancora una lettura precedente con cui confrontarsi.",
     "breachOn": "Violazione del",
     "expiredOn": "Scaduto il",
