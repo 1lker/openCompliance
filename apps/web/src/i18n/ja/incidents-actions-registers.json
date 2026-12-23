@@ -1210,6 +1210,7 @@
   "specifyHowThisObjectiveIsMeasured": "この目標の測定方法を指定してください。",
   "targetDate": "目標日",
   "chooseATargetDate": "目標日を選択してください。",
+  "targetDateHasPassed": "この日付は過ぎているため、目標は期限超過と表示されます。",
   "linkedWorkspaceControls": "リンク済みのワークスペースの管理策",
   "informationSecurityObjectives62": "情報セキュリティ目的（6.2）",
   "objective": "目的",

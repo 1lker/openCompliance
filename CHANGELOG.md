@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Marking a management review complete asks first: it says what can no longer be changed, and when no decision is
+  recorded yet.
+- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in the list and in its panel.
+- An active information security objective whose target date has passed shows as overdue, and the form says so when
+  such a date is chosen.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

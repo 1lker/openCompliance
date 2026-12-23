@@ -31245,6 +31245,8 @@ export interface components {
             id: string;
             linkedControlIds: string[];
             measurementMethod: string;
+            /** @description Active, with a target date before today in UTC. */
+            overdue: boolean;
             owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;

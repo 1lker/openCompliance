@@ -997,6 +997,7 @@ export function decodeIsmsObjective(value: unknown): IsmsObjective {
     description: asString(value.description, "objective.description"),
     measurementMethod: asString(value.measurementMethod, "objective.measurementMethod"),
     targetOn: value.targetOn,
+    overdue: asBool(value.overdue, "overdue"),
     ownerMemberId,
     owner: decodePersonRequired(value.owner, ownerMemberId),
     ownerActive: asBool(value.ownerActive, "ownerActive"),

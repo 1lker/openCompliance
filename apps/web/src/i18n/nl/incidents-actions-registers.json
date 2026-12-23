@@ -1210,6 +1210,7 @@
   "specifyHowThisObjectiveIsMeasured": "Geef aan hoe deze doelstelling wordt gemeten.",
   "targetDate": "Streefdatum",
   "chooseATargetDate": "Kies een streefdatum.",
+  "targetDateHasPassed": "Deze datum is verstreken, dus de doelstelling wordt als te laat weergegeven.",
   "linkedWorkspaceControls": "Gekoppelde maatregelen uit de werkruimte",
   "informationSecurityObjectives62": "Informatiebeveiligingsdoelstellingen (6.2)",
   "objective": "Doel",

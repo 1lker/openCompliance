@@ -1212,6 +1212,7 @@
   "specifyHowThisObjectiveIsMeasured": "Précisez comment cet objectif est mesuré.",
   "targetDate": "Date cible",
   "chooseATargetDate": "Choisissez une date cible.",
+  "targetDateHasPassed": "Cette date est passée : l’objectif apparaîtra en retard.",
   "linkedWorkspaceControls": "Mesures associées dans l’espace de travail",
   "informationSecurityObjectives62": "Objectifs en matière de sécurité de l’information (6.2)",
   "objective": "Objectif",

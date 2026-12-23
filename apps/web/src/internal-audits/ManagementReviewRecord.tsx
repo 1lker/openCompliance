@@ -37,6 +37,7 @@ import { Person, personFact } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { DueText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import {
@@ -298,7 +299,8 @@ export default function ManagementReviewRecord({
   const canMutate = operator && !isPinned;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [completing, setCompleting] = useState(false);
-  const [completeError, setCompleteError] = useState<{ title: string; description?: string } | null>(null);
+  const [completeError, setCompleteError] = useState<{ title: string; description?: string; isUnexplained?: boolean } | null>(null);
+  const [confirmingComplete, setConfirmingComplete] = useState(false);
   const [completingActionId, setCompletingActionId] = useState<string | null>(null);
   const completeRequestId = useRef(createRequestId("mcomp"));
   const mutationControllerRef = useRef<AbortController | null>(null);
@@ -311,9 +313,10 @@ export default function ManagementReviewRecord({
   useRecordTitle(review?.title);
   const { tabId, panelId } = useTabPanelIds<ReviewRecordTab>();
 
+  // Completing the review removes the button that had the focus, so the heading takes it again.
   useEffect(() => {
     if (review?.id) headingRef.current?.focus();
-  }, [review?.id]);
+  }, [review?.id, review?.status]);
 
   useEffect(() => {
     setCompleteError(null);
@@ -351,6 +354,7 @@ export default function ManagementReviewRecord({
       );
       if (controller.signal.aborted) return;
       completeRequestId.current = createRequestId("mcomp");
+      setConfirmingComplete(false);
       onChanged(t("managementReviewMarkedComplete"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -397,6 +401,7 @@ export default function ManagementReviewRecord({
       setCompleteError({
         title: t("couldNotMarkManagementReviewComplete"),
         description: t("tryAgain"),
+        isUnexplained: true,
       });
     } finally {
       if (!controller.signal.aborted) setCompleting(false);
@@ -471,7 +476,7 @@ export default function ManagementReviewRecord({
         </Link>
       </InlineRow>
     ) : null,
-    completeError ? (
+    completeError && !confirmingComplete ? (
       <Banner
         key="complete-error"
         status="error"
@@ -561,8 +566,10 @@ export default function ManagementReviewRecord({
           <Button
             label={t("markComplete")}
             variant="primary"
-            isLoading={completing}
-            onClick={() => void handleComplete(detail)}
+            onClick={() => {
+              setCompleteError(null);
+              setConfirmingComplete(true);
+            }}
           />
         ) : (
           <Button label={t("editDraft")} variant="primary" onClick={() => onEdit(detail)} />
@@ -589,7 +596,26 @@ export default function ManagementReviewRecord({
       facts={facts}
       plainFacts
       leadFacts={[t("meetingDate"), t("attendees")]}
-      overlays={overlays}
+      overlays={(
+        <>
+          {overlays}
+          <ConfirmDialog
+            isOpen={confirmingComplete}
+            title={t("completeReviewQuestion", { title: review.title })}
+            description={review.decisions.length === 0 ? t("completeReviewWithoutDecisions") : t("completeReviewConsequence")}
+            actionLabel={t("markComplete")}
+            actionVariant="primary"
+            isBusy={completing}
+            error={completeError?.isUnexplained ? completeError.title : completeError?.description}
+            returnFocusFallbackRef={headingRef}
+            onClose={() => {
+              setConfirmingComplete(false);
+              setCompleteError(null);
+            }}
+            onConfirm={() => void handleComplete(detail)}
+          />
+        </>
+      )}
     >
       {tab === "inputs" && (
         <>

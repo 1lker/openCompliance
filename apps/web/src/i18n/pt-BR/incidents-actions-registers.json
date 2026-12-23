@@ -1231,6 +1231,7 @@
   "specifyHowThisObjectiveIsMeasured": "Especifique como este objetivo é medido.",
   "targetDate": "Data-alvo",
   "chooseATargetDate": "Escolha uma data-alvo.",
+  "targetDateHasPassed": "Esta data já passou, portanto o objetivo aparecerá em atraso.",
   "linkedWorkspaceControls": "Controles vinculados do espaço de trabalho",
   "informationSecurityObjectives62": "Objetivos de segurança da informação (6.2)",
   "objective": "Objetivo",
