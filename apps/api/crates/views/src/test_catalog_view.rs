@@ -972,7 +972,8 @@ fn hold_back_unread(scopes: &mut [ScopeState]) {
     }
 }
 
-/// A selected repository that a test never read, while it read another one.
+/// A selected repository, or a subscription or project to be read, that a test never read, while it
+/// read another one.
 #[derive(FromRow)]
 struct NeverRead {
     rule_id: String,
@@ -981,7 +982,7 @@ struct NeverRead {
     since: DateTime<Utc>,
 }
 
-/// The selected repositories each of the `rules` never read, by the rule. Every screen and total asks
+/// The targets each of the `rules` never read, by the rule. Every screen and total asks
 /// the same question ([`checks::target_never_read`]).
 async fn never_read(
     connection: &mut PgConnection,
@@ -1013,12 +1014,12 @@ async fn never_read(
     Ok(by_rule)
 }
 
-/// What a reviewer sees in place of the selected repositories no run has read.
+/// What a reviewer sees in place of the targets no run has read.
 const UNSHARED_RESOURCES: &str = "Resources not shared with you";
 /// The target ID of that row; the web app translates the row's name by it.
 const UNSHARED_RESOURCES_ID: &str = "not-shared-resources";
 
-/// Lists each selected repository the test never read as insufficient evidence, once another one has
+/// Lists each target the test never read as insufficient evidence, once another one has
 /// a result that counts. A reviewer reads one row that names none of them.
 fn add_never_read(
     scopes: &mut Vec<ScopeState>,

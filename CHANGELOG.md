@@ -366,8 +366,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
   Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
   framework progress can drop until that run, and past days in Trends too. A control's change approval test
-  waits for such a repository only while its schedule runs. Azure subscriptions and Google Cloud projects are not covered
-  yet.
+  waits for such a repository only while its schedule runs.
 - A control whose test reads "Insufficient evidence" no longer counts as passing because a check of that test that passed
   is attached to it. The attached check stays, and the test counts beside it.
 - A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
@@ -385,6 +384,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
   update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
   open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+- A test on Azure or Google Cloud reads "Insufficient evidence" while a subscription or project the connector is to read
+  was never read, instead of "Passed" on the strength of the others, as for a selected repository. Of a Google
+  Cloud organization these are the projects its last complete read found, and any found since, also when the run stopped
+  before it came to one. Passed tests, control figures and framework progress can drop until the next run reads it.
+  Upgrade applies migration `0633_cloud_targets_never_read`.
 
 ## 0.2.0 (2026-12-23)
 

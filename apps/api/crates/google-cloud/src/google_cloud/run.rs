@@ -133,6 +133,9 @@ pub async fn collect_and_record(
             .collect(),
         inventory_fence: Some(inventory_fence),
     };
+    if let (Scope::Organization(_), Some(run)) = (&config.scope, run) {
+        note_walk(pool, &config.workspace, run, &summary).await?;
+    }
     let mut ancestors = AncestorPolicies::default();
     ancestors.walked(&listed);
     for project in listed.projects {
@@ -294,6 +297,38 @@ async fn require_connected(
     if !connected {
         return Err(RunError::Disconnected);
     }
+    Ok(())
+}
+
+/// Records which projects the walk found before the first of them is read, so that a run cut short
+/// leaves no test passing on the projects it came to.
+async fn note_walk(
+    pool: &PgPool,
+    workspace: &str,
+    run: i64,
+    summary: &Summary,
+) -> Result<(), RunError> {
+    let mut tx = pool.begin().await?;
+    require_connected(&mut tx, workspace, summary.inventory_fence).await?;
+    if !schedule::renew_lease(&mut tx, workspace, run).await? {
+        return Err(RunError::Closed);
+    }
+    let started_at = sqlx::query_scalar::<_, DateTime<Utc>>(
+        "SELECT started_at FROM google_cloud_runs WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace)
+    .bind(run)
+    .fetch_one(&mut *tx)
+    .await?;
+    checks::note_targets_read(
+        &mut tx,
+        workspace,
+        Provider::GoogleCloud,
+        &summary.read,
+        started_at,
+    )
+    .await?;
+    tx.commit().await?;
     Ok(())
 }
 

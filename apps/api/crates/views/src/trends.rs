@@ -687,7 +687,8 @@ impl ReturnedRepository {
     }
 }
 
-/// A repository the workspace listed, and since when it is selected. A test that passes on the
+/// A repository the workspace listed, and since when it is selected, or a subscription or project, and
+/// since when it is to be read. A test that passes on the
 /// others does not speak for a selected one while no run has read it (`checks::target_never_read`).
 #[derive(FromRow)]
 struct ChosenTarget {
