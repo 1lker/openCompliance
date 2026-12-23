@@ -22,8 +22,9 @@ export function isOutcomeUnknown(error: unknown): boolean {
 }
 
 /**
- * Whether a write may have been saved after one more failed try. Once an answer got lost, a server that was too busy
- * for the next try says nothing about the first; only a refusal (4xx, but not "too many requests") settles it.
+ * Whether a write may have been saved after one more failed try with the same request ID. Once an answer got lost, a
+ * server that was too busy for the next try says nothing about the first; only a refusal (4xx, but not "too many
+ * requests") settles it.
  */
 export function isOutcomeStillUnknown(error: unknown, before: boolean): boolean {
   if (isOutcomeUnknown(error)) return true;

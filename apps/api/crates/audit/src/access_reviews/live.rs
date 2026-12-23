@@ -190,8 +190,8 @@ impl Connections {
         .await
     }
 
-    /// The source's accounts now: `None` when the source could not be read, an error when our own
-    /// database could not, which says nothing about the source.
+    /// The source's accounts now: `None` when the source could not be read, an error when the
+    /// database could not ([`source_data_failed`] tells whether the source's stored data is why).
     async fn read(
         &self,
         state: &AppState,
@@ -269,7 +269,8 @@ impl Connections {
 
     /// Reads every source at once: the snapshots, and the keys of the sources that could not be
     /// read. When our own database fails the whole read ends in an error, which names no source
-    /// ([`source_data_failed`]).
+    /// ([`source_data_failed`]). A source not read within [`SOURCE_WAIT`] counts as unreadable, whatever
+    /// it waited for.
     pub(super) async fn fetch(
         &self,
         state: &AppState,
@@ -280,13 +281,17 @@ impl Connections {
             let Some(source) = accounts::provider(key) else {
                 return Ok(None);
             };
-            match tokio::time::timeout(SOURCE_WAIT, self.read(state, workspace, source)).await {
+            let read = tokio::time::timeout(SOURCE_WAIT, self.read(state, workspace, source));
+            match read.await {
                 Ok(Err(error)) if source_data_failed(&error) => {
                     tracing::error!(source = %key, kind = error_kind(&error), "An access review source could not be read from the database");
                     Ok(None)
                 }
                 Ok(read) => read,
-                Err(_) => Ok(None),
+                Err(_) => {
+                    tracing::warn!(source = %key, "An access review source was not read in time");
+                    Ok(None)
+                }
             }
         }))
         .await
