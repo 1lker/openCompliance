@@ -173,9 +173,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   reviewer, framework pack, ISO 27001 version, risk snapshots and vendors of an audit, and the systems of a change and
   of a privacy request. The approver of an impact assessment can be searched once the people have loaded, and the
   document field shows all documents again after a search is cleared.
-- Many people can open Home at the same time. The server opens up to 20 database connections instead of 5, a request
-  waits up to 8 seconds in total, and it then answers `503 server_busy` instead of `500 access_unavailable`. A
-  database that admits fewer connections gets at most half of them used. If other applications share your database, set
+- More people can open Home at the same time. The server opens up to 20 database connections instead of 5, and a
+  request that still gets none after about 8 seconds answers `503 server_busy` instead of `500 access_unavailable`. In a
+  large workspace that can still happen when about 20 people open Home at the same moment. A database that admits fewer
+  than 40 connections gets half of them used, and never fewer than 5. If other applications share your database, set
   `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database connections](docs/self-hosting.md#database-connections)).
 - Permission change: a member who is only an approver can now read the ISO 27001 Statement of Applicability and the
   ISMS registers they approve, on **Frameworks**, and approve them there. They cannot change or export them, and
