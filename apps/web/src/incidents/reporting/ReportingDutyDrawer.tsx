@@ -63,6 +63,9 @@ export function ReportingDutyDrawer({ access, incident: current, law, onClose, o
   });
   const { draft, write } = form;
   const applies = draft.decision === "applies";
+  // Only an incident that was still ongoing at its progress report counts from the end of handling.
+  const duty = form.incident.reporting.find((item) => item.law === law);
+  const isHandledAsked = Boolean(duty?.handledAt) || Boolean(duty?.reports.some((item) => item.report === "progress_report"));
 
   function submit() {
     if (write.busy || !draft.decision) return;
@@ -150,15 +153,17 @@ export function ReportingDutyDrawer({ access, incident: current, law, onClose, o
             onChange={(trustService) => form.patch({ trustService })}
             isDisabled={write.busy}
           />
-          <DateTimeField
-            label={t("reporting.handled")}
-            description={t("reporting.handledMeans")}
-            value={draft.handledAt}
-            onChange={(handledAt) => form.patch({ handledAt })}
-            isOptional
-            isDisabled={write.busy}
-            error={form.dateError("handledAt")}
-          />
+          {isHandledAsked && (
+            <DateTimeField
+              label={t("reporting.handled")}
+              description={t("reporting.handledMeans")}
+              value={draft.handledAt}
+              onChange={(handledAt) => form.patch({ handledAt })}
+              isOptional
+              isDisabled={write.busy}
+              error={form.dateError("handledAt")}
+            />
+          )}
         </>
       )}
       {draft.decision && (

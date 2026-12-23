@@ -4,11 +4,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { useTranslation } from "react-i18next";
 import { DateText } from "../../ui/DateText";
 import {
-  ContentStack, type FactItem, Facts, InlineRow, ItemLines, ListRow, MachineText, ProseMeasure, Region, Rows,
+  ContentStack, type FactItem, Facts, InlineRow, ItemLines, ListRow, MachineText, ProseMeasure, Region, Rows, TightStack,
 } from "../../ui/layout";
-import { ActionLink } from "../../ui/layout/ActionLink";
+import { TextLink } from "../../ui/layout/TextLink";
 import { Person } from "../../ui/Person";
-import { StatusMark } from "../../ui/status/StatusMark";
 import { WrittenText } from "../../ui/WrittenText";
 import type { AuthorityReportKind, IncidentDetail, IncidentReportingDuty, ReportingLaw } from "../types";
 import { ReportClockMark } from "./ReportClock";
@@ -62,11 +61,9 @@ function DutyRegion({ duty, canManage, onDecide, onRecord }: {
       label: t("decision"),
       value: (
         <ItemLines>
-          <StatusMark form="plain" appearance="plain" icon={duty.decision === "applies" ? "check" : "oc:notRun"} label={t(`reporting.decision.${duty.decision}`)} />
-          <InlineRow>
-            <Person person={duty.decidedBy} secondary={t("decider")} inline />
-            {duty.decidedAt && <Text type="supporting" color="secondary">· <DateText value={duty.decidedAt} withTime /></Text>}
-          </InlineRow>
+          <Text>{t(`reporting.decision.${duty.decision}`)}</Text>
+          <Person person={duty.decidedBy} inline />
+          {duty.decidedAt && <Text type="supporting" color="secondary"><DateText value={duty.decidedAt} withTime /></Text>}
         </ItemLines>
       ),
     },
@@ -74,7 +71,7 @@ function DutyRegion({ duty, canManage, onDecide, onRecord }: {
     ...(duty.classifiedAt ? [{ label: t("reporting.classified"), value: <DateText value={duty.classifiedAt} withTime /> }] : []),
     ...(duty.handledAt ? [{ label: t("reporting.handled"), value: <DateText value={duty.handledAt} withTime /> }] : []),
     ...(duty.trustService ? [{ label: t("reporting.trustService"), value: <Text>{t("reporting.yes")}</Text> }] : []),
-    { label: t("reporting.legalText"), value: <ActionLink href={duty.sourceUrl} label={duty.act} isExternal /> },
+    { label: t("reporting.legalText"), value: <TextLink href={duty.sourceUrl} isExternalLink type="inherit" color="inherit">{duty.act}</TextLink> },
   ];
 
   return (
@@ -90,10 +87,6 @@ function DutyRegion({ duty, canManage, onDecide, onRecord }: {
       ) : undefined}
     >
       <ContentStack>
-        <Facts placement="page" items={facts} />
-        {duty.reason && (
-          <ProseMeasure><Facts placement="stack" items={[{ label: t("reasoning"), value: <WrittenText>{duty.reason}</WrittenText> }]} /></ProseMeasure>
-        )}
         {duty.reports.length > 0 && (
           <Rows aria-label={t("reporting.reportsOf", { law })}>
             {duty.reports.map((report) => {
@@ -104,40 +97,48 @@ function DutyRegion({ duty, canManage, onDecide, onRecord }: {
                   key={report.report}
                   title={title}
                   status={<ReportClockMark report={report} />}
-                  wrapMeta
-                  meta={[...report.limits.map(limitText), articleText(report.citation)].join(" · ")}
-                  body={(report.latestUpdateAt || report.reference || report.delayReason) ? (
-                    <ItemLines>
-                      {report.latestUpdateAt && (
-                        <Text type="supporting" color="secondary">{t("reporting.latestUpdate")}: <DateText value={report.latestUpdateAt} withTime /></Text>
+                  body={(
+                    <TightStack>
+                      <ItemLines>
+                        <Text type="supporting" color="secondary">{[...report.limits.map(limitText), articleText(report.citation)].join(" · ")}</Text>
+                        {report.latestUpdateAt && (
+                          <Text type="supporting" color="secondary">{t("reporting.latestUpdate")}: <DateText value={report.latestUpdateAt} withTime /></Text>
+                        )}
+                        {report.reference && (
+                          <Text type="supporting" color="secondary">{t("reporting.reference")}: <MachineText as="span" type="supporting">{report.reference}</MachineText></Text>
+                        )}
+                        {report.delayReason && (
+                          <Text type="supporting" color="secondary">{t("reasonForDelay")}: {report.delayReason}</Text>
+                        )}
+                      </ItemLines>
+                      {canManage && !sent && report.dueAt && (
+                        <InlineRow>
+                          <Button
+                            label={`${t("reporting.recordAsSent")}: ${namedReport(duty.law, report.report)}`}
+                            variant="secondary"
+                            onClick={() => onRecord(report.report)}
+                          >
+                            {t("reporting.recordAsSent")}
+                          </Button>
+                        </InlineRow>
                       )}
-                      {report.reference && (
-                        <Text type="supporting" color="secondary">{t("reporting.reference")}: <MachineText as="span" type="supporting">{report.reference}</MachineText></Text>
-                      )}
-                      {report.delayReason && (
-                        <Text type="supporting" color="secondary">{t("reasonForDelay")}: {report.delayReason}</Text>
-                      )}
-                    </ItemLines>
-                  ) : undefined}
-                  menu={!canManage ? undefined : sent ? (
+                    </TightStack>
+                  )}
+                  menu={canManage && sent ? (
                     <MoreMenu
                       label={t("moreActionsForRecord", { title: namedReport(duty.law, report.report) })}
                       alignment="end"
                       items={[{ id: "edit", label: t("reporting.editReport"), onClick: () => onRecord(report.report) }]}
-                    />
-                  ) : report.dueAt ? (
-                    <Button
-                      label={t("reporting.recordAsSent")}
-                      aria-label={`${t("reporting.recordAsSent")}: ${namedReport(duty.law, report.report)}`}
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => onRecord(report.report)}
                     />
                   ) : undefined}
                 />
               );
             })}
           </Rows>
+        )}
+        <Facts placement="page" items={facts} />
+        {duty.reason && (
+          <ProseMeasure><Facts placement="stack" items={[{ label: t("reasoning"), value: <WrittenText>{duty.reason}</WrittenText> }]} /></ProseMeasure>
         )}
         {duty.restrictedFieldsRedacted && <Text color="secondary">{t("reporting.redacted")}</Text>}
       </ContentStack>

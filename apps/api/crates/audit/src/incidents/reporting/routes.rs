@@ -7,7 +7,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use chrono::{DateTime, SecondsFormat, Utc};
+use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
 
 use crate::{
@@ -36,8 +36,9 @@ use crate::incidents::{
     validation::{bind_request, optional_text, request_digest, valid_timestamp},
 };
 
+/// A moment as the timeline's sentences write it, the way the page shows dates.
 fn timestamp(value: DateTime<Utc>) -> String {
-    value.to_rfc3339_opts(SecondsFormat::Secs, true)
+    value.format("%-d %b %Y, %H:%M UTC").to_string()
 }
 
 fn parse<T: serde::de::DeserializeOwned>(value: String) -> Result<T, AppError> {

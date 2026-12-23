@@ -30639,6 +30639,7 @@ export interface components {
             linkedControls: components["schemas"]["IncidentControlRef"][];
             linkedDocuments: components["schemas"]["IncidentDocumentRef"][];
             linkedRisks: components["schemas"]["IncidentRiskRef"][];
+            nextReport: components["schemas"]["IncidentNextReport"] | null;
             /** Format: int64 */
             openFollowUpCount: number;
             owner: components["schemas"]["PersonRef"];

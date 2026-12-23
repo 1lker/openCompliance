@@ -154815,6 +154815,7 @@
           "followUpItems",
           "engagements",
           "breachAssessment",
+          "nextReport",
           "reporting",
           "exercise",
           "timeline",
@@ -154958,6 +154959,17 @@
             "items": {
               "$ref": "#/components/schemas/IncidentRiskRef"
             }
+          },
+          "nextReport": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IncidentNextReport",
+                "description": "The unsent NIS2 or DORA report that is due first; null when none is counted."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "openFollowUpCount": {
             "type": "integer",

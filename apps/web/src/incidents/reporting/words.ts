@@ -1,6 +1,6 @@
 import { formatDateTime, translate } from "../../i18n/incidents-actions-registers";
-import { i18n } from "../../i18n";
 import { compareIsoInstants } from "../../ui/DateTimeField";
+import { formatPeriod } from "../../ui/format";
 import {
   AUTHORITY_REPORTS,
   REPORTING_LAWS,
@@ -69,20 +69,14 @@ export function reportSentence(next: IncidentNextReport): string {
   });
 }
 
-function period({ amount, unit }: ReportLimit): string {
-  return new Intl.NumberFormat(i18n.language, {
-    style: "unit",
-    unit: unit === "hours" ? "hour" : "month",
-    unitDisplay: "long",
-  }).format(amount);
-}
-
 /** The time limit in words, from the moment it counts: "Within 24 hours of becoming aware". */
 export function limitText(limit: ReportLimit): string {
-  return translate(`reporting.within.${limit.from}`, { period: period(limit) });
+  return translate(`reporting.within.${limit.from}`, {
+    period: formatPeriod(limit.amount, limit.unit === "hours" ? "hour" : "month"),
+  });
 }
 
 /** The provision a deadline comes from, in the reader's language: "Article 23(4)(a)". */
 export function articleText(citation: string): string {
-  return translate("reporting.article", { number: citation.replace(/^Article /, "") });
+  return translate("reporting.article", { number: citation.replace(/^Article /, "") }).replace(" ", "\u00a0");
 }
