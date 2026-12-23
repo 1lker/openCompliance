@@ -74,7 +74,8 @@ function isSchedule(value: unknown): value is OktaSchedule | null {
 function isEntry(value: unknown): value is OktaRosterEntry {
   return isRecord(value) && typeof value.userId === "string"
     && (value.decision === "expected" || value.decision === "excluded")
-    && isNullableString(value.reason) && isNullableString(value.expiresOn) && isTimestamp(value.decidedAt);
+    && isNullableString(value.login) && isNullableString(value.reason) && isNullableString(value.expiresOn)
+    && isTimestamp(value.decidedAt);
 }
 
 function decodeConnection(payload: unknown): OktaConnection {

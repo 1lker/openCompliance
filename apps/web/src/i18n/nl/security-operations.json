@@ -510,7 +510,7 @@
     "chooseBoolean": "Kies waar of onwaar.",
     "requireChoice": "Kies een optie.",
     "requireSelections": "Kies minstens één optie of kies Geen bevestigen in het instellingsmenu.",
-    "requireNames": "Vul minstens één naam in of kies Geen bevestigen in het instellingsmenu.",
+    "requireNames": "Vul minstens één naam in of kies Geen bevestigen.",
     "enterSetting": "Vul {{label}} in.",
     "changeSetting": "{{label}} wijzigen",
     "saveSetting": "Instelling opslaan",

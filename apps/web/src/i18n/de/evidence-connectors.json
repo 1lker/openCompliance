@@ -1001,6 +1001,7 @@
     "aSavedKeyCannotBeRead": "Ein gespeicherter Schlüssel kann nicht gelesen werden",
     "secretChanged": "Das Verschlüsselungsgeheimnis des Servers hat sich seit dem Speichern geändert. Geben Sie den Schlüssel erneut ein.",
     "keysAreEncryptedOnTheServerAnd": "Schlüssel werden auf dem Server verschlüsselt und danach nicht mehr angezeigt.",
+    "accountStaysOnReplacement": "Um das Konto oder seine Adresse zu ändern, entfernen Sie zuerst diese Verbindung.",
     "enterThe": "Füllen Sie das Feld „{{name}}“ aus.",
     "fillInOneOf": "Eines davon wird benötigt: {{names}}.",
     "turnOff": "Deaktivieren",

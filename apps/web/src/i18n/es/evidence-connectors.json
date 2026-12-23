@@ -1016,6 +1016,7 @@
     "aSavedKeyCannotBeRead": "No se puede leer una clave guardada",
     "secretChanged": "El secreto de cifrado del servidor cambió desde que se guardó la clave. Vuelva a introducirla.",
     "keysAreEncryptedOnTheServerAnd": "Las claves se cifran en el servidor y no se vuelven a mostrar.",
+    "accountStaysOnReplacement": "Para cambiar la cuenta o su dirección, elimine primero esta conexión.",
     "enterThe": "Complete el campo «{{name}}».",
     "fillInOneOf": "Se necesita uno de estos: {{names}}.",
     "turnOff": "Desactivar",

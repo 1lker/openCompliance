@@ -142383,6 +142383,7 @@
           "prowler_source_unavailable",
           "prowler_storage_unavailable",
           "prowler_suggestion_invalid",
+          "pull_request_not_found",
           "qualys_vmdr_run_in_progress",
           "questionnaire_completed",
           "questionnaire_file_unreadable",
@@ -174849,6 +174850,7 @@
         "description": "One roster entry as the connection screen shows it.",
         "required": [
           "userId",
+          "login",
           "decision",
           "reason",
           "expiresOn",
@@ -174872,6 +174874,13 @@
               "null"
             ],
             "format": "date"
+          },
+          "login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The login the account had when a run last read it; null when no run has read it."
           },
           "reason": {
             "type": [

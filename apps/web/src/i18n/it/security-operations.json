@@ -510,7 +510,7 @@
     "chooseBoolean": "Scegliere vero o falso.",
     "requireChoice": "Scegliere un’opzione.",
     "requireSelections": "Selezionare almeno un’opzione o scegliere Conferma assenza nel menu dell’impostazione.",
-    "requireNames": "Inserire almeno un nome o scegliere Conferma assenza nel menu dell’impostazione.",
+    "requireNames": "Inserire almeno un nome o scegliere Conferma assenza.",
     "enterSetting": "Inserire {{label}}.",
     "changeSetting": "Modifica {{label}}",
     "saveSetting": "Salva impostazione",

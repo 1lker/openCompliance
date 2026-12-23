@@ -1001,6 +1001,7 @@
     "aSavedKeyCannotBeRead": "Een opgeslagen sleutel is onleesbaar",
     "secretChanged": "Het versleutelingsgeheim van de server is sinds het opslaan gewijzigd. Voer de sleutel opnieuw in.",
     "keysAreEncryptedOnTheServerAnd": "De server versleutelt de sleutels en toont ze daarna nooit meer.",
+    "accountStaysOnReplacement": "Verwijder eerst deze verbinding om het account of het adres ervan te wijzigen.",
     "enterThe": "Voer {{name}} in.",
     "fillInOneOf": "Een van deze is nodig: {{names}}.",
     "turnOff": "Uitschakelen",

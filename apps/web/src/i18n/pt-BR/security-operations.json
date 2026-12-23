@@ -510,7 +510,7 @@
     "chooseBoolean": "Escolha verdadeiro ou falso.",
     "requireChoice": "Escolha uma opção.",
     "requireSelections": "Selecione ao menos uma opção ou escolha Confirmar ausência no menu da configuração.",
-    "requireNames": "Digite ao menos um nome ou escolha Confirmar ausência no menu da configuração.",
+    "requireNames": "Digite ao menos um nome ou escolha Confirmar ausência.",
     "enterSetting": "Preencha {{label}}.",
     "changeSetting": "Alterar {{label}}",
     "saveSetting": "Salvar configuração",

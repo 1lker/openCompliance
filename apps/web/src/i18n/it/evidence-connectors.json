@@ -1016,6 +1016,7 @@
     "aSavedKeyCannotBeRead": "Impossibile leggere una chiave salvata",
     "secretChanged": "Il segreto di crittografia del server è cambiato dopo il salvataggio. Inserire di nuovo la chiave.",
     "keysAreEncryptedOnTheServerAnd": "Le chiavi vengono cifrate sul server e non vengono più mostrate.",
+    "accountStaysOnReplacement": "Per cambiare l’account o il suo indirizzo, rimuovere prima questa connessione.",
     "enterThe": "Compilare il campo «{{name}}».",
     "fillInOneOf": "Ne serve uno: {{names}}.",
     "turnOff": "Disattiva",

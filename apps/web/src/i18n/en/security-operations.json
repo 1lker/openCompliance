@@ -510,7 +510,7 @@
     "chooseBoolean": "Choose true or false.",
     "requireChoice": "Choose an option.",
     "requireSelections": "Select at least one option, or choose Confirm none in the setting's menu.",
-    "requireNames": "Enter at least one name, or choose Confirm none in the setting's menu.",
+    "requireNames": "Enter at least one name, or choose Confirm none.",
     "enterSetting": "Enter the {{label}}.",
     "changeSetting": "Change {{label}}",
     "saveSetting": "Save setting",
