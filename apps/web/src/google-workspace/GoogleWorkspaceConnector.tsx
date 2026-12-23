@@ -90,8 +90,11 @@ function undecidedReasons(latest: NarrowedGoogleRecordedRun | null, status: Goog
 const isRefusedAs = (refusals: readonly GoogleReadRefusal[], kind: GoogleReadRefusal["kind"]) =>
   refusals.some((refusal) => refusal.kind === kind);
 
-/** Reasons whose step the notice already gives: a permission in its own text, the people roster as its action. */
-const STEP_IN_NOTICE: ReadonlySet<GoogleAdminCoverageReason> = new Set(["missing_permission", "no_people_roster"]);
+/**
+ * Reasons that get no step of their own in the notice: a permission has it in its text and the people roster as the
+ * notice's action, and an administrator difference is named only once none is left to review.
+ */
+const NO_OWN_STEP: ReadonlySet<GoogleAdminCoverageReason> = new Set(["missing_permission", "no_people_roster", "unconfirmed_roster"]);
 
 /**
  * Whether `PageNotice` gives this reason of a test together with its step, so that the test does not repeat it.
@@ -249,7 +252,7 @@ function PageNotice({
       return [
         // Some reasons say no more here than in the title.
         text === asSentence(reasonText([reason])) ? null : text,
-        STEP_IN_NOTICE.has(reason) ? null : steps(gapSteps[reason]),
+        NO_OWN_STEP.has(reason) ? null : steps(gapSteps[reason]),
       ];
     };
     return (
