@@ -35,7 +35,7 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
   const date = formatDate(check.checkedAt);
   const reasons = check.status === "insufficient_evidence" ? check.source?.coverageReasons ?? [] : [];
   const gap = reasons.length > 0
-    ? reasonText(reasons, check.source?.unsetSettings, check.source?.overlappingSettings, check.source?.ruleId ?? undefined) : undefined;
+    ? reasonText(reasons, check.source?.unsetSettings, check.source?.overlappingSettings, check.source?.provider) : undefined;
   const found = leadFinding(check);
   const counted = findingSentence(check);
   const more = counted && counted.remaining > 0

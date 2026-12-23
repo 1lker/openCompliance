@@ -681,8 +681,7 @@ async fn read_scoped(
                COALESCE(evidence.observations, '[]'::jsonb) AS observations,
                CASE WHEN record.check_id IS NOT NULL THEN jsonb_build_object(
                    'provider', record.provider,
-                   'ruleId', CASE WHEN 'not_in_use' = ANY(record.coverage_reasons)
-                                    OR ('setting_not_set' = ANY(record.coverage_reasons)
+                   'ruleId', CASE WHEN ('setting_not_set' = ANY(record.coverage_reasons)
                                         OR 'overlapping_settings' = ANY(record.coverage_reasons))
                                        AND jsonb_array_length(
                                            CASE WHEN jsonb_typeof(record.record->'settings') = 'array'

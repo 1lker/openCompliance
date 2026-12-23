@@ -17,24 +17,24 @@ const gapSteps: Record<CoverageReason, string> = {
   out_of_licence: "tests.gapLicense",
 };
 
-/** What an unused feature is called where one rule reads one thing, so the reason can name it. */
-const NO_ACTIVE_DOMAIN = { reason: "tests.noActiveDomain", step: "tests.gapNoActiveDomain" };
-const NOT_IN_USE_BY_RULE: ReadonlyMap<string, { reason: string; step: string }> = new Map([
-  ["cloudflare-ssl-mode-full-strict", NO_ACTIVE_DOMAIN],
-  ["cloudflare-always-use-https", NO_ACTIVE_DOMAIN],
-  ["cloudflare-min-tls-version", NO_ACTIVE_DOMAIN],
-  ["cloudflare-waf-managed-rules-enabled", NO_ACTIVE_DOMAIN],
+/** What an unused feature is called where a provider's rules read one thing, so the reason can name it. */
+const NOT_IN_USE_BY_PROVIDER: ReadonlyMap<string, { reason: string; step: string }> = new Map([
+  ["cloudflare", { reason: "tests.noActiveDomain", step: "tests.gapNoActiveDomain" }],
 ]);
 
-/** The words for a feature the source does not use, where the rule can say which one it is. */
-export function notInUseReason(ruleId?: string): string | undefined {
-  return ruleId ? NOT_IN_USE_BY_RULE.get(ruleId)?.reason : undefined;
+/** A rule ID starts with its provider; a check that does not send its rule sends the provider. */
+function notInUse(ruleOrProvider?: string | null) {
+  return ruleOrProvider ? NOT_IN_USE_BY_PROVIDER.get(ruleOrProvider.split(/[-.]/u, 1)[0]!) : undefined;
+}
+
+/** The words for a feature the source does not use, where they can say which one it is. */
+export function notInUseReason(ruleOrProvider?: string | null): string | undefined {
+  return notInUse(ruleOrProvider)?.reason;
 }
 
 /** What would settle a gap. Only offer an action for a gap identified by the collector. */
-export function gapStep(reason: CoverageReason, ruleId?: string): string {
-  const own = reason === "not_in_use" && ruleId ? NOT_IN_USE_BY_RULE.get(ruleId)?.step : undefined;
-  return own ?? gapSteps[reason];
+export function gapStep(reason: CoverageReason, ruleOrProvider?: string): string {
+  return (reason === "not_in_use" ? notInUse(ruleOrProvider)?.step : undefined) ?? gapSteps[reason];
 }
 
 /** Gaps where the source answered, so the connection itself has nothing to repair. */

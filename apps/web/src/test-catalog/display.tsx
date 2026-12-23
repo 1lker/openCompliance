@@ -92,13 +92,13 @@ export function reasonText(
   reasons: CoverageReason[],
   unsetSettings?: readonly string[],
   overlappingSettings?: readonly string[],
-  ruleId?: string,
+  ruleOrProvider?: string | null,
 ) {
   return reasons
     .map((reason) => {
       if (reason === "setting_not_set") return settingNotSetText(unsetSettings);
       if (reason === "overlapping_settings") return overlappingSettingsText(overlappingSettings);
-      return translate((reason === "not_in_use" && notInUseReason(ruleId)) || REASON_LABELS[reason]);
+      return translate((reason === "not_in_use" && notInUseReason(ruleOrProvider)) || REASON_LABELS[reason]);
     })
     // Each reason is a sentence of its own ("A permission is missing"), so they join as sentences.
     .join(". ");
