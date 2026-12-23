@@ -1350,34 +1350,41 @@ impl<'a> AnswerCells<'a> {
 /// The fewest questions that are numbered before one without a number stands out.
 const NUMBERED_MIN: usize = 3;
 
-/// The column that numbers the questions in `rows`, and whether most of them are written out.
+/// The column that numbers the questions in `rows`, and whether they are written out. Both have to
+/// hold for half of the rows up to the last one they hold for: what the customer fills in may stand
+/// right below the questions.
 fn numbering(rows: &[(u32, Row)], question: u32, answer: u32) -> (Option<u32>, bool) {
-    let (mut all, mut written) = (0, 0);
-    let mut counts: BTreeMap<u32, usize> = BTreeMap::new();
-    // The questions up to the first break: what stands below may be something else.
+    // How many rows, and how many there were up to the last of them.
+    let mut written = (0, 0);
+    let mut numbered: BTreeMap<u32, (usize, usize)> = BTreeMap::new();
+    let mut all = 0;
     let mut last = None;
     for (number, row) in rows {
         let Some(asked) = row.get(&question) else {
             continue;
         };
+        // What stands below the first gap may be something else.
         if all >= NUMBERED_MIN && last.is_some_and(|last| last + 1 < *number) {
             break;
         }
         last = Some(*number);
         all += 1;
-        written += usize::from(asks(asked) || !is_short(asked));
+        if asks(asked) || !is_short(asked) {
+            written = (written.0 + 1, all);
+        }
         for (column, _) in row
             .iter()
             .filter(|(column, cell)| ![question, answer].contains(column) && is_reference(cell))
         {
-            *counts.entry(*column).or_default() += 1;
+            let count = numbered.entry(*column).or_default();
+            *count = (count.0 + 1, all);
         }
     }
-    let numbers = counts
+    let numbers = numbered
         .into_iter()
-        .find(|(_, count)| *count >= NUMBERED_MIN && 2 * count >= all)
+        .find(|(_, (count, all))| *count >= NUMBERED_MIN && 2 * count >= *all)
         .map(|(column, _)| column);
-    (numbers, 2 * written > all)
+    (numbers, written.0 > 1 && 2 * written.0 > written.1)
 }
 
 /// Whether a cell holds the number of a question, such as "7", "A.12", "Q3" or "IAM-01".
