@@ -1071,7 +1071,7 @@
     "notScheduled": "Planlanmadı",
     "lastAttempt": "Son deneme",
     "reconnect": "Yeniden bağlan",
-    "connectDetail": "Bağlan",
+    "connectDetail": "Bağlantıyı kur",
     "lastRunDate": "Son çalıştırma {{date}}",
     "tests": "Testler: {{status}}",
     "howToTurnItOn": "Nasıl etkinleştirilir?",
