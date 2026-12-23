@@ -478,6 +478,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Connectors lists the tools chosen in the setup in an open group of their own, and a list with one group opens it.
   The setup checklist asks for controls before the program scope and the applicability statement. Without a document
   to choose, the document form opens on the upload.
+- The public demo prepares the work list Home shows when it starts, so Home no longer says "Could not load the queue"
+  on a small server.
 
 ## 0.2.0 (2026-12-23)
 

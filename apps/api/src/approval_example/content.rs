@@ -192,6 +192,10 @@ pub(super) async fn run_with_pack(
     result
 }
 
+/// Home reads everyone's work for the operator, not only their own as My work does. Answers are kept
+/// per query string, so this read is warmed beside `CACHED_PATHS`.
+const HOME_QUEUE_PATH: &str = "/api/my-work?scope=everyone";
+
 /// Reads the public example's heavy reads once as the operator, whom a visitor enters as by
 /// default, so the first visitor finds them kept (`read_only_cache`) instead of waiting for them.
 /// `app` is the server's router, with every layer it serves with.
@@ -199,7 +203,10 @@ pub(crate) async fn warm(state: &AppState, app: &Router) -> Result<(), Box<dyn E
     let operator = open(state, roster::OPERATOR).await?;
     // Only the failure's text is held across the session's close, so the reads can run as a task.
     let mut failure = None;
-    for path in open_compliance_core::read_only_cache::CACHED_PATHS {
+    for path in open_compliance_core::read_only_cache::CACHED_PATHS
+        .into_iter()
+        .chain([HOME_QUEUE_PATH])
+    {
         if let Err(error) = request(app, &operator, Method::GET, path, None).await {
             failure = Some(format!("{path}: {error}"));
             break;
