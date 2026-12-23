@@ -9,12 +9,13 @@ use sqlx::{PgConnection, PgPool};
 use utoipa::ToSchema;
 
 use super::{
-    Config,
+    Config, Scope,
     run::{self, RunError},
 };
 use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
 use crate::{
+    checks,
     connector_contract::{
         Provider,
         schedule::{LEASE_SECONDS, POLL_INTERVAL},
@@ -277,8 +278,23 @@ pub async fn run(pool: PgPool, config: Arc<Config>) {
         tracing::warn!("Google Cloud schedule could not close runs a restart interrupted");
     }
     let mut ticker = tokio::time::interval(POLL_INTERVAL);
+    // In organization scope a complete run says which projects there are.
+    let mut noted = matches!(config.scope, Scope::Organization(_));
     loop {
         ticker.tick().await;
+        if let (false, Scope::Projects(ids)) = (noted, &config.scope) {
+            noted = checks::note_configured_targets(
+                &pool,
+                &config.workspace,
+                Provider::GoogleCloud,
+                ids,
+            )
+            .await
+            .unwrap_or_else(|_| {
+                tracing::warn!("Google Cloud schedule could not record which projects it reads");
+                false
+            });
+        }
         match claim_due(&pool, &config).await {
             Ok(Some(id)) => execute_logged(&pool, &config, &client, id).await,
             Ok(None) => {}

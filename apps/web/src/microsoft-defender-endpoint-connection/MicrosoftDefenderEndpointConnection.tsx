@@ -407,7 +407,9 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
       notice={<MicrosoftDefenderEndpointNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
-      results={{ rows: testRows.map((row) => ({ ...row, facts: [row.scopeSummary, row.scopeDetail] })), connection }}
+      results={{ rows: testRows.map((row) => ({
+        ...row, targetId: connection.tenantId ?? undefined, facts: [row.scopeSummary, row.scopeDetail],
+      })), connection }}
     >
       <MicrosoftDefenderEndpointComputersRegion connection={connection} runLabel={runLabel} />
 

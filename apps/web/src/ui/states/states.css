@@ -105,7 +105,7 @@
   color: var(--color-text-secondary);
 }
 
-:where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane, dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section) .oc-empty-state .oc-empty-state-sign,
+:where(.oc-region:not([data-title-hidden="true"]), dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section) .oc-empty-state .oc-empty-state-sign,
 .oc-empty-state[data-placement="region"] .oc-empty-state-sign {
   display: none;
 }
@@ -125,7 +125,7 @@
   background: var(--oc-gray-a3) url("./empty-state.svg?no-inline") center / var(--spacing-5) no-repeat;
 }
 
-:where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane, dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section) .astryx-empty-state.astryx-empty-state::before {
+:where(.oc-region:not([data-title-hidden="true"]), dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section) .astryx-empty-state.astryx-empty-state::before {
   content: none;
 }
 
@@ -162,15 +162,15 @@
   gap: var(--spacing-2);
 }
 
-/* The compact frame: in a titled region or a reading pane, or asked for. */
-:where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane) :is(.astryx-empty-state, .oc-empty-state),
+/* The compact frame: in a titled region, or asked for. */
+:where(.oc-region:not([data-title-hidden="true"])) :is(.astryx-empty-state, .oc-empty-state),
 .oc-empty-state[data-placement="region"] {
   gap: var(--spacing-2);
   padding: var(--spacing-6) var(--spacing-5);
   border-radius: var(--oc-radius-menu);
 }
 
-:where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane) :is(.astryx-empty-state-title, .oc-empty-state-title),
+:where(.oc-region:not([data-title-hidden="true"])) :is(.astryx-empty-state-title, .oc-empty-state-title),
 .oc-empty-state[data-placement="region"] .oc-empty-state-title {
   font-size: var(--text-body-size);
   line-height: var(--text-body-leading);
@@ -269,7 +269,7 @@
   }
 
   /* Never in a card or a floating panel, where the quiet placement keeps its own padding. */
-  :where(.oc-region:not([data-title-hidden="true"]), .oc-detail-pane)
+  :where(.oc-region:not([data-title-hidden="true"]))
     :is(.astryx-empty-state, .oc-empty-state):not(:is(dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section) *),
   .oc-empty-state[data-placement="region"]:not(:is(dialog, [role="dialog"], [popover], .oc-panel, .oc-panel-card, .oc-record-properties, .oc-home-card, .oc-home-panel, .astryx-card, .oc-form-section) *) {
     padding: var(--spacing-5) var(--spacing-4);

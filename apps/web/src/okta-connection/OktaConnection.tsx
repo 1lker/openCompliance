@@ -672,7 +672,11 @@ export default function OktaConnection({ access }: {
       notice={notice}
       facts={facts}
       overlays={overlays}
-      results={{ rows: oktaTestRows(run, connection.org, tests.data?.entries ?? []), connection }}
+      results={{ 
+        rows: oktaTestRows(run, connection.org, tests.data?.entries ?? [])
+          .map((row) => ({ ...row, targetId: connection.org ?? undefined })),
+        connection,
+       }}
     >
       {assessment && (
         <Region title={t("providers.common.administrators")}
