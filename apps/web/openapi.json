@@ -15579,7 +15579,7 @@
             }
           },
           "201": {
-            "description": "Comment added; each mentioned member is asked in My work and notified, and the author's open mentions on the record are done",
+            "description": "Comment added; each mentioned member is asked in My work and notified, the others who wrote in the thread are told of a reply, and the author's open mentions on the record are done",
             "content": {
               "application/json": {
                 "schema": {
@@ -51004,7 +51004,7 @@
         },
         "responses": {
           "200": {
-            "description": "Follow-up item marked completed",
+            "description": "Follow-up item marked completed by its owner or a member who manages the program",
             "content": {
               "application/json": {
                 "schema": {
@@ -51044,7 +51044,7 @@
             }
           },
           "404": {
-            "description": "Incident or follow-up item not found in this workspace",
+            "description": "Incident or follow-up item not found in this workspace, or owned by somebody else when the member does not manage the program",
             "content": {
               "application/json": {
                 "schema": {
@@ -51074,7 +51074,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "any_internal_member"
       }
     },
     "/api/incidents/{id}/owner": {
@@ -76241,6 +76241,95 @@
       }
     },
     "/api/program/risks/{id}/treatment-items/{item_id}": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::treatment_items"
+        ],
+        "operationId": "readRiskTreatmentItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Treatment plan item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The treatment plan item, for its owner or a member who manages the program",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identifiers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Item unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment plan item could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      },
       "put": {
         "tags": [
           "control_register::program_risks::treatment_items"
@@ -76460,6 +76549,117 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/{id}/treatment-items/{item_id}/complete": {
+      "post": {
+        "tags": [
+          "control_register::program_risks::treatment_items"
+        ],
+        "operationId": "completeRiskTreatmentItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Treatment plan item ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteRiskTreatmentItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Treatment plan item completed by its owner or a member who manages the program, or already completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskTreatmentItemResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identifiers or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk or item unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "item_already_cancelled, revision_changed or risk_closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment plan item could not be completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
       }
     },
     "/api/program/risks/{id}/vendor-findings": {
@@ -123090,6 +123290,28 @@
             ],
             "format": "date",
             "description": "The day it was completed (UTC), not in the future; today when left out."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompleteRiskTreatmentItem": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
           },
           "memberId": {
             "type": "string"

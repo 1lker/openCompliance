@@ -331,7 +331,6 @@ export function ManualEvidenceDrawer({
       submitLabel={t("providers.bitbucket.recordManualEvidence")}
       isSubmitting={busy}
       isDirty={dirty}
-      disabledReason={disabledReason}
       error={error || undefined}
       onSubmit={handleSubmit}
       onClose={onClose}
@@ -400,7 +399,7 @@ export function ManualEvidenceDrawer({
         status={submitted && dateError ? { type: "error", message: dateError } : undefined}
       />
       <Selector
-        label={t("providers.common.outcome")}
+        label={t("providers.common.outcome")} status={submitted && outcomeError ? { type: "error", message: outcomeError } : undefined}
         value={outcome ?? undefined}
         isDisabled={busy}
         options={[

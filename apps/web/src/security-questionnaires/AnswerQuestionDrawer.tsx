@@ -206,8 +206,11 @@ export default function AnswerQuestionDrawer({
         ? `${place}. ${t("questionnaires.textIntoComment", { comment: answerPlace.commentHeader })}` : place;
     }
     if (answerPlace.kind === "field") {
-      const place = t("questionnaires.goesIntoField", { page: formatNumber(answerPlace.page) });
-      return fieldLimit === null ? place : `${place} ${t("questionnaires.fieldTakes", { limit: formatNumber(fieldLimit) })}`;
+      return [
+        t("questionnaires.goesIntoField", { page: formatNumber(answerPlace.page) }),
+        fieldLimit !== null && t("questionnaires.fieldTakes", { limit: formatNumber(fieldLimit) }),
+        choices.length === 0 && t("questionnaires.fieldCutsOff"),
+      ].filter(Boolean).join(" ");
     }
     const { sheet, commentCell } = answerPlace;
     const cell = named(answerPlace.cell, answerPlace.header);

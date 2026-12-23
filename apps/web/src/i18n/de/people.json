@@ -179,10 +179,8 @@
     "withdrawItem": "Die Bestätigung für {{name}} bleibt dokumentiert, zählt aber nicht mehr. Der Punkt ist wieder offen.",
     "withdrawRemoval": "Die Bestätigung für {{name}} bleibt dokumentiert, zählt aber nicht mehr. Der Zugriffsentzug ist wieder offen.",
     "auditSample": "Auditstichprobe",
-    "chooseASmallerFile": "Wählen Sie eine Datei innerhalb der Größenbegrenzung oder entfernen Sie die Datei.",
     "proof": "Nachweis",
     "proofHint": "Screenshot oder Export aus der Administrationskonsole des Systems, bis zu {{size}}. Die Datei wird als vertrauliches Nachweisdokument gespeichert.",
-    "proofOptional": "Nachweis (optional)",
     "proofRefused": "Dateityp oder Dateigröße nicht zulässig. Wählen Sie eine andere Datei.",
     "proofTitle": "Offboarding-Nachweis: {{person}}, {{item}}",
     "proofTooLarge": "Die Datei ist größer als {{size}}."
@@ -328,6 +326,7 @@
     "ownChecklist": "Sie können Ihre eigene Checkliste nicht entfernen. Bitten Sie eine andere Person darum.",
     "dismissReason": "Grund",
     "dismissReasonExample": "Seit Jahren dabei, irrtümlich hinzugefügt",
+    "reasonNeeded": "Geben Sie einen Grund ein.",
     "trackOffHint": "Der Schritt wird geschlossen, wo er noch offen ist. Diese Checklisten zeigen, dass Sie ihn entfernt haben."
   },
   "managerDialog": {
@@ -763,10 +762,8 @@
     "archiveHint": "Niemand muss die Schulung mehr absolvieren. Sie verschwindet aus „Meine Aufgaben“. Bereits erfasste Abschlüsse bleiben erhalten.",
     "archiveTraining": "Schulung archivieren",
     "proof": "Nachweis",
-    "proofOptional": "Nachweis (optional)",
     "proofHint": "Ein Zertifikat oder eine Exportdatei aus dem Schulungstool mit maximal {{size}}. Die Datei wird als vertrauliches Nachweisdokument gespeichert.",
     "proofTooLarge": "Diese Datei ist größer als {{size}}.",
-    "chooseASmallerFile": "Wählen Sie eine kleinere Datei.",
     "proofRefused": "Dateityp oder Dateigröße nicht zulässig. Wählen Sie eine andere Datei.",
     "proofTitle": "Schulungsabschluss: {{person}}, {{title}}",
     "activity": "Aktivität",
@@ -1218,6 +1215,7 @@
     "worksHereHint": "Zum Beispiel jemand in Elternzeit. Ändert sich das Konto, fragen wir erneut.",
     "notAPerson": "Keine Person dieses Unternehmens",
     "notAPersonHint": "Ein gemeinsames Postfach, ein Dienstkonto oder ein Gast. Es bleibt aus der Liste.",
+    "chooseAnswer": "Wählen Sie eine Antwort aus.",
     "lastDay": "Letzter Tag",
     "lastDayEach": "Der letzte Tag jeder Person ist der bereits erfasste oder der Tag, an dem ihr Konto gesperrt oder gelöscht wurde.",
     "reviewAccounts": "Konten prüfen",

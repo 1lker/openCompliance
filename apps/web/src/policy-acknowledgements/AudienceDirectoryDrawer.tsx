@@ -69,6 +69,7 @@ import {
   type PolicyDirectoryPerson,
 } from "./transport";
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type DirectoryTab = "groups" | "people" | "exclusions";
 
@@ -960,6 +961,15 @@ export default function AudienceDirectoryDrawer({
       ? undefined
       : t("ack.peopleCount", { count: people.length, value: formatInlineCount(people.length) });
 
+  const { showMissing, missingStatus } = useMissingInput(dialog?.kind === "new_group" ? (groupName.trim() ? null : ["groupName", t("ack.groupNameRequired")])
+    : dialog?.kind === "add_members" ? (pickedPersonIds.length > 0 ? null : ["people", t("ack.selectPeopleToAdd")])
+      : dialog?.kind === "new_person"
+        ? (!personName.trim() ? ["personName", t("ack.displayNameRequired")] : personJoinedRejected ? ["joinedOn", t("ack.invalidJoined")] : null)
+        : dialog?.kind === "mark_left"
+          ? (leftOnRejected ? ["leftOn", t("ack.invalidLeave")] : leftOn && leftOn > todayUtcIso() ? ["leftOn", t("ack.futureLeave")] : null)
+          : dialog?.kind === "new_exclusion"
+            ? (!excludePersonId ? ["excludePerson", t("ack.selectExcludedPerson")] : !excludeReason.trim() ? ["excludeReason", t("ack.enterExclusionReason")] : null)
+            : null, dialog);
   return (
     <>
       <InfoDrawer
@@ -1406,11 +1416,11 @@ export default function AudienceDirectoryDrawer({
           submitLabel={t("ack.createGroup")}
           isSubmitting={dialogSubmitting}
           isDirty={Boolean(groupName.trim() || groupDescription.trim() || pickedPersonIds.length > 0)}
-          disabledReason={!groupName.trim() ? t("ack.groupNameRequired") : undefined}
+          onMissing={showMissing}
           error={dialogError || undefined}
         >
           <TextInput
-            label={t("ack.groupName")}
+            label={t("ack.groupName")} status={missingStatus("groupName")}
             placeholder={t("ack.groupPlaceholder")}
             value={groupName}
             isDisabled={dialogSubmitting}
@@ -1489,7 +1499,7 @@ export default function AudienceDirectoryDrawer({
             onSubmit={() => void submitDialog()}
             submitLabel={t("ack.addMembers")}
             isSubmitting={dialogSubmitting}
-            disabledReason={pickedPersonIds.length === 0 ? t("ack.selectPeopleToAdd") : undefined}
+            onMissing={showMissing}
             error={dialogError || undefined}
           >
             <Text color="secondary">
@@ -1511,7 +1521,7 @@ export default function AudienceDirectoryDrawer({
               )}
               <MultiSelector
                 triggerDisplay="labels"
-                label={t("ack.peopleToAdd")}
+                label={t("ack.peopleToAdd")} status={missingStatus("people")}
                 placeholder={!dialogPeoplePicker.hasLoaded && dialogPeoplePicker.loading ? t("ack.loadingPeople") : t("ack.selectPeople")}
                 options={addMemberCandidates}
                 value={pickedPersonIds}
@@ -1566,17 +1576,11 @@ export default function AudienceDirectoryDrawer({
             personDepartment.trim() ||
             personJoinedOn !== initialPersonJoinedOnRef.current,
           )}
-          disabledReason={
-            !personName.trim()
-              ? t("ack.displayNameRequired")
-              : personJoinedRejected
-                ? t("ack.invalidJoined")
-                : undefined
-          }
+          onMissing={showMissing}
           error={dialogError || undefined}
         >
           <TextInput
-            label={t("ack.displayName")}
+            label={t("ack.displayName")} status={missingStatus("personName")}
             placeholder={t("ack.namePlaceholder")}
             value={personName}
             isDisabled={dialogSubmitting}
@@ -1599,7 +1603,7 @@ export default function AudienceDirectoryDrawer({
             onChange={setPersonDepartment}
           />
           <DateField
-            label={t("ack.joinedOn")}
+            label={t("ack.joinedOn")} status={missingStatus("joinedOn")}
             isOptional
             presentation="popover"
             value={personJoinedOn}
@@ -1620,20 +1624,14 @@ export default function AudienceDirectoryDrawer({
             submitLabel={t("ack.markAsLeft")}
             submitVariant="destructive"
             isSubmitting={dialogSubmitting}
-            disabledReason={
-              leftOnRejected
-                ? t("ack.invalidLeave")
-                : leftOn && leftOn > todayUtcIso()
-                  ? t("ack.futureLeave")
-                  : undefined
-            }
+            onMissing={showMissing}
             error={dialogError || undefined}
           >
             <Text color="secondary">
               {t("ack.markLeftHint")}
             </Text>
             <DateField
-              label={t("ack.leftOn")}
+              label={t("ack.leftOn")} status={missingStatus("leftOn")}
               isOptional
               presentation="popover"
               value={leftOn}
@@ -1695,13 +1693,7 @@ export default function AudienceDirectoryDrawer({
           submitLabel={t("ack.recordExclusion")}
           isSubmitting={dialogSubmitting}
           isDirty={Boolean(excludePersonId !== null || excludeScope !== defaultExcludeScope || excludeReason.trim())}
-          disabledReason={
-            !excludePersonId
-              ? t("ack.selectExcludedPerson")
-              : !excludeReason.trim()
-                ? t("ack.enterExclusionReason")
-                : undefined
-          }
+          onMissing={showMissing}
           error={dialogError || undefined}
         >
           <TightStack>
@@ -1719,7 +1711,7 @@ export default function AudienceDirectoryDrawer({
               />
             )}
             <Selector
-              label={t("ack.person")}
+              label={t("ack.person")} status={missingStatus("excludePerson")}
               placeholder={!dialogPeoplePicker.hasLoaded && dialogPeoplePicker.loading ? t("ack.loadingPeople") : t("ack.selectPerson")}
               options={exclusionPeopleOptions}
               value={excludePersonId ?? undefined}
@@ -1761,7 +1753,7 @@ export default function AudienceDirectoryDrawer({
             </RadioList>
           )}
           <TextArea
-            label={t("ack.reason")}
+            label={t("ack.reason")} status={missingStatus("excludeReason")}
             placeholder={t("ack.exclusionPlaceholder")}
             value={excludeReason}
             isDisabled={dialogSubmitting}
