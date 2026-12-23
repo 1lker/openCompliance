@@ -205,6 +205,8 @@
   "owner": "Responsável",
   "evidenceHealth": "Situação da evidência",
   "nextReview": "Próxima análise",
+  "noNextReview": "Sem próxima análise",
+  "setTheNextReviewOrChooseNone": "Defina a data da próxima análise ou escolha \"Sem próxima análise\".",
   "revision": "Revisão",
   "definition": "Definição",
   "externalCode": "Código externo",
