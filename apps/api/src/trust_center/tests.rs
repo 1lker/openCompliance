@@ -1605,6 +1605,63 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     .execute(&fx.pool)
     .await
     .unwrap();
+    // The settings can't bring the word back by leaving out the part whose proof ended. Named without a
+    // status, that proof still takes the word off the page. The last save puts the parts back.
+    let part = async |framework: &str| -> String {
+        sqlx::query_scalar(
+            "SELECT id::text FROM framework_packs WHERE workspace_id = $1 AND framework = $2",
+        )
+        .bind(&fx.workspace)
+        .bind(framework)
+        .fetch_one(&fx.pool)
+        .await
+        .unwrap()
+    };
+    let before: Value = sqlx::query_scalar(
+        "SELECT json_agg(json_build_object('packId', pack_id::text, 'status', status,
+             'certificateId', certificate_publication_id))
+         FROM trust_center_frameworks WHERE workspace_id = $1",
+    )
+    .bind(&fx.workspace)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    let other = json!({ "packId": part("aicpa-soc2-availability").await, "status": "compliant" });
+    let silent = json!({ "packId": part("aicpa-soc2-security").await, "certificateId": pub_c_id });
+    for (frameworks, expected) in [
+        (json!([other]), StatusCode::CONFLICT),
+        (json!([other, silent]), StatusCode::OK),
+        (before, StatusCode::OK),
+    ] {
+        let (status, answer) = call_json(
+            &fx.app,
+            Method::PUT,
+            "/api/trust-center/settings",
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace, "memberId": "priya", "subprocessorsEnabled": false,
+                "frameworksEnabled": true, "publicVisible": true,
+                "expectedUpdatedAt": settings_version(&fx.app, &fx.operator).await,
+                "frameworks": frameworks
+            })),
+        )
+        .await;
+        assert_eq!(status, expected, "{answer}");
+        if expected == StatusCode::CONFLICT {
+            assert_eq!(answer["error"], "framework_status_undecided");
+            continue;
+        }
+        let path = format!("/api/public/trust-center/{}", fx.workspace);
+        let (status, page) = call_json(&fx.app, Method::GET, &path, None, None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let listed = page["frameworks"].as_array().unwrap();
+        assert!(
+            listed.iter().any(|entry| entry["name"] == "SOC 2")
+                && listed.iter().all(|entry| entry["status"] != "compliant"),
+            "{page}"
+        );
+        assert_eq!(withdraw(None).await.0, StatusCode::CONFLICT);
+    }
     let (status, withdrawn) = withdraw(Some("unset")).await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
     assert_eq!(shown().await, (true, None));
@@ -1622,6 +1679,52 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         activity["events"][0]["trustCenterUnprovenStatus"], "unset",
         "{activity}"
     );
+
+    // Before its last day too, the answer covers a part that is compliant without a document, also one
+    // that is switched off now and may come back.
+    sqlx::query(
+        "WITH renewed AS (
+             UPDATE trust_center_documents
+             SET withdrawn_at = NULL, withdrawn_by_member_id = NULL, valid_until = NULL
+             WHERE workspace_id = $1 AND id = $2
+         ), dormant AS (
+             INSERT INTO framework_pack_activations
+                 (workspace_id, pack_id, active, recorded_by_member_id, request_id)
+             SELECT $1, id, false, 'priya', 'off-privacy' FROM framework_packs
+             WHERE workspace_id = $1 AND framework = 'aicpa-soc2-privacy'
+         )
+         INSERT INTO trust_center_frameworks
+             (workspace_id, pack_id, status, certificate_publication_id)
+         SELECT $1, id, 'compliant', CASE framework WHEN 'aicpa-soc2-security' THEN $2 END
+         FROM framework_packs
+         WHERE workspace_id = $1 AND framework LIKE 'aicpa-soc2-%'
+         ON CONFLICT (workspace_id, pack_id) DO UPDATE SET status = 'compliant'",
+    )
+    .bind(&fx.workspace)
+    .bind(&pub_c_id)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let (status, withdrawn) = withdraw(Some("unset")).await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    let path = format!("/api/public/trust-center/{}", fx.workspace);
+    let (_, page) = call_json(&fx.app, Method::GET, &path, None, None).await;
+    assert!(
+        page["frameworks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["status"].is_null()),
+        "{page}"
+    );
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(status) FROM trust_center_frameworks WHERE workspace_id = $1",
+    )
+    .bind(&fx.workspace)
+    .fetch_one(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
 
     // A deactivated framework asks nothing, and doesn't come back as compliant without its proof.
     for statement in [

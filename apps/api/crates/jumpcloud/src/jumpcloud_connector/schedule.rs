@@ -23,7 +23,7 @@ use crate::{
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store as checks,
     },
     connector_inventory, device_roster, hr_roster,
@@ -497,10 +497,8 @@ async fn execute_claimed(
     let workspace = config.workspace();
     let claim_fence = context.claimed.claim_fence;
     let outcome = run_claimed_body(pool, config, context, trigger).await;
-    if outcome.is_err()
-        && let Ok(mut conn) = pool.acquire().await
-    {
-        let _ = store::release(&mut conn, workspace, claim_fence).await;
+    if outcome.is_err() {
+        release_unrecorded(pool, Provider::Jumpcloud, workspace, claim_fence).await;
     }
     outcome
 }

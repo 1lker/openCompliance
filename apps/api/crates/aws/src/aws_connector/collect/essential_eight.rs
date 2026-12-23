@@ -66,6 +66,12 @@ const SECURITYHUB_STANDARDS_CALL: &str = "Security Hub GetEnabledStandards";
 const SECURITYHUB_CONTROLS_CALL: &str = "Security Hub BatchGetSecurityControls";
 const SECURITYHUB_FINDINGS_CALL: &str = "Security Hub GetFindings";
 
+/// What both Inspector tests say when Inspector is on without any of their scan types.
+const NOTHING_SCANNED: &str = "Inspector is enabled but scans none of EC2, ECR and Lambda, so it looks for no vulnerabilities there.";
+/// What both Inspector tests say when running servers are not scanned.
+const EC2_NOT_SCANNED: &str =
+    "Inspector EC2 scanning is not enabled while running EC2 instances exist.";
+
 pub(crate) type RegionalEc2 = Vec<(String, Result<Vec<Ec2Instance>, CallError>)>;
 pub(crate) type RegionalManaged = Vec<(String, Result<Vec<ManagedInstance>, CallError>)>;
 pub(crate) type RegionalInspectorStatus = Vec<(String, Result<InspectorAccountStatus, CallError>)>;
@@ -156,6 +162,79 @@ pub(crate) fn settle_region(
     }
 }
 
+/// Whether Inspector scans none of the workloads its two tests cover.
+fn inspector_scans_nothing(status: &InspectorAccountStatus) -> bool {
+    [
+        &status.ec2_status,
+        &status.ecr_status,
+        &status.lambda_status,
+    ]
+    .into_iter()
+    .all(|scan| !is_enabled(scan.as_deref()))
+}
+
+/// The scan types Inspector does not report as enabled. `skip_ec2` leaves EC2 out where another
+/// sentence of the result already names it.
+fn inspector_scan_types_off(status: &InspectorAccountStatus, skip_ec2: bool) -> Vec<&'static str> {
+    let lambda = is_enabled(status.lambda_status.as_deref());
+    let mut off = Vec::new();
+    if !skip_ec2 && !is_enabled(status.ec2_status.as_deref()) {
+        off.push("EC2");
+    }
+    if !is_enabled(status.ecr_status.as_deref()) {
+        off.push("ECR");
+    }
+    if !lambda {
+        off.push("Lambda");
+    } else if !is_enabled(status.lambda_code_status.as_deref()) {
+        off.push("Lambda code");
+    }
+    off
+}
+
+/// Adds the scan types that are off to what a Region's result says.
+fn name_scan_types_off(verdict: RegionVerdict, off: &[&str]) -> RegionVerdict {
+    if off.is_empty() {
+        return verdict;
+    }
+    let note = format!(
+        "Inspector scanning is not reported as enabled for {}, so this result says nothing about vulnerabilities there.",
+        off.join(", ")
+    );
+    match verdict {
+        RegionVerdict::Pass(passes) => RegionVerdict::Pass(format!("{passes} {note}")),
+        RegionVerdict::Findings {
+            failures,
+            unproven,
+            read,
+            gaps,
+        } => RegionVerdict::Detailed {
+            failures,
+            unproven,
+            read,
+            gaps,
+            info: vec![note],
+        },
+        RegionVerdict::Detailed {
+            failures,
+            unproven,
+            read,
+            gaps,
+            mut info,
+        } => {
+            info.push(note);
+            RegionVerdict::Detailed {
+                failures,
+                unproven,
+                read,
+                gaps,
+                info,
+            }
+        }
+        other => other,
+    }
+}
+
 /// #1 `aws-inspector-vulnerability-sla`
 /// (`ISM-1690`, `ISM-1693`, `ISM-1876`, `ISM-1694`, `ISM-1695`, `ISM-1696`, `ISM-1877`, `ISM-1902`).
 pub(crate) async fn inspector_vulnerability_sla<S: Source>(
@@ -200,6 +279,17 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
             }
             Err(error) => gaps.push(Gap::call(EC2_INSTANCES_CALL, *error)),
         }
+        let ec2_unscanned = !is_enabled(status.ec2_status.as_deref())
+            && ec2_res
+                .as_ref()
+                .is_ok_and(|instances| instances.iter().any(|inst| inst.running));
+        let mut scan_types_off = inspector_scan_types_off(status, ec2_unscanned);
+        if ec2_unscanned {
+            unproven.push(EC2_NOT_SCANNED.to_owned());
+        } else if inspector_scans_nothing(status) {
+            scan_types_off.clear();
+            unproven.push(NOTHING_SCANNED.to_owned());
+        }
         let findings = match by(
             deadline,
             all_pages(|token| source.inspector_findings(region, token)),
@@ -211,7 +301,10 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
                 gaps.push(Gap::call(INSPECTOR_FINDINGS_CALL, error));
                 verdicts.push((
                     region.clone(),
-                    settle_region(failures, unproven, gaps, true, String::new()),
+                    name_scan_types_off(
+                        settle_region(failures, unproven, gaps, true, String::new()),
+                        &scan_types_off,
+                    ),
                 ));
                 continue;
             }
@@ -394,7 +487,10 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
         };
         verdicts.push((
             region.clone(),
-            settle_region(failures, unproven, gaps, true, passes),
+            name_scan_types_off(
+                settle_region(failures, unproven, gaps, true, passes),
+                &scan_types_off,
+            ),
         ));
     }
     regional(
@@ -587,6 +683,7 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
         let mut ec2_package_cov: BTreeMap<String, _> = BTreeMap::new();
         let mut online_checked: usize = 0;
         let mut ec2_checked: usize = 0;
+        let mut ec2_unscanned = false;
 
         if let Some(covered_rows) = &covered {
             for row in covered_rows {
@@ -648,10 +745,8 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
 
             if let Some(running) = running_ec2 {
                 if !running.is_empty() && !ec2_enabled {
-                    unproven.push(
-                        "Inspector EC2 scanning is not enabled while running EC2 instances exist."
-                            .to_owned(),
-                    );
+                    ec2_unscanned = true;
+                    unproven.push(EC2_NOT_SCANNED.to_owned());
                 } else {
                     for inst in running {
                         let Some(next) = ec2_checked.checked_add(1) else {
@@ -744,6 +839,12 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
             }
         }
 
+        let mut scan_types_off = inspector_scan_types_off(status, ec2_unscanned);
+        if !ec2_unscanned && inspector_scans_nothing(status) {
+            scan_types_off.clear();
+            unproven.push(NOTHING_SCANNED.to_owned());
+        }
+
         inputs.unconditional_failures = inputs
             .unconditional_failures
             .saturating_add(unconditional_region_failures);
@@ -791,7 +892,10 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
                 }
             }
         };
-        verdicts.push((region.clone(), verdict));
+        verdicts.push((
+            region.clone(),
+            name_scan_types_off(verdict, &scan_types_off),
+        ));
     }
     let mut eval = regional(
         "Amazon Inspector scanning coverage",

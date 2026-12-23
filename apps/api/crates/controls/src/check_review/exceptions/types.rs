@@ -163,6 +163,15 @@ impl CheckException {
         }
         self
     }
+
+    /// The exception beside a redacted copy of its check: the accepted resources by ID alone,
+    /// because a name can repeat what the copy masks.
+    pub fn without_resource_names(mut self) -> Self {
+        for resource in self.accepted_resources.iter_mut().flatten() {
+            resource.name.clone_from(&resource.id);
+        }
+        self
+    }
 }
 
 impl NamesPeople for CheckException {

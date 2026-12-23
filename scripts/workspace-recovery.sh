@@ -987,7 +987,7 @@ run_pg_dump() {
 evidence_tables='--table=github_change_captures --table=evidence_document_versions
     --table=external_finding_report_files --table=training_material_files
     --table=record_comment_files --table=prowler_scan_imports --table=evidence_redactions
-    --table=signing_requests --table=signing_outcomes'
+    --table=signing_requests --table=signing_outcomes --table=security_questionnaires'
 
 # Prints the digest of every file the dump still needs. A row with tombstoned_at set
 # keeps its digest, but retention or an erasure has deleted its file.
@@ -1003,6 +1003,7 @@ capture_digests() {
             wanted["evidence_redactions"] = "redacted_content_digest"
             wanted["signing_requests"] = "source_hash"
             wanted["signing_outcomes"] = "file_hash"
+            wanted["security_questionnaires"] = "original_digest"
         }
         !in_copy && /^COPY public\.[a-z_]+ \(/ {
             table = $0

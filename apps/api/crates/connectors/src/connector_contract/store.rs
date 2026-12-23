@@ -17,7 +17,7 @@ use super::{
 };
 use crate::{
     access::DEMO_WORKSPACE,
-    checks::{TASK_OPEN, follows_check},
+    checks::{TASK_OPEN, follows_check, note_run_targets},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +108,17 @@ pub async fn record_with_batch_key(
         .execute(&mut *write)
         .await?;
         insert(&mut write, workspace, &check_id, collection, &document).await?;
+        let provider = collection.rule.provider;
+        if provider.reads_one_account() && collection.target.id != provider.as_str() {
+            note_run_targets(
+                &mut write,
+                workspace,
+                provider,
+                std::slice::from_ref(&collection.target.id),
+                collection.run.started_at,
+            )
+            .await?;
+        }
         // A failed run of a rule and target an approved exception covers is recorded as covered now.
         super::exception_coverage::record_run(&mut write, workspace, &check_id).await?;
         let batch_key = batch_key.map(str::to_owned).unwrap_or_else(|| {
