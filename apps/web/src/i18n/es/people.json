@@ -187,7 +187,6 @@
     "chooseASmallerFile": "Seleccione un archivo que respete el límite de tamaño o retire el archivo.",
     "proof": "Prueba",
     "proofHint": "Captura de pantalla o exportación de la consola de administración del sistema de hasta {{size}}. Se guarda como documento de evidencia confidencial.",
-    "proofOptional": "Prueba (opcional)",
     "proofRefused": "No se admite el tipo o el tamaño de este archivo. Seleccione otro archivo.",
     "proofTitle": "Prueba de baja: {{person}}, {{item}}",
     "proofTooLarge": "El archivo supera el límite de {{size}}."
@@ -781,7 +780,6 @@
     "archiveHint": "Dejará de solicitarse y desaparecerá de Mi trabajo. Se conservan las finalizaciones registradas.",
     "archiveTraining": "Archivar formación",
     "proof": "Prueba",
-    "proofOptional": "Prueba (opcional)",
     "proofHint": "Un certificado o un archivo exportado de la herramienta de formación de hasta {{size}}. Se guarda como documento de evidencia confidencial.",
     "proofTooLarge": "Este archivo supera los {{size}}.",
     "chooseASmallerFile": "Seleccione un archivo más pequeño.",

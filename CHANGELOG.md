@@ -385,6 +385,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
   update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
   open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+- A person whose earlier certificate had already lapsed when a training was assigned gets the training's full time,
+  instead of being overdue the same day. A lapsed completion shows its date and can be withdrawn. Upgrade
+  applies migration `0620_training_due_from_assignment`.
 
 ## 0.2.0 (2026-12-23)
 

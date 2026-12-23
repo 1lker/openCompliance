@@ -57,7 +57,7 @@ function todayUtc(): ISODateString {
   return new Date().toISOString().slice(0, 10) as ISODateString;
 }
 
-/** What the end of a person's meta line says: when it is due, or when and how it was completed. */
+/** What the end of a person's meta line says: when it is due, with a completion that has lapsed, or when and how it was completed. */
 function personFacts(person: TrainingPersonStatus) {
   const { completion } = person;
   if (person.state === "complete" && completion) {
@@ -75,6 +75,7 @@ function personFacts(person: TrainingPersonStatus) {
   }
   if (person.state === "excluded") return [translate("trainingPeek.excludedFromTheDirectorySCounts")];
   return [person.dueOn ? <Fragment key="due">{translate("trainingPeek.due")} <DateText value={person.dueOn} /></Fragment> : null,
+    completion ? <Fragment key="done">{translate("trainingPeek.completed")} <DateText value={completion.completedOn} /></Fragment> : null,
     <Fragment key="assigned">{translate("trainingPeek.assigned")} <DateText value={person.assignedOn} /></Fragment>];
 }
 
@@ -274,14 +275,18 @@ export default function TrainingPeek({
                         <MoreMenu
                           alignment="end"
                           label={t("trainingPeek.actions", { name: person.displayName })}
-                          items={person.state === "complete" && person.completion
-                            ? [{ label: t("trainingPeek.withdrawCompletion"), onClick: () => { setError(""); setOpened({ kind: "withdraw", person }); } }]
-                            : [{ label: t("trainingPeek.recordCompletion"), onClick: () => {
+                          items={[
+                            ...(person.state === "complete" ? [] : [{ label: t("trainingPeek.recordCompletion"), onClick: () => {
                               setError("");
                               setCompletedOn(todayUtc());
                               setReference("");
                               setOpened({ kind: "record", person });
-                            } }]}
+                            } }]),
+                            // A completion that has lapsed can be a wrong date, so it can be withdrawn too.
+                            ...(person.completion
+                              ? [{ label: t("trainingPeek.withdrawCompletion"), onClick: () => { setError(""); setOpened({ kind: "withdraw", person }); } }]
+                              : []),
+                          ]}
                         />
                       )}
                       keepsMenuSlot
@@ -334,7 +339,8 @@ export default function TrainingPeek({
             />
             {limits && (
               <FileInput
-                label={t("trainingPeek.proofOptional")}
+                label={t("trainingPeek.proof")}
+                isOptional
                 labelTooltip={t("trainingPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
                 value={file}
                 onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)}

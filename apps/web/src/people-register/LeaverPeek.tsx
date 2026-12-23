@@ -379,7 +379,8 @@ export default function LeaverPeek({
             />
             {limits && (
               <FileInput
-                label={t("leaverPeek.proofOptional")}
+                label={t("leaverPeek.proof")}
+                isOptional
                 labelTooltip={t("leaverPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
                 value={file}
                 onChange={(next) => proofFile.setFile(Array.isArray(next) ? next[0] ?? null : next)}

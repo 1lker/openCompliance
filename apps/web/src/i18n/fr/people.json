@@ -187,7 +187,6 @@
     "chooseASmallerFile": "Choisissez un fichier respectant la taille limite ou retirez le fichier.",
     "proof": "Preuve",
     "proofHint": "Capture d’écran ou export de la console d’administration du système, jusqu’à {{size}}. Le fichier est enregistré comme document de preuve confidentiel.",
-    "proofOptional": "Preuve (facultative)",
     "proofRefused": "Ce fichier est refusé en raison de son type ou de sa taille. Choisissez un autre fichier.",
     "proofTitle": "Preuve de départ : {{person}}, {{item}}",
     "proofTooLarge": "La taille du fichier dépasse {{size}}."
@@ -781,7 +780,6 @@
     "archiveTraining": "Archiver la formation",
     "assignmentDays_many": "{{value}} jours après attribution",
     "proof": "Preuve",
-    "proofOptional": "Preuve (facultative)",
     "proofHint": "Un certificat ou un export de l’outil de formation, jusqu’à {{size}}. Le fichier est enregistré comme document de preuve confidentiel.",
     "proofTooLarge": "La taille du fichier dépasse {{size}}.",
     "chooseASmallerFile": "Choisissez un fichier plus petit.",
