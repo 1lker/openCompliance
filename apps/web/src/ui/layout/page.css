@@ -2216,6 +2216,11 @@ button.oc-list-row-trigger {
   overflow-clip-margin: 3px;
 }
 
+/* A link among a row's facts is a 24 px target (WCAG 2.5.8); the padding of an inline link moves nothing. */
+.oc-list-row-meta .oc-fact > a[href] {
+  padding-block: var(--spacing-0-5);
+}
+
 /* In two-line rows the trigger needs its full height between the status and deadline.
  * Extend the clipping box over its leading padding without moving the avatar. */
 .oc-list-row-meta:has(.oc-owner-field) {
@@ -2939,6 +2944,13 @@ button.oc-list-row-trigger {
 .oc-list-row-summary[data-inline-status] .oc-mark-name > :is(a, span) {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* On the narrowest phones the "⋯" reaches into the page's edge, so a one-word name beside its state is never split. */
+@media (width < 22rem) {
+  .oc-list-row-summary[data-inline-status] > .oc-list-row-head > .oc-list-row-menu {
+    margin-inline-end: calc(-1 * var(--spacing-3));
+  }
 }
 
 .oc-list-row-summary[data-inline-status] .oc-list-row-meta-line {

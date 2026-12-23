@@ -758,6 +758,7 @@
     "groupItems": "{{group}} öğeleri"
   },
   "assignment": {
+    "noEligibleMatch": "Bu iş için gereken yetkiye sahip kişiler arasında bu ad yok",
     "noOwner": "Sorumlu yok",
     "updated": "{{label}} güncellendi.",
     "changed": "Siz açtıktan sonra kayıt değişti.",

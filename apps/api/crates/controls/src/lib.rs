@@ -27,6 +27,7 @@ pub mod isms_registers;
 pub mod new_hires;
 pub mod offboarding;
 pub mod pdf_guard;
+pub mod pdf_load;
 pub mod pdf_process;
 pub mod people_register;
 pub mod people_source;

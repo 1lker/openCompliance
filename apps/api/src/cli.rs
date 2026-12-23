@@ -16,6 +16,7 @@ use open_compliance_audit::trust_center::access_requests::watermark;
 use open_compliance_connectors::saved_settings;
 use open_compliance_controls::{
     control_register::policies::requests as signature_requests, evidence_prechecks,
+    security_questionnaires::form as questionnaire_form,
 };
 use open_compliance_core::release;
 use sqlx::PgPool;
@@ -44,6 +45,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     }
     if arguments == [evidence_prechecks::TEXT_COMMAND] {
         std::process::exit(evidence_prechecks::text_command());
+    }
+    if arguments == [questionnaire_form::FORM_COMMAND] {
+        std::process::exit(questionnaire_form::form_command());
     }
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
