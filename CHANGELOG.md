@@ -234,6 +234,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   or with a role whose name reads like it are still decided on their own. For scripts:
   `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
 - Home and Frameworks load faster in a workspace whose controls share tests with many results.
+- An AI model can read new evidence before a person does and leave a note for the reviewer: whether the file seems to
+  be about what was asked, its date and period, and what seems to be missing, each with its place in the file. It is off
+  until an administrator turns it on in Settings, uses the workspace's own AI model, decides nothing, and never sends
+  restricted documents. A model on your own network works once the server's `OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS`
+  names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
 
 ## 0.2.0 (2026-12-23)
 

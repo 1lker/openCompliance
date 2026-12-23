@@ -117,3 +117,5 @@ export const SEARCH_DEBOUNCE_MS = 150;
 export const ASSET_DESCRIPTION_MAX = 1000;
 /** Most inbox items one request marks as read; the server refuses more with a 400 (`apps/api/crates/views/src/notifications/inbox.rs` `MARK_LIMIT = 100`). */
 export const INBOX_MARK_LIMIT = 100;
+/** Most files the server has one workspace's model read in 24 hours (`apps/api/crates/controls/src/evidence_prechecks.rs` `CHECKS_PER_DAY = 100`). */
+export const PRECHECKS_PER_DAY = 100;

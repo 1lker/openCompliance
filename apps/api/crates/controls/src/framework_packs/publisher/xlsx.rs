@@ -28,6 +28,99 @@ pub(crate) struct Workbook {
     sheets: Vec<(String, String)>,
     shared: Vec<String>,
     visitor: bool,
+    dates: Option<Dates>,
+    is_cut: bool,
+}
+
+/// The day count after 31 December 9999, the last day Excel shows.
+const DAYS_END: f64 = 2_958_466.0;
+
+/// How a workbook stores a date: a day count, shown as a date by the style of its cell.
+struct Dates {
+    /// For each cell style, in order, whether it shows a date.
+    styles: Vec<bool>,
+    day_zero: chrono::NaiveDate,
+}
+
+impl Dates {
+    /// The ISO date a number stands for in a cell with this style.
+    fn shown(&self, style: Option<usize>, value: &str) -> Option<String> {
+        if !self.styles.get(style?).copied()? {
+            return None;
+        }
+        let days: f64 = value.trim().parse().ok()?;
+        // A share of one day is a time, and past the year 9999 Excel shows no date.
+        if !(1.0..DAYS_END).contains(&days) {
+            return None;
+        }
+        let day = self
+            .day_zero
+            .checked_add_days(chrono::Days::new(days as u64))?;
+        Some(day.to_string())
+    }
+}
+
+/// Whether a number format shows a day, month or year. Text in quotes and brackets is left out.
+fn is_date_format(code: &str) -> bool {
+    let mut closing = None;
+    code.chars().any(|character| match closing {
+        Some(end) => {
+            if character == end {
+                closing = None;
+            }
+            false
+        }
+        None => {
+            closing = match character {
+                '"' => Some('"'),
+                '[' => Some(']'),
+                _ => None,
+            };
+            matches!(character, 'y' | 'Y' | 'd' | 'D')
+        }
+    })
+}
+
+/// The number formats Excel builds in that show a date.
+fn is_built_in_date(format: u32) -> bool {
+    matches!(format, 14..=17 | 22 | 27..=31 | 36 | 50..=54 | 57 | 58)
+}
+
+fn date_styles(text: &str) -> Option<Vec<bool>> {
+    let mut reader = Reader::from_str(text);
+    let mut custom = BTreeMap::new();
+    let mut formats = Vec::new();
+    let mut in_cell_styles = false;
+    loop {
+        match reader.read_event().ok()? {
+            Event::Start(element) | Event::Empty(element) => match element.local_name().as_ref() {
+                "numFmt" => {
+                    if let (Some(id), Some(code)) = (
+                        attribute(&element, "numFmtId"),
+                        attribute(&element, "formatCode"),
+                    ) {
+                        custom.insert(id, is_date_format(&code));
+                    }
+                }
+                "cellXfs" => in_cell_styles = true,
+                "xf" if in_cell_styles => {
+                    let id = attribute(&element, "numFmtId").unwrap_or_default();
+                    formats.push(
+                        custom
+                            .get(&id)
+                            .copied()
+                            .unwrap_or_else(|| id.parse().is_ok_and(is_built_in_date)),
+                    );
+                }
+                _ => {}
+            },
+            Event::End(element) if element.local_name().as_ref() == "cellXfs" => {
+                in_cell_styles = false;
+            }
+            Event::Eof => return Some(formats),
+            _ => {}
+        }
+    }
 }
 
 impl Workbook {
@@ -92,7 +185,27 @@ impl Workbook {
             sheets,
             shared,
             visitor,
+            dates: None,
+            is_cut: false,
         })
+    }
+
+    /// Reads a cell styled as a date as `2026-03-31` instead of the day count it is stored as.
+    pub(crate) fn show_dates(&mut self) {
+        let is_1904 = self.archive.text("xl/workbook.xml").is_some_and(|book| {
+            book.contains("date1904=\"1\"") || book.contains("date1904=\"true\"")
+        });
+        let day_zero = if is_1904 {
+            chrono::NaiveDate::from_ymd_opt(1904, 1, 1)
+        } else {
+            chrono::NaiveDate::from_ymd_opt(1899, 12, 30)
+        };
+        self.dates = self
+            .archive
+            .text("xl/styles.xml")
+            .and_then(|styles| date_styles(&styles))
+            .zip(day_zero)
+            .map(|(styles, day_zero)| Dates { styles, day_zero });
     }
 
     pub(crate) fn sheet_names(&self) -> impl Iterator<Item = &str> {
@@ -109,11 +222,22 @@ impl Workbook {
             .1
             .clone();
         let text = self.archive.text(&path)?;
-        sheet_cells(&text, &self.shared, self.visitor)
+        sheet_cells(
+            &text,
+            &self.shared,
+            self.visitor,
+            self.dates.as_ref(),
+            &mut self.is_cut,
+        )
+    }
+
+    /// Whether a sheet read so far has cells past the last row or column that is read.
+    pub(crate) fn is_cut(&self) -> bool {
+        self.is_cut
     }
 }
 
-fn relation_targets(text: &str) -> Option<BTreeMap<String, String>> {
+pub(crate) fn relation_targets(text: &str) -> Option<BTreeMap<String, String>> {
     let mut reader = Reader::from_str(text);
     let mut targets = BTreeMap::new();
     loop {
@@ -209,13 +333,20 @@ fn cell_position(reference: &str) -> Option<(u32, u32)> {
     Some((column - 1, digits.parse().ok()?))
 }
 
-fn sheet_cells(text: &str, shared: &[String], visitor: bool) -> Option<Cells> {
+fn sheet_cells(
+    text: &str,
+    shared: &[String],
+    visitor: bool,
+    dates: Option<&Dates>,
+    is_cut: &mut bool,
+) -> Option<Cells> {
     let mut remaining = VISITOR_CELL_BYTES;
     let mut reader = Reader::from_str(text);
     let mut cells = Cells::new();
     // The position of the cell being read, its type, and the value text gathered so far.
     let mut cell: Option<(u32, u32)> = None;
     let mut kind = String::new();
+    let mut style = None;
     let mut value = String::new();
     let mut in_value = false;
     loop {
@@ -224,6 +355,7 @@ fn sheet_cells(text: &str, shared: &[String], visitor: bool) -> Option<Cells> {
                 "c" => {
                     let (column, row) = cell_position(&attribute(&element, "r")?)?;
                     kind = attribute(&element, "t").unwrap_or_default();
+                    style = attribute(&element, "s").and_then(|style| style.parse().ok());
                     value.clear();
                     cell = Some((column, row));
                 }
@@ -236,7 +368,11 @@ fn sheet_cells(text: &str, shared: &[String], visitor: bool) -> Option<Cells> {
                     let Some((column, row)) = cell.take() else {
                         continue;
                     };
+                    let date = matches!(kind.as_str(), "" | "n")
+                        .then(|| dates?.shown(style, &value))
+                        .flatten();
                     let text = match kind.as_str() {
+                        _ if date.is_some() => date.as_ref()?,
                         "s" => shared.get(value.trim().parse::<usize>().ok()?)?,
                         _ => &value,
                     };
@@ -247,11 +383,17 @@ fn sheet_cells(text: &str, shared: &[String], visitor: bool) -> Option<Cells> {
                             return None;
                         }
                     }
+                    if text.trim().is_empty() {
+                        continue;
+                    }
                     if row > ROWS_MAX {
+                        *is_cut = true;
                         return Some(cells);
                     }
-                    if column < COLUMNS_MAX && !text.trim().is_empty() {
+                    if column < COLUMNS_MAX {
                         cells.entry(row).or_default().insert(column, text.clone());
+                    } else {
+                        *is_cut = true;
                     }
                 }
                 _ => {}

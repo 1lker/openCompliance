@@ -165,6 +165,8 @@
     "ai_assistant_write_refused": "AIアシスタントの変更を拒否",
     "ai_drafting_settings_read": "AI 下書き設定を表示",
     "ai_drafting_settings_saved": "AI 下書き設定を保存",
+    "ai_evidence_reading_on": "AIによる新しい証拠の読み取りをオンにしました",
+    "ai_evidence_reading_off": "AIによる新しい証拠の読み取りをオフにしました",
     "ai_drafting_test_requested": "AI 下書きの接続テストを要求",
     "ai_policy_draft_requested": "方針の下書きを依頼",
     "api_token_change_recorded": "APIトークンで変更記録を送信",

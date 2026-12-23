@@ -1,4 +1,5 @@
 import { availabilityKey } from "../ai-drafting/transport";
+import { precheckAvailabilityKey } from "../evidence-documents/prechecks";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ToggleCard } from "../ui/layout/SettingRow";
@@ -17,6 +18,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { useWorkspaceRead } from "./workspaceReads";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { PRECHECKS_PER_DAY } from "../shared/limits";
 import { reachesSection } from "../workspace-session/capabilities";
 import {
   draftingKey, draftingProviderOf, draftingProviders, readDrafting, saveDrafting, testDrafting, type DraftingSettings,
@@ -61,6 +63,7 @@ function DraftingRow({ access, saved }: { access: WorkspaceAccess; saved: Drafti
     onSuccess: (result) => {
       cache.setQueryData(draftingKey(access), result);
       void cache.invalidateQueries({ queryKey: availabilityKey(access), exact: true });
+      void cache.invalidateQueries({ queryKey: precheckAvailabilityKey(access), exact: true });
       setRemoving(undefined);
       toast.done(t("settings.removedKey"));
     },
@@ -68,10 +71,11 @@ function DraftingRow({ access, saved }: { access: WorkspaceAccess; saved: Drafti
   });
   return (
     <>
-      <SettingsGroup title={t("settings.drafting")} meta={<Text color="secondary">{saved.enabled ? t("settings.on") : t("settings.off")}</Text>}
+      <SettingsGroup title={t("settings.drafting")} meta={<Text color="secondary">{[saved.enabled ? t("settings.on") : t("settings.off"),
+        ...(saved.evidencePrechecks ? [t("settings.readsEvidence")] : [])].join(" · ")}</Text>}
         actions={
           <>
-            {saved.enabled && <Button label={t("settings.test")} variant="secondary" isLoading={test.isPending}
+            {(saved.enabled || saved.evidencePrechecks) && <Button label={t("settings.test")} variant="secondary" isLoading={test.isPending}
               isDisabled={!!editing || !!removing} onClick={() => test.mutate()} />}
             <Button label={t("settings.configure")} variant="secondary" onClick={() => setEditing(saved)} />
             {saved.hasKey && <MoreMenu label={t("settings.draftingActions")} alignment="end" items={[{
@@ -82,7 +86,7 @@ function DraftingRow({ access, saved }: { access: WorkspaceAccess; saved: Drafti
         }
       />
       {removing && <ConfirmDialog
-        cancelLabel={t("cancel")} title={t("settings.confirmRemove")} description={t("settings.keyNeeded")}
+        cancelLabel={t("cancel")} title={t("settings.confirmRemove")} description={removing.evidencePrechecks ? t("settings.keyNeededEvidence") : t("settings.keyNeeded")}
         actionLabel={t("settings.removeKey")} isBusy={remove.isPending} onClose={() => setRemoving(undefined)}
         error={remove.isError ? t("settings.removeFailed") : undefined}
         onConfirm={() => remove.mutate(removing)} />}
@@ -94,7 +98,13 @@ function DraftingRow({ access, saved }: { access: WorkspaceAccess; saved: Drafti
 function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved: DraftingSettings; close: () => void }) {
   const { t } = useTranslation("workspace-admin");
   const [enabled, setEnabled] = useState(saved.enabled);
-  const [baseUrl, setBaseUrl] = useState(saved.baseUrl);
+  const [evidencePrechecks, setEvidencePrechecks] = useState(saved.evidencePrechecks);
+  const [baseUrl, setAddress] = useState(saved.baseUrl);
+  // Evidence goes to another address only once it is turned on again for that address.
+  const setBaseUrl = (address: string) => {
+    setAddress(address);
+    if (saved.evidencePrechecks) setEvidencePrechecks(false);
+  };
   const [provider, setProvider] = useState<string | undefined>(() => draftingProviderOf(saved.baseUrl));
   const hosted = draftingProviders.find((option) => option.value === provider);
   const chooseProvider = (value: string) => {
@@ -109,19 +119,20 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
   const toast = useActionToast();
   // The server saves a pasted full address without the path it adds to each call.
   const changedEndpoint = baseUrl.trim().replace(/\/+$/, "").replace(/\/chat\/completions$/, "").replace(/\/+$/, "") !== saved.baseUrl;
-  const dirty = enabled !== saved.enabled || changedEndpoint || model.trim() !== saved.model || !!apiKey;
+  const dirty = enabled !== saved.enabled || evidencePrechecks !== saved.evidencePrechecks || changedEndpoint || model.trim() !== saved.model || !!apiKey;
 
   // Keep the key out of mutation variables, which the query cache retains.
   const save = useMutation({
     gcTime: 0,
     mutationFn: () => saveDrafting(access, {
-      enabled, baseUrl: baseUrl.trim(), model: model.trim(), version: saved.version,
+      enabled, evidencePrechecks, baseUrl: baseUrl.trim(), model: model.trim(), version: saved.version,
       apiKey: apiKey || undefined,
     }),
     onSuccess: (result) => {
       setApiKey("");
       cache.setQueryData(draftingKey(access), result);
       void cache.invalidateQueries({ queryKey: availabilityKey(access), exact: true });
+      void cache.invalidateQueries({ queryKey: precheckAvailabilityKey(access), exact: true });
       close();
       toast.done(t("settings.draftSaved"));
     },
@@ -144,6 +155,10 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
       isSubmitDisabled={!dirty || !baseUrl.trim() || !model.trim()}>
       <ToggleCard title={t("settings.enable")} checked={enabled} onChange={setEnabled} disabled={busy}
         description={t("settings.disclosure")} />
+      <ToggleCard title={t("settings.readEvidence")} checked={evidencePrechecks} onChange={setEvidencePrechecks} disabled={busy}
+        isDescriptionShown description={t("settings.readEvidenceDisclosure", {
+          address: baseUrl.trim() || t("settings.addressBelow"), limit: PRECHECKS_PER_DAY,
+        })} />
       <Selector label={t("settings.provider")} placeholder={t("settings.chooseProvider")} value={provider}
         options={[...draftingProviders.map(({ value, label }) => ({ value, label })),
           { value: "other", label: t("settings.otherProvider") }]}
