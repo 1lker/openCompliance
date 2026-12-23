@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{TrustCenterDocumentAccess, UnprovenStatus, public_download_path};
+use super::{
+    TrustCenterDocumentAccess, UnprovenStatus, proof_expiry::EXPIRED, public_download_path,
+};
 use crate::{
     AppError, ErrorCode,
     errors::{self, conflict, invalid},
@@ -98,7 +100,7 @@ pub struct FrameworkSetting {
 
 /// The `FROM` clause of a workspace's active framework packs as `p`, joined to what the Trust
 /// Center says about each as `f`.
-const ACTIVE_FRAMEWORKS: &str = "framework_packs p
+pub(super) const ACTIVE_FRAMEWORKS: &str = "framework_packs p
     JOIN LATERAL (
         SELECT a.active FROM framework_pack_activations a
         WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
@@ -441,7 +443,8 @@ pub(crate) async fn load_frameworks(
         .map_err(errors::database_unavailable)
 }
 
-/// Every active framework as visitors see it: a certificate shows only while it is published.
+/// Every active framework as visitors see it: a certificate shows only while it is published and valid.
+/// A framework stated as compliant whose certificate expired is listed by name only.
 pub(crate) async fn load_public_frameworks(
     connection: &mut PgConnection,
     slug: &str,
@@ -455,10 +458,11 @@ pub(crate) async fn load_public_frameworks(
         certificate_id: Option<String>,
         certificate_title: Option<String>,
         certificate_access: Option<TrustCenterDocumentAccess>,
+        expired: bool,
     }
     let statement = format!(
         "SELECT p.origin, p.framework, p.name, f.status, t.id AS certificate_id, t.public_title AS certificate_title,
-                t.access AS certificate_access
+                t.access AS certificate_access, {EXPIRED} AS expired
          FROM {ACTIVE_FRAMEWORKS}
          LEFT JOIN trust_center_documents t
            ON (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
@@ -471,9 +475,25 @@ pub(crate) async fn load_public_frameworks(
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
+    // One status is stated for a whole framework, so an expired part takes it from every part.
+    let expired_families: Vec<&'static str> = rows
+        .iter()
+        .filter(|row| row.expired && row.status == Some(FrameworkStatus::Compliant))
+        .filter_map(|row| family_of(row.origin, &row.framework).map(|family| family.name))
+        .collect();
     let frameworks = rows
         .into_iter()
-        .map(|row| {
+        .map(|mut row| {
+            let family = family_of(row.origin, &row.framework).map(|family| family.name);
+            if row.expired {
+                row.certificate_id = None;
+            }
+            if row.status == Some(FrameworkStatus::Compliant)
+                && (row.expired || family.is_some_and(|name| expired_families.contains(&name)))
+            {
+                row.status = None;
+                row.certificate_id = None;
+            }
             let certificate = match (
                 row.certificate_id,
                 row.certificate_title,
@@ -489,7 +509,7 @@ pub(crate) async fn load_public_frameworks(
                 _ => None,
             };
             (
-                family_of(row.origin, &row.framework).map(|family| family.name),
+                family,
                 PublicFramework {
                     name: row.name,
                     mark: (row.origin == Origin::Shipped).then_some(row.framework.clone()),

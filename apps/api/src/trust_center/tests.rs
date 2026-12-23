@@ -1484,6 +1484,59 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "framework_status_undecided");
     assert_eq!(shown().await, (false, Some("compliant".into())));
+
+    // A proof past its last valid day takes "Compliant" off the public page and gives it back once
+    // renewed. Program management is told once for each day, also when the sweep runs again.
+    sqlx::query(
+        "INSERT INTO trust_center_settings
+             (workspace_id, title, updated_by_member_id, frameworks_enabled, public_visible)
+         VALUES ($1, 'Northwind', 'priya', true, true)
+         ON CONFLICT (workspace_id) DO UPDATE SET frameworks_enabled = true, public_visible = true",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let today = chrono::Utc::now().date_naive();
+    let mut told = Vec::new();
+    for (days, expired, status, kind) in [
+        (-1, true, Value::Null, "trust_center_proof_expired"),
+        (0, false, json!("compliant"), "trust_center_proof_expiring"),
+    ] {
+        let (answer, updated) = call_json(
+            &fx.app,
+            Method::PUT,
+            &format!("/api/trust-center/documents/{pub_c_id}"),
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace, "memberId": "priya",
+                "validUntil": today + chrono::Duration::days(days)
+            })),
+        )
+        .await;
+        assert_eq!(answer, StatusCode::OK, "{updated}");
+        assert_eq!(updated["document"]["expired"], expired, "{updated}");
+        let path = format!("/api/public/trust-center/{}", fx.workspace);
+        let (_, page) = call_json(&fx.app, Method::GET, &path, None, None).await;
+        assert_eq!(page["frameworks"][0]["name"], "Proven framework", "{page}");
+        assert_eq!(page["frameworks"][0]["status"], status, "{page}");
+        assert_eq!(page["frameworks"][0]["certificate"].is_null(), expired);
+        told.push(kind.to_owned());
+        for _ in 0..2 {
+            super::proof_expiry::sweep(&fx.pool, Some(&fx.workspace))
+                .await
+                .unwrap();
+        }
+        let events: Vec<String> = sqlx::query_scalar(
+            "SELECT event_kind FROM notification_events
+             WHERE workspace_id = $1 AND event_kind LIKE 'trust_center_proof_%' ORDER BY id",
+        )
+        .bind(&fx.workspace)
+        .fetch_all(&fx.pool)
+        .await
+        .unwrap();
+        assert_eq!(events, told);
+    }
     let (status, withdrawn) = withdraw(Some("unset")).await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
     assert_eq!(shown().await, (true, None));

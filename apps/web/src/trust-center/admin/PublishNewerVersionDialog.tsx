@@ -8,6 +8,7 @@ import type { ApiError, WorkspaceAccess } from "../../api";
 import { classificationLabels, type Classification, type DocumentVersion } from "../../evidence-documents/transport";
 import { workspaceHref } from "../../routes/paths";
 import { useServerError } from "../../ui/feedback";
+import { DateField, toDateValue } from "../../ui/DateField";
 import { formatCount, formatDate } from "../../ui/format";
 import { PageFailure } from "../../ui/layout";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
@@ -51,11 +52,12 @@ export default function PublishNewerVersionDialog({
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onAccessChange: (error?: ApiError) => void;
   onClose: () => void;
-  onSubmit: (input: { version: number; confirmNonPublicDisclosure?: boolean }) => void;
+  onSubmit: (input: { version: number; validUntil?: string | null; confirmNonPublicDisclosure?: boolean }) => void;
 }) {
   const { t } = useTranslation("trust-center");
   const canReadDocuments = reachesSection(access, "evidenceDocuments");
   const [selectedVersion, setSelectedVersion] = useState<number>();
+  const [validUntil, setValidUntil] = useState(publishedDoc.validUntil ?? "");
   const [pendingConfirm, setPendingConfirm] = useState<PendingVersionConfirm | null>(null);
   const wasBusyRef = useRef(busy);
   const latestOnAccessChangeRef = useRef(onAccessChange);
@@ -108,6 +110,9 @@ export default function PublishNewerVersionDialog({
             ? t("publish.which")
             : undefined;
 
+  /** Sent only when it changed, so an end nobody touched stays. */
+  const changedEnd = validUntil !== (publishedDoc.validUntil ?? "") ? { validUntil: validUntil || null } : {};
+
   function submit() {
     if (busy || disabledReason || !chosenVersion) return;
     const detail = versionsQuery.data?.detail.document;
@@ -121,7 +126,7 @@ export default function PublishNewerVersionDialog({
       return;
     }
     serverError.submitted();
-    onSubmit({ version: chosenVersion.version });
+    onSubmit({ version: chosenVersion.version, ...changedEnd });
   }
 
   return (
@@ -171,6 +176,7 @@ export default function PublishNewerVersionDialog({
             )}
           />
         ) : (
+          <>
           <Selector
             label={t("document.version")}
             placeholder={t("publish.chooseVersion")}
@@ -187,6 +193,16 @@ export default function PublishNewerVersionDialog({
             }))}
             isDisabled={busy}
           />
+          <DateField
+            label={t("document.validUntil")}
+            description={t("document.validUntilHint")}
+            value={toDateValue(validUntil)}
+            onChange={(value) => { setValidUntil(value ?? ""); serverError.edited(); }}
+            hasClear
+            isOptional
+            isDisabled={busy}
+          />
+          </>
         )}
       </FormDialog>
       <OverlayPresence value={pendingConfirm}>
@@ -216,6 +232,7 @@ export default function PublishNewerVersionDialog({
                 serverError.submitted();
                 onSubmit({
                   version: pending.version.version,
+                  ...changedEnd,
                   confirmNonPublicDisclosure: true,
                 });
               }}

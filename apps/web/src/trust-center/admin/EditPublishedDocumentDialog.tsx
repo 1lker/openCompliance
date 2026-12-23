@@ -1,4 +1,5 @@
-import { formatCount } from "../../ui/format";
+import { DateField, toDateValue } from "../../ui/DateField";
+import { formatCount, formatDate } from "../../ui/format";
 import { i18n } from "../../i18n";
 import { useTranslation } from "react-i18next";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -40,6 +41,8 @@ export interface EditPublishedDocumentInput {
   publicSummary: string | null;
   /** Present only when the operator changed who can download the document. */
   access?: TrustCenterDocumentAccess;
+  /** Present only when it changed; null clears the last valid day. */
+  validUntil?: string | null;
   /** The operator confirmed that a non-public document becomes a public download. */
   confirmNonPublicDisclosure?: boolean;
 }
@@ -49,6 +52,7 @@ type FormState = {
   publicTitle: string;
   publicSummary: string;
   access: TrustCenterDocumentAccess;
+  validUntil: string;
   version: number;
 };
 
@@ -57,6 +61,7 @@ function formState(document: TrustCenterDocument): FormState {
     publicTitle: document.publicTitle,
     publicSummary: document.publicSummary ?? "",
     access: document.access ?? "public",
+    validUntil: document.validUntil ?? "",
     version: document.documentVersion,
   };
 }
@@ -117,6 +122,7 @@ export default function EditPublishedDocumentDialog({
   const [publicTitle, setPublicTitle] = useState(publishedDoc.publicTitle);
   const [publicSummary, setPublicSummary] = useState(publishedDoc.publicSummary ?? "");
   const [documentAccess, setDocumentAccess] = useState<TrustCenterDocumentAccess>(publishedDoc.access ?? "public");
+  const [validUntil, setValidUntil] = useState(publishedDoc.validUntil ?? "");
   const [touchedTitle, setTouchedTitle] = useState(false);
   const [touchedSummary, setTouchedSummary] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -198,18 +204,20 @@ export default function EditPublishedDocumentDialog({
       { key: "publicTitle", label: t("document.title"), show: (values) => values.publicTitle },
       { key: "publicSummary", label: t("document.summary"), show: (values) => values.publicSummary || t("page.empty") },
       { key: "access", label: t("document.who"), show: (values) => t(values.access === "public" ? "document.anyone" : "document.request") },
+      { key: "validUntil", label: t("document.validUntil"), show: (values) => values.validUntil ? formatDate(values.validUntil) : t("page.empty") },
     ];
     const opened = formState(publishedDoc);
     const merged = mergeSavedChanges(
       opened,
       formState(saved),
-      { publicTitle, publicSummary, access: documentAccess, version: opened.version },
+      { publicTitle, publicSummary, access: documentAccess, validUntil, version: opened.version },
       fields,
     );
     setPublishedDoc(saved);
     setPublicTitle(merged.draft.publicTitle);
     setPublicSummary(merged.draft.publicSummary);
     setDocumentAccess(merged.draft.access);
+    setValidUntil(merged.draft.validUntil);
     setSavedChanges(merged.changes);
     // Changed and changed back: there is nothing to name, and what was entered can be saved again.
     setChangedBack(merged.changes.length === 0);
@@ -239,6 +247,7 @@ export default function EditPublishedDocumentDialog({
       publicTitle: trimmedTitle,
       publicSummary: trimmedSummary || null,
       ...(documentAccess !== (publishedDoc.access ?? "public") ? { access: documentAccess } : {}),
+      ...(validUntil !== (publishedDoc.validUntil ?? "") ? { validUntil: validUntil || null } : {}),
     };
     if (becomesPublic && classification && requiresDisclosureConfirm(classification)) {
       setPendingDisclosure({ classification, input });
@@ -322,6 +331,15 @@ export default function EditPublishedDocumentDialog({
             description={t("document.existing")}
           />
         </RadioList>
+        <DateField
+          label={t("document.validUntil")}
+          description={t("document.validUntilHint")}
+          value={toDateValue(validUntil)}
+          onChange={(value) => { setValidUntil(value ?? ""); serverError.edited(); }}
+          hasClear
+          isOptional
+          isDisabled={busy}
+        />
         {becomesPublic && documentQuery.isError && (
           <PageFailure
             kind="load"

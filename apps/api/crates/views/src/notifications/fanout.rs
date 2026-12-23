@@ -426,6 +426,13 @@ fn message_for(
             K::AuditRequestAnswered => format!("Your audit request {title} was answered"),
             K::AuditRequestReturned => format!("An auditor returned the answer to {title}"),
             K::AuditCompleted => format!("The auditor completed the audit {title}"),
+            K::TrustCenterProofExpiring => {
+                let day = payload_text(first, "validUntil").unwrap_or_default();
+                format!("{title}, a proof on your Trust Center, is valid until {day}")
+            }
+            K::TrustCenterProofExpired => {
+                format!("{title} expired, so your Trust Center no longer says \"Compliant\" for it")
+            }
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")
             }

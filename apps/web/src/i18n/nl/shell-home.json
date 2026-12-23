@@ -802,7 +802,9 @@
     "auditRequestAnswered": "Auditverzoek beantwoord",
     "auditRequestReturned": "Auditantwoord teruggestuurd",
     "auditRequestMessage": "Bericht bij auditverzoek",
-    "auditCompleted": "Audit afgerond"
+    "auditCompleted": "Audit afgerond",
+    "trustCenterProofExpiring": "Bewijs in het Trust Center verloopt binnenkort",
+    "trustCenterProofExpired": "Bewijs in het Trust Center verlopen"
   },
   "inbox": {
     "accessEnded": "Je hebt geen toegang meer tot dit record",
@@ -1979,7 +1981,9 @@
     "audit_request_answered": "Uw auditverzoek {{title}} is beantwoord",
     "audit_request_returned": "Een auditor stuurde het antwoord op {{title}} terug",
     "audit_request_message": "Er is een nieuw bericht bij het auditverzoek {{title}}",
-    "audit_completed": "De auditor heeft de audit {{title}} afgerond"
+    "audit_completed": "De auditor heeft de audit {{title}} afgerond",
+    "trust_center_proof_expiring": "Een bewijs in uw Trust Center verloopt binnenkort: {{title}}",
+    "trust_center_proof_expired": "Een bewijs in uw Trust Center is verlopen: {{title}}"
   },
   "mention": {
     "control": "{{author}} noemde je in een opmerking bij de maatregel {{title}}.",

@@ -802,7 +802,9 @@
     "auditRequestAnswered": "Denetim isteği yanıtlandı",
     "auditRequestReturned": "Denetim yanıtı geri gönderildi",
     "auditRequestMessage": "Denetim isteği mesajı",
-    "auditCompleted": "Denetim tamamlandı"
+    "auditCompleted": "Denetim tamamlandı",
+    "trustCenterProofExpiring": "Trust Center dayanağının süresi doluyor",
+    "trustCenterProofExpired": "Trust Center dayanağının süresi doldu"
   },
   "inbox": {
     "accessEnded": "Bu kayda artık erişimin yok",
@@ -1979,7 +1981,9 @@
     "audit_request_answered": "Denetim isteğiniz yanıtlandı: {{title}}",
     "audit_request_returned": "Denetçi yanıtı geri gönderdi: {{title}}",
     "audit_request_message": "Denetim isteğinde yeni mesaj var: {{title}}",
-    "audit_completed": "Denetçi denetimi tamamladı: {{title}}"
+    "audit_completed": "Denetçi denetimi tamamladı: {{title}}",
+    "trust_center_proof_expiring": "Trust Center’daki bir dayanağın süresi yakında doluyor: {{title}}",
+    "trust_center_proof_expired": "Trust Center’daki bir dayanağın süresi doldu: {{title}}"
   },
   "mention": {
     "control": "{{author}} şu kontrol ile ilgili bir yorumda sizden bahsetti: {{title}}.",

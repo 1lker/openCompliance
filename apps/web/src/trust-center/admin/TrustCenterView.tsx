@@ -340,6 +340,7 @@ export default function TrustCenterView({
       publicTitle: input.publicTitle,
       publicSummary: input.publicSummary,
       access: input.access,
+      validUntil: input.validUntil,
       confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
     });
     if (isTrustCenterFailure(result)) {
@@ -368,13 +369,14 @@ export default function TrustCenterView({
   async function handlePublishNewerVersion(
     doc: TrustCenterDocument,
     source: ActionSource,
-    input: { version: number; confirmNonPublicDisclosure?: boolean },
+    input: { version: number; validUntil?: string | null; confirmNonPublicDisclosure?: boolean },
   ) {
     setEditDocError("");
     const result = await vm.updateDocument({
       id: doc.id,
       expectedUpdatedAt: doc.updatedAt ?? doc.publishedAt,
       version: input.version,
+      validUntil: input.validUntil,
       confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
     });
     if (isTrustCenterFailure(result)) {

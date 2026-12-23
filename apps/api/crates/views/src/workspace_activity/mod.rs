@@ -507,12 +507,14 @@ pub(crate) enum TrustCenterDocumentChangedField {
     Summary,
     Version,
     Access,
+    ValidUntil,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ActivityTrustCenterDocumentUpdate {
-    /// Which fields changed in the in-place update (`title`, `summary`, `version`, or `access`).
+    /// Which fields changed in the in-place update (`title`, `summary`, `version`, `access` or
+    /// `valid_until`).
     pub(crate) changed_fields: Vec<TrustCenterDocumentChangedField>,
     /// The previously published evidence document version when `version` changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]

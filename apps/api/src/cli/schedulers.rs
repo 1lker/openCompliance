@@ -199,6 +199,11 @@ pub(super) async fn start_and_layer(
         background.then(|| tokio::spawn(offboarding::run_overdue_sweep(state.pool.clone())));
     let overdue_access_reviews = background
         .then(|| tokio::spawn(access_reviews::work::run_overdue_sweep(state.pool.clone())));
+    let ending_proofs = background.then(|| {
+        tokio::spawn(crate::trust_center::proof_expiry::run_sweep(
+            state.pool.clone(),
+        ))
+    });
     let receipt_cleanup = background.then(|| {
         tokio::spawn(
             open_compliance_core::route_guard::record_writes::run_cleanup(state.pool.clone()),
@@ -904,6 +909,7 @@ pub(super) async fn start_and_layer(
         new_hire_checklists,
         people_source_schedule,
         overdue_access_reviews,
+        ending_proofs,
         access_review_schedule,
         receipt_cleanup,
         evidence_retention_job,

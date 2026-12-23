@@ -306,7 +306,9 @@ pub(crate) fn limit_fields(
                             | "access_review_assigned"
                             | "access_review_overdue"
                             | "access_review_not_started"
-                            | "audit_requests_added",
+                            | "audit_requests_added"
+                            | "trust_center_proof_expiring"
+                            | "trust_center_proof_expired",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("new_hire_overdue") => "A new hire step is overdue",

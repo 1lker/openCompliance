@@ -823,7 +823,9 @@
     "auditRequestAnswered": "Risposta a una richiesta di audit",
     "auditRequestReturned": "Risposta di audit restituita",
     "auditRequestMessage": "Messaggio su una richiesta di audit",
-    "auditCompleted": "Audit completato"
+    "auditCompleted": "Audit completato",
+    "trustCenterProofExpiring": "Documento a supporto del Trust Center in scadenza",
+    "trustCenterProofExpired": "Documento a supporto del Trust Center scaduto"
   },
   "inbox": {
     "accessEnded": "Non hai più accesso a questo record",
@@ -2021,7 +2023,9 @@
     "audit_request_answered": "La sua richiesta di audit {{title}} ha ricevuto risposta",
     "audit_request_returned": "Un auditor ha restituito la risposta a {{title}}",
     "audit_request_message": "C’è un nuovo messaggio sulla richiesta di audit {{title}}",
-    "audit_completed": "L’auditor ha completato l’audit {{title}}"
+    "audit_completed": "L’auditor ha completato l’audit {{title}}",
+    "trust_center_proof_expiring": "Un documento a supporto del suo Trust Center scade a breve: {{title}}",
+    "trust_center_proof_expired": "Un documento a supporto del suo Trust Center è scaduto: {{title}}"
   },
   "mention": {
     "control": "{{author}} L’ha menzionata in un commento sul controllo {{title}}.",

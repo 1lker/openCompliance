@@ -1,5 +1,5 @@
 import type { WorkspaceAccess } from "../api";
-import { ControlScopeError } from "../controls/transport";
+import { ControlScopeError, isControlDate } from "../controls/transport";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
@@ -154,6 +154,8 @@ function isTrustCenterDocument(value: unknown): value is TrustCenterDocument {
     && typeof value.publicTitle === "string"
     && (value.publicSummary === null || typeof value.publicSummary === "string")
     && isDocumentAccess(value.access)
+    && (value.validUntil === null || isControlDate(value.validUntil))
+    && typeof value.expired === "boolean"
     && isDocumentStatus(value.status)
     && isTimestamp(value.publishedAt)
     && isPerson(value.publishedBy)
@@ -335,6 +337,7 @@ export async function publishTrustCenterDocument(
     ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
     ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
     ...(input.access && input.access !== "public" ? { access: input.access } : {}),
+    ...(input.validUntil ? { validUntil: input.validUntil } : {}),
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/documents`, access, {
     method: "POST",
@@ -360,6 +363,7 @@ export async function updateTrustCenterDocument(
     ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
     ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
     ...(input.access !== undefined ? { access: input.access } : {}),
+    ...(input.validUntil !== undefined ? { validUntil: input.validUntil } : {}),
     expectedUpdatedAt: input.expectedUpdatedAt,
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/documents/${encodeURIComponent(input.id)}`, access, {
