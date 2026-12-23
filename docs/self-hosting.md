@@ -109,11 +109,11 @@ The overlay mounts the URL as a read-only Compose secret and leaves the bundled 
 
 ## Database connections
 
-Each server process opens PostgreSQL connections as requests need them, up to 20, and closes the ones that stay idle. At startup it reads how many connections PostgreSQL admits for its role and database, and opens half of them when that is fewer than 20, but at least 5 when the database admits that many. The log then says how many it uses.
+Each server process opens PostgreSQL connections as requests need them, up to 20, and closes the ones that stay idle. At startup it reads how many connections PostgreSQL admits for its role and database, and opens half of them when they are fewer than 40, but at least 5 when the database admits that many. The log then says how many it uses.
 
 Set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` to a whole number of at least 5 to choose the number yourself. Any other value stops startup, and `check-deployment` reports it as `databaseConnections: invalid`. The server keeps your number even when PostgreSQL admits fewer, and logs a warning.
 
-A request waits about 8 seconds for its connections; a few that need a further one can wait longer. One that gets none answers `503` with `{"error":"server_busy"}` and a `Retry-After` header. The app repeats a read once by itself. A stopped or unreachable PostgreSQL gives the same answer, so check first that it runs. Then look at its log:
+A request waits about 8 seconds for its connections; a few that need a further one can wait longer. One that gets none answers `503` with `{"error":"server_busy"}` and a `Retry-After` header. The app repeats a read once by itself. A PostgreSQL that refuses connections gives the same answer, so check first that it runs. Then look at its log:
 
 - It says `too many clients already` or `too many connections`: **lower** the setting. PostgreSQL refuses connections the server still expects to open, and a higher number makes that worse.
 - It says neither: raise the setting. A server with few processor cores gains little from more than the default, because the queries then wait for each other.

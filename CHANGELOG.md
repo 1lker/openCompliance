@@ -175,7 +175,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   document field shows all documents again after a search is cleared.
 - More people can open Home at the same time. The server opens up to 20 database connections instead of 5, and a
   request that still gets none after about 8 seconds answers `503 server_busy` instead of `500 access_unavailable`. In a
-  large workspace that can still happen when about 20 people open Home at the same moment. A database that admits fewer
+  large workspace that can still happen when many people open Home at the same moment. A database that admits fewer
   than 40 connections gets half of them used, and never fewer than 5. If other applications share your database, set
   `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database connections](docs/self-hosting.md#database-connections)).
 - Permission change: a member who is only an approver can now read the ISO 27001 Statement of Applicability and the
