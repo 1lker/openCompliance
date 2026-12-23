@@ -79,6 +79,7 @@ import { CreateEngagementVendors, type ChosenVendor } from "./CreateEngagementVe
 import { useAssuranceChoices } from "./useAssuranceChoices";
 import { useReviewerDirectory } from "./useReviewerDirectory";
 import { useStableRequestId } from "./useStableRequestId";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 function effectiveSelections(selections: AuditSelection[], samples: WindowSample["samples"] = []) {
   return canonicalizeSelections([...selections, ...samples.map((sample) => ({ kind: "check" as const, ...sample }))]);
@@ -244,12 +245,6 @@ function CreateEngagementIso27001Choices({
 
 function refusalSummary(count: number) {
   return translate("counts.selectedRecordCannotBeIncluded", { count, value: inlineCount(count) });
-}
-
-function joinList(items: readonly string[]): string {
-  if (items.length <= 1) return items[0] ?? "";
-  if (items.length === 2) return translate("valueAndValueNext", { value: items[0], valueNext: items[1] });
-  return translate("valueAndValueNext2", { value: items.slice(0, -1).join(", "), valueNext: items[items.length - 1] });
 }
 
 /** The operating period being entered, kept while a point-in-time type is chosen. */
@@ -675,10 +670,8 @@ function CreateEngagementForm({
   const windowValid = !windowSample || (windowFits(windowSample.window, windowFrom, periodUntil)
     && (windowSample.window.populationCount === 0 || windowSample.samples.length > 0));
   const canonicalWindow = useMemo(() => (windowSample ? canonicalWindowSample(windowSample) : undefined), [windowSample]);
-  const canSubmit = titleValid
-    && assuranceValid
-    && periodValid
-    && accessValid
+  const scopeStepValid = titleValid && assuranceValid && periodValid && accessValid;
+  const canSubmit = scopeStepValid
     && evidenceCount >= 1
     && pendingCheckCount === 0
     && effectiveCount <= MAX_ENGAGEMENT_SELECTIONS
@@ -691,29 +684,10 @@ function CreateEngagementForm({
     || assurance.pack !== undefined || assurance.scopeEntries.length > 0 || asOfOn !== "" || periodDates.from !== ""
     || periodDates.until !== "" || accessStartsOn !== "" || accessEndsOn !== "" || restrictedExportClasses.length > 0
     || effectiveCount > 0;
-  const scopeMissing = [
-    !titleValid && auditT("aTitle"),
-    !assuranceValid && auditT("theAuditType"),
-    !periodValid && (pointInTime ? auditT("theAsOfDate") : auditT("aValidUTCPeriod")),
-    !accessValid && auditT("theAuditTeamSAccessDates"),
-  ].filter((entry): entry is string => Boolean(entry));
-  const missing = [
-    ...scopeMissing,
-    evidenceCount < 1 && pendingCheckCount === 0 && auditT("atLeastOneEvidenceSelection"),
-    !windowValid && auditT("aCollectionWindowThatFitsThePeriodWithIts"),
-  ].filter((entry): entry is string => Boolean(entry));
-  const submitDisabledReason = !canSubmit
-    ? (effectiveCount > MAX_ENGAGEMENT_SELECTIONS
-      ? auditT("chooseAtMostLimitSelections", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) })
-      : missing.length > 0
-        ? auditT("addValueToCreateTheEngagement", { value: joinList(missing) })
-        : pendingCheckCount > 0
-          ? auditT("waitingForSelectedChecksToFinishLoading")
-          : undefined)
-    : undefined;
-  const disabledReason = step === "scope"
-    ? (scopeMissing.length > 0 ? auditT("addValueToContinue", { value: joinList(scopeMissing) }) : undefined)
-    : submitDisabledReason;
+  // What no field on this step can fix: too many records, or checks still loading.
+  const blockedReason = effectiveCount > MAX_ENGAGEMENT_SELECTIONS
+    ? auditT("chooseAtMostLimitSelections", { limit: inlineCount(MAX_ENGAGEMENT_SELECTIONS) })
+    : pendingCheckCount > 0 ? auditT("waitingForSelectedChecksToFinishLoading") : undefined;
 
   const normalizedKey = useMemo(
     () =>
@@ -793,7 +767,10 @@ function CreateEngagementForm({
 
   async function handleSubmit() {
     const signal = lifetimeRef.current?.signal;
-    if (!signal || signal.aborted || submittingRef.current || !canSubmit) return;
+    if (!signal || signal.aborted || submittingRef.current) return;
+    // The first step can stop fitting while this one is open: its last day of access may pass at midnight.
+    if (!scopeStepValid) setStep("scope");
+    if (!canSubmit) return;
     // A scope lookup refused while this drawer stays open (it holds what was typed) does not block the next save: the
     // server judges the create again, and a refusal reaches the session as before.
     scopeInvalid.current = false;
@@ -910,7 +887,7 @@ function CreateEngagementForm({
   }
 
   function continueToEvidence() {
-    if (submitting || scopeMissing.length > 0) return;
+    if (submitting) return;
     setSubmitError("");
     setStep("evidence");
   }
@@ -923,6 +900,17 @@ function CreateEngagementForm({
 
   const onEvidenceStep = step === "evidence";
 
+  const { showMissing, missingStatus } = useMissingInput(onEvidenceStep
+    ? (pendingCheckCount > 0 || effectiveCount > MAX_ENGAGEMENT_SELECTIONS ? null
+      : evidenceCount < 1 ? ["evidence", auditT("addValueToCreateTheEngagement", { value: auditT("atLeastOneEvidenceSelection") })]
+        : !windowValid ? ["window", auditT("addValueToCreateTheEngagement", { value: auditT("aCollectionWindowThatFitsThePeriodWithIts") })] : null)
+    : !titleValid ? ["title", title.trim() ? auditT("titleMustBe1To160PrintableCharacters") : auditT("enterATitle")]
+      : assurance.type === undefined ? ["type", auditT("chooseTheAuditType2")]
+        : !periodValid ? [pointInTime ? "asOf" : isValidIsoDate(periodDates.from) ? "until" : "from",
+          auditT("addValueToContinue", { value: pointInTime ? auditT("theAsOfDate") : auditT("aValidUTCPeriod") })]
+          : !assuranceValid ? ["firm", auditT("useAtMostLimitCharacters", { limit: inlineCount(TITLE_MAX) })]
+            : !accessValid ? [isValidIsoDate(accessStartsOn) ? "accessEnd" : "accessStart",
+              auditT("addValueToContinue", { value: auditT("theAuditTeamSAccessDates") })] : null, step);
   return (
     <FormDrawer title={auditT("createAuditEngagement")} size="wide"
       subtitle={onEvidenceStep ? auditT("step2Of2Evidence") : auditT("step1Of2ScopeAndAccess")}
@@ -931,8 +919,8 @@ function CreateEngagementForm({
       onSubmit={() => void (onEvidenceStep ? handleSubmit() : continueToEvidence())}
       submitLabel={onEvidenceStep ? auditT("createEngagement") : auditT("continue")}
       isSubmitting={onEvidenceStep && submitting}
-      isDirty={isDirty} isSubmitDisabled={onEvidenceStep && !canSubmit}
-      disabledReason={disabledReason}
+      isDirty={isDirty}
+      onMissing={showMissing} disabledReason={onEvidenceStep ? blockedReason : undefined}
       onBack={onEvidenceStep ? backToScope : undefined}
       isBackDisabled={onEvidenceStep ? pendingCheckCount > 0 : undefined}
       error={submitError || undefined} formRef={formRef}>
@@ -1022,6 +1010,7 @@ function CreateEngagementForm({
                 onPendingCountChange={setPendingCheckCount}
                 onAuthFailure={guardAccess}
               />
+              <MissingNote status={missingStatus("evidence")} />
             </FormSection>
 
             <FormSection>
@@ -1069,6 +1058,7 @@ function CreateEngagementForm({
                 }}
                 onRemove={() => setWindowSample(undefined)}
               />
+              <MissingNote status={missingStatus("window")} />
             </FormSection>
           </AsOfDateContext.Provider>
         </ContentStack>
@@ -1080,14 +1070,13 @@ function CreateEngagementForm({
               value={title}
               onChange={setTitle}
               isDisabled={submitting}
-              status={
-                title.trim().length > 0 && !titleValid
+              status={missingStatus("title") ?? (title.trim().length > 0 && !titleValid
                   ? { type: "error", message: auditT("titleMustBe1To160PrintableCharacters") }
-                  : undefined
-              }
+                  : undefined)}
             />
 
             <EngagementAssuranceFields
+              typeStatus={missingStatus("type")}
               access={access}
               value={assurance}
               onChange={setAssurance}
@@ -1100,7 +1089,7 @@ function CreateEngagementForm({
               dates={(
                 pointInTime ? (
                   <DateField
-                    label={auditT("asOf")}
+                    label={auditT("asOf")} status={missingStatus("asOf")}
                     labelTooltip={auditT("utcEvidenceDatedUpToAndIncludingThisDay")}
                     value={asDate(asOfOn)}
                     onChange={(next) => setAsOfOn(next ?? "")}
@@ -1109,7 +1098,7 @@ function CreateEngagementForm({
                 ) : (
                   <FormRow>
                     <DateField
-                      label={auditT("auditPeriodStart")}
+                      label={auditT("auditPeriodStart")} status={missingStatus("from")}
                       labelTooltip={auditT("utcFirstIncludedDay")}
                       value={asDate(periodDates.from)}
                       onChange={(next) => setPeriodFrom(next ?? "")}
@@ -1124,7 +1113,7 @@ function CreateEngagementForm({
                       status={
                         isValidIsoDate(periodDates.from) && isValidIsoDate(periodDates.until) && periodDates.from > periodDates.until
                           ? { type: "error", message: auditT("periodEndMustBeOnOrAfterPeriodStart") }
-                          : undefined
+                          : missingStatus("until")
                       }
                     />
                   </FormRow>
@@ -1136,7 +1125,7 @@ function CreateEngagementForm({
           <FormSection title={auditT("auditTeamAccess")} description={auditT("whenTheAuditTeamCanOpenThisEngagementAnd")}>
             <FieldPair>
               <DateField
-                label={auditT("accessStarts")}
+                label={auditT("accessStarts")} status={missingStatus("accessStart")}
                 labelTooltip={auditT("utcFirstDayOfAccess")}
                 value={asDate(accessStartsOn)}
                 onChange={(next) => setAccessStartsOn(next ?? "")}
@@ -1153,7 +1142,7 @@ function CreateEngagementForm({
                     ? { type: "error", message: auditT("accessCannotEndBeforeTodayUTC") }
                     : isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn > accessEndsOn
                       ? { type: "error", message: auditT("accessMustEndOnOrAfterTheDayIt") }
-                      : undefined
+                      : missingStatus("accessEnd")
                 }
               />
             </FieldPair>

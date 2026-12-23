@@ -182,7 +182,7 @@ export function readDate(scope: TestScopeState): string | null {
 
 /** Whether only accounts or repositories an auditor is not shown hold the test back: no cause or step can be told then. */
 export function heldBackByUnsharedAccounts(entry: TestCatalogEntry) {
-  const gaps = entry.scopes.filter((scope) => scope.result === "insufficient_evidence");
+  const gaps = entry.scopes.filter((scope) => !scope.lapsed && scope.result === "insufficient_evidence");
   return gaps.length > 0 && gaps.every(isUnshared);
 }
 

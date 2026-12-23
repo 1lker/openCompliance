@@ -10,10 +10,15 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use crate::{
-    access::Member, capabilities::Capability,
+    access::{self, Member},
+    capabilities::Capability,
     control_register::evidence_requests::roles::ASSIGNEES,
-    notification_events::NotificationCategory, route_guard::READ_CHECKS_OR_APPROVE,
+    notification_events::NotificationCategory,
+    route_guard::READ_CHECKS_OR_APPROVE,
 };
+
+/// A member changed how notices reach them; what they chose stays in their own settings.
+const EVENT_MEMBER_CHOICES_CHANGED: &str = "member_notifications_changed";
 
 /// How events of one kind reach a member.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -251,7 +256,7 @@ pub fn resolve_in_app(member: Option<bool>, workspace: Option<bool>) -> bool {
 }
 
 /// A stored choice for one category, by channel; a channel left `None` follows the default.
-#[derive(Clone, Debug, FromRow)]
+#[derive(Clone, Debug, Eq, FromRow, PartialEq)]
 pub struct Stored {
     pub category: String,
     pub email: Option<String>,
@@ -295,7 +300,7 @@ pub async fn member_choices(
 ) -> Result<Vec<Stored>, sqlx::Error> {
     sqlx::query_as(
         "SELECT category, email, in_app FROM member_notification_preferences
-         WHERE workspace_id = $1 AND member_id = $2",
+         WHERE workspace_id = $1 AND member_id = $2 ORDER BY category",
     )
     .bind(workspace)
     .bind(member)
@@ -321,6 +326,42 @@ pub async fn cadence(
         .as_deref()
         .and_then(DigestCadence::parse)
         .unwrap_or(DigestCadence::Daily))
+}
+
+/// Everything a member chose about notices: per category, and how often the digest comes.
+#[derive(Eq, PartialEq)]
+pub struct Chosen(Vec<Stored>, DigestCadence);
+
+pub async fn chosen(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Chosen, sqlx::Error> {
+    Ok(Chosen(
+        member_choices(connection, workspace, member).await?,
+        cadence(connection, workspace, member).await?,
+    ))
+}
+
+/// Records in Activity that the member's choices are no longer `before`; saving the same choices
+/// again records nothing.
+pub async fn record_change(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    before: &Chosen,
+) -> Result<(), sqlx::Error> {
+    if chosen(connection, workspace, member).await? == *before {
+        return Ok(());
+    }
+    access::event(
+        connection,
+        workspace,
+        member,
+        EVENT_MEMBER_CHOICES_CHANGED,
+        None,
+    )
+    .await
 }
 
 /// Saves a member's choice for one category on both channels. A channel whose choice equals the

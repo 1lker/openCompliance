@@ -184,7 +184,6 @@
     "withdrawItem": "La conferma per {{name}} resta agli atti ma non ha più valore. La voce viene riaperta.",
     "withdrawRemoval": "La conferma per {{name}} resta agli atti ma non ha più valore. La rimozione viene riaperta.",
     "auditSample": "Campione di audit",
-    "chooseASmallerFile": "Selezionare un file entro il limite di dimensione o rimuovere il file.",
     "proof": "Prova",
     "proofHint": "Screenshot o esportazione dalla console di amministrazione del sistema, fino a {{size}}. Il file viene salvato come documento di evidenza riservato.",
     "proofOptional": "Prova (facoltativa)",
@@ -335,6 +334,7 @@
     "ownChecklist": "Non è possibile rimuovere la propria lista. Chiedere a qualcun altro.",
     "dismissReason": "Motivo",
     "dismissReasonExample": "In azienda da anni, aggiunto per errore",
+    "reasonNeeded": "Inserire un motivo.",
     "trackOffHint": "Il passaggio viene chiuso dove è ancora aperto. Quelle liste mostrano chi lo ha rimosso."
   },
   "managerDialog": {
@@ -784,7 +784,6 @@
     "proofOptional": "Prova (facoltativa)",
     "proofHint": "Un certificato o un file esportato dallo strumento di formazione, fino a {{size}}. Il file viene conservato come documento di evidenza riservato.",
     "proofTooLarge": "Il file supera {{size}}.",
-    "chooseASmallerFile": "Scegliere un file più piccolo.",
     "proofRefused": "File non accettato per tipo o dimensioni. Scegliere un altro file.",
     "proofTitle": "Corso completato: {{person}}, {{title}}",
     "activity": "Attività",
@@ -1244,6 +1243,7 @@
     "worksHereHint": "Ad esempio, qualcuno in congedo. Lo chiediamo di nuovo se l'account cambia.",
     "notAPerson": "Non è una persona di questa azienda",
     "notAPersonHint": "Una casella condivisa, un account di servizio o un ospite. Resta fuori dall'elenco.",
+    "chooseAnswer": "Scegliere una risposta.",
     "lastDay": "Ultimo giorno",
     "lastDayEach": "L'ultimo giorno di ogni persona è quello già registrato, o quello in cui il suo account è stato sospeso o eliminato.",
     "reviewAccounts": "Controlla gli account",

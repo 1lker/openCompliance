@@ -331,7 +331,7 @@ export function ActiveFrameworkPeek({
                   label: t("activeSince"),
                   value: pack.activation ? <Text><DateText value={pack.activation.recordedAt} /></Text> : undefined,
                 },
-                { label: t("readiness"), value: readiness },
+                { label: t("requirementsMet"), value: readiness },
                 { label: t("coverage"), value: coverage },
               ]}
             />

@@ -14,6 +14,7 @@ import { describedItem, SearchPicker } from "../ui/pickers/SearchPicker";
 import { addNewHire, type NewHireRecord } from "./newHiresTransport";
 import { rememberNewHires } from "./queries";
 import { listPeople, type RegisterPerson } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 function option(person: RegisterPerson) {
   return describedItem(person.id, personName(person), person.email ?? "");
@@ -42,6 +43,7 @@ export default function AddNewHireDialog({ access, onClose, onAdded, onScopeErro
     onError: (failure) => { if (failure instanceof ControlScopeError || isAuthError(failure)) onScopeError(failure); },
   });
   const code = apiErrorCode(save.error);
+  const { showMissing, missingStatus } = useMissingInput(!person ? ["person", t("newHires.choosePerson")] : !startOn ? ["startOn", t("newHires.enterStartDate")] : null);
   return (
     <FormDialog
       title={t("newHires.add")}
@@ -49,7 +51,7 @@ export default function AddNewHireDialog({ access, onClose, onAdded, onScopeErro
       onSubmit={() => person && startOn && save.mutate({ personId: person.id, startOn })}
       submitLabel={t("newHires.add")}
       isSubmitting={save.isPending}
-      disabledReason={!person ? t("newHires.choosePerson") : !startOn ? t("newHires.enterStartDate") : undefined}
+      onMissing={showMissing}
       error={!save.error ? undefined
         : code === "new_hire_already_tracked" ? t("newHires.alreadyTracked")
           : code === "new_hire_date_invalid" ? t("newHires.invalidStartDate")
@@ -57,7 +59,7 @@ export default function AddNewHireDialog({ access, onClose, onAdded, onScopeErro
     >
       <SearchPicker<RegisterPerson>
         access={access}
-        label={t("newHires.person")}
+        label={t("newHires.person")} status={missingStatus("person")}
         isDisabled={save.isPending}
         value={person ? option(person) : null}
         toItem={option}
@@ -78,7 +80,7 @@ export default function AddNewHireDialog({ access, onClose, onAdded, onScopeErro
           loadFailed: t("managerDialog.couldNotLoadPeople"),
         }}
       />
-      <DateField label={t("newHires.startDate")} value={startOn} isDisabled={save.isPending}
+      <DateField label={t("newHires.startDate")} status={missingStatus("startOn")} value={startOn} isDisabled={save.isPending}
         onChange={(day) => { save.reset(); setStartOn(day); }} />
     </FormDialog>
   );

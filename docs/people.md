@@ -33,7 +33,7 @@ A departure comes from your source of people, or from **Mark left** in the perso
 
 **Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late.
 
-If the departure was a mistake, use **Undo departure** in the leaver's side panel. It opens the app membership that closed with it again.
+If the departure was a mistake, use **Undo departure** in the leaver's side panel. It also opens the app membership that closed with the departure, unless something else ended it. [When somebody leaves](sign-in-and-access.md#when-somebody-leaves) lists what comes back and what does not.
 
 ## Assign trainings
 

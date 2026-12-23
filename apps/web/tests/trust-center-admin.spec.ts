@@ -7,6 +7,7 @@ import {
 } from "../src/trust-center/types";
 import { person } from "./support/people";
 import { notifications } from "./support/toast";
+import { expectPressNamesMissingField } from "./support/submitReason";
 
 const operator: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -168,7 +169,8 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   const drawer = page.getByRole("dialog", { name: "Publish document" });
   await expect(drawer).toBeVisible();
   const submitButton = drawer.getByRole("button", { name: "Publish document", exact: true });
-  await expect(submitButton).toBeDisabled();
+  await expectPressNamesMissingField(drawer, submitButton);
+  expect(publishRequests).toHaveLength(0);
 
   await drawer.getByRole("combobox", { name: "Evidence document", exact: true }).click();
   await page.getByRole("option", { name: "SOC 2 Type II Report" }).click();

@@ -76,8 +76,10 @@ export function GapGuidance({ entry, showScope = false, stepsSaid = false }: {
   const actions = gapActions(entry, !showScope && entry.scopes.length > 1);
   const provider = providerDisplay[entry.provider].label;
   const permissions = actions.has(gapStep("missing_permission")) ? entry.permissions : [];
-  // Nothing was assessed in part where no run has read the target yet.
-  const isPartlyRead = entry.scopes.some((item) => item.result === "insufficient_evidence" && !isUnreadTarget(item) && !isUnshared(item));
+  // Nothing was assessed in part where no run has read the target yet, and a lapsed result has no step here.
+  const isPartlyRead = entry.scopes.some((item) => (
+    item.result === "insufficient_evidence" && !item.lapsed && !isUnreadTarget(item) && !isUnshared(item)
+  ));
   const scope = isPartlyRead ? entry.resourceScope.trim() || entry.current.checks.trim() : "";
   return (
     <TightStack>

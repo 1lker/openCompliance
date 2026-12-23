@@ -25,6 +25,7 @@ import { ReadinessText } from "../ui/status/ReadinessText";
 import { requirementKey, type ControlRequirement } from "./controlRequirementTransport";
 import type { ReloadOutcome } from "./useControlRequirements";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 type CoverageFilter = "no_control" | "mapped";
 
@@ -342,16 +343,12 @@ export default function MapRequirementDrawer({
   const packsError = packs.isError && !isAuthError(packs.error);
   const noActivePacks = packs.data !== undefined && activePacks.length === 0;
   const submitLabel = selectedIds.length > 1 ? t("map1Requirements", { value: formatCount(selectedIds.length) }) : t("mapRequirement");
-  const missing = noActivePacks
-    ? t("activateAFrameworkFirst")
-    : !chosenPack
-      ? packs.isPending ? "" : t("chooseAnActiveFramework")
-      : selectedIds.length === 0
-        ? !loadingReqs && !reqsError && requirements && mappableRequirements.length === 0
-          ? t("allRequirementsInThisFrameworkAreAlreadyMapped")
-          : t("chooseAtLeastOneRequirement")
-        : "";
+  const blocked = noActivePacks ? t("activateAFrameworkFirst")
+    : chosenPack && selectedIds.length === 0 && !loadingReqs && !reqsError && requirements && mappableRequirements.length === 0
+      ? t("allRequirementsInThisFrameworkAreAlreadyMapped") : undefined;
 
+  const { showMissing, missingStatus } = useMissingInput(!chosenPack ? ["framework", t("chooseAnActiveFramework")]
+    : selectedIds.length === 0 ? ["requirements", t("chooseAtLeastOneRequirement")] : null, isOpen);
   return (
     <FormDrawer
       isOpen={isOpen}
@@ -362,8 +359,8 @@ export default function MapRequirementDrawer({
       onSubmit={() => void submit()}
       submitLabel={submitLabel}
       isSubmitting={busy}
-      isSubmitDisabled={packs.isPending || loadingReqs || selectedIds.length === 0}
-      disabledReason={missing || undefined}
+      isSubmitDisabled={packs.isPending || loadingReqs}
+      onMissing={showMissing} disabledReason={blocked}
       isDirty={selectedIds.length > 0}
       error={error || undefined}
     >
@@ -387,7 +384,7 @@ export default function MapRequirementDrawer({
       {!noActivePacks && (
         <>
           <Selector
-            label={t("framework")}
+            label={t("framework")} status={missingStatus("framework")}
             options={packOptions}
             value={chosenFamily ? familyValue(chosenFamily.id) : selectedPackKey}
             onChange={handleFrameworkChange}
@@ -435,6 +432,7 @@ export default function MapRequirementDrawer({
               noMatchText={t("noRequirementsMatchThisSearch")}
             />
           )}
+          <MissingNote status={missingStatus("requirements")} />
         </>
       )}
       {chosenPack && (

@@ -15,7 +15,7 @@ Rules: [feedback.md](../../../docs/design/reference/feedback.md) §4.5 and "Load
 - `EmptyState` from `ui/states`: title says what is missing (`No incidents recorded yet`, `No vendors match`); at most
   one sentence (what will appear or what to do); at most one action, a secondary `Button` or an `ActionLink`, never
   ghost. A first-run empty register shows the page's create action as a secondary `Button` for members who may create
-  (product owner, 18 Dec 2026); a filtered or paged-out one shows its own way out (`Clear filters`, the first page).
+  (product owner, 18 Dec 2026), marked `data-create-action="true"` so the page header leaves its own copy out; a filtered or paged-out one shows its own way out (`Clear filters`, the first page).
 - Look comes from the host (`placement`): on the page a blank slate in a dashed frame (1 px, 16 px radius, faint top-down wash; Linear), centred; in a titled `Region` or a record's
   section the same frame, compact; only inside a card or a floating panel (peek, drawer, dialog, popover, Home card) quiet
   and start-aligned with no frame. An empty Settings pane is framed and centred. Never a bare "No … yet" `Text`

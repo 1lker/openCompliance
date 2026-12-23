@@ -760,6 +760,7 @@
     "groupItems": "{{group}}の項目"
   },
   "assignment": {
+    "noEligibleMatch": "必要な権限を持つ人の中に、この名前に一致する人はいません",
     "noOwner": "責任者なし",
     "updated": "{{label}}を更新しました。",
     "changed": "開いた後に記録が変更されました。",

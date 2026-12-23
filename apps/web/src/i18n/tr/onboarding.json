@@ -105,6 +105,7 @@
     "administrator": "Yönetici",
     "emailed": "Bitirdiğinizde her kişiye oturum açma bağlantısı e-postayla gönderilir.",
     "links": "Bitirdiğinizde her kişi için iletmeniz gereken bir oturum açma bağlantısı alırsınız.",
+    "localLinks": "Bitirdiğinizde her kişi için bir giriş bağlantısı alırsınız. Sunucunun başkalarının ulaşabileceği bir adresi olana kadar bağlantılar yalnızca bu bilgisayarda açılır.",
     "skipped_one": "{{count}} satırda kullanılabilir e-posta adresi yok; dışarıda bırakıldı.",
     "skipped_other": "{{count}} satırda kullanılabilir e-posta adresi yok; dışarıda bırakıldı.",
     "skip": "Şimdilik atla",

@@ -3280,6 +3280,7 @@ a:has(.oc-break-at-separators) {
   background: none;
   color: inherit;
   font-family: inherit;
+  text-align: start;
   cursor: pointer;
 }
 

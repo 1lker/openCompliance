@@ -108,12 +108,12 @@ function isMemberCursor(value: string) {
   return rest.length === 0 && (rank === "0" || rank === "1" || rank === "2") && isValidId(memberId);
 }
 
-function isRole(value: unknown): value is MemberRole {
+export function isRole(value: unknown): value is MemberRole {
   return typeof value === "string" && value in memberRoles;
 }
 
 /** An operator's presets, each one the matrix knows; absent or empty for an external member. */
-function isPresetList(value: unknown): boolean {
+export function isPresetList(value: unknown): value is MemberPreset[] | undefined {
   return value === undefined
     || (Array.isArray(value) && value.every((preset) => typeof preset === "string" && Object.hasOwn(memberPresets, preset)));
 }

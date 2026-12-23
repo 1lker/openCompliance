@@ -772,6 +772,7 @@
     "groupItems": "Elementi di {{group}}"
   },
   "assignment": {
+    "noEligibleMatch": "Nessuno con l’autorizzazione necessaria corrisponde a questo nome",
     "noOwner": "Nessun responsabile",
     "updated": "{{label}} aggiornato.",
     "changed": "Il record è cambiato dall’apertura.",

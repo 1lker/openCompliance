@@ -59,16 +59,15 @@ export function RecordFixDrawer({
   }
 
   const trimmedTitle = title.trim();
-  const missing = !file ? t("chooseTheFixDocument") : !trimmedTitle ? t("nameTheFixDocument") : undefined;
-  const fileError = chosenFileError(file, fileLimits);
+  const fileError = file ? chosenFileError(file, fileLimits) : t("chooseTheFixDocument");
 
   const isDirty = file !== null || title !== "" || classification !== "internal";
   const label = isReplacing ? t("replaceFix") : t("recordFix");
 
   function handleSubmit() {
-    if (busy || !file || missing) return;
+    if (busy) return;
     setSubmitted(true);
-    if (fileError) return;
+    if (!file || fileError || !trimmedTitle) return;
     requestIdRef.current ??= createRequestId("req");
     onSubmit({ file, title: trimmedTitle, classification, requestId: requestIdRef.current });
   }
@@ -82,7 +81,6 @@ export function RecordFixDrawer({
       submitLabel={label}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing}
       error={error || undefined}
     >
       <FormSection isDescriptionShown title={t("document")} description={isReplacing ? t("replacesTheUnverifiedFixDocumentEarlierFixDocuments") : t("uploadsTheFixDocumentSoProgramManagementCan")}>
@@ -101,7 +99,7 @@ export function RecordFixDrawer({
           }}
         />
         <TextInput
-          label={t("documentTitle")}
+          label={t("documentTitle")} status={submitted && !trimmedTitle ? { type: "error", message: t("nameTheFixDocument") } : undefined}
           value={title}
           isDisabled={busy}
           onChange={(next) => {
