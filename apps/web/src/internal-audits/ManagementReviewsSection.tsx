@@ -410,7 +410,7 @@ export default function ManagementReviewsSection({
                 }
               />
             ) : list.loaded ? (
-              <OcEmptyState variant="first-use" headingLevel={2}
+              <OcEmptyState variant="first-use" keepsFilters headingLevel={2}
                 hint={operator
                   ? t("recordAManagementReviewWithAttendeesRequiredReview")
                   : t("managementReviewsSelectedInYourAuditEngagementsAppear")}

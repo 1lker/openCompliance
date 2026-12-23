@@ -717,7 +717,7 @@ export default function ChangeRegisterView({
             actions={<Button label={t("changes.clearFilters")} variant="secondary" onClick={clearFilters} />}
           />
         ) : (
-          <OcEmptyState variant="first-use" headingLevel={2}
+          <OcEmptyState variant="first-use" keepsFilters headingLevel={2}
             hint={canCreate
               ? t("changes.emptyHelp")
               : canApproveChanges(access) ? t("changes.approverEmptyHelp") : t("changes.auditEmptyHelp")}
