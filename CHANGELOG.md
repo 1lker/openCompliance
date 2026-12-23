@@ -122,8 +122,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
   link, instead of one mail per policy.
 - An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
-  edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
-  stays possible.
+  edit since the last independent approval counts, not only the latest one, and so does retiring a record. A
+  single-operator approval stays possible, and what its approver wrote still counts as theirs afterwards.
 - A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
   export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
 - An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
