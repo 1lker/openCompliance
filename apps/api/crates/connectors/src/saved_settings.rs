@@ -784,9 +784,48 @@ pub async fn is_configured<'e>(
     scope: Scope<'_>,
     connection: &'static Connection,
 ) -> Result<bool, sqlx::Error> {
+    Ok(setup(executor, scope, connection).await?.configured)
+}
+
+/// The setting that names the account a connector reads, for the connectors whose saved secret may
+/// be kept while it changes. Every other connector refuses a save that would read another account.
+const ACCOUNT_SETTINGS: [(Provider, &str); 5] = [
+    (
+        Provider::Anthropic,
+        "OPEN_COMPLIANCE_ANTHROPIC_ORGANIZATION",
+    ),
+    (Provider::Clerk, "OPEN_COMPLIANCE_CLERK_INSTANCE_ID"),
+    (Provider::Confluence, "OPEN_COMPLIANCE_CONFLUENCE_SITE"),
+    (Provider::Openai, "OPEN_COMPLIANCE_OPENAI_ORGANIZATION"),
+    (Provider::Zendesk, "OPEN_COMPLIANCE_ZENDESK_SUBDOMAIN"),
+];
+
+/// What a connector is set up to read, before or after a save.
+pub struct Setup {
+    /// Whether it has every setting it needs ([`is_configured`]).
+    pub configured: bool,
+    /// The account its settings name ([`ACCOUNT_SETTINGS`]).
+    pub account: Option<String>,
+}
+
+/// What `connection` is set up to read now.
+pub async fn setup(
+    executor: impl PgExecutor<'_>,
+    scope: Scope<'_>,
+    connection: &'static Connection,
+) -> Result<Setup, sqlx::Error> {
     let from_environment = scope == Scope::Installation
         && environment_credential(connection.provider, &config::environment);
-    Ok(from_environment || configured(&current(executor, scope, connection).await?))
+    let fields = current(executor, scope, connection).await?;
+    let account = ACCOUNT_SETTINGS
+        .iter()
+        .find(|(provider, _)| *provider == connection.provider)
+        .and_then(|(_, key)| fields.iter().find(|field| field.field.key == *key))
+        .and_then(|field| field.value.clone());
+    Ok(Setup {
+        configured: from_environment || configured(&fields),
+        account,
+    })
 }
 
 /// Whether the server's environment connects the installation's `connection` by itself, so removing
@@ -842,11 +881,12 @@ fn configured_where(fields: &[Current], set: impl Fn(&Current) -> bool) -> bool 
             || one_of(|field| field.secret))
 }
 
-/// Records what a save did to the settings the connector needs, given whether it had them before:
-/// since when it lacks them, or since when it has them again. The results read in between count no
-/// more (`connector_result_counts`). A connector that never had them all is left alone. With
-/// `removing`, a member removed the connection itself: what it read counts no more, also when the
-/// server's environment supplies the settings from now on.
+/// Records what a save did to the settings the connector needs, given what it was set up to read
+/// `before`: since when it lacks them, or since when it has them again. The results read in between
+/// count no more (`connector_result_counts`). A connector that never had them all is left alone.
+/// With `removing`, a member removed the connection itself: what it read counts no more, also when
+/// the server's environment supplies the settings from now on. The same holds when the settings
+/// now name another account.
 /// True when this save took them away: the connector has them no more.
 pub async fn record_removal(
     tx: &mut sqlx::PgConnection,
@@ -854,12 +894,12 @@ pub async fn record_removal(
     connection: &'static Connection,
     workspace: &str,
     member_id: &str,
-    before: bool,
+    before: &Setup,
     removing: bool,
 ) -> Result<bool, sqlx::Error> {
     let provider = connection.provider.as_str();
-    let after = is_configured(&mut *tx, scope, connection).await?;
-    if after {
+    let after = setup(&mut *tx, scope, connection).await?;
+    if after.configured {
         sqlx::query(
             "UPDATE connector_settings_removals SET restored_at = statement_timestamp()
              WHERE workspace_id = $1 AND provider = $2 AND restored_at IS NULL",
@@ -869,7 +909,8 @@ pub async fn record_removal(
         .execute(&mut *tx)
         .await?;
     }
-    if before && (removing || !after) {
+    let left = removing || after.account != before.account;
+    if before.configured && (left || !after.configured) {
         sqlx::query(
             "INSERT INTO connector_settings_removals
                  (workspace_id, provider, removed_by_member_id, restored_at)
@@ -878,11 +919,11 @@ pub async fn record_removal(
         .bind(workspace)
         .bind(provider)
         .bind(member_id)
-        .bind(after)
+        .bind(after.configured)
         .execute(tx)
         .await?;
     }
-    Ok(before && !after)
+    Ok(before.configured && !after.configured)
 }
 
 /// Ends the removals of connectors that have their settings again without a save in the app: the

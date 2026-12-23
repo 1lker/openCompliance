@@ -25,7 +25,9 @@ pub async fn claim(
 }
 
 /// Do not infer an identity from a label or change accounts silently. A conflicting
-/// answer clears the verification. A failed read does not affect the connection.
+/// answer clears the verification, and what the connection read until then no longer counts as a
+/// pass (`connector_result_counts`): it was read from the account verified before. A failed read
+/// does not affect the connection.
 pub async fn finish(
     pool: &PgPool,
     workspace: &str,
@@ -39,8 +41,8 @@ pub async fn finish(
             && s.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"-_.,:".contains(&b))
     });
-    let result=sqlx::query(
-        "UPDATE connector_account_identities a
+    sqlx::query_scalar(
+        "WITH finished AS (UPDATE connector_account_identities a
             SET pending=false, lease_until=NULL,
                 conflicted=($4::text IS NOT NULL AND account_id IS NOT NULL AND account_id<>$4),
                 account_id=CASE WHEN $4::text IS NULL THEN account_id
@@ -51,9 +53,12 @@ pub async fn finish(
             AND settings_at IS NOT DISTINCT FROM (SELECT max(updated_at) FROM connector_settings WHERE workspace_id IS NULL AND provider=$2)
             AND NOT EXISTS (SELECT FROM connector_switches WHERE workspace_id IS NULL AND provider=$2)
             AND NOT EXISTS (SELECT FROM connector_inventory WHERE workspace_id=$1 AND provider=$2
-                            AND (disconnected_at IS NOT NULL OR connection_generation<>a.generation))")
-        .bind(workspace).bind(provider.as_str()).bind(request).bind(account).execute(pool).await?;
-    Ok(result.rows_affected() == 1)
+                            AND (disconnected_at IS NOT NULL OR connection_generation<>a.generation))
+          RETURNING a.conflicted),
+         left_behind AS (INSERT INTO connector_settings_removals (workspace_id, provider, restored_at)
+            SELECT $1, $2, statement_timestamp() FROM finished WHERE conflicted)
+         SELECT EXISTS (SELECT 1 FROM finished)")
+        .bind(workspace).bind(provider.as_str()).bind(request).bind(account).fetch_one(pool).await
 }
 
 pub fn tracked(provider: Provider) -> bool {

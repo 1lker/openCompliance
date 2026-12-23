@@ -572,6 +572,7 @@
     "noCurrentResult": "Geen actueel resultaat",
     "resultNoLongerCounts": "{{provider}} is niet verbonden, dus het laatste resultaat telt niet meer.",
     "resultLapsed": "Het laatste resultaat is te oud of dateert van voordat {{provider}} opnieuw is ingesteld, dus het telt niet meer.",
+    "repositoryResultLapsed": "Het laatste resultaat is te oud, de repository valt buiten het bereik, of het dateert van voordat {{provider}} opnieuw is ingesteld, dus het telt niet meer.",
     "sharedEvidence": "Gedeeld bewijs",
     "openSettings": "Testinstellingen openen",
     "openCheck": "Controle openen",

@@ -673,11 +673,17 @@ pub fn aws_account_unread(workspace: &str, provider: &str, rule: &str) -> String
 /// The rule is the same for every reader, so an auditor never reads a higher figure than the
 /// operator.
 fn latest_runs() -> String {
-    let counts = result_counts("$1", "head.provider", "run.status::text", "run.checked_at");
+    let counts = result_counts(
+        "$1",
+        "head.provider",
+        "head.target_id",
+        "run.status::text",
+        "run.checked_at",
+    );
     format!(
         "latest_run AS MATERIALIZED (
          SELECT head.check_id FROM (
-             SELECT DISTINCT ON (provider, rule_id, target_id) provider, rule_id, check_id
+             SELECT DISTINCT ON (provider, rule_id, target_id) provider, rule_id, target_id, check_id
              FROM live_connector_heads
              WHERE workspace_id = $1
              ORDER BY provider, rule_id, target_id, checked_at DESC, check_id DESC
@@ -694,13 +700,20 @@ fn latest_runs() -> String {
 /// again.
 pub const PASS_COUNTS_DAYS: i32 = 8;
 
-/// SQL: whether a connector's `result` (as text) read at `checked_at` counts now, all of them
-/// expressions. The one rule every screen, total and export reads: a failure and insufficient
+/// SQL: whether a connector's `result` (as text) read from `target` at `checked_at` counts now, all
+/// of them expressions. The one rule every screen, total and export reads: a failure and insufficient
 /// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
-/// while no member has disconnected its source, turned it off or removed its settings since.
-pub fn result_counts(workspace: &str, provider: &str, result: &str, checked_at: &str) -> String {
+/// while no member has disconnected its source, turned it off, removed its settings, switched it to
+/// another account or taken its repository out of scope since.
+pub fn result_counts(
+    workspace: &str,
+    provider: &str,
+    target: &str,
+    result: &str,
+    checked_at: &str,
+) -> String {
     format!(
-        "connector_result_counts({workspace}, {provider}, {result}, {checked_at}, \
+        "connector_result_counts({workspace}, {provider}, {target}, {result}, {checked_at}, \
          statement_timestamp(), {PASS_COUNTS_DAYS})"
     )
 }

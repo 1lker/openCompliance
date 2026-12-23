@@ -718,6 +718,7 @@ async fn scheduled_results(
         counts = result_counts(
             "$1",
             "'github'",
+            "latest.target_id",
             "latest.result::text",
             "latest.checked_at",
         ),
@@ -841,6 +842,7 @@ async fn latest_results(
         counts = result_counts(
             "$1",
             "latest.provider",
+            "latest.target_id",
             "latest.result::text",
             "latest.checked_at",
         ),

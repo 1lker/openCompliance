@@ -1192,10 +1192,44 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
     let render = saved_settings::connection(Provider::Render).unwrap();
     let mut tx = pool.begin().await.unwrap();
     let own = saved_settings::Scope::Workspace("south");
-    saved_settings::record_removal(&mut tx, own, render, "south", "sam", true, true)
+    let before = saved_settings::setup(&mut *tx, own, render).await.unwrap();
+    assert!(before.configured);
+    saved_settings::record_removal(&mut tx, own, render, "south", "sam", &before, true)
         .await
         .unwrap();
     tx.commit().await.unwrap();
+    // So does saving another account, and saving the same one again does not.
+    let clerk = saved_settings::connection(Provider::Clerk).unwrap();
+    let encryption = EncryptionSecret::from_bytes(&[9; 32]);
+    for (instance, ended) in [("ins_first", 0), ("ins_first", 0), ("ins_second", 1)] {
+        let changes = [
+            ("OPEN_COMPLIANCE_CLERK_INSTANCE_ID", instance.to_owned()),
+            ("OPEN_COMPLIANCE_CLERK_SECRET_KEY_FILE", key()),
+        ]
+        .map(|(name, value)| (name.to_owned(), saved_settings::Change::Set(value)));
+        let rows = saved_settings::validate(own, clerk, &changes, Some(&encryption)).unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        let before = saved_settings::setup(&mut *tx, own, clerk).await.unwrap();
+        saved_settings::save(&mut tx, own, clerk, "south", "sam", rows)
+            .await
+            .unwrap();
+        saved_settings::record_removal(&mut tx, own, clerk, "south", "sam", &before, false)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let removals: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM connector_settings_removals
+             WHERE provider = 'clerk' AND restored_at IS NOT NULL",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(removals, ended, "{instance}");
+    }
+    sqlx::query("DELETE FROM connector_settings WHERE provider = 'clerk'")
+        .execute(pool)
+        .await
+        .unwrap();
     // A removal ends when the key is saved again, and a later one is its own. Turning the connector
     // off and on above left one that ended in each workspace.
     for key in [None, Some(south_key.as_str()), None] {
@@ -1774,6 +1808,15 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             .await
             .unwrap()
     );
+    // Only the confirmed other account ends what was read before, by no member's hand.
+    let ended: Vec<(Option<String>, bool)> = sqlx::query_as(
+        "SELECT removed_by_member_id, restored_at IS NOT NULL FROM connector_settings_removals
+         WHERE workspace_id = 'globex' AND provider = 'datadog'",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(ended, [(None, true)]);
     sqlx::query("SELECT request_connector_identity('globex','datadog',false)")
         .execute(pool)
         .await

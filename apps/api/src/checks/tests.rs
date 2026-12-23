@@ -89,6 +89,24 @@ async fn counted_everywhere(
     counted
 }
 
+/// Makes the two tied runs results of `target` on `provider`.
+async fn read_from(pool: &PgPool, workspace: &str, provider: &str, target: &str) {
+    sqlx::query(
+        "WITH records AS (
+             UPDATE connector_check_records SET provider = $2, target_id = $3
+             WHERE workspace_id = $1 AND check_id LIKE 'run-_'
+         )
+         UPDATE live_connector_heads SET provider = $2, target_id = $3
+         WHERE workspace_id = $1 AND check_id LIKE 'run-_'",
+    )
+    .bind(workspace)
+    .bind(provider)
+    .bind(target)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 async fn get(app: &Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
     let mut request = Request::get(path);
     if let Some(cookie) = cookie {
@@ -476,6 +494,65 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 .await
                 .unwrap();
         }
+
+        // A repository taken out of scope takes its passes along, on every code host.
+        for (host, target, decide) in [
+            (
+                "github",
+                "42#7",
+                "INSERT INTO github_repositories (workspace_id, installation_id, repository_id,
+                     full_name, accessible, decision, reason, decided_name, decided_by_member_id,
+                     decided_at)
+                 VALUES ($1, 1, 42, 'fixture/api', true, 'out_of_scope', 'Archived',
+                         'fixture/api', 'operator', now())",
+            ),
+            (
+                "gitlab",
+                "42",
+                "INSERT INTO gitlab_projects (workspace_id, project_id, path_with_namespace,
+                     decision, decided_at)
+                 VALUES ($1, 42, 'fixture/api', 'out_of_scope', now())",
+            ),
+            (
+                "bitbucket",
+                "{42}",
+                "INSERT INTO bitbucket_repositories (workspace_id, repository_uuid, slug,
+                     full_name, decision, decided_at)
+                 VALUES ($1, '{42}', 'api', 'fixture/api', 'out_of_scope', now())",
+            ),
+            (
+                "azure_devops",
+                "repo-42",
+                "INSERT INTO azure_devops_repositories (workspace_id, repository_id, project_id,
+                     project_name, name, decision, decided_at)
+                 VALUES ($1, 'repo-42', 'fixture', 'fixture', 'api', 'out_of_scope', now())",
+            ),
+        ] {
+            read_from(&pool, &workspace, host, target).await;
+            let before = counted_everywhere(&app, &operator, &ungranted).await;
+            assert!(before.iter().all(|(_, count)| *count > 0), "{before:?}");
+            sqlx::query(decide)
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+            let after = counted_everywhere(&app, &operator, &ungranted).await;
+            let lost = i64::from(winner == "run-b");
+            for ((reader, count), (_, left)) in before.iter().zip(&after) {
+                assert_eq!(*left, count - lost, "{reader} on {host}");
+            }
+        }
+        sqlx::query(
+            "WITH github AS (DELETE FROM github_repositories WHERE workspace_id = $1),
+                  gitlab AS (DELETE FROM gitlab_projects WHERE workspace_id = $1),
+                  bitbucket AS (DELETE FROM bitbucket_repositories WHERE workspace_id = $1)
+             DELETE FROM azure_devops_repositories WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        read_from(&pool, &workspace, "aws", "target").await;
 
         // Connecting or turning on again does not bring old passes back: it may be another account.
         let before = counted_everywhere(&app, &operator, &ungranted).await;

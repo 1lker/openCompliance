@@ -415,6 +415,7 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
     let counts = crate::checks::result_counts(
         workspace,
         "counted.provider",
+        "target.target_id",
         "ch.status::text",
         "ch.checked_at",
     );
@@ -437,7 +438,7 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
              WHERE test_rule_needed({workspace},listed.provider,listed.rule_id)
          ) counted
          CROSS JOIN LATERAL (
-             SELECT DISTINCT ON (head.target_id) head.check_id FROM live_connector_heads head
+             SELECT DISTINCT ON (head.target_id) head.target_id,head.check_id FROM live_connector_heads head
              WHERE (head.workspace_id,head.provider,head.rule_id)=({workspace},counted.provider,counted.rule_id)
                AND head.target_id NOT LIKE 'prowler:%'
              ORDER BY head.target_id,head.checked_at DESC,head.check_id DESC
