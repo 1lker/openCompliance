@@ -558,6 +558,7 @@ pub(crate) fn settings_run_health(
         CoverageReason::RateLimit,
         CoverageReason::MissingPermission,
         CoverageReason::PaginationGap,
+        CoverageReason::CredentialRefused,
         CoverageReason::SourceUnavailable,
     ]
     .into_iter()
@@ -568,6 +569,7 @@ pub(crate) fn settings_run_health(
     let state = match worst {
         CoverageReason::RateLimit | CoverageReason::PaginationGap => HealthState::Degraded,
         CoverageReason::MissingPermission
+        | CoverageReason::CredentialRefused
         | CoverageReason::SourceUnavailable
         | CoverageReason::OutOfLicence
         | CoverageReason::UnconfirmedRoster

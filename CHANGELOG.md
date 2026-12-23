@@ -64,6 +64,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `0595_new_hires`.
 - When the server cannot read the details of an activity record, it marks that record as unreadable in the Activity
   page, the API and the export instead of refusing the whole page.
+- When the saved key or token of a source no longer works, the test result, the evidence record and the connector's
+  page say so and ask for a current one. They used to say that the source could not be reached. In `/api` answers this
+  is the new coverage reason `credential_refused`; results recorded before keep `source_unavailable`.
 - Everyone who wrote or edited a Statement of Applicability draft is refused as its independent approver, as for a
   policy, not only the person who edited it last. They can still record a single-operator approval. For a draft
   open during the update, the editors come from Activity, so someone whose edit was already purged there is not counted.

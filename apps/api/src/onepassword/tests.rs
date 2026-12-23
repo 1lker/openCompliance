@@ -1868,7 +1868,7 @@ async fn mfa_audit_events_gaps_yield_insufficient_evidence_and_no_coverage() {
         },
         RouterGapCase {
             label: "authentication_empty_403",
-            expected_reason: "source_unavailable",
+            expected_reason: "credential_refused",
             first_pages: vec![Page::empty(StatusCode::FORBIDDEN)],
             page2: None,
         },
