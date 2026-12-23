@@ -531,7 +531,7 @@
     "after": "Tras la aceptación",
     "error": "No se pudo registrar su aceptación. Inténtelo de nuevo.",
     "pageTitle": "{{title}}: documentos compartidos",
-    "nameCharacters": "El registro en PDF no puede mostrar estos caracteres de tu nombre: {{characters}}. Escribe tu nombre en letras latinas."
+    "nameCharacters": "El registro en PDF no puede mostrar estos caracteres de su nombre: {{characters}}. Escriba su nombre en letras latinas."
   },
   "fullName": "Nombre completo",
   "downloadTitle": "Descargar {{title}}",

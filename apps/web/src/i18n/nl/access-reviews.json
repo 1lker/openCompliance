@@ -126,7 +126,7 @@
   "removed": "Verwijderd",
   "pendingHint": "Leg vóór het aftekenen elke wijziging en verwijdering van toegang vast.",
   "signHint": "Teken de beoordeling af om deze als bewijs vast te leggen.",
-  "signTookPart": "U hebt aan deze beoordeling meegewerkt, maar er is geen programmamanager meer die dat niet heeft gedaan. Daarom mag u aftekenen. De afgetekende beoordeling vermeldt dat.",
+  "signTookPart": "Je hebt aan deze beoordeling meegewerkt, maar er is geen programmamanager meer die dat niet heeft gedaan. Daarom mag jij aftekenen. De afgetekende beoordeling vermeldt dat.",
   "sentenceSignerDecided_one": "{{person}} heeft afgetekend en ook over {{formattedCount}} van deze accounts beslist, omdat er geen programmamanager meer was die niet had meegewerkt.",
   "sentenceSignerDecided_other": "{{person}} heeft afgetekend en ook over {{formattedCount}} van deze accounts beslist, omdat er geen programmamanager meer was die niet had meegewerkt.",
   "sentenceSignerTookPart": "{{person}} heeft afgetekend na aan de beoordeling te hebben meegewerkt, omdat er geen programmamanager meer was die niet had meegewerkt.",

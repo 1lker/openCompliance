@@ -1836,7 +1836,7 @@
       "itemsOverdue_one": "{{value}} voce del trattamento è scaduta.",
       "itemsOverdue_many": "{{value}} voci del trattamento sono scadute.",
       "itemsOverdue_other": "{{value}} voci del trattamento sono scadute.",
-      "itemsOpen_one": "{{value}} voce del trattamento su {{total}} è ancora aperta.",
+      "itemsOpen_one": "L’unica voce del trattamento è ancora aperta.",
       "itemsOpen_many": "Voci del trattamento ancora aperte: {{value}} su {{total}}.",
       "itemsOpen_other": "Voci del trattamento ancora aperte: {{value}} su {{total}}."
     },

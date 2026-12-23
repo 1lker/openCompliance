@@ -1758,11 +1758,11 @@
       "acceptanceMissing": "Noch niemand hat die Akzeptanz vorgeschlagen.",
       "ownerAcceptedOnly": "Der Risikoeigentümer hat es akzeptiert. Eine Genehmigung steht aus.",
       "noTreatment": "Es ist keine Behandlung gewählt.",
-      "nothingTreats": "Noch behandelt keine Kontrolle und kein Planpunkt dieses Risiko.",
-      "itemsOverdue_one": "{{value}} Behandlungspunkt ist überfällig.",
-      "itemsOverdue_other": "{{value}} Behandlungspunkte sind überfällig.",
-      "itemsOpen_one": "{{value}} von {{total}} Behandlungspunkt ist noch offen.",
-      "itemsOpen_other": "Noch offene Behandlungspunkte: {{value}} von {{total}}."
+      "nothingTreats": "Noch behandelt keine Maßnahme und kein Planpunkt dieses Risiko.",
+      "itemsOverdue_one": "{{value}} Planpunkt ist überfällig.",
+      "itemsOverdue_other": "{{value}} Planpunkte sind überfällig.",
+      "itemsOpen_one": "Der einzige Planpunkt ist noch offen.",
+      "itemsOpen_other": "Noch offene Planpunkte: {{value}} von {{total}}."
     },
     "overview": "Übersicht",
     "overdueItems": "Überfällig",

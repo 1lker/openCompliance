@@ -3063,10 +3063,10 @@
   },
   "testSelection": {
     "title": "Hangi testler sayılır",
-    "workspace": "Tüm connector'lar",
-    "needed": "Framework'lerimin istedikleri",
+    "workspace": "Tüm entegrasyonlar",
+    "needed": "Çerçevelerimin gerektirdikleri",
     "every": "Tüm testler",
-    "followWorkspace": "Tüm connector'larla aynı",
+    "followWorkspace": "Tüm entegrasyonlarla aynı",
     "saved": "Hangi testlerin sayılacağı kaydedildi",
     "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
     "loading": "Hangi testlerin sayılacağı yükleniyor",

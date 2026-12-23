@@ -45,7 +45,7 @@
     "connect": "「Jira Cloudに接続」を選び、Cloud IDを入力します。スコープ付きAPIトークンとそのアカウントのメールアドレスを入力するか、OAuth 2.0アクセストークンを使ってメールアドレスを空のままにします。サイトのアドレスは任意です。「保存して接続」を選び、各Jiraテストの設定でプロジェクトとステータスを指定します。"
   },
   "slack": {
-    "role": "Slack ワークスペースのオーナーまたは管理者である必要があります。各メンバーの二要素認証の状態は、そのトークンでしか見えません。",
+    "role": "Slack ワークスペースのオーナーまたは管理者である必要があります。各メンバーの2要素認証の状態は、そのトークンでしか見えません。",
     "create": "Create New App > From a manifestを選びます。",
     "manifest": "1つのワークスペースの場合は、このマニフェストを貼り付けます。HTTPSの場合は、リダイレクト先アドレスが含まれています。Enterprise組織の場合は、代わりにセットアップガイドのEnterprise用マニフェストを使います。ワークスペースを選んでNextに進み、設定を確認してCreateを選びます。",
     "credentials": "HTTPSでOAuthを使う場合は、Basic Information > App CredentialsからClient IDとClient Secretをコピーします。どのアドレスでも使えるトークンの場合は、OAuth & Permissions > Install to Workspaceに進んで承認し、OAuth TokensでUser OAuth Token（xoxp-…）をコピーします。Enterpriseでは、Org OwnerまたはAdminが組織全体にインストールする必要があります。",

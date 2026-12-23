@@ -1739,7 +1739,7 @@
     "answeredRequests_one": "回答済みの依頼{{value}}件",
     "openRequests_other": "回答待ちの依頼{{value}}件",
     "answeredRequests_other": "回答済みの依頼{{value}}件",
-    "openRequestsDetail": "監査チームがこの証跡を依頼しました。",
+    "openRequestsDetail": "監査チームがこの証拠を依頼しました。",
     "answeredWaits": "監査チームによる回答の受理を待っています。",
     "answeredCheck": "回答を確認し、受理するか差し戻してください。"
   },

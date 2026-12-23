@@ -1,14 +1,14 @@
 {
   "headings": {
-    "create": "Crea la aplicación",
-    "key": "Genera una clave",
-    "read": "Concede acceso de lectura",
-    "roles": "Asigna los roles",
-    "connect": "Conecta la cuenta",
-    "register": "Registra la aplicación",
-    "add": "Añade los permisos",
-    "consent": "Otorga el consentimiento del administrador",
-    "credential": "Crea las credenciales",
+    "create": "Cree la aplicación",
+    "key": "Genere una clave",
+    "read": "Conceda acceso de lectura",
+    "roles": "Asigne los roles",
+    "connect": "Conecte la cuenta",
+    "register": "Registre la aplicación",
+    "add": "Añada los permisos",
+    "consent": "Otorgue el consentimiento del administrador",
+    "credential": "Cree las credenciales",
     "permissions": "Permisos"
   },
   "googleWorkspace": {

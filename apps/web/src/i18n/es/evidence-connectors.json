@@ -577,7 +577,7 @@
       "title": "Vista previa",
       "loading": "Cargando {{fileName}}",
       "couldNotLoad": "No se pudo cargar el archivo",
-      "tryAgainOrDownload": "Inténtalo de nuevo o descarga el archivo.",
+      "tryAgainOrDownload": "Inténtelo de nuevo o descargue el archivo.",
       "fullScreen": "Pantalla completa",
       "fullScreenOf": "Abrir {{fileName}} en pantalla completa",
       "open": "Vista previa",
@@ -697,7 +697,7 @@
     "checked": "Comprobado el",
     "ownerAssigned": "Responsable asignado",
     "assignOwner": "Asignar responsable",
-    "peopleJoins": "People joins",
+    "peopleJoins": "Vínculos de personas",
     "connection": "Conexión",
     "clearFilters": "Borrar filtros",
     "connector": "Conector",
@@ -794,9 +794,9 @@
     "slack": "Slack",
     "workspace": "Espacio de trabajo",
     "openSlack": "Abrir Slack",
-    "emailDomains": "Email domains",
+    "emailDomains": "Dominios de correo",
     "domains": "Dominios",
-    "openEmailDomains": "Abrir Email domains",
+    "openEmailDomains": "Abrir Dominios de correo",
     "azure": "Azure",
     "subscriptions": "Suscripciones",
     "openAzureConnection": "Abrir conexión de Azure",
@@ -936,7 +936,7 @@
     "spacesAndAnonymousAccess": "Espacios y acceso anónimo",
     "teamMembersAndTwoFactor": "Miembros del equipo y autenticación de dos factores",
     "hrRosterScreeningAndTrainingImports": "Lista de RR. HH. e importaciones de verificaciones de antecedentes y de formación",
-    "openPeopleJoins": "Abrir People joins",
+    "openPeopleJoins": "Abrir Vínculos de personas",
     "needsHRRosterAndImports": "Requiere la lista de RR. HH. e importaciones",
     "connectAnHRSystemAndImportRecords": "Conecte un sistema de RR. HH. e importe registros para ejecutar esta prueba.",
     "actionsFor": "Acciones para {{name}}",
@@ -1564,7 +1564,7 @@
       },
       "CONFLUENCE_SITE": {
         "label": "Sitio",
-        "hint": "La primera parte de tu dirección de Confluence, como example para example.atlassian.net. También sirve pegar la dirección."
+        "hint": "La primera parte de su dirección de Confluence, como example para example.atlassian.net. También sirve pegar la dirección."
       },
       "CONFLUENCE_EMAIL": {
         "label": "Correo de la cuenta",
@@ -2000,7 +2000,7 @@
       },
       "DOPPLER_WORKPLACE_ID": {
         "label": "ID del workplace",
-        "hint": "La parte después de dashboard.doppler.com/workplace/ en tu dirección de Doppler."
+        "hint": "La parte después de dashboard.doppler.com/workplace/ en su dirección de Doppler."
       },
       "DOPPLER_AUDIT_TOKEN_FILE": {
         "label": "Token de auditoría",
@@ -2180,7 +2180,7 @@
       "noCurrentBesides_other": "Otras {{value}} pruebas no tienen un resultado actual.",
       "noCurrentResult": "Sin resultado actual",
       "noneApplies": "Ninguna prueba se aplica a los datos leídos.",
-      "noneNeeded": "Tus marcos no necesitan ninguna de estas pruebas.",
+      "noneNeeded": "Sus marcos no necesitan ninguna de estas pruebas.",
       "noApplicableResults": "Ninguna prueba aplicable tiene aún un resultado.",
       "noTests": "Este conector no tiene pruebas propias.",
       "unavailable": "No se pudieron cargar los resultados de las pruebas.",
@@ -3540,8 +3540,8 @@
       "domainsCount_many": "{{amount}} dominios",
       "domainsCount_other": "{{amount}} dominios",
       "editDomain": "Editar dominio",
-      "emailDomains": "Email domains",
-      "emailDomainsActions": "Acciones de Email domains",
+      "emailDomains": "Dominios de correo",
+      "emailDomainsActions": "Acciones de Dominios de correo",
       "emailDomainsCouldNotBeLoaded": "No se pudieron cargar los dominios de correo.",
       "enterADomain": "Introduzca un dominio.",
       "enterADomainSuchAsExampleComAnd": "Introduzca un dominio como example.com y nombres de claves de firma (DKIM) como google. Los dominios que nunca envían correo no tienen claves de firma.",
@@ -4966,7 +4966,7 @@
       "assignee": "Persona asignada",
       "assigneeAtApproval": "Responsable al aprobar",
       "assigneeAtImplementation": "Responsable al implementar",
-      "historyGap": "El historial no permite verificar una aprobación independiente. Revisa los cambios de estado y asignación en Linear y vuelve a ejecutar la prueba.",
+      "historyGap": "El historial no permite verificar una aprobación independiente. Revise los cambios de estado y asignación en Linear y vuelva a ejecutar la comprobación.",
       "approverOwnedAtApproval": "Al aprobarse el cambio, estaba asignado a quien lo aprobó.",
       "approverOwnedAtImplementation": "Al implementarse el cambio, estaba asignado a quien lo aprobó.",
       "unassigned": "Sin asignar",
@@ -5923,7 +5923,7 @@
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance solo lee la lista de miembros y no escribe nada en Slack.",
       "noSSOInThisWorkspace": "No usamos SSO en este espacio de trabajo de Slack",
       "noSSOThenTwoFactorOffFails": "En ese caso, un miembro con la autenticación de dos factores desactivada no supera las pruebas de dos factores. Sin esto, Slack no puede mostrar si inicia sesión mediante SSO y las pruebas quedan sin decidir.",
-      "nothingWasReadDisconnectAndConnectAgain": "La última ejecución no leyó nada. Desconecta Slack desde el menú de la página y vuelve a conectarlo.",
+      "nothingWasReadDisconnectAndConnectAgain": "La última ejecución no leyó nada. Desconecte Slack desde el menú de la página y vuelva a conectarlo.",
       "ourIdentityProviderEnforcesMFA": "Nuestro proveedor de identidad exige MFA",
       "ownersAndAdminsUseTwoFactorAuthentication": "Los responsables y administradores usan autenticación de dos factores",
       "ownersAndAdminsWithinTheLimit": "Número de responsables y administradores dentro del límite",
@@ -5958,7 +5958,7 @@
       "slackTestsDidNotRunTryAgain": "No se ejecutaron las pruebas de Slack. Inténtelo de nuevo",
       "slackTestsRan": "Se ejecutaron las pruebas de Slack",
       "testsRead": "Datos que leen las pruebas",
-      "testsNotReadRecordInsufficientEvidence": "Las pruebas que no pudieron leer lo que necesitan registran evidencia insuficiente. Vuelve a ejecutar las pruebas.",
+      "testsNotReadRecordInsufficientEvidence": "Las pruebas que no pudieron leer lo que necesitan registran evidencia insuficiente. Vuelva a ejecutar las pruebas.",
       "testsThatNeedMissingScopesRecordInsufficientEvidence": "Las pruebas que requieren permisos pendientes registran evidencia insuficiente hasta que Slack los conceda.",
       "theConnectionCouldNotBeReadTryAgain": "No se pudo leer la conexión. Inténtelo de nuevo.",
       "theConnectorSSlackTokenIsRevokedAnd": "Se revoca y elimina el token de Slack del conector. Las pruebas programadas de Slack se detienen hasta que vuelva a conectar. Se conservan los resultados registrados.",
@@ -6270,7 +6270,7 @@
     "rowWritesOnly": "Solo escribe responsable y finalización"
   },
   "setupSteps": {
-    "intro": "Conecta {{name}} para recopilar evidencias y ejecutar pruebas.",
+    "intro": "Conecte {{name}} para recopilar evidencias y ejecutar pruebas.",
     "title": "Cómo conectar",
     "openSetupGuide": "Abrir la guía de configuración"
   },

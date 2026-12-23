@@ -939,8 +939,8 @@
     "dopplerScim": "Aprovisionamiento SCIM",
     "dopplerOn": "Activado",
     "dopplerSetup": "El token de auditoría es de solo lectura y no puede ver secretos. El token opcional de cuenta de servicio solo lista las cuentas de servicio y sus tokens.",
-    "dopplerRefused": "Revisa el ID del workplace y los tokens y vuelve a ejecutar las pruebas.",
-    "dopplerRequired": "Conecta un workplace de Doppler para comprobar la MFA de los miembros y los tokens de cuentas de servicio.",
+    "dopplerRefused": "Revise el ID del workplace y los tokens y vuelva a ejecutar las pruebas.",
+    "dopplerRequired": "Conecte un workplace de Doppler para comprobar la MFA de los miembros y los tokens de cuentas de servicio.",
     "dopplerTokensSummary": "{{number}} de {{total}} dentro de la política",
     "dopplerIdle": "Días máximos que un token puede pasar sin usarse",
     "dopplerRole": {
@@ -1233,7 +1233,7 @@
       "permission_many": "Los {{number}} permisos concedidos"
     },
     "useDomain": "Usar {{domain}}",
-    "domainSet": "Dominios de correo permitidos: {{domain}}. Vuelve a ejecutar para comprobar los miembros.",
+    "domainSet": "Dominios de correo permitidos: {{domain}}. Vuelva a ejecutar para comprobar los miembros.",
     "domainSetFailed": "No se pudo configurar el dominio de correo permitido",
     "setMissingTests_one": "Esta prueba registra evidencia insuficiente hasta que se configuren. Configúrelos en su página:",
     "setMissingTests_other": "Estas {{count}} pruebas registran evidencia insuficiente hasta que se configuren. Configúrelos en la página de cada prueba:",
@@ -3151,7 +3151,7 @@
     "every": "Todas las pruebas",
     "followWorkspace": "Igual que todos",
     "saved": "Se guardó qué pruebas cuentan",
-    "failed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
+    "failed": "No se pudo guardar el cambio. Inténtelo de nuevo.",
     "loading": "Cargando qué pruebas cuentan",
     "unavailable": "No disponible",
     "part": "Qué pruebas cuentan",

@@ -1201,7 +1201,7 @@
     "permission": "Gebruikt de leesrechten {{permission}}, die de koppeling al heeft.",
     "optionNotConnected": "Niet gekoppeld",
     "whatChanges": "Personen die al in de lijst staan, blijven. Vanaf nu voegt alleen deze bron personen toe; andere systemen worden daarvoor niet gelezen.",
-    "openConnectors": "Koppelingen openen",
+    "openConnectors": "Connectors openen",
     "couldNotChange": "De bron van personen kon niet worden gewijzigd. Probeer het opnieuw.",
     "save": "Opslaan",
     "saved": "Antwoord opgeslagen.",

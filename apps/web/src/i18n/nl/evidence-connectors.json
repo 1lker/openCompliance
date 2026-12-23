@@ -6047,7 +6047,7 @@
       "tickets": "Tickets"
     },
     "connection": "Verbinding",
-    "connect": "{{name}} verbinden",
+    "connect": "Verbinding maken met {{name}}",
     "editConnection": "{{name}}-verbinding bewerken",
     "editConnectionAction": "Verbinding bewerken",
     "saveConnection": "Verbinding opslaan",

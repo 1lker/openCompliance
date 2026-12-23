@@ -1836,7 +1836,7 @@
       "itemsOverdue_one": "{{value}} élément du traitement est en retard.",
       "itemsOverdue_many": "{{value}} éléments du traitement sont en retard.",
       "itemsOverdue_other": "{{value}} éléments du traitement sont en retard.",
-      "itemsOpen_one": "{{value}} élément du traitement sur {{total}} est encore ouvert.",
+      "itemsOpen_one": "Le seul élément du traitement est encore ouvert.",
       "itemsOpen_many": "Éléments du traitement encore ouverts : {{value}} sur {{total}}.",
       "itemsOpen_other": "Éléments du traitement encore ouverts : {{value}} sur {{total}}."
     },
