@@ -1,4 +1,4 @@
-import type { ApiError } from "../../shared/apiError";
+import { isAuthError, type ApiError } from "../../shared/apiError";
 import { signedOutOnPurpose } from "../../workspace-session/sessionHint";
 
 export type FormAuthErrorKind = 401 | 403;
@@ -135,6 +135,12 @@ export function refuseUnlessDeferred(onAccessChange: (error: ApiError) => void, 
  */
 export function stopUnlessDeferred(stop: () => void): void {
   if (!isFormAuthFailureDeferred()) stop();
+}
+
+/** For a form that closes itself on any failure of scope: one that holds a 401 or 403 stays, any other failure closes it. */
+export function closeAfterRefusal(failure: unknown, close: () => void): void {
+  if (isAuthError(failure)) stopUnlessDeferred(close);
+  else close();
 }
 
 const releaseListeners = new Set<() => void>();

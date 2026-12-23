@@ -17,6 +17,7 @@ import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, Page, PageFailure, PageHeaderMenu } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -116,8 +117,8 @@ export function DataSubjectRequestDetailPage({
   const [closeSystem, setCloseSystem] = useState<DsrAffectedSystem | null>(null);
 
   const onTaskAccessError = useCallback((failure: unknown) => {
-    setOpenTaskId(null);
     onAccessChange(failure instanceof ApiError ? failure : undefined);
+    stopUnlessDeferred(() => setOpenTaskId(null));
   }, [onAccessChange]);
 
   const query = useQuery({

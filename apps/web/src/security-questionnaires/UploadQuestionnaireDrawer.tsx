@@ -22,6 +22,7 @@ import { Notice } from "../ui/states/Notice";
 import {
   createQuestionnaire, previewQuestionnaire, type FileProblem, type FormPreview, type QuestionnaireDetail, type SheetChoice, type SheetPreview,
 } from "./transport";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Field = "title" | "requester" | "file" | "dueOn";
 
@@ -142,7 +143,7 @@ export default function UploadQuestionnaireDrawer({
       const problem = fileProblem(apiErrorCode(failure) ?? "");
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAuthFailure(failure);
-        onClose();
+        stopUnlessDeferred(onClose);
       } else if (failure instanceof ControlScopeError) {
         onAuthFailure();
         onClose();
@@ -209,7 +210,7 @@ export default function UploadQuestionnaireDrawer({
       const problem = fileProblem(code);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         onAuthFailure(failure);
-        onClose();
+        stopUnlessDeferred(onClose);
       } else if (failure instanceof ControlScopeError) {
         onAuthFailure();
         onClose();
