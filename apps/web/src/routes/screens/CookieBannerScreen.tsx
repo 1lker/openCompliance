@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Switch } from "@astryxdesign/core/Switch";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
@@ -176,7 +177,8 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
           </SettingsGroup>
           <SettingsGroup title={t("cookies.categories")}>
             <SettingRows aria-label={t("cookies.categories")}>
-              <SettingRow label={t("visitor.essential")} value={t("cookies.required")} />
+              <SettingRow label={<Text as="span" type="inherit" weight="semibold">{t("visitor.essential")}</Text>}
+                value={t("cookies.required")} />
               {categories.map(name => (
                 <ToggleRow key={name} title={t(`visitor.${name}`)} description={t(`cookies.${name}`)}
                   checked={settings.categories.includes(name)} disabled={busy}

@@ -499,9 +499,9 @@
     max-inline-size: max-content;
   }
 
-  /* The hidden copy of the label only measures the pill. Where it wrapped and the label did not, the pill was two lines high. */
+  /* The label's hidden copy sets the pill's width, not its height: where it wrapped and the label did not, the pill was two lines high. */
   .oc-area-nav-list:not([data-measuring]) .oc-area-nav-link[aria-current="page"] .oc-area-nav-label::before {
-    content: none;
+    block-size: 0;
   }
 
   /* A long translation can need two lines even with only the current pill and the menu. */

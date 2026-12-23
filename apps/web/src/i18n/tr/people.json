@@ -210,7 +210,7 @@
     "loading": "Yeni çalışanlar yükleniyor",
     "couldNotLoad": "Yeni çalışanlar yüklenemedi.",
     "noMatch": "Filtrelerle eşleşen yeni çalışan yok.",
-    "emptyTitle": "Henüz yeni işe giren yok",
+    "emptyTitle": "Henüz yeni çalışan yok",
     "empty": "Kişi kaynağınıza yeni biri katıldığında, işe giriş kontrol listesiyle birlikte burada görünür. Zaten çalışmakta olanlar listelenmez.",
     "pages": "Yeni çalışan sayfaları",
     "loadingOne": "Yeni çalışan yükleniyor",
