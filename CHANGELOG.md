@@ -505,6 +505,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   An update that fails the check leaves the running server as it is, also after a restart. A server you have
   already keeps its setting: add `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to turn it on.
   The check now also requires the release tag or branch that belongs to the image's version.
+- `scripts/verify-image.sh` checks who built the published image, for Docker Compose and Helm, and prints or starts
+  exactly the image it checked ([Check who built the image](docs/updates.md#check-who-built-the-image)).
 
 ## 0.2.0 (2026-12-23)
 
