@@ -133,7 +133,7 @@ function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownA
               <TestCoverage connector={connector} test={test} />
             </Text>
           )}
-          <UnreadScopes scopes={test.unreadScopes} />
+          <UnreadScopes scopes={test.unreadScopes} ruleId={test.ruleId} />
         </TightStack>
       ) : (
         <InlineFacts

@@ -87,6 +87,10 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     const match = /^(.+) mentioned you in a comment on the (control|policy|risk|vendor|test|record|evidence request for) (.+)\.$/.exec(title);
     if (match) return t(`mention.${match[2]!.replaceAll(" ", "_")}`, { author: match[1], title: match[3] });
   }
+  if (event === "comment_reply") {
+    const match = /^(.+) replied in your comment thread on the (control|policy|risk|vendor|test|record|evidence request for) (.+)\.$/.exec(title);
+    if (match) return t(`reply.${match[2]!.replaceAll(" ", "_")}`, { author: match[1], title: match[3] });
+  }
   if (event === "vendor_signal_changed") {
     const vendors = /^Public signals changed for (\d+) vendors$/.exec(title);
     if (vendors) return t("inbox.vendorSignals", { value: formatCount(Number(vendors[1])) });
@@ -98,11 +102,13 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     if (match) return t(`headline.${event}`, { title: match[2], date: formatDate(new Date(`${match[1]} UTC`).toISOString()) });
   }
   if (event === "work_digest") {
-    const match = /^(\d+) items due soon or overdue(?: and (\d+) updates?)? in your workspace\.$/.exec(title);
+    const match = /^(\d+) items? due soon or overdue(?: and (\d+) updates?)? in your workspace\.$/.exec(title);
     if (match) {
-      const value = formatCount(Number(match[1]));
+      const items = Number(match[1]);
+      const value = formatCount(items);
+      if (!match[2]) return t("inbox.digest", { count: items, value });
       const count = Number(match[2]);
-      return match[2] ? t("inbox.updates", { count, value, updates: formatCount(count) }) : t("inbox.digest", { value });
+      return t(items === 1 ? "inbox.oneItemAndUpdates" : "inbox.updates", { count, value, updates: formatCount(count) });
     }
   }
   return headline(event, title) ?? title;
