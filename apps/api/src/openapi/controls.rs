@@ -202,6 +202,7 @@ define_openapi! {
         evidence_documents::holders::delete_version,
         control_register::document_pins::list,
         control_register::document_pins::pin,
+        control_register::document_uses::list,
         control_register::audit_request_lists::list,
         control_register::audit_request_lists::read,
         control_register::required_documents::list,

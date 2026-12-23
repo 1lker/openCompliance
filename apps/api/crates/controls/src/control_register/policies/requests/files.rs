@@ -232,7 +232,8 @@ pub(super) async fn seal(source: Vec<u8>, certificate: pdf::Document) -> Result<
     })
     .await
     .map_err(|_| unavailable())?
-    .map_err(|_| unavailable())?;
+    .map_err(|_| unavailable())?
+    .complete()?;
     run(
         Job::Seal {
             certificate: STANDARD.encode(certificate),

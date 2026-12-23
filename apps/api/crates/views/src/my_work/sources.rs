@@ -1,4 +1,5 @@
 use super::Source;
+use crate::route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM};
 
 mod access_reviews;
 mod ad_hoc_tasks;
@@ -6,9 +7,12 @@ mod audit_requests;
 mod check_results;
 mod connector_attention;
 mod control_reviews;
+mod dated_registers;
+mod document_signatures;
 mod engagement_follow_ups;
 mod engagements;
 mod evidence_requests;
+mod evidence_reviews;
 pub(super) mod exception_decisions;
 mod expired_exceptions;
 mod findings;
@@ -18,11 +22,14 @@ mod offboarding;
 mod policy_acknowledgement_follow_ups;
 mod policy_acknowledgements;
 mod policy_approvals;
+mod policy_reviews;
+mod policy_steps;
 mod remediation_tasks;
 pub(super) mod review_follow_ups;
 mod risk_acceptances;
 pub(super) mod setup;
 mod trainings;
+mod treatment_items;
 mod vendor_agreements;
 mod vendor_certificates;
 mod vendor_reviews;
@@ -90,4 +97,53 @@ pub const SOURCES: &[&Source] = &[
     &audit_requests::UNASSIGNED,
     &audit_requests::SENDS,
     &audit_requests::DECISIONS,
+    &evidence_reviews::SOURCE,
+    &change_records::APPROVALS,
+    &vulnerabilities::ACCEPTANCE_DECISIONS,
+    &vulnerabilities::FALSE_POSITIVE_DECISIONS,
+    &treatment_items::SOURCE,
+    &policy_reviews::SOURCE,
+    &policy_steps::PUBLICATIONS,
+    &policy_steps::CHANGES,
+    &document_signatures::POLICIES,
+    &document_signatures::REQUESTS,
+    &dated_registers::AI_SYSTEMS,
+    &dated_registers::OBLIGATIONS,
+    &dated_registers::DPIAS,
+    &dated_registers::TRANSFERS,
+    &dated_registers::MANAGEMENT_REVIEW_ACTIONS,
 ];
+
+/// SQL predicate: the member named by `column` may open and act on a record that needs program
+/// management. An owner who left, or whose role never included it, does not count.
+fn program_member(column: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members program_member
+                 WHERE program_member.workspace_id = $1
+                   AND program_member.member_id = {column}
+                   AND {})",
+        MANAGE_PROGRAM.member_sql("program_member"),
+    )
+}
+
+/// SQL predicate: the owner named by `column` still works here. An owner who does, but cannot open the
+/// record, keeps it: assigning the record to them must not leave it under No owner.
+fn current_owner(column: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members current_owner
+                 WHERE current_owner.workspace_id = $1
+                   AND current_owner.member_id = {column}
+                   AND {})",
+        ANY_INTERNAL_MEMBER.member_sql("current_owner"),
+    )
+}
+
+/// SQL filter of a queue for members who manage the program: records the reader owns, and records
+/// whose named owner cannot open them, which would otherwise reach nobody. A record without any
+/// owner stays under No owner.
+fn owned_or_stuck(column: &str) -> String {
+    format!(
+        " AND ({column} = $2 OR ({column} IS NOT NULL AND NOT ({})))",
+        program_member(column)
+    )
+}

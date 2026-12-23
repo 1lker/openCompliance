@@ -129,6 +129,7 @@ mod tailscale;
 mod task_sync;
 mod tenable_vm;
 mod test_catalog;
+mod test_tickets;
 mod training;
 mod trust_center;
 mod vendors;

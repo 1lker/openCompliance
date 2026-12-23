@@ -159,6 +159,22 @@ pub(super) async fn request(
     id: i64,
     n: i32,
 ) -> Result<(), AppError> {
+    // The text is signed as a PDF, so it is refused here, while its author can still change it.
+    let printed: Option<String> = sqlx::query_scalar(
+        "SELECT title || E'\n' || content FROM program_policy_revisions r
+         WHERE workspace_id=$1 AND policy_id=$2 AND revision=$3
+           AND EXISTS (SELECT FROM policy_participants p WHERE p.duty='signatory'
+               AND (p.workspace_id,p.policy_id,p.revision)=(r.workspace_id,r.policy_id,r.revision))",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(n)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some(printed) = printed {
+        pdf::require_printable(&printed)?;
+    }
     sqlx::query("INSERT INTO document_signature_requests (workspace_id,document_kind,document_id,revision,member_id,title,content)
         SELECT workspace_id,'policy',policy_id::text,revision,member_id,title,content
         FROM policy_participants JOIN program_policy_revisions USING(workspace_id,policy_id,revision)
@@ -252,7 +268,8 @@ pub struct SignatureDocument {
 }
 
 #[utoipa::path(post,path="/api/document-signatures/{id}",params(("id"=String,Path)),request_body=SignatureAction,
-    responses((status=200,body=SignatureDocument),(status=404,body=ApiError),(status=409,body=ApiError)))]
+    responses((status=200,body=SignatureDocument),(status=404,body=ApiError),(status=409,body=ApiError),
+        (status=422,description="The signed PDF could not show some characters of the text or the name",body=pdf::MissingCharacters)))]
 pub async fn act(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -303,6 +320,8 @@ pub async fn act(
         {
             return Err(invalid());
         }
+        // The signed PDF and its certificate print the name.
+        pdf::require_printable(name)?;
         let (consented, signed): (DateTime<Utc>, DateTime<Utc>) =
             sqlx::query_as("SELECT clock_timestamp(),clock_timestamp()")
                 .fetch_one(&mut *tx)
@@ -345,6 +364,9 @@ impl Receipt {
     ) -> Result<(SignatureDocument, Vec<u8>, Vec<u8>), AppError> {
         let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
         let source = serde_json::to_vec(&(&doc.title, &doc.content)).map_err(|_| unavailable())?;
+        // A text requested before such characters were refused is still signed: the file says that it
+        // cannot show them, and the digest is of the text the signer read.
+        let title = pdf::shown(&doc.title).map_err(|_| unavailable())?;
         let mut facts = vec![
             ("Document", self.reference.clone()),
             ("Source SHA-256", sha256_hex(&source)),
@@ -359,18 +381,20 @@ impl Receipt {
             ("Signed", self.signed.to_rfc3339()),
         ];
         let document = pdf::Document {
-            title: doc.title.clone(),
+            title: title.clone(),
             facts: facts.clone(),
             content: doc.content.clone(),
             footer: self.reference.clone(),
         };
         // A signed copy and its certificate are sealed records: they carry no logo, so their
         // bytes never depend on a picture the workspace can change.
-        let bytes = pdf::render(&doc.title, &[document], None).map_err(|_| unavailable())?;
+        let bytes = pdf::render(&title, &[document], None)
+            .map_err(|_| unavailable())?
+            .into_bytes();
         let (key, seal) = open_compliance_core::server_secret::document_seal(&bytes)
             .map_err(|_| unavailable())?;
         facts.extend([
-            ("Title", doc.title.clone()),
+            ("Title", title),
             ("PDF SHA-256", sha256_hex(&bytes)),
             ("Ed25519 public key", hex_lower(key)),
             ("Ed25519 signature", hex_lower(seal)),
@@ -381,7 +405,9 @@ impl Receipt {
         Ok((
             doc,
             bytes,
-            pdf::render("Completion certificate", &[cert], None).map_err(|_| unavailable())?,
+            pdf::render("Completion certificate", &[cert], None)
+                .map_err(|_| unavailable())?
+                .complete()?,
         ))
     }
 }

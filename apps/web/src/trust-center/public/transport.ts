@@ -385,6 +385,6 @@ export async function acceptAccessTerms(
     body: JSON.stringify(input),
     signal: withRequestTimeout(undefined),
   });
-  if (!response.ok) throw await readApiError(response);
+  if (!response.ok) throw await readApiError(response, { includePayload: true });
   return decodeGrant(await response.json(), slug, token);
 }

@@ -1,7 +1,9 @@
+use open_compliance_controls::independence;
+
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     access::Role,
-    route_guard::{Admits, MANAGE_PROGRAM},
+    route_guard::{APPROVE, Admits, MANAGE_PROGRAM},
 };
 
 const CHANGE_REQUESTERS: Admits = MANAGE_PROGRAM.or(&[Role::Participant]);
@@ -66,4 +68,50 @@ fn everyone() -> String {
 
 fn no_owner() -> String {
     query(&format!("\n           AND NOT ({})", active_requester()))
+}
+
+/// Changes that wait for an approval: submitted ones, and emergencies that were implemented before
+/// anyone approved them. Every approver who did not request the change is asked. An emergency keeps
+/// the deadline of its retrospective approval; any other is dated by the day it was submitted.
+pub(super) const APPROVALS: Source = Source {
+    kind: WorkKind::ChangeApproval,
+    action: WorkAction::ApproveChange,
+    asks: APPROVE,
+    grouped: false,
+    items: approvals,
+    everyone_items: Some(everyone_approvals),
+    no_owner_items: None,
+};
+
+fn approvals_where(filter: &str) -> String {
+    format!(
+        "SELECT c.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
+                NULL::text AS check_id, NULL::text AS evidence_revision_digest,
+                c.title AS title, NULL::text AS detail,
+                (c.emergency_approval_due_at AT TIME ZONE 'UTC')::date AS due_on,
+                CASE WHEN c.emergency_approval_due_at IS NULL
+                     THEN (COALESCE(c.implemented_at, c.submitted_at, c.created_at) AT TIME ZONE 'UTC')::date END AS waiting_since,
+                NULL::text AS owner_member_id, NULL::boolean AS owner_active,
+                FALSE AS can_move_due_date,
+                CASE WHEN statement_timestamp() > c.emergency_approval_due_at THEN 'overdue'
+                     ELSE NULL::text END AS state_override
+         FROM change_records c
+         WHERE c.workspace_id = $1 AND c.approved_at IS NULL
+           AND (c.state = 'awaiting_approval'
+                OR (c.change_type = 'emergency' AND c.state = 'implemented'))
+           AND {filter}"
+    )
+}
+
+fn approvals() -> String {
+    approvals_where(&independence::predicate(
+        "c.workspace_id",
+        "c.requester_member_id",
+        "$2",
+    ))
+}
+
+/// An implemented emergency with a deadline is already in this scope as its requester's work.
+fn everyone_approvals() -> String {
+    approvals_where("(c.state = 'awaiting_approval' OR c.emergency_approval_due_at IS NULL)")
 }

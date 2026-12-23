@@ -371,6 +371,7 @@ pub async fn observe(
         missing_permissions: Vec::new(),
         hosts_error: None,
         detections_error: None,
+        unread_detection_hosts: Vec::new(),
         hosts: Vec::new(),
         detections: Vec::new(),
     };
@@ -397,6 +398,7 @@ pub async fn observe(
                 let detections_listing = config.qualys.list_detections(&creds, deadline).await;
                 merge_detection_host_scans(&mut inputs.hosts, &detections_listing.host_scans);
                 inputs.detections = detections_listing.detections;
+                inputs.unread_detection_hosts = detections_listing.unread_hosts;
                 inputs.detections_error = detections_listing.error;
                 if inputs.detections_error == Some(SourceError::PermissionDenied) {
                     push_unique_permission(&mut inputs.missing_permissions, PERM_READER_API);

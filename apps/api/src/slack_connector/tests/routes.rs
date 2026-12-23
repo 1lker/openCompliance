@@ -472,14 +472,18 @@ async fn the_install_is_bound_to_the_operators_session_expires_and_is_used_once(
         assert_eq!(fake.count("oauth.v2.access"), 0);
         assert_eq!(count(&pool, CONNECTIONS, &workspace).await, 0);
 
-        // The operator's own install connects once; the same state cannot be used again.
+        // The operator's own install connects once. A second press, while the first is still at
+        // Slack or just after, lands on the connected screen without a second exchange.
         let second = install_state(&state, &config, &priya, false).await;
+        assert_eq!(
+            tokio::join!(
+                complete(&state, &config, &priya, &second),
+                complete(&state, &config, &priya, &second)
+            ),
+            (Ok(()), Ok(()))
+        );
         assert_eq!(complete(&state, &config, &priya, &second).await, Ok(()));
         assert_eq!(count(&pool, CONNECTIONS, &workspace).await, 1);
-        assert_eq!(
-            complete(&state, &config, &priya, &second).await,
-            Err("invalid_slack_connection".to_owned())
-        );
         assert_eq!(fake.count("oauth.v2.access"), 1);
     })
     .await;

@@ -1,4 +1,7 @@
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    current_owner, owned_or_stuck,
+};
 use crate::route_guard::MANAGE_PROGRAM;
 
 /// Active records of processing activities owned by the member, governed by their next review
@@ -14,12 +17,8 @@ pub(super) const SOURCE: Source = Source {
     no_owner_items: Some(no_owner),
 };
 
-const ACTIVE_OWNER: &str = "EXISTS (SELECT 1 FROM workspace_members owner
-    WHERE owner.workspace_id = $1
-      AND owner.member_id = r.owner_member_id
-      AND owner.role = 'operator')";
-
 fn query(extra: &str) -> String {
+    let active = current_owner("r.owner_member_id");
     format!(
         "SELECT a.id::text AS id, NULL::text AS parent_id, r.revision AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
@@ -28,7 +27,7 @@ fn query(extra: &str) -> String {
                     + r.review_interval_days) AS due_on,
                 NULL::date AS waiting_since,
                 r.owner_member_id AS owner_member_id,
-                ({ACTIVE_OWNER}) AS owner_active,
+                ({active}) AS owner_active,
                 FALSE AS can_move_due_date
          FROM processing_activities a
          JOIN processing_activity_current r
@@ -39,7 +38,7 @@ fn query(extra: &str) -> String {
 }
 
 fn items() -> String {
-    query("\n           AND r.owner_member_id = $2")
+    query(&owned_or_stuck("r.owner_member_id"))
 }
 
 fn everyone() -> String {
@@ -47,5 +46,8 @@ fn everyone() -> String {
 }
 
 fn no_owner() -> String {
-    query(&format!("\n           AND NOT ({ACTIVE_OWNER})"))
+    query(&format!(
+        "\n            AND NOT ({})",
+        current_owner("r.owner_member_id")
+    ))
 }

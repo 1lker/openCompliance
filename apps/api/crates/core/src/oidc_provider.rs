@@ -6,7 +6,7 @@ use openidconnect::{
     AsyncHttpClient, AuthenticationContextClass, AuthorizationCode, ClientId, ClientSecret,
     CsrfToken, EndUserEmail, EndpointMaybeSet, EndpointNotSet, EndpointSet, HttpRequest,
     HttpResponse, IssuerUrl, LocalizedClaim, Nonce, OAuth2TokenResponse, PkceCodeChallenge,
-    PkceCodeVerifier, RedirectUrl, Scope, TokenResponse,
+    PkceCodeVerifier, RedirectUrl, RequestTokenError, Scope, TokenResponse,
     core::{
         CoreAuthenticationFlow, CoreClient, CoreIdTokenClaims, CoreProviderMetadata,
         CoreUserInfoClaims,
@@ -572,7 +572,10 @@ impl Provider {
             .set_pkce_verifier(pending.pkce_verifier)
             .request_async(&self.http)
             .await
-            .map_err(|_| Error::TokenExchange)?;
+            .map_err(|error| match error {
+                RequestTokenError::Request(_) => Error::Transport,
+                _ => Error::TokenExchange,
+            })?;
         let verifier = self.client.id_token_verifier();
         let claims = token
             .id_token()

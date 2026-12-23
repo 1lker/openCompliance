@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { isTransientFailure } from "../../data/queryClient";
 import { ApiError } from "../../shared/apiError";
+import { missingCharacters } from "../../pdf-characters/missingCharacters";
 import { acceptAccessTerms, loadAccessGrant } from "./transport";
 import type { PublicAccessGrant } from "./types";
 
@@ -51,7 +52,8 @@ export function useAccessGrant(slug: string, token: string): AccessGrantState {
       if (endedReason(error) || (error instanceof ApiError && error.status === 409)) {
         void queryClient.invalidateQueries({ queryKey: key, exact: true });
       }
-      setAcceptError(t("grant.error"));
+      const characters = missingCharacters(error);
+      setAcceptError(characters ? t("grant.nameCharacters", { characters }) : t("grant.error"));
     },
   });
   const { refetch } = query;

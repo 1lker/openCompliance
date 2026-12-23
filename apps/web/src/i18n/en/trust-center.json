@@ -501,7 +501,8 @@
     "withdrawn": "The documents shared with you were withdrawn. Ask the organization for a new link.",
     "after": "After you accept",
     "error": "Could not record your acceptance. Try again.",
-    "pageTitle": "{{title}}: shared documents"
+    "pageTitle": "{{title}}: shared documents",
+    "nameCharacters": "The PDF record cannot show these characters of your name: {{characters}}. Write your name in Latin letters."
   },
   "fullName": "Full name",
   "downloadTitle": "Download {{title}}",

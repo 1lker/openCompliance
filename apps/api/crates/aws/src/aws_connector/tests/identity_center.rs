@@ -92,6 +92,7 @@ fn idc_user(
 fn active_instance() -> IdentityCenterInstance {
     IdentityCenterInstance {
         arn: INSTANCE_ARN.to_owned(),
+        owner_account_id: None,
         identity_store_id: IDENTITY_STORE_ID.to_owned(),
         name: Some("Northwind Org Identity Center".to_owned()),
         status: IdentityCenterInstanceStatus::Active,

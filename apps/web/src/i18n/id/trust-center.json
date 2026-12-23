@@ -44,7 +44,8 @@
     "shared": "Dokumen dibagikan kepada {{name}}, {{organisation}}.",
     "sign": "Ketik nama lengkap Anda untuk menandatangani.",
     "title": "Dokumen yang dibagikan",
-    "withdrawn": "Dokumen yang dibagikan kepada Anda telah ditarik. Minta tautan baru kepada organisasi."
+    "withdrawn": "Dokumen yang dibagikan kepada Anda telah ditarik. Minta tautan baru kepada organisasi.",
+    "nameCharacters": "Catatan PDF tidak dapat menampilkan karakter ini dari nama Anda: {{characters}}. Tulis nama Anda dengan huruf Latin."
   },
   "loadHint": "Pengaturan Pusat Kepercayaan dan dokumen yang diterbitkan tidak dapat diambil. Coba lagi.",
   "loading": "Memuat Pusat Kepercayaan",

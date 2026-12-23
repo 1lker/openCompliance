@@ -354,7 +354,9 @@ export function decodeSignalSummary(value: unknown): VendorSignalSummary | undef
   if (!isRecord(value) || !isNonNegativeSafeInteger(value.met) || !isNonNegativeSafeInteger(value.total) || value.met > value.total) {
     throw new ApiError(500);
   }
-  return { met: value.met, total: value.total };
+  const { readAt } = value;
+  if (readAt !== null && !isTimestamp(readAt)) throw new ApiError(500);
+  return { met: value.met, total: value.total, readAt };
 }
 
 function decodeTierOption(value: unknown): components["schemas"]["TierOption"] {

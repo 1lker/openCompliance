@@ -517,6 +517,8 @@ export function FilterFooter({ total, matching, onClear }: {
 export type FilterBarProps = {
   /** Keep wide-screen facets visible when trailing actions need a second line. */
   wrapFacets?: boolean;
+  /** Keeps every facet behind `Filters` at every width, so the records lead the page and not the controls. */
+  isFolded?: boolean;
   /** On a tabs row, take the line under the tabs before folding a filter into "Filters". */
   wrapBeforeFolding?: boolean;
   /** Fold facets into Filters below 40rem, keeping search and count inline. */
@@ -546,12 +548,14 @@ export type FilterBarProps = {
  *   `FilterBar`, renders controls directly unless the phone row opts into `foldOnNarrow`.
  * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
  *   inline and never count toward `"Filters (N)"`.
+ * - `isFolded` keeps every facet behind `"Filters"` at every width; a view switch (`isViewSwitch`) stays on the row,
+ *   and the line under it names every applied filter.
  * - When the row has no room for every filter, the applied ones keep their place and the unapplied
  *   ones fold into `"Filters"` first. The line
  *   under the row names every applied filter, including the ones behind the overflow button.
  * - A first and a last day are one filter, `DateRangeFilter`, never two date fields.
  */
-export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow, wrapFacets, wrapBeforeFolding = false }: FilterBarProps) {
+export function FilterBar({ label, extraFilters, committedSearch, count, endContent, children, overflowLabels, foldOnNarrow, wrapFacets, wrapBeforeFolding = false, isFolded = false }: FilterBarProps) {
   const narrow = useIsNarrow();
   // Keep page shortcuts available when a filter leaves no rows.
   useListKeyboard();
@@ -618,9 +622,12 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
   const manageOverflow = canManageOverflow && !isNarrowPane;
   const sig = filterSignature(filterItems);
   const foldFacets = narrow && !insideFilterBar && foldOnNarrow;
+  const viewSwitchCount = filterItems.filter(isViewSwitch).length;
+  const foldsAllFacets = !wrapFacets && !narrow && !insideFilterBar && isFolded && filterItems.length > viewSwitchCount;
+  const maxVisible = foldsAllFacets ? viewSwitchCount : filterItems.length;
   const effectiveVisibleCount = foldFacets ? 0 : manageOverflow
-    ? Math.min(visibleFilterCount, filterItems.length)
-    : filterItems.length;
+    ? Math.min(visibleFilterCount, maxVisible)
+    : maxVisible;
   const filterActiveCounts = useMemo(
     () => filterItems.map((item) => countActiveValues(item)),
     [filterItems],
@@ -643,9 +650,10 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
   const keepOrder = useMemo(() => {
     const pinned = new Set(pinnedKey === "" ? [] : pinnedKey.split("\u0000"));
     const indexes = filterItems.map((_, index) => index);
-    const isPinned = (index: number) => pinned.has(filterIds[index] ?? "");
+    // Where every facet folds, only the view switches keep a place; an applied facet is named under the row.
+    const isPinned = (index: number) => (foldsAllFacets ? isViewSwitch(filterItems[index]) : pinned.has(filterIds[index] ?? ""));
     return [...indexes.filter(isPinned), ...indexes.filter((index) => !isPinned(index))];
-  }, [filterItems, filterIds, pinnedKey]);
+  }, [filterItems, filterIds, foldsAllFacets, pinnedKey]);
   const keepOrderRef = useRef(keepOrder);
   keepOrderRef.current = keepOrder;
   const visibleIndexes = keepOrder.slice(0, effectiveVisibleCount).sort((a, b) => a - b);
@@ -766,7 +774,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
     // On a tabs row the end slot keeps room for the controls that never fold (search, count and the "Filters"
     // button), so when the tabs leave less than that the bar moves under the tabs instead of running over them. A bar that
     // wraps before folding asks for room for every filter.
-    const roomBesideTabs = wrapBeforeFolding ? totalWidthFor(filterCount, false) : totalWidthFor(0, filterCount > 0);
+    const roomBesideTabs = wrapBeforeFolding && !foldsAllFacets ? totalWidthFor(filterCount, false) : totalWidthFor(0, filterCount > 0);
     tabsRowEnd?.style.setProperty("--oc-view-tabs-end-min", `${roomBesideTabs}px`);
     let nextVisible = filterCount;
     if (filterCount > 0 && totalWidthFor(filterCount, false) > availableWidth) {
@@ -784,7 +792,7 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
     // gap before the end slot closed: they would be drawn over each other, so they take a second line.
     const narrowestWidth = totalWidthFor(nextVisible, nextVisible < filterCount) - shrinkRoom - (endWidth > 0 ? barGap : 0);
     setIsStacked(narrowestWidth > availableWidth);
-  }, [canManageOverflow, filterItems.length, filterActiveCounts, overflowWidthTier, wrapBeforeFolding]);
+  }, [canManageOverflow, filterItems.length, filterActiveCounts, foldsAllFacets, overflowWidthTier, wrapBeforeFolding]);
 
   useLayoutEffect(() => {
     if (!canManageOverflow) {

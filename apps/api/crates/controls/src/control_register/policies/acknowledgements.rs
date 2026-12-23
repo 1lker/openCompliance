@@ -567,21 +567,24 @@ pub async fn detail(
 
 #[utoipa::path(
     get,path="/api/policy-acknowledgements/{id}/pdf",operation_id="downloadAssignedPolicyPdf",
-    params(("id"=String,Path,description="Policy acknowledgement assignment ID")),
+    params(("id"=String,Path,description="Policy acknowledgement assignment ID"),pdf::PdfQuery),
     responses(
         (status=200,description="PDF of the exact assigned published policy text",content_type="application/pdf",body=Vec<u8>),
         (status=400,description="Invalid assignment ID",body=ApiError),
         (status=401,description="Sign-in required",body=ApiError),
         (status=404,description="Live assignment unavailable in this scope",body=ApiError),
+        (status=422,description="The PDF cannot show some characters of the text",body=pdf::MissingCharacters),
         (status=500,description="Assigned revision could not be read, verified or written as PDF",body=ApiError)
     )
 )]
 pub async fn assigned_pdf(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    query: Result<Query<pdf::PdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
     let id = positive_id(&id)?;
     let grant = live_assignment(&mut tx, &member, id, false).await?;
     let policy = pinned_text(&mut tx, &member, &grant).await?;
@@ -602,12 +605,16 @@ pub async fn assigned_pdf(
         policy.policy_id, policy.revision
     );
     let document = pdf::Document {
-        footer: format!("{}, revision {}", policy.title, policy.revision),
+        footer: format!(
+            "{}, revision {}",
+            pdf::isolated(&policy.title),
+            policy.revision
+        ),
         title: policy.title.clone(),
         facts,
         content: policy.content,
     };
-    pdf::respond(policy.title, vec![document], &file_name, logo).await
+    pdf::respond(policy.title, vec![document], &file_name, logo, &query).await
 }
 
 #[utoipa::path(
