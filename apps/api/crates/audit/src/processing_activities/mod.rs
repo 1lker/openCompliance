@@ -17,6 +17,7 @@ use crate::{
     validation::{positive_id, text},
 };
 
+pub mod approvals;
 pub mod assessments;
 pub mod export;
 pub mod routes;

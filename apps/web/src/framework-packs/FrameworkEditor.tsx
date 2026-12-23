@@ -87,7 +87,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       const { name, framework, edition } = value.document;
       const keys: (readonly unknown[])[] = [editorKey(access), editorKey(access, framework)];
       if (publish) {
-        keys.push(packKeys.list(access), starterKeys.library(access), connectorCoverageKeys.view(access));
+        keys.push(packKeys.list(access), packKeys.activation(access), starterKeys.library(access), connectorCoverageKeys.view(access));
         if (value.baseEdition) keys.push(packKeys.gaps(access, { origin: "custom", framework, edition: value.baseEdition }));
       }
       for (const queryKey of keys) void client.invalidateQueries({ queryKey, exact: true });

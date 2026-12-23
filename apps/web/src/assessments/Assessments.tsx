@@ -20,6 +20,7 @@ import { EmptyState, Pager, RecordNotFound } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isRoleRestricted } from "../workspace-session/selectors";
+import { ApproveButton } from "./ApproveButton";
 import AssessmentForm from "./AssessmentForm";
 import { AssessmentOutcome } from "./AssessmentOutcome";
 import { AssessmentFacts, AssessmentRecord, ReviewDate } from "./AssessmentRecord";
@@ -133,10 +134,11 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
     if (target) navigate({ ...filters, peek: target.id });
   };
   const manager = canManage(access);
+  const approves = row?.awaitingApproval && row.approver?.id === access.memberId ? row : undefined;
   const create =
     manager && (!record || (row && !row.superseded)) ? (
       <Button data-create-action="true"
-        variant="primary"
+        variant={approves ? "secondary" : "primary"}
         label={record ? t("assessment.edit") : t(`assessment.new_${kind}`)}
         onClick={() => setEditing(true)}
       />
@@ -171,7 +173,15 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
       <Page
         type="record"
         title={row ? summary(row) : title}
-        primaryAction={create}
+        primaryAction={approves && !failure ? (
+          <ApproveButton
+            access={access}
+            approval={{ kind, id: approves.id }}
+            decision={t(`assessment.${approves.fields.outcome}`)}
+            onApproved={(id) => navigate({ record: id })}
+          />
+        ) : create}
+        secondaryActions={approves && !failure ? create : undefined}
         notice={failure}
         overlays={form}
         facts={row && !failure ? <AssessmentFacts row={row} /> : undefined}

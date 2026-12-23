@@ -10,6 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CREATE_ENGAGEMENT_BUTTON_ID } from "./routes/createButtons";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
 import { useIsNarrow } from "./ui/breakpoints";
 import { useActionToast } from "./ui/feedback";
@@ -61,9 +62,6 @@ function engagementCount(count: number): string {
 }
 
 export type { AuditEngagementsProps };
-
-/** The page header's create action; focus returns to it when the create drawer closes. */
-export const CREATE_ENGAGEMENT_BUTTON_ID = "create-audit-engagement";
 
 export default function AuditEngagements({
   access,

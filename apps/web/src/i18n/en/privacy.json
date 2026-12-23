@@ -38,7 +38,7 @@
     "vendor": "Importing vendor",
     "owner": "Owner",
     "status": "Workflow status",
-    "statusHelp": "Save a draft as you work. Approval records an internal decision.",
+    "statusHelp": "Save a draft as you work. In review with an approver sends the assessment to them.",
     "parties": "Transfer details",
     "exporter": "Data exporter",
     "importer": "Data importer",
@@ -128,8 +128,30 @@
       "risksHigh_one": "{{value}} risk to people is recorded, {{high}} with high severity.",
       "risksHigh_other": "{{value}} risks to people are recorded, {{high}} with high severity.",
       "risksNoneHigh_one": "{{value}} risk to people is recorded, not with high severity.",
-      "risksNoneHigh_other": "{{value}} risks to people are recorded, none with high severity."
+      "risksNoneHigh_other": "{{value}} risks to people are recorded, none with high severity.",
+      "waits": "This assessment is waiting for {{name}} to approve it.",
+      "proposedDecision": "Proposed decision",
+      "enteredForApprover": "{{name}} entered the approval for the approver."
     }
+  },
+  "approval": {
+    "approve": "Approve",
+    "approved": "Approval recorded",
+    "confirmTitle": "Approve this decision?",
+    "confirmHint": "Your approval of “{{decision}}” is recorded under your name with today’s date. To disagree, save a new version instead.",
+    "changed": "This record changed since you opened it. Reload the page and read it again before you approve.",
+    "failed": "Couldn’t record your approval. Try again.",
+    "send": "Send for approval",
+    "sent": "Sent for approval",
+    "sendHint": "They approve from their own account. The assessment must be complete before it goes to them.",
+    "submittedBy": "Submitted by",
+    "screeningWaits": "DPIA screening waiting for {{name}}",
+    "dpiaWaits": "DPIA waiting for {{name}}",
+    "screeningSentEvent": "DPIA screening sent for approval · {{outcome}}",
+    "approverHint": "They approve from their own account. Until then the record waits.",
+    "notRequired": "The activity was screened again and no longer needs a DPIA, so there is nothing to approve.",
+    "screeningChanged": "The activity was screened again after this DPIA was sent. Record a new DPIA and send it for approval.",
+    "vendorEnded": "The relationship with this vendor has ended, so this assessment can no longer be approved."
   },
   "aiDraft": {
     "action": "Draft answer",
@@ -363,7 +385,6 @@
     "approveAlone": "Approve without an independent approver",
     "approveAloneHint": "Marked as no independent approver on the DPIA record.",
     "approver": "Approver",
-    "approverHint": "Another active operator signing off on this DPIA decision.",
     "outcomeHint": {
       "required": "Complete a full Data Protection Impact Assessment (GDPR Art. 35).",
       "not_required": "Record why this processing is unlikely to create high risk."
@@ -389,8 +410,6 @@
     "reasonHint": "Basis for the screening decision.",
     "askAdminScreening": "Marking No DPIA needed on sensitive, large-scale processing requires approval. Ask an administrator to add another operator for independent approval, or confirm below.",
     "approveScreeningAloneHint": "Marked as no independent approver on the screening record.",
-    "overrideApproverHint": "Another active operator who approves marking no DPIA needed.",
-    "screeningApproverHint": "Another active operator who reviewed or approved this screening decision.",
     "retiredSuccess": "Processing activity retired.",
     "reactivatedSuccess": "Processing activity reactivated.",
     "retireFailed": "Could not retire the processing activity. Try again.",
@@ -843,6 +862,7 @@
       "stale": "The DPIA screening no longer matches the activity.",
       "unscreened": "The DPIA screening is missing.",
       "dpiaRequired": "A DPIA is required and not approved yet.",
+      "dpiaWaits": "The DPIA decision is waiting for {{name}} to approve it.",
       "dpiaRejected": "The DPIA was rejected.",
       "dpiaConsult": "The DPIA calls for consulting the supervisory authority.",
       "noLegalBasis": "No legal basis is recorded.",
