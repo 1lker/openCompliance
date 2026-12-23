@@ -1524,20 +1524,34 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         assert_eq!(page["frameworks"][0]["status"], status, "{page}");
         assert_eq!(page["frameworks"][0]["certificate"].is_null(), expired);
         told.push(kind.to_owned());
-        for _ in 0..2 {
+        // A proof past its day can't leave "Compliant" behind when it is withdrawn, and nobody is told
+        // about a word that is on no page.
+        if expired {
+            let (answer, refused) = withdraw(Some("keep")).await;
+            assert_eq!(answer, StatusCode::CONFLICT, "{refused}");
+        }
+        for listed in [false, true, true] {
+            sqlx::query(
+                "UPDATE trust_center_settings SET frameworks_enabled = $2 WHERE workspace_id = $1",
+            )
+            .bind(&fx.workspace)
+            .bind(listed)
+            .execute(&fx.pool)
+            .await
+            .unwrap();
             super::proof_expiry::sweep(&fx.pool, Some(&fx.workspace))
                 .await
                 .unwrap();
+            let events: Vec<String> = sqlx::query_scalar(
+                "SELECT event_kind FROM notification_events
+                 WHERE workspace_id = $1 AND event_kind LIKE 'trust_center_proof_%' ORDER BY id",
+            )
+            .bind(&fx.workspace)
+            .fetch_all(&fx.pool)
+            .await
+            .unwrap();
+            assert_eq!(events, told[..told.len() - usize::from(!listed)]);
         }
-        let events: Vec<String> = sqlx::query_scalar(
-            "SELECT event_kind FROM notification_events
-             WHERE workspace_id = $1 AND event_kind LIKE 'trust_center_proof_%' ORDER BY id",
-        )
-        .bind(&fx.workspace)
-        .fetch_all(&fx.pool)
-        .await
-        .unwrap();
-        assert_eq!(events, told);
     }
     let (status, withdrawn) = withdraw(Some("unset")).await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");

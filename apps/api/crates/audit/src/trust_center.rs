@@ -467,7 +467,7 @@ pub struct WithdrawTrustCenterDocument {
     workspace_id: String,
     member_id: String,
     /// What the frameworks shown as compliant with this document as their proof read from now on.
-    /// Required while there is one.
+    /// Required while there is one. `keep` is refused once the document's last valid day has passed.
     framework_status: Option<UnprovenStatus>,
 }
 
@@ -2182,7 +2182,7 @@ async fn update_pass(
         (status = 200, description = "Document withdrawn immediately from public Trust Center access and recorded in Activity", body = TrustCenterDocumentResponse),
         (status = 400, description = "Invalid withdrawal request", body = ApiError),
         (status = 404, description = "Published Trust Center document not found in this workspace", body = ApiError),
-        (status = 409, description = "A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on (framework_status_undecided)", body = ApiError),
+        (status = 409, description = "A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on, or keeps it for a document past its last valid day (framework_status_undecided)", body = ApiError),
         (status = 500, description = "Document could not be withdrawn", body = ApiError)
     )
 )]

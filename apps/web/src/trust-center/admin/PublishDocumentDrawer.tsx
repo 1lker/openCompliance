@@ -39,6 +39,7 @@ import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { reachesSection } from "../../workspace-session/capabilities";
 import { trustCenterKeys } from "../queries";
 import { TrustCenterScopeError } from "../transport";
+import { endedDayStatus } from "./endedDay";
 import {
   TRUST_CENTER_SUMMARY_MAX_CHARS,
   TRUST_CENTER_TITLE_MAX_CHARS,
@@ -580,6 +581,7 @@ export default function PublishDocumentDrawer({
               label={t("document.validUntil")}
               description={t("document.validUntilHint")}
               value={toDateValue(validUntil)}
+              status={endedDayStatus(validUntil, t)}
               onChange={(value) => setValidUntil(value ?? "")}
               hasClear
               isOptional

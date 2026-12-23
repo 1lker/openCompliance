@@ -55,7 +55,12 @@ export default function FrameworksSection({
       ) : (
         <DividerRows as="ul" aria-label={t("framework.active")}>
           {visible.map((framework) => {
-            const proof = proofOf(framework.certificateId);
+            // One ended proof takes "Compliant" from the whole framework, also when another part's proof still holds.
+            const ended = frameworks
+              .filter((part) => framework.packIds.includes(part.packId) && part.status === "compliant")
+              .map((part) => proofOf(part.certificateId))
+              .find((part) => part?.expired);
+            const proof = ended ?? proofOf(framework.certificateId);
             const certificate = proof?.publicTitle;
             const parts = framework.parts.length > 0 ? framework.parts.join(", ") : undefined;
             return (
@@ -67,9 +72,9 @@ export default function FrameworksSection({
                       {parts && <InlineFact>{parts}</InlineFact>}
                       {framework.status && <InlineFact><FrameworkStatusText state={framework.status} /></InlineFact>}
                       {certificate && <InlineFact><bdi>{certificate}</bdi></InlineFact>}
-                      {framework.status === "compliant" && proof?.expired && proof.validUntil && (
+                      {framework.status === "compliant" && ended?.validUntil && (
                         <InlineFact>
-                          <StatusMark form="attention" label={t("framework.proofExpired", { date: formatDate(proof.validUntil) })} />
+                          <StatusMark form="attention" label={t("framework.proofExpired", { date: formatDate(ended.validUntil) })} />
                         </InlineFact>
                       )}
                       {framework.status === "compliant" && !certificate && (

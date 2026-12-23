@@ -2026,8 +2026,8 @@
     "audit_request_returned": "Un auditor ha restituito la risposta a {{title}}",
     "audit_request_message": "C’è un nuovo messaggio sulla richiesta di audit {{title}}",
     "audit_completed": "L’auditor ha completato l’audit {{title}}",
-    "trust_center_proof_expiring": "Un documento a supporto del suo Trust Center scade a breve: {{title}}",
-    "trust_center_proof_expired": "Un documento a supporto del suo Trust Center è scaduto: {{title}}"
+    "trust_center_proof_expiring": "{{title}} è valido fino al {{date}}. Dopo, il suo Trust Center mostra solo il nome del framework, senza «Conforme».",
+    "trust_center_proof_expired": "{{title}} era valido fino al {{date}}. Il suo Trust Center ora mostra solo il nome del framework, senza «Conforme»."
   },
   "mention": {
     "control": "{{author}} L’ha menzionata in un commento sul controllo {{title}}.",

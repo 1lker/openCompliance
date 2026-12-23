@@ -1984,8 +1984,8 @@
     "audit_request_returned": "監査人が「{{title}}」への回答を差し戻しました",
     "audit_request_message": "監査依頼「{{title}}」に新しいメッセージがあります",
     "audit_completed": "監査人が監査「{{title}}」を完了しました",
-    "trust_center_proof_expiring": "Trust Center の根拠文書がまもなく期限切れになります：{{title}}",
-    "trust_center_proof_expired": "Trust Center の根拠文書の期限が切れました：{{title}}"
+    "trust_center_proof_expiring": "{{title}}の有効期限は{{date}}です。その後、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。",
+    "trust_center_proof_expired": "{{title}}の有効期限は{{date}}でした。現在、Trust Center にはフレームワークの名前だけが表示され、「準拠」は表示されません。"
   },
   "mention": {
     "control": "{{author}}さんが管理策「{{title}}」のコメントであなたに言及しました。",

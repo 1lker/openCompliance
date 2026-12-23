@@ -26,6 +26,7 @@ import { focusFirstInvalid } from "../../shared/formFocus";
 import { mergeSavedChanges, type SavedChange, type SavedField } from "../../shared/savedChanges";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { disclosureConfirmDescription, loadAllDocumentVersions, requiresDisclosureConfirm } from "./disclosureConfirm";
+import { endedDayStatus } from "./endedDay";
 
 const translate = i18n.getFixedT(null, "trust-center");
 
@@ -335,6 +336,7 @@ export default function EditPublishedDocumentDialog({
           label={t("document.validUntil")}
           description={t("document.validUntilHint")}
           value={toDateValue(validUntil)}
+          status={endedDayStatus(validUntil, t)}
           onChange={(value) => { setValidUntil(value ?? ""); serverError.edited(); }}
           hasClear
           isOptional

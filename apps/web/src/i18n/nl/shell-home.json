@@ -1984,8 +1984,8 @@
     "audit_request_returned": "Een auditor stuurde het antwoord op {{title}} terug",
     "audit_request_message": "Er is een nieuw bericht bij het auditverzoek {{title}}",
     "audit_completed": "De auditor heeft de audit {{title}} afgerond",
-    "trust_center_proof_expiring": "Een bewijs in uw Trust Center verloopt binnenkort: {{title}}",
-    "trust_center_proof_expired": "Een bewijs in uw Trust Center is verlopen: {{title}}"
+    "trust_center_proof_expiring": "{{title}} is geldig tot en met {{date}}. Daarna toont uw Trust Center alleen de naam van het normenkader, zonder ‘Voldoet’.",
+    "trust_center_proof_expired": "{{title}} was geldig tot en met {{date}}. Uw Trust Center toont nu alleen de naam van het normenkader, zonder ‘Voldoet’."
   },
   "mention": {
     "control": "{{author}} noemde je in een opmerking bij de maatregel {{title}}.",

@@ -949,7 +949,7 @@ fn plural(count: i64, noun: &str) -> String {
 }
 
 /// `3 Dec 2026`, the format the web uses for dates.
-fn format_date(date: NaiveDate) -> String {
+pub(super) fn format_date(date: NaiveDate) -> String {
     date.format("%-d %b %Y").to_string()
 }
 

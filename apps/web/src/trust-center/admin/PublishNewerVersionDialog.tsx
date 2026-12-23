@@ -18,6 +18,7 @@ import { reachesSection } from "../../workspace-session/capabilities";
 import { trustCenterKeys } from "../queries";
 import { TrustCenterScopeError } from "../transport";
 import type { TrustCenterDocument } from "../types";
+import { endedDayStatus } from "./endedDay";
 import {
   disclosureConfirmDescription,
   loadAllDocumentVersions,
@@ -197,6 +198,7 @@ export default function PublishNewerVersionDialog({
               label={t("document.validUntil")}
               description={t("document.validUntilHint")}
               value={toDateValue(validUntil)}
+              status={endedDayStatus(validUntil, t)}
               onChange={(value) => { setValidUntil(value ?? ""); serverError.edited(); }}
               hasClear
               isOptional

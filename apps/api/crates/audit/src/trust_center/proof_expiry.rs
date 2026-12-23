@@ -37,7 +37,7 @@ pub async fn run_sweep(pool: PgPool) {
 }
 
 /// One pass of [`run_sweep`], in one workspace when it is given. A proof is a published document that an
-/// active framework shown as compliant names. Each last valid day is announced once before and once after it;
+/// active framework shown as compliant names, on a public page that lists its frameworks. Each last valid day is announced once before and once after it;
 /// one that was already long past when the sweep first saw it is not.
 pub async fn sweep(pool: &PgPool, workspace: Option<&str>) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
@@ -49,6 +49,10 @@ pub async fn sweep(pool: &PgPool, workspace: Option<&str>) -> Result<(), sqlx::E
              WHERE t.withdrawn_at IS NULL
                AND ($1::text IS NULL OR t.workspace_id = $1)
                AND t.valid_until BETWEEN today.day - $2::int AND today.day + $3::int
+               AND EXISTS (
+                   SELECT 1 FROM trust_center_settings s
+                   WHERE s.workspace_id = t.workspace_id AND s.public_visible AND s.frameworks_enabled
+               )
                AND EXISTS (
                    SELECT 1 FROM {ACTIVE_FRAMEWORKS}
                    WHERE p.workspace_id = t.workspace_id AND f.status = 'compliant'

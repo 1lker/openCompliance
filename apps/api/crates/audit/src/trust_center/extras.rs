@@ -573,8 +573,8 @@ pub(crate) struct Restated {
 }
 
 /// Restates the frameworks shown as compliant with publication `proof`, which is being withdrawn,
-/// and tells what it did. Refused while one is listed and `status` is not given: visitors
-/// would read "Compliant" with nothing behind it, and nobody would have decided that. A framework
+/// and tells what it did. Refused while one is listed and `status` is not given, or keeps
+/// "Compliant" for a proof that expired: visitors would read it with nothing behind it. A framework
 /// that is not active is on no page, so nobody can be asked about it: it loses its status, or it
 /// would read "Compliant" as soon as it is activated again.
 pub(crate) async fn restate_unproven(
@@ -611,6 +611,21 @@ pub(crate) async fn restate_unproven(
         Some(UnprovenStatus::InProgress) => Some("in_progress"),
         Some(UnprovenStatus::Unset) | None => None,
     };
+    // Past its last day the proof had already taken "Compliant" off the page: keeping it would bring it back
+    // with nothing behind it.
+    let expired: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {EXPIRED} FROM trust_center_documents t WHERE t.workspace_id = $1 AND t.id = $2"
+    )))
+    .bind(workspace_id)
+    .bind(proof)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let undecided = match status {
+        None => true,
+        Some(UnprovenStatus::Keep) => expired,
+        Some(UnprovenStatus::InProgress | UnprovenStatus::Unset) => false,
+    };
     let active = sqlx::query(
         "UPDATE trust_center_frameworks SET status = $3
          WHERE workspace_id = $1 AND certificate_publication_id = $2 AND status = 'compliant'",
@@ -622,7 +637,7 @@ pub(crate) async fn restate_unproven(
     .await
     .map_err(errors::database_input)?
     .rows_affected();
-    if active > 0 && status.is_none() {
+    if active > 0 && undecided {
         // The caller's transaction ends here, so nothing above is kept.
         return Err(conflict(ErrorCode::FrameworkStatusUndecided));
     }
