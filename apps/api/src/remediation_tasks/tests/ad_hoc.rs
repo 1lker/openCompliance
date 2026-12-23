@@ -66,6 +66,46 @@ async fn edits_name_the_version_they_read_and_contributors_reach_only_their_own_
     assert_eq!(status, StatusCode::CONFLICT, "{stale}");
     assert_eq!(stale["error"], "revision_changed");
 
+    // A monthly task due on the 31st returns to the 31st after a shorter month.
+    let (status, monthly) = f
+        .call(
+            "/api/work-items/ad-hoc",
+            &operator,
+            Some(task(&w, "operator", "task-31", "operator", "monthly")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{monthly}");
+    let mut occurrence: i64 = monthly["id"].as_str().unwrap().parse().unwrap();
+    sqlx::query(
+        "UPDATE ad_hoc_tasks SET due_on = '2099-01-31' WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&w)
+    .bind(occurrence)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    for expected in ["2099-02-28", "2099-03-31", "2099-04-30", "2099-05-31"] {
+        let (status, done) = f
+            .call(
+                &format!("/api/work-items/ad-hoc/{occurrence}/complete"),
+                &operator,
+                Some(json!({"workspaceId":w,"memberId":"operator"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{done}");
+        let next: (i64, String) = sqlx::query_as(
+            "SELECT id, due_on::text FROM ad_hoc_tasks
+             WHERE workspace_id = $1 AND previous_task_id = $2",
+        )
+        .bind(&w)
+        .bind(occurrence)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(next.1, expected);
+        occurrence = next.0;
+    }
+
     // A contributor reads another member's task like a missing one, and cannot write tasks.
     let (status, missing) = f
         .call("/api/work-items/ad-hoc/999999999", &other, None)
