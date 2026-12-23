@@ -4,6 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { apiErrorCode } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { ItemLines, PageFailure, Rows, RowWithAction } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
@@ -70,6 +71,7 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("vendor-vetting");
+  const { t: tVendor } = useTranslation("vendors");
   const client = useQueryClient();
   const website = websiteDomain(vendor);
   const query = vendorPublicSignalsQuery(access, vendor.id);
@@ -120,7 +122,7 @@ export function WebsiteSuggestions({ access, vendor, questions, answers, onConfi
           />
         )}
       />
-      {unavailable && <PageFailure kind="refresh" title={t("failed")} onRetry={() => check.mutate()} />}
+      {unavailable && <PageFailure kind="refresh" title={apiErrorCode(check.error) === "collection_paused" ? tVendor("collectionPaused") : t("failed")} onRetry={() => check.mutate()} />}
       {items.length > 0 && (
         <Rows aria-label={t("title")}>
           {items.map(({ item, id, used, blocked, value }) => (

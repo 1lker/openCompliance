@@ -90520,7 +90520,7 @@
             }
           },
           "409": {
-            "description": "Another workspace already uses this custom domain, or the settings changed since they were read",
+            "description": "Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided)",
             "content": {
               "application/json": {
                 "schema": {
@@ -97415,7 +97415,7 @@
             }
           },
           "409": {
-            "description": "The vendor has ended, or already lists five domains",
+            "description": "The vendor has ended, or already lists five domains; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -97608,7 +97608,7 @@
             }
           },
           "409": {
-            "description": "The vendor has ended",
+            "description": "The vendor has ended; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -98155,7 +98155,7 @@
             }
           },
           "201": {
-            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, and the review keeps what their signals showed",
+            "description": "VendorReview recorded; the vendor's next review date moves by its tier's interval. The vendor's listed domains not read in the last minute are read again first, except on a restored or drill copy whose collection is paused, and the review keeps what their signals showed",
             "content": {
               "application/json": {
                 "schema": {
@@ -137441,6 +137441,15 @@
             ],
             "format": "date-time",
             "description": "When `breaches` was read, set only when a later read could not read the catalogue and the\nstored notices were kept."
+          },
+          "breachesUnreadable": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "How many breaches the catalogue lists for the domain that could not be read, so they are\nnot among `breaches`. Absent when there are none.",
+            "minimum": 0
           },
           "email": {
             "$ref": "#/components/schemas/EmailSignal"
