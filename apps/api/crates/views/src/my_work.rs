@@ -28,6 +28,7 @@ use crate::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
         PlatformConfigs, RipplingConfig,
     },
+    test_title_search,
 };
 use sources::{SOURCES, exception_decisions, review_follow_ups, setup};
 
@@ -770,6 +771,7 @@ pub struct QueueQuery {
     scope: Option<WorkScope>,
     kind: Option<String>,
     q: Option<String>,
+    language: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -779,6 +781,7 @@ pub struct PageQuery {
     scope: Option<WorkScope>,
     kind: Option<String>,
     q: Option<String>,
+    language: Option<String>,
 }
 
 /// Parses a comma-separated list of `WorkKind` filters; absent or empty matches every kind.
@@ -969,6 +972,7 @@ pub(crate) fn queue_sql_for(
              FROM items
              WHERE $20::text IS NULL OR strpos(lower(title), lower($20)) > 0
                 OR (kind='audit_request' AND strpos(lower(detail), lower($20)) > 0)
+                OR (check_id IS NOT NULL AND title ^@ ANY($21::text[]))
          ), collapsed AS (
              SELECT classified.*,1::bigint AS count FROM classified
              WHERE kind <> ALL (ARRAY[{grouped}]::text[])
@@ -1022,6 +1026,7 @@ async fn read_queue(
     page: Option<(WorkState, Option<&Cursor>)>,
     inputs: &QueueInputs,
     search: Option<&str>,
+    language: Option<&str>,
     github_installation: Option<NonZeroU64>,
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
@@ -1050,6 +1055,7 @@ async fn read_queue(
     .bind(&inputs.setup.policy_unconditional)
     .bind(&inputs.setup.step_parent_ids)
     .bind(search.map(str::trim).filter(|q| !q.is_empty()))
+    .bind(test_title_search::english_titles(search, language))
     .fetch_one(connection)
     .await
 }
@@ -1125,6 +1131,7 @@ pub async fn due_work(
         Rows::PerRecord,
         None,
         &inputs,
+        None,
         None,
         github_installation,
     )
@@ -1232,7 +1239,8 @@ fn rows_for_scope(scope: WorkScope) -> Rows {
     params(
         ("scope" = Option<WorkScope>, Query, description = "Queue scope: mine (default), everyone, or no_owner (program managers only)"),
         ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include"),
-        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title")
+        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title"),
+        ("language" = Option<String>, Query, description = "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.")
     ),
     responses(
         (status = 200, description = "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group", body = MyWork),
@@ -1299,6 +1307,7 @@ pub async fn list(
         None,
         &inputs,
         query.q.as_deref(),
+        query.language.as_deref(),
         github_installation,
     )
     .await
@@ -1329,7 +1338,8 @@ pub async fn list(
         ("cursor" = Option<String>, Query, description = "Use nextCursor from the preceding page"),
         ("scope" = Option<WorkScope>, Query, description = "Queue scope: mine (default), everyone, or no_owner (program managers only)"),
         ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include"),
-        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title")
+        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title"),
+        ("language" = Option<String>, Query, description = "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.")
     ),
     responses(
         (status = 200, description = "Up to 30 open items in one group, continuing after the cursor", body = MyWorkPage),
@@ -1403,6 +1413,7 @@ pub async fn list_group(
         Some((group, cursor.as_ref())),
         &inputs,
         query.q.as_deref(),
+        query.language.as_deref(),
         github_installation,
     )
     .await

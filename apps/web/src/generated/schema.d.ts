@@ -44385,6 +44385,8 @@ export interface components {
             nextBefore?: string | null;
             repositories: components["schemas"]["GitHubRepositoryRollUp"] | null;
             requiresScopeRefresh: boolean;
+            /** @description Whether a scheduled or manual run is collecting pull requests now. */
+            running: boolean;
             runs: components["schemas"]["ScheduleRun"][];
             schedule?: components["schemas"]["ScheduleSettings"] | null;
             workspaceId: string;
@@ -54761,6 +54763,11 @@ export interface operations {
                 /** @description Text matched case-insensitively across candidate titles, references and identifiers. */
                 search?: string;
                 /**
+                 * @description Interface language code, for example tr. With it, search also matches a built-in test's
+                 *     title as that language shows it.
+                 */
+                language?: string;
+                /**
                  * @description Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,
                  *     evidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,
                  *     nonconformity, applicability_statement. Absent keeps every kind.
@@ -61468,6 +61475,8 @@ export interface operations {
                 limit?: number;
                 /** @description Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace */
                 search?: string;
+                /** @description Interface language code, for example tr. With it, search also matches a built-in test's title as that language shows it. */
+                language?: string;
                 /** @description Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result. */
                 result?: string;
                 /** @description Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check. */
@@ -69795,7 +69804,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence */
+            /** @description Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence. Pull requests merged since the last collection are read after the answer; the schedule reports `running` until then */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -97941,6 +97950,8 @@ export interface operations {
                 kind?: string;
                 /** @description Case-insensitive substring of the work title */
                 q?: string;
+                /** @description Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it. */
+                language?: string;
             };
             header?: never;
             path?: never;
@@ -98198,6 +98209,8 @@ export interface operations {
                 kind?: string;
                 /** @description Case-insensitive substring of the work title */
                 q?: string;
+                /** @description Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it. */
+                language?: string;
             };
             header?: never;
             path: {
@@ -133706,6 +133719,11 @@ export interface operations {
                  *     ID, ignoring case; at most 160 characters. Cannot be combined with `recordId`.
                  */
                 search?: string;
+                /**
+                 * @description Interface language code, for example tr. With it, a search for a test or a check also matches a
+                 *     built-in test's title as that language shows it.
+                 */
+                language?: string;
                 /** @description Answers this one record, to name a record that is already selected. */
                 recordId?: string;
             };

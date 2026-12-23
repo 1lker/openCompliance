@@ -479,7 +479,7 @@ async fn a_window_too_large_at_the_smallest_size_stays_incomplete_and_only_an_op
 
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
-async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
+async fn a_worker_whose_claim_moved_on_records_nothing_and_run_again_collects_the_rest() {
     let start = now() - TimeDelta::days(2);
     let due = start + TimeDelta::hours(24);
     let test = harness(merges(start, 10, TimeDelta::hours(1))).await;
@@ -560,5 +560,49 @@ async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
         Step::ClaimLost
     ));
     assert_eq!(test.checkpoint().await, Some(middle));
+
+    // While that worker holds the run, Run again starts no second one. With the schedule off it reads
+    // the pull requests merged since the checkpoint, as a run of its own, and plans no further one.
+    let router = crate::app(test.state.clone(), Path::new("unused"));
+    let operator = oidc_session(&test, "operator", Role::Operator, None).await;
+    let run_again = || async {
+        let body = json!({"workspaceId": test.workspace, "memberId": "operator"});
+        let response = router
+            .clone()
+            .oneshot(
+                Request::post("/api/connectors/github/tests/run")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::COOKIE, &operator)
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        test.history().await
+    };
+    assert!(run_again().await.running);
+    assert_eq!(test.checkpoint().await, Some(middle));
+
+    let mut tx = test.pool.begin().await.unwrap();
+    schedules::configure(&mut tx, &test.workspace, None, 24, false)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let mut history = run_again().await;
+    for _ in 0..100 {
+        if !history.running {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        history = test.history().await;
+    }
+    assert_eq!(history.runs.len(), 1);
+    assert!(history.runs[0].complete);
+    assert_eq!(history.runs[0].window_from, middle);
+    assert_eq!(test.captures().await, 10);
+    assert!(test.checkpoint().await > Some(due));
+    assert!(!run_once(&test.state, &settings()).await.unwrap());
     test.server.abort();
 }

@@ -4083,6 +4083,15 @@
             }
           },
           {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, search also matches a built-in test's\ntitle as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "kind",
             "in": "query",
             "description": "Comma-separated evidence kinds to keep: check, report, manual_evidence, document_version,\nevidence_request_upload, control, prowler, policy, risk, internal_audit, management_review,\nnonconformity, applicability_statement. Absent keeps every kind.",
@@ -12861,6 +12870,15 @@
             "name": "search",
             "in": "query",
             "description": "Text the check title, repository, target name, rule ID or identifier contains, ignoring case and surrounding whitespace",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, search also matches a built-in test's title as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -22911,7 +22929,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence",
+            "description": "Every settings test ran for each selected repository and the organization; what could not be read is recorded as insufficient evidence. Pull requests merged since the last collection are read after the answer; the schedule reports `running` until then",
             "content": {
               "application/json": {
                 "schema": {
@@ -57567,6 +57585,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -57893,6 +57920,15 @@
             "name": "q",
             "in": "query",
             "description": "Case-insensitive substring of the work title",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -103087,6 +103123,15 @@
             "name": "search",
             "in": "query",
             "description": "Words the record's title or identifying detail contains, in any order, or the record's exact\nID, ignoring case; at most 160 characters. Cannot be combined with `recordId`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Interface language code, for example tr. With it, a search for a test or a check also matches a\nbuilt-in test's title as that language shows it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -203095,6 +203140,7 @@
           "memberId",
           "configured",
           "requiresScopeRefresh",
+          "running",
           "coverage",
           "repositories",
           "runs"
@@ -203136,6 +203182,10 @@
           },
           "requiresScopeRefresh": {
             "type": "boolean"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a scheduled or manual run is collecting pull requests now."
           },
           "runs": {
             "type": "array",

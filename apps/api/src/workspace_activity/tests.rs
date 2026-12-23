@@ -1263,7 +1263,7 @@ async fn activity_export_enforces_workspace_isolation_digests_notice_validation_
     let lines: Vec<&str> = first_csv.lines().collect();
     assert_eq!(
         lines[0],
-        "id,recorded_at,kind,action,actor_id,actor_name,member_id,member_name,record_type,record_id,record_title,engagement_id,engagement_title,summary"
+        "\u{feff}id,recorded_at,kind,action,actor_id,actor_name,member_id,member_name,record_type,record_id,record_title,engagement_id,engagement_title,summary"
     );
     let vendor_row: Vec<&str> = lines
         .iter()

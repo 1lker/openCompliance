@@ -10,6 +10,7 @@ use crate::{
         UNSET_SETTINGS_SQL, health::HealthState,
     },
     people::{PersonRef, person_json},
+    test_title_search,
 };
 
 /// Summaries per page when the caller sends no `limit`.
@@ -786,17 +787,21 @@ pub fn repository_unread(
     )
 }
 
-/// The connectors whose tests read each target a member chose, one by one.
-pub const CHOSEN_TARGET_PROVIDERS: [Provider; 4] = [
+/// The connectors whose tests read each target one by one: a repository a member chose, or a
+/// subscription or project that the settings name or a walk of the organization found.
+pub const CHOSEN_TARGET_PROVIDERS: [Provider; 6] = [
+    Provider::Azure,
+    Provider::GoogleCloud,
     Provider::Github,
     Provider::Gitlab,
     Provider::Bitbucket,
     Provider::AzureDevops,
 ];
 
-/// SQL condition: a repository is selected that `rule` never read, while it read another one. The
-/// rule's result on the others does not speak for it. The change approval test reads a repository on its
-/// schedule: once that has stopped for as long as a pass counts, it says nothing about any of them.
+/// SQL condition: a repository is selected, or a subscription or project is to be read, that `rule`
+/// never read, while it read another one. The rule's result on the others does not speak for it. The
+/// change approval test reads a repository on its schedule: once that has stopped for as long as a
+/// pass counts, it says nothing about any of them.
 pub fn target_never_read(workspace: &str, provider: &str, rule: &str) -> String {
     let providers = CHOSEN_TARGET_PROVIDERS
         .map(|provider| format!("'{}'", provider.as_str()))
@@ -866,7 +871,8 @@ fn latest_runs() -> String {
 }
 
 /// Records that a run begun at `read_from` reads these targets, without a word on any other: one that
-/// had left before then is back.
+/// had left before then is back, and a subscription or project no test has read yet holds the tests
+/// back ([`target_never_read`]).
 pub async fn note_targets_read(
     connection: &mut PgConnection,
     workspace: &str,
@@ -874,7 +880,7 @@ pub async fn note_targets_read(
     targets: &[String],
     read_from: DateTime<Utc>,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT connector_targets_back($1, $2, $3, $4)")
+    sqlx::query("SELECT note_connector_targets_read($1, $2, $3, $4)")
         .bind(workspace)
         .bind(provider.as_str())
         .bind(targets)
@@ -1015,6 +1021,8 @@ pub struct CheckSummaryFilters<'a> {
     pub finding_ids: Option<&'a [String]>,
     pub group_by_result: bool,
     pub search: Option<&'a str>,
+    /// The reader's language, so `search` also matches the title of a shipped test as they see it.
+    pub language: Option<&'a str>,
     pub results: Option<&'a [CheckStatus]>,
     pub providers: Option<&'a [Provider]>,
     pub repository: Option<&'a str>,
@@ -1101,9 +1109,9 @@ pub async fn summaries(
     let after = match &cursor {
         None => String::new(),
         Some(c) => {
-            let later = "(checked_at < $10 OR (checked_at = $10 AND id > $11))";
+            let later = "(checked_at < $11 OR (checked_at = $11 AND id > $12))";
             if c.status.is_some() {
-                let previous = rank("$12::check_status");
+                let previous = rank("$13::check_status");
                 format!("WHERE band > {previous} OR (band = {previous} AND {later})")
             } else {
                 format!("WHERE {later}")
@@ -1128,6 +1136,7 @@ pub async fn summaries(
            AND ($9::text[] IS NULL OR checks.id = ANY($9))
            AND ($4::text IS NULL
                 OR strpos(lower(checks.title), lower($4)) > 0
+                OR {shown_title}
                 OR strpos(lower(checks.repository), lower($4)) > 0
                 OR strpos(lower(checks.id), lower($4)) > 0
                 OR (record.rule_id IS NOT NULL AND strpos(lower(record.rule_id), lower($4)) > 0)
@@ -1165,6 +1174,7 @@ pub async fn summaries(
         check_scope = check_scope(),
         current = current_check(),
         latest_runs = latest_runs(),
+        shown_title = test_title_search::starts_with_one_of("checks.title", "$10"),
     );
     let provider_names = filters.providers.map(|list| {
         list.iter()
@@ -1180,7 +1190,11 @@ pub async fn summaries(
         .bind(provider_names)
         .bind(filters.repository)
         .bind(filters.current)
-        .bind(filters.finding_ids);
+        .bind(filters.finding_ids)
+        .bind(test_title_search::english_titles(
+            filters.search,
+            filters.language,
+        ));
     if let Some(cursor) = cursor {
         query = query.bind(cursor.checked_at).bind(cursor.id);
         if let Some(status) = cursor.status {
