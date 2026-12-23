@@ -38,9 +38,9 @@ async fn intake(state: &AppState, slug: &str) -> Result<Transaction<'static, Pos
 }
 
 // A few simultaneous compressed workbooks can otherwise monopolize the blocking pool.
+static PARSERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 /// PDF forms of visitors that may be read at a time, so that members keep the rest of the PDF slots.
 static FORMS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
-static PARSERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 fn mailbox(value: &str) -> Option<String> {
     // The return draft has exactly one plain mailbox and no user-supplied header syntax.

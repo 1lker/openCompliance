@@ -9,7 +9,6 @@ const DEPTH_MAX: usize = 64;
 
 /// Entries that start something, carry a file or point to one, or that a change would break.
 const REFUSED_KEYS: &[&[u8]] = &[
-    b"AA",
     b"JS",
     b"JavaScript",
     b"EmbeddedFiles",
@@ -71,6 +70,8 @@ const REFUSED_NAMES: &[&[u8]] = &[
     b"Rendition",
     b"GoTo3DView",
 ];
+/// The entries whose value is one of these names.
+const NAMING_KEYS: &[&[u8]] = &[b"S", b"Type", b"Subtype"];
 /// The longest of these names, each character of which may be written as `#` and two digits.
 const REFUSED_NAME_BYTES: usize = 16 * 3;
 
@@ -90,30 +91,54 @@ pub(super) fn is_inert(pdf: &[u8], document: &Document) -> bool {
             .all(|object| is_inert_object(document, object, 0))
 }
 
-/// Whether the bytes hold one of [`REFUSED_NAMES`], also with its characters escaped.
+/// Whether the bytes hold one of [`REFUSED_NAMES`], also with its characters escaped. One written
+/// right after a word, as in "Java/JavaScript", is text unless the word is an entry a name follows.
 fn names_something_refused(bytes: &[u8]) -> bool {
-    let is_name = |byte: &u8| byte.is_ascii_graphic() && !b"()<>[]{}/%".contains(byte);
-    let digit = |byte: Option<&u8>| char::from(*byte?).to_digit(16);
     bytes
         .iter()
         .enumerate()
         .filter(|(_, byte)| **byte == b'/')
         .any(|(at, _)| {
-            let written = &bytes[at + 1..];
-            let mut written = written[..written.len().min(REFUSED_NAME_BYTES)].iter();
-            let mut name = Vec::new();
-            while let Some(byte) = written.next().filter(|byte| is_name(byte)) {
-                let after = written.as_slice();
-                match (digit(after.first()), digit(after.get(1))) {
-                    (Some(high), Some(low)) if *byte == b'#' => {
-                        name.push(u8::try_from(high * 16 + low).unwrap_or_default());
-                        written = after[2..].iter();
-                    }
-                    _ => name.push(*byte),
-                }
+            if !REFUSED_NAMES.contains(&name_at(bytes, at).as_slice()) {
+                return false;
             }
-            REFUSED_NAMES.contains(&name.as_slice())
+            let word = bytes[..at]
+                .iter()
+                .rev()
+                .take(REFUSED_NAME_BYTES)
+                .take_while(|byte| is_regular(**byte))
+                .count();
+            word == 0
+                || (at > word
+                    && bytes[at - word - 1] == b'/'
+                    && NAMING_KEYS.contains(&name_at(bytes, at - word - 1).as_slice()))
         })
+}
+
+/// Whether a byte is part of a name or a number rather than what ends it.
+fn is_regular(byte: u8) -> bool {
+    byte.is_ascii_graphic() && !b"()<>[]{}/%".contains(&byte)
+}
+
+/// The name that starts with the slash at `at`, as far as the longest one refused goes.
+fn name_at(bytes: &[u8], at: usize) -> Vec<u8> {
+    let digit = |byte: Option<&u8>| char::from(*byte?).to_digit(16);
+    let written = &bytes[at + 1..];
+    let mut written = &written[..written.len().min(REFUSED_NAME_BYTES)];
+    let mut name = Vec::new();
+    while let Some((byte, after)) = written.split_first().filter(|(byte, _)| is_regular(**byte)) {
+        match (digit(after.first()), digit(after.get(1))) {
+            (Some(high), Some(low)) if *byte == b'#' => {
+                name.push(u8::try_from(high * 16 + low).unwrap_or_default());
+                written = &after[2..];
+            }
+            _ => {
+                name.push(*byte);
+                written = after;
+            }
+        }
+    }
+    name
 }
 
 /// Whether opening the file only shows a page of it.
@@ -181,7 +206,14 @@ fn is_inert_dictionary(document: &Document, dictionary: &Dictionary, depth: usiz
                 })
         })
     };
+    // Actions that start by themselves. A button's state may have the same name, and is a stream.
+    let starts_something = || {
+        dictionary
+            .get_deref(b"AA", document)
+            .is_ok_and(|actions| actions.as_dict().is_ok())
+    };
     !REFUSED_KEYS.iter().any(|key| dictionary.has(key))
+        && !starts_something()
         && !names(b"S", REFUSED_ACTIONS)
         && !names(b"Type", REFUSED_KINDS)
         && !names(b"Subtype", REFUSED_KINDS)
