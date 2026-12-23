@@ -45,7 +45,7 @@ import { invalidateRequestsCoveredByEvidence } from "./invalidateCoveredRequests
 import { sectionCount, CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
 import { useControlSectionLevel } from "./outline";
 import type { Control, ControlHealth } from "./transport";
-import { useControlProof } from "./useControlProof";
+import { useControlProof, type ControlProof } from "./useControlProof";
 
 export type StaleControlPins = {
   manual: Set<string>;
@@ -131,23 +131,24 @@ export function ControlFactsStrip({ control }: { control: Control }) {
 }
 
 /** Whether a control's checks are drawn as a bar: each part of the total its health counts, failures first. */
-function checkSegments(health: ControlHealth, testsWithoutResult: number): BarSegment[] {
+function checkSegments(health: ControlHealth, { testsWithoutResult, status }: ControlProof): BarSegment[] {
   return [
     { label: translate("failed"), count: health.failedChecks, variant: "error" as const },
     { label: translate("insufficientEvidence"), count: health.insufficientChecks, variant: "info" as const },
     { label: translate("checkNotReported"), count: health.notReportedChecks, variant: "neutral" as const },
-    { label: translate("passed"), count: health.passedChecks, variant: "success" as const },
+    // Until the tests are read, one without a result can be missing here, so the bar is not green yet.
+    { label: translate("passed"), count: health.passedChecks, variant: status === "ready" ? "success" as const : "neutral" as const },
     { label: translate("noCurrentResult"), count: testsWithoutResult, variant: "neutral" as const },
   ].filter((segment) => segment.count > 0);
 }
 
 /** Where the control stands, first on its page: the sentence and, when checks run, their results as one bar. */
-function ControlPanel({ control, testsWithoutResult }: { control: Control; testsWithoutResult: number }) {
+function ControlPanel({ control, proof }: { control: Control; proof: ControlProof }) {
   const { health } = control;
   const isCounted = health && !control.retirement && control.applicability !== "excluded" && totalChecks(health) > 0;
   return (
-    <OutcomePanel isSlim {...controlSentence(control, testsWithoutResult)}>
-      {isCounted && <SegmentedBar isLead tone="solid" total={totalChecks(health) + testsWithoutResult} segments={checkSegments(health, testsWithoutResult)} />}
+    <OutcomePanel isSlim {...controlSentence(control, proof)}>
+      {isCounted && <SegmentedBar isLead tone="solid" total={totalChecks(health) + proof.testsWithoutResult} segments={checkSegments(health, proof)} />}
     </OutcomePanel>
   );
 }
@@ -322,7 +323,7 @@ export default function ControlDetailSection({
     <>
       {tab === "evidence" && (
         <>
-          <ControlPanel control={{ ...control, health: proof.health }} testsWithoutResult={proof.testsWithoutResult} />
+          <ControlPanel control={{ ...control, health: proof.health }} proof={proof} />
           <OutcomeBody>
           {control.applicability === "excluded" && control.applicabilityRationale && (
             <OutcomeSection title={t("applicabilityRationale")}>
