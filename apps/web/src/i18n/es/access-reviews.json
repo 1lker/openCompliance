@@ -143,7 +143,7 @@
   "back": "Volver a las revisiones de accesos",
   "loadFailed": "No se pudo cargar esta revisión de accesos.",
   "loading": "Cargando revisión de accesos",
-  "exportNotice": "La evidencia estará disponible tras el visto bueno independiente.",
+  "exportNotice": "La evidencia estará disponible tras el visto bueno.",
   "stale": "Esta revisión ha cambiado. Se muestra su estado más reciente.",
   "exportFailed": "No se pudo exportar la revisión. Inténtelo de nuevo.",
   "addEvidence": "Añadir como evidencia",

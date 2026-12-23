@@ -141,7 +141,7 @@
   "back": "Zurück zu den Zugriffsüberprüfungen",
   "loadFailed": "Diese Zugriffsüberprüfung konnte nicht geladen werden.",
   "loading": "Zugriffsüberprüfung wird geladen",
-  "exportNotice": "Der Nachweis ist nach unabhängiger Abzeichnung verfügbar.",
+  "exportNotice": "Der Nachweis ist nach der Abzeichnung verfügbar.",
   "stale": "Diese Überprüfung hat sich geändert. Sie sehen jetzt den aktuellen Stand.",
   "exportFailed": "Überprüfung konnte nicht exportiert werden. Versuchen Sie es erneut.",
   "addEvidence": "Als Nachweis hinzufügen",

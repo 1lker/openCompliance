@@ -1912,6 +1912,7 @@
     "accessReviewLeft_many": "{{value}} account rimasti",
     "accessReviewReady": "Pronto per la convalida",
     "accessReviewNoSigner": "Serve un altro responsabile per la convalida",
+    "accessReviewSoleDecider": "Un’altra persona deve decidere su un account",
     "overdueAcknowledgements": "{{value}} in ritardo",
     "auditRequestsUnassigned_one": "{{value}} richiesta da assegnare",
     "auditRequestsUnassigned_other": "{{value}} richieste da assegnare",

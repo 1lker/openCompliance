@@ -141,7 +141,7 @@
   "back": "Back to access reviews",
   "loadFailed": "Could not load this access review.",
   "loading": "Loading access review",
-  "exportNotice": "Evidence is available after independent sign-off.",
+  "exportNotice": "Evidence is available after sign-off.",
   "stale": "This review changed. It now shows its latest state.",
   "exportFailed": "Could not export the review. Try again.",
   "addEvidence": "Add as evidence",

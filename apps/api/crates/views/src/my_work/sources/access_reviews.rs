@@ -1,5 +1,5 @@
 use open_compliance_audit::access_reviews::work::{
-    active, lacks_signer, left, left_for, may_sign_off, owner,
+    active, has_sole_decider, lacks_signer, left, left_for, may_sign_off, owner,
 };
 
 use super::super::{Source, WorkAction, WorkKind};
@@ -40,6 +40,7 @@ fn open(count: &str, filter: &str) -> String {
                 review.system_name AS title,
                 CASE WHEN work.count=1 THEN '1 account left'
                      WHEN work.count>0 THEN work.count::text || ' accounts left'
+                     WHEN {has_sole_decider} THEN 'Needs somebody else to decide an account'
                      WHEN {lacks_signer} THEN 'Needs another manager to sign off'
                      ELSE 'Ready to sign off' END AS detail,
                 review.due_on AS due_on,NULL::date AS waiting_since,
@@ -51,6 +52,7 @@ fn open(count: &str, filter: &str) -> String {
          WHERE review.workspace_id=$1 AND review.signed_off_at IS NULL AND {filter}",
         owner = owner(),
         active = active(&owner()),
+        has_sole_decider = has_sole_decider(),
         lacks_signer = lacks_signer(),
     )
 }

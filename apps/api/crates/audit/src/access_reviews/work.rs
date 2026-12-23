@@ -182,6 +182,17 @@ pub fn lacks_signer() -> String {
     format!("cardinality({})=0", signers())
 }
 
+/// SQL: whether nobody may sign the review `review` off only because one program manager decided
+/// every account, so that a decision by somebody else is enough.
+pub fn has_sole_decider() -> String {
+    format!(
+        "({} AND EXISTS (SELECT 1 FROM workspace_members sole
+                         WHERE sole.workspace_id=review.workspace_id AND {}))",
+        lacks_signer(),
+        manages_beside_reviewer("sole.member_id"),
+    )
+}
+
 /// How the member could sign the open review off.
 #[derive(Clone, Copy, Debug, sqlx::FromRow)]
 pub(super) struct Signing {
@@ -227,12 +238,11 @@ pub(super) async fn read_signers_left(
 ) -> Result<SignersLeft, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {lacks} AS nobody, NOT {lacks} AND NOT {independent} AS participants_only,
-                {lacks} AND EXISTS (SELECT 1 FROM workspace_members sole
-                                    WHERE sole.workspace_id=review.workspace_id AND {manages}) AS sole_decider
+                {sole} AS sole_decider
          FROM access_reviews review WHERE review.workspace_id=$1 AND review.id=$2",
         lacks = lacks_signer(),
         independent = has_independent_signer(),
-        manages = manages_beside_reviewer("sole.member_id"),
+        sole = has_sole_decider(),
     )))
     .bind(workspace)
     .bind(review)

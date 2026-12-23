@@ -141,7 +141,7 @@
   "back": "Erişim incelemelerine dön",
   "loadFailed": "Bu erişim incelemesi yüklenemedi.",
   "loading": "Erişim incelemesi yükleniyor",
-  "exportNotice": "Kanıt, bağımsız onaydan sonra kullanılabilir.",
+  "exportNotice": "Kanıt, onaydan sonra kullanılabilir.",
   "stale": "İnceleme değişti. Şu anda son durumu görüyorsunuz.",
   "exportFailed": "İnceleme dışa aktarılamadı. Tekrar deneyin.",
   "addEvidence": "Kanıt olarak ekle",

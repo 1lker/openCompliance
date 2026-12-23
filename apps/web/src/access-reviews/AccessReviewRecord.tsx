@@ -138,9 +138,9 @@ export default function AccessReviewRecord({
     rememberAccessReview(queryClient, access, next);
     setOpened(null);
   };
-  const stale = () => {
+  const stale = (reason = t("stale")) => {
     setOpened(null);
-    toast.failed(t("stale"));
+    toast.failed(reason);
     void queryClient.invalidateQueries({ queryKey: accessReviewKeys.detail(access, reviewId), exact: true });
   };
 
@@ -162,6 +162,7 @@ export default function AccessReviewRecord({
         control: "access-review",
         workspace: access.workspaceId,
         review: current.review,
+        formerManagers: current.formerManagers,
         decisions: current.accounts.map(({ own: _own, ...row }) => row),
       };
       saveBlob(new Blob([JSON.stringify(evidence, null, 2)], { type: "application/json" }), `access-review-${reviewId}.json`);
@@ -188,8 +189,9 @@ export default function AccessReviewRecord({
       },
       (error: unknown) => {
         const code = apiErrorCode(error);
-        if (code === "access_review_signer_is_reviewer") setSignError(t("reviewerCannotSign"));
-        else if (code === "access_review_signer_decided") setSignError(t("deciderCannotSign"));
+        // Somebody who took no part may have joined since the page was read, so what it says is read again.
+        if (code === "access_review_signer_is_reviewer") stale(t("reviewerCannotSign"));
+        else if (code === "access_review_signer_decided") stale(t("deciderCannotSign"));
         else if (code === "access_review_not_ready" || code === "access_review_completed"
           || code === "revision_changed") stale();
         else if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);

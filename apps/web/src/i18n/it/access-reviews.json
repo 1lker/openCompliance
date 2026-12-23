@@ -143,7 +143,7 @@
   "back": "Torna ai riesami degli accessi",
   "loadFailed": "Impossibile caricare questo riesame degli accessi.",
   "loading": "Caricamento riesame degli accessi",
-  "exportNotice": "L’evidenza sarà disponibile dopo la convalida indipendente.",
+  "exportNotice": "L’evidenza sarà disponibile dopo la convalida.",
   "stale": "Il riesame è cambiato. Ora viene mostrato lo stato aggiornato.",
   "exportFailed": "Impossibile esportare il riesame. Riprovare.",
   "addEvidence": "Aggiungi come evidenza",

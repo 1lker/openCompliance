@@ -1407,6 +1407,13 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     assert_eq!(body["canSignOff"], false);
     assert_eq!(body["lacksSigner"], true);
     assert_eq!(body["hasSoleDecider"], true);
+    assert_eq!(
+        fixture.work(&fixture.priya).await,
+        [(
+            "sign_off_access_review".to_owned(),
+            "Needs somebody else to decide an account".to_owned()
+        )]
+    );
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &review).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_signer_decided");
@@ -1569,24 +1576,58 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
         );
     }
 
-    // A manager whose membership ended and who is let in again on the host signs independently.
+    // A manager whose membership ended and who is let in again on the host works here again and
+    // signs independently, but not while somebody else has their address.
     let readmitted = shared("readmitted").await;
-    let mut tx = fixture.pool.begin().await.unwrap();
-    for ended in [
+    for statement in [
+        "INSERT INTO policy_directory_people (workspace_id, member_id, display_name)
+         VALUES ($1, 'lena', 'Lena Brandt') ON CONFLICT DO NOTHING",
         "UPDATE workspace_member_profiles SET deactivated_at = now()
          WHERE workspace_id = $1 AND member_id = 'lena'",
         "DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'lena'",
+        "INSERT INTO workspace_members (workspace_id, member_id, role)
+         VALUES ($1, 'lena-2', 'participant')",
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name, contact_email)
+         VALUES ($1, 'lena-2', 'Lena Brandt', 'Lena@example.com')",
     ] {
-        sqlx::query(ended)
+        sqlx::query(statement)
             .bind(&fixture.workspace)
-            .execute(&mut *tx)
+            .execute(&fixture.pool)
             .await
             .unwrap();
     }
-    access::grant(&mut tx, &fixture.workspace, "lena", Role::Operator, None)
+    let works_here = async || -> bool {
+        sqlx::query_scalar(
+            "SELECT active FROM policy_directory_people
+             WHERE workspace_id = $1 AND member_id = 'lena'",
+        )
+        .bind(&fixture.workspace)
+        .fetch_one(&fixture.pool)
         .await
-        .unwrap();
-    tx.commit().await.unwrap();
+        .unwrap()
+    };
+    assert!(!works_here().await);
+    let let_in = async || {
+        let mut tx = fixture.pool.begin().await.unwrap();
+        let granted =
+            access::grant(&mut tx, &fixture.workspace, "lena", Role::Operator, None).await;
+        let is_granted = granted.is_ok();
+        if is_granted {
+            tx.commit().await.unwrap();
+        }
+        is_granted
+    };
+    assert!(!let_in().await);
+    sqlx::query(
+        "UPDATE workspace_member_profiles SET contact_email = 'lena.b@example.com'
+         WHERE workspace_id = $1 AND member_id = 'lena-2'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    assert!(let_in().await);
+    assert!(works_here().await);
     give(Preset::ComplianceManager).await;
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &readmitted).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
@@ -2237,6 +2278,33 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"], "access_review_signer_is_reviewer");
     presets(&[Preset::Contributor]).await.unwrap();
+
+    // Priya decided here too, and the one manager who had not leaves. Everyone reads that somebody
+    // who took part will sign, but only those who read the whole review learn who left.
+    let (status, body) = fixture
+        .decide(&fixture.priya, "priya", review, &account, "keep", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    member(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "lena",
+        "Lena Brandt",
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'lena'")
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    for (cookie, names) in [(&fixture.priya, 1), (&fixture.dana, 0)] {
+        let (status, body) = call(&fixture.app, &path, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["participantSigns"], true);
+        assert_eq!(body["formerManagers"].as_array().unwrap().len(), names);
+    }
 }
 
 /// A due schedule starts one review, however often it is looked at; when the accounts cannot be

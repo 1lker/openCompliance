@@ -143,7 +143,7 @@
   "back": "Voltar às análises de acesso",
   "loadFailed": "Não foi possível carregar esta análise de acesso.",
   "loading": "Carregando análise de acesso",
-  "exportNotice": "A evidência fica disponível após a assinatura independente.",
+  "exportNotice": "A evidência fica disponível após a assinatura.",
   "stale": "Esta análise mudou. Você está vendo a versão mais recente.",
   "exportFailed": "Não foi possível exportar a análise. Tente novamente.",
   "addEvidence": "Adicionar como evidência",

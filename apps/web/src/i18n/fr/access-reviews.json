@@ -143,7 +143,7 @@
   "back": "Retour aux revues des accès",
   "loadFailed": "Impossible de charger cette revue des accès.",
   "loading": "Chargement de la revue des accès",
-  "exportNotice": "La preuve sera disponible après validation indépendante.",
+  "exportNotice": "La preuve sera disponible après validation.",
   "stale": "Cette revue a changé. Sa version actuelle est affichée.",
   "exportFailed": "Impossible d’exporter la revue. Réessayez.",
   "addEvidence": "Ajouter comme preuve",

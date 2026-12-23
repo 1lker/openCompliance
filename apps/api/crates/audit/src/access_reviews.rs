@@ -1,8 +1,9 @@
 //! Dated access reviews freeze each account and its source at campaign start.
 //! Reviewers decide assigned accounts. A connected system can have a reviewer of its own, who reads
 //! and decides only that system's accounts. Program managers can cover for another reviewer.
-//! Nobody decides on their own account or records its removal. Sign-off requires an
-//! independent manager and a removal record for every revocation.
+//! Nobody decides on their own account or records its removal. Sign-off requires a manager
+//! who took no part, or in a team too small for that another one than the reviewer, and a removal
+//! record for every revocation.
 //! A workspace members review also freezes the service accounts whose credential still works; the
 //! member who created one and the member responsible for it count as its owners, so neither decides
 //! on it.
@@ -317,7 +318,8 @@ pub struct AccessReviewDetail {
     /// review will say so. The same for every viewer.
     pub participant_signs: bool,
     /// When somebody who took part signs or signed: the program managers who could have signed
-    /// instead, but lost that role or left the workspace after the review started.
+    /// instead, but lost that role or left the workspace after the review started. Empty for a viewer
+    /// who reads only a part of the review.
     pub former_managers: Vec<AccessReviewFormerManager>,
     /// For program management, where a signed-off review was added as evidence; null while it was not.
     #[schema(required = true)]
@@ -426,7 +428,7 @@ pub struct ExportAccessReview {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SignOffAccessReview {
-    /// The independent signer's explicit second decision for each unlinked account kept.
+    /// The signer's explicit second decision for each unlinked account kept.
     #[serde(default)]
     #[schema(required = false)]
     pub confirmed_keep_ids: Vec<String>,
@@ -814,13 +816,14 @@ async fn read_detail(
     } else {
         work::SignersLeft::default()
     };
-    let mut former_managers = if signers.participants_only || review.signer_took_part {
-        work::read_former_managers(&mut *connection, &member.workspace_id, id)
-            .await
-            .map_err(errors::database_unavailable)?
-    } else {
-        Vec::new()
-    };
+    let mut former_managers =
+        if all_accounts && (signers.participants_only || review.signer_took_part) {
+            work::read_former_managers(&mut *connection, &member.workspace_id, id)
+                .await
+                .map_err(errors::database_unavailable)?
+        } else {
+            Vec::new()
+        };
     let (added, suggested_control) = if open || !manages_program(member) {
         (None, None)
     } else {
