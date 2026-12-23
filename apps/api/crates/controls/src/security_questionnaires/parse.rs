@@ -206,7 +206,8 @@ fn header_names(cell: &str, words: &[String], alone: bool) -> bool {
 /// A header without the hints in brackets at its end: "Answer (Yes/No/N/A)" is "Answer", and
 /// "Question (1): Describe your backups (how often)" does not become "Question".
 fn without_brackets(cell: &str) -> &str {
-    let mut name = cell;
+    // Starts with the name itself, so what stands before a bracket is never blank.
+    let mut name = cell.trim_start();
     loop {
         let shown =
             name.trim_end_matches(|character: char| character.is_whitespace() || character == ':');
@@ -226,7 +227,7 @@ fn without_brackets(cell: &str) -> &str {
             .find(|(_, depth)| *depth == 0)
             .map(|(at, _)| at);
         match open {
-            Some(open) if !shown[..open].trim().is_empty() => name = &shown[..open],
+            Some(open) if open > 0 => name = &shown[..open],
             _ => return name,
         }
     }
@@ -664,12 +665,16 @@ fn next_header(rows: &[(u32, Row)], header: &Row, question: u32) -> Option<usize
                 .filter_map(|near| rows.get(near)?.1.get(column))
                 .any(|near| Some(fold(near)) == row.get(column).map(|cell| fold(cell)))
         };
-        let any_question = questions
-            .iter()
-            .filter_map(|at| Some((at, fold(row.get(at)?))))
-            .any(|(at, name)| words.question.contains(&name) && !is_kind(at));
         let any_answer = answers.iter().any(|at| is_plain(at, &words.answer))
             || comments.iter().any(|at| is_plain(at, &words.comment));
+        // "Question (How often?)" may be a question, so the answer beside it has to be plain.
+        let asks = |column: &u32| {
+            row.get(column)
+                .is_some_and(|cell| cell.contains(['?', '？']))
+        };
+        let any_question = questions
+            .iter()
+            .any(|at| is_plain(at, &words.question) && !is_kind(at) && (any_answer || !asks(at)));
         let has_digit = row
             .get(&question)
             .is_some_and(|cell| cell.chars().any(char::is_numeric));
@@ -956,6 +961,12 @@ mod tests {
         assert_eq!(
             places("Question,Type,Answer\nQuestion (1) [How often?],Yes/No + notes,\n"),
             [(2, 0, Some(2))]
+        );
+        assert_eq!(
+            places(
+                "Question,Ref,Notes,Answer\nA?,,,\nQuestion (1-50),Answer,Follow-up question,Answer\nB?,,Which?,\n"
+            ),
+            [(2, 0, Some(3)), (0, 0, None), (4, 0, Some(1))]
         );
         assert_eq!(
             places("Question,Response due,Not applicable\nA?,,\n\u{feff},,\n"),
