@@ -26,6 +26,11 @@ function visible(element: HTMLElement) {
   return !element.closest('[hidden], [inert], [aria-hidden="true"]') && element.checkVisibility({ visibilityProperty: true });
 }
 
+/** Puts the focus in the list's search, for a control over the list that goes away with its own press. */
+export function focusListSearch() {
+  Array.from(document.querySelectorAll<HTMLElement>(pageControls.search)).find(visible)?.focus();
+}
+
 function moveTo(row: HTMLElement) {
   // Actual focus follows the cursor without adding a tab stop to every row.
   if (!row.hasAttribute("tabindex")) {
