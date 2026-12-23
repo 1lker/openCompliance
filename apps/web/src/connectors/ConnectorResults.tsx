@@ -11,7 +11,7 @@ import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS, type CheckResult } from "../ui/status/CheckResultBadge";
 import { COVERAGE_FORMS, coverageBesideResult } from "../ui/status/CoverageText";
-import type { ConnectorTestRow } from "./ConnectorTestsTable";
+import type { ConnectorTestRow } from "./connectorTestRow";
 import { connectorText } from "./connectorText";
 import { findingText, useRowFindings } from "./rowFindings";
 
@@ -91,18 +91,22 @@ function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[]): { l
     return { lead: say("disconnected", { name: reads.name }), rest: newest ? say("resultsFrom", { date: formatDate(newest) }) : say("noResults") };
   }
   if (reads.lastRunFailed) {
-    // Without a pass or a failure, what stands below is the failed run's own: it says only that nothing was read.
+    // Without a pass or a failure, what stands below is the failed run's own, and a page that knows only its latest
+    // run can't tell whether an earlier one had results: it says only that nothing was read.
     const hasOlder = failed + passed > 0;
     return {
       lead: say("runFailed", { name: reads.name }),
       rest: join(
         reads.failureReason && asSentence(reads.failureReason),
-        hasOlder && newest ? say("resultsFrom", { date: formatDate(newest) }) : insufficient === 0 && say("noResults"),
+        hasOlder && newest ? say("resultsFrom", { date: formatDate(newest) }) : null,
         next,
       ),
     };
   }
-  if (!results) return { lead: say(rows.length === 0 ? "noTests" : "noResults"), rest: join(next) };
+  if (!results) {
+    const lead = rows.length === 0 ? "noTests" : applicable === 0 ? "noneApplies" : applicable < rows.length ? "noApplicableResults" : "noResults";
+    return { lead: say(lead), rest: join(next) };
+  }
   return reads.gap ? { lead: asSentence(reads.gap), rest: join(results, waiting, next) } : { lead: results, rest: join(waiting, next) };
 }
 

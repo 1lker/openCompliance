@@ -11,7 +11,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { connectorText } from "./connectorText";
-import type { ConnectorTestRow } from "./ConnectorTestsTable";
+import type { ConnectorTestRow } from "./connectorTestRow";
 
 type Finding = Pick<CheckSummary, "title" | "finding" | "explanation">;
 type Row = Pick<ConnectorTestRow, "checkId" | "result" | "finding" | "status">;

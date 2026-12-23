@@ -2106,6 +2106,8 @@
       "runFailed": "L’ultima esecuzione non ha potuto leggere {{name}}.",
       "resultsFrom": "I risultati qui sotto sono del {{date}}.",
       "noResults": "Non ci sono ancora risultati.",
+      "noneApplies": "Nessun test si applica ai dati letti.",
+      "noApplicableResults": "Nessun test applicabile ha ancora un risultato.",
       "noTests": "Questo connettore non ha test propri.",
       "unavailable": "Impossibile caricare i risultati dei test.",
       "loading": "Caricamento dei risultati dei test in corso.",

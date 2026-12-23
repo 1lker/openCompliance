@@ -1,5 +1,5 @@
 import type { CheckResult } from "../ui/status/CheckResultBadge";
-import type { ConnectorTestRow } from "./ConnectorTestsTable";
+import type { ConnectorTestRow } from "./connectorTestRow";
 import { connectorText } from "./connectorText";
 
 /** The most urgent result of a test's targets decides the test. */

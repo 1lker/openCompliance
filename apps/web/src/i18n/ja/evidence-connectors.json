@@ -2061,6 +2061,8 @@
       "runFailed": "前回の実行で{{name}}を読み取れませんでした。",
       "resultsFrom": "以下は{{date}}時点の結果です。",
       "noResults": "結果はまだありません。",
+      "noneApplies": "読み取ったデータに該当するテストはありません。",
+      "noApplicableResults": "該当するテストの結果はまだありません。",
       "noTests": "このコネクターには専用のテストがありません。",
       "unavailable": "テスト結果を読み込めませんでした。",
       "loading": "テスト結果を読み込んでいます。",

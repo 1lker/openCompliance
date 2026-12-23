@@ -1,6 +1,6 @@
 import { i18n } from "../i18n";
 import { connectorText } from "../connectors/connectorText";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { AwsAccount, AwsConnection, AwsTest } from "./transport";
 

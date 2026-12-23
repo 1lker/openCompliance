@@ -30,7 +30,7 @@ import type {
   NarrowedGoogleRecordedRun,
   NarrowedGoogleSelectedListRun,
 } from "./types";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 
 const ADMIN_2SV_RULE_ID = "google-workspace.selected-super-admin-2sv";
 const admin2SvTitleText = () => connectorText("providers.googleWorkspace.superAdmin2StepVerification");

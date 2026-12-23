@@ -2061,6 +2061,8 @@
       "runFailed": "Der letzte Lauf konnte {{name}} nicht lesen.",
       "resultsFrom": "Die Ergebnisse unten sind vom {{date}}.",
       "noResults": "Es gibt noch keine Ergebnisse.",
+      "noneApplies": "Kein Test trifft auf die gelesenen Daten zu.",
+      "noApplicableResults": "Von den zutreffenden Tests hat noch keiner ein Ergebnis.",
       "noTests": "Dieser Connector hat keine eigenen Tests.",
       "unavailable": "Die Testergebnisse konnten nicht geladen werden.",
       "loading": "Die Testergebnisse werden geladen.",

@@ -2061,6 +2061,8 @@
       "runFailed": "Son çalıştırma {{name}} verilerini okuyamadı.",
       "resultsFrom": "Aşağıdaki sonuçların tarihi: {{date}}.",
       "noResults": "Henüz sonuç yok.",
+      "noneApplies": "Okunan verilere uygulanan test yok.",
+      "noApplicableResults": "Uygulanan testlerin henüz sonucu yok.",
       "noTests": "Bu bağlayıcının kendi testi yok.",
       "unavailable": "Test sonuçları yüklenemedi.",
       "loading": "Test sonuçları yükleniyor.",

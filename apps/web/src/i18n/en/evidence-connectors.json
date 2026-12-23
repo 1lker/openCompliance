@@ -2061,6 +2061,8 @@
       "runFailed": "The last run could not read {{name}}.",
       "resultsFrom": "The results below are from {{date}}.",
       "noResults": "There are no results yet.",
+      "noneApplies": "No test applies to what was read.",
+      "noApplicableResults": "No test that applies has a result yet.",
       "noTests": "This connector has no tests of its own.",
       "unavailable": "The test results could not be loaded.",
       "loading": "The test results are loading.",

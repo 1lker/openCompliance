@@ -44,7 +44,7 @@ import type {
 } from "./transport";
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
 import { ConnectorTestList } from "../connectors/ConnectorResults";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { summarizeTargets } from "../connectors/targetResults";
 
 const credentialLabels: Record<AzureCredentialSource, string> = {

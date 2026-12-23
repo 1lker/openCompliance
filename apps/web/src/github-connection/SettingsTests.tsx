@@ -1,5 +1,5 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
+import { ConnectorTestList } from "../connectors/ConnectorResults";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -10,7 +10,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { connectorSetupGuide } from "../connector-coverage/display";
 import { GuideTextLinks } from "../ui/GuideLinks";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { featureOffReason } from "../test-catalog/display";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Actions, EmptyState, InlineRow, MachineText, PageFailure, RegisterTable, TightStack } from "../ui/layout";
@@ -22,12 +21,12 @@ import {
   installationUrl,
   permissionName,
   tally,
-  type CoverageReason,
   type MissingPermission,
   type SettingsReport,
   type SettingsTest,
   type TestTarget,
 } from "./testResults";
+import { gapOf, targetRows } from "./testRows";
 import type { SettingsTests as SettingsTestsHook } from "./useSettingsTests";
 
 /** The setup guide section describing how to update a self-hosted GitHub App's permissions and accept the request. */
@@ -42,58 +41,6 @@ function withOpenTests(search: string, targetId: string | undefined): string {
   if (targetId) params.set(OPEN_TESTS_PARAM, targetId);
   else params.delete(OPEN_TESTS_PARAM);
   return `?${params.toString()}`;
-}
-
-const reasonText: Record<CoverageReason, string> = {
-  get missing_permission() { return connectorText("providers.github.githubRefusedTheRead"); },
-  get pagination_gap() { return connectorText("providers.github.githubDidNotReturnEveryPage"); },
-  get rate_limit() { return connectorText("providers.github.githubLimitedRequests"); },
-  get source_unavailable() { return connectorText("providers.github.githubCouldNotBeReadOrDidNot"); },
-  get credential_refused() { return connectorText("connectors.savedCredentialRefused"); },
-  get out_of_licence() { return connectorText("providers.github.theSettingIsNotAvailableOnThePlan"); },
-  get unconfirmed_roster() { return connectorText("providers.github.aRosterDifferenceIsNotYetDecided"); },
-  get setting_not_set() { return connectorText("providers.github.aTestSettingIsNotSetSetIt"); },
-  get overlapping_settings() { return connectorText("providers.github.testSettingsOverlapMakeThemDisjointOnThis"); },
-  get no_people_roster() { return connectorText("connectors.noPeopleRoster"); },
-  get not_stated() { return connectorText("connectors.notStated"); },
-  get not_in_use() { return connectorText("connectors.notInUse"); },
-  get too_early() { return connectorText("connectors.tooEarly"); },
-  get contradictory() { return connectorText("connectors.contradictory"); },
-};
-
-/** Why a result is insufficient, in the words the person acts on. */
-function testGap(test: SettingsTest) {
-  if (test.missingPermissions.length > 0) {
-    return connectorText("providers.github.acceptPermissions", {
-      permissions: test.missingPermissions.map(permissionName).join(connectorText("providers.github.andJoin")),
-    });
-  }
-  const reason = test.coverageReasons.find((item) => item !== "missing_permission") ?? test.coverageReasons[0];
-  if (reason) return reasonText[reason];
-  const offReason = test.outcome === "insufficient_evidence" && test.coverage === "complete"
-    ? featureOffReason(test.ruleId)
-    : undefined;
-  return offReason ? `${offReason}.` : null;
-}
-
-function SettingsChecks({ tests, label }: { tests: SettingsTest[]; label: string }) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <ConnectorTestsTable
-      label={label}
-      labels={{ openCheck: t("providers.common.openCheck2") }}
-      running={false}
-      checkAction="always"
-      rows={tests.map((test) => ({
-        ...test,
-        coverage: null,
-        result: test.outcome,
-        checkLabel: t("providers.github.openTheCheck", { v0: test.title }),
-        summary: testGap(test),
-      }))}
-      reasonOf={() => null}
-    />
-  );
 }
 
 /** The outcome counts of one repository, most urgent first; never a percentage. */
@@ -204,7 +151,7 @@ export function SettingsTestsDrawer({ tests }: { tests: SettingsTestsHook }) {
   return (
     <InfoDrawer title={target.name} subtitle={t("providers.github.repositorySettingsTests")} isOpen onClose={() => setOpen(undefined)}>
       <PeekBlock title={t("providers.common.tests")}>
-        <SettingsChecks tests={target.tests} label={t("providers.github.repositorySettingsTests")} />
+        <ConnectorTestList label={t("providers.github.repositorySettingsTests")} rows={targetRows(target)} reasonOf={gapOf(target.tests)} />
       </PeekBlock>
     </InfoDrawer>
   );
@@ -262,20 +209,15 @@ export default function SettingsTests({ tests, blocked = false }: { tests: Setti
             </EmptyState>
           ))}
       </ConnectorTestsRegion>
-      {report && (
+      {/* With results, the organization's tests stand among the page's other tests. */}
+      {report && !report.organization?.tests.length && (
         <ConnectorTestsRegion
           title={t("providers.github.organizationTests")}
           meta={report.organization ? <MachineText as="span" type="supporting" color="secondary">{report.organization.name}</MachineText> : undefined}
         >
-          {report.organization && report.organization.tests.length > 0
-            ? (
-              <SettingsChecks tests={report.organization.tests} label={t("providers.github.organizationTests")} />
-            )
-            : (
-              <Text as="p" color="secondary">
-                {t("providers.github.notRunYetOrganizationTestsRunForAn")}
-              </Text>
-            )}
+          <Text as="p" color="secondary">
+            {t("providers.github.notRunYetOrganizationTestsRunForAn")}
+          </Text>
         </ConnectorTestsRegion>
       )}
     </>

@@ -186,6 +186,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A connector's page opens with one sentence and a bar: how many tests failed or have insufficient evidence, what the last
   run could not read, and when the next run is. The tests follow by result, those that need work first, and a failed
   test names what failed. The list of connectors opens with a bar that filters it.
+  GitHub's page counts each test once over all repositories, change approval included, and a repository's own results are
+  one press away.
 - The Trust Center of a new workspace starts closed and opens when you choose **Publish Trust Center**. Migration
   `0605_trust_center_starts_closed` keeps the page of every workspace in use as it is, so the update closes no page that
   is public now.

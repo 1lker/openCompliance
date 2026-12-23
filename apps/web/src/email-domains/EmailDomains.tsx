@@ -46,7 +46,7 @@ import { dnssecText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
 import { setupGuide } from "../connector-coverage/display";
 import { SetupGuideLinks } from "../ui/GuideLinks";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 

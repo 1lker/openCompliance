@@ -1,6 +1,7 @@
 import type { ConnectorActions } from "./connector-screen/ConnectorActions";
 import ConnectorScreen from "./connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "./connectors/connectorText";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -30,6 +31,8 @@ import {
   selectedRepositories,
   type SelectedRepository,
 } from "./github-connection/RepositorySelect";
+import { githubCatalogQuery } from "./github-connection/queries";
+import { gapOf, githubTestRows } from "./github-connection/testRows";
 import SettingsTests, { SettingsTestsDrawer } from "./github-connection/SettingsTests";
 import RecordedGitHubCoverage from "./github-connection/RecordedGitHubCoverage";
 import { useRepositories } from "./github-connection/useRepositories";
@@ -51,6 +54,7 @@ import { Actions, ContentStack, Facts, MachineText, PageFailure, Region } from "
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
 import { refuseUnlessDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
+import { RegionSkeleton } from "./ui/states/PageSkeleton";
 import { WorkspacePending } from "./WorkspaceFeedback";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { REVALIDATE_INTERVAL_MS } from "./shared/queryTiming";
@@ -260,6 +264,7 @@ function ConfiguredView({
   const { onAccessChange } = useWorkspaceRoute();
   const schedule = useGitHubSchedule(access, onAccessChange);
   const settingsTests = useSettingsTests(connection, signal, onAccessFailure, onHealthChanged);
+  const catalog = useQuery(githubCatalogQuery(access));
   const repositories = useRepositories(connection, signal, onAccessFailure, onHealthChanged, settingsTests.reload);
   const toast = useActionToast();
   const repositoriesHeading = useId();
@@ -398,6 +403,14 @@ function ConfiguredView({
     </>
   );
 
+  const report = settingsTests.state.kind === "ready" ? settingsTests.state.report : undefined;
+  const entries = catalog.data?.entries ?? [];
+  const rows = githubTestRows(report, entries);
+  const readTests = report ? [...report.repositories, ...(report.organization ? [report.organization] : [])].flatMap((target) => target.tests) : [];
+  const isReadingResults = catalog.isPending || settingsTests.state.kind === "loading";
+  // Until both reads are in, or when one failed, the page has no sentence to say.
+  const hasResults = catalog.isSuccess && (report !== undefined || settingsTests.state.kind === "unavailable");
+
   const collectionNotice = connector && block ? <CollectionNotice connector={connector} /> : undefined;
   const notice = refreshNotice && collectionNotice ? (
     <ContentStack>
@@ -412,8 +425,23 @@ function ConfiguredView({
       actions={headerActions}
       notice={notice}
       facts={facts}
+      plainFacts
       overlays={overlays}
+      results={hasResults ? {
+        rows,
+        reasonOf: gapOf(readTests, entries),
+        connection: {
+          disconnected,
+          running: settingsTests.running,
+          nextRunAt,
+          latestRun: connector?.health === "failing" ? { failure: connector.healthReason } : null,
+        },
+      } : undefined}
     >
+      {isReadingResults && <RegionSkeleton label={t("connectors.say.loading")} />}
+      {catalog.isError && (
+        <PageFailure kind="load" title={t("providers.github.couldNotLoadTheTestResults")} onRetry={() => void catalog.refetch()} />
+      )}
       <GitHubRepositories
         repositories={repositories}
         headingId={repositoriesHeading}

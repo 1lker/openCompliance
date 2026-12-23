@@ -2061,6 +2061,8 @@
       "runFailed": "De laatste uitvoering kon {{name}} niet lezen.",
       "resultsFrom": "De resultaten hieronder zijn van {{date}}.",
       "noResults": "Er zijn nog geen resultaten.",
+      "noneApplies": "Geen enkele test is van toepassing op de gelezen gegevens.",
+      "noApplicableResults": "Geen enkele toepasselijke test heeft al een resultaat.",
       "noTests": "Deze connector heeft geen eigen tests.",
       "unavailable": "De testresultaten konden niet worden geladen.",
       "loading": "De testresultaten worden geladen.",
