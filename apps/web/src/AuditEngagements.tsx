@@ -154,7 +154,8 @@ export default function AuditEngagements({
   } = useAuditEngagements({
     access,
     verifyingNavigation,
-    enabled: !requestedEngagementId && !programme,
+    // The program tab reads the list too: the Open and Closed tabs beside it carry the list's counts.
+    enabled: !requestedEngagementId,
     urlAfter: requestedAfter,
     filters: access.role === "operator" ? listFilters : undefined,
     onAfterChange: handleAfterChange,
