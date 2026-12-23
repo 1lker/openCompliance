@@ -7,8 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- People who read the app in a language other than English no longer download the English texts too, about 350 KB. A
-  text their language lacks still shows in English.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -405,6 +403,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   or followed up. A check linked to a control names the later result of the same test on the same target when it reads
   differently; the link keeps the result it was made with. The list to link a check from has a search and names later
   results too. The Prowler page says before an import when the server has no private evidence storage.
+- An AI assistant whose connection was refreshed but which did not get the answer can ask again within a minute and gets
+  the same tokens. A refresh token that was used longer ago now ends its connection, and the member connects the
+  assistant again.
+- People who read the app in a language other than English no longer download the English texts too, about 350 KB. A
+  text their language lacks still shows in English.
 
 ## 0.2.0 (2026-12-23)
 
