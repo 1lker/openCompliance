@@ -39844,7 +39844,7 @@
             }
           },
           "409": {
-            "description": "Request already closed, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
+            "description": "Request already closed or changed since it was read, or accepted request drops all erasure/rectification/restriction right types (dsr_not_actionable) or removes an affected system with a linked remediation task (dsr_system_has_task)",
             "content": {
               "application/json": {
                 "schema": {
@@ -49240,7 +49240,7 @@
             }
           },
           "409": {
-            "description": "Incident is closed, breach assessment exists when downgrading to security-only, or request ID conflict",
+            "description": "Incident is closed or changed since it was read, breach assessment exists when downgrading to security-only, or request ID conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -49433,7 +49433,7 @@
             }
           },
           "409": {
-            "description": "Incident is closed or request ID conflict",
+            "description": "Incident is closed, the assessment changed since it was read, or request ID conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -110245,6 +110245,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -110278,6 +110285,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -111910,6 +111924,13 @@
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
           },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
+          },
           "bbWorkspace": {
             "type": "string",
             "description": "Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID)."
@@ -112733,7 +112754,8 @@
           "dataSubjectsExemptionBasis",
           "art33Checklist",
           "art34Checklist",
-          "restrictedFieldsRedacted"
+          "restrictedFieldsRedacted",
+          "updatedAt"
         ],
         "properties": {
           "approximateDataSubjects": {
@@ -112934,6 +112956,14 @@
                 "type": "null"
               }
             ]
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the stored assessment last changed, which a save sends back; null before anything is stored."
           }
         }
       },
@@ -209949,6 +209979,7 @@
         "required": [
           "workspaceId",
           "memberId",
+          "expectedUpdatedAt",
           "intakeChannel",
           "processingRole",
           "requesterType",
@@ -209962,6 +209993,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The request's `updatedAt` as the editor read it. The save is refused when the request changed since."
           },
           "intakeChannel": {
             "$ref": "#/components/schemas/DsrIntakeChannel"
@@ -210321,6 +210357,7 @@
           "workspaceId",
           "memberId",
           "requestId",
+          "expectedUpdatedAt",
           "title",
           "description",
           "kind",
@@ -210354,6 +210391,11 @@
           "detectedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since."
           },
           "isExercise": {
             "type": "boolean"
@@ -211658,6 +211700,14 @@
               "string",
               "null"
             ]
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The assessment's `updatedAt` as the editor read it, or null when nothing was stored yet. The save is\nrefused when the stored assessment changed since."
           },
           "flagAsBreach": {
             "type": "boolean",

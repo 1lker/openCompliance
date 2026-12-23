@@ -13,16 +13,22 @@ import { RetryButton } from "../privacy/PrivacyFeedback";
 import type { WorkspaceAccess } from "../api";
 import { type ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
 import { listScopeEntries, type ScopeEntry } from "../program-scope/transport";
 import { DateField } from "../ui/DateField";
 import { InlineFacts, PageFailure } from "../ui/layout";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { Person } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   createDataSubjectRequest,
   dsrErrorKey,
+  getDataSubjectRequest,
   updateDataSubjectRequest,
 } from "./api";
 import {
@@ -107,6 +113,12 @@ function initialFormState(access: WorkspaceAccess, request: DataSubjectRequestDe
     identifyingNotes: request?.requesterDetails?.identifyingNotes ?? "",
   };
 }
+
+/** The fields an edit shows; the reference, the receipt date and the identity check are set when a request is logged. */
+const EDIT_FIELDS: readonly (keyof FormState)[] = [
+  "requestTypes", "summary", "intakeChannel", "processingRole", "requesterType", "ownerMemberId", "affectedSystemIds",
+  "fullName", "contactEmail", "contactDetails", "identifyingNotes",
+];
 
 function buildRequesterDetails(state: FormState): Partial<DsrRequesterDetails> | null {
   const fullName = state.fullName.trim() || null;
@@ -216,7 +228,7 @@ export function DsrFormDrawer(props: DsrFormDrawerProps) {
 
 function DsrFormDrawerBody({
   access,
-  request,
+  request: current,
   canReadRequesterDetails,
   isOpen,
   onClose,
@@ -224,8 +236,11 @@ function DsrFormDrawerBody({
   onAccessChange,
 }: DsrFormDrawerProps) {
   const { t } = useTranslation("privacy");
+  // The request as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [request, setRequest] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const isEdit = request !== null;
-  const [opened] = useState<FormState>(() => initialFormState(access, request));
+  const [opened, setOpened] = useState<FormState>(() => initialFormState(access, request));
   const [fields, setFields] = useState<FormState>(opened);
   const [submitted, setSubmitted] = useState(false);
   const [touchedSummary, setTouchedSummary] = useState(false);
@@ -318,8 +333,35 @@ function DsrFormDrawerBody({
     });
   }
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: DataSubjectRequestDetail) {
+    const text = (value: string) => value || t("dsr.notSet");
+    const systemNames = new Map(scopeOptions.map((option) => [option.value, option.label]));
+    for (const system of saved.affectedSystems) systemNames.set(system.scopeEntryId, system.name);
+    const shown: SavedField<FormState>[] = [
+      { key: "requestTypes", label: t("dsr.rights"), show: (values) => values.requestTypes.map((right) => RIGHT_TYPE_LABELS[right]).join(", ") },
+      { key: "summary", label: t("dsr.requestSummary"), show: (values) => values.summary },
+      { key: "intakeChannel", label: t("dsr.intakeChannel"), show: (values) => INTAKE_CHANNEL_LABELS[values.intakeChannel] },
+      { key: "processingRole", label: t("dsr.roleInProcessing"), show: (values) => PROCESSING_ROLE_LABELS[values.processingRole] },
+      { key: "requesterType", label: t("dsr.requesterCategory"), show: (values) => REQUESTER_TYPE_LABELS[values.requesterType] },
+      { key: "ownerMemberId", label: t("dsr.owner"), show: (values) => (saved.owner && values.ownerMemberId === saved.owner.id ? <Person person={saved.owner} inline /> : null) },
+      { key: "affectedSystemIds", label: t("dsr.systems"), show: (values) => text(values.affectedSystemIds.map((id) => systemNames.get(id) ?? "").filter(Boolean).join(", ")) },
+      { key: "fullName", label: t("dsr.fullName"), show: (values) => text(values.fullName) },
+      { key: "contactEmail", label: t("dsr.contactEmail"), show: (values) => text(values.contactEmail) },
+      { key: "contactDetails", label: t("dsr.contactDetails"), show: (values) => text(values.contactDetails) },
+      { key: "identifyingNotes", label: t("dsr.identifyingNotes"), show: (values) => text(values.identifyingNotes) },
+    ];
+    const next = initialFormState(access, saved);
+    const merged = mergeSavedChanges(opened, next, fields, shown);
+    setRequest(saved);
+    setOpened(next);
+    setFields(merged.draft);
+    setSavedChanges(merged.changes);
+  }
+
   async function submit() {
     setSubmitted(true);
+    setSavedChanges([]);
     if (
       receivedDateError
       || rightsError
@@ -342,21 +384,27 @@ function DsrFormDrawerBody({
     try {
       const requesterDetails = canEditRequesterDetails ? buildRequesterDetails(fields) : undefined;
       const response = isEdit
-        ? await updateDataSubjectRequest(
-          access,
-          request.id,
-          {
-            intakeChannel: fields.intakeChannel,
-            processingRole: fields.processingRole,
-            requesterType: fields.requesterType,
-            requestTypes: fields.requestTypes,
-            summary: summaryTrimmed,
-            ownerMemberId: fields.ownerMemberId,
-            affectedSystemIds: fields.affectedSystemIds,
-            ...(canEditRequesterDetails ? { requesterDetails } : {}),
-          },
-          controller.signal,
-        )
+        ? await saveOverRead({
+          opened: request,
+          save: (read) => updateDataSubjectRequest(
+            access,
+            read.id,
+            {
+              expectedUpdatedAt: read.updatedAt,
+              intakeChannel: fields.intakeChannel,
+              processingRole: fields.processingRole,
+              requesterType: fields.requesterType,
+              requestTypes: fields.requestTypes,
+              summary: summaryTrimmed,
+              ownerMemberId: fields.ownerMemberId,
+              affectedSystemIds: fields.affectedSystemIds,
+              ...(canEditRequesterDetails ? { requesterDetails } : {}),
+            },
+            controller.signal,
+          ),
+          reload: async () => (await getDataSubjectRequest(request.id, controller.signal)).request,
+          changesForm: (saved) => hasSavedChanges(opened, initialFormState(access, saved), EDIT_FIELDS),
+        })
         : await createDataSubjectRequest(
           access,
           idempotencyKey.current,
@@ -391,6 +439,10 @@ function DsrFormDrawerBody({
         onAccessChange(failure);
         return;
       }
+      if (failure instanceof RecordChangedError) {
+        showSavedChanges(failure.saved);
+        return;
+      }
       setErrorKey(dsrErrorKey(failure, isEdit ? "dsr.changesFailed" : "dsr.loggingFailed"));
     } finally {
       if (writeController.current === controller) writeController.current = null;
@@ -413,6 +465,9 @@ function DsrFormDrawerBody({
       error={errorKey ? t(errorKey) : undefined}
       formRef={formRef}
     >
+      {request && savedChanges.length > 0 && (
+        <SavedChangesNotice changes={savedChanges} lastChange={request.updatedBy ? { by: request.updatedBy, at: request.updatedAt } : undefined} />
+      )}
       <FormSection title={t("dsr.request")}>
       {!isEdit && (
         <>
