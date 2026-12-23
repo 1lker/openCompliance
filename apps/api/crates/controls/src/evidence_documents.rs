@@ -26,9 +26,9 @@ pub use ingest::{
     validate_file_name, verify_import_file,
 };
 pub use storage::{
-    attachment, deny, discard_unreferenced_object, documents_operator, lock_evidence_object_shared,
-    read_stored, read_stored_or_tombstoned, record_download, record_engagement_download,
-    require_readable, storage, version_exists,
+    attachment, deny, discard_unreferenced_object, documents_operator, is_readable,
+    lock_evidence_object_shared, read_stored, read_stored_or_tombstoned, record_download,
+    record_engagement_download, require_readable, storage, version_exists,
 };
 pub use types::{
     Classification, Document, DocumentDetail, DocumentPage, DocumentUpload, DocumentVersion,
@@ -47,6 +47,7 @@ pub use ingest::offered;
 pub(crate) use storage::{discard_unreferenced, record};
 
 use settings::DocumentLimits;
+pub(crate) use storage::readable_sql;
 use storage::workspace_document;
 
 use open_compliance_core::limits::PAGE_SIZE;
@@ -105,7 +106,7 @@ pub async fn list(
         .filter(|search| !search.trim().is_empty())
         .map(|search| text(search, TITLE_LIMIT))
         .transpose()?;
-    let readable = storage::readable_sql(&member, "d.workspace_id", "d.id");
+    let readable = readable_sql(&member, "d.workspace_id", "d.id");
     let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM evidence_documents d WHERE d.workspace_id = $1 AND {readable}
            AND {DOCUMENT_FILTER}"

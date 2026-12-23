@@ -6,7 +6,7 @@ import { saveBlob } from "../shared/download";
 export const translate = i18n.getFixedT(null, "register-import");
 
 /** The registers that take records from a CSV file. */
-export type ImportRegister = "risks" | "vendors" | "assets";
+export type ImportRegister = "risks" | "vendors" | "assets" | "people";
 
 /** What a cell holds, for the help under the file field: one of a few words, a date, a link or a list. */
 type CellKind = "date" | "link" | "list";
@@ -33,7 +33,8 @@ const RATING = ["1", "2", "3", "4", "5", "low", "medium", "high"] as const;
 
 /**
  * The columns of each register, in the template's order. They follow the `FORMAT` of its import in the API
- * (`control_register/program_risks/import.rs`, `vendors/import.rs`, `asset_routes/import.rs`).
+ * (`control_register/program_risks/import.rs`, `vendors/import.rs`, `asset_routes/import.rs`,
+ * `control_register/policies/audience/import.rs`).
  */
 export const registerFormats: Record<ImportRegister, RegisterFormat> = {
   risks: {
@@ -84,6 +85,16 @@ export const registerFormats: Record<ImportRegister, RegisterFormat> = {
       { header: "Scope" },
       { header: "Tags", kind: "list", example: "internal, production" },
       { header: "Next review on", kind: "date", example: "2027-06-30" },
+    ],
+  },
+  people: {
+    path: "/api/program/policy-audience/people/import",
+    template: "people-template.csv",
+    columns: [
+      { header: "Name", required: true, example: { key: "example.personName" } },
+      { header: "Email", required: true, example: "ada@example.com" },
+      { header: "Department", example: { key: "example.personDepartment" } },
+      { header: "Joined on", kind: "date", example: "2026-09-01" },
     ],
   },
 };

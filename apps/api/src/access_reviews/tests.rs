@@ -801,6 +801,11 @@ impl<'a> Evidence<'a> {
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["pins"][0]["documentId"], document);
         assert!(!body.to_string().contains(system), "{body}");
+        let managed = call(&self.app, &pins, Some(self.cookie), None).await.1;
+        for field in ["digest", "sizeBytes"] {
+            assert_eq!(body["pins"][0].get(field), None, "{body}");
+            assert!(managed["pins"][0].get(field).is_some(), "{managed}");
+        }
 
         for (cookie, total) in [(owner, 0), (Some(self.cookie), 1)] {
             for path in ["/api/documents", "/api/documents?search=access"] {
@@ -864,6 +869,34 @@ impl<'a> Evidence<'a> {
         });
         let (status, body) = call(&self.app, &pins, owner, Some(pin)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+        // Nor does the owner answer an evidence request with it.
+        let requests = format!("/api/controls/{}/evidence-requests", self.control);
+        let ask = json!({
+            "workspaceId": fixture.workspace, "memberId": "lena", "requestId": "ask-kofi",
+            "expectedRevision": 2, "assigneeMemberId": "kofi", "prompt": "Latest access review",
+            "dueOn": "2028-01-01",
+        });
+        let (status, asked) = call(&self.app, &requests, Some(self.cookie), Some(ask)).await;
+        assert_eq!(status, StatusCode::CREATED, "{asked}");
+        let submit = format!(
+            "{requests}/{}/submit",
+            asked["request"]["id"].as_str().unwrap()
+        );
+        let today = fixture.today().await;
+        let answer = async |id: &str| {
+            let body = json!({
+                "workspaceId": fixture.workspace, "memberId": "kofi", "requestId": "answer",
+                "submission": {
+                    "kind": "document", "title": "Access review", "documentId": id,
+                    "version": 1, "evidenceOn": today,
+                },
+            });
+            call(&self.app, &submit, owner, Some(body)).await
+        };
+        let hidden = answer(document).await;
+        assert_eq!(hidden.0, StatusCode::NOT_FOUND, "{}", hidden.1);
+        assert_eq!(hidden, answer("999999999").await);
     }
 }
 

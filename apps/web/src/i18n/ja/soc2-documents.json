@@ -1,0 +1,161 @@
+{
+  "title": "SOC 2 文書",
+  "actions": {
+    "cancel": "キャンセル",
+    "save": "保存",
+    "edit": "編集"
+  },
+  "state": {
+    "draft": "下書き",
+    "approved": "承認済み",
+    "signed": "署名済み"
+  },
+  "kind": {
+    "systemDescription": "システム記述書",
+    "managementAssertion": "経営者の記述書",
+    "bridgeLetter": "ブリッジレター"
+  },
+  "kindHint": {
+    "systemDescription": "報告書の対象システム: サービス、インフラ、人員、データ、委託先。",
+    "managementAssertion": "記述書と統制に関する経営者自身の表明。",
+    "bridgeLetter": "顧客向け: 直近の Type 2 報告書から今日までの期間。"
+  },
+  "reportType": {
+    "label": "報告書の種類",
+    "type1": "SOC 2 Type 1",
+    "type2": "SOC 2 Type 2"
+  },
+  "list": {
+    "document": "文書",
+    "changed": "更新 <date/>",
+    "toFill_one": "未記入 {{value}} 件",
+    "toFill_other": "未記入 {{value}} 件",
+    "empty": "SOC 2 文書はありません",
+    "emptyHint": "新しい文書は、記録済みの範囲、ベンダー、ポリシー、統制から作成され、不足している箇所に印が付きます。",
+    "emptyReader": "プログラムの管理者が文書を作成すると、ここに表示されます。",
+    "pages": "SOC 2 文書のページ",
+    "pageFailed": "続きの文書を読み込めませんでした",
+    "loading": "SOC 2 文書を読み込み中",
+    "failed": "SOC 2 文書を読み込めませんでした"
+  },
+  "create": {
+    "title": "新しい文書",
+    "submit": "下書きを作成",
+    "done": "下書きを作成しました",
+    "document": "文書",
+    "kind": "作成する文書",
+    "audit": "監査",
+    "auditHint": "期間と監査法人を入力し、下書きを監査の範囲に限定します。",
+    "noAudit": "監査なし",
+    "auditsLoading": "監査を読み込み中",
+    "auditsFailed": "監査を読み込めませんでした。詳細は手動で入力できます。"
+  },
+  "details": {
+    "report": "報告書の詳細",
+    "emptyHint": "空欄の項目は下書きで不足として示されます。",
+    "signatory": "経営者側の署名者",
+    "title": "タイトル",
+    "companyName": "会社名",
+    "auditorFirm": "監査法人",
+    "asOf": "報告書の基準日",
+    "period": "監査期間",
+    "periodFrom": "期間の開始日",
+    "periodThrough": "期間の終了日",
+    "reportDate": "報告書の日付",
+    "bridgeThrough": "レターの対象最終日",
+    "signatoryName": "氏名",
+    "signatoryTitle": "役職",
+    "edit": "詳細を編集",
+    "fill": "詳細を入力",
+    "saved": "詳細を保存しました"
+  },
+  "section": {
+    "next": "次の未記入箇所へ",
+    "saveNext": "保存して次の未記入箇所へ",
+    "edit": "{{section}} を編集",
+    "text": "本文",
+    "saved": "セクションを保存しました",
+    "recorded": "現在の記録に基づく本文",
+    "recordedHint": "このセクションの作成後に記録が変更されました。保存すると上の本文が残ります。",
+    "useRecorded": "この本文を使う",
+    "recordsDiffer": "作成後に記録が変更されました。",
+    "changed_one": "{{value}} 件のセクションの記録が変更されました",
+    "changed_other": "{{value}} 件のセクションの記録が変更されました",
+    "changedHint": "印の付いたセクションを編集すると、本文を現在の記録と比較できます。",
+    "changedApprover": "文書を承認する前に、プログラムの管理者が記録と本文を比較します。",
+    "compare": "記録と比較"
+  },
+  "approve": {
+    "open": "承認",
+    "title": "文書を承認",
+    "submit": "文書を承認",
+    "body": "リビジョン {{revision}} を経営者自身の文書として承認します。氏名と日時が記録されます。以後の編集には再承認が必要です。",
+    "ownRevision": "この本文の一部はあなたが作成しました。他の人に承認を依頼するか、単独で承認することを確認してください。",
+    "alone": "独立した承認者なしで承認する",
+    "aloneHint": "作成者が承認したことが履歴に表示されます。",
+    "aloneMark": "作成者による承認",
+    "done": "文書を承認しました",
+    "periodOpen": "{{date}} から承認できます",
+    "periodOpenHint": "この文書の対象期間はまだ終わっていません。"
+  },
+  "signed": {
+    "title": "署名済みの写し",
+    "add": "署名済みの写しを追加",
+    "submit": "署名済みの写しを追加",
+    "done": "署名済みの写しを追加しました",
+    "remove": "署名済みの写しを外す",
+    "removeTitle": "{{name}} を署名済みの写しから外しますか？",
+    "removeHint": "ファイルは証跡文書に残ります。外した人はアクティビティログに記録されます。",
+    "removed": "署名済みの写しを外しました",
+    "more": "{{name}} のその他の操作",
+    "empty": "署名済みの写しはありません",
+    "emptyDraft": "承認後に文書をダウンロードし、署名を受けてからここにファイルを追加してください。",
+    "emptyApproved": "文書をダウンロードし、署名を受けてからここにファイルを追加してください。証跡文書に保管されます。"
+  },
+  "revision": {
+    "history": "履歴",
+    "number": "リビジョン {{revision}}",
+    "earlier": "以前の版 (リビジョン {{revision}}) を表示しています",
+    "openCurrent": "現在の版を開く",
+    "newDraft": "保存すると新しい下書きになります",
+    "newDraftHint": "承認済みのリビジョン {{revision}} は履歴に残ります。新しい下書きには改めて承認が必要です。"
+  },
+  "record": {
+    "navigation": "SOC 2 文書のナビゲーション",
+    "sections": "文書のセクション",
+    "notFound": "SOC 2 文書が見つかりません",
+    "back": "SOC 2 文書に戻る",
+    "loading": "SOC 2 文書を読み込み中",
+    "failed": "文書を読み込めませんでした",
+    "refreshFailed": "文書を更新できませんでした",
+    "more": "その他の文書操作",
+    "audit": "監査",
+    "gaps": "未記入の箇所",
+    "changedBy": "最終更新",
+    "approvedBy": "承認者"
+  },
+  "download": {
+    "word": "Word をダウンロード",
+    "pdf": "PDF をダウンロード",
+    "done": "文書をダウンロードしました",
+    "failed": "文書をダウンロードできませんでした。もう一度お試しください。"
+  },
+  "problem": {
+    "title": "タイトルを入力してください。",
+    "tooLong": "{{limit}} 文字以内で入力してください。",
+    "periodOrder": "終了日が開始日より前です。",
+    "future": "未来の日付です。",
+    "beforePeriodEnd": "報告書の日付が期間の終了日より前です。",
+    "afterPeriodEnd": "レターは期間終了後の 1 日以上を対象にする必要があります。",
+    "section": "このセクションの本文を入力してください。",
+    "sectionTooLong": "{{limit}} 文字以内で入力してください。"
+  },
+  "refusal": {
+    "changed": "その間に他の人がこの文書を変更しました。本文をコピーし、フォームを閉じてページを再読み込みしてください。",
+    "invalid": "入力内容が受け付けられませんでした。日付と本文を確認し、もう一度お試しください。",
+    "incomplete": "文書に未記入の箇所があります。承認する前に記入してください。",
+    "recordsChanged": "作成後に記録が変更されました。この画面を閉じ、ページを再読み込みして比較してください。",
+    "periodOpen": "この文書の対象期間はまだ終わっていないため、承認できません。",
+    "failed": "保存できませんでした。もう一度お試しください。"
+  }
+}

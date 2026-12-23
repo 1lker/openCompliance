@@ -169,7 +169,8 @@ fn upload_key(evidence_request_id: i64, request_id: &str) -> String {
 
 /// The stored digest of a document version the member may submit for the request
 /// (`control`, `request`): any version of the workspace for an operator; for any other role only
-/// a version they uploaded themselves for this request. Every other version reads as not found.
+/// a version they uploaded themselves for this request. Every other version, and any version of a
+/// document the member may not read, reads as not found.
 pub(super) async fn submittable_version(
     connection: &mut PgConnection,
     member: &Member,
@@ -177,6 +178,7 @@ pub(super) async fn submittable_version(
     document: i64,
     version: i32,
 ) -> Result<String, AppError> {
+    crate::evidence_documents::require_readable(&mut *connection, member, document).await?;
     let (digest, tombstoned_at): (String, Option<chrono::DateTime<chrono::Utc>>) = sqlx::query_as(
         "SELECT stored.content_digest, stored.tombstoned_at FROM evidence_document_versions stored
          WHERE (stored.workspace_id,stored.document_id,stored.version)=($1,$2,$3)

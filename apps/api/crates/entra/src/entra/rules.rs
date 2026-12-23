@@ -224,7 +224,7 @@ pub const RULE: RuleIdentity = RuleIdentity {
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
-    resource_scope: "The selected accounts that hold a Microsoft Entra directory role in the tenant: active, eligible through Privileged Identity Management, or through a group.",
+    resource_scope: "The selected accounts that hold a Microsoft Entra directory role in the tenant: active, eligible through Privileged Identity Management, or through a group they are an active member of. An eligible membership of such a group (Privileged Identity Management for Groups) is not read.",
     how_to_fix: "Require MFA for every administrator role with Conditional Access, or turn on security defaults, and have each administrator register a method that makes them MFA capable.",
     versions: &[RuleVersion {
         version: "microsoft-entra-id-admin-mfa@1",

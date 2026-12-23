@@ -176,6 +176,12 @@ impl Member {
                     .is_some_and(|reach| reach >= Reach::OwnControls))
     }
 
+    /// A member of the organisation itself, whatever they may do: not an outside auditor, a tester
+    /// or a participant. It says nothing about what they may read.
+    pub fn is_internal(&self) -> bool {
+        self.role == Role::Operator
+    }
+
     /// How far the member's combined permissions reach with `capability`; `None` for an external member.
     pub fn reach(&self, capability: Capability) -> Option<Reach> {
         if self.role == Role::Operator {

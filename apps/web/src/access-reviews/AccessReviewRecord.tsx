@@ -21,7 +21,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { LateFact } from "../ui/layout/RowFacts";
 import { ActionLink } from "../ui/layout/ActionLink";
-import { MANAGE_ACCESS_REVIEWS_REQUIRES, meets } from "../workspace-session/capabilities";
+import { lacksViewCapability, MANAGE_ACCESS_REVIEWS_REQUIRES, meets } from "../workspace-session/capabilities";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
@@ -185,7 +185,9 @@ export default function AccessReviewRecord({
   const { review, accounts } = detail;
   const open = review.status === "in_review";
   const ready = review.decidedCount === review.accountCount && review.openRemovalCount === 0 && review.openChangeCount === 0;
-  const canAddEvidence = !open && meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES);
+  // The drawer lists the controls, so it is only for a member who reads them.
+  const mayAddEvidence = meets(access, MANAGE_ACCESS_REVIEWS_REQUIRES) && !lacksViewCapability(access, "controls");
+  const canAddEvidence = !open && mayAddEvidence;
   const unlinked = accounts.filter((row) => row.provider && !row.isMember && row.decision === "keep");
   const exportNotice = t("exportNotice");
   const counts = {
@@ -240,7 +242,7 @@ export default function AccessReviewRecord({
       (next) => {
         rememberAccessReview(queryClient, access, next);
         // The signed result is offered as evidence at once; closing the drawer leaves the action in the facts.
-        setOpened({ kind: "evidence" });
+        setOpened(mayAddEvidence ? { kind: "evidence" } : null);
         toast.done(t("signedToast"));
       },
       (error: unknown) => {

@@ -105,7 +105,7 @@ pub fn attachment(content_type: &str, file_name: &str, bytes: Vec<u8>) -> Respon
 
 /// SQL: whether `member` may read the document `id` of `workspace`. A document made from an access
 /// review holds the review's accounts, so only those who read every review read it.
-pub(super) fn readable_sql(member: &Member, workspace: &str, id: &str) -> String {
+pub(crate) fn readable_sql(member: &Member, workspace: &str, id: &str) -> String {
     if member.reads_access_reviews() {
         return "TRUE".to_owned();
     }
@@ -115,13 +115,13 @@ pub(super) fn readable_sql(member: &Member, workspace: &str, id: &str) -> String
     )
 }
 
-/// Reports a document the member may not read exactly like a missing one.
-pub async fn require_readable(
+/// Whether the member may read the document; true for one that does not exist.
+pub async fn is_readable(
     connection: &mut PgConnection,
     member: &Member,
     document: i64,
-) -> Result<(), AppError> {
-    let readable: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT {}",
         readable_sql(member, "$1::text", "$2::bigint")
     )))
@@ -129,8 +129,22 @@ pub async fn require_readable(
     .bind(document)
     .fetch_one(connection)
     .await
-    .map_err(database_unavailable)?;
-    if readable { Ok(()) } else { Err(not_found()) }
+}
+
+/// Reports a document the member may not read exactly like a missing one.
+pub async fn require_readable(
+    connection: &mut PgConnection,
+    member: &Member,
+    document: i64,
+) -> Result<(), AppError> {
+    if is_readable(connection, member, document)
+        .await
+        .map_err(database_unavailable)?
+    {
+        Ok(())
+    } else {
+        Err(not_found())
+    }
 }
 
 /// A document in the member's workspace. Another workspace's document, or one the member may not

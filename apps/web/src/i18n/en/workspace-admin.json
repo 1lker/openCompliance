@@ -2680,6 +2680,7 @@
       "open_engagement": "Open audit engagement",
       "open_remediation": "Open remediation task",
       "trust_center_publication": "Trust Center publication",
+      "soc2_signed_copy": "Signed SOC 2 document",
       "legal_hold": "Legal hold",
       "active_member": "Active workspace member"
     },
@@ -2944,6 +2945,7 @@
       "linked": "Linked to a control's current evidence",
       "selected": "Selected in an open audit engagement",
       "published": "Published on the active Trust Center",
+      "signedCopy": "Signed copy of a SOC 2 document",
       "remediation": "Referenced by an open remediation task",
       "member": "Member currently belongs to the workspace",
       "reviewer": "Assigned reviewer on an open audit engagement",

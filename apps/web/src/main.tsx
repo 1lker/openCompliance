@@ -1,19 +1,14 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/inter/opsz.css";
-import "@fontsource-variable/jetbrains-mono/wght.css";
-import "@astryxdesign/core/reset.css";
-import "@astryxdesign/core/astryx.css";
-import "@astryxdesign/theme-neutral/theme.css";
+import "./ui/styles";
 import { I18nextProvider } from "react-i18next";
-import { i18n } from "./i18n";
-import App from "./App";
+import { i18n, loadFirstLanguage, visitorLanguage } from "./i18n";
 import { observeReadOnlyRefusals } from "./example-roles/readOnlyRefusals";
+import { isPublicTrustCenterPath } from "./routes/paths";
 import { getUnsavedChanges } from "./shared/unsavedChanges";
+import { showStartFailure } from "./startFailure";
+import { trustCenterSiteSlug } from "./trust-center/public/embedded";
 import { revealScrollbarsWhileScrolling } from "./ui/scrollbars";
-import "./ui/ui.css";
-import "./ui/motion.css";
-import "./ui/states/states.css";
 
 const root = document.getElementById("root");
 
@@ -54,10 +49,43 @@ window.addEventListener("vite:preloadError", () => {
 observeReadOnlyRefusals();
 revealScrollbarsWhileScrolling();
 
-createRoot(root).render(
-  <StrictMode>
-    <I18nextProvider i18n={i18n}>
-      <App />
-    </I18nextProvider>
-  </StrictMode>,
-);
+// A visitor of a public Trust Center gets its page and their language, never the workspace app.
+const visitor = trustCenterSiteSlug() !== null || isPublicTrustCenterPath(window.location.pathname);
+
+/** The visitor's page and its words are asked for together: nothing in it reads a message before it renders. */
+async function loadVisitorPage() {
+  const [page] = await Promise.all([import("./PublicApp"), loadFirstLanguage("public")]);
+  return page.default;
+}
+
+/** The workspace's words come first: some of its modules read messages as they load (`connectors/providerDisplay.ts`). */
+async function loadWorkspace() {
+  await loadFirstLanguage("all");
+  return (await import("./App")).default;
+}
+
+function showFailure(container: HTMLElement) {
+  showStartFailure(container, visitor ? visitorLanguage() : i18n.language);
+}
+
+async function start(container: HTMLElement) {
+  const App = await (visitor ? loadVisitorPage() : loadWorkspace());
+  createRoot(container, {
+    // A failure no part of the page caught (the only screen's code did not load) makes React empty the page.
+    onUncaughtError: (error) => {
+      console.error(error);
+      queueMicrotask(() => showFailure(container));
+    },
+  }).render(
+    <StrictMode>
+      <I18nextProvider i18n={i18n}>
+        <App />
+      </I18nextProvider>
+    </StrictMode>,
+  );
+}
+
+start(root).catch((error: unknown) => {
+  console.error(error);
+  showFailure(root);
+});

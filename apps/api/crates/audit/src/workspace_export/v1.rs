@@ -1,4 +1,4 @@
-//! Snapshot boundary at migration 0586. Every identifier is explicit.
+//! Snapshot boundary at migration 0594. Every identifier is explicit.
 //! A schema change requires review even when the whole table is excluded.
 use super::{Class::*, Field::*, Owner::*, Reason::*, Table};
 
@@ -2329,6 +2329,25 @@ pub(super) const TABLES: &[Table] = &[
             started_at, finished_at, outcome, monitored_outcome, sla_outcome, complete, failure,
             monitored_check_id, sla_check_id, vulnerability_batch_id],
         Export(Project) => [receipt],
+    ),
+    table!(soc2_document_approvals, Export(Workspace),
+        Export(Portable) => [workspace_id, document_id, revision, approved_by_member_id,
+            single_operator, approved_at],
+    ),
+    table!(soc2_document_revisions, Export(Workspace),
+        Export(Portable) => [workspace_id, document_id, revision, title, revised_by_member_id,
+            revised_at, request_id],
+        Export(Project) => [details, sections],
+        Never(Operational) => [request_digest],
+    ),
+    table!(soc2_document_signed_copies, Export(Workspace),
+        Export(Portable) => [workspace_id, id, document_id, revision, evidence_document_id,
+            evidence_document_version, added_by_member_id, added_at, withdrawn_by_member_id,
+            withdrawn_at],
+    ),
+    table!(soc2_documents, Export(Workspace),
+        Export(Portable) => [workspace_id, id, kind, report_type, engagement_id,
+            created_by_member_id, created_at, request_id],
     ),
     table!(sophos_central_check_schedules, Export(Workspace),
         Export(Portable) => [workspace_id, interval_hours, enabled, updated_by_member_id,

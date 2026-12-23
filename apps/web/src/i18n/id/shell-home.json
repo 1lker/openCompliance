@@ -15,5 +15,11 @@
     "min": "{{value}} mnt lalu",
     "h": "{{value}} jam lalu",
     "d": "{{value}} hari lalu"
-  }
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "Tidak dapat memuat bahasa {{language}}. Muat ulang halaman untuk mencoba lagi. Perubahan yang belum disimpan akan hilang."
 }
