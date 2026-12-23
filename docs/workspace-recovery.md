@@ -179,18 +179,21 @@ To go back to the version you had, stop automatic updates first, so the newer ve
 ```sh
 docker compose stop watchtower app
 # without automatic updates: docker compose stop app
-docker compose exec -T db psql -U portable -d postgres -v ON_ERROR_STOP=1 \
+docker compose exec -T db psql -U portable -d postgres -v ON_ERROR_STOP=1 --single-transaction \
   -c 'ALTER DATABASE portable RENAME TO portable_after_update' \
   -c 'ALTER DATABASE portable_before_576 RENAME TO portable' \
   -c 'COMMENT ON DATABASE portable IS NULL' \
-  -c 'GRANT CONNECT, TEMPORARY ON DATABASE portable TO PUBLIC'
-sed -i.bak 's/^OPEN_COMPLIANCE_VERSION=.*/OPEN_COMPLIANCE_VERSION=0.1.5/' .env && rm .env.bak
-docker compose up -d app
+  -c 'GRANT CONNECT, TEMPORARY ON DATABASE portable TO PUBLIC' &&
+  sed -i.bak 's/^OPEN_COMPLIANCE_VERSION=.*/OPEN_COMPLIANCE_VERSION=0.1.5/' .env &&
+  rm .env.bak &&
+  docker compose up -d app
 ```
+
+The databases are swapped together or not at all. If the swap fails, `.env` stays as it is and the app stays stopped: correct what the error names, then run the block again.
 
 Use the number of the copy your server has, which the log and `docker compose exec -T db psql -U portable -l` name, and the release you had. These commands read the Compose files and the version from `.env`. If yours has no `OPEN_COMPLIANCE_VERSION` line, add it by hand. If it has no `COMPOSE_FILE` line, add `-f` for each file the server uses, such as `docker compose -f compose.yaml -f compose.image.yaml stop app`.
 
-Keep that version in `.env` until the problem is fixed: a later `docker compose up` starts the version `.env` names. On your own PostgreSQL server, apply database-level grants and settings again to the renamed database. Records written after the update are only in `portable_after_update`. Drop it with `DROP DATABASE portable_after_update` once you no longer need it, and before you undo another update: while it is there, the commands stop at "already exists" and swap nothing.
+Keep that version in `.env` until the problem is fixed: a later `docker compose up` starts the version `.env` names. On your own PostgreSQL server, apply database-level grants and settings again to the renamed database. Records written after the update are only in `portable_after_update`. Drop it with `DROP DATABASE portable_after_update` once you no longer need it, and before you undo another update: while it is there, the swap fails with "already exists".
 
 ## Verify an isolated restore
 
