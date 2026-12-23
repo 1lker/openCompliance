@@ -9,7 +9,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - When Snyk or Qualys rates a vulnerability differently from the recorded severity, the record shows both and keeps
   the recorded severity and deadline. An accepted risk or confirmed false positive says when the source has since
-  been seen rating it higher. Upgrade applies migration `0601_vulnerability_source_severity`.
+  been seen rating it higher. Upgrade applies migration `0603_vulnerability_source_severity`.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
