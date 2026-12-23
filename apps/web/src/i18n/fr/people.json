@@ -726,7 +726,7 @@
     "loadingTrainings": "Chargement des formations",
     "couldNotLoadTrainings": "Impossible de charger les formations.",
     "newTraining": "Nouvelle formation",
-    "emptyTrainings": "Ajoutez une formation sous forme de lien, vidéo ou fichier et attribuez-la à tous ou à des groupes. Chaque personne la suit dans Mon travail.",
+    "emptyTrainings": "Choisissez une formation intégrée ou ajoutez un texte, un lien, une vidéo ou un fichier, puis attribuez-la à des personnes, à des groupes ou à tous. Elle se suit dans « Mon travail ».",
     "couldNotRefreshTrainings": "Impossible de rafraîchir les formations.",
     "trainings": "Formations",
     "peopleCount_many": "{{value}} personnes"

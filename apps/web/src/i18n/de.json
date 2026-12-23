@@ -21,12 +21,12 @@
     "vendorAgreementRenewal": "Vertragsverlängerung beim Anbieter"
   },
   "impact": {
-    "title": "Folgenabschätzungen für Datenübermittlungen",
+    "title": "Verlauf der Übermittlungsentscheidungen",
     "new": "Neue TIA",
     "form": "Neue Folgenabschätzung für eine Datenübermittlung",
     "save": "Entscheidung dokumentieren",
     "saved": "Bewertung der Übermittlung gespeichert.",
-    "empty": "Bisher wurden keine Übermittlungen in Länder außerhalb des EWR bewertet.",
+    "empty": "Für Übermittlungen in Länder außerhalb des EWR wurden noch keine Entscheidungen erfasst.",
     "destination": "Ziel außerhalb des EWR",
     "choose": "Ziel wählen",
     "description": "Daten und Zweck",

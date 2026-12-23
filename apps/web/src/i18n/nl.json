@@ -21,12 +21,12 @@
     "vendorAgreementRenewal": "Leveranciersovereenkomst verlengen"
   },
   "impact": {
-    "title": "Effectbeoordelingen bij doorgifte",
+    "title": "Geschiedenis van doorgiftebesluiten",
     "new": "Nieuwe TIA",
     "form": "Nieuwe effectbeoordeling bij doorgifte",
     "save": "Besluit vastleggen",
     "saved": "Beoordeling van de doorgifte vastgelegd.",
-    "empty": "Er zijn nog geen doorgiften buiten de EER beoordeeld.",
+    "empty": "Er zijn nog geen besluiten vastgelegd over doorgiften buiten de EER.",
     "destination": "Bestemming buiten de EER",
     "choose": "Kies een bestemming",
     "description": "Gegevens en doel",

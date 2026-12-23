@@ -710,7 +710,7 @@
     "loadingTrainings": "Trainingen laden",
     "couldNotLoadTrainings": "Kan trainingen niet laden.",
     "newTraining": "Nieuwe training",
-    "emptyTrainings": "Voeg een training toe als link, video of bestand en wijs deze toe aan iedereen of aan groepen. Elke deelnemer rondt de training af via Mijn werk.",
+    "emptyTrainings": "Kies een ingebouwde training of voeg tekst, een link, een video of een bestand toe en wijs de training toe aan personen, groepen of iedereen. Afronden gebeurt onder „Mijn werk”.",
     "couldNotRefreshTrainings": "Kan trainingen niet vernieuwen.",
     "trainings": "Trainingen"
   },
