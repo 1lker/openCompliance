@@ -377,6 +377,10 @@
   font-size: var(--font-size-sm);
 }
 .oc-lead-facts dd { margin: 0; min-inline-size: 0; }
+/* A value over its quiet second line keeps its label beside the first line, not between the two. */
+.oc-lead-facts > div:has(> dd > .oc-tight-stack) {
+  align-items: baseline;
+}
 @container (width >= 50rem) {
   .oc-record-columns[data-properties="plain"] {
     grid-template-columns: minmax(0, 1fr) 13rem;

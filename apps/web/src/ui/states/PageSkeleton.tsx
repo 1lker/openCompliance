@@ -854,7 +854,6 @@ export function PageSkeleton({
   headerActions,
   hasProperties = true,
   hasOutcome = false,
-  hasPlainFacts = hasOutcome,
   hasTabs = !hasOutcome,
   recordBody = "regions",
   isTitleShort = false,
@@ -889,8 +888,6 @@ export function PageSkeleton({
   hasProperties?: boolean;
   /** Whether the record opens with its `OutcomePanel`, with plain facts beside it. */
   hasOutcome?: boolean;
-  /** Whether the record's facts stand beside the content without a box (`plainFacts` on `Page`). */
-  hasPlainFacts?: boolean;
   /** Whether the record has tabs; one that opens with its `OutcomePanel` has none unless it says so. */
   hasTabs?: boolean;
   /** A record's content: sections, or the count tiles of a record that opens on its overview (ISO 27001). */
@@ -967,7 +964,7 @@ export function PageSkeleton({
             </span>
           ) : undefined,
         }}
-        plainFacts={hasPlainFacts}
+        plainFacts={hasOutcome}
         tabs={hideHeader || !hasTabs ? undefined : <RecordTabsSkeleton />}
         facts={hasProperties ? <PropertiesSkeleton /> : undefined}
         overlays={overlays}

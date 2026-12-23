@@ -305,6 +305,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A restored copy waits for an administrator to confirm it before it approves Trust Center requests automatically or
   creates workspaces from confirmed company sign-ups. The newest sign-up of each address is kept until then; on a copy
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
+- Custom rules, HIPAA risk assessments, Prowler scans, security questionnaires, SOC 2 documents, applicability
+  statements, import reports, evidence requests, external findings and a framework's preview show their facts beside
+  the content without a box, as the other records do. A phone shows the two that matter most under the title and the
+  rest after the content.
 
 ## 0.2.0 (2026-12-23)
 
