@@ -15,7 +15,7 @@ import type { WorkspaceAccess } from "../api";
 import { ConnectorConnect, SetupActionsContext } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { ConnectionSetOnServerError, removeConnection } from "../connectors/connectorSettings";
+import { ConnectionSetOnServerError, connectorSettingsQueryOptions, removeConnection } from "../connectors/connectorSettings";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { runNeedsSettings, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -437,6 +437,8 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
     });
   }, [saveSchedule, toast, refresh, label, t]);
 
+  // Read when the member asks to remove: whether the server's environment goes on connecting it.
+  const savedSettings = useQuery({ ...connectorSettingsQueryOptions(access, provider), enabled: confirmingRemove });
   // The wait for the server to load its connectors again stops when the page goes away.
   const removing = useRef<AbortController | null>(null);
   useEffect(() => () => removing.current?.abort(), []);
@@ -445,9 +447,9 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       removing.current = new AbortController();
       return removeConnection(access, provider, query.data?.disconnected === true, removing.current.signal);
     },
-    onSuccess: () => {
+    onSuccess: (serverConnects) => {
       setConfirmingRemove(false);
-      toast.done(t("connections.removed", { label }));
+      toast.done(t(serverConnects ? "connections.savedRemoved" : "connections.removed", { label }));
       void queryClient.invalidateQueries();
     },
     onError: (error) => {
@@ -625,10 +627,10 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
           cancelLabel={t("cancel")}
           onClose={() => setConfirmingRemove(false)}
           title={t("connections.confirmRemove", { label })}
-          description={t("connections.removeHint")}
+          description={t(savedSettings.data?.serverConnects ? "connections.removeSavedHint" : "connections.removeHint", { label })}
           actionLabel={t("connections.remove")}
           actionVariant="destructive"
-          isBusy={removingConnection}
+          isBusy={removingConnection || savedSettings.isLoading}
           error={removeFailure ? t(removeFailure, { label }) : undefined}
           onConfirm={() => { setRemoveFailure(""); mutateRemove(); }}
         />

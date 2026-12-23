@@ -1240,7 +1240,9 @@
     "domainSetFailed": "Não foi possível definir o domínio de e-mail permitido",
     "setMissingTests_one": "Este teste registra evidência insuficiente até que sejam definidos. Defina-os na página dele:",
     "setMissingTests_other": "Estes {{count}} testes registram evidência insuficiente até que sejam definidos. Defina-os na página de cada teste:",
-    "clerkStaffOrganizations": "Organizações da equipe"
+    "clerkStaffOrganizations": "Organizações da equipe",
+    "removeSavedHint": "As chaves e os dados da conta salvos são excluídos deste servidor e os resultados aprovados obtidos com eles deixam de contar. {{label}} também está configurado no ambiente do servidor: a menos que esteja desconectado, os testes continuam sendo executados com essas configurações. Execuções, verificações e recibos anteriores continuam legíveis e exportáveis.",
+    "savedRemoved": "Configurações salvas de {{label}} removidas. Ele continua configurado no ambiente do servidor."
   },
   "lifecycle": {
     "scope": {

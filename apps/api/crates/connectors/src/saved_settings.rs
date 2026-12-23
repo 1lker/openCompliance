@@ -789,6 +789,28 @@ pub async fn is_configured<'e>(
     Ok(from_environment || configured(&current(executor, scope, connection).await?))
 }
 
+/// Whether the server's environment connects the installation's `connection` by itself, so removing
+/// what the app saved (`fields`) does not stop it.
+pub fn connects_without_saved(connection: &Connection, fields: &[Current]) -> bool {
+    environment_credential(connection.provider, &config::environment)
+        || configured_where(fields, |field| field.source == Source::Environment)
+}
+
+/// Whether `changes` only forget values, and every one the app saved among `fields`: the member
+/// removes the connection, and does not edit it.
+pub fn forgets_all_saved(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    let saved: std::collections::BTreeSet<&str> = fields
+        .iter()
+        .filter(|field| field.source == Source::App)
+        .map(|field| field.field.key)
+        .collect();
+    !saved.is_empty()
+        && changes
+            .iter()
+            .all(|(_, change)| matches!(change, Change::Clear))
+        && saved == changes.iter().map(|(key, _)| key.as_str()).collect()
+}
+
 /// Whether the environment gives `provider` a credential its form does not show. A switch set to
 /// `false` or `0` gives none.
 fn environment_credential(provider: Provider, lookup: config::Lookup<'_>) -> bool {
@@ -802,13 +824,17 @@ fn environment_credential(provider: Provider, lookup: config::Lookup<'_>) -> boo
 /// Whether `fields` hold what the connector needs to connect: every required setting, one of the
 /// form's alternatives, and, of a form that names neither, a secret.
 fn configured(fields: &[Current]) -> bool {
-    let set = |field: &&Current| field.source != Source::Unset;
+    configured_where(fields, |field| field.source != Source::Unset)
+}
+
+/// [`configured`], counting only the fields that are `set`.
+fn configured_where(fields: &[Current], set: impl Fn(&Current) -> bool) -> bool {
     let required = |field: &&Current| !field.field.optional && !field.field.alternative;
     let one_of = |choice: fn(&Field) -> bool| {
         let mut choices = fields.iter().filter(|field| choice(field.field)).peekable();
-        choices.peek().is_none() || choices.any(|field| set(&field))
+        choices.peek().is_none() || choices.any(&set)
     };
-    fields.iter().filter(required).all(|field| set(&field))
+    fields.iter().filter(required).all(&set)
         && one_of(|field| field.alternative)
         && (fields
             .iter()
@@ -818,8 +844,10 @@ fn configured(fields: &[Current]) -> bool {
 
 /// Records what a save did to the settings the connector needs, given whether it had them before:
 /// since when it lacks them, or since when it has them again. The results read in between count no
-/// more (`connector_result_counts`). A connector that never had them all is left alone.
-/// True when this save took them away.
+/// more (`connector_result_counts`). A connector that never had them all is left alone. With
+/// `removing`, a member removed the connection itself: what it read counts no more, also when the
+/// server's environment supplies the settings from now on.
+/// True when this save took them away: the connector has them no more.
 pub async fn record_removal(
     tx: &mut sqlx::PgConnection,
     scope: Scope<'_>,
@@ -827,33 +855,34 @@ pub async fn record_removal(
     workspace: &str,
     member_id: &str,
     before: bool,
+    removing: bool,
 ) -> Result<bool, sqlx::Error> {
     let provider = connection.provider.as_str();
     let after = is_configured(&mut *tx, scope, connection).await?;
     if after {
-        return sqlx::query(
+        sqlx::query(
             "UPDATE connector_settings_removals SET restored_at = statement_timestamp()
              WHERE workspace_id = $1 AND provider = $2 AND restored_at IS NULL",
         )
         .bind(workspace)
         .bind(provider)
-        .execute(tx)
-        .await
-        .map(|_| false);
+        .execute(&mut *tx)
+        .await?;
     }
-    if before {
+    if before && (removing || !after) {
         sqlx::query(
             "INSERT INTO connector_settings_removals
-                 (workspace_id, provider, removed_by_member_id)
-             VALUES ($1, $2, $3)",
+                 (workspace_id, provider, removed_by_member_id, restored_at)
+             VALUES ($1, $2, $3, CASE WHEN $4 THEN statement_timestamp() END)",
         )
         .bind(workspace)
         .bind(provider)
         .bind(member_id)
+        .bind(after)
         .execute(tx)
         .await?;
     }
-    Ok(before)
+    Ok(before && !after)
 }
 
 /// Ends the removals of connectors that have their settings again without a save in the app: the

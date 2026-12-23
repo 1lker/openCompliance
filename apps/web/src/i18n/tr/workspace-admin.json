@@ -1218,7 +1218,9 @@
     "domainSetFailed": "İzin verilen e-posta alan adı ayarlanamadı",
     "setMissingTests_one": "Bu test, değerler girilene kadar yetersiz kanıt kaydeder. Sayfasından girin:",
     "setMissingTests_other": "Bu {{count}} test, değerler girilene kadar yetersiz kanıt kaydeder. Her testin sayfasından girin:",
-    "clerkStaffOrganizations": "Personel organizasyonları"
+    "clerkStaffOrganizations": "Personel organizasyonları",
+    "removeSavedHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, onlarla alınan geçti sonuçları artık sayılmaz. {{label}} sunucu ortamında da ayarlı: bağlantısı kesilmediyse testleri o ayarlarla çalışmaya devam eder. Önceki tüm çalıştırmalar, doğrulamalar ve makbuzlar okunabilir ve dışa aktarılabilir kalır.",
+    "savedRemoved": "Kayıtlı {{label}} ayarları kaldırıldı. Sunucu ortamında hâlâ ayarlı."
   },
   "lifecycle": {
     "scope": {

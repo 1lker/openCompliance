@@ -1255,6 +1255,41 @@ async fn iso27001_security_concurrency_and_isolation() {
             && e["ismsObjectiveTitle"] == "Objective"
     }));
     assert!(events.iter().any(|e| e["kind"] == "risk_method_updated"));
+
+    // 5. The main author cannot approve the SoA as independent after someone else's small edit.
+    let author = sign_in(&pool, &app, &workspace, "author", Role::Operator).await;
+    for (revision, cookie, editor, edit) in [
+        (
+            1,
+            &author,
+            "author",
+            json!({ "entries": [{
+                "annexACode": "A.5.1", "applicable": true, "implementationStatus": "implemented"
+            }] }),
+        ),
+        (2, &cm, "cm", json!({ "title": "Retitled", "entries": [] })),
+    ] {
+        let mut body = edit;
+        body["workspaceId"] = json!(workspace);
+        body["memberId"] = json!(editor);
+        body["expectedRevision"] = json!(revision);
+        let path = format!("{ISO_SOA}/{soa_id}");
+        let (st, res) = req_json(&app, Method::PUT, &path, cookie, Some(body)).await;
+        assert_eq!(st, StatusCode::OK, "{res}");
+    }
+    let approve = |single_operator: bool| {
+        json!({
+            "workspaceId": workspace, "memberId": "author", "requestId": "author-approves",
+            "expectedRevision": 3, "singleOperator": single_operator
+        })
+    };
+    let path = format!("{ISO_SOA}/{soa_id}/approve");
+    let (st, res) = req_json(&app, Method::POST, &path, &author, Some(approve(false))).await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{res}");
+    assert_eq!(res["error"], "independent_approver_required");
+    let (st, res) = req_json(&app, Method::POST, &path, &author, Some(approve(true))).await;
+    assert_eq!(st, StatusCode::OK, "{res}");
+    assert_eq!(res["version"]["singleOperator"], true);
 }
 
 #[tokio::test]

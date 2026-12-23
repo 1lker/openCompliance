@@ -1240,7 +1240,9 @@
     "domainSetFailed": "Impossibile impostare il dominio email consentito",
     "setMissingTests_one": "Questo test registra prove insufficienti finché non vengono impostati. Impostarli nella sua pagina:",
     "setMissingTests_other": "Questi {{count}} test registrano prove insufficienti finché non vengono impostati. Impostarli nella pagina di ogni test:",
-    "clerkStaffOrganizations": "Organizzazioni del personale"
+    "clerkStaffOrganizations": "Organizzazioni del personale",
+    "removeSavedHint": "Le chiavi e i dati dell’account salvati vengono eliminati da questo server e i risultati superati ottenuti con essi non contano più. {{label}} è configurato anche nell’ambiente del server: se non è disconnesso, i test continuano a essere eseguiti con quelle impostazioni. Esecuzioni, controlli e ricevute precedenti restano leggibili ed esportabili.",
+    "savedRemoved": "Impostazioni salvate di {{label}} rimosse. È ancora configurato nell’ambiente del server."
   },
   "lifecycle": {
     "scope": {

@@ -36,9 +36,9 @@ export function useConnectionRemoval(access: WorkspaceAccess, provider: Connecto
       waiting.current = new AbortController();
       return removeConnection(access, provider, disconnected && !sealed.has(provider), waiting.current.signal);
     },
-    onSuccess: () => {
+    onSuccess: (serverConnects) => {
       setConfirmation(null);
-      toast.done(t("connections.removed", { label }));
+      toast.done(t(serverConnects ? "connections.savedRemoved" : "connections.removed", { label }));
       readAgainNow(client);
     },
   });
@@ -66,7 +66,8 @@ export function useConnectionRemoval(access: WorkspaceAccess, provider: Connecto
           cancelLabel={t("cancel")}
           onClose={() => setConfirmation(null)}
           title={t("connections.confirmRemove", { label })}
-          description={t(provider === "aws" ? "connections.removeAwsHint" : "connections.removeHint")}
+          description={t(settings.data?.serverConnects ? "connections.removeSavedHint"
+            : provider === "aws" ? "connections.removeAwsHint" : "connections.removeHint", { label })}
           actionLabel={t("connections.remove")}
           actionVariant="destructive"
           isBusy={remove.isPending}

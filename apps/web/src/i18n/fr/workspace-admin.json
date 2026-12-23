@@ -1240,7 +1240,9 @@
     "domainSetFailed": "Impossible de définir le domaine e-mail autorisé",
     "setMissingTests_one": "Ce test enregistre des preuves insuffisantes tant qu'ils ne sont pas définis. Définissez-les sur sa page :",
     "setMissingTests_other": "Ces {{count}} tests enregistrent des preuves insuffisantes tant qu'ils ne sont pas définis. Définissez-les sur la page de chaque test :",
-    "clerkStaffOrganizations": "Organisations du personnel"
+    "clerkStaffOrganizations": "Organisations du personnel",
+    "removeSavedHint": "Les clés et les informations de compte enregistrées sont supprimées de ce serveur et les résultats réussis obtenus avec elles ne comptent plus. {{label}} est aussi configuré dans l’environnement du serveur : sauf s’il est déconnecté, ses tests continuent de s’exécuter avec ces paramètres. Les exécutions, contrôles et reçus antérieurs restent lisibles et exportables.",
+    "savedRemoved": "Paramètres enregistrés de {{label}} supprimés. Il reste configuré dans l’environnement du serveur."
   },
   "lifecycle": {
     "scope": {

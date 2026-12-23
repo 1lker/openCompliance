@@ -1218,7 +1218,9 @@
     "domainSetFailed": "Die zulässige E-Mail-Domain konnte nicht gesetzt werden",
     "setMissingTests_one": "Dieser Test erfasst unzureichende Nachweise, bis die Werte festgelegt sind. Legen Sie sie auf seiner Seite fest:",
     "setMissingTests_other": "Diese {{count}} Tests erfassen unzureichende Nachweise, bis die Werte festgelegt sind. Legen Sie sie auf der Seite jedes Tests fest:",
-    "clerkStaffOrganizations": "Mitarbeiterorganisationen"
+    "clerkStaffOrganizations": "Mitarbeiterorganisationen",
+    "removeSavedHint": "Die gespeicherten Schlüssel und Kontodaten werden von diesem Server gelöscht, und damit gelesene bestandene Ergebnisse zählen nicht mehr. {{label}} ist auch in der Serverumgebung eingerichtet: Solange die Verbindung nicht getrennt ist, laufen die Tests mit diesen Einstellungen weiter. Bisherige Läufe, Prüfungen und Belege bleiben lesbar und exportierbar.",
+    "savedRemoved": "Gespeicherte Einstellungen für {{label}} entfernt. In der Serverumgebung ist es weiterhin eingerichtet."
   },
   "lifecycle": {
     "scope": {

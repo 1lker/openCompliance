@@ -1240,7 +1240,9 @@
     "domainSetFailed": "No se pudo configurar el dominio de correo permitido",
     "setMissingTests_one": "Esta prueba registra evidencia insuficiente hasta que se configuren. Configúrelos en su página:",
     "setMissingTests_other": "Estas {{count}} pruebas registran evidencia insuficiente hasta que se configuren. Configúrelos en la página de cada prueba:",
-    "clerkStaffOrganizations": "Organizaciones del personal"
+    "clerkStaffOrganizations": "Organizaciones del personal",
+    "removeSavedHint": "Las claves y los datos de la cuenta guardados se eliminan de este servidor y los resultados superados que se obtuvieron con ellos dejan de contar. {{label}} también está configurado en el entorno del servidor: salvo que esté desconectado, sus pruebas siguen ejecutándose con esos ajustes. Las ejecuciones, comprobaciones y recibos anteriores siguen siendo legibles y exportables.",
+    "savedRemoved": "Se quitaron los ajustes guardados de {{label}}. Sigue configurado en el entorno del servidor."
   },
   "lifecycle": {
     "scope": {

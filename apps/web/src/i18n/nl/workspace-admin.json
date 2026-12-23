@@ -1218,7 +1218,9 @@
     "domainSetFailed": "Het toegestane e-maildomein kon niet worden ingesteld",
     "setMissingTests_one": "Deze test legt onvoldoende bewijs vast tot ze zijn ingesteld. Stel ze in op de pagina van de test:",
     "setMissingTests_other": "Deze {{count}} tests leggen onvoldoende bewijs vast tot ze zijn ingesteld. Stel ze in op de pagina van elke test:",
-    "clerkStaffOrganizations": "Personeelsorganisaties"
+    "clerkStaffOrganizations": "Personeelsorganisaties",
+    "removeSavedHint": "De opgeslagen sleutels en accountgegevens worden van deze server verwijderd en geslaagde resultaten die ermee zijn gelezen tellen niet meer. {{label}} is ook ingesteld in de serveromgeving: zolang de verbinding niet is verbroken, blijven de tests met die instellingen draaien. Eerdere runs, controles en ontvangstbewijzen blijven leesbaar en exporteerbaar.",
+    "savedRemoved": "Opgeslagen instellingen van {{label}} verwijderd. Het is nog ingesteld in de serveromgeving."
   },
   "lifecycle": {
     "scope": {

@@ -64,6 +64,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `0595_new_hires`.
 - When the server cannot read the details of an activity record, it marks that record as unreadable in the Activity
   page, the API and the export instead of refusing the whole page.
+- Everyone who wrote or edited a Statement of Applicability draft is refused as its independent approver, as for a
+  policy, not only the person who edited it last. They can still record a single-operator approval. For a draft
+  open during the update, the editors come from Activity, so someone whose edit was already purged there is not counted.
+  Upgrade applies migration `0596_iso27001_soa_draft_editors`.
+- Removing a connection ends the passes read with it on every connector, also when the server's environment goes on
+  connecting it. The confirmation then says that its tests keep running with the server's own settings.
 
 ## 0.2.0 (2026-12-23)
 

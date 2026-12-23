@@ -17527,7 +17527,7 @@ export interface components {
             expectedRevision: number;
             memberId: string;
             requestId: string;
-            /** @description Required when the approver is the last draft editor; rejected when the approver is independent. */
+            /** @description Required when the approver created or edited the draft; rejected when the approver is independent. */
             singleOperator?: boolean;
             workspaceId: string;
         };
@@ -21588,6 +21588,11 @@ export interface components {
              *     workspaces, which takes no connector settings at its start.
              */
             refusal?: string | null;
+            /**
+             * @description The server's environment connects it by itself, so it goes on after the values saved in the
+             *     app are removed.
+             */
+            serverConnects: boolean;
             /** @description An administrator turned the connector off. */
             turnedOff: boolean;
             /**
