@@ -83,20 +83,21 @@ pub struct CorrectPersonDetails {
 }
 
 /// Refuses `email` when somebody else who works here already has it: screenings, devices, access
-/// reviews and acknowledgements find a person by their email. The caller holds the workspace row.
+/// reviews and acknowledgements find a person by their email. `of_person` are the directory rows of
+/// the person the email is for, none for a new one. The caller holds the workspace row.
 pub(crate) async fn require_free_email(
     connection: &mut PgConnection,
     workspace_id: &str,
-    person_id: Option<i64>,
+    of_person: &[i64],
     email: Option<&str>,
 ) -> Result<(), AppError> {
     let taken: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM policy_directory_people
-                        WHERE workspace_id = $1 AND id IS DISTINCT FROM $2 AND active
+                        WHERE workspace_id = $1 AND id <> ALL($2) AND active
                           AND lower(email) = lower($3))",
     )
     .bind(workspace_id)
-    .bind(person_id)
+    .bind(of_person)
     .bind(email)
     .fetch_one(connection)
     .await
@@ -178,7 +179,7 @@ pub async fn correct(
         require_free_email(
             &mut tx,
             &member.workspace_id,
-            Some(id),
+            &[id],
             details.email.as_deref(),
         )
         .await?;

@@ -1,6 +1,6 @@
 //! Controls and what supports them: the control register with policies, risks, scope and the
 //! starter library, framework packs, check review and exceptions, check drafts, evidence documents,
-//! external findings and the test catalogue. It uses `core`, `connectors`, the GitHub client and
+//! external findings and the test catalogue. It uses `core`, `identity`, `connectors`, the GitHub client and
 //! every connector crate whose rules the catalogue lists.
 
 pub mod ai_drafting;

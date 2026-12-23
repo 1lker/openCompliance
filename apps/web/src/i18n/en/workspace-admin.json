@@ -1698,6 +1698,7 @@
       "ad_hoc_task": "Task",
       "offboarding_overdue": "Overdue offboarding",
       "new_hire_step": "Onboarding step",
+      "leaver_membership": "Leaver who can still sign in",
       "access_review": "Access review",
       "audit_request": "Audit request",
       "evidence_review": "Evidence to review",

@@ -260,6 +260,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - When the server has no free database connection, starting an access review says to try again. It could name a system
   such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
   changes to evidence requests that the busy server refused now say that nothing was saved.
+- **Mark left** asks, already ticked, whether the person's app membership ends too, so somebody who left can no longer
+  sign in. The form names the account by its email. Without the right to manage members, or when a connected directory
+  reports the leaver, My work asks the administrators to close it. The last administrator, the SAML recovery account and
+  your own membership are never closed this way, and the form says so. **Undo departure** puts back a person marked by
+  mistake, and opens the membership that closed with the departure again with the risks and remediation tasks it owned.
+  The dialog names the role it opens with. API tokens and assistant connections that have not expired work again.
+  Notification choices, places on audits and assigned reviews do not come back. A membership that was ended again since,
+  under Members or by the directory, stays closed, and so does one whose email another member has now.
 
 ## 0.2.0 (2026-12-23)
 

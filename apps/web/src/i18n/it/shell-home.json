@@ -1620,6 +1620,7 @@
     "people_person_added": "ha aggiunto una persona · <target/>",
     "people_person_corrected": "ha corretto i dati di una persona · <target/>",
     "people_person_left": "ha registrato l’uscita di una persona · <target/>",
+    "people_departure_undone": "ha annullato un’uscita · <target/>",
     "people_manager_changed": "ha cambiato il superiore di una persona · <target/>",
     "scope_entry_added": "ha aggiunto una voce dell’ambito · <target/>",
     "scope_entry_revised": "ha modificato una voce dell’ambito · <target/>",

@@ -70,6 +70,12 @@ export function presetLabels(presets: readonly MemberPreset[] | undefined, custo
   return labels.join(", ");
 }
 
+/** Whether `value` is the role a membership closed with a departure opens again with. */
+export function isClosedRole(value: unknown): value is components["schemas"]["ClosedRole"] {
+  return isRecord(value) && typeof value.role === "string" && Object.hasOwn(memberRoles, value.role)
+    && isPresetList(value.presets) && (value.customRoleName === null || typeof value.customRoleName === "string");
+}
+
 /** The role under the name: an operator's presets name what they do. */
 export function memberRoleLabel(member: Pick<MemberRow, "role" | "presets" | "customRoleName">) {
   if (!member.role) return translate("members.noRole");

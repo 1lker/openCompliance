@@ -72,6 +72,7 @@ use crate::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
     },
     people::{NamesPeople, PersonRef, person_sql},
+    people_register::departures::{AppMembership, ClosedRole, closed_role_sql, membership_sql},
     route_guard::MANAGE_PROGRAM,
     test_catalog, validation,
 };
@@ -339,6 +340,15 @@ pub struct OffboardingRecord {
     pub items: Vec<OffboardingItem>,
     /// The audit engagements that sampled this leaver, oldest sample first.
     pub samples: Vec<OffboardingSample>,
+    /// Whether the departure still stands, so a mistaken one can be undone.
+    pub undoable: bool,
+    /// The person's app membership. Null when they have none, for a departure they came back
+    /// from, and for an audit team's sample.
+    #[schema(required = true)]
+    pub app_membership: Option<AppMembership>,
+    /// The role the membership opens again with when the departure is undone, or null when it does not.
+    #[schema(required = true)]
+    pub closed_role: Option<ClosedRole>,
 }
 
 impl NamesPeople for OffboardingRecord {
@@ -748,9 +758,15 @@ struct DepartureRow {
     left_on: NaiveDate,
     left_at: DateTime<Utc>,
     reason: String,
+    undoable: bool,
+    app_membership: Option<AppMembership>,
+    #[sqlx(json(nullable))]
+    closed_role: Option<ClosedRole>,
 }
 
-const DEPARTURE_SELECT: &str = "SELECT departure.id, departure.person_id, person.member_id,
+fn departure_select() -> String {
+    format!(
+        "SELECT departure.id, departure.person_id, person.member_id,
             COALESCE(departure.roster_ref, person.external_ref) AS external_ref,
             person.display_name, person.email, person.department,
             ARRAY(SELECT account.account_id FROM people_source_accounts account
@@ -766,11 +782,18 @@ const DEPARTURE_SELECT: &str = "SELECT departure.id, departure.person_id, person
                         WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
                           AND other.external_ref = account.provider || ':' || account.account_id)
                  ) AS account_ids,
-            departure.left_on, departure.left_at, departure.reason
+            departure.left_on, departure.left_at, departure.reason,
+            departure.rejoined_at IS NULL AS undoable,
+            CASE WHEN departure.rejoined_at IS NULL THEN {} END AS app_membership,
+            CASE WHEN departure.rejoined_at IS NULL THEN {} END AS closed_role
      FROM policy_directory_person_departures departure
      JOIN policy_directory_people person
        ON (person.workspace_id, person.id) = (departure.workspace_id, departure.person_id)
-     WHERE departure.workspace_id = $1";
+     WHERE departure.workspace_id = $1",
+        membership_sql("person"),
+        closed_role_sql("person"),
+    )
+}
 
 /// Up to [`LEAVER_BATCH`] departures of a period, the latest end date first, after the departure
 /// `after` (its end date and ID).
@@ -782,12 +805,14 @@ async fn departures(
     after: Option<(NaiveDate, i64)>,
 ) -> Result<Vec<DepartureRow>, AppError> {
     sqlx::query_as::<_, DepartureRow>(sqlx::AssertSqlSafe(format!(
-        "{DEPARTURE_SELECT}
+        "{}
+           AND departure.undone_at IS NULL
            AND ($2::date IS NULL OR departure.left_on >= $2)
            AND ($3::date IS NULL OR departure.left_on <= $3)
            AND ($5::date IS NULL OR (departure.left_on, departure.id) < ($5, $6))
          ORDER BY departure.left_on DESC, departure.id DESC
-         LIMIT $4"
+         LIMIT $4",
+        departure_select()
     )))
     .bind(workspace)
     .bind(from)
@@ -827,7 +852,8 @@ async fn departure(
     id: i64,
 ) -> Result<Option<DepartureRow>, AppError> {
     sqlx::query_as::<_, DepartureRow>(sqlx::AssertSqlSafe(format!(
-        "{DEPARTURE_SELECT} AND departure.id = $2"
+        "{} AND departure.id = $2 AND departure.undone_at IS NULL",
+        departure_select()
     )))
     .bind(workspace)
     .bind(id)
@@ -1448,6 +1474,9 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
                 sampled_at: sample.sampled_at,
             })
             .collect(),
+        undoable: departure.undoable,
+        app_membership: departure.app_membership,
+        closed_role: departure.closed_role.clone(),
     }
 }
 
@@ -2050,8 +2079,10 @@ pub async fn sampled_record(
     shared_with: Option<&str>,
 ) -> Result<Option<OffboardingRecord>, AppError> {
     let row = sqlx::query_as::<_, DepartureRow>(sqlx::AssertSqlSafe(format!(
-        "{DEPARTURE_SELECT} AND departure.person_id = $2 AND departure.left_on = $3
-         ORDER BY departure.id DESC LIMIT 1"
+        "{} AND departure.person_id = $2 AND departure.left_on = $3
+           AND departure.undone_at IS NULL
+         ORDER BY departure.id DESC LIMIT 1",
+        departure_select()
     )))
     .bind(workspace)
     .bind(person_id)
@@ -2076,6 +2107,9 @@ pub async fn sampled_record(
         record.person.email = None;
         // Free text the operator typed about the person; the sample needs only the end date.
         record.reason = String::new();
+        record.undoable = false;
+        record.app_membership = None;
+        record.closed_role = None;
         record
             .samples
             .retain(|sample| sample.engagement_id == engagement);

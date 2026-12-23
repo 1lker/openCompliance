@@ -160,7 +160,14 @@ pub(super) async fn write(
     let deleting = matches!(action, Action::Delete);
     let mut data = match action {
         Action::Create(v) | Action::Replace(v) => v,
-        Action::Patch(v) => patch(kind, old.clone(), v)?,
+        Action::Patch(v) => {
+            // Only a patch that names it says whether the account is active.
+            let mut unchanged = old.clone();
+            if let Some(user) = unchanged.as_object_mut() {
+                user.remove("active");
+            }
+            patch(kind, unchanged, v)?
+        }
         Action::Delete => old.clone(),
         _ => return Err(invalid_value()),
     };
@@ -193,6 +200,7 @@ pub(super) async fn write(
         _ => return Err(invalid_value()),
     } && !deleting;
     let previous = old["active"].as_bool().unwrap_or(false);
+    let ends_account = deleting || data.get("active").is_some() && !active;
     let name = if let Some(v) = data
         .get("displayName")
         .or_else(|| data.pointer("/name/formatted"))
@@ -290,6 +298,8 @@ pub(super) async fn write(
         if !deleting {
             verb = "deactivated";
         }
+    } else if ends_account {
+        reopening::directory_ended(db, w, &member).await?;
     }
     let id = if deleting {
         sqlx::query_scalar(

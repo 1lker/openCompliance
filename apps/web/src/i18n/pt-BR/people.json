@@ -1290,6 +1290,26 @@
     "fromAccount": "Vem da conta da pessoa no espaço de trabalho.",
     "fromSource": "Origem: {{source}}. Corrija lá."
   },
+  "undoDeparture": {
+    "undoDeparture": "Desfazer saída",
+    "question": "Desfazer a saída de {{name}}?",
+    "consequence": "Use se a saída de {{name}} foi registrada por engano. A pessoa volta a constar como ativa e as políticas que a aguardavam são reabertas.",
+    "consequenceWithMembership": "Use se a saída de {{name}} foi registrada por engano. A pessoa volta a constar como ativa e as políticas que a aguardavam são reabertas. O acesso ao aplicativo é reaberto com esta função: {{role}}, e a pessoa volta a ser responsável pelos mesmos riscos e tarefas de correção, exceto os que outra pessoa assumiu. Tokens de API e conexões de assistentes que não expiraram voltam a funcionar. Lugares em auditorias, revisões atribuídas e preferências de notificação não voltam. Envie um novo link de login em Membros para que ela possa entrar.",
+    "consequenceMembershipStays": "Use se a saída de {{name}} foi registrada por engano. A pessoa volta a constar como ativa e as políticas que a aguardavam são reabertas. O acesso ao aplicativo foi encerrado separadamente desde então e continua encerrado. Adicione a pessoa em Membros se ela precisar.",
+    "emailTaken": "Outra pessoa usa este e-mail agora em Pessoas. Corrija um dos dois primeiro.",
+    "memberExists": "Outro membro usa este e-mail agora. Altere-o primeiro em Membros.",
+    "administratorOnly": "O acesso ao aplicativo foi encerrado com esta saída. Um administrador pode desfazê-la.",
+    "roleBeyondYours": "A função personalizada da pessoa permite mais do que você pode conceder. Um administrador com essas permissões pode desfazer a saída.",
+    "directOnly": "O acesso ao aplicativo foi encerrado com esta saída. Entre no próprio aplicativo para desfazê-la.",
+    "failed": "Não foi possível desfazer a saída. Tente novamente.",
+    "done": "{{name}} volta a constar como pessoa ativa.",
+    "membershipOpened": "{{name}} volta a constar como pessoa ativa. Envie um novo link de login em Membros para que possa entrar.",
+    "membershipLost": "{{name}} volta a constar como pessoa ativa. Não foi possível reabrir o acesso ao aplicativo: adicione a pessoa em Membros.",
+    "appMembership": "Acesso ao aplicativo",
+    "closed": "Encerrado com a saída",
+    "closedSince": "Encerrado",
+    "stillOpen": "Ainda aberto"
+  },
   "personRecord": {
     "openFullRecord": "Abrir registro completo",
     "tasks": "Políticas e treinamentos",
