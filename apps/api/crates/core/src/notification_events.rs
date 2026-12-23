@@ -21,11 +21,11 @@ pub const DELIVERY_DEDUPE_KEY_MAX: usize = 300;
 pub const EVENT_DEDUPE_KEY_MAX: usize =
     DELIVERY_DEDUPE_KEY_MAX - (1 + "webhook".len() + 1 + ID_MAX);
 
-/// Canonical notification category shared across `notification_events`, `in_app_notifications`,
-/// `member_notification_preferences`, and `notification_destinations.events`.
 /// The target kind of a notice about a visitor's request for documents of the Trust Center.
 pub const ACCESS_REQUEST_TARGET: &str = "trust_center_access_request";
 
+/// Canonical notification category shared across `notification_events`, `in_app_notifications`,
+/// `member_notification_preferences`, and `notification_destinations.events`.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum NotificationCategory {
