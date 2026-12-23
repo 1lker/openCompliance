@@ -141,9 +141,12 @@ impl AppError {
     /// is decoded, so a `23502` indicates a server query, binding, or migration defect rather than
     /// client input. It falls through to `500` with `fallback` and logs via `tracing::error!`, as
     /// does any other database error. No free connection in the pool is `503` with
-    /// [`ErrorCode::ServerBusy`].
+    /// [`ErrorCode::ServerBusy`], and a connection lost on the way is `504` with `fallback`.
     pub fn database_write(error: sqlx::Error, fallback: ErrorCode) -> Self {
-        if let Some(mapped) = map_input_constraint_error(&error).or_else(|| server_busy(&error)) {
+        if let Some(mapped) = map_input_constraint_error(&error)
+            .or_else(|| server_busy(&error))
+            .or_else(|| answer_lost(&error, fallback))
+        {
             return mapped;
         }
         tracing::error!(code = fallback.as_str(), "Database write operation failed");
@@ -152,10 +155,10 @@ impl AppError {
 
     /// Maps an internal server-write or read-side database error to `500` with `fallback` and logs
     /// via `tracing::error!`. No free connection in the pool is `503` with
-    /// [`ErrorCode::ServerBusy`].
+    /// [`ErrorCode::ServerBusy`], and a connection lost on the way is `504` with `fallback`.
     pub fn database_unavailable(error: sqlx::Error, fallback: ErrorCode) -> Self {
-        if let Some(busy) = server_busy(&error) {
-            return busy;
+        if let Some(mapped) = server_busy(&error).or_else(|| answer_lost(&error, fallback)) {
+            return mapped;
         }
         tracing::error!(code = fallback.as_str(), "Database operation failed");
         Self::internal(fallback)
@@ -208,6 +211,35 @@ fn server_busy(error: &sqlx::Error) -> Option<AppError> {
 /// Whether a request waited its full time and got no database connection.
 pub fn no_free_connection(error: &sqlx::Error) -> bool {
     matches!(error, sqlx::Error::PoolTimedOut)
+}
+
+/// The SQLSTATEs of a server that ends the connection itself: `admin_shutdown`, `crash_shutdown`
+/// and `cannot_connect_now`.
+const CONNECTION_ENDED: [&str; 3] = ["57P01", "57P02", "57P03"];
+
+/// The SQLSTATE class of connection exceptions.
+const CONNECTION_EXCEPTION: &str = "08";
+
+/// `504 <fallback>` when the connection was lost before PostgreSQL's answer arrived. A transaction
+/// may have been committed by then, so the answer must not read as "nothing was saved", which a
+/// `500` does. `None` for every other error: PostgreSQL then said itself that it saved nothing.
+fn answer_lost(error: &sqlx::Error, fallback: ErrorCode) -> Option<AppError> {
+    let lost = match error {
+        // Not `Protocol`: our stores also build it for stored data that fails its checks.
+        sqlx::Error::Io(_) | sqlx::Error::Tls(_) | sqlx::Error::WorkerCrashed => true,
+        sqlx::Error::Database(database) => database.code().is_some_and(|code| {
+            code.starts_with(CONNECTION_EXCEPTION) || CONNECTION_ENDED.contains(&code.as_ref())
+        }),
+        _ => false,
+    };
+    if !lost {
+        return None;
+    }
+    tracing::error!(
+        code = fallback.as_str(),
+        "The database connection was lost before its answer arrived"
+    );
+    Some(AppError::gateway_timeout(fallback))
 }
 
 /// `503 server_busy` with the time to ask again.
@@ -279,7 +311,8 @@ pub fn database_input(error: sqlx::Error) -> AppError {
     AppError::database_write(error, ErrorCode::AccessUnavailable)
 }
 
-/// Shared internal/read database error mapper returning `500 access_unavailable`.
+/// Shared internal/read database error mapper returning `500 access_unavailable`, or `504` when the
+/// connection was lost before the answer arrived.
 pub fn database_unavailable(error: sqlx::Error) -> AppError {
     AppError::database_unavailable(error, ErrorCode::AccessUnavailable)
 }

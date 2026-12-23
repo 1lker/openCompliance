@@ -274,6 +274,8 @@ export default function MigrationReportView({
       title={title}
       breadcrumbs={breadcrumbs}
       notice={notice}
+      plainFacts
+      leadFacts={[t("migrations.status"), t("migrations.summary")]}
       facts={facts}
       overlays={overlays}
       actions={(

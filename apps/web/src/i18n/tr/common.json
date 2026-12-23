@@ -6,6 +6,9 @@
     "formerMember": "Eski üye",
     "inProgress": "Devam ediyor"
   },
+  "change": {
+    "notConfirmed": "İşlem doğrulanamadı. Tekrar deneyin."
+  },
   "person": {
     "noOwner": "Sorumlu yok",
     "left": "Çalışma alanından ayrıldı",

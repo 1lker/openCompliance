@@ -817,51 +817,77 @@ async fn latest_results(
     rule_id: Option<&str>,
 ) -> Result<Vec<ResultRow>, sqlx::Error> {
     let organization_rules: Vec<&str> = ORGANIZATION_RULES.iter().map(|rule| rule.id).collect();
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH visible AS (
-             SELECT record.rule_id, record.rule_version, record.provider, record.target_id,
-                    record.target_name, record.check_id, checks.status AS result, checks.checked_at,
-                    record.coverage, record.coverage_reasons,
-                    {UNSET_SETTINGS_SQL} AS unset_settings,
-                    {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings,
-                    {ENTERED_SETTINGS_SQL} AS entered_settings
-             FROM connector_check_records record
-             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-             WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
-               AND NOT EXISTS (SELECT 1 FROM custom_rule_results custom
-                                  WHERE (custom.workspace_id, custom.check_id)
-                                      = (record.workspace_id, record.check_id))
-               AND ($3::text IS NULL OR record.rule_id = $3)
-               -- A removed AWS account no longer counts, and one added again counts from then on.
-               AND NOT {left}
-               AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
-                    OR EXISTS (SELECT 1 FROM github_organization_reads link
-                               WHERE (link.workspace_id, link.check_id)
-                                     = (record.workspace_id, record.check_id)
-                                 AND link.installation_id = $5::text::numeric))
-         )
-         SELECT latest.*, NOT counted.counts AS lapsed,
-                CASE WHEN NOT counted.counts THEN (
-                    SELECT known.returned_at FROM connector_repositories_left known
-                    WHERE (known.workspace_id, known.provider, known.repository_id)
-                          = ($1, latest.provider, split_part(latest.target_id, '#', 1))
-                      AND connector_repository_unread($1, latest.provider, latest.rule_id, latest.target_id)
-                ) END AS unread_since
-         FROM (
-             SELECT DISTINCT ON (rule_id, target_id) *,
-                    max(checked_at) FILTER (WHERE coverage = 'complete')
-                        OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
-             FROM visible
-             ORDER BY rule_id, target_id, checked_at DESC, check_id DESC
-         ) latest
-         CROSS JOIN LATERAL (SELECT {counts} AS counts) counted
-         ORDER BY latest.rule_id, latest.target_id",
+    // For the workspace's own members a target's current result is its head, so its history is not
+    // read. An organization result read through another installation, or one not shared with a
+    // reviewer, can hide an older one that counts, so there every record is a candidate.
+    let candidates = if viewer.reviewer.is_none() {
+        "SELECT head.check_id FROM live_connector_heads head
+         WHERE head.workspace_id = $1 AND ($3::text IS NULL OR head.rule_id = $3)
+           AND NOT (head.provider = 'github' AND head.rule_id = ANY($4))
+         UNION ALL
+         SELECT record.check_id FROM connector_check_records record
+         WHERE record.workspace_id = $1 AND ($3::text IS NULL OR record.rule_id = $3)
+           AND record.provider = 'github' AND record.rule_id = ANY($4)"
+    } else {
+        "SELECT record.check_id FROM connector_check_records record
+         WHERE record.workspace_id = $1 AND ($3::text IS NULL OR record.rule_id = $3)"
+    };
+    let current = format!(
+        "{VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
+         AND NOT EXISTS (SELECT 1 FROM custom_rule_results custom
+                         WHERE (custom.workspace_id, custom.check_id)
+                             = (record.workspace_id, record.check_id))
+         -- A removed AWS account no longer counts, and one added again counts from then on.
+         AND NOT {left}
+         AND (record.provider <> 'github' OR NOT record.rule_id = ANY($4)
+              OR EXISTS (SELECT 1 FROM github_organization_reads link
+                         WHERE (link.workspace_id, link.check_id)
+                               = (record.workspace_id, record.check_id)
+                           AND link.installation_id = $5::text::numeric))",
         left = checks::left_by_aws_account(
             "record.workspace_id",
             "record.provider",
             "record.target_id",
             "checks.checked_at",
         ),
+    );
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH candidate AS ({candidates}), latest AS (
+             SELECT DISTINCT ON (record.rule_id, record.target_id)
+                    record.rule_id, record.rule_version, record.provider, record.target_id,
+                    record.target_name, record.check_id, checks.status AS result, checks.checked_at,
+                    record.coverage
+             FROM candidate
+             JOIN connector_check_records record
+               ON (record.workspace_id, record.check_id) = ($1, candidate.check_id)
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE {current}
+             ORDER BY record.rule_id, record.target_id, checks.checked_at DESC, record.check_id DESC
+         )
+         SELECT latest.*, record.coverage_reasons,
+                {UNSET_SETTINGS_SQL} AS unset_settings,
+                {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings,
+                {ENTERED_SETTINGS_SQL} AS entered_settings,
+                CASE WHEN latest.coverage = 'complete' THEN latest.checked_at ELSE (
+                    SELECT max(checks.checked_at)
+                    FROM connector_check_records record
+                    JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+                    WHERE (record.provider, record.rule_id, record.target_id)
+                          = (latest.provider, latest.rule_id, latest.target_id)
+                      AND record.coverage = 'complete' AND {current}
+                ) END AS last_complete_run_at,
+                NOT counted.counts AS lapsed,
+                CASE WHEN NOT counted.counts THEN (
+                    SELECT known.returned_at FROM connector_repositories_left known
+                    WHERE (known.workspace_id, known.provider, known.repository_id)
+                          = ($1, latest.provider, split_part(latest.target_id, '#', 1))
+                      AND connector_repository_unread($1, latest.provider, latest.rule_id, latest.target_id)
+                ) END AS unread_since
+         FROM latest
+         JOIN connector_check_records record
+           ON (record.workspace_id, record.check_id) = ($1, latest.check_id)
+         CROSS JOIN LATERAL (SELECT {counts} AS counts) counted
+         ORDER BY latest.rule_id, latest.target_id",
         counts = result_counts(
             "$1",
             "latest.provider",

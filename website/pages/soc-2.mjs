@@ -1,3 +1,4 @@
+import { facts } from "../lib/facts.mjs";
 import { guide } from "../lib/article.mjs";
 
 export default guide({
@@ -97,7 +98,7 @@ export default guide({
       "Map each control to the CC criteria it supports and see which criteria still have no control.",
       "Collect evidence automatically from AWS, Azure, Google Cloud, GitHub, GitLab, Okta, Entra ID, Google Workspace and more, on a schedule.",
       "Track access reviews, change approvals, vulnerabilities, incidents and vendors in one place.",
-      "Publish policies from 29 templates and collect acknowledgements from every employee.",
+      `Publish policies from ${facts.policyTemplates} templates and collect acknowledgements from every employee.`,
       "Give your auditor scoped, time-limited access and export a signed evidence package they can verify offline.",
       "Add Availability, Confidentiality or another category as your own framework pack when your report needs it.",
     ],
