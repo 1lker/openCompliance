@@ -2,12 +2,12 @@
   "headings": {
     "create": "Cree la aplicación",
     "key": "Genere una clave",
-    "read": "Concede acceso de lectura",
+    "read": "Conceda acceso de lectura",
     "roles": "Asigne los roles",
     "connect": "Conecte la cuenta",
-    "register": "Registra la aplicación",
+    "register": "Registre la aplicación",
     "add": "Añada los permisos",
-    "consent": "Otorga el consentimiento del administrador",
+    "consent": "Otorgue el consentimiento del administrador",
     "credential": "Cree las credenciales",
     "permissions": "Permisos"
   },

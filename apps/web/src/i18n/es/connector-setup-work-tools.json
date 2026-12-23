@@ -96,10 +96,10 @@
     "connect": "Elija «Conectar Clerk», introduzca el ID de instancia y la clave secreta, guarde y ejecute la prueba."
   },
   "doppler": {
-    "role": "Inicia sesión en Doppler como Owner del workplace. Solo los Owners gestionan el token de auditoría, y la Audit API requiere el plan Team o superior.",
-    "create": "Abra Tokens y elija la pestaña Audit. Copie el token de auditoría que aparece; si no aparece ninguno, elija Roll para crear uno. Empiece por dp.audit. Un token de auditoría es de solo lectura. No puede ver secretos ni cambiar nada; lee el workplace y sus miembros.",
+    "role": "Inicie sesión en Doppler como Owner del workplace. Solo los Owners gestionan el token de auditoría, y la Audit API requiere el plan Team o superior.",
+    "create": "Abra Tokens y elija la pestaña Audit. Copie el token de auditoría que aparece; si no aparece ninguno, elija Roll para crear uno. Empieza por dp.audit. Un token de auditoría es de solo lectura. No puede ver secretos ni cambiar nada; lee el workplace y sus miembros.",
     "workplace": "Copie el ID del workplace de la barra de direcciones del navegador: la parte después de dashboard.doppler.com/workplace/.",
-    "serviceAccount": "Opcional, para la prueba de tokens (plan Team o Enterprise): en Team → Service Accounts, crea una cuenta, dale un rol en línea solo con View Service Accounts y View Service Account API Tokens y sin acceso a proyectos, y después añade un token de API. Empieza por dp.sa.",
+    "serviceAccount": "Opcional, para la prueba de tokens (plan Team o Enterprise): en Team → Service Accounts, cree una cuenta, asígnele un rol en línea solo con View Service Accounts y View Service Account API Tokens y sin acceso a proyectos, y después añada un token de API. Empieza por dp.sa.",
     "connect": "Elija «Conectar Doppler», introduzca el ID del workplace y el token de auditoría (y el token de la cuenta de servicio, si lo creó), guarde y ejecute las pruebas."
   },
   "kubernetes": {
