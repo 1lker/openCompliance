@@ -172,6 +172,7 @@ export default function VulnerabilitiesView({
   const { t } = useTranslation("security-operations");
   const stacked = useIsNarrow();
   const operator = reachesSection(access, "manageVulnerabilities");
+  const canApprove = reachesSection(access, "decideVulnerabilityAcceptance");
   const route = useMemo(() => parseVulnerabilityRegisterRoute(search), [search]);
   const [searchDraft, setSearchDraft] = useState(route.filters.q ?? "");
 
@@ -638,7 +639,7 @@ export default function VulnerabilitiesView({
           />
         )}
         date={shownProperty("deadline") && <VulnerabilityDeadlineFact vulnerability={item} />}
-        menu={operator ? (
+        menu={rowMenuItems(item).length > 0 ? (
           <MoreMenu
             label={t("vulnerabilities.actionsFor", { title: item.title })}
             alignment="end"
@@ -902,6 +903,26 @@ export default function VulnerabilitiesView({
         onAccessChange={onAccessChange}
       />
 
+      {(operator || canApprove) && (
+        <VulnerabilityClosureDrawers
+          access={access}
+          action={closureAction}
+          onClose={() => setClosureAction(null)}
+          onUpdated={({ vulnerability: updated, detail: nextDetail }) => {
+            markSaved(updated.id);
+            list.patchVulnerabilityInLists(updated);
+            list.invalidateLists();
+            if (nextDetail) {
+              setClosureAction((current) =>
+                current?.kind === "reviewer_selection" && current.vulnerability.id === updated.id
+                  ? { ...current, vulnerability: updated, selections: nextDetail.reviewerSelections }
+                  : current,
+              );
+            }
+          }}
+        />
+      )}
+
       {operator && (
         <>
           <VulnerabilityFormDrawer
@@ -918,24 +939,6 @@ export default function VulnerabilitiesView({
               if (mode === "create" && !stacked) openPeek(saved.id);
             }}
             onAccessChange={onAccessChange}
-          />
-
-          <VulnerabilityClosureDrawers
-            access={access}
-            action={closureAction}
-            onClose={() => setClosureAction(null)}
-            onUpdated={({ vulnerability: updated, detail: nextDetail }) => {
-              markSaved(updated.id);
-              list.patchVulnerabilityInLists(updated);
-              list.invalidateLists();
-              if (nextDetail) {
-                setClosureAction((current) =>
-                  current?.kind === "reviewer_selection" && current.vulnerability.id === updated.id
-                    ? { ...current, vulnerability: updated, selections: nextDetail.reviewerSelections }
-                    : current,
-                );
-              }
-            }}
           />
 
           <VulnerabilityPolicyDrawer
@@ -984,7 +987,7 @@ export default function VulnerabilitiesView({
           title={t("vulnerabilities.empty")}
           description={operator
             ? t("vulnerabilities.addOrConnect")
-            : reachesSection(access, "decideVulnerabilityAcceptance")
+            : canApprove
               ? t("vulnerabilities.approverEmpty") : t("vulnerabilities.auditEmpty")}
           actions={operator ? (
             <InlineRow justify="center" role="group" aria-label={t("vulnerabilities.scannerConnectors")}>

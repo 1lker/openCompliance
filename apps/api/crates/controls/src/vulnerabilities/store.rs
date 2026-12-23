@@ -377,6 +377,9 @@ impl VulnerabilityRow {
             Some(_) => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
         };
 
+        // An approver decides an acceptance without the evidence that a fix was made.
+        let reads_closure_evidence = reader != Reader::Approver;
+
         Ok(Vulnerability {
             id: self.id,
             source,
@@ -401,10 +404,18 @@ impl VulnerabilityRow {
             closed_at: self.closed_at,
             closed_by_member_id: self.closed_by_member_id,
             closed_by: self.closed_by,
-            closure_evidence_note: self.closure_evidence_note,
-            closure_evidence_reference: self.closure_evidence_reference,
-            closure_evidence_document_id: self.closure_evidence_document_id,
-            closure_evidence_document_title: self.closure_evidence_document_title,
+            closure_evidence_note: self
+                .closure_evidence_note
+                .filter(|_| reads_closure_evidence),
+            closure_evidence_reference: self
+                .closure_evidence_reference
+                .filter(|_| reads_closure_evidence),
+            closure_evidence_document_id: self
+                .closure_evidence_document_id
+                .filter(|_| reads_closure_evidence),
+            closure_evidence_document_title: self
+                .closure_evidence_document_title
+                .filter(|_| reads_closure_evidence),
             closure_scan_batch_id: self.closure_scan_batch_id,
             references: self.references_json,
             scanner_name: self.scanner_name,

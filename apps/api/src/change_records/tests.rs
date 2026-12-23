@@ -611,6 +611,17 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
         &[Preset::Approver],
     )
     .await;
+    let other_workspace = access::random_token().unwrap();
+    let outsider = sign_in_member(
+        &pool,
+        &app,
+        &other_workspace,
+        "approver",
+        "Otto Outsider",
+        Role::Operator,
+        &[Preset::Approver],
+    )
+    .await;
     let part_change = format!("{CHANGES}/{part_id}");
     for (register, rows, readable, hidden) in [
         (
@@ -639,6 +650,11 @@ async fn participant_can_request_and_submit_but_cannot_approve_implement_import_
         let missing = send(&app, Method::GET, &missing, auth, None).await;
         assert_eq!(refused.status, StatusCode::NOT_FOUND, "{}", refused.text);
         assert_eq!(refused.text, missing.text);
+        // An approver of another workspace reads none of it.
+        let auth = Auth::Session(&outsider);
+        let foreign = send(&app, Method::GET, readable, auth, None).await;
+        assert_eq!(foreign.status, StatusCode::NOT_FOUND, "{}", foreign.text);
+        assert_eq!(foreign.text, missing.text);
     }
     let hidden_history = format!("{}/history", vulnerabilities[1]);
     let refused = send(
