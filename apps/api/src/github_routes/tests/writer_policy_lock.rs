@@ -1727,6 +1727,13 @@ fn writers() -> [Writer; 277] {
             event: None,
         },
         Writer {
+            name: "approve an assessment",
+            method: Method::POST,
+            path: "/api/privacy-assessments/approval",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
             name: "record a processing activity",
             method: Method::POST,
             path: "/api/processing-activities",

@@ -118,6 +118,7 @@ const workActions: readonly WorkAction[] = [
   "sign_document",
   "review_governance_record",
   "review_privacy_assessment",
+  "approve_privacy_assessment",
   "complete_management_review_action",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -189,6 +190,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "policy_publication",
   "policy_changes",
   "document_signature",
+  "privacy_approval",
   "ai_system_review",
   "obligation_review",
   "dpia_review",
@@ -769,6 +771,12 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "ai_system_review":
     case "obligation_review":
       return workspaceHref("governance", { record: item.id });
+    // The item's ID starts with its register; the parent is the assessment, or the activity of a screening.
+    case "privacy_approval": {
+      if (!item.parentId) return views["processing-activities"].href;
+      if (item.id.startsWith("screening:")) return processingActivityHref(item.parentId, { tab: "dpia" });
+      return workspaceHref(item.id.startsWith("transfer:") ? "transfer-assessments" : "dpias", { record: item.parentId });
+    }
     case "dpia_review":
       return workspaceHref("dpias", { record: item.id });
     case "transfer_assessment_review":

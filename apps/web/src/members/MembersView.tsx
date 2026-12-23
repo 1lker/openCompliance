@@ -32,9 +32,9 @@ import {
 } from "./transport";
 import { useHandover } from "./useHandover";
 import { isFailure, MEMBER_CHANGED, memberMatchesSearch, useMembers, type MutationFailure } from "./useMembers";
+import { ADD_MEMBER_BUTTON_ID } from "../routes/createButtons";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
-export const ADD_MEMBER_BUTTON_ID = "add-member";
 const REISSUE_REFUSALS: ReadonlySet<string> = new Set(["sign_in_method_unavailable", "request_id_reused"]);
 const NO_OWNERS: ReadonlySet<string> = new Set();
 

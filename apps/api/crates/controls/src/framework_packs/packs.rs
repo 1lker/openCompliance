@@ -435,12 +435,21 @@ pub struct PackList {
     next_before: Option<String>,
 }
 
+#[derive(Deserialize)]
+pub struct PackListQuery {
+    before: Option<String>,
+    readiness: Option<bool>,
+}
+
 #[utoipa::path(
     get, path = "/api/framework-packs", operation_id = "listFrameworkPacks",
-    params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
+    params(
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("readiness" = Option<bool>, Query, description = "false leaves out readiness and evidenceProgress, which take most of the time; true when omitted")
+    ),
     responses(
         (status = 200, description = "Shipped and custom framework packs with their activation state in this workspace", body = PackList),
-        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 400, description = "Invalid page cursor or readiness", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Framework packs unavailable in this scope", body = ApiError),
         (status = 500, description = "Framework packs could not be read", body = ApiError)
@@ -450,19 +459,21 @@ pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
     window: Option<Extension<DueSoonWindow>>,
-    query: Result<Query<ControlQuery>, QueryRejection>,
+    query: Result<Query<PackListQuery>, QueryRejection>,
 ) -> Result<Json<PackList>, AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let (mut packs, next_before) = page(&mut tx, &member, before).await?;
-    add_readiness(
-        &mut tx,
-        &member,
-        &mut packs,
-        window.map(|Extension(window)| window),
-    )
-    .await?;
+    if query.readiness.unwrap_or(true) {
+        add_readiness(
+            &mut tx,
+            &member,
+            &mut packs,
+            window.map(|Extension(window)| window),
+        )
+        .await?;
+    }
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(PackList {
         access: member,

@@ -1705,6 +1705,7 @@
       "ai_system_review": "AI システムのレビュー",
       "obligation_review": "義務のレビュー",
       "dpia_review": "DPIA のレビュー",
+      "privacy_approval": "プライバシーの承認",
       "transfer_assessment_review": "移転評価のレビュー",
       "management_review_action": "マネジメントレビューのアクション"
     },
@@ -1888,7 +1889,12 @@
       "scope": "範囲：{{text}}"
     },
     "vulnerabilityAcceptance": "リスク受容の提案",
-    "vulnerabilityFalsePositive": "誤検知の提案"
+    "vulnerabilityFalsePositive": "誤検知の提案",
+    "privacyApproval": {
+      "dpia": "承認するDPIA",
+      "transfer": "承認する移転影響評価",
+      "screening": "承認するDPIAの要否判定"
+    }
   },
   "assistants": {
     "permission": {

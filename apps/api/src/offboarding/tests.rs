@@ -786,6 +786,15 @@ async fn a_departure_closes_a_membership_only_for_who_manages_members(
     assert_eq!(status, StatusCode::OK, "{hires}");
     assert!(!hires.to_string().contains("Kim Reyes"), "{hires}");
 
+    // Marked in the member's row, the other row stays in use and does not stand in the way of undoing.
+    let (status, body) = fixture
+        .post(&leave, &ada, "ada", mark("left-member-row", json!(true)))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture.post(&undo, &ada, "ada", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["membershipOpened"], true);
+
     // Nobody closes their own membership this way.
     let own = person("ada")["id"].as_str().unwrap().to_owned();
     let (status, _) = fixture

@@ -26,6 +26,7 @@ mod policy_acknowledgements;
 mod policy_approvals;
 mod policy_reviews;
 mod policy_steps;
+mod privacy_approvals;
 mod remediation_tasks;
 pub(super) mod review_follow_ups;
 mod risk_acceptances;
@@ -111,6 +112,7 @@ pub const SOURCES: &[&Source] = &[
     &policy_steps::CHANGES,
     &document_signatures::POLICIES,
     &document_signatures::REQUESTS,
+    &privacy_approvals::SOURCE,
     &dated_registers::AI_SYSTEMS,
     &dated_registers::OBLIGATIONS,
     &dated_registers::DPIAS,

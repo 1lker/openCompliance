@@ -215,8 +215,10 @@ struct OpenDeparture {
     closed_remediation_task_ids: Option<Vec<i64>>,
 }
 
-/// The directory rows of the person `id`: itself, and the others tied to a membership that an open
-/// departure of theirs closed.
+/// The directory rows of the person `id`: itself, the others tied to a membership that an open
+/// departure of theirs closed, and one that stayed in use under the same email. Such a row was
+/// there before they left, and only one of the two is linked to a member; whoever got the address
+/// later is somebody else.
 async fn rows_of_person(
     connection: &mut PgConnection,
     workspace: &str,
@@ -240,7 +242,13 @@ async fn rows_of_person(
                            WHERE (departure.workspace_id, departure.person_id)
                                  = (person.workspace_id, person.id)
                              AND departure.rejoined_at IS NULL
-                             AND departure.closed_member_id IN (SELECT member_id FROM closed)))
+                             AND departure.closed_member_id IN (SELECT member_id FROM closed))
+                OR (person.active AND EXISTS (
+                    SELECT 1 FROM policy_directory_people leaver
+                    WHERE (leaver.workspace_id, leaver.id) = ($1, $2)
+                      AND lower(leaver.email) = lower(person.email)
+                      AND (leaver.member_id IS NULL) <> (person.member_id IS NULL)
+                      AND person.created_at <= leaver.left_at)))
          ORDER BY person.id
          FOR NO KEY UPDATE OF person",
     )

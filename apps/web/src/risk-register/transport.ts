@@ -578,6 +578,7 @@ export async function listRisks(
   pageParam: string | number | null,
   signal: AbortSignal,
   filtersOrQuery: RiskListFilters | string = {},
+  pageSize: number = REGISTER_PAGE_SIZE,
 ): Promise<RiskListPage> {
   const filters: RiskListFilters = typeof filtersOrQuery === "string"
     ? { q: filtersOrQuery }
@@ -596,11 +597,12 @@ export async function listRisks(
   } else if (typeof pageParam === "number" && pageParam > 1) {
     params.set("page", String(pageParam));
   }
+  if (pageSize !== REGISTER_PAGE_SIZE) params.set("pageSize", String(pageSize));
   const queryString = params.toString();
   const path = queryString ? `${risksPath}?${queryString}` : risksPath;
   const { payload, status } = await requestControlResponse(path, access, { signal });
   const { risks, nextBefore } = payload;
-  if (status !== 200 || !Array.isArray(risks) || risks.length > REGISTER_PAGE_SIZE) throw new ControlScopeError();
+  if (status !== 200 || !Array.isArray(risks) || risks.length > pageSize) throw new ControlScopeError();
   const items = risks.map(decodeRisk);
   if (!sort && typeof pageParam !== "number") {
     let bound = pageParam === null ? null : BigInt(pageParam);

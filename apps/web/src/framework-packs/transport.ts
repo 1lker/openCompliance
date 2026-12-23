@@ -61,8 +61,14 @@ function isPack(value: unknown): value is PackSummary {
     && typeof value.active === "boolean" && (value.readiness == null || isReadinessFigure(value.readiness));
 }
 
-export async function listPacks(access: WorkspaceAccess, signal: AbortSignal): Promise<PackSummary[]> {
-  const { payload, status } = await requestControlResponse(packsPath, access, { signal });
+/** Every pack; without readiness the server leaves out the figures that take it longest. */
+export async function listPacks(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+  { withReadiness = true }: { withReadiness?: boolean } = {},
+): Promise<PackSummary[]> {
+  const path = withReadiness ? packsPath : `${packsPath}?readiness=false`;
+  const { payload, status } = await requestControlResponse(path, access, { signal });
   const packs = payload.packs;
   if (status !== 200 || !Array.isArray(packs) || !packs.every(isPack)) throw new ControlScopeError();
   return packs;

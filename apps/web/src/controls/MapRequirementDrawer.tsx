@@ -149,7 +149,7 @@ export default function MapRequirementDrawer({
     if (isAuthError(gapsFailure)) {
       onScopeFailureRef.current(gapsFailure);
     } else if (apiErrorCode(gapsFailure) === "pack_inactive" || (gapsFailure instanceof ApiError && gapsFailure.status === 404)) {
-      void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: packKeys.list(access) });
     }
   }, [access, gapsFailure, queryClient]);
 
@@ -329,7 +329,7 @@ export default function MapRequirementDrawer({
           setError(t("retryRemaining", { value: mappedText, second: remainText }));
         }
       } else if (code === "pack_inactive") {
-        void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+        void queryClient.invalidateQueries({ queryKey: packKeys.list(access) });
         setError(t("thisFrameworkPackIsNoLongerActive"));
       } else {
         setError(t("couldNotMapTheRequirementTryAgain"));

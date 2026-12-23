@@ -446,12 +446,18 @@ pub async fn open_for_workspace(
              WHERE r.workspace_id = $1 AND (r.provider <> 'github' OR {CUSTOM_TEST})
                AND c.tombstoned_at IS NULL AND NOT {left}
              ORDER BY r.provider, r.rule_id, r.target_id, c.checked_at DESC, c.id DESC
+             -- Keeps test_rule_needed below from running for every record instead of every failing result.
+             OFFSET 0
          ) latest
          WHERE latest.status = 'failed'
            AND test_rule_needed($1, latest.provider, latest.rule_id)
            AND NOT EXISTS (
                SELECT 1 FROM remediation_tasks task
-               WHERE task.workspace_id = $1 AND {follows} AND {TASK_OPEN}
+               WHERE task.workspace_id = $1 AND {names} AND {TASK_OPEN}
+           )
+           AND NOT EXISTS (
+               SELECT 1 FROM remediation_tasks task
+               WHERE task.workspace_id = $1 AND {same_subject} AND {TASK_OPEN}
            )
          ORDER BY latest.rule_id, latest.check_id",
         left = crate::checks::left_by_aws_account(
@@ -460,7 +466,8 @@ pub async fn open_for_workspace(
             "r.target_id",
             "c.checked_at",
         ),
-        follows = crate::checks::follows_check("latest.check_id"),
+        names = crate::checks::names_check("latest.check_id"),
+        same_subject = crate::checks::follows_check_subject("latest.check_id"),
         TASK_OPEN = crate::checks::TASK_OPEN,
     )))
     .bind(workspace)

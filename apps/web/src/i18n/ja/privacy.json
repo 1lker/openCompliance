@@ -38,7 +38,7 @@
     "vendor": "移転先のベンダー",
     "owner": "責任者",
     "status": "ワークフローの状態",
-    "statusHelp": "作業中は下書きとして保存してください。承認すると、社内の決定として記録されます。",
+    "statusHelp": "作業中は下書きとして保存してください。「レビュー中」で承認者を選ぶと、その人に評価が送られます。",
     "parties": "移転の詳細",
     "exporter": "データ輸出者",
     "importer": "データ輸入者",
@@ -128,8 +128,30 @@
       "risksHigh_one": "個人へのリスクが{{value}}件記録され、うち{{high}}件は重大度が高いものです。",
       "risksHigh_other": "個人へのリスクが{{value}}件記録され、うち{{high}}件は重大度が高いものです。",
       "risksNoneHigh_one": "個人へのリスクが{{value}}件記録され、重大度が高いものはありません。",
-      "risksNoneHigh_other": "個人へのリスクが{{value}}件記録され、重大度が高いものはありません。"
+      "risksNoneHigh_other": "個人へのリスクが{{value}}件記録され、重大度が高いものはありません。",
+      "waits": "この評価は {{name}} の承認を待っています。",
+      "proposedDecision": "提案された決定",
+      "enteredForApprover": "承認は、承認者に代わって {{name}} が入力しました。"
     }
+  },
+  "approval": {
+    "approve": "承認する",
+    "approved": "承認を記録しました",
+    "confirmTitle": "この決定を承認しますか？",
+    "confirmHint": "「{{decision}}」の承認が、あなたの名前と今日の日付で記録されます。同意しない場合は、承認せずに新しい版を保存してください。",
+    "changed": "開いた後にこの記録が変更されました。ページを再読み込みし、もう一度内容を確認してから承認してください。",
+    "failed": "承認を記録できませんでした。もう一度お試しください。",
+    "send": "承認を依頼",
+    "sent": "承認を依頼しました",
+    "sendHint": "承認は本人のアカウントで行います。依頼する前に、評価をすべて記入してください。",
+    "submittedBy": "提出者",
+    "screeningWaits": "{{name}} の承認を待っているDPIAの要否判定",
+    "dpiaWaits": "{{name}} の承認を待っているDPIA",
+    "screeningSentEvent": "DPIAの要否判定の承認を依頼 · {{outcome}}",
+    "approverHint": "承認者は自分のアカウントから承認します。それまで記録は承認待ちになります。",
+    "notRequired": "この活動はDPIAの要否が再度判定され、DPIAは不要になりました。承認するものはありません。",
+    "screeningChanged": "このDPIAの送信後に、活動のDPIAの要否が再度判定されました。新しいDPIAを記録し、承認を依頼してください。",
+    "vendorEnded": "このベンダーとの関係は終了しているため、この評価は承認できなくなりました。"
   },
   "aiDraft": {
     "action": "回答の下書きを作成",
@@ -363,7 +385,6 @@
     "approveAlone": "独立した承認者なしで承認",
     "approveAloneHint": "DPIA記録に独立した承認者なしと記載しました。",
     "approver": "承認者",
-    "approverHint": "このDPIAの判断を承認する、他の有効な運用担当者です。",
     "outcomeHint": {
       "required": "完全なデータ保護影響評価を実施してください（GDPR第35条）。",
       "not_required": "この処理で高リスクが生じにくい理由を記録してください。"
@@ -389,8 +410,6 @@
     "reasonHint": "要否判定の根拠です。",
     "askAdminScreening": "機微なデータの大規模処理でDPIA不要と判断するには承認が必要です。独立した承認のために管理者に別の運用担当者の追加を依頼するか、下で確認してください。",
     "approveScreeningAloneHint": "判定記録に独立した承認者なしと記載しました。",
-    "overrideApproverHint": "DPIA不要の判断を承認する、他の有効な運用担当者です。",
-    "screeningApproverHint": "この判定をレビューまたは承認した、他の有効な運用担当者です。",
     "retiredSuccess": "処理活動を廃止しました。",
     "reactivatedSuccess": "処理活動を再有効化しました。",
     "retireFailed": "処理活動を廃止できませんでした。再試行してください。",
@@ -843,6 +862,7 @@
       "stale": "DPIAの要否判定が現在の処理活動と一致していません。",
       "unscreened": "DPIAの要否判定がありません。",
       "dpiaRequired": "DPIAが必要ですが、まだ承認されていません。",
+      "dpiaWaits": "DPIAの決定は {{name}} の承認を待っています。",
       "dpiaRejected": "DPIAは却下されました。",
       "dpiaConsult": "DPIAの結果、監督機関への相談が必要です。",
       "noLegalBasis": "法的根拠は記録されていません。",

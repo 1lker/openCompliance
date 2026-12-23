@@ -106,6 +106,8 @@ pub enum WorkKind {
     PolicyChanges,
     /// A document that waits for the member's signature.
     DocumentSignature,
+    /// A DPIA, a transfer assessment or a DPIA screening that waits for the named approver.
+    PrivacyApproval,
     /// The next review of an AI system.
     AiSystemReview,
     /// The next review of a legal or contractual obligation.
@@ -119,7 +121,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 56] = [
+    const ALL: [Self; 57] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -171,6 +173,7 @@ impl WorkKind {
         Self::PolicyPublication,
         Self::PolicyChanges,
         Self::DocumentSignature,
+        Self::PrivacyApproval,
         Self::AiSystemReview,
         Self::ObligationReview,
         Self::DpiaReview,
@@ -231,6 +234,7 @@ impl WorkKind {
             Self::PolicyPublication => "policy_publication",
             Self::PolicyChanges => "policy_changes",
             Self::DocumentSignature => "document_signature",
+            Self::PrivacyApproval => "privacy_approval",
             Self::AiSystemReview => "ai_system_review",
             Self::ObligationReview => "obligation_review",
             Self::DpiaReview => "dpia_review",
@@ -326,6 +330,7 @@ pub(crate) enum WorkAction {
     SignDocument,
     ReviewGovernanceRecord,
     ReviewPrivacyAssessment,
+    ApprovePrivacyAssessment,
     CompleteManagementReviewAction,
 }
 
@@ -385,6 +390,7 @@ impl WorkAction {
             Self::SignDocument => "sign_document",
             Self::ReviewGovernanceRecord => "review_governance_record",
             Self::ReviewPrivacyAssessment => "review_privacy_assessment",
+            Self::ApprovePrivacyAssessment => "approve_privacy_assessment",
             Self::CompleteManagementReviewAction => "complete_management_review_action",
         }
     }
