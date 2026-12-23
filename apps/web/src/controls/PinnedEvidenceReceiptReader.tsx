@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
+import { testTitle } from "../i18n/testTitles";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -100,7 +101,8 @@ export default function PinnedEvidenceReceiptReader({
     ? describeControlRevisionContext(link.controlRevision, viewedControlRevision, latestControlRevision)
     : undefined;
   const failure = state.kind === "error" ? errorMessage(state.errorKind) : undefined;
-  const subtitle = state.kind === "ready" ? state.receipt.evidence.title : link?.checkTitle;
+  const recorded = state.kind === "ready" ? state.receipt.evidence.title : link?.checkTitle;
+  const subtitle = recorded && testTitle(recorded);
 
   return (
     <InfoDrawer

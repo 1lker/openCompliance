@@ -36,7 +36,8 @@ use crate::incidents::{
     validation::{bind_request, optional_text, request_digest, valid_timestamp},
 };
 
-/// A moment as the timeline's sentences write it, the way the page shows dates.
+/// A moment as the timeline's sentences write it. The web app recognises those sentences to show them in the reader's
+/// language (`apps/web/src/incidents/timelineText.ts`): change both together.
 fn timestamp(value: DateTime<Utc>) -> String {
     value.format("%-d %b %Y, %H:%M UTC").to_string()
 }
