@@ -128,8 +128,8 @@ export function layout(page, { stars, cssHref, jsHref }) {
 <meta name="description" content="${page.description}">
 <link rel="canonical" href="${url}">
 ${page.noindex ? markup`<meta name="robots" content="noindex">` : markup`<meta name="robots" content="index, follow, max-image-preview:large">`}
-<meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141311" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101116" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="${page.type === "article" ? "article" : "website"}">
 <meta property="og:site_name" content="Open Compliance">
 <meta property="og:title" content="${page.socialTitle ?? page.title}">
@@ -149,6 +149,7 @@ ${page.noindex ? markup`<meta name="robots" content="noindex">` : markup`<meta n
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${cssHref}">
 ${structuredData(page.schema)}
 </head>

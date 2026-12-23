@@ -1610,6 +1610,7 @@
   "moreControlsMatchTypeMoreOfTheTitle": "Précisez le titre pour filtrer les résultats.",
   "controlCreated": "Mesure créée",
   "controlRevised": "Mesure révisée",
+  "controlReviewed": "Examen de la mesure enregistré",
   "controlRetiredText": "Mesure retirée",
   "evidenceLinkedToControl": "Preuve liée à la mesure",
   "manualEvidenceRecordedForControl": "Preuve manuelle enregistrée pour la mesure",

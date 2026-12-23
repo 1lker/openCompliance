@@ -1,5 +1,6 @@
 import OutstandingPolicies, { AssignmentSearch, useAssignmentView } from "../policy-acknowledgements/OutstandingPolicies";
 import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
+import { personOption, type PersonOption } from "../ui/people/personOption";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { SignatureRequests } from "./SignatureRequests";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -64,7 +65,7 @@ import {
   setPolicyRecordHandoff,
 } from "./policyHandoff";
 import PolicyPeek from "./PolicyPeek";
-import PolicyRegister, { PolicyFilterBar, type PolicyOwnerOption, type PolicySectionView } from "./PolicyRegister";
+import PolicyRegister, { PolicyFilterBar, type PolicySectionView } from "./PolicyRegister";
 import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyListTab, policyRecordSearch, withNewPolicyEditor, type PolicyFacets, type PolicyListTab } from "./policyRoute";
 import { usePolicyEditorRoute } from "./usePolicyEditorRoute";
 import { policySections, policySection, useRemainingPolicyPages, wholeLibrary, type PolicySectionKey } from "./policySections";
@@ -288,7 +289,7 @@ export default function PolicyLibrary({
     });
   }, [policies, scopeKey, vm.owners]);
 
-  const ownerOptions: PolicyOwnerOption[] = useMemo(() => {
+  const ownerOptions: PersonOption[] = useMemo(() => {
     const map = new Map<string, string>(knownOwners.scope === scopeKey ? knownOwners.entries : undefined);
     for (const owner of vm.owners) {
       map.set(owner.id, personName(owner));
@@ -297,7 +298,7 @@ export default function PolicyLibrary({
       map.set(policy.ownerMemberId, policy.owner ? personName(policy.owner) : policy.ownerMemberId);
     }
     const options = [...map.entries()]
-      .map(([value, label]) => ({ value, label }))
+      .map(([value, label]) => personOption(value, label))
       .sort((left, right) => left.label.localeCompare(right.label));
     // An owner the URL names that no policy or member list shows (a member who owns no policy, or a link from another
     // workspace) keeps a label of its own, never the member ID.
@@ -845,6 +846,7 @@ export default function PolicyLibrary({
                 selectedIds={activeTargetIds}
                 onClose={() => setBulkTargets(null)}
                 onSuccess={handleBulkReassignSuccess}
+                onUnconfirmed={vm.refreshAfterBulk}
                 onAccessChange={onAccessChange}
                 returnFocusFallbackRef={policiesTableRef}
               />
