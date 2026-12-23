@@ -44,8 +44,6 @@ export interface RemediationProofPanelProps {
   loadingOlderRuns?: boolean;
   refreshingRuns?: boolean;
   busy: boolean;
-  linkFailureCheck?: boolean;
-  showCoverageWindow?: boolean;
   onAttachProof: (candidate: EligibleProofCandidate) => void;
   onLoadOlderRuns?: () => void;
   onRefreshRuns?: () => void;
@@ -69,8 +67,6 @@ export function RemediationProofPanel({
   loadingOlderRuns = false,
   refreshingRuns = false,
   busy,
-  linkFailureCheck = false,
-  showCoverageWindow = false,
   onAttachProof,
   onLoadOlderRuns,
   onRefreshRuns,
@@ -132,13 +128,7 @@ export function RemediationProofPanel({
           </InlineRow>
           <Facts placement="peek">
             <MetadataListItem label={t("remediation.failedCheck")}>
-              {linkFailureCheck ? (
-                <TextLink href={evidenceHref(failureCheckId)}>
-                  <MachineText as="span">{truncateMiddle(failureCheckId)}</MachineText>
-                </TextLink>
-              ) : (
-                <Identifier value={failureCheckId} label={t("remediation.failedCheckId")} />
-              )}
+              <Identifier value={failureCheckId} label={t("remediation.failedCheckId")} />
             </MetadataListItem>
             {repository && (
               <MetadataListItem label={t("common.repository")}>
@@ -151,16 +141,6 @@ export function RemediationProofPanel({
             {(failureRunId || failureRun) && (
               <MetadataListItem label={t("remediation.scheduledRun")}>
                 <MachineText>{failureRun?.id ?? failureRunId}</MachineText>
-              </MetadataListItem>
-            )}
-            {showCoverageWindow && failureRun && (
-              <MetadataListItem label={t("remediation.coverageWindow")}>
-                <Text type="supporting" hasTabularNumbers>
-                  <Trans ns="security-operations" i18nKey="remediation.coverageDates" components={{
-                    start: <CheckTimestamp value={failureRun.windowFrom} />,
-                    end: <CheckTimestamp value={failureRun.windowUntil} />,
-                  }} />
-                </Text>
               </MetadataListItem>
             )}
           </Facts>

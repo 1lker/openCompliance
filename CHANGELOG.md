@@ -7,9 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- The Vulnerabilities list keeps its named columns on a wide screen for people who can change an owner. The owner
-  selector was wider than its column, so the whole list fell back to two-line rows without column names. An overdue
-  deadline now puts its date under the "Overdue" chip, and a long source wraps in its column.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -298,7 +295,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
 - A connector's page counts a result only where the Tests screen counts it, so its totals can be lower after the update.
   Tests that no active framework needs are listed in a group of their own. The Google Workspace page shows all of its
-  tests now, where it showed one. Email domains now counts its tests, not one row for each domain.
+  tests now, where it showed one, and a refused read that its notice explains is not repeated under each test.
+  Email domains now counts its tests, not one row for each domain.
 - No result counts any more for an Azure subscription or Google Cloud project that the connector no longer reads, as for
   a repository out of scope: it was taken out of the settings, or a complete run of the Google Cloud organization no
   longer lists it. Before, its last failure stayed on Tests, Home and the controls for good, while the connector's own
@@ -308,6 +306,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A restored copy waits for an administrator to confirm it before it approves Trust Center requests automatically or
   creates workspaces from confirmed company sign-ups. The newest sign-up of each address is kept until then; on a copy
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
+- Marking a management review complete asks first: it says what can no longer be changed, and when no decision is
+  recorded yet.
+- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in its panel and, on wider
+  screens, in the list.
+- An active information security objective whose target date has passed shows as overdue, and the form says so when
+  such a date is chosen.
+- The Vulnerabilities list keeps its named columns on a wide screen for people who can change an owner. The owner
+  selector was wider than its column, so the whole list fell back to two-line rows without column names. An overdue
+  deadline now puts its date under the "Overdue" chip, and a long source wraps in its column.
 
 ## 0.2.0 (2026-12-23)
 
