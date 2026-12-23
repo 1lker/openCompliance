@@ -629,7 +629,14 @@
       "noUses": "Aucune mesure n’utilise ce document actuellement.",
       "noUsesHint": "Épinglez-le à une mesure pour l’utiliser comme preuve.",
       "couldNotLoadUses": "Impossible de charger les mesures qui utilisent ce document",
-      "loadingUses": "Chargement des mesures qui utilisent ce document"
+      "loadingUses": "Chargement des mesures qui utilisent ce document",
+      "countsUntil": "Valable jusqu’au {{date}}",
+      "whenItHappens": "Collectée à chaque événement, sans date de fin",
+      "keptUpToDate": "Tenue à jour, sans date de fin",
+      "noSchedule": "Aucun calendrier défini",
+      "controlSchedule": "Calendrier de la mesure : {{interval}}",
+      "noEndDate": "Sans date de fin",
+      "wasDue": "Nouvelle preuve attendue le {{date}}"
     }
   },
   "connectors": {

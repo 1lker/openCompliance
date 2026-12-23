@@ -24601,6 +24601,7 @@ export interface components {
             version: components["schemas"]["DocumentVersion"];
         };
         DocumentUse: {
+            cadence: components["schemas"]["EvidenceItemCadence"] | null;
             controlId: string;
             controlInterval: components["schemas"]["EvidenceInterval"] | null;
             controlTitle: string;

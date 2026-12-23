@@ -615,7 +615,14 @@
       "noUses": "No control uses this document now.",
       "noUsesHint": "Pin it to a control to use it as evidence.",
       "couldNotLoadUses": "Could not load the controls that use this document",
-      "loadingUses": "Loading the controls that use this document"
+      "loadingUses": "Loading the controls that use this document",
+      "countsUntil": "Counts until {{date}}",
+      "whenItHappens": "Collected when it happens, no end date",
+      "keptUpToDate": "Kept up to date, no end date",
+      "noSchedule": "No schedule set",
+      "controlSchedule": "Control schedule: {{interval}}",
+      "noEndDate": "No end date",
+      "wasDue": "New evidence was due {{date}}"
     }
   },
   "connectors": {

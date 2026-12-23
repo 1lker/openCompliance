@@ -615,7 +615,14 @@
       "noUses": "Geen enkele maatregel gebruikt dit document nu.",
       "noUsesHint": "Zet het vast bij een maatregel om het als bewijs te gebruiken.",
       "couldNotLoadUses": "Kan de maatregelen die dit document gebruiken niet laden",
-      "loadingUses": "Maatregelen die dit document gebruiken laden"
+      "loadingUses": "Maatregelen die dit document gebruiken laden",
+      "countsUntil": "Telt tot {{date}}",
+      "whenItHappens": "Verzameld wanneer het gebeurt, geen einddatum",
+      "keptUpToDate": "Actueel gehouden, geen einddatum",
+      "noSchedule": "Geen planning ingesteld",
+      "controlSchedule": "Planning van de maatregel: {{interval}}",
+      "noEndDate": "Geen einddatum",
+      "wasDue": "Nieuw bewijs was nodig op {{date}}"
     }
   },
   "connectors": {

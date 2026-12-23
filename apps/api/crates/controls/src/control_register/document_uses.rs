@@ -14,8 +14,8 @@ use utoipa::ToSchema;
 use super::{
     APPLICABLE_PIN, TODAY_UTC, current_control_definitions_including_retired,
     evidence_items::{
-        EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus, due_soon_days,
-        item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
+        EvidenceItemCadence, EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
+        due_soon_days, item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
     },
     evidence_schedule::EvidenceInterval,
 };
@@ -65,7 +65,12 @@ pub struct DocumentUse {
     /// pinned to the control itself, whose schedule the control decides.
     #[schema(required = true)]
     due_on: Option<NaiveDate>,
-    /// How often the control asks for evidence, when it says so.
+    /// How the evidence item is collected. Only `periodic` evidence can fall due. Null for a document
+    /// pinned to the control itself.
+    #[schema(required = true)]
+    cadence: Option<EvidenceItemCadence>,
+    /// How often the control asks for evidence, for a document pinned to the control itself; null
+    /// for an evidence item, which keeps its own schedule.
     #[schema(required = true)]
     control_interval: Option<EvidenceInterval>,
 }
@@ -136,6 +141,7 @@ impl Row {
             state,
             DocumentUseState::Current | DocumentUseState::DueSoon | DocumentUseState::Stale
         );
+        let cadence = self.item.as_ref().map(|DbJson(item)| item.cadence);
         DocumentUse {
             control_id: self.control_id.to_string(),
             control_title: self.control_title,
@@ -144,7 +150,8 @@ impl Row {
             evidence_on: self.evidence_on,
             state,
             due_on: due_on.filter(|_| is_counting),
-            control_interval,
+            cadence,
+            control_interval: control_interval.filter(|_| cadence.is_none()),
         }
     }
 }

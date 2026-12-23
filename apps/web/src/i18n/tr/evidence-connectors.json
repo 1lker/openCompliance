@@ -615,7 +615,14 @@
       "noUses": "Şu anda bu belgeyi kullanan kontrol yok.",
       "noUsesHint": "Kanıt olarak kullanmak için bir kontrole sabitleyin.",
       "couldNotLoadUses": "Bu belgeyi kullanan kontroller yüklenemedi",
-      "loadingUses": "Bu belgeyi kullanan kontroller yükleniyor"
+      "loadingUses": "Bu belgeyi kullanan kontroller yükleniyor",
+      "countsUntil": "Geçerlilik sonu: {{date}}",
+      "whenItHappens": "Olay oldukça toplanır, bitiş tarihi yok",
+      "keptUpToDate": "Güncel tutulur, bitiş tarihi yok",
+      "noSchedule": "Takvim belirlenmemiş",
+      "controlSchedule": "Kontrolün takvimi: {{interval}}",
+      "noEndDate": "Bitiş tarihi yok",
+      "wasDue": "Yeni kanıtın son tarihi: {{date}}"
     }
   },
   "connectors": {

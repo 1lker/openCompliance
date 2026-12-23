@@ -615,7 +615,14 @@
       "noUses": "現在この文書を使用している管理策はありません。",
       "noUsesHint": "証拠として使用するには、管理策に固定してください。",
       "couldNotLoadUses": "この文書を使用している管理策を読み込めませんでした",
-      "loadingUses": "この文書を使用している管理策を読み込み中"
+      "loadingUses": "この文書を使用している管理策を読み込み中",
+      "countsUntil": "{{date}}まで有効",
+      "whenItHappens": "発生時に収集、終了日なし",
+      "keptUpToDate": "常に最新に維持、終了日なし",
+      "noSchedule": "スケジュール未設定",
+      "controlSchedule": "管理策のスケジュール：{{interval}}",
+      "noEndDate": "終了日なし",
+      "wasDue": "新しい証拠の期限：{{date}}"
     }
   },
   "connectors": {

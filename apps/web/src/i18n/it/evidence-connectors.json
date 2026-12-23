@@ -629,7 +629,14 @@
       "noUses": "Nessun controllo usa ora questo documento.",
       "noUsesHint": "Fissalo a un controllo per usarlo come evidenza.",
       "couldNotLoadUses": "Impossibile caricare i controlli che usano questo documento",
-      "loadingUses": "Caricamento dei controlli che usano questo documento"
+      "loadingUses": "Caricamento dei controlli che usano questo documento",
+      "countsUntil": "Vale fino al {{date}}",
+      "whenItHappens": "Raccolta quando accade, senza data di fine",
+      "keptUpToDate": "Tenuta aggiornata, senza data di fine",
+      "noSchedule": "Nessun calendario impostato",
+      "controlSchedule": "Calendario del controllo: {{interval}}",
+      "noEndDate": "Senza data di fine",
+      "wasDue": "Nuova evidenza attesa il {{date}}"
     }
   },
   "connectors": {

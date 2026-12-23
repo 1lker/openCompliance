@@ -237,12 +237,14 @@ const DOCUMENT_USE_STATES = [
   "current", "due_soon", "stale", "replaced", "earlier_revision", "not_applicable", "retired",
 ] as const satisfies readonly components["schemas"]["DocumentUseState"][];
 const INTERVALS = ["monthly", "quarterly", "half_yearly", "yearly"] as const satisfies readonly components["schemas"]["EvidenceInterval"][];
+const CADENCES = ["when_it_happens", "kept_current", "continuous", "periodic"] as const satisfies readonly components["schemas"]["EvidenceItemCadence"][];
 export type DocumentUse = components["schemas"]["DocumentUse"];
 
 function isDocumentUse(value: unknown): value is DocumentUse {
   return isRecord(value) && isNonEmptyString(value.controlId) && typeof value.controlTitle === "string"
     && isNullableString(value.itemName) && isPositiveSafeInteger(value.version) && isControlDate(value.evidenceOn)
     && isOneOf(DOCUMENT_USE_STATES, value.state) && (value.dueOn === null || isControlDate(value.dueOn))
+    && (value.cadence === null || isOneOf(CADENCES, value.cadence))
     && (value.controlInterval === null || isOneOf(INTERVALS, value.controlInterval));
 }
 

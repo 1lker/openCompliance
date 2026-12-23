@@ -132027,9 +132027,21 @@
           "evidenceOn",
           "state",
           "dueOn",
+          "cadence",
           "controlInterval"
         ],
         "properties": {
+          "cadence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceItemCadence",
+                "description": "How the evidence item is collected. Only `periodic` evidence can fall due. Null for a document\npinned to the control itself."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "controlId": {
             "type": "string"
           },
@@ -132037,7 +132049,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/EvidenceInterval",
-                "description": "How often the control asks for evidence, when it says so."
+                "description": "How often the control asks for evidence, for a document pinned to the control itself; null\nfor an evidence item, which keeps its own schedule."
               },
               {
                 "type": "null"

@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { controlRecordHref } from "../controls/links";
 import { INTERVAL_LABELS } from "../controls/evidenceType";
+import { evidenceText } from "../evidence/messages";
 import { MemberPerson } from "../people/useMemberPeople";
 import { isProgramRecordId } from "../program-scope/transport";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
@@ -17,7 +18,7 @@ import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { formatCount } from "../ui/format";
+import { formatCount, formatDate } from "../ui/format";
 import { Actions, ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, Rows } from "../ui/layout";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
 import { RecordNotFound } from "../ui/states";
@@ -61,6 +62,23 @@ function UseState({ use }: { use: DocumentUse }) {
   }
 }
 
+/** Until when a use counts and why: its own date, or what stands in for one. A use due soon says its date in its state. */
+function untilText(use: DocumentUse): string | null {
+  if (use.dueOn) {
+    if (use.state === "due_soon") return null;
+    return evidenceText(use.state === "stale" ? "evidence.record.wasDue" : "evidence.record.countsUntil", { date: formatDate(use.dueOn) });
+  }
+  switch (use.cadence) {
+    case "when_it_happens": return evidenceText("evidence.record.whenItHappens");
+    case "kept_current": return evidenceText("evidence.record.keptUpToDate");
+    case "periodic": return evidenceText("evidence.record.noSchedule");
+    case "continuous": return evidenceText("evidence.record.noEndDate");
+    case null: return use.controlInterval
+      ? evidenceText("evidence.record.controlSchedule", { interval: INTERVAL_LABELS[use.controlInterval] })
+      : null;
+  }
+}
+
 function UseRows({ uses, label, newestVersion }: { uses: readonly DocumentUse[]; label: string; newestVersion: number }) {
   const { t } = useTranslation("evidence-connectors");
   return (
@@ -75,7 +93,7 @@ function UseRows({ uses, label, newestVersion }: { uses: readonly DocumentUse[];
             use.itemName && <bdi>{use.controlTitle}</bdi>,
             use.state !== "current" && use.state !== "stale" && <>{t("evidence.evidenceDate")} <DateText value={use.evidenceOn} /></>,
             use.version < newestVersion && t("evidence.record.olderVersion", { version: use.version, newest: newestVersion }),
-            use.dueOn === null && use.controlInterval && INTERVAL_LABELS[use.controlInterval],
+            countsNow(use) && untilText(use),
           ]} />}
           status={<UseState use={use} />}
         />

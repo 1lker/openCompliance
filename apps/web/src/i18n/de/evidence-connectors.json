@@ -615,7 +615,14 @@
       "noUses": "Derzeit verwendet keine Maßnahme dieses Dokument.",
       "noUsesHint": "Heften Sie es an eine Maßnahme an, um es als Nachweis zu verwenden.",
       "couldNotLoadUses": "Die Maßnahmen, die dieses Dokument verwenden, konnten nicht geladen werden",
-      "loadingUses": "Maßnahmen, die dieses Dokument verwenden, werden geladen"
+      "loadingUses": "Maßnahmen, die dieses Dokument verwenden, werden geladen",
+      "countsUntil": "Zählt bis {{date}}",
+      "whenItHappens": "Wird bei jedem Anlass erfasst, kein Enddatum",
+      "keptUpToDate": "Wird aktuell gehalten, kein Enddatum",
+      "noSchedule": "Kein Zeitplan festgelegt",
+      "controlSchedule": "Zeitplan der Maßnahme: {{interval}}",
+      "noEndDate": "Kein Enddatum",
+      "wasDue": "Neuer Nachweis war fällig am {{date}}"
     }
   },
   "connectors": {
