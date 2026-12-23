@@ -267,6 +267,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   under Members or by the directory, stays closed, and so does one whose email another member has now.
 - While an installation is paused, as after a restore, AI drafts of policies, answers and questionnaires and the AI
   connection test are refused, and the app says why. Before, a restored copy still sent their text to the AI provider.
+- An audit engagement opens for a custom role that manages the program without contributing to it. It cannot
+  attach evidence documents to answers, choose the owner of a request or raise a corrective action there. Internal
+  audits, management reviews and corrective actions show as text instead of links, and checks it cannot add say why.
+- An audit engagement offers "Open GitHub connection" only to members who can open that page, and tells other program
+  managers whom to ask.
 
 ## 0.2.0 (2026-12-23)
 
