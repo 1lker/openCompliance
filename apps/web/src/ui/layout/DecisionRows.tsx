@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { ChevronDown, CircleCheck, KeyRound, UserRound } from "lucide-react";
 import { Children, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -64,11 +65,25 @@ export function DecisionGroup({ id, title, count, hint, note, action, preview, e
 }
 
 /**
+ * A row's checkbox. It takes the place of the figure while the row is pointed at, or while any row is selected. A
+ * selected row is decided from the bar of the selection, so its own buttons are hidden.
+ */
+export type DecisionSelection = {
+  label: string;
+  isSelected: boolean;
+  /** Any row of the list is selected, so every row that can join shows its checkbox. */
+  isSelecting: boolean;
+  isDisabled?: boolean;
+  /** `isRange` is a press with Shift held: every row from the last one pressed. */
+  onToggle: (isSelected: boolean, isRange: boolean) => void;
+};
+
+/**
  * One record to decide on, read left to right: who or what it is, what it holds, and what stands out about it or came
  * of it, with the decision in the same place on every row. A row says what needs a look and one quiet fact; the rest is
  * its `details`, one press away. On a phone the parts stand under one another.
  */
-export function DecisionRow({ id, person, isService = false, title, detail, holds, note, details, end, choices, isBusy }: {
+export function DecisionRow({ id, person, isService = false, title, detail, holds, note, details, end, choices, selection, isBusy }: {
   /** Lets the page put the focus on this row's first control once the row before it is decided and gone. */
   id?: string;
   /** The person's name behind the initials; an account whose name nobody gave shows a plain figure in the same place. */
@@ -88,6 +103,8 @@ export function DecisionRow({ id, person, isService = false, title, detail, hold
    * outlines the last one, where it is the likely answer; `even` leaves the choice open.
    */
   choices?: "even" | "last";
+  /** Lets the record join a decision on several; left out on a row that has to be decided on its own. */
+  selection?: DecisionSelection;
   isBusy?: boolean;
 }) {
   const { t } = useTranslation("shell-home");
@@ -95,8 +112,20 @@ export function DecisionRow({ id, person, isService = false, title, detail, hold
   const detailsId = useId();
   const [isOpen, setIsOpen] = useState(false);
   return (
-    <li id={id} className="oc-decision-row" aria-busy={isBusy || undefined}>
-      <span className="oc-decision-mark">{person ? <PersonAvatar name={person} /> : isService ? <KeyRound aria-hidden="true" /> : <UserRound aria-hidden="true" />}</span>
+    <li id={id} className="oc-decision-row" aria-busy={isBusy || undefined} data-selected={selection?.isSelected || undefined}>
+      <span className="oc-decision-mark" data-selecting={selection?.isSelecting || undefined}>
+        {person ? <PersonAvatar name={person} /> : isService ? <KeyRound aria-hidden="true" /> : <UserRound aria-hidden="true" />}
+        {selection && (
+          // The press carries Shift; a Shift-press would also select the text between the two rows.
+          <span className="oc-decision-select" onMouseDown={(event) => event.shiftKey && event.preventDefault()}>
+            <CheckboxInput label={selection.label} isLabelHidden value={selection.isSelected} isDisabled={selection.isDisabled}
+              onChange={(isSelected, event) => {
+                const press = event.nativeEvent;
+                selection.onToggle(isSelected, "shiftKey" in press && Boolean(press.shiftKey));
+              }} />
+          </span>
+        )}
+      </span>
       <span className="oc-decision-who">
         <span className="oc-decision-title" id={titleId}>{title}</span>
         {detail && <span className="oc-decision-detail">{detail}</span>}

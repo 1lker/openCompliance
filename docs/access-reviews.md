@@ -14,6 +14,8 @@ In **Program → Access reviews**, choose **Start review**. Name the review and 
 
 Assign a reviewer and set the due date in UTC. Nobody decides on their own account. The reviewer checks each account against current responsibilities and chooses **Keep access** or **Revoke access**. For a revocation, arrange removal in the source system and record when it happened. Check a fresh export to confirm removal.
 
+Accounts without a warning and without high access can be selected and decided together, with one decision and one reason. Each account keeps its own record of the decision, the reason and who decided. Accounts under **Look at these first** and **High access** are decided one by one. So are service accounts, members with a custom role, and an account whose role or group the app does not know but whose name reads like high access, such as an AWS group "admins".
+
 When a review covers more than one connected system, each system can have a reviewer of its own. They read and decide only that system's accounts. The review's reviewer has the rest. None of them can sign it off.
 
 To repeat a review of connected systems or workspace members, choose an interval under **Repeat**. The next review starts on that day of the month (UTC) with the same systems and reviewers, and is due as many days after its start as the first. A pasted or uploaded list cannot repeat, because the next review would show the old accounts. If the accounts of a system cannot be read, no review starts. **Repeating** shows which system failed, program managers are told once, and the server tries again every hour. The same happens when a review cannot start for any other reason. **Repeating** is also where a program manager stops a review from repeating.
