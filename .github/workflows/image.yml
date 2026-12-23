@@ -56,8 +56,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # The web bundle first, with a larger Node heap: next to the Rust compile, and with Node's default
-      # heap on a small runner, it runs out of memory.
+      # The web bundle first, on its own: its type check needs about 5 GB, too much next to the Rust compile
+      # on a small runner.
       # It stays in this job's builder only; no cache outlives the job.
       - name: Build the web bundle
         run: docker buildx build --platform "$PLATFORM" --target web .

@@ -4,7 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
 import { memberPage } from "./support/personPicker";
-import { catalogResponse, catalogVendor, legalEntity, statedCertification, type CatalogVendor } from "./support/vendorCatalog";
+import { catalogResponse, catalogVendor, legalEntity, statedCertification } from "./support/vendorCatalog";
 
 type Vendor = components["schemas"]["Vendor"];
 type Tiering = components["schemas"]["Tiering"];
@@ -70,15 +70,8 @@ function registered(vendor: Partial<Vendor> & Pick<Vendor, "id" | "name">): Vend
 
 type Written = Record<string, unknown>;
 
-/** The register, the catalog and the session of a program manager; `registerPages` answers each register read. */
-async function openRegister(page: Page, options: {
-  registerPages?: (search: string | null, before: string | null, catalogVendorId: string | null) => { vendors: Vendor[]; nextBefore: string | null };
-  catalog?: Parameters<Page["route"]>[1];
-  vendors?: CatalogVendor[];
-  records?: Vendor[];
-} = {}) {
-  const reads: Array<{ search: string | null; before: string | null }> = [];
-  const catalogReads: Array<{ catalogVendorId: string; before: string | null }> = [];
+/** An empty register, the catalog and the session of a program manager. */
+async function openRegister(page: Page) {
   const writes: Written[] = [];
   // A vendor the register has just created has no tier until its tier questions are answered.
   const created = registered({ id: "31", name: "Paperlane", status: "proposed", change: "created", tier: null, tierAnswers: null });
@@ -86,30 +79,22 @@ async function openRegister(page: Page, options: {
   await page.route("**/api/session", (route) => route.fulfill({ json: manager }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/workspace/members*", (route) => route.fulfill({ json: memberPage(manager, [[manager.memberId, "Priya Shah"]]) }));
-  await page.route("**/api/vendors/catalog", options.catalog
-    ?? ((route) => route.fulfill({ json: catalogResponse(manager, options.vendors ?? catalog) })));
+  await page.route("**/api/vendors/catalog", (route) => route.fulfill({ json: catalogResponse(manager, catalog) }));
   await page.route(/\/api\/vendors(?:\?|$)/, (route) => {
     const request = route.request();
     if (request.method() === "POST") {
       writes.push(request.postDataJSON() as Written);
       return route.fulfill({ status: 201, json: { access: manager, vendor: created } });
     }
-    const url = new URL(request.url());
-    const search = url.searchParams.get("search");
-    const catalogVendorId = url.searchParams.get("catalogVendorId");
-    const before = url.searchParams.get("before");
-    reads.push({ search, before });
-    if (catalogVendorId !== null) catalogReads.push({ catalogVendorId, before });
-    const result = options.registerPages?.(search, before, catalogVendorId) ?? { vendors: [], nextBefore: null };
-    return route.fulfill({ json: { access: manager, tiering, vendors: result.vendors, total: result.vendors.length, nextBefore: result.nextBefore } });
+    return route.fulfill({ json: { access: manager, tiering, vendors: [], total: 0, nextBefore: null } });
   });
-  for (const vendor of [created, registered({ id: "3", name: "Paperlane" }), ...(options.records ?? [])]) {
+  for (const vendor of [created, registered({ id: "3", name: "Paperlane" })]) {
     await page.route(`**/api/vendors/${vendor.id}`, (route) =>
       route.fulfill({ json: { access: manager, tiering, vendor, reviews: [], revisions: [vendor], revisionsNextBefore: null } }));
   }
   await page.goto("/?view=vendors");
   await expect(page.getByRole("heading", { name: "Vendors", exact: true, level: 1 })).toBeVisible();
-  return { reads, catalogReads, writes };
+  return writes;
 }
 
 async function openAddDrawer(page: Page) {
@@ -128,7 +113,7 @@ function field(drawer: Locator, name: string) {
 }
 
 test("picking a catalog vendor fills what the catalog knows, leaves the operator's answers empty, and saves what the form shows", async ({ page }) => {
-  const { writes } = await openRegister(page);
+  const writes = await openRegister(page);
   const drawer = await openAddDrawer(page);
   const add = drawer.getByRole("button", { name: "Add vendor", exact: true });
 

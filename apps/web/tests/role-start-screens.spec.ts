@@ -179,6 +179,8 @@ test.describe("a view outside the member's role stays closed", () => {
         await expect(page).toHaveURL(path);
         expect(requested.filter((pathname) => reads.test(pathname)), path).toEqual([]);
       }
+      await deniedState(page).getByRole("link").click();
+      await expect(page).toHaveURL(start);
     });
   }
 });

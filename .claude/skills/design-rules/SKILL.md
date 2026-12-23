@@ -60,7 +60,7 @@ Open only the ones you need, in `docs/design/reference/`. The first section of m
 ## 6. Check and hand over
 
 ```sh
-pnpm --dir apps/web exec tsc --noEmit
+pnpm --dir apps/web typecheck
 pnpm --dir apps/web lint            # 0 errors; never add to a suppression list or an allowlist
 ```
 

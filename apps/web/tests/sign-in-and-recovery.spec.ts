@@ -60,6 +60,13 @@ test.describe("every protected route signs in the same way", () => {
     const signInHeading = await page.getByRole("heading", { level: 1 }).innerText();
     await expect(page).toHaveTitle(`${signInHeading} · Open Compliance`);
     expect(githubReads).toEqual([]);
+
+    // A session the server refuses gets the denied state in place of the sign-in form, and still reads nothing.
+    await page.route("**/api/session", (route) => route.fulfill({ status: 403, json: { error: "forbidden" } }));
+    await page.reload();
+    await expect(page.getByRole("heading", { name: /access unavailable$/ })).toBeVisible();
+    await expect(page.getByLabel(/^Sign-in link or code/i)).toHaveCount(0);
+    expect(githubReads).toEqual([]);
   });
 
   test("entering a role from sign-in lands on a deep link or the role's start screen without detour", async ({ page }) => {
