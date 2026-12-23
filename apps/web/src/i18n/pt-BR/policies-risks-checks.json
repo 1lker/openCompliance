@@ -282,7 +282,7 @@
     "reviewNote": "Nota de análise",
     "reviewNoteHint": "Confirma a revisão em vigor sem criar uma nova revisão.",
     "nextReviewHint": "Informe uma data futura em UTC. Defina um intervalo de análise para calcular a data automaticamente.",
-    "chooseTodayOrALaterDate": "Escolha hoje ou uma data posterior.",
+    "chooseTodayOrALaterDate": "Escolha hoje ou uma data posterior (UTC).",
     "effectiveDateUpdated": "Data de vigência atualizada.",
     "scheduledRevisionDate": "Escolha uma data de vigência igual ou posterior à da revisão já agendada.",
     "effectiveDateLocked": "Esta revisão já está em vigor e a data de vigência não pode mais ser alterada.",

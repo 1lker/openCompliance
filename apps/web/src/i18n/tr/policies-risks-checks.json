@@ -282,7 +282,7 @@
     "reviewNote": "İnceleme notu",
     "reviewNoteHint": "Yeni revizyon oluşturmadan yürürlükteki revizyonu doğrular.",
     "nextReviewHint": "UTC'ye göre bugünden sonraki bir tarih. Tarihin otomatik hesaplanması için bir inceleme aralığı belirleyin.",
-    "chooseTodayOrALaterDate": "Bugünü veya daha sonraki bir tarihi seçin.",
+    "chooseTodayOrALaterDate": "Bugünü veya daha sonraki bir tarihi seçin (UTC).",
     "effectiveDateUpdated": "Yürürlük tarihi güncellendi.",
     "scheduledRevisionDate": "Yürürlük tarihi olarak daha önce planlanan revizyonun tarihini veya daha sonraki bir tarihi seçin.",
     "effectiveDateLocked": "Bu revizyon zaten yürürlükte olduğundan yürürlük tarihi artık değiştirilemez.",

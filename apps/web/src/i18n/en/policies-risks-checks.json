@@ -282,7 +282,7 @@
     "reviewNote": "Review note",
     "reviewNoteHint": "Confirms the revision in force without creating a new revision.",
     "nextReviewHint": "UTC date after today. Set a review interval to compute this date automatically.",
-    "chooseTodayOrALaterDate": "Choose today or a later date.",
+    "chooseTodayOrALaterDate": "Choose today or a later date (UTC).",
     "effectiveDateUpdated": "Effective date updated.",
     "scheduledRevisionDate": "Choose an effective date on or after the date of the revision already scheduled.",
     "effectiveDateLocked": "This revision is already in force and its effective date can no longer be changed.",

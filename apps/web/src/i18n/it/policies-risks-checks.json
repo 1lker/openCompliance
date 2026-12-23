@@ -282,7 +282,7 @@
     "reviewNote": "Nota di riesame",
     "reviewNoteHint": "Conferma la revisione in vigore senza crearne una nuova.",
     "nextReviewHint": "Data UTC successiva a oggi. Impostare un intervallo di riesame per calcolarla automaticamente.",
-    "chooseTodayOrALaterDate": "Scegliere la data odierna o una successiva.",
+    "chooseTodayOrALaterDate": "Scegliere la data odierna o una successiva (UTC).",
     "effectiveDateUpdated": "Data di entrata in vigore aggiornata.",
     "scheduledRevisionDate": "Scegliere una data di entrata in vigore pari o successiva a quella della revisione già programmata.",
     "effectiveDateLocked": "Revisione già in vigore. La data di entrata in vigore non è più modificabile.",

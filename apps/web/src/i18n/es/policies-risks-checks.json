@@ -282,7 +282,7 @@
     "reviewNote": "Nota de revisión",
     "reviewNoteHint": "Confirma la revisión vigente sin crear otra.",
     "nextReviewHint": "Fecha UTC posterior a hoy. Establezca un intervalo de revisión para calcularla automáticamente.",
-    "chooseTodayOrALaterDate": "Elija la fecha de hoy o una posterior.",
+    "chooseTodayOrALaterDate": "Elija la fecha de hoy o una posterior (UTC).",
     "effectiveDateUpdated": "Fecha de entrada en vigor actualizada.",
     "scheduledRevisionDate": "Elija una fecha de entrada en vigor igual o posterior a la de la revisión ya programada.",
     "effectiveDateLocked": "Esta revisión ya está en vigor y no se puede cambiar su fecha de entrada en vigor.",

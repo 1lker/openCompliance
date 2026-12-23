@@ -282,7 +282,7 @@
     "reviewNote": "レビューメモ",
     "reviewNoteHint": "新版を作成せずに発効中の版を確認します。",
     "nextReviewHint": "明日以降の日付（UTC）です。レビュー間隔を設定すると自動計算されます。",
-    "chooseTodayOrALaterDate": "本日以降の日付を選択してください。",
+    "chooseTodayOrALaterDate": "本日以降の日付を選択してください（UTC）。",
     "effectiveDateUpdated": "発効日を更新しました。",
     "scheduledRevisionDate": "予約済みの版の発効日以降の日付を選択してください。",
     "effectiveDateLocked": "この版はすでに発効しているため発効日を変更できません。",

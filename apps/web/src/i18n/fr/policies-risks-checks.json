@@ -282,7 +282,7 @@
     "reviewNote": "Note d’examen",
     "reviewNoteHint": "Confirme la révision en vigueur sans en créer une nouvelle.",
     "nextReviewHint": "Date UTC après aujourd’hui. Réglez un intervalle d’examen pour calculer automatiquement cette date.",
-    "chooseTodayOrALaterDate": "Choisissez la date du jour ou une date ultérieure.",
+    "chooseTodayOrALaterDate": "Choisissez la date du jour ou une date ultérieure (UTC).",
     "effectiveDateUpdated": "Date d’entrée en vigueur actualisée.",
     "scheduledRevisionDate": "Choisissez une date d’entrée en vigueur à partir de la date de la révision déjà prévue.",
     "effectiveDateLocked": "Cette révision est déjà en vigueur et sa date d’entrée en vigueur ne peut plus être modifiée.",

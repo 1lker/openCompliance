@@ -219,7 +219,7 @@ fn document(saved: &PolicyRevision) -> String {
         format!("- State: {}", state_label(saved.state)),
         format!(
             "- Author: {}, {}",
-            saved.created_by.display_name,
+            saved.created_by.name_or_id(),
             timestamp(saved.created_at)
         ),
     ];
@@ -237,7 +237,7 @@ fn document(saved: &PolicyRevision) -> String {
     if let Some(review) = &saved.review {
         record.push(format!(
             "- Approved by: {}, {}",
-            review.reviewed_by.display_name,
+            review.reviewed_by.name_or_id(),
             timestamp(review.reviewed_at)
         ));
         if review.single_operator {

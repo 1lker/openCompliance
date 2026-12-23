@@ -282,7 +282,7 @@
     "reviewNote": "Beoordelingsnotitie",
     "reviewNoteHint": "Bevestigt de geldende versie zonder een nieuwe versie aan te maken.",
     "nextReviewHint": "UTC-datum na vandaag. Stel een beoordelingsinterval in om deze datum automatisch te berekenen.",
-    "chooseTodayOrALaterDate": "Kies vandaag of een latere datum.",
+    "chooseTodayOrALaterDate": "Kies vandaag of een latere datum (UTC).",
     "effectiveDateUpdated": "Ingangsdatum bijgewerkt.",
     "scheduledRevisionDate": "Kies een ingangsdatum op of na de datum van de al geplande versie.",
     "effectiveDateLocked": "Deze versie is al van kracht. Je kunt de ingangsdatum niet meer wijzigen.",

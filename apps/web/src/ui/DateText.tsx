@@ -147,7 +147,8 @@ export function RelativeTime({ value, now = Date.now(), isCompact = false, shows
 /**
  * How many days ago something was, for a row read by recency (a check's latest run on Home): `Today`, `2 d ago`, then
  * the date from seven days on. An instant counts in the viewer's days and a calendar day against the UTC day of
- * `asOf`, the server's clock, so the phrase agrees with the date behind it. The date is the element's title and what a screen reader hears.
+ * `asOf`, the server's clock, so the phrase agrees with the date behind it. The date is the element's title and what a
+ * screen reader hears.
  */
 export function DaysAgo({ value, asOf }: { value: string; asOf: string }) {
   const { t } = useTranslation("shell-home");
@@ -155,7 +156,7 @@ export function DaysAgo({ value, asOf }: { value: string; asOf: string }) {
   const today = parseInstant(asOf);
   if (!day) return <>{t("setup.notAvailable")}</>;
   const date = formatDate(value);
-  const dayNumber = (moment: string) => Math.floor(Date.parse(isCalendarDate(value) ? moment : viewerDay(moment)) / 86_400_000);
+  const dayNumber = (moment: string) => Math.floor(Date.parse(hasTimeOfDay(value) ? viewerDay(moment) : moment) / 86_400_000);
   const days = today ? dayNumber(asOf) - dayNumber(value) : null;
   if (days === null || days < 0 || days >= 7) return <time dateTime={value} className="oc-date-part">{date}</time>;
   return (

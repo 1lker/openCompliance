@@ -282,7 +282,7 @@
     "reviewNote": "Überprüfungsvermerk",
     "reviewNoteHint": "Bestätigt die geltende Version, ohne eine neue anzulegen.",
     "nextReviewHint": "UTC-Datum nach dem heutigen Tag. Legen Sie zur automatischen Berechnung ein Überprüfungsintervall fest.",
-    "chooseTodayOrALaterDate": "Wählen Sie das heutige oder ein späteres Datum.",
+    "chooseTodayOrALaterDate": "Wählen Sie das heutige oder ein späteres Datum (UTC).",
     "effectiveDateUpdated": "Datum des Inkrafttretens aktualisiert.",
     "scheduledRevisionDate": "Wählen Sie ein Datum frühestens zum Inkrafttreten der bereits geplanten Version.",
     "effectiveDateLocked": "Diese Version ist bereits in Kraft. Das Datum des Inkrafttretens kann nicht mehr geändert werden.",
