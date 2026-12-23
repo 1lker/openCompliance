@@ -31,7 +31,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     capabilities::Capability,
-    control_register::policies::pdf::MissingCharacters,
+    control_register::policies::pdf::{MissingCharacters, isolated},
     errors::{conflict, database_unavailable, forbidden, invalid, not_found},
     limits::{PAGE_SIZE, TITLE_MAX},
     people::{PersonRef, person_sql},
@@ -1435,8 +1435,8 @@ fn printed(row: &Row) -> Document {
             "Revision {}, approved by {} on {}{}",
             row.revision,
             match approval.0.approved_by.display_name.trim() {
-                "" => "Name not set",
-                name => name,
+                "" => "Name not set".to_owned(),
+                name => isolated(name),
             },
             draft::day(approval.0.approved_at.date_naive()),
             if approval.0.single_operator {

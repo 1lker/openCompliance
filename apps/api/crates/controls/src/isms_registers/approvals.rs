@@ -28,7 +28,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::PAGE_SIZE,
-    control_register::policies::pdf::MissingCharacters,
+    control_register::policies::pdf::{MissingCharacters, isolated},
     document_files::{self, Block, Document},
     errors::{conflict, database_input, database_unavailable, forbidden, invalid, not_found},
     limits,
@@ -821,7 +821,7 @@ async fn names(
                 person.display_name.clone()
             };
             let name = if person.active == Some(false) {
-                format!("{name} (left the workspace)")
+                format!("{} (left the workspace)", isolated(&name))
             } else {
                 name
             };

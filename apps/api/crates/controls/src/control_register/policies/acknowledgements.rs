@@ -605,7 +605,11 @@ pub async fn assigned_pdf(
         policy.policy_id, policy.revision
     );
     let document = pdf::Document {
-        footer: format!("{}, revision {}", policy.title, policy.revision),
+        footer: format!(
+            "{}, revision {}",
+            pdf::isolated(&policy.title),
+            policy.revision
+        ),
         title: policy.title.clone(),
         facts,
         content: policy.content,

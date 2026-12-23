@@ -125,7 +125,7 @@ async fn policy_pdfs_print_approved_text_only_to_the_members_who_may_read_it() {
         &workspace,
         "access",
         "Erişim ve parola politikası",
-        "# Erişim\n\nアクセス権を管理します。\n\n- Größe\n- ไทย",
+        "# Erişim\n\nアクセス権を管理します。\n\n- Größe\n- ไทย தமி",
     )
     .await;
     let revision_pdf = format!("{POLICIES}/{id}/revisions/1/pdf");
@@ -150,7 +150,7 @@ async fn policy_pdfs_print_approved_text_only_to_the_members_who_may_read_it() {
         call(&app, &revision_pdf, Some(&operator), None).await,
         (
             StatusCode::UNPROCESSABLE_ENTITY,
-            json!({"error":"pdf_characters_missing","characters":["ไ","ท","ย"]})
+            json!({"error":"pdf_characters_missing","characters":["த","ம","ி"]})
         )
     );
     let as_it_is = |path: &str| format!("{path}?allowMissingCharacters=true");
@@ -163,7 +163,9 @@ async fn policy_pdfs_print_approved_text_only_to_the_members_who_may_read_it() {
         .extract_text(&[1])
         .unwrap();
     assert!(
-        text.contains("アクセス権を管理します。") && text.contains("\u{FFFD}"),
+        text.contains("アクセス権を管理します。")
+            && text.contains("ไทย")
+            && text.contains("\u{FFFD}"),
         "{text}"
     );
     assert!(

@@ -3,6 +3,7 @@
 //! lays them out and writes them itself, with the fonts it ships, so no network is needed. A
 //! workspace with a logo gets it in the top margin of each document's first page.
 
+pub(crate) mod direction;
 mod faces;
 pub(crate) mod line_break;
 pub(crate) mod markdown;
@@ -18,6 +19,7 @@ use open_compliance_core::workspace_logo::{self, StoredLogo};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+pub use direction::isolated;
 pub(crate) use faces::Fonts;
 pub use faces::{
     EmbeddedFont, EmbeddedLine, Outlines, RenderError, embedded_line, missing_characters,
@@ -145,7 +147,7 @@ pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Do
             "Approved by",
             format!(
                 "{}, {}",
-                review.reviewed_by.display_name,
+                isolated(&review.reviewed_by.display_name),
                 timestamp(review.reviewed_at)
             ),
         ));
@@ -176,7 +178,7 @@ pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Do
         title: saved.title.clone(),
         facts,
         content: saved.content.clone(),
-        footer: format!("{}, revision {}", saved.title, saved.revision),
+        footer: format!("{}, revision {}", isolated(&saved.title), saved.revision),
     }
 }
 

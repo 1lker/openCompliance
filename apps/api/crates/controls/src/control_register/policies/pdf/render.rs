@@ -9,15 +9,18 @@ use pdf_writer::{
     Content, Filter, Name, Pdf, Rect, Ref, Str, TextStr,
     types::{CidFontType, FontFlags, TextRenderingMode},
 };
+use unicode_segmentation::UnicodeSegmentation;
 
 use super::{
-    Rendered,
+    Rendered, direction,
     faces::{FACES, Fonts, Outlines, RenderError, SYNTHETIC_BOLD, Subsets, identity},
     line_break,
     markdown::{self, Block, Cell, Span, Style},
 };
 
-const FONT_KEYS: [&[u8]; FACES] = [b"F0", b"F1", b"F2", b"F3", b"F4"];
+const FONT_KEYS: [&[u8]; FACES] = [
+    b"F0", b"F1", b"F2", b"F3", b"F4", b"F5", b"F6", b"F7", b"F8", b"F9", b"F10",
+];
 const LOGO_KEY: &[u8] = b"L0";
 
 // Page geometry in PDF points: A4 with 20 mm margins and the footer 10 mm above the bottom edge.
@@ -122,6 +125,10 @@ struct Piece {
 struct Line {
     pieces: Vec<Piece>,
     width: f32,
+    /// The paragraph runs from right to left.
+    is_right_to_left: bool,
+    /// Room to the left of the line: a right-to-left paragraph stands at the right edge.
+    indent: f32,
 }
 
 impl Line {
@@ -135,6 +142,39 @@ impl Line {
             _ => self.pieces.push(piece),
         }
     }
+
+    /// The pieces from left to right as they are drawn, each of one style.
+    fn drawn(&self, fonts: &Fonts, size: f32) -> Vec<Piece> {
+        let text: String = self.pieces.iter().map(|piece| &*piece.text).collect();
+        if !direction::is_mixed(&text) {
+            return self.pieces.clone();
+        }
+        let mut drawn = Vec::new();
+        for stretch in direction::stretches(&text, Some(self.is_right_to_left)) {
+            let mut end = 0;
+            let mut parts: Vec<Piece> = self
+                .pieces
+                .iter()
+                .filter_map(|piece| {
+                    let start = end;
+                    end += piece.text.len();
+                    let range = start.max(stretch.range.start)..end.min(stretch.range.end);
+                    let part = text.get(range).filter(|part| !part.is_empty())?;
+                    let text = direction::directed(part, stretch.is_right_to_left);
+                    Some(Piece {
+                        style: piece.style,
+                        width: fonts.get(piece.style).width(&text, size),
+                        text,
+                    })
+                })
+                .collect();
+            if stretch.is_right_to_left {
+                parts.reverse();
+            }
+            drawn.extend(parts);
+        }
+        drawn
+    }
 }
 
 enum Token<'t> {
@@ -143,7 +183,7 @@ enum Token<'t> {
     Break,
 }
 
-/// Splits text at spaces and line breaks, and where Chinese and Japanese, which are written
+/// Splits text at spaces and line breaks, and where Chinese, Japanese and Thai, which are written
 /// without spaces, may break. A no-break space stays inside its word.
 fn tokens(text: &str) -> Vec<Token<'_>> {
     let mut tokens = Vec::new();
@@ -157,7 +197,7 @@ fn tokens(text: &str) -> Vec<Token<'_>> {
             if in_space {
                 tokens.push(Token::Space(piece));
             } else {
-                tokens.extend(line_break::parts(piece).map(Token::Word));
+                tokens.extend(line_break::parts(piece).into_iter().map(Token::Word));
             }
             start = index;
         }
@@ -174,7 +214,7 @@ fn tokens(text: &str) -> Vec<Token<'_>> {
         if in_space {
             tokens.push(Token::Space(piece));
         } else {
-            tokens.extend(line_break::parts(piece).map(Token::Word));
+            tokens.extend(line_break::parts(piece).into_iter().map(Token::Word));
         }
     }
     tokens
@@ -219,9 +259,7 @@ fn wrap(fonts: &Fonts, spans: &[Span], size: f32, max: f32) -> Vec<Line> {
                         for piece in pending.drain(..) {
                             line.push(piece);
                         }
-                        for character in text.chars() {
-                            let mut buffer = [0; 4];
-                            let character = character.encode_utf8(&mut buffer);
+                        for character in text.graphemes(true) {
                             let width = font.width(character, size);
                             if line.width + width > max && !line.pieces.is_empty() {
                                 lines.push(std::mem::take(&mut line));
@@ -244,6 +282,22 @@ fn wrap(fonts: &Fonts, spans: &[Span], size: f32, max: f32) -> Vec<Line> {
         }
     }
     lines.push(line);
+    let text: String = spans.iter().map(|span| &*span.text).collect();
+    if direction::is_right_to_left(&text) {
+        for line in &mut lines {
+            line.is_right_to_left = true;
+            line.indent = (max - line.width).max(0.0);
+        }
+    }
+    lines
+}
+
+/// Lines of `text` that start at the left edge in every script: a title, or the value of a fact.
+fn wrap_left(fonts: &Fonts, style: Style, text: &str, size: f32, max: f32) -> Vec<Line> {
+    let mut lines = wrap(fonts, &plain(style, text), size, max);
+    for line in &mut lines {
+        line.indent = 0.0;
+    }
     lines
 }
 
@@ -313,9 +367,9 @@ impl<'f> Composer<'f> {
 
     fn text(&mut self, line: &Line, x: f32, top: f32, size: f32, gray: f32) {
         let y = baseline(top, size);
-        let mut x = x;
+        let mut x = x + line.indent;
         let mut ops = Vec::new();
-        for piece in &line.pieces {
+        for piece in line.drawn(self.fonts, size) {
             if !piece.text.trim().is_empty() {
                 ops.push(Op::Text {
                     style: piece.style,
@@ -323,7 +377,7 @@ impl<'f> Composer<'f> {
                     x,
                     y,
                     gray,
-                    text: piece.text.clone(),
+                    text: piece.text,
                 });
             }
             x += piece.width;
@@ -352,9 +406,10 @@ impl<'f> Composer<'f> {
     }
 
     fn document(&mut self, document: &Document) {
-        let title = wrap(
+        let title = wrap_left(
             self.fonts,
-            &plain(Style::Bold, &document.title),
+            Style::Bold,
+            &document.title,
             TITLE_SIZE,
             CONTENT_WIDTH,
         );
@@ -387,9 +442,10 @@ impl<'f> Composer<'f> {
                 BODY_SIZE,
                 label_width - FACT_GAP,
             );
-            let values = wrap(
+            let values = wrap_left(
                 self.fonts,
-                &plain(Style::Regular, value),
+                Style::Regular,
+                value,
                 BODY_SIZE,
                 CONTENT_WIDTH - label_width,
             );
@@ -435,9 +491,17 @@ impl<'f> Composer<'f> {
                 let x = MARGIN + offset;
                 let gray = if *quote { QUOTE_GRAY } else { TEXT_GRAY };
                 let lines = wrap(self.fonts, spans, BODY_SIZE, CONTENT_WIDTH - offset);
+                let is_right_to_left = lines.first().is_some_and(|line| line.is_right_to_left);
+                // A right-to-left list is indented from the right, where its markers stand.
+                let x = if is_right_to_left { MARGIN } else { x };
                 if let Some(marker) = marker {
                     self.ensure(line_height(BODY_SIZE));
                     let width = self.fonts.get(Style::Regular).width(marker, BODY_SIZE);
+                    let marker = if is_right_to_left {
+                        &direction::directed(marker, true)
+                    } else {
+                        marker
+                    };
                     let marker_line = wrap(
                         self.fonts,
                         &plain(Style::Regular, marker),
@@ -446,13 +510,12 @@ impl<'f> Composer<'f> {
                     );
                     let top = self.y;
                     if let Some(line) = marker_line.first() {
-                        self.text(
-                            line,
-                            (x - MARKER_GAP - width).max(MARGIN),
-                            top,
-                            BODY_SIZE,
-                            gray,
-                        );
+                        let marker_x = if is_right_to_left {
+                            MARGIN + CONTENT_WIDTH - offset + MARKER_GAP
+                        } else {
+                            (x - MARKER_GAP - width).max(MARGIN)
+                        };
+                        self.text(line, marker_x, top, BODY_SIZE, gray);
                     }
                 }
                 self.lines(&lines, x, BODY_SIZE, gray);
@@ -705,7 +768,8 @@ fn footer(fonts: &Fonts, text: &str, page: usize, pages: usize) -> Vec<Op> {
         while !label.is_empty()
             && regular.width(&label, FOOTER_SIZE) + regular.width(ellipsis, FOOTER_SIZE) > room
         {
-            label.pop();
+            let cut = label.grapheme_indices(true).next_back();
+            label.truncate(cut.map_or(0, |(index, _)| index));
         }
         label = format!("{}{ellipsis}", label.trim_end());
     }
@@ -783,12 +847,32 @@ pub(crate) fn write(
                     content.set_text_matrix([1.0, 0.0, 0.0, 1.0, *x, *y]);
                     for run in subsets.encode(fonts.get(*style), text) {
                         content.set_font(Name(FONT_KEYS[run.face]), *size);
+                        if run.rise != 0.0 {
+                            content.set_rise(run.rise * size);
+                        }
                         if run.is_bold_drawn {
                             content.set_stroke_gray(*gray);
                             content.set_line_width(*size * SYNTHETIC_BOLD);
                             content.set_text_rendering_mode(TextRenderingMode::FillStroke);
                         }
-                        content.show(Str(&run.codes));
+                        match run.parts.as_slice() {
+                            [(0.0, codes)] => {
+                                content.show(Str(codes));
+                            }
+                            parts => {
+                                let mut operator = content.show_positioned();
+                                let mut items = operator.items();
+                                for (left, codes) in parts {
+                                    if *left != 0.0 {
+                                        items.adjust(*left);
+                                    }
+                                    items.show(Str(codes));
+                                }
+                            }
+                        }
+                        if run.rise != 0.0 {
+                            content.set_rise(0.0);
+                        }
                         if run.is_bold_drawn {
                             content.set_text_rendering_mode(TextRenderingMode::Fill);
                         }

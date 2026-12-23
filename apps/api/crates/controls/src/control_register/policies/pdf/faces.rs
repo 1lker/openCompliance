@@ -1,8 +1,9 @@
-//! The bundled faces of the PDF files: Roboto, and Noto Sans CJK for the Chinese, Japanese and
-//! Korean characters Roboto lacks (both OFL, see `fonts/NOTICE.txt`). Each face a file uses is
-//! embedded as a subset with a ToUnicode map, so its text prints offline and can be searched and
-//! copied. The common arrows and check marks Roboto lacks print as plain text. A character no face
-//! carries prints as U+FFFD and is reported, so that a person is told before they take the file.
+//! The bundled faces of the PDF files: Roboto, and a Noto Sans face for each other script (all OFL,
+//! see `fonts/NOTICE.txt`). Each face a file uses is embedded as a subset with a ToUnicode map, so
+//! its text prints offline and can be searched and copied. Scripts whose letters join, stack or
+//! carry marks are laid out by `rustybuzz`, a port of HarfBuzz. The common arrows and check marks
+//! Roboto lacks print as plain text. A character no face carries prints as U+FFFD and is reported,
+//! so that a person is told before they take the file.
 
 use std::collections::BTreeMap;
 
@@ -10,17 +11,19 @@ use pdf_writer::{
     Name, Str,
     types::{FontFlags, SystemInfo, UnicodeCmap},
 };
+use rustybuzz::{BufferClusterLevel, Direction, UnicodeBuffer};
 use sha2::{Digest, Sha256};
 use subsetter::GlyphRemapper;
 use ttf_parser::{Face, GlyphId, RawFace, Tag};
-use unicode_normalization::char::compose;
+use unicode_normalization::{UnicodeNormalization, char::compose, char::is_combining_mark};
 
-use super::markdown::Style;
+use super::{direction, markdown::Style};
 
 /// The faces a file can embed: the four of Roboto, in the order of [`Style::index`], then the one
-/// for Chinese, Japanese and Korean.
-pub(crate) const FACES: usize = 5;
+/// for Chinese, Japanese and Korean, then those whose text is laid out by its own rules.
+pub(crate) const FACES: usize = 11;
 const EAST_ASIAN: usize = 4;
+const FIRST_SHAPED: usize = 5;
 
 const FONT_FILES: [&[u8]; FACES] = [
     include_bytes!("fonts/Roboto-Regular.ttf"),
@@ -28,6 +31,12 @@ const FONT_FILES: [&[u8]; FACES] = [
     include_bytes!("fonts/Roboto-Italic.ttf"),
     include_bytes!("fonts/Roboto-BoldItalic.ttf"),
     include_bytes!("fonts/NotoSansCJKjp-Regular.otf"),
+    include_bytes!("fonts/NotoSansArabic-Regular.ttf"),
+    include_bytes!("fonts/NotoSansHebrew-Regular.ttf"),
+    include_bytes!("fonts/NotoSansThai-Regular.ttf"),
+    include_bytes!("fonts/NotoSansDevanagari-Regular.ttf"),
+    include_bytes!("fonts/NotoSansArmenian-Regular.ttf"),
+    include_bytes!("fonts/NotoSansGeorgian-Regular.ttf"),
 ];
 const FONT_NAMES: [&str; FACES] = [
     "Roboto-Regular",
@@ -35,11 +44,18 @@ const FONT_NAMES: [&str; FACES] = [
     "Roboto-Italic",
     "Roboto-BoldItalic",
     "NotoSansCJKjp-Regular",
+    "NotoSansArabic-Regular",
+    "NotoSansHebrew-Regular",
+    "NotoSansThai-Regular",
+    "NotoSansDevanagari-Regular",
+    "NotoSansArmenian-Regular",
+    "NotoSansGeorgian-Regular",
 ];
 const REPLACEMENT: char = '\u{FFFD}';
 
-/// How wide the outline is that makes Chinese, Japanese and Korean text bold, as a share of the
-/// font size: only the regular face is bundled, because a second one would add 8.5 MB.
+/// How wide the outline is that makes text bold in a face other than Roboto, as a share of the
+/// font size: only their regular faces are bundled, because the bold one for Chinese, Japanese and
+/// Korean alone would add 8.5 MB.
 pub(crate) const SYNTHETIC_BOLD: f32 = 0.03;
 
 /// The bundled faces could not be read or cut down; the file is not written.
@@ -92,8 +108,8 @@ impl EmbeddedFont {
 
 /// One line of text in the bundled regular faces, for a PDF another writer adds it to.
 pub struct EmbeddedLine {
-    /// The line in reading order: an index into `fonts`, and text as two-byte codes of that font.
-    pub runs: Vec<(usize, Vec<u8>)>,
+    /// The line from left to right; the `face` of a run is an index into `fonts`.
+    pub runs: Vec<Run>,
     /// How wide the line is at a font size of 1.
     pub width: f32,
     pub fonts: Vec<EmbeddedFont>,
@@ -111,8 +127,8 @@ pub fn embedded_line(text: &str) -> Result<EmbeddedLine, RenderError> {
         runs: runs
             .into_iter()
             .filter_map(|run| {
-                let font = used.iter().position(|&face| face == run.face)?;
-                Some((font, run.codes))
+                let face = used.iter().position(|&face| face == run.face)?;
+                Some(Run { face, ..run })
             })
             .collect(),
         width: font.width(text, 1.0),
@@ -160,8 +176,14 @@ fn is_syllable_part(character: char) -> bool {
     matches!(character, '\u{3099}' | '\u{309A}' | '\u{1161}'..='\u{1175}' | '\u{11A8}'..='\u{11C2}')
 }
 
+/// Whether `character` only tells in which direction the text around it runs.
+fn is_direction_mark(character: char) -> bool {
+    matches!(character,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
 struct Program {
-    face: Face<'static>,
+    face: rustybuzz::Face<'static>,
     scale: f32,
 }
 
@@ -169,32 +191,43 @@ impl Program {
     fn load(face: usize) -> Result<Self, RenderError> {
         let face = Face::parse(FONT_FILES[face], 0).map_err(|_| RenderError)?;
         let scale = 1.0 / f32::from(face.units_per_em().max(1));
-        Ok(Self { face, scale })
+        Ok(Self {
+            face: rustybuzz::Face::from_face(face),
+            scale,
+        })
     }
 
     fn glyph(&self, character: char) -> Option<u16> {
         self.face.glyph_index(character).map(|glyph| glyph.0)
     }
 
+    /// The glyph's own advance, which the file states for it.
     fn advance(&self, glyph: u16) -> f32 {
         f32::from(self.face.glyph_hor_advance(GlyphId(glyph)).unwrap_or(0)) * self.scale
     }
 }
 
-/// How one character prints.
+/// One glyph in its place, in shares of the font size.
 struct Drawn {
     face: usize,
     glyph: u16,
-    character: char,
+    /// The text it stands for: more than one character for joined letters, and none for a glyph
+    /// whose text another one carries.
+    text: String,
+    /// How far it is drawn from where the line has come to, to the right and up.
+    shift: [f32; 2],
+    /// How far the line moves on.
     advance: f32,
-    is_missing: bool,
+    /// The character no face carries, in whose place this glyph is drawn.
+    missing: Option<char>,
 }
 
-/// One style of text: a Roboto face, and the face for what it lacks.
+/// One style of text: a Roboto face, and the faces for what it lacks.
 pub(crate) struct Font {
     style: usize,
     own: Program,
-    east_asian: Program,
+    /// The faces from [`EAST_ASIAN`] on.
+    others: Vec<Program>,
 }
 
 impl Font {
@@ -202,42 +235,57 @@ impl Font {
         Ok(Self {
             style,
             own: Program::load(style)?,
-            east_asian: Program::load(EAST_ASIAN)?,
+            others: (EAST_ASIAN..FACES)
+                .map(Program::load)
+                .collect::<Result<_, _>>()?,
         })
     }
 
-    fn draw(&self, character: char, out: &mut impl FnMut(Drawn)) {
-        if is_invisible(character) && self.own.glyph(character).is_none() {
-            return;
-        }
-        let mut drawn = |face, program: &Program, glyph, character, is_missing| {
-            out(Drawn {
-                face,
-                glyph,
-                character,
-                advance: program.advance(glyph),
-                is_missing,
-            });
-        };
-        if let Some(glyph) = self.own.glyph(character) {
-            drawn(self.style, &self.own, glyph, character, false);
-        } else if let Some(text) = stand_in(character) {
-            for character in text.chars() {
-                let glyph = self.own.glyph(character).unwrap_or(0);
-                drawn(self.style, &self.own, glyph, character, false);
-            }
-        } else if let Some(glyph) = self.east_asian.glyph(character) {
-            drawn(EAST_ASIAN, &self.east_asian, glyph, character, false);
+    fn program(&self, face: usize) -> &Program {
+        if face < EAST_ASIAN {
+            &self.own
         } else {
-            let glyph = self.own.glyph(REPLACEMENT).unwrap_or(0);
-            drawn(self.style, &self.own, glyph, character, true);
+            &self.others[face - EAST_ASIAN]
         }
     }
 
-    /// Calls `out` with each glyph `text` prints as, in order.
-    fn draw_all(&self, text: &str, mut out: impl FnMut(Drawn)) {
+    /// Draws a character of a script that is written one glyph after the other.
+    fn draw(&self, character: char, out: &mut impl FnMut(Drawn)) {
+        if is_direction_mark(character)
+            || (is_invisible(character) && self.own.glyph(character).is_none())
+        {
+            return;
+        }
+        let mut drawn = |face, glyph, character: char, missing| {
+            out(Drawn {
+                face,
+                glyph,
+                text: character.into(),
+                shift: [0.0; 2],
+                advance: self.program(face).advance(glyph),
+                missing,
+            });
+        };
+        if let Some(glyph) = self.own.glyph(character) {
+            drawn(self.style, glyph, character, None);
+        } else if let Some(text) = stand_in(character) {
+            for character in text.chars() {
+                let glyph = self.own.glyph(character).unwrap_or(0);
+                drawn(self.style, glyph, character, None);
+            }
+        } else if let Some(glyph) = self.program(EAST_ASIAN).glyph(character) {
+            drawn(EAST_ASIAN, glyph, character, None);
+        } else {
+            let glyph = self.own.glyph(REPLACEMENT).unwrap_or(0);
+            drawn(self.style, glyph, REPLACEMENT, Some(character));
+        }
+    }
+
+    /// Draws text of the scripts [`Font::draw`] knows, the parts of a kana or Hangul syllable as
+    /// the whole one.
+    fn draw_plain(&self, text: &str, out: &mut impl FnMut(Drawn)) {
         let mut held: Option<char> = None;
-        for character in text.chars().filter(|character| !character.is_control()) {
+        for character in text.chars() {
             if let Some(before) = held {
                 if is_syllable_part(character)
                     && let Some(whole) = compose(before, character)
@@ -245,12 +293,126 @@ impl Font {
                     held = Some(whole);
                     continue;
                 }
-                self.draw(before, &mut out);
+                self.draw(before, out);
             }
             held = Some(character);
         }
         if let Some(last) = held {
-            self.draw(last, &mut out);
+            self.draw(last, out);
+        }
+    }
+
+    /// Lays out text of one face by the script's own rules: letters that join, stack or carry
+    /// marks. The glyphs come from left to right, also for Arabic and Hebrew.
+    fn draw_shaped(
+        &self,
+        face: usize,
+        text: &str,
+        is_right_to_left: bool,
+        out: &mut impl FnMut(Drawn),
+    ) {
+        let program = self.program(face);
+        let mut buffer = UnicodeBuffer::new();
+        buffer.push_str(text);
+        buffer.set_cluster_level(BufferClusterLevel::Characters);
+        buffer.guess_segment_properties();
+        buffer.set_direction(if is_right_to_left {
+            Direction::RightToLeft
+        } else {
+            Direction::LeftToRight
+        });
+        let shaped = rustybuzz::shape(&program.face, &[], buffer);
+        // The glyphs that stand for the text from each place in it.
+        let mut clusters: BTreeMap<usize, Vec<u16>> = BTreeMap::new();
+        for info in shaped.glyph_infos() {
+            clusters
+                .entry(info.cluster as usize)
+                .or_default()
+                .push(info.glyph_id as u16);
+        }
+        let mut told = None;
+        for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
+            let start = info.cluster as usize;
+            let glyph = info.glyph_id as u16;
+            let end = clusters
+                .range(start + 1..)
+                .next()
+                .map_or(text.len(), |(&next, _)| next);
+            let part = &text[start..end];
+            if part.chars().all(is_invisible) {
+                continue;
+            }
+            let glyphs = &clusters[&start];
+            let own = |glyph: u16| part.nfkd().find(|&c| program.glyph(c) == Some(glyph));
+            let shown = if glyphs.len() == 1 {
+                part.to_owned()
+            } else if glyphs.iter().all(|&glyph| own(glyph).is_some()) {
+                own(glyph).map(String::from).unwrap_or_default()
+            } else if told != Some(start) {
+                part.to_owned()
+            } else {
+                String::new()
+            };
+            told = Some(start);
+            out(Drawn {
+                face,
+                glyph,
+                text: shown,
+                shift: [position.x_offset, position.y_offset].map(|v| v as f32 * program.scale),
+                advance: position.x_advance as f32 * program.scale,
+                missing: None,
+            });
+        }
+    }
+
+    /// The face that lays `character` out by its script's rules, unless it is written one glyph
+    /// after the other. A mark or a joiner stays with the letters before it, in `current`.
+    fn shaped_face(&self, character: char, current: Option<usize>) -> Option<usize> {
+        if is_direction_mark(character) {
+            return None;
+        }
+        let carries = |face: usize| self.program(face).glyph(character).is_some();
+        if let Some(face) = current
+            && (is_invisible(character) || (is_combining_mark(character) && carries(face)))
+        {
+            return current;
+        }
+        if self.own.glyph(character).is_some()
+            || stand_in(character).is_some()
+            || carries(EAST_ASIAN)
+        {
+            return None;
+        }
+        (FIRST_SHAPED..FACES).find(|&face| carries(face))
+    }
+
+    /// Calls `out` with each glyph `text` prints as, from left to right.
+    fn draw_all(&self, text: &str, mut out: impl FnMut(Drawn)) {
+        let text: String = text.chars().filter(|c| !c.is_control()).collect();
+        for stretch in direction::stretches(&text, None) {
+            let mut parts: Vec<(Option<usize>, String)> = Vec::new();
+            for character in text[stretch.range].chars() {
+                let current = parts.last().and_then(|(face, _)| *face);
+                let face = self.shaped_face(character, current);
+                match parts.last_mut() {
+                    Some((last, part)) if *last == face => part.push(character),
+                    _ => parts.push((face, character.into())),
+                }
+            }
+            if stretch.is_right_to_left {
+                parts.reverse();
+            }
+            for (face, part) in parts {
+                match face {
+                    Some(face) => {
+                        self.draw_shaped(face, &part, stretch.is_right_to_left, &mut out);
+                    }
+                    None if stretch.is_right_to_left => {
+                        self.draw_plain(&direction::reversed(&part), &mut out);
+                    }
+                    None => self.draw_plain(&part, &mut out),
+                }
+            }
         }
     }
 
@@ -278,19 +440,26 @@ impl Fonts {
     }
 }
 
-/// Text of one face, as its two-byte codes in the file.
-pub(crate) struct Run {
-    pub(crate) face: usize,
-    pub(crate) codes: Vec<u8>,
+/// Text of one face at one height, from left to right.
+pub struct Run {
+    pub face: usize,
+    /// How far above the line it is drawn, as a share of the font size.
+    pub rise: f32,
+    /// Text as two-byte codes of the face, each part after a move to the left in thousandths of
+    /// the font size, as the PDF operator `TJ` takes them.
+    pub parts: Vec<(f32, Vec<u8>)>,
     /// The text is bold and its face is not, so its outline is drawn too.
     pub(crate) is_bold_drawn: bool,
 }
 
+/// A move smaller than this, as a share of the font size, is only a rounding difference.
+const NO_MOVE: f32 = 0.0001;
+
 #[derive(Default)]
 struct Subset {
     remapper: GlyphRemapper,
-    /// The character each code prints.
-    to_unicode: BTreeMap<u16, char>,
+    /// The text each code prints.
+    to_unicode: BTreeMap<u16, String>,
 }
 
 /// What one file uses of each face, collected as its text is written.
@@ -305,26 +474,37 @@ impl Subsets {
     pub(crate) fn encode(&mut self, font: &Font, text: &str) -> Vec<Run> {
         let mut runs: Vec<Run> = Vec::new();
         let is_bold = font.own.face.is_bold();
+        // How far the next glyph is from where the file's own advances have come to.
+        let mut ahead = 0.0;
         font.draw_all(text, |drawn| {
             let subset = &mut self.faces[drawn.face];
             let code = subset.remapper.remap(drawn.glyph);
-            let shown = if drawn.is_missing {
-                REPLACEMENT
-            } else {
-                drawn.character
-            };
-            subset.to_unicode.entry(code).or_insert(shown);
-            if drawn.is_missing && !self.missing.contains(&drawn.character) {
-                self.missing.push(drawn.character);
+            let shown = subset.to_unicode.entry(code).or_default();
+            if shown.is_empty() {
+                *shown = drawn.text;
             }
+            if let Some(character) = drawn.missing
+                && !self.missing.contains(&character)
+            {
+                self.missing.push(character);
+            }
+            let [right, rise] = drawn.shift;
+            let start = ahead + right;
+            ahead = drawn.advance - right - font.program(drawn.face).advance(drawn.glyph);
+            let codes = code.to_be_bytes();
+            let part = |start: f32| (-start * 1000.0, codes.to_vec());
             match runs.last_mut() {
-                Some(run) if run.face == drawn.face => {
-                    run.codes.extend_from_slice(&code.to_be_bytes());
+                Some(run) if run.face == drawn.face && (run.rise - rise).abs() < NO_MOVE => {
+                    match run.parts.last_mut() {
+                        Some((_, last)) if start.abs() < NO_MOVE => last.extend_from_slice(&codes),
+                        _ => run.parts.push(part(start)),
+                    }
                 }
                 _ => runs.push(Run {
                     face: drawn.face,
-                    codes: code.to_be_bytes().to_vec(),
-                    is_bold_drawn: is_bold && drawn.face == EAST_ASIAN,
+                    rise,
+                    parts: vec![part(if start.abs() < NO_MOVE { 0.0 } else { start })],
+                    is_bold_drawn: is_bold && drawn.face >= EAST_ASIAN,
                 }),
             }
         });
@@ -360,8 +540,10 @@ impl Subsets {
             flags |= FontFlags::ITALIC;
         }
         let mut cmap = UnicodeCmap::new(Name(b"Custom"), identity());
-        for (code, character) in to_unicode {
-            cmap.pair(*code, *character);
+        for (code, text) in to_unicode {
+            if !text.is_empty() {
+                cmap.pair_with_multiple(*code, text.chars());
+            }
         }
         Ok(EmbeddedFont {
             base_font: format!(

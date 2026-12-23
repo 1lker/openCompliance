@@ -298,13 +298,13 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
         Method::POST,
         &format!("{grant_uri}/accept"),
         None,
-        Some(json!({ "name": "Ana ลี", "ndaVersion": 1 })),
+        Some(json!({ "name": "Ana லீ", "ndaVersion": 1 })),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(
         refused,
-        json!({"error":"pdf_characters_missing","characters":["ล","ี"]})
+        json!({"error":"pdf_characters_missing","characters":["ல","ீ"]})
     );
     let (status, accepted) = call_json(
         &fx.app,

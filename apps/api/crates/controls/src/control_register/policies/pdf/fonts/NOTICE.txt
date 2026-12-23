@@ -55,6 +55,29 @@ use, and with every name record kept:
     --drop-tables+=BASE,GDEF,GPOS,GSUB,VORG,vhea,vmtx --no-recalc-timestamp \
     --output-file=NotoSansCJKjp-Regular.otf
 
-A character neither font carries (Thai, Arabic, Hebrew and Indic scripts, and
-emoji) is drawn as U+FFFD. The app names such characters before a person takes
-the file, and refuses them in a document that is signed.
+Noto Sans Arabic      Copyright 2015-2020 Google LLC
+Noto Sans Hebrew      Copyright 2019 Google Inc.
+Noto Sans Thai        Copyright 2016 Google Inc.
+Noto Sans Devanagari  Copyright 2015 Google Inc.
+Noto Sans Armenian    Copyright 2015-2019 Google LLC
+Noto Sans Georgian    Copyright 2019 Google LLC
+(https://github.com/notofonts)
+
+Licensed under the SIL Open Font License, Version 1.1; see OFL.txt in this
+directory for the full text.
+
+  NotoSansArabic-Regular.ttf       Arabic, Persian and Urdu (version 2.005)
+  NotoSansHebrew-Regular.ttf       Hebrew (version 3.000)
+  NotoSansThai-Regular.ttf         Thai (version 2.000)
+  NotoSansDevanagari-Regular.ttf   Hindi, Marathi and Nepali (version 2.001)
+  NotoSansArmenian-Regular.ttf     Armenian (version 2.005)
+  NotoSansGeorgian-Regular.ttf     Georgian (version 2.001)
+
+Source: the unchanged files of the Ubuntu package fonts-noto-core
+20201225-2. They keep their layout tables, which say how letters join and where
+marks stand. Bold text is drawn with an outline, as for Chinese and Japanese.
+
+A character no font here carries (Tamil, Bengali and other Indic scripts, Khmer,
+Lao, Burmese, Ethiopic, and emoji) is drawn as U+FFFD. The app names such
+characters before a person takes the file, and refuses them in a document that
+is signed.

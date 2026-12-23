@@ -29,7 +29,7 @@ use open_compliance_controls::pdf_guard;
 
 use super::MAX_WATERMARK_BYTES;
 use crate::{
-    control_register::policies::pdf::{EmbeddedFont, Outlines, embedded_line},
+    control_register::policies::pdf::{EmbeddedFont, Outlines, embedded_line, isolated},
     limits::{EMAIL_MAX, TITLE_MAX},
 };
 
@@ -82,7 +82,8 @@ thread_local! {
 pub(crate) fn line(email: &str, title: &str, at: DateTime<Utc>) -> String {
     format!(
         "Shared with {email} on {} via {title}",
-        at.format("%-d %B %Y")
+        at.format("%-d %B %Y"),
+        title = isolated(title)
     )
 }
 
@@ -373,14 +374,18 @@ fn stamp_pages(
             Operation::new("g", vec![GRAY.into()]),
             Operation::new("Tm", Vec::from(matrix.map(Object::from))),
         ];
-        for (font, codes) in &text.runs {
-            let name = font_names.get(*font).ok_or(Unstampable::Unreadable)?;
+        for run in &text.runs {
+            let name = font_names.get(run.face).ok_or(Unstampable::Unreadable)?;
+            let parts = run.parts.iter().flat_map(|(left, codes)| {
+                [
+                    Object::from(*left),
+                    Object::String(codes.clone(), StringFormat::Hexadecimal),
+                ]
+            });
             operations.extend([
                 Operation::new("Tf", vec![Object::Name(name.clone()), size.into()]),
-                Operation::new(
-                    "Tj",
-                    vec![Object::String(codes.clone(), StringFormat::Hexadecimal)],
-                ),
+                Operation::new("Ts", vec![(run.rise * size).into()]),
+                Operation::new("TJ", vec![Object::Array(parts.collect())]),
             ]);
         }
         operations.extend([Operation::new("ET", vec![]), Operation::new("Q", vec![])]);

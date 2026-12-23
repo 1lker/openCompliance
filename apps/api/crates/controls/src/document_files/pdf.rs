@@ -8,10 +8,11 @@ use std::io;
 
 use super::{Block, Document, markdown_blocks, printable};
 use crate::control_register::policies::pdf::{
-    Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, Rendered, Style as Face, flow, letterhead,
-    line_break, markdown, write,
+    Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, Rendered, Style as Face, direction, flow,
+    letterhead, line_break, markdown, write,
 };
 use open_compliance_core::workspace_logo::PrintLogo;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// The lowest baseline body text may take; the page number sits below it.
 const BOTTOM: f32 = MARGIN + 18.0;
@@ -28,6 +29,8 @@ struct Style {
     /// Space before the block, in points.
     before: f32,
     grey: bool,
+    /// A right-to-left paragraph stands at the right edge, not under its label or heading.
+    keeps_to_its_edge: bool,
 }
 
 const TITLE: Style = Style {
@@ -36,6 +39,7 @@ const TITLE: Style = Style {
     leading: 24.0,
     before: 0.0,
     grey: false,
+    keeps_to_its_edge: false,
 };
 const HEADING: Style = Style {
     face: Face::Bold,
@@ -43,6 +47,7 @@ const HEADING: Style = Style {
     leading: 18.0,
     before: 16.0,
     grey: false,
+    keeps_to_its_edge: false,
 };
 const SUBHEADING: Style = Style {
     face: Face::Bold,
@@ -50,6 +55,7 @@ const SUBHEADING: Style = Style {
     leading: 15.0,
     before: 14.0,
     grey: false,
+    keeps_to_its_edge: false,
 };
 const LABEL: Style = Style {
     face: Face::Bold,
@@ -57,6 +63,7 @@ const LABEL: Style = Style {
     leading: 13.0,
     before: 6.0,
     grey: true,
+    keeps_to_its_edge: false,
 };
 const BODY: Style = Style {
     face: Face::Regular,
@@ -64,9 +71,11 @@ const BODY: Style = Style {
     leading: 14.0,
     before: 0.0,
     grey: false,
+    keeps_to_its_edge: false,
 };
 const PARAGRAPH: Style = Style {
     before: 6.0,
+    keeps_to_its_edge: true,
     ..BODY
 };
 const NOTE: Style = Style {
@@ -75,6 +84,7 @@ const NOTE: Style = Style {
     leading: 12.0,
     before: 6.0,
     grey: true,
+    keeps_to_its_edge: false,
 };
 
 struct Layout<'f> {
@@ -115,12 +125,12 @@ impl<'f> Layout<'f> {
         }
     }
 
-    fn line(&mut self, style: Style, text: String) {
+    fn line(&mut self, style: Style, x: f32, text: String) {
         self.keep(style.leading);
         self.cursor -= style.leading;
         let baseline = self.cursor + (style.leading - style.size) / 2.0 + style.size * 0.2;
         if let Some(page) = self.pages.last_mut().filter(|_| !text.is_empty()) {
-            page.push(placed(style, baseline, text));
+            page.push(placed(style, x, baseline, text));
         }
     }
 
@@ -142,8 +152,22 @@ impl<'f> Layout<'f> {
         self.space(style.before);
         self.keep(style.leading + keep_with);
         let fonts = self.fonts;
-        for line in wrap(fonts, style, &clean(text)) {
-            self.line(style, line);
+        for paragraph in clean(text).split('\n') {
+            let is_right_to_left = direction::is_right_to_left(paragraph);
+            for line in wrap(fonts, style, paragraph) {
+                let line = if direction::is_mixed(&line) {
+                    direction::directed(&line, is_right_to_left)
+                } else {
+                    line
+                };
+                let room = TEXT_WIDTH - fonts.get(style.face).width(&line, style.size);
+                let indent = if is_right_to_left && style.keeps_to_its_edge {
+                    room.max(0.0)
+                } else {
+                    0.0
+                };
+                self.line(style, MARGIN + indent, line);
+            }
         }
     }
 }
@@ -175,7 +199,7 @@ pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Rende
         .map(|(index, ops)| {
             let footer = format!("Page {} of {count}", index + 1);
             ops.into_iter()
-                .chain([placed(NOTE, MARGIN - NOTE.size, footer)])
+                .chain([placed(NOTE, MARGIN, MARGIN - NOTE.size, footer)])
                 .chain(logo.filter(|_| index == 0).map(letterhead))
                 .collect()
         })
@@ -184,12 +208,12 @@ pub fn render(document: &Document, logo: Option<&PrintLogo>) -> io::Result<Rende
     write(&fonts, &title, &pages, logo).map_err(|_| unavailable())
 }
 
-/// A line of text placed at the left margin on `baseline`.
-fn placed(style: Style, baseline: f32, text: String) -> Op {
+/// A line of text that starts at `x` on `baseline`.
+fn placed(style: Style, x: f32, baseline: f32, text: String) -> Op {
     Op::Text {
         style: style.face,
         size: style.size,
-        x: MARGIN,
+        x,
         y: baseline,
         gray: if style.grey { GREY } else { 0.0 },
         text,
@@ -206,42 +230,49 @@ fn clean(text: &str) -> String {
         .collect()
 }
 
-/// Splits text into lines no wider than the text width, at spaces and between Chinese and Japanese
-/// characters where it can, and inside a word only when the word alone is wider than a line.
-fn wrap(fonts: &Fonts, style: Style, text: &str) -> Vec<String> {
+/// Splits a paragraph into lines no wider than the text width, at spaces and where a script written
+/// without spaces may break, and inside a word only when the word alone is wider than a line.
+fn wrap(fonts: &Fonts, style: Style, paragraph: &str) -> Vec<String> {
     let font = fonts.get(style.face);
     let width = |text: &str| font.width(text, style.size);
     let space = width(" ");
-    let mut buffer = [0; 4];
     let mut lines = Vec::new();
-    for paragraph in text.split('\n') {
-        let mut line = String::new();
-        let mut filled = 0.0;
-        for word in paragraph.split(' ') {
-            let mut is_after_space = !line.is_empty();
-            // An empty word is one more space.
-            for part in line_break::parts(word).chain(word.is_empty().then_some("")) {
-                let gap = if is_after_space { space } else { 0.0 };
-                if !line.is_empty() && filled + gap + width(part) > TEXT_WIDTH {
+    let mut line = String::new();
+    let mut filled = 0.0;
+    for word in paragraph.split(' ') {
+        let mut is_after_space = !line.is_empty();
+        // An empty word is one more space.
+        let mut parts = line_break::parts(word);
+        if parts.is_empty() {
+            parts.push("");
+        }
+        for part in parts {
+            let gap = if is_after_space { space } else { 0.0 };
+            let part_width = width(part);
+            if !line.is_empty() && filled + gap + part_width > TEXT_WIDTH {
+                lines.push(std::mem::take(&mut line));
+                filled = 0.0;
+            } else if is_after_space {
+                line.push(' ');
+                filled += space;
+            }
+            is_after_space = false;
+            if part_width <= TEXT_WIDTH {
+                line.push_str(part);
+                filled += part_width;
+                continue;
+            }
+            for character in part.graphemes(true) {
+                let advance = width(character);
+                if !line.is_empty() && filled + advance > TEXT_WIDTH {
                     lines.push(std::mem::take(&mut line));
                     filled = 0.0;
-                } else if is_after_space {
-                    line.push(' ');
-                    filled += space;
                 }
-                is_after_space = false;
-                for character in part.chars() {
-                    let advance = width(&*character.encode_utf8(&mut buffer));
-                    if !line.is_empty() && filled + advance > TEXT_WIDTH {
-                        lines.push(std::mem::take(&mut line));
-                        filled = 0.0;
-                    }
-                    line.push(character);
-                    filled += advance;
-                }
+                line.push_str(character);
+                filled += advance;
             }
         }
-        lines.push(line);
     }
+    lines.push(line);
     lines
 }

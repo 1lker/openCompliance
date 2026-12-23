@@ -553,14 +553,17 @@ async fn finish(
         facts.push(("Revision", n.to_string()))
     }
     for (name, member, at) in &rows {
-        facts.push(("Signed", format!("{name} ({member}) · {}", at.to_rfc3339())))
+        facts.push((
+            "Signed",
+            format!("{} ({member}) · {}", pdf::isolated(name), at.to_rfc3339()),
+        ))
     }
     let at = confirmation.at;
     facts.push((
         "Signed",
         format!(
             "{} ({}) · {}",
-            confirmation.name,
+            pdf::isolated(&confirmation.name),
             m.member_id,
             at.to_rfc3339()
         ),

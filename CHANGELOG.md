@@ -29,11 +29,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the save is no longer refused.
 - A control's next review date set by its last review is shown as such in the edit form, instead of an older date
   whose change did nothing.
-- PDFs print Japanese, Chinese and Korean, in names too: policies, signature documents and their certificates, ISMS
-  registers, SOC 2 documents, and the record of accepted Trust Center terms, which also prints Greek, Cyrillic and
-  every Turkish letter now. The app names the characters a PDF still cannot show, such as Thai, Arabic or emoji, before
-  the download, and refuses them in a document that is signed. Records of terms accepted before the update stay as
-  they were written.
+- PDFs print Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi, Armenian and Georgian, in names too: policies,
+  signature documents and their certificates, ISMS registers, SOC 2 documents, and the record of accepted Trust Center
+  terms, which also prints Greek, Cyrillic and every Turkish letter now. The app names the characters a PDF still
+  cannot show, such as Tamil, Khmer or emoji, before the download, and refuses them in a document that is signed.
+  Records of terms accepted before the update stay as they were written.
 - Submitting evidence says why a file was refused, and the control choice for a document or an evidence form searches
   the whole register.
 - Once a Statement of Applicability is approved, starting again from the adopted controls asks first and says that

@@ -101,8 +101,8 @@ mod tests {
             request_id: "0123456789abcdef0123456789abcdef",
             requester_name: "Şule Öğüt",
             requester_email: "sule@example.com",
-            organisation: "บริษัท",
-            accepted_name: "山田 花子",
+            organisation: "நிறுவனம்",
+            accepted_name: "山田 花子 สมชาย",
             accepted_at: Utc.with_ymd_and_hms(2026, 12, 16, 9, 30, 0).unwrap(),
             nda_version: 3,
             nda_text: terms,
@@ -114,7 +114,7 @@ mod tests {
             .unwrap();
         for stated in [
             "Şule Öğüt",
-            "山田 花子",
+            "山田 花子 สมชาย",
             CANNOT_SHOW,
             "2026-12-16 09:30:00 UTC",
             &sha256_hex(terms.as_bytes()),
