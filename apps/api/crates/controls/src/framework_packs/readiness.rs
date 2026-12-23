@@ -614,7 +614,7 @@ fn recorded_tests_cte(parameter: &str) -> String {
     format!(
         "{RECORDED_TESTS} AS MATERIALIZED (
              SELECT * FROM jsonb_to_recordset({parameter}) AS t(
-                 provider text, rule_id text, check_id text, title text, result text,
+                 provider text, rule_id text, check_id text, result text,
                  checked_at timestamptz, latest_at timestamptz)
          )"
     )
@@ -1639,7 +1639,6 @@ pub struct RecordedTest {
     pub rule_id: String,
     /// The run that decided the result.
     pub check_id: String,
-    pub title: String,
     pub result: CheckStatus,
     pub checked_at: DateTime<Utc>,
     /// The time of the test's newest run by then.

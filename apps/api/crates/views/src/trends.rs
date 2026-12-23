@@ -241,7 +241,6 @@ struct RunRow {
     rule_id: String,
     target_id: String,
     check_id: Option<String>,
-    title: String,
     result: CheckStatus,
     checked_at: DateTime<Utc>,
 }
@@ -265,20 +264,17 @@ async fn runs(
     end: DateTime<Utc>,
 ) -> Result<Vec<RunRow>, sqlx::Error> {
     sqlx::query_as(
-        "WITH recorded AS (
-             SELECT CASE WHEN EXISTS (SELECT 1 FROM custom_rule_results custom
-                                      WHERE (custom.workspace_id, custom.check_id)
-                                          = (record.workspace_id, record.check_id))
-                         THEN $4 ELSE $5 END AS kind,
-                    record.provider, record.rule_id, record.target_id, record.check_id,
-                    checks.title, checks.status AS result, checks.checked_at
+        // The runs are sorted on as little as possible, byte by byte: there can be a million.
+        r#"WITH recorded AS (
+             SELECT $5 AS kind, record.provider, record.rule_id, record.target_id, record.check_id,
+                    checks.status AS result, checks.checked_at
              FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
              WHERE record.workspace_id = $1 AND checks.checked_at < $3
                AND checks.tombstoned_at IS NULL AND record.target_id NOT LIKE 'prowler:%'
              UNION ALL
              SELECT $6, NULL, reported.rule_id, reported.subject, reported.check_id,
-                    checks.title, checks.status, checks.checked_at
+                    checks.status, checks.checked_at
              FROM custom_rule_results reported
              JOIN checks ON (checks.workspace_id, checks.id) = (reported.workspace_id, reported.check_id)
              WHERE reported.workspace_id = $1 AND checks.checked_at < $3
@@ -287,15 +283,26 @@ async fn runs(
                                WHERE (record.workspace_id, record.check_id)
                                    = (reported.workspace_id, reported.check_id))
              UNION ALL
-             SELECT $7, 'github', $8, run.repository_id::text, NULL,
-                    '', run.outcome, run.recorded_at
+             SELECT $7, 'github', $8, run.repository_id::text, NULL, run.outcome, run.recorded_at
              FROM github_scheduled_check_runs run
              WHERE run.workspace_id = $1 AND run.recorded_at < $3
+         ), latest AS (
+             SELECT DISTINCT ON (step, kind COLLATE "C", provider COLLATE "C", rule_id COLLATE "C",
+                                 target_id COLLATE "C")
+                    width_bucket(checked_at, $2) AS step, recorded.*
+             FROM recorded
+             ORDER BY step, kind COLLATE "C", provider COLLATE "C", rule_id COLLATE "C",
+                      target_id COLLATE "C", checked_at DESC, check_id COLLATE "C" DESC
          )
-         SELECT DISTINCT ON (step, kind, provider, rule_id, target_id)
-                width_bucket(checked_at, $2) AS step, recorded.*
-         FROM recorded
-         ORDER BY step, kind, provider, rule_id, target_id, checked_at DESC, check_id DESC",
+         SELECT latest.step,
+                CASE WHEN latest.kind = $5 AND EXISTS (
+                         SELECT 1 FROM custom_rule_results custom
+                         WHERE (custom.workspace_id, custom.check_id) = ($1, latest.check_id))
+                     THEN $4 ELSE latest.kind END AS kind,
+                latest.provider, latest.rule_id, latest.target_id, latest.check_id,
+                latest.result, latest.checked_at
+         FROM latest
+         ORDER BY latest.step"#,
     )
     .bind(workspace)
     .bind(starts)
@@ -489,7 +496,6 @@ fn recorded_tests(
                 provider: (*provider).to_owned(),
                 rule_id: (*rule).to_owned(),
                 check_id: worst.check_id.clone()?,
-                title: worst.title.clone(),
                 result: worst.result,
                 checked_at: worst.checked_at,
                 latest_at: standing.iter().map(|run| run.checked_at).max()?,
@@ -527,15 +533,22 @@ fn active_since(activations: &Activations) -> Option<DateTime<Utc>> {
         .map(|(at, _)| *at)
 }
 
-/// Every connector test and custom test that has a run, and that the workspace follows today.
+/// Every connector test and custom test that has a run, or had one deleted since, and that the
+/// workspace follows today.
 async fn followed_tests(
     connection: &mut PgConnection,
     workspace: &str,
     rows: &[RunRow],
+    deleted: &[DeletedResult],
 ) -> Result<HashSet<(String, String)>, sqlx::Error> {
     let (providers, rules): (Vec<String>, Vec<String>) = rows
         .iter()
         .filter_map(|row| Some((row.provider.clone()?, row.rule_id.clone())))
+        .chain(
+            deleted
+                .iter()
+                .filter_map(|result| Some((result.provider.clone()?, result.rule_id.clone()?))),
+        )
         .collect::<HashSet<_>>()
         .into_iter()
         .unzip();
@@ -762,7 +775,11 @@ async fn compute(
     let rows = runs(&mut *tx, workspace, &starts, end)
         .await
         .map_err(database_unavailable)?;
-    let followed = followed_tests(&mut *tx, workspace, &rows)
+    let first = *starts.first().ok_or_else(invalid)?;
+    let deleted = deleted_results(&mut *tx, workspace, first, end)
+        .await
+        .map_err(database_unavailable)?;
+    let followed = followed_tests(&mut *tx, workspace, &rows, &deleted)
         .await
         .map_err(database_unavailable)?;
     let retired: HashMap<String, DateTime<Utc>> = sqlx::query_as::<_, (String, DateTime<Utc>)>(
@@ -789,11 +806,6 @@ async fn compute(
     };
     let tests = history(&rows, &ends, counted, &retired);
     let packs = active_packs(&mut *tx, workspace)
-        .await
-        .map_err(database_unavailable)?;
-
-    let first = *starts.first().ok_or_else(invalid)?;
-    let deleted = deleted_results(&mut *tx, workspace, first, end)
         .await
         .map_err(database_unavailable)?;
 

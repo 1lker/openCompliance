@@ -458,7 +458,8 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
 
 /// SQL: the results of the control's own tests on a past day, from the relation `recorded`
 /// ([`OnDay::recorded_tests`]), which holds every test's result at the cut-off by the rule of
-/// [`control_test_results`]. The tests are the ones the control named by then.
+/// [`control_test_results`], without its title, which decides nothing. The tests are the ones the
+/// control named by then.
 pub(crate) fn recorded_test_results(
     workspace: &str,
     control: &str,
@@ -466,7 +467,7 @@ pub(crate) fn recorded_test_results(
     on: OnDay<'_>,
 ) -> String {
     format!(
-        "SELECT recorded.check_id,recorded.title,recorded.result,recorded.checked_at,
+        "SELECT recorded.check_id,''::text AS title,recorded.result,recorded.checked_at,
                 recorded.rule_id,recorded.latest_at
          FROM {recorded} recorded WHERE recorded.rule_id IN ({rules})",
         rules = control_test_rules(workspace, control, on),
