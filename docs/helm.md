@@ -117,6 +117,19 @@ The server refuses to start with a metrics token and no metrics listener. In thi
 the ConfigMap must also set `OPEN_COMPLIANCE_METRICS_PUBLIC=true` or
 `OPEN_COMPLIANCE_METRICS_BIND`. See [metrics](operations.md#opt-in-prometheus-metrics).
 
+The server contacts vendors' domains and a public breach catalogue every day on its own. On a
+cluster without internet access, or to read less often, set `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS`
+to `off` or `weekly` before you install or upgrade:
+
+```yaml
+extraEnv:
+  - name: OPEN_COMPLIANCE_VENDOR_SIGNAL_READS
+    value: "off"
+```
+
+Keep the quotes: without them YAML reads `off` as false. [Vendors' public signals](self-hosting.md#vendors-public-signals)
+lists what is contacted and what is sent.
+
 ## Try the bundled database locally
 
 For a fresh trial, skip the external database and ingress steps. Start in a new private

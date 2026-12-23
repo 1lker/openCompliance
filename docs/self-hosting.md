@@ -240,6 +240,20 @@ Administrators see a row above **Settings** in the sidebar when a newer release 
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
 
+### Vendors' public signals
+
+The server reads the public signals of vendors' domains on its own, every day by default, and tells a vendor's owner what changed. For that it contacts the domains of the vendors in the register (public DNS and HTTPS) and asks the breach catalogue of [Have I Been Pwned](https://haveibeenpwned.com/) about each domain. Only the vendor's domain name is sent to the catalogue, and nothing about the workspace is sent to either.
+
+`OPEN_COMPLIANCE_VENDOR_SIGNAL_READS` sets how often:
+
+| Value | What happens |
+| --- | --- |
+| unset or `daily` | Every listed domain is read once a day. |
+| `weekly` | Every listed domain is read once a week. |
+| `off` | The server reads nothing on its own. Use it on a closed network. A person can still press **Read again**. |
+
+The server does not start with any other value. `OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES=off` stops only the requests to the breach catalogue. [Reads on a schedule](vendor-register.md#reads-on-a-schedule) explains what is read and when a change is announced.
+
 ### Send feedback
 
 **Send feedback** in the account menu opens a page on this project's GitHub repository: a bug report, a discussion for an idea or a question, or the private form for a security problem. The app posts nothing itself. The dialog shows what is filled in (the version, the page's address without any record, the browser and the language), which reaches GitHub in the link when the member opens it. The member completes the form and sends it from their own GitHub account. Bug reports and discussions are public, so only internal members are offered this; outside auditors, testers and participants are not.
