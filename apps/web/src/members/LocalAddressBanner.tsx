@@ -10,10 +10,15 @@ const HTTPS_GUIDE = guide("self-hosting", "run-shared-deployments-over-https");
 /** Addresses that always mean the reader's own computer. */
 const LOOPBACK_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
 
+/** Whether this page was opened at an address only this computer can open. */
+export function isLocalAddress(): boolean {
+  return LOOPBACK_HOSTS.includes(window.location.hostname);
+}
+
 /** Says, beside a link to send to someone, that the link opens only on the computer the server runs on. */
 export function LocalAddressBanner() {
   const { t } = useTranslation("workspace-admin");
-  if (!LOOPBACK_HOSTS.includes(window.location.hostname)) return null;
+  if (!isLocalAddress()) return null;
   return (
     <Banner
       status="warning"

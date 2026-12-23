@@ -68,7 +68,6 @@ export function CreateFindingForm({
       submitLabel={regressionOf ? t("recordRegression") : t("createFinding")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={validation.missing}
       error={error || undefined}
     >
       <FormSection isDescriptionShown title={t("basics")} description={regressionOf ? t("newRegression", { title: regressionOf.title }) : undefined}>

@@ -113,8 +113,9 @@ function Contents({ record, full, shared, access }: { access: WorkspaceAccess; r
   </>;
 }
 
-export function Detail({ id, access, kind, onClose, onEdit, full, back, href, engagement }: {
-  id: string; access: WorkspaceAccess; kind: Kind; onClose: () => void; onEdit?: (record: Revision) => void;
+export function Detail({ id, access, kind, onClose, onPrevious, onNext, hasNavigation, onEdit, full, back, href, engagement }: {
+  id: string; access: WorkspaceAccess; kind: Kind; onClose: () => void;
+  onPrevious?: () => void; onNext?: () => void; hasNavigation?: boolean; onEdit?: (record: Revision) => void;
   full: boolean; back: string; href: string; engagement?: string;
 }) {
   const { t } = useTranslation(undefined, { keyPrefix: "governance" });
@@ -136,7 +137,8 @@ export function Detail({ id, access, kind, onClose, onEdit, full, back, href, en
       {record && <GovernanceOutcome record={record} shared={!onEdit} />}
       {body}
     </Page>;
-  return <PeekPanel isOpen title={title} status={status} onClose={onClose} footer={record && <>
-    <Button label={g("open")} variant="secondary" href={href} />{edit}
+  return <PeekPanel isOpen title={title} status={status} onClose={onClose} onPrevious={onPrevious} onNext={onNext}
+    hasNavigation={hasNavigation} focusKey={id} footer={record && <>
+    <Button label={g("openFullRecord")} variant="secondary" href={href} />{edit}
   </>}>{facts}{body}</PeekPanel>;
 }
