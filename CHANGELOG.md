@@ -412,6 +412,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   assistant again.
 - People who read the app in a language other than English no longer download the English texts too, about 350 KB. A
   text their language lacks still shows in English.
+- Vulnerabilities, incidents and corrective actions show their severity as the same level chip as risks: bars for low,
+  medium and high, and a filled square for critical. Incidents keep their columns when a severity has a long name.
 
 ## 0.2.0 (2026-12-23)
 
