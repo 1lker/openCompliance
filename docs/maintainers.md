@@ -62,7 +62,7 @@ A release goes out about once a week, so each one stays small. Every Monday at 0
 
 The stage is decided by what is true, not by a date.
 
-| Stage | When | What it means |
+| Stage | What it needs | What it means |
 | --- | --- | --- |
 | Alpha (now) | Screens and features still change quickly | Usable, but expect changes between releases. Keep backups |
 | Beta | The design has settled, teams use it with real data, upgrades pass without losing data, and the Google Workspace, Okta and AWS connectors have been tried against real accounts | Changes that break an install are rare and called out |

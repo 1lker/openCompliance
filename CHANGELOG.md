@@ -16,9 +16,15 @@ last (0.2.1). What alpha, beta and 1.0 mean is under
 
 **Before you update**
 
+- **Your team gets new email.** With email set up, notices about assignments, approvals, audit requests and access
+  reviews are now sent as they happen, by default. 0.1.5 listed them but sent none. Members change this under
+  **Settings**, **Notifications**, and administrators under **Defaults for members**.
+- **The server now asks GitHub for the newest release**, at most twice a day, and sends nothing about your
+  installation. It is on by default; `OPEN_COMPLIANCE_UPDATE_CHECK=off` turns it off.
 - **If `opencompliance update` stops with "Private evidence archive is missing a database-referenced object"**,
   retention or an erasure has deleted an uploaded file, and the backup script of 0.1.5 or older cannot take the
-  backup the update starts with. Fetch only the new script, then update as usual
+  backup the update starts with. The nightly backup stops with the same message. Fetch only the new script, then
+  update as usual
   ([more, also for Docker Compose](docs/workspace-recovery.md#a-backup-stops-after-a-file-was-deleted)):
 
   ```sh
@@ -26,10 +32,15 @@ last (0.2.1). What alpha, beta and 1.0 mean is under
   sudo git -C /opt/opencompliance/src checkout FETCH_HEAD -- scripts/workspace-recovery.sh
   sudo opencompliance update 0.2.0
   ```
+
+  The update then reports the fetched script as "edited by hand" and puts it back as released. That is expected.
 - Back up first: 0.1.5 refuses a database 0.2.0 has migrated.
-- Stop the 0.1.5 server before you start 0.2.0. The app copies its database before migrating, which needs every
-  other connection closed and as much free disk as the database uses. With more than one app server on one
-  database, set `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off`.
+- Stop the 0.1.5 server before you start 0.2.0. The app copies its database before migrating, which needs every other
+  connection closed and as much free disk as the database uses. If the copy cannot be made, 0.2.0 does not start and
+  migrates nothing. A database role that may not create databases gets a warning instead and no copy. With more than
+  one app server on one database, set
+  `OPEN_COMPLIANCE_COPY_BEFORE_MIGRATIONS=off`; with Docker Compose this takes effect only with the Compose files of
+  0.2.0, because those of 0.1.5 do not pass it to the app.
 - A server that follows the image tag `0.1` stays on 0.1.x: move to `0.2` or `latest`.
 - A server installed from the README keeps working with no new step. To turn on document uploads and saved
   connector credentials, see
@@ -45,30 +56,35 @@ last (0.2.1). What alpha, beta and 1.0 mean is under
   ```sh
   gcloud iam roles update openComplianceProjectReader --project PROJECT_ID --add-permissions compute.firewallPolicies.list
   ```
+
+  For an organization-wide role, use `--organization ORG_ID` instead of `--project PROJECT_ID`.
 - **Scripts that use the API.** Updates and decisions now have to say which version they were made on, or the answer
-  is a `400` that names the missing field. A decision on a record that changed since it was read is refused.
+  is a `400`, in most cases naming the missing field. A decision on a record that changed since it was read is refused
+  with `409` `revision_changed`.
 
   | What the script does | Field to send |
   | --- | --- |
   | Update an incident, a breach assessment or a data subject request | `expectedUpdatedAt` (`null` for the first breach assessment of an incident) |
   | Approve or reject a change, approve an incident exercise | `expectedUpdatedAt` |
-  | Accept a vulnerability or decide on a false positive | `expectedUpdatedAt` |
-  | Confirm a wider disclosure of a Trust Center document | `expectedUpdatedAt` |
+  | Decide on accepting a vulnerability or on a false positive (proposing needs no field) | `expectedUpdatedAt` |
+  | Send `confirmNonPublicDisclosure` for a Trust Center document, also when a non-public document moves to another file version | `expectedUpdatedAt` (the `400` does not name it) |
+  | Change the server address of Auth0, Fleet, Jamf Pro, Kubernetes, Okta, PostHog, SentinelOne or Sentry | the token or key in the same request, or `400` `connector_secret_required` |
   | Sign off an access review | `expectedLatestDecisionAt` |
   | Review a policy whose draft was saved again before it was submitted | `expectedDraftEdits` |
   | Review whether a corrective action was effective | `expectedRevision` |
   | Verify a fix or send it back | `expectedFixedAt` |
 
-  For example, to approve a change, send the `updatedAt` you read from `GET /api/changes/{id}`:
+  For example, to approve a change, send the `updatedAt` you read from `GET /api/changes/{id}`, exactly as you read it:
 
   ```http
   POST /api/changes/{id}/approve
-  {"requestId": "…", "expectedUpdatedAt": "2026-12-23T08:15:00.000Z"}
+  {"requestId": "…", "expectedUpdatedAt": "2026-12-23T08:15:00.123456Z"}
   ```
 
   A new timeline entry or a completed follow-up now also changes an incident's `updatedAt`.
-- A vendor's approval or end, an implemented change, a received data subject request, a completed internal audit or
-  management review and an effectiveness check can no longer be dated in the future. The API answers `400` for such a
+- A vendor's approval or end, an implemented change, the receipt and the answer of a data subject
+  request, a completed internal audit or management review, an effectiveness check and a breach notice can no longer be
+  dated in the future, and neither can the end of the period of manual evidence. The API answers `400` for such a
   date, and an import marks the row as invalid. One already saved stays as it is: if it moved the next internal audit
   or management review too far ahead, correct that date under **Set review cadences**.
 
@@ -119,11 +135,14 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   commands shown in the app, add `compute.firewallPolicies.list` to it; Security Reviewer already has it. In
   organization scope the Compute Engine API must also be on in the service account's own project.
 - Offboarding no longer counts an account as removed when a later run finds it active again.
+- Exceptions accepted before the update no longer cover new failures of five tests whose rule changed: GitHub secret
+  scanning, the three Google Cloud firewall tests (SSH, RDP, all ports) and Linear change approvals. Accept them again
+  if they still apply.
 - GitHub and Google Workspace tests now run every 24 hours by default instead of only on request, also on servers
   already connected. A schedule someone turned off stays off, and the interval can be changed. Google Workspace needs
   the server encryption secret for this.
 - Linear change approvals compare the approver with the person the issue was assigned to when it was approved and
-  when it was implemented (rule version 3). An exception accepted for the earlier version does not carry over.
+  when it was implemented (rule version 3).
 - AWS: the three IAM Identity Center checks read not applicable in an account that has no Identity Center access,
   instead of insufficient evidence. An own read-only policy needs `organizations:DescribeOrganization` and
   `iam:ListRoles` for it; AWS's `SecurityAudit` policy has both.
@@ -137,34 +156,38 @@ anonymous access was never set. Nothing in your systems changed; the new result 
 - Home opens with what to do now, and an outside auditor or penetration tester lands on what waits for them.
 - Work reaches the people it waits on: audit requests, access reviews, assignments and approvals are in My work and
   the inbox.
+- Risks is sorted by highest rating, and its matrices start folded.
+- The summary tiles on Home are gone; their facts are in the opening sentence and the cards below.
 
 **New**
 
 - Record pages open with where the record stands and what needs doing: controls, risks, vendors, policies,
   incidents, audit engagements, corrective actions, changes, vulnerabilities, finished access reviews, privacy
-  records, obligations and AI systems. The other record pages keep their previous layout for now.
+  records, obligations and AI systems. A control's page lists what needs work before what is in place, with the
+  control's own tests among them. The other record pages keep their previous layout for now.
 - The Controls list opens with a bar of how the controls stand, and each row says why in words ("2 of 18 checks
   failed") instead of a status badge. The filters are together behind one button, which can also show retired controls.
-- Uploaded evidence opens in the app: PDF, Excel, Word, PowerPoint, CSV, text and images, in the document's panel
-  and full screen, for every stored version. Activity records a preview as viewed and a saved copy as downloaded.
+- Uploaded evidence opens in the app: PDF, Excel, CSV, text, PNG and JPEG, and the text of Word and PowerPoint files,
+  in the document's panel and full screen, for every stored version. Activity records a preview as viewed and a saved
+  copy as downloaded.
 - Custom tests on connected data: build a test in a form on **Tests**, from what the connectors already collected,
   with no script or token. A preview shows the result before the test is turned on. Data that is missing,
   incomplete or older than 8 days gives insufficient evidence, never a pass.
-- Trust Center: the public page comes in three designs (Classic, Sidebar and Cards), chosen under Branding and
-  domain; a page keeps Classic until someone chooses. Documents have their own buttons and **Request access** stands
-  on the first screen. Subprocessors show their logos, a shared link shows the workspace's own logo, and the public
-  page loads only its own code and one language.
+- Trust Center: the public page comes in three designs (Classic, Sidebar and Cards), chosen under Branding and domain;
+  a page keeps Classic until someone chooses. Documents have their own buttons and **Request access** stands on the
+  first screen. Subprocessors from the vendor catalogue show their logos, a shared link shows the workspace's own logo,
+  and the public page loads only its own code and one language.
 - Vendor catalogue: Pipedream, Apify and Qdrant Cloud, and an existing vendor can be linked to its catalogue entry.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
-  connected account was read and passed, an account that could not be read is named, and each check says which
-  account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
-  working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
+  connected account was read and passed, an account that could not be read is named, and each check says which account
+  it came from. Custom tests and access reviews cover every account. A workspace with one account keeps working as
+  before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
   Upgrade applies migration `0588_aws_accounts`.
-- People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**,
-  **Source**; it then replaces the connected HR systems, so there is one source at any time. Accounts that are
-  no person are left out and can be corrected, and a suspended or deleted account is a possible leaver until
-  someone confirms it. The connectors need no new permission
-  ([People from an identity provider](docs/connectors/people-joins-setup.md#people-from-an-identity-provider)). Upgrade applies migration
+- People can come from Google Workspace, Okta or Microsoft Entra ID. Choose the source under **People**, **Source**; it
+  then replaces the connected HR systems, so there is one source at any time. Accounts that are no person are left out
+  and can be corrected, and a suspended or deleted account is a possible leaver until someone confirms it. The
+  connectors need no new permission ([People from an identity
+  provider](docs/connectors/people-joins-setup.md#people-from-an-identity-provider)). Upgrade applies migration
   `0584_people_sources`.
 - Audit requests reach the people they wait on: a request is in its owner's My work until it is answered,
   requests nobody owns and prepared answers are in the program managers', and an answer that was sent is in the
@@ -173,11 +196,13 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   and what follows on it goes to the program managers. A sampled request goes by its number ("Sample 7") in
   every message that leaves the app and for AI assistants, because its title often names a person.
   Upgrade applies migration `0585_audit_request_notices`.
-- Notices about assignments and approvals now arrive. A member is told when an evidence request or a task is given
-  to them, when a policy, a change, a risk acceptance, a check exception or a decision on a vulnerability waits for
-  them, and when what they submitted was decided. Items one person hands over in one step arrive as a single
-  notice, and so do the requests the evidence schedule opens together. Settings already listed these notices, but
-  nothing sent them.
+- Notices about assignments and approvals now arrive. A member is told when an evidence request or a task is given to
+  them, when a policy, a change, a risk acceptance, a check exception or a decision on a vulnerability waits for them,
+  and when what they submitted was decided. Items one person hands over in one step arrive as a single notice, and so
+  do the requests the evidence schedule opens together. Settings already listed these notices, but nothing sent them.
+  With email set up, the notices about assignments, approvals, audit requests and access reviews are now also sent by
+  email as they happen, by default; only failed checks wait for the digest. Each member changes this under
+  **Settings**, **Notifications**, and administrators under **Defaults for members** there.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
   Upgrade applies migration `0579_access_review_notices`.
@@ -207,10 +232,10 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   When accounts come from Active Directory or LDAP, enter the shortest password your directory allows, because
   Okta does not enforce the length for them. A pass that rests on it says that it was entered and not checked.
   A policy, account or role the connector could not read in full is insufficient evidence, never a pass.
-- An audit engagement holds up to 300 records instead of 50, so the 93 controls of ISO 27001 Annex A or a whole
-  control register fit in one audit. Long lists in an engagement are shown 50 at a time, controls by title. Each record
-  shows the auditor's latest answer however long the feedback is, the handoff package carries up to 6,000 feedback
-  entries instead of 1,000, and its preview says when the package would be too large to download.
+- An audit engagement holds up to 300 records instead of 50, so the 93 controls of ISO 27001 Annex A, or a control
+  register of up to 300 controls, fit in one audit. Long lists in an engagement are shown 50 at a time, controls by
+  title. Each record shows the auditor's latest answer however long the feedback is, the handoff package carries up to
+  6,000 feedback entries instead of 1,000, and its preview says when the package would be too large to download.
 - The command menu does things as well as finding them: it lists what the open record or page offers, such as a
   status change, a new owner or a test run, and creates a risk, vendor, policy, incident or access review from any
   page. Each action is the screen's own button, so it asks for the same permission, form and confirmation.
@@ -222,6 +247,10 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   the member reads it and sends it from their own GitHub account. Internal members see it.
   `OPEN_COMPLIANCE_FEEDBACK` points it at your own address, for every member, or turns it off
   ([Send feedback](docs/self-hosting.md#send-feedback)).
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
+  account from Connectors, with its own organization audit log key if it has one, its own MongoDB Atlas
+  organization and its own Cloudflare account.
+- An approval or decision is refused when the record changed after it was opened.
 - Import from CSV on Risks, Vendors, Assets and People: each has a template and reads files of up to 1,000 rows.
   Before anything is saved, a review names each problem by its line and shows which records are already there.
   An import only adds records: one with the same name stays as it is, so the same file can be imported again.
@@ -237,8 +266,9 @@ anonymous access was never set. Nothing in your systems changed; the new result 
 - With Docker Compose, the app, the bundled database and the HTTPS proxy start again after a crash or a reboot, unless
   you stopped them.
 - After an update the browser no longer keeps showing the old interface. This first time, reload the page once.
-- `open-compliance-api sign-in-code` on the server gives an administrator who can no longer sign in a code. It never
-  makes a new member. [Sign-in and access](docs/sign-in-and-access.md) has the command.
+- `open-compliance-api sign-in-code` on the server gives an administrator who can no longer sign in a code that works
+  once, within 15 minutes. It does not apply with a server-wide identity provider. It never makes a new member.
+  [Sign-in and access](docs/sign-in-and-access.md) has the command.
 - Updates keep a copy of the database. Before an update applies new migrations, the app copies its database
   on the same PostgreSQL server as `<database>_before_<migration>`, without sign-in state, and keeps one copy,
   so an update can be undone by swapping two databases ([Undo an update](docs/workspace-recovery.md#undo-an-update)).
@@ -258,8 +288,6 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   the page now lists it with its label, person and time and says so, instead of not opening.
 - A field that picks a person, such as Assignee or Owner, no longer stays empty on a slow connection when the language
   settings arrive while the people load.
-- A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
-  in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.
@@ -287,13 +315,12 @@ anonymous access was never set. Nothing in your systems changed; the new result 
 - An auditor who completes an audit is told why the access ended, and the People register samples
   leave out an auditor whom the register knows only from signing in, and say how many were left out.
 - The offline check of a handoff package prints the last day of the period, not the day after it.
-- Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
-  address it was entered for.
+- Changing the server address of Auth0, Fleet, Jamf Pro, Kubernetes, Okta, PostHog, SentinelOne or Sentry asks for
+  its token or key again.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.
-- The answer to a data subject request and a breach notice can no longer be dated in the future.
-- Manual evidence for a period that ends in the future is refused.
-- The audit handoff package names the selected records it does not carry, such as vendors and incidents, in the export
-  panel, in `handoff.json` and in the signed manifest. The package format is unchanged.
+- The audit handoff package says which kinds of selected records it does not carry, and how many of each, such as
+  vendors and incidents, in the export panel, in `handoff.json` and in the signed manifest. The package format is
+  unchanged.
 - A finding whose retest finds the problem still open after a verified fix asks for remediation again.
 - A control review recorded shortly before its due day no longer keeps that day as the next review: it asks for the
   next date, or for **No next review**.
@@ -308,9 +335,10 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   scheduled time.
 - A failing test's task goes to its control's owner when the chosen owner has left or can no longer own it.
 - **Needs attention** opens in under a second in a workspace with thousands of records. It could take fifteen.
-- With `compose.https.yaml`, sign-in limits now count each visitor on their own instead of everyone together.
-- One public address may start 300 sign-ins at an identity provider in 15 minutes. A private address is not limited,
-  because it may be a proxy or an office network everybody comes through.
+- With `compose.https.yaml`, sign-in limits now count each visitor on their own.
+- The limit of 300 sign-ins at an identity provider from one public address in 15 minutes now also covers the
+  server-wide identity provider. A private address is left out, because it may be a proxy or an office network
+  everybody comes through.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.
@@ -321,10 +349,9 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   administrator whose role cannot open any check is no longer told about failed checks. An auditor invited before
   their access starts is told the date it opens, without the audit's name.
   Upgrade applies migration `0589_notification_no_access`.
-- The Trust Center's public forms limit each visitor as well as the whole workspace, so one visitor cannot use up
-  a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
-  records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
-  it. Upgrade applies migration `0587_trust_access_intake`.
+- The Trust Center's public forms now limit each visitor as well as the whole workspace, and repeated requests are
+  counted correctly. The cookie banner's consent records have a daily limit for each visitor, and the banner sends a
+  choice again when the server could not take it. Upgrade applies migration `0587_trust_access_intake`.
 - A single sign-on that is cancelled at the identity provider, or refused, leads back to the sign-in screen with a
   message instead of ending on an error answer. An administrator's SAML connection test leads back to the
   workspace settings.
@@ -336,16 +363,15 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   applies migration `0591_trust_document_access_confirmation`.
 - GitHub **Run now** for change approvals no longer refuses a window with more than 50 merged pull requests: it
   collects it in parts.
-- A failed scheduled run names its workspace, and one workspace that cannot start no longer holds up the others.
+- On shared installations, the server log names the workspace of a DigitalOcean run that records nothing, and
+  JumpCloud's schedule no longer spends its turns on a workspace whose run cannot start.
 - A connection that does not work at all reads **Not working**, apart from one that only needs attention.
+- ISO 27001 numbers no longer count retired records.
 - The test counts on Home are dated by the oldest result in them, not by the newest check of any connector.
 - Some long or wrong Turkish wording is corrected.
 - After a restore, a second app server starting at the same moment no longer fails to start.
-- Layout with larger text and on phones and tablets: titles, sidebar, Settings, filter bars, calendars and tabs.
-
-- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
-  account from Connectors, with its own organization audit log key if it has one, its own MongoDB Atlas
-  organization and its own Cloudflare account.
+- Titles, the sidebar, Settings, filter bars, calendars and tabs lay out correctly with larger text and on phones
+  and tablets.
 
 ## 0.1.5 (2026-12-20)
 

@@ -79,7 +79,7 @@ Pass the same overlay to the backup helper. The snapshot contains `database.dump
 
 On 0.1.5 and older, a backup of a server that keeps evidence on its own volume stops with "Private evidence
 archive is missing a database-referenced object" once retention or an erasure has deleted an uploaded file.
-`opencompliance update` takes a backup first, so the update stops too. The script of 0.2.0 leaves deleted files
+`opencompliance update` takes a backup first, so the update stops too, and so does the nightly backup. The script of 0.2.0 leaves deleted files
 out. Fetch only that script, then update.
 
 On a cloud install:
@@ -89,6 +89,8 @@ sudo git -C /opt/opencompliance/src fetch --depth 1 origin tag v0.2.0
 sudo git -C /opt/opencompliance/src checkout FETCH_HEAD -- scripts/workspace-recovery.sh
 sudo opencompliance update 0.2.0
 ```
+
+The update then reports the fetched script as "edited by hand" and puts it back as released. That is expected.
 
 With Docker Compose and `compose.evidence-store.yaml`, run this in your copy of the repository, take the backup
 as usual and then update:
