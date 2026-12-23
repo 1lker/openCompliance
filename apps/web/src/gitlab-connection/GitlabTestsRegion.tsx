@@ -18,6 +18,7 @@ type GitlabTestRow = {
   title: string;
   status: "ready" | "loading" | "unavailable";
   result: CheckResult | null;
+  isLapsed?: boolean;
   coverage: Coverage | null;
   coverageReasons: CoverageReason[];
   unsetSettings: string[];
@@ -117,6 +118,7 @@ export function buildGitlabTestRows(
         title,
         status: "ready",
         result: worstResult(counted.map((scope) => scope.result as CheckResult)),
+        isLapsed: counted.length === 0,
         coverage: worstCoverage(counted.map((scope) => COVERAGE_KINDS[scope.coverage])),
         coverageReasons: reasons,
         unsetSettings,
