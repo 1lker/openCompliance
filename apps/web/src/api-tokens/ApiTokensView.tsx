@@ -43,9 +43,8 @@ import ApiTokenValueDialog from "./ApiTokenValueDialog";
 import CreateApiTokenDrawer, { type CreateApiTokenPreset } from "./CreateApiTokenDrawer";
 import { apiTokenScopes, type ApiTokenRow, type NewApiToken } from "./transport";
 import { isFailure, useApiTokens, type ApiTokenFailure } from "./useApiTokens";
+import { CREATE_API_TOKEN_BUTTON_ID } from "../routes/createButtons";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-
-export const CREATE_API_TOKEN_BUTTON_ID = "create-api-token";
 
 type Task =
   | { kind: "revoke"; token: ApiTokenRow; error?: string }

@@ -12,7 +12,7 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, invalid, not_found, positive_id,
+    LARGEST_PAGE, PAGE_SIZE, invalid, not_found, positive_id,
     program_scope::{ScopeKind, lock_active_entries},
     text,
 };
@@ -760,6 +760,7 @@ pub struct RiskListQuery {
     rating: Option<RiskRatingFilter>,
     sort: Option<RiskSort>,
     page: Option<String>,
+    page_size: Option<usize>,
 }
 
 #[utoipa::path(
@@ -772,11 +773,12 @@ pub struct RiskListQuery {
         ("status" = inline(Option<RiskStatusFilter>), Query, description = "Only risks in this lifecycle or acceptance status"),
         ("rating" = inline(Option<RiskRatingFilter>), Query, description = "Only risks with this peak inherent rating"),
         ("sort" = inline(Option<RiskSort>), Query, description = "Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc"),
-        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before")
+        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
+        ("pageSize" = Option<usize>, Query, minimum = 1, maximum = 300, description = "Risks in one page; 30 when omitted")
     ),
     responses(
-        (status = 200, description = "Up to 30 retained risks readable by the active member, ordered by sort (newest first by default)", body = ProgramRiskPage),
-        (status = 400, description = "Invalid page cursor, search, filter, sort or page", body = ApiError),
+        (status = 200, description = "Up to pageSize retained risks readable by the active member, ordered by sort (newest first by default)", body = ProgramRiskPage),
+        (status = 400, description = "Invalid page cursor, search, filter, sort, page or page size", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 404, description = "Program risks unavailable for this role", body = ApiError),
@@ -797,9 +799,13 @@ pub async fn list(
     if before.is_some() && (page.is_some() || sort != RiskSort::Newest) {
         return Err(invalid());
     }
+    let page_size = query.page_size.unwrap_or(PAGE_SIZE);
+    if !(1..=LARGEST_PAGE).contains(&page_size) {
+        return Err(invalid());
+    }
     let offset = match page {
         Some(number) => (number - 1)
-            .checked_mul(PAGE_SIZE as i64)
+            .checked_mul(page_size as i64)
             .ok_or_else(invalid)?,
         None => 0,
     };
@@ -846,7 +852,7 @@ pub async fn list(
     )))
     .bind(&member.workspace_id)
     .bind(before)
-    .bind((PAGE_SIZE + 1) as i64)
+    .bind((page_size + 1) as i64)
     .bind(owner_scope)
     .bind(include_acceptances)
     .bind(search)
@@ -858,9 +864,9 @@ pub async fn list(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let has_more = risks.len() > PAGE_SIZE;
+    let has_more = risks.len() > page_size;
     if has_more {
-        risks.truncate(PAGE_SIZE);
+        risks.truncate(page_size);
     }
     let next_before = (has_more && sort == RiskSort::Newest)
         .then(|| risks.last().map(|risk| risk.id.clone()))
