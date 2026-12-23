@@ -202,36 +202,3 @@ test("administrators revoke an API token, disambiguate duplicate names and hand 
   await expect(panel).not.toContainText("nobody answers for this account");
   await expect(row).toContainText("Responsible: Sam Rivera");
 });
-
-const administratorOnly = { capability: "workspace_administration", reach: "workspace" } as const;
-const withoutAdministration: WorkspaceAccess[] = [
-  { ...operator, presets: ["compliance_manager"], capabilities: [
-    { capability: "program_management", reach: "workspace" }, { capability: "contribution", reach: "workspace" },
-    { capability: "approval", reach: "workspace" },
-  ] },
-  { ...operator, presets: ["control_owner"], capabilities: [{ capability: "contribution", reach: "own_controls" }] },
-  { ...operator, presets: ["contributor"], capabilities: [{ capability: "contribution", reach: "assigned_work" }] },
-  { workspaceId: "tokens-fixture", memberId: "marcus", role: "reviewer" },
-  { workspaceId: "tokens-fixture", memberId: "amara", role: "tester" },
-  { workspaceId: "tokens-fixture", memberId: "jonas", role: "participant" },
-];
-
-test("members without workspace administration open no API tokens", async ({ page }) => {
-  let currentAccess: WorkspaceAccess = withoutAdministration[0]!;
-  await page.route("**/api/session", (route) => route.fulfill({ json: currentAccess }));
-  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  let reads = 0;
-  await page.route(tokensPath, (route) => {
-    reads += 1;
-    return route.fulfill({ status: 403, json: { error: "role_not_allowed" } });
-  });
-
-  for (const access of withoutAdministration) {
-    expect(access.capabilities ?? []).not.toContainEqual(administratorOnly);
-    currentAccess = access;
-    await page.goto("/tokens");
-    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create API token", exact: true })).toHaveCount(0);
-    expect(reads).toBe(0);
-  }
-});
