@@ -43,22 +43,33 @@ export function PeekGuidance({ entry, result }: {
   );
 }
 
-export function GapGuidance({ entry, showScope = false }: { entry: TestCatalogEntry; showScope?: boolean }) {
-  const { t } = useTranslation("security-operations");
+/** The steps that settle a test's gaps, as text keys: only steps for a gap the collector named. */
+export function gapActions(entry: TestCatalogEntry): ReadonlySet<string> {
   const actions = new Set<string>();
   for (const scope of entry.scopes) {
-    if (scope.result !== "insufficient_evidence") continue;
+    if (scope.lapsed || scope.result !== "insufficient_evidence") continue;
     const scheduled = scheduledStep(scope.runReason);
     if (scheduled) actions.add(scheduled);
     for (const reason of scope.coverageReasons) actions.add(steps[reason]);
   }
+  return actions;
+}
+
+export function GapGuidance({ entry, showScope = false, stepsSaid = false }: {
+  entry: TestCatalogEntry;
+  showScope?: boolean;
+  /** The page's opening sentence already names the steps. */
+  stepsSaid?: boolean;
+}) {
+  const { t } = useTranslation("security-operations");
+  const actions = gapActions(entry);
   const provider = providerDisplay[entry.provider].label;
   const permissions = actions.has(steps.missing_permission) ? entry.permissions : [];
   const scope = entry.resourceScope.trim() || entry.current.checks.trim();
   return (
     <TightStack>
       {showScope && scope && <WrittenText>{t("tests.gapRead", { provider, scope })}</WrittenText>}
-      {[...actions].map((key) => <WrittenText key={key}>{t(key, { provider })}</WrittenText>)}
+      {!stepsSaid && [...actions].map((key) => <WrittenText key={key}>{t(key, { provider })}</WrittenText>)}
       {permissions.length > 0 && (
         <WrittenText>{t("tests.permissionsTitle")} · {permissions.join(", ")}</WrittenText>
       )}

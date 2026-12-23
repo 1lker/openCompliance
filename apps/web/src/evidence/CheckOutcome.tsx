@@ -30,7 +30,9 @@ export function CheckOutcome({ check, access }: { check: Check; access?: Workspa
   const date = formatDate(check.checkedAt);
   const reasons = check.status === "insufficient_evidence" ? check.source?.coverageReasons ?? [] : [];
   const gap = reasons.length > 0
-    ? reasonText(reasons, check.source?.unsetSettings, check.source?.overlappingSettings) : undefined;
+    ? reasonText(reasons, check.source?.unsetSettings, check.source?.overlappingSettings)
+    // A script gives its reason in its own words.
+    : check.status === "insufficient_evidence" ? check.selfReported?.coverageReason?.trim() || undefined : undefined;
   const found = leadFinding(check);
   const reason = found ?? gap;
   const counted = findingSentence(check);

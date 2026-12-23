@@ -152,10 +152,23 @@ export function scopeReason(scope: TestScopeState, ruleId?: string) {
 /** The target ID the API gives the one row that stands for AWS accounts an auditor is not shown. */
 const UNSHARED_ACCOUNTS = "not-shared";
 
+/** Whether the row stands for AWS accounts an auditor is not shown. */
+export const isUnshared = (scope: TestScopeState) => scope.targetId === UNSHARED_ACCOUNTS;
+
+/** Whether no run has read the target yet: its date is the day it was added or came back into scope, not a run's. */
+export function isUnreadTarget(scope: TestScopeState): boolean {
+  return scope.checkId == null && scope.result === "insufficient_evidence" && scope.coverage === "unknown" && scope.runReason == null;
+}
+
+/** When a run read the target, or null where its date is not a run's (not read yet, or not shared with an auditor). */
+export function readDate(scope: TestScopeState): string | null {
+  return isUnreadTarget(scope) || isUnshared(scope) ? null : scope.checkedAt;
+}
+
 /** Whether only accounts an auditor is not shown hold the test back: no cause or step can be told then. */
 export function heldBackByUnsharedAccounts(entry: TestCatalogEntry) {
   const gaps = entry.scopes.filter((scope) => scope.result === "insufficient_evidence");
-  return gaps.length > 0 && gaps.every((scope) => scope.targetId === UNSHARED_ACCOUNTS);
+  return gaps.length > 0 && gaps.every(isUnshared);
 }
 
 /**
@@ -180,7 +193,7 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
           {!headingSays && (scope.lapsed
             ? <Text color="secondary">{translate("tests.noCurrentResult")}</Text>
             : <CheckResultBadge result={scope.result} />)}
-          {showTarget && (scope.targetId === UNSHARED_ACCOUNTS
+          {showTarget && (isUnshared(scope)
             ? <Text type="supporting">{translate("tests.unsharedAwsAccounts")}</Text>
             : <MachineText type="supporting">{scope.targetName}</MachineText>)}
         </InlineRow>
@@ -225,7 +238,7 @@ export function resultReason(entry: TestCatalogEntry): string | undefined {
   }
   if (result !== "insufficient_evidence") return undefined;
   for (const scope of entry.scopes) {
-    if (scope.result !== "insufficient_evidence") continue;
+    if (scope.lapsed || scope.result !== "insufficient_evidence") continue;
     const reason = scopeReason(scope, entry.ruleId);
     if (reason) return reason;
   }

@@ -39,7 +39,7 @@ export function partOf(detail: string): { text: string; passed?: boolean } {
  * Whether a check's summary only restates its test: it opens with the test's own name ("No S3 bucket allows public
  * access for AWS account …") or is the rule itself, so under a failure it would read as a pass.
  */
-export function restatesTest(check: Pick<Check, "title" | "description" | "rule">): boolean {
+function restatesTest(check: Pick<Check, "title" | "description" | "rule">): boolean {
   const description = check.description?.trim().toLocaleLowerCase() ?? "";
   return description.startsWith(check.title.trim().toLocaleLowerCase())
     || (check.rule != null && description === check.rule.trim().toLocaleLowerCase());
@@ -76,8 +76,8 @@ export function summaryBesideRule(check: Pick<Check, "description" | "rule">): {
 /** Connectors whose failed checks are summarised by what the run found, not by what the test looks at. */
 const FINDING_PROVIDERS: ReadonlySet<string> = new Set(["email_domain", "entra", "okta"]);
 
-/** Single rules of other connectors that do the same, by the start of their check IDs. */
-const FINDING_CHECK_IDS = ["github-approval-", "slack-owner-admin-count-"];
+/** Single rules of other connectors that do the same, by the start of their check IDs; the public demo's have no source. */
+const FINDING_CHECK_IDS = ["github-approval-", "slack-owner-admin-count-", "demo-change-"];
 
 /**
  * Rules left out of their connector's: Okta's administrator rule names who it looked at, and its super administrator
@@ -97,10 +97,31 @@ function summaryStatesFinding(check: Check): boolean {
     || (check.source != null && FINDING_PROVIDERS.has(check.source.provider));
 }
 
+/**
+ * The whole summary that email domain and GitHub approval checks carried until 12 December 2026. It names the test and
+ * the domain or pull request and nothing that was found, and stored checks keep it.
+ */
+const OLD_NEUTRAL_SUMMARIES = [
+  /^(?:SPF record published at|SPF final all mechanism of|SPF DNS lookups needed by|DKIM keys published for|DKIM key strength for|DMARC record covering|DMARC policy applying to|DMARC subdomain policy of|DMARC \S+ report address of|DMARC report destinations of) \S+\.$/,
+  /^Parked domain \S+ refuses mail\.$/,
+  /^(?:Approval evidence for GitHub|Synthetic approval evidence for) pull request #\d+\.$/,
+];
+
 /** What a failed check found, for its own page: its summary counts only when its source writes a finding there. */
 export function openingFinding(check: Check): Finding | undefined {
-  return failingFinding(summaryStatesFinding(check) ? check : { ...check, description: "" });
+  if (!summaryStatesFinding(check)) return failingFinding({ ...check, description: "" });
+  return check.source?.provider === "email_domain" ? emailDomainFinding(check) : failingFinding(check);
 }
+
+/** What a failed email domain test found. A finding may open with the test's name there: "DKIM key strength for … is below …". */
+export function emailDomainFinding(check: FindingInput): Finding | undefined {
+  return failingFinding(check, true);
+}
+
+/** The parts of a check, or of a connector's own result, that its finding is read from. */
+type FindingInput = Pick<Check, "title" | "description" | "rule"> & {
+  observations: readonly Pick<Check["observations"][number], "label" | "detail">[];
+};
 
 /** What a failed check found: the finding in words, where it was read, and those observations (none for a summary). */
 export type Finding = { text: string; from: "parts" | "summary" | "observation"; observations: string[] };
@@ -110,9 +131,7 @@ export type Finding = { text: string; from: "parts" | "summary" | "observation";
  * states the finding, or its only observation. Undefined when none of them can tell (a summary that only restates the
  * test, over several observations that do not say which one failed).
  */
-export function failingFinding(check: Pick<Check, "title" | "description" | "rule"> & {
-  observations: readonly Pick<Check["observations"][number], "label" | "detail">[];
-}): Finding | undefined {
+function failingFinding(check: FindingInput, mayOpenWithTitle = false): Finding | undefined {
   const failing = check.observations
     .map((observation) => ({ observation, part: partOf(observation.detail) }))
     .filter(({ part }) => part.passed === false);
@@ -124,7 +143,9 @@ export function failingFinding(check: Pick<Check, "title" | "description" | "rul
     };
   }
   const description = check.description?.trim() ?? "";
-  if (description && !restatesTest(check)) return { text: description, from: "summary", observations: [] };
+  const isNeutral = OLD_NEUTRAL_SUMMARIES.some((summary) => summary.test(description))
+    || (!mayOpenWithTitle && restatesTest(check));
+  if (description && !isNeutral) return { text: description, from: "summary", observations: [] };
   const only = check.observations.length === 1 ? check.observations[0]! : undefined;
   const text = only ? partOf(only.detail).text.trim() : "";
   return only && text ? { text, from: "observation", observations: [only.label] } : undefined;

@@ -76,8 +76,6 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
    * - `"log"`: `density="compact"`, in-row controls `size="sm"` for logs and run histories.
    */
   kind?: RegisterTableKind;
-  /** Group the cells of each event into a separate frame. */
-  frameRows?: boolean;
   data: readonly T[];
   columns: TableColumn<T>[];
   /**
@@ -487,7 +485,6 @@ function wideTableOverflows(container: HTMLElement, checkCells: boolean): boolea
  */
 export function RegisterTable<T extends Record<string, unknown>>({
   kind = "records",
-  frameRows = false,
   data,
   columns,
   narrowColumns,
@@ -967,7 +964,6 @@ export function RegisterTable<T extends Record<string, unknown>>({
         ref={observeContainer}
         className="oc-whole-times oc-register-table"
         data-oc-kind={kind}
-        data-oc-frame-rows={frameRows && data.length > 0 ? "true" : undefined}
         data-oc-column-headers={hidesHeaderRow || hidesHeaderLabel ? undefined : "true"}
         data-oc-gutter-selection={gutterSelection ? "true" : undefined}
         data-oc-select-all-only={hidesHeaderLabel ? "true" : undefined}
