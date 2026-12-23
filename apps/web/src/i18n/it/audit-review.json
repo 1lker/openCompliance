@@ -683,6 +683,7 @@
   "managementReviewNavigation": "Navigazione tra i riesami di direzione",
   "managementReview": "Riesame di direzione",
   "managementReviewMarkedComplete": "Riesame di direzione contrassegnato come completato.",
+  "dateAfterToday": "La data non può essere successiva a oggi (UTC).",
   "completeRequiredReviewTopicsFirst": "Completare prima gli argomenti obbligatori del riesame",
   "addressEachRequiredTopicOrMarkItNot": "Prima di completare il riesame, trattare ogni argomento obbligatorio o motivarne la non applicabilità.",
   "cannotMarkManagementReviewComplete": "Impossibile segnare il riesame di direzione come completato",

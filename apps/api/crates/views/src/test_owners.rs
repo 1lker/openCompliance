@@ -64,6 +64,10 @@ pub struct TestOwner {
     chosen_by: Option<PersonRef>,
     #[schema(required = true)]
     chosen_at: Option<DateTime<Utc>>,
+    /// The main control's owner, who gets the test's tasks when the chosen owner cannot: a member
+    /// who left, or whose role may no longer own remediation.
+    #[serde(skip)]
+    control_owner: Option<String>,
 }
 
 impl NamesPeople for TestOwner {
@@ -148,6 +152,7 @@ pub async fn owners(
                 control,
                 chosen_by: Some(row.chosen_by.0.clone()),
                 chosen_at: Some(row.chosen_at),
+                control_owner: main.map(|row| row.person.0.id.clone()),
             })
         } else {
             main.map(|row| TestOwner {
@@ -156,6 +161,7 @@ pub async fn owners(
                 control,
                 chosen_by: None,
                 chosen_at: None,
+                control_owner: None,
             })
         };
         if let Some(owner) = owner {
@@ -218,6 +224,11 @@ pub(crate) async fn custom_test_owners(
             } else {
                 OwnerSource::Control
             };
+            let control_owner = row
+                .control_owner
+                .as_ref()
+                .map(|owner| owner.0.id.clone())
+                .filter(|_| row.chosen.is_some());
             let owner = TestOwner {
                 person: row.chosen.or(row.control_owner)?.0,
                 source,
@@ -227,6 +238,7 @@ pub(crate) async fn custom_test_owners(
                     .map(|(control_id, title)| OwnerControl { control_id, title }),
                 chosen_by: row.chosen_by.map(|by| by.0),
                 chosen_at: row.chosen_at,
+                control_owner,
             };
             Some((row.rule_id, owner))
         })
@@ -404,7 +416,15 @@ pub async fn open_tasks_for_failing_tests(pool: &sqlx::PgPool) -> Result<usize, 
     .await?;
     let mut opened = 0;
     for workspace in workspaces {
-        opened += open_for_workspace(pool, &workspace).await?;
+        // One workspace's error must not keep the others without their tasks.
+        match open_for_workspace(pool, &workspace).await {
+            Ok(count) => opened += count,
+            Err(error) => tracing::warn!(
+                %error,
+                workspace,
+                "Remediation tasks for a workspace's failing tests could not be opened"
+            ),
+        }
     }
     Ok(opened)
 }
@@ -449,16 +469,16 @@ pub async fn open_for_workspace(
         else {
             continue;
         };
-        if crate::remediation_tasks::store::open_for_failed_check(
-            pool,
-            workspace,
-            owner.member_id(),
-            &check_id,
-        )
-        .await?
-        .is_some()
-        {
-            opened += 1;
+        for member_id in std::iter::once(owner.member_id()).chain(owner.control_owner.as_deref()) {
+            if crate::remediation_tasks::store::open_for_failed_check(
+                pool, workspace, member_id, &check_id,
+            )
+            .await?
+            .is_some()
+            {
+                opened += 1;
+                break;
+            }
         }
     }
     Ok(opened)
