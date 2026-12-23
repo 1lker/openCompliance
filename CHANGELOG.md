@@ -169,6 +169,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
   records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
   it. Upgrade applies migration `0587_trust_access_intake`.
+- Members who manage the program are told when a visitor asks for documents of the Trust Center, and a tester is told
+  when a finding is assigned to them. The notice about a visitor repeats nothing the visitor wrote, and requests that
+  follow it within an hour arrive together.
 
 ## 0.1.5 (2026-12-20)
 

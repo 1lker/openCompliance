@@ -28,8 +28,11 @@ use crate::{
     errors::{self, conflict, invalid, not_found},
     evidence_documents,
     limits::{BODY_LIMIT_2K, BODY_LIMIT_8K, TEXT_MAX, TITLE_MAX},
+    notices::{self, Approvers, Change},
+    notification_events::{ACCESS_REQUEST_TARGET, NotificationEventKind},
     outbound_mail::Mailer,
     people::{PersonRef, person_json},
+    route_guard::MANAGE_PROGRAM,
     valid_id,
     validation::{optional_text, single_line_text, valid_email},
 };
@@ -54,6 +57,8 @@ const LIST_LIMIT: i64 = 200;
 /// is read.
 const MAX_WATERMARK_BYTES: usize = crate::evidence_store::MAX_OBJECT_BYTES;
 const REQUEST_ID_LEN: usize = 32;
+/// How long further requests wait after a notice about one, to go out together.
+const ACCESS_NOTICE_HOURS: i32 = 1;
 
 const EVENT_APPROVED: &str = "trust_center_access_approved";
 const EVENT_DECLINED: &str = "trust_center_access_declined";
@@ -599,6 +604,7 @@ pub async fn approve(
     .await
     .map_err(errors::database_input)?;
     record_event(&mut tx, &member, EVENT_APPROVED, &id).await?;
+    drop_waiting_notice(&mut tx, &member.workspace_id, &id).await?;
 
     let request = load_request(&mut tx, &member.workspace_id, &id)
         .await?
@@ -658,6 +664,7 @@ pub async fn decline(
     .await
     .map_err(errors::database_input)?;
     record_event(&mut tx, &member, EVENT_DECLINED, &id).await?;
+    drop_waiting_notice(&mut tx, &member.workspace_id, &id).await?;
     let request = load_request(&mut tx, &member.workspace_id, &id)
         .await?
         .ok_or_else(not_found)?;
@@ -888,6 +895,7 @@ pub async fn create(
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
 
+    let is_new = existing.is_none();
     let request_id = match existing {
         Some(id) => {
             // A new submission from the same address replaces the details the operator reads and
@@ -945,6 +953,9 @@ pub async fn create(
         Some(_) => approve_by_domain(&mut tx, &slug, &request_id, &email).await?,
         None => None,
     };
+    if is_new && approval.is_none() {
+        tell_managers(&mut tx, &slug, &request_id).await?;
+    }
     let logo = match &approval {
         Some(_) => open_compliance_core::workspace_logo::load(&mut tx, &slug)
             .await
@@ -1118,8 +1129,73 @@ async fn return_to_pending(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
+        tell_managers(&mut tx, slug, id).await?;
     }
     tx.commit().await.map_err(errors::database_unavailable)
+}
+
+/// Tells those who decide on access that a request waits for them. The visitor has not proved who they
+/// are, so the notice repeats nothing they wrote. Requests that follow a notice within
+/// [`ACCESS_NOTICE_HOURS`] wait for its end and go out as one, so a public form cannot flood anyone.
+async fn tell_managers(
+    connection: &mut PgConnection,
+    slug: &str,
+    request_id: &str,
+) -> Result<(), AppError> {
+    notices::approval_asked(
+        connection,
+        Change {
+            workspace: slug,
+            actor: None,
+            kind: ACCESS_REQUEST_TARGET,
+            id: request_id,
+            title: "Trust Center access request",
+            link: "/trust-center?section=access",
+        },
+        NotificationEventKind::ApprovalRequested,
+        "new",
+        Approvers::All(MANAGE_PROGRAM),
+        &[],
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    sqlx::query(
+        "UPDATE notification_events event
+         SET next_attempt_at = last.processed_at + make_interval(hours => $4)
+         FROM (SELECT max(processed_at) AS processed_at FROM notification_events
+               WHERE workspace_id = $1 AND target_kind = $2) last
+         WHERE event.workspace_id = $1 AND event.target_kind = $2 AND event.target_id = $3
+           AND event.processed_at IS NULL
+           AND last.processed_at > statement_timestamp() - make_interval(hours => $4)",
+    )
+    .bind(slug)
+    .bind(ACCESS_REQUEST_TARGET)
+    .bind(request_id)
+    .bind(ACCESS_NOTICE_HOURS)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
+/// Drops the notice about a request that was decided before it went out.
+async fn drop_waiting_notice(
+    connection: &mut PgConnection,
+    workspace: &str,
+    request_id: &str,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "DELETE FROM notification_events
+         WHERE workspace_id = $1 AND target_kind = $2 AND target_id = $3
+           AND processed_at IS NULL AND attempts = 0",
+    )
+    .bind(workspace)
+    .bind(ACCESS_REQUEST_TARGET)
+    .bind(request_id)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
 }
 
 /// The subject and plain-text body of the email that carries a link approved by domain.

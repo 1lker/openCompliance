@@ -809,6 +809,8 @@
     "searchLoaded": "Geladene Benachrichtigungen durchsuchen",
     "searchLoadedPlaceholder": "Benachrichtigungen durchsuchen",
     "trustQuestionnaire": "Neuer Sicherheitsfragebogen aus dem Trust Center",
+    "trustAccess_one": "Neue Zugriffsanfrage im Trust Center",
+    "trustAccess_other": "{{value}} neue Zugriffsanfragen im Trust Center",
     "new": "Neu",
     "couldNotMarkTheNotificationAs": "Benachrichtigung konnte nicht als gelesen markiert werden. Versuchen Sie es erneut.",
     "hideChecks": "Prüfungen ausblenden",

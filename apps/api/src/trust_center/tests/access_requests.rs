@@ -456,6 +456,44 @@ async fn expiry_decline_limits_and_other_workspaces() {
         StatusCode::ACCEPTED
     );
     let declined_id = pending_id(&fx, "buyer@two.example").await;
+    // Those who decide are told once for each request, without anything the visitor wrote. A request
+    // that follows a notice waits an hour for others, and its notice goes when it is decided first.
+    sqlx::query(
+        "UPDATE notification_events SET processed_at = statement_timestamp()
+         WHERE workspace_id = $1 AND target_id = $2",
+    )
+    .bind(&fx.workspace)
+    .bind(&declined_id)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    for email in ["buyer@two.example", "buyer@later.example"] {
+        assert_eq!(
+            ask(&fx, &slug, email, &[&private_id]).await.0,
+            StatusCode::ACCEPTED
+        );
+    }
+    let later_id = pending_id(&fx, "buyer@later.example").await;
+    let notices = || async {
+        sqlx::query_as::<_, (String, String, bool)>(
+            "SELECT target_id, target_title, next_attempt_at > statement_timestamp()
+             FROM notification_events
+             WHERE workspace_id = $1 AND target_kind = 'trust_center_access_request' ORDER BY id",
+        )
+        .bind(&fx.workspace)
+        .fetch_all(&fx.pool)
+        .await
+        .unwrap()
+    };
+    let title = "Trust Center access request".to_owned();
+    let told = (declined_id.clone(), title.clone(), false);
+    assert_eq!(
+        notices().await,
+        [told.clone(), (later_id.clone(), title, true)]
+    );
+    let (status, body) = decide(&fx, &later_id, "decline", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(notices().await, [told]);
     let (status, declined) = decide(
         &fx,
         &declined_id,

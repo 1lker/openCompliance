@@ -809,6 +809,8 @@
     "searchLoaded": "読み込んだ通知を検索",
     "searchLoadedPlaceholder": "通知を検索",
     "trustQuestionnaire": "トラストセンターから新しいセキュリティ質問票が届きました",
+    "trustAccess_one": "トラストセンターに新しいアクセスリクエストがあります",
+    "trustAccess_other": "トラストセンターに新しいアクセスリクエストが{{value}}件あります",
     "new": "新着",
     "couldNotMarkTheNotificationAs": "通知を既読にできませんでした。再試行してください。",
     "hideChecks": "チェックを隠す",

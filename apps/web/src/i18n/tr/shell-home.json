@@ -809,6 +809,8 @@
     "searchLoaded": "Yüklenen bildirimlerde ara",
     "searchLoadedPlaceholder": "Bildirimlerde ara",
     "trustQuestionnaire": "Güven Merkezi üzerinden yeni bir güvenlik anketi geldi",
+    "trustAccess_one": "Güven Merkezinde yeni bir erişim isteği var",
+    "trustAccess_other": "Güven Merkezinde {{value}} yeni erişim isteği var",
     "new": "Yeni",
     "couldNotMarkTheNotificationAs": "Bildirim okundu olarak işaretlenemedi. Tekrar deneyin.",
     "hideChecks": "Doğrulamaları gizle",
