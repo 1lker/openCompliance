@@ -14,6 +14,7 @@ import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS, type CheckResult } from "../ui/status/CheckResultBadge";
 import { COVERAGE_FORMS, coverageBesideResult } from "../ui/status/CoverageText";
+import { RESULT_TONES } from "../ui/status/resultTones";
 import type { ConnectorTestRow } from "./connectorTestRow";
 import { asSentence, connectorText } from "./connectorText";
 import { CountedRows, useCountedRow } from "./countedRows";
@@ -41,6 +42,8 @@ export type ConnectorReads = {
   gap?: string | null;
   /** Null when no run is scheduled; left out by a connector that has no schedule. */
   nextRunAt?: string | null;
+  /** The page has no rows to give yet: its results load, or could not be read, which a notice on the page says. */
+  pending?: "loading" | "unavailable";
 };
 
 /** Whether the page's notice already says why this test is short of decided, with the step that settles it. */
@@ -60,6 +63,7 @@ export type ConnectorPageResults = {
     nextRunAt?: string | null;
     /** `isAnyAttempt`: the page knows that the last attempt failed, which may not have been a run. */
     latestRun: { failure?: unknown; isAnyAttempt?: boolean } | null;
+    pending?: ConnectorReads["pending"];
   };
   /** What a run that did read left out. */
   gap?: string | null;
@@ -110,8 +114,12 @@ function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[], list
         : reads.nextRunAt ? say("next", { date: formatDate(reads.nextRunAt) }) : say("unscheduled");
   const join = (...parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(" ") || undefined;
 
-  if (rows.some((row) => !isReady(row))) {
-    return { lead: say(rows.some((row) => row.status === "unavailable") ? "unavailable" : "loading"), rest: join(next) };
+  if (reads.pending || rows.some((row) => !isReady(row))) {
+    const waits = reads.pending ?? (rows.some((row) => row.status === "unavailable") ? "unavailable" : "loading");
+    // A failed read has its own notice on the page, so beside the disconnect only the loading is said.
+    return reads.disconnected
+      ? { lead: say("disconnected", { name: reads.name }), rest: join(waits === "loading" && say(waits)) }
+      : { lead: say(waits), rest: join(next) };
   }
   const results = failed > 0 && insufficient > 0
     ? say("failedAndInsufficient", { count: insufficient, failed: formatCount(failed), insufficient: formatCount(insufficient), total })
@@ -168,10 +176,6 @@ export function ConnectorOutcome({ reads, rows: listed }: { reads: ConnectorRead
   );
 }
 
-const TONES = {
-  failed: "danger", insufficient_evidence: "gap", passed: "good", not_run: "idle", not_applicable: "idle",
-} as const satisfies Record<CheckResult, string>;
-
 type TestRowsProps = {
   rows: readonly ConnectorTestRow[];
   /** Why a row's result is short of decided, where the page's notice does not say it already. */
@@ -214,7 +218,7 @@ function useTestRow({ rows, reasonOf, settingsNamed, isReasonNamed, withTime }: 
       <ProofRow
         key={item.id ?? item.ruleId}
         // A result that counts nowhere is said in words and asks for nothing.
-        tone={item.isUncounted ? "idle" : TONES[item.result ?? "not_run"]}
+        tone={item.isUncounted ? "idle" : RESULT_TONES[item.result ?? "not_run"]}
         title={testTitle(item.title)}
         href={item.openRecords ? undefined : testHref(item.ruleId)}
         onOpen={item.openRecords}
@@ -297,12 +301,12 @@ export function ConnectorResults({ name, rows, reasonOf, settingsNamed, isReason
   name: string;
   children?: ReactNode;
 }) {
-  const { disconnected, running, nextRunAt, latestRun } = connection;
+  const { disconnected, running, nextRunAt, latestRun, pending } = connection;
   const body = (shown: readonly ConnectorTestRow[]) => (
     <>
       <ConnectorOutcome
         rows={shown}
-        reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), isAnyAttempt: latestRun?.isAnyAttempt, nextRunAt }}
+        reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), isAnyAttempt: latestRun?.isAnyAttempt, nextRunAt, pending }}
       />
       <OutcomeBody>
         <ConnectorTestGroups rows={shown} reasonOf={reasonOf} settingsNamed={settingsNamed} isReasonNamed={isReasonNamed} withTime={withTime} />

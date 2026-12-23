@@ -2113,7 +2113,6 @@
       "githubUnavailable": "GitHub est indisponible. Réessayez plus tard.",
       "collectionFailed": "Impossible de collecter les données de cette période. Réessayez.",
       "dateCollection": "Collecte par période",
-      "windowHint": "Collectez les pull requests GitHub de la période choisie.",
       "backfillHint": "Ce rattrapage utilise la connexion GitHub actuelle.",
       "cutoffBefore": "Choisissez une limite antérieure au <date/>.",
       "midnight": "Les dates calendaires correspondent à minuit UTC.",

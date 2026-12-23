@@ -2073,7 +2073,6 @@
       "githubUnavailable": "GitHub is unavailable. Try again later.",
       "collectionFailed": "Could not collect this window. Try again.",
       "dateCollection": "Date-window collection",
-      "windowHint": "Collect GitHub pull requests for the selected dates.",
       "backfillHint": "This backfill uses the current GitHub connection.",
       "cutoffBefore": "Choose a cutoff before <date/>.",
       "midnight": "Calendar dates use midnight UTC.",

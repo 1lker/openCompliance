@@ -2073,7 +2073,6 @@
       "githubUnavailable": "GitHub ist nicht verfügbar. Versuchen Sie es später erneut.",
       "collectionFailed": "Dieser Zeitraum konnte nicht erfasst werden. Versuchen Sie es erneut.",
       "dateCollection": "Zeitraum erfassen",
-      "windowHint": "GitHub-Pull-Requests für den gewählten Zeitraum erfassen.",
       "backfillHint": "Diese Nacherfassung verwendet die aktuelle Verbindung zu GitHub.",
       "cutoffBefore": "Wählen Sie einen Stichtag vor dem <date/>.",
       "midnight": "Kalendertage beginnen um Mitternacht UTC.",

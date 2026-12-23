@@ -2073,7 +2073,6 @@
       "githubUnavailable": "GitHub is niet beschikbaar. Probeer het later opnieuw.",
       "collectionFailed": "Kan voor deze periode geen gegevens verzamelen. Probeer het opnieuw.",
       "dateCollection": "Gegevens verzamelen voor een periode",
-      "windowHint": "Verzamel GitHub-pull requests voor de gekozen periode.",
       "backfillHint": "Voor deze aanvulling wordt de huidige verbinding met GitHub gebruikt.",
       "cutoffBefore": "Kies een eindtijd vóór <date/>.",
       "midnight": "Voor kalenderdatums geldt middernacht UTC.",

@@ -2073,7 +2073,6 @@
       "githubUnavailable": "GitHub’a erişilemiyor. Daha sonra tekrar deneyin.",
       "collectionFailed": "Bu zaman aralığının verileri toplanamadı. Tekrar deneyin.",
       "dateCollection": "Tarih aralığına göre veri toplama",
-      "windowHint": "Seçtiğiniz tarih aralığındaki GitHub çekme isteklerini toplayın.",
       "backfillHint": "Eksik veriler mevcut GitHub bağlantısıyla toplanır.",
       "cutoffBefore": "<date/> tarihinden önce bir bitiş zamanı seçin.",
       "midnight": "Takvim tarihlerinde UTC saatine göre gece yarısı esas alınır.",

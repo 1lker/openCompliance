@@ -549,6 +549,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Cloud organization these are the projects its last complete read found, and any found since, also when the run stopped
   before it came to one. Passed tests, control figures and framework progress can drop until the next run
   reads it. Upgrade applies migration `0628_cloud_targets_never_read`.
+- **Run again** on GitHub also reads the pull requests merged since the last collection, for every selected
+  repository, so change approvals, coverage and the last complete run move with it. Until now only the schedule
+  read them. The next scheduled run follows one interval later. It works with the schedule off too.
+  In the panel of the change approval test, **Run again** starts the same run instead of asking for dates.
+- After GitHub is disconnected, its page no longer shows an earlier pass when the results cannot be read again, and
+  every connector's page says that it is disconnected while its results still load. On GitLab, a project taken out
+  of scope no longer keeps a test failed because its last run read its merge requests in several parts.
 
 ## 0.2.0 (2026-12-23)
 
