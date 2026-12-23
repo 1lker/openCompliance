@@ -28,19 +28,21 @@ BEGIN
 END
 $$;
 
--- The same at the end of a run that began at `read_from` and read all of `targets`. When another one
--- was read since, the settings changed under the run, so it says nothing. What the run ends has left
--- since the run began, by the clock that times the runs: the next run on it then began later, however
--- the server's clock and the database's differ.
+-- The same at the end of a run that began at `read_from` and read all of `targets`. When a run that
+-- began later read another one, the settings changed under this run, so it says nothing. What the run
+-- ends has left since the run began, by the clock that times the runs: the next run on it then began
+-- later, however the server's clock and the database's differ.
 CREATE FUNCTION note_connector_run_targets(
     workspace text, provider_name text, targets text[], read_from timestamptz
 ) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM live_connector_heads head
+        JOIN connector_check_records later USING (workspace_id, check_id)
         WHERE (head.workspace_id, head.provider) = (workspace, provider_name)
           AND NOT head.target_id = ANY(targets) AND head.target_id NOT LIKE 'prowler:%'
-          AND head.rule_id NOT LIKE 'custom.%' AND head.checked_at > read_from
+          AND head.rule_id NOT LIKE 'custom.%'
+          AND (later.record #>> '{run,startedAt}')::timestamptz > read_from
     ) THEN
         RETURN;
     END IF;
@@ -53,14 +55,18 @@ BEGIN
 END
 $$;
 
--- Kept by the table of the email domains, whichever code changes it.
+-- Kept by the table of the email domains, whichever code changes it. Nothing reads a domain while it is
+-- gone, so whatever was read since it left counts once it is listed again.
 CREATE FUNCTION note_email_domain_listed() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF TG_OP = 'DELETE' THEN
         PERFORM connector_targets_gone(OLD.workspace_id, 'email_domain', ARRAY[OLD.name]);
     ELSE
         PERFORM connector_targets_back(
-            NEW.workspace_id, 'email_domain', ARRAY[NEW.name], statement_timestamp());
+            NEW.workspace_id, 'email_domain', ARRAY[NEW.name], known.left_at)
+        FROM connector_repositories_left known
+        WHERE (known.workspace_id, known.provider, known.repository_id)
+              = (NEW.workspace_id, 'email_domain', NEW.name);
     END IF;
     RETURN NULL;
 END

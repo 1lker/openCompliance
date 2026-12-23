@@ -705,7 +705,7 @@ pub fn left_by_aws_account(
 
 /// SQL condition: the result recorded for `target` at `checked_at` is one its source left behind: an
 /// AWS account ([`left_by_aws_account`]), a repository a member took out of scope, or a subscription,
-/// project, email domain or account no longer read ([`note_targets`]). Its callers ask
+/// project, email domain or account no longer read ([`note_run_targets`]). Its callers ask
 /// about results that did not pass: back in scope, such a result of a GitHub pull request counts at once and
 /// one of the repository itself from its next run. What is left behind asks nothing of anyone.
 pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &str) -> String {
@@ -787,26 +787,6 @@ fn latest_runs() -> String {
     )
 }
 
-/// Records which subscriptions, projects or accounts a connector reads, from `read_from` on. The results
-/// of one it no longer reads count no more ([`left_behind`]); one that is back counts from its next
-/// run.
-pub async fn note_targets(
-    connection: &mut PgConnection,
-    workspace: &str,
-    provider: Provider,
-    targets: &[String],
-    read_from: DateTime<Utc>,
-) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT note_connector_targets($1, $2, $3, $4)")
-        .bind(workspace)
-        .bind(provider.as_str())
-        .bind(targets)
-        .bind(read_from)
-        .execute(connection)
-        .await
-        .map(|_| ())
-}
-
 /// Records that a run begun at `read_from` reads these targets, without a word on any other: one that
 /// had left before then is back.
 pub async fn note_targets_read(
@@ -826,8 +806,10 @@ pub async fn note_targets_read(
         .map(|_| ())
 }
 
-/// [`note_targets`] at the end of a run that began at `read_from` and read all of `targets`. When
-/// something else was read since, the settings changed under the run, and it says nothing.
+/// Records which subscriptions, projects or accounts a connector reads, at the end of a run that began
+/// at `read_from` and read all of `targets`. The results of one it no longer reads count no more
+/// ([`left_behind`]); one that is back counts from this run. When a run that began later read something
+/// else, the settings changed under this run, and it says nothing.
 pub async fn note_run_targets(
     connection: &mut PgConnection,
     workspace: &str,
@@ -845,7 +827,7 @@ pub async fn note_run_targets(
         .map(|_| ())
 }
 
-/// [`note_targets`] for the targets a connector's settings name, when its schedule starts: the server
+/// [`note_run_targets`] for the targets a connector's settings name, when its schedule starts: the server
 /// starts it again after every change of the settings. False when nothing was recorded, because this
 /// installation is paused.
 pub async fn note_configured_targets(

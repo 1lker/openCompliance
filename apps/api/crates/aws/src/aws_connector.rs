@@ -1011,13 +1011,9 @@ async fn record(
     )
     .await?;
     // Every account the connection reads now. One it read under earlier settings is read no more.
-    let reads: Vec<String> = std::iter::once(config.account_id.clone())
-        .chain(
-            accounts::added(connection, config)
-                .await?
-                .into_iter()
-                .map(|account| account.account_id),
-        )
+    let reads: Vec<String> = connected
+        .iter()
+        .map(|account| account.account_id.clone())
         .collect();
     open_compliance_connectors::checks::note_run_targets(
         connection,
