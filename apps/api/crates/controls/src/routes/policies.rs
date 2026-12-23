@@ -94,17 +94,17 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/ai-drafting/test",
-            route_guard::post(DirectMembers(ADMINISTER), ai_drafting::test_connection)
+            route_guard::post_collecting(DirectMembers(ADMINISTER), ai_drafting::test_connection)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/ai-drafting/policy",
-            route_guard::post(Members(MANAGE_PROGRAM), ai_drafting::draft_policy)
+            route_guard::post_collecting(Members(MANAGE_PROGRAM), ai_drafting::draft_policy)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/ai-drafting/answer",
-            route_guard::post(Members(MANAGE_PROGRAM), ai_drafting::suggest_answer)
+            route_guard::post_collecting(Members(MANAGE_PROGRAM), ai_drafting::suggest_answer)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(

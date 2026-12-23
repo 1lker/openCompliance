@@ -19,6 +19,7 @@
     "loadingDraft": "Loading drafting settings",
     "unavailable": "Not available",
     "connected": "Model connected",
+    "testPaused": "This installation is a restored copy, so nothing is sent to the AI provider.",
     "testFailed": "Connection failed. Check the saved endpoint, model and key.",
     "removedKey": "Key removed",
     "on": "On",

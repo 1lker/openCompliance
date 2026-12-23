@@ -19,6 +19,7 @@
     "loadingDraft": "Taslak ayarları yükleniyor",
     "unavailable": "Bilgi yok",
     "connected": "Model bağlandı",
+    "testPaused": "Bu kurulum geri yüklenmiş bir kopya olduğundan yapay zekâ sağlayıcısına hiçbir şey gönderilmez.",
     "testFailed": "Bağlantı kurulamadı. Kayıtlı uç noktayı, modeli ve anahtarı kontrol edin.",
     "removedKey": "Anahtar kaldırıldı",
     "on": "Açık",
