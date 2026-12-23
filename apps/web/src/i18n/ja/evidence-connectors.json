@@ -2073,7 +2073,6 @@
       "githubUnavailable": "GitHubを利用できません。しばらくしてから再度お試しください。",
       "collectionFailed": "この期間を収集できませんでした。再度お試しください。",
       "dateCollection": "期間を指定して収集",
-      "windowHint": "選択した期間の GitHub プルリクエストを収集します。",
       "backfillHint": "再収集には現在のGitHub接続を使用します。",
       "cutoffBefore": "<date/>より前の終了日時を選択してください。",
       "midnight": "カレンダーの日付にはUTCの午前0時を使用します。",

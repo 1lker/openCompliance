@@ -2113,7 +2113,6 @@
       "githubUnavailable": "O GitHub está indisponível. Tente novamente mais tarde.",
       "collectionFailed": "Não foi possível coletar os dados deste intervalo. Tente novamente.",
       "dateCollection": "Coleta por período",
-      "windowHint": "Colete as pull requests do GitHub do período selecionado.",
       "backfillHint": "Esta coleta retroativa usa a conexão atual com o GitHub.",
       "cutoffBefore": "Escolha um limite anterior a <date/>.",
       "midnight": "As datas do calendário usam a meia-noite em UTC.",

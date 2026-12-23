@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
@@ -16,15 +15,13 @@ import { TextLink } from "../ui/layout/TextLink";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
-import { CHANGE_APPROVAL_TEST, PEEK_FINDING_ITEMS } from "./constants";
+import { PEEK_FINDING_ITEMS } from "./constants";
 import { enteredSettingsText, firstSentence, isUnreadTarget, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
 import { answeredGaps } from "./gapSteps";
 import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
 import { changesSettings } from "./TestSettings";
 import type { TestCatalogEntry } from "./transport";
-
-const PeekWindow = lazy(() => import("./PeekWindow"));
 
 function normalized(text: string) {
   return text.trim().replace(/\s+/g, " ").toLowerCase();
@@ -91,7 +88,6 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     && entry?.connectorHealth !== "revoked" && entry?.connectorHealth !== "not_configured"
     && check?.source?.health !== "revoked" && check?.source?.health !== "not_configured";
   const toast = useActionToast();
-  const [windowOpen, setWindowOpen] = useState(false);
   const start = useMutation({
     mutationFn: async () => {
       if (mayRun) await runFromPeek(access, provider);
@@ -157,43 +153,34 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   const href = mayRead && checkId ? openHref ?? evidenceHref(checkId) : undefined;
   const propose = failed && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   const items = (failed || gap) && finding ? finding.itemLabels.slice(0, PEEK_FINDING_ITEMS) : [];
-  // Change approval needs a repository and a collection window chosen on the GitHub page.
-  const needsWindow = provider === "github" && (!ruleId || ruleId === CHANGE_APPROVAL_TEST);
   const runLabel = connector(result === "not_run" ? "providers.common.runNow" : "providers.common.runAgain");
   return (
-    <>
-      <ResultCard
-        result={result}
-        word={lapsed ? t("tests.noCurrentResult") : undefined}
-        ran={result === "not_run" ? undefined : check?.checkedAt ?? (primary && !isUnreadTarget(primary) ? primary.checkedAt : undefined)}
-        lastComplete={lastComplete}
-        sentence={completeSentence(sentence, i18n.language)}
-        items={items}
-        remaining={finding ? finding.failing - items.length : 0}
-        href={href}
-        limitation={limitation ?? completeSentence(entered, i18n.language)}
-        actions={(
-          <>
-            {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
-            {roster && <Button variant={fix || hasPrimaryAction ? "secondary" : "primary"} {...roster} />}
-            {href && !openHref && <Button variant={fix || roster || hasPrimaryAction || (lapsed && mayRun) ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
-            {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
-            {mayRun && result !== "not_applicable" && (
-              <Button
-                variant={result === "not_run" ? "primary" : "secondary"}
-                label={runLabel}
-                isLoading={start.isPending}
-                onClick={() => needsWindow ? setWindowOpen(true) : start.mutate()}
-              />
-            )}
-          </>
-        )}
-      />
-      {windowOpen && mayRun && needsWindow && (
-        <Suspense fallback={null}>
-          <PeekWindow access={access} title={runLabel} onClose={() => setWindowOpen(false)} onReload={onReload} />
-        </Suspense>
+    <ResultCard
+      result={result}
+      word={lapsed ? t("tests.noCurrentResult") : undefined}
+      ran={result === "not_run" ? undefined : check?.checkedAt ?? (primary && !isUnreadTarget(primary) ? primary.checkedAt : undefined)}
+      lastComplete={lastComplete}
+      sentence={completeSentence(sentence, i18n.language)}
+      items={items}
+      remaining={finding ? finding.failing - items.length : 0}
+      href={href}
+      limitation={limitation ?? completeSentence(entered, i18n.language)}
+      actions={(
+        <>
+          {fix && <Button variant="primary" href={fix} label={t(fixSettings ? "tests.peekFixSetting" : "tests.peekFixAccess")} />}
+          {roster && <Button variant={fix || hasPrimaryAction ? "secondary" : "primary"} {...roster} />}
+          {href && !openHref && <Button variant={fix || roster || hasPrimaryAction || (lapsed && mayRun) ? "secondary" : "primary"} href={href} label={t("tests.openCheck")} />}
+          {propose && <Button variant="secondary" href={proposalHref(checkId)} label={t("tests.proposeException")} />}
+          {mayRun && result !== "not_applicable" && (
+            <Button
+              variant={result === "not_run" ? "primary" : "secondary"}
+              label={runLabel}
+              isLoading={start.isPending}
+              onClick={() => start.mutate()}
+            />
+          )}
+        </>
       )}
-    </>
+    />
   );
 }

@@ -4,7 +4,6 @@ import { TightStack } from "../ui/layout";
 import { PeekBand } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
 import { gapSteps as steps } from "./gapSteps";
-import { CHANGE_APPROVAL_TEST } from "./constants";
 import { heldBackByUnsharedAccounts, isUnreadTarget, isUnshared } from "./display";
 import type { TestCatalogEntry } from "./transport";
 
@@ -50,14 +49,13 @@ export function PeekGuidance({ entry, result }: {
  */
 export function gapActions(entry: TestCatalogEntry, standsAlone = false): ReadonlySet<string> {
   const actions = new Set<string>();
-  const [nextRun, nextScheduledRun] = standsAlone
-    ? ["tests.gapUnreadRun", "tests.gapUnreadScheduledRun"] : ["tests.gapNextRun", "tests.gapNextScheduledRun"];
+  const nextRun = standsAlone ? "tests.gapUnreadRun" : "tests.gapNextRun";
   for (const scope of entry.scopes) {
     if (scope.lapsed || scope.result !== "insufficient_evidence") continue;
     const scheduled = scheduledStep(scope.runReason);
     if (scheduled) actions.add(scheduled);
     if (isUnreadTarget(scope)) {
-      actions.add(entry.ruleId === CHANGE_APPROVAL_TEST ? nextScheduledRun : nextRun);
+      actions.add(nextRun);
       continue;
     }
     for (const reason of scope.coverageReasons) actions.add(steps[reason]);
