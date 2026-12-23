@@ -2340,8 +2340,16 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
 
     // Priya decided here too, and the one manager who had not leaves. Everyone reads that somebody
     // who took part will sign, but only those who read the whole review learn who left.
+    let other = account_id(detail, "tomas-berg");
     let (status, body) = fixture
-        .decide(&fixture.priya, "priya", review, &account, "keep", None)
+        .decide(
+            &fixture.priya,
+            "priya",
+            review,
+            &other,
+            "change",
+            Some("Read access is enough."),
+        )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     member(
