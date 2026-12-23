@@ -1,7 +1,9 @@
 import { testEntryLapsed, testEntryResult } from "../test-catalog/display";
 import type { TestCatalogEntry } from "../test-catalog/transport";
 import type { ConnectorTestRow } from "./connectorTestRow";
+import { connectorText } from "./connectorText";
 import { latestCheckedAt } from "./exampleConnector";
+import { targetCountsText } from "./targetResults";
 
 /**
  * A test's title without the connector's own name in front of it: on CrowdStrike Falcon's page "CrowdStrike Falcon
@@ -21,6 +23,8 @@ export function catalogueRow(entry: TestCatalogEntry, providerName: string): Con
   const deciding = entry.scopes.filter((item) => item.result === result && !item.lapsed)
     .sort((a, b) => b.checkedAt.localeCompare(a.checkedAt));
   const scope = deciding[0];
+  // The day opens the newest check only, so the row says that other targets need someone too.
+  const isOneOfSeveral = deciding.length > 1 && (result === "failed" || result === "insufficient_evidence");
   return {
     ruleId: entry.ruleId,
     title: titleWithoutProvider(entry.title, providerName),
@@ -30,6 +34,10 @@ export function catalogueRow(entry: TestCatalogEntry, providerName: string): Con
     isUncounted: entry.needed === false,
     checkedAt: scope?.checkedAt ?? latestCheckedAt([entry]),
     checkId: scope?.checkId ?? null,
+    ...(scope && isOneOfSeveral && {
+      facts: [targetCountsText(entry.scopes.filter((item) => !item.lapsed).map((item) => item.result))],
+      checkLabel: `${connectorText("providers.common.openCheck")} · ${scope.targetName}`,
+    }),
     coverageReasons: [...new Set(deciding.flatMap((item) => item.coverageReasons))],
     unsetSettings: [...new Set(deciding.flatMap((item) => item.unsetSettings ?? []))],
     overlappingSettings: [...new Set(deciding.flatMap((item) => item.overlappingSettings ?? []))],
