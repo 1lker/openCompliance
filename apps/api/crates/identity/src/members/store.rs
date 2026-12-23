@@ -780,21 +780,9 @@ pub async fn reopen(
         return Ok(Reopened::Lost);
     }
     // One live membership per address, as when a member is added.
-    let is_taken: bool = sqlx::query_scalar(
-        "SELECT EXISTS (
-             SELECT 1 FROM workspace_member_profiles closed
-             JOIN workspace_member_profiles other
-               ON other.workspace_id = closed.workspace_id AND other.member_id <> closed.member_id
-              AND lower(btrim(other.contact_email)) = lower(btrim(closed.contact_email))
-             JOIN workspace_members member
-               ON (member.workspace_id, member.member_id) = (other.workspace_id, other.member_id)
-             WHERE closed.workspace_id = $1 AND closed.member_id = $2)",
-    )
-    .bind(workspace)
-    .bind(member)
-    .fetch_one(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
+    let is_taken = access::is_address_taken(&mut *connection, workspace, member)
+        .await
+        .map_err(errors::database_unavailable)?;
     if is_taken {
         return Err(errors::conflict(ErrorCode::MemberExists));
     }

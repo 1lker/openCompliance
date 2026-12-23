@@ -2051,6 +2051,15 @@ pub async fn mark_person_left(
     } else {
         0
     };
+    if active {
+        crate::program_activity::program_record(
+            &mut tx,
+            &member,
+            "people_person_left",
+            crate::program_activity::ProgramRecord::person(person_id),
+        )
+        .await?;
+    }
     let membership_closed = match input.close_membership {
         Some(closes) => {
             let account = if closes {
@@ -2074,15 +2083,6 @@ pub async fn mark_person_left(
     .await?;
 
     let person = load_person(&mut tx, &member.workspace_id, person_id).await?;
-    if active {
-        crate::program_activity::program_record(
-            &mut tx,
-            &member,
-            "people_person_left",
-            crate::program_activity::ProgramRecord::person(person_id),
-        )
-        .await?;
-    }
     let response_json = serde_json::to_value(SavedLeaverResponse {
         person: person.clone(),
         closed_recipients_count,

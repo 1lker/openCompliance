@@ -771,6 +771,7 @@
     "groupItems": "Elementos de {{group}}"
   },
   "assignment": {
+    "noEligibleMatch": "Nadie con el permiso necesario coincide con este nombre",
     "noOwner": "Sin responsable",
     "updated": "Se ha actualizado {{label}}.",
     "changed": "El registro ha cambiado desde que lo abrió.",

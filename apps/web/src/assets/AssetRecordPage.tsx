@@ -184,7 +184,7 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
       {history.map((event) => (
         <TimelineEntry
           key={event.id}
-          title={eventLabel(event.event)}
+          title={eventLabel(event.event, asset.provider)}
           meta={[
             event.member ? personInSentence(event.member) : source,
             <DateText key="at" value={event.at} withTime />,

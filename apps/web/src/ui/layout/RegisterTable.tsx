@@ -29,7 +29,7 @@ import { usePageHostContext } from "./PageHostContext";
 import { useListKeyboard } from "./useListKeyboard";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
 import { alignSortHeader, registerSortPlugin, type RegisterSort } from "./RegisterSort";
-import { RowColumnsProvider, useRowColumnsScope } from "./Rows";
+import { RowColumnNamesProvider, RowColumnsProvider, useRowColumnsScope } from "./Rows";
 import "../ui.css";
 
 export const SELECTION_COLUMN_KEY = "__xds_selection";
@@ -108,6 +108,11 @@ export type RegisterTableProps<T extends Record<string, unknown>> = {
   sortHeaders?: RegisterSort;
   /** Plain headings follow the same positions as sortable facts and are shown only in columns. */
   factHeaders?: { key: string; label: string }[];
+  /**
+   * The names of the rows' columns, for a table whose visible headings stand over another group of the same list. A
+   * screen reader hears them before each fact; the default is `factHeaders`.
+   */
+  factNames?: { key: string; label: string }[];
   /**
    * Whether the header row offers select-all (default). A list drawn as several tables, one for each `RowSection`,
    * passes false and puts one `SelectAllRow` above its groups: each table's header row then holds no checkbox and,
@@ -506,6 +511,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   isOneColumnList = false,
   sortHeaders: sortable,
   factHeaders,
+  factNames,
   hasSelectAll = true,
   recentlySavedRowId,
   onRecentlySavedEnd,
@@ -557,6 +563,10 @@ export function RegisterTable<T extends Record<string, unknown>>({
     const sorted = new Map(sortable?.facts.map((fact) => [fact.key, fact]));
     return { title: sortable?.title, facts: factHeaders.map((fact) => sorted.get(fact.key) ?? fact) };
   }, [sortable, showsRowColumns, factHeaders]);
+  const columnNames = useMemo(
+    () => new Map((factNames ?? sortHeaders?.facts)?.map((fact) => [fact.key, fact.label])),
+    [factNames, sortHeaders],
+  );
   const hasPagination = Boolean(pagination);
   const checkRowColumnsRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
@@ -973,6 +983,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         data-oc-empty={data.length === 0 && emptyState ? "true" : undefined}
       >
         <WideRegisterProvider value={keepsWholeWords}>
+          <RowColumnNamesProvider value={columnNames}>
           <RowColumnsProvider value={showsRowColumns}>
           <Table<T>
             ref={tableRef}
@@ -995,6 +1006,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
             emptyState={emptyState}
           />
           </RowColumnsProvider>
+          </RowColumnNamesProvider>
         </WideRegisterProvider>
       </div>
     </SizeProvider>
