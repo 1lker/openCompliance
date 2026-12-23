@@ -46914,7 +46914,7 @@ export interface components {
         };
         SubmitQuestionnaire: {
             email: string;
-            /** @description Base64 of a CSV or XLSX file or a PDF with form fields, up to 1 MiB before encoding. */
+            /** @description Base64 of a CSV, XLSX or DOCX file or a PDF with form fields, up to 1 MiB before encoding. */
             file: string;
             fileName: string;
             name: string;

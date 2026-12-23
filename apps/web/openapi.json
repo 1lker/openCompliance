@@ -211581,7 +211581,7 @@
           },
           "file": {
             "type": "string",
-            "description": "Base64 of a CSV or XLSX file or a PDF with form fields, up to 1 MiB before encoding."
+            "description": "Base64 of a CSV, XLSX or DOCX file or a PDF with form fields, up to 1 MiB before encoding."
           },
           "fileName": {
             "type": "string"
