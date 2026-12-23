@@ -519,20 +519,20 @@ remove_replaced_images() {
 # pulled and only then does the version's tag move to them. A refused or interrupted check leaves the tag,
 # and so every later start, on the image the server ran.
 pull_image() {
-    local attempt image="$OC_IMAGE:$OC_VERSION" digest
+    local attempt reference="$OC_IMAGE:$OC_VERSION" digest
     if wants_verification; then
         digest=$(verify_image "$OC_VERSION") || exit 1
-        image="$OC_IMAGE@$digest"
+        reference="$OC_IMAGE@$digest"
     fi
     for attempt in 1 2 3 4 5 6; do
-        if docker pull -q "$image" >/dev/null; then
-            [ "$image" = "$OC_IMAGE:$OC_VERSION" ] || docker tag "$image" "$OC_IMAGE:$OC_VERSION"
+        if docker pull -q "$reference" >/dev/null; then
+            [ "$reference" = "$OC_IMAGE:$OC_VERSION" ] || docker tag "$reference" "$OC_IMAGE:$OC_VERSION"
             return 0
         fi
-        log "could not pull $image (attempt $attempt)"
+        log "could not pull $reference (attempt $attempt)"
         sleep 20
     done
-    fail "could not pull $image. Is the package public on GitHub?"
+    fail "could not pull $reference. Is the package public on GitHub?"
 }
 
 # GitHub's CLI checks the image's build provenance (OC_VERIFY_IMAGE, `opencompliance update --verify`).
