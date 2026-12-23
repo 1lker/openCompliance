@@ -232,6 +232,9 @@ pub async fn read_check(
         check_review::exceptions::on_revision(&mut tx, &member.workspace_id, &check_id, &digest)
             .await
             .map_err(errors::database_unavailable)?;
+    if redacted {
+        exception = exception.map(check_review::exceptions::CheckException::without_resource_names);
+    }
     let mut covered_by = check_review::exceptions::coverage::covering_selected(
         &mut tx,
         &member.workspace_id,

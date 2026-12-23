@@ -56,7 +56,7 @@ Every route in the OpenAPI document (`apps/web/openapi.json`) names what it requ
 - `any_internal_member`: every internal member, for their own work list;
 - `reviewer`, `tester`, `participant`: those external roles.
 
-Values are joined with ` | ` when a route admits more than one. A route is registered with its requirement in `apps/api/src/lib.rs` (`api_routes`); no other way to add a route exists, and the route tests fail when a route admits nobody or admits internal members by role instead of by capability.
+Values are joined with ` | ` when a route admits more than one. A route is registered with its requirement in its feature crate's `src/routes.rs`, and `api_routes` in `apps/api/src/router.rs` assembles them; no other way to add a route exists, and the route tests fail when a route admits nobody or admits internal members by role instead of by capability.
 
 ## Refusals
 
