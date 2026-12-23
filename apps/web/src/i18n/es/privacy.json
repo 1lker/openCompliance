@@ -1276,6 +1276,7 @@
     "invalidMonths": "La prórroga puede añadir 1 o 2 meses naturales.",
     "alreadyExtended": "Ya se ha registrado una prórroga para esta solicitud.",
     "responseBeforeReceipt": "La fecha de respuesta no puede ser anterior a la de recepción.",
+    "dateAfterToday": "La fecha no puede ser posterior a hoy (UTC).",
     "resumeFirst": "Reanude el plazo suspendido para verificar la identidad antes de continuar.",
     "alreadyClosed": "Esta solicitud ya está cerrada.",
     "onlyClosed": "Solo se pueden anonimizar solicitudes cerradas.",

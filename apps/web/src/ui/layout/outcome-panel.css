@@ -45,7 +45,7 @@
   padding: 0;
   list-style: none;
   color: var(--color-text-secondary);
-  font-size: var(--oc-text-meta-size);
+  font-size: var(--text-body-size, 0.875rem);
   line-height: var(--spacing-5);
 }
 
@@ -118,7 +118,7 @@
   align-items: start;
   gap: var(--spacing-2);
   color: var(--oc-amber-11);
-  font-size: var(--oc-text-meta-size);
+  font-size: var(--text-body-size, 0.875rem);
   font-weight: var(--font-weight-medium);
   line-height: var(--spacing-5);
 }

@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { KeyRound, UserRound } from "lucide-react";
+import { ChevronDown, CircleCheck, KeyRound, UserRound } from "lucide-react";
 import { Children, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DescriptionTip } from "../DescriptionTip";
@@ -11,12 +11,14 @@ import "./decision-rows.css";
  * A group of records waiting for the same kind of decision: its name, how many there are, what the grouping rests on
  * behind an (i), and the one action that decides the whole group. Rows go in as `DecisionRow`.
  */
-export function DecisionGroup({ id, title, count, hint, action, preview, empty, children }: {
+export function DecisionGroup({ id, title, count, hint, note, action, preview, empty, children }: {
   /** Lets a step of the page's `OutcomePanel` go to the group. */
   id?: string;
   title: string;
   count: number;
   hint?: string;
+  /** What is true of the whole group, such as a fact its system never reported, so no row repeats it. */
+  note?: string;
   action?: ReactNode;
   /** How many rows show before the rest is one press away. */
   preview?: number;
@@ -47,6 +49,7 @@ export function DecisionGroup({ id, title, count, hint, action, preview, empty, 
         {hint && <DescriptionTip title={title} description={hint} />}
         {action && <span className="oc-decision-group-action">{action}</span>}
       </div>
+      {note && <p className="oc-decision-group-note">{note}</p>}
       {rows.length === 0 && empty
         ? <p className="oc-decision-empty">{empty}</p>
         : <ul ref={list} role="list">{isCut ? rows.slice(0, preview) : rows}</ul>}
@@ -60,10 +63,11 @@ export function DecisionGroup({ id, title, count, hint, action, preview, empty, 
 }
 
 /**
- * One record to decide on, read left to right: who or what it is, what it holds, what stands out about it, and the
- * decision in the same place on every row. On a phone the four stand under one another.
+ * One record to decide on, read left to right: who or what it is, what it holds, and what stands out about it or came
+ * of it, with the decision in the same place on every row. A row says what needs a look and one quiet fact; the rest is
+ * its `details`, one press away. On a phone the parts stand under one another.
  */
-export function DecisionRow({ person, isService = false, title, detail, holds, note, facts, end, isBusy }: {
+export function DecisionRow({ person, isService = false, title, detail, holds, note, details, end, isBusy }: {
   /** The person's name behind the initials; an account whose name nobody gave shows a plain figure in the same place. */
   person?: string;
   /** An account a program uses: a key takes the place of the person. */
@@ -71,25 +75,46 @@ export function DecisionRow({ person, isService = false, title, detail, holds, n
   title: ReactNode;
   detail?: ReactNode;
   holds?: ReactNode;
-  /** What was decided, or what stands out before it is. */
+  /** What was decided, or what stands out before it is, and at most one quiet fact. */
   note?: ReactNode;
-  /** Facts a reader compares down the list, such as when an account was last used, in a column of their own. */
-  facts?: ReactNode;
+  /** Every other fact of the record, under the row once its button is pressed. */
+  details?: ReactNode;
   end?: ReactNode;
   isBusy?: boolean;
 }) {
+  const { t } = useTranslation("shell-home");
+  const titleId = useId();
+  const detailsId = useId();
+  const [isOpen, setIsOpen] = useState(false);
   return (
     <li className="oc-decision-row" aria-busy={isBusy || undefined}>
       <span className="oc-decision-mark">{person ? <PersonAvatar name={person} /> : isService ? <KeyRound aria-hidden="true" /> : <UserRound aria-hidden="true" />}</span>
       <span className="oc-decision-who">
-        <span className="oc-decision-title">{title}</span>
+        <span className="oc-decision-title" id={titleId}>{title}</span>
         {detail && <span className="oc-decision-detail">{detail}</span>}
       </span>
       <span className="oc-decision-holds">{holds}</span>
       <span className="oc-decision-note">{note}</span>
-      {facts !== undefined && <span className="oc-decision-facts">{facts}</span>}
       {end !== undefined && <span className="oc-decision-end">{end}</span>}
+      {details !== undefined && (
+        <button type="button" className="oc-decision-toggle" aria-label={t("rowDetails")} aria-describedby={titleId}
+          aria-expanded={isOpen} aria-controls={isOpen ? detailsId : undefined} onClick={() => setIsOpen(!isOpen)}>
+          <ChevronDown aria-hidden="true" />
+        </button>
+      )}
+      {details !== undefined && isOpen && <div id={detailsId} className="oc-decision-details">{details}</div>}
     </li>
+  );
+}
+
+/** What was carried out on a record, as the first line of its `note`: a check, the word and its day, then what proves it. */
+export function DecisionDone({ children, reference }: { children: ReactNode; reference?: ReactNode }) {
+  return (
+    <span className="oc-decision-done">
+      <CircleCheck aria-hidden="true" />
+      <span>{children}</span>
+      {reference && <span className="oc-decision-detail">{reference}</span>}
+    </span>
   );
 }
 
