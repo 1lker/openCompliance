@@ -232,7 +232,8 @@ export default function UploadQuestionnaireDrawer({
     if (!count) return t("questionnaires.sheetEmpty");
     const without = sheet.preview.withoutCell;
     // Counted for the columns as they were found; the record counts again for the ones chosen here.
-    const isCounted = !unfillable && without > 0 && sheet.answerColumn === (sheet.preview.answerColumn?.toString() ?? null);
+    const isCounted = !unfillable && without > 0 && sheet.answerColumn === (sheet.preview.answerColumn?.toString() ?? null)
+      && sheet.commentColumn === (sheet.preview.commentColumn?.toString() ?? null);
     return [
       t("questionnaires.sheetQuestions", { count, value: formatInlineCount(count) }),
       isCounted && t("questionnaires.sheetWithoutCell", { count: without, value: formatInlineCount(without) }),

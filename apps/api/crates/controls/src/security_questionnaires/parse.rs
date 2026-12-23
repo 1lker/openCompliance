@@ -858,6 +858,37 @@ const SHARED_ANSWERS_MIN: usize = 3;
 /// The fewest rows that share a look before it is one of the answer cells' own, as in a sheet whose
 /// rows change colour.
 const SHARED_LOOK_MIN: usize = 3;
+/// The same for the question cells.
+const QUESTION_LOOK_MIN: usize = 2;
+
+/// The looks of the cells in one column, by how many of `rows` have each: the most common one, and
+/// any that `least` rows and a third of all share.
+fn shared_looks(looks: impl Iterator<Item = Option<u32>>, least: usize) -> Vec<u32> {
+    let mut counts: HashMap<Option<u32>, usize> = HashMap::new();
+    let mut all = 0;
+    for look in looks {
+        all += 1;
+        *counts.entry(look).or_default() += 1;
+    }
+    let most = counts.values().max().copied().unwrap_or(0);
+    let is_only_most = counts.values().filter(|count| **count == most).count() == 1;
+    counts
+        .into_iter()
+        .filter(|(_, count)| *count == most && is_only_most || *count >= least && *count * 3 >= all)
+        .filter_map(|(look, _)| look)
+        .collect()
+}
+
+/// What stands above a row of the answer cells.
+#[derive(Clone, Copy, Default)]
+struct Above {
+    /// Rows with a question, titles left out where they look like the header.
+    questions: usize,
+    /// How many of them have text in the answer cell.
+    filled: usize,
+    /// Rows whose question cell looks as the questions do.
+    sure: usize,
+}
 
 /// What the answer cells below one header have in common. It tells one that already holds text,
 /// such as "Select an option", from the name of a column in another table further down.
@@ -868,17 +899,21 @@ struct AnswerCells<'a> {
     /// The index of the first row below the header.
     first: usize,
     header_row: Option<u32>,
-    /// The looks of the answer cells, when the header above has another one.
+    /// The cells of the header above, folded. One too long for a name is left out.
+    names: HashMap<u32, String>,
+    /// The looks of the answer cells, when the header above has another one. They are learned from
+    /// the rows up to the first empty one, as another table may stand below it.
     looks: Vec<u32>,
-    /// Whether the question cells look different from the header above them.
+    question_looks: Vec<u32>,
+    /// Whether most question cells look different from the header above them. A row that looks like
+    /// it is then a title or another header.
     has_own_questions: bool,
     /// How many different questions each text stands beside.
     texts: HashMap<String, usize>,
-    /// How many rows have a question, and how many of them have text in the answer cell.
     questions: usize,
     filled: usize,
-    /// The same two numbers for the rows above each row from `first` on.
-    above: Vec<(usize, usize)>,
+    /// For each row from `first` on.
+    above: Vec<Above>,
 }
 
 impl<'a> AnswerCells<'a> {
@@ -886,70 +921,100 @@ impl<'a> AnswerCells<'a> {
     fn read(
         rows: &[(u32, Row)],
         (first, end): (usize, usize),
-        header_row: Option<u32>,
+        header: (Option<u32>, Option<&Row>),
         columns: &Layout,
         formats: Option<&'a Formats>,
     ) -> Option<Self> {
         let (question, answer) = (columns.question_column?, columns.answer_column?);
+        let (header_row, header) = header;
         let look = |row: u32, column: u32| formats.and_then(|formats| formats.look(row, column));
         let above = |column: u32| header_row.and_then(|row| look(row, column));
-        let asked = || {
+        let title_look = above(question);
+        let is_like_header = |row: u32| title_look.is_some() && look(row, question) == title_look;
+        let (mut like_header, mut asked) = (0, 0);
+        for (row, _) in rows[first..end]
+            .iter()
+            .filter(|(_, row)| row.contains_key(&question))
+        {
+            asked += 1;
+            like_header += usize::from(is_like_header(*row));
+        }
+        let has_own_questions = title_look.is_some() && 2 * like_header <= asked;
+        let is_question = |(number, row): &(u32, Row)| {
+            row.contains_key(&question) && !(has_own_questions && is_like_header(*number))
+        };
+        let mut block: Vec<u32> = Vec::new();
+        for row in rows[first..end].iter() {
+            if block.last().is_some_and(|last| last + 1 < row.0) && block.len() > 1 {
+                break;
+            }
+            if is_question(row) || !block.is_empty() {
+                block.push(row.0);
+            }
+        }
+        let block_end = block.last().copied().unwrap_or(0);
+        let in_block = || {
             rows[first..end]
                 .iter()
-                .filter(|(_, row)| row.contains_key(&question))
+                .take_while(|(number, _)| *number <= block_end)
+                .filter(|row| is_question(row))
+                .map(|(number, _)| *number)
         };
-        // Where most questions look different from the header, a row that looks like it is a title
-        // or another header.
-        let is_like_header = |row: u32| {
-            let above = above(question);
-            above.is_some() && look(row, question) == above
-        };
-        let like_header = asked().filter(|(row, _)| is_like_header(*row)).count();
-        let has_own_questions = above(question).is_some() && like_header < asked().count();
-        let mut looks: HashMap<Option<u32>, usize> = HashMap::new();
+        let answer_above = above(answer);
+        let mut looks = shared_looks(in_block().map(|row| look(row, answer)), SHARED_LOOK_MIN);
+        looks.retain(|look| answer_above.is_some_and(|above| above != *look));
+        let question_looks =
+            shared_looks(in_block().map(|row| look(row, question)), QUESTION_LOOK_MIN);
         let mut texts = HashMap::new();
         let mut known = HashSet::new();
-        let (mut questions, mut filled) = (0, 0);
-        let mut before = Vec::with_capacity(end - first);
-        for (number, row) in &rows[first..end] {
-            before.push((questions, filled));
-            if !row.contains_key(&question) || has_own_questions && is_like_header(*number) {
+        let mut so_far = Above::default();
+        let mut above = Vec::with_capacity(end - first);
+        for item in &rows[first..end] {
+            above.push(so_far);
+            if !is_question(item) {
                 continue;
             }
-            questions += 1;
-            *looks.entry(look(*number, answer)).or_default() += 1;
+            let (number, row) = item;
+            so_far.questions += 1;
+            so_far.sure += usize::from(
+                look(*number, question).is_none_or(|look| question_looks.contains(&look)),
+            );
             if let Some(cell) = row.get(&answer) {
-                filled += 1;
+                so_far.filled += 1;
                 if known.insert((row[&question].trim(), cell.trim())) {
                     *texts.entry(fold(cell)).or_default() += 1;
                 }
             }
         }
-        let most = looks.values().max().copied().unwrap_or(0);
-        let is_only_most = looks.values().filter(|count| **count == most).count() == 1;
-        let above = above(answer);
-        let looks = looks
-            .into_iter()
-            .filter(|(_, count)| {
-                *count == most && is_only_most
-                    || *count >= SHARED_LOOK_MIN && *count * 3 >= questions
-            })
-            .filter_map(|(look, _)| look)
-            .filter(|look| above.is_some_and(|above| above != *look))
-            .collect();
         Some(Self {
             formats,
             question,
             answer,
             first,
             header_row,
+            names: header
+                .into_iter()
+                .flatten()
+                .filter(|(_, cell)| cell.len() <= 4 * TITLE_MAX)
+                .map(|(column, cell)| (*column, fold(cell)))
+                .collect(),
             looks,
+            question_looks,
             has_own_questions,
             texts,
-            questions,
-            filled,
-            above: before,
+            questions: so_far.questions,
+            filled: so_far.filled,
+            above,
         })
+    }
+
+    /// Whether the header above has the text of `cell` in the same column.
+    fn is_name(&self, column: u32, cell: &str) -> bool {
+        cell.len() <= 4 * TITLE_MAX
+            && self
+                .names
+                .get(&column)
+                .is_some_and(|name| *name == fold(cell))
     }
 
     fn times(&self, cell: &str) -> usize {
@@ -962,38 +1027,55 @@ impl<'a> AnswerCells<'a> {
         times > 1 && 2 * times > self.questions
     }
 
+    fn question_look(&self, row: u32) -> Option<u32> {
+        self.formats?.look(row, self.question)
+    }
+
     /// Whether the row of a sheet has the question cell of a header or a title.
     fn is_like_header(&self, row: u32) -> bool {
         self.has_own_questions
             && self
-                .formats
-                .zip(self.header_row)
-                .is_some_and(|(formats, header)| {
-                    formats.look(row, self.question) == formats.look(header, self.question)
-                })
+                .header_row
+                .is_some_and(|header| self.question_look(row) == self.question_look(header))
     }
 
     /// Whether the row at `index` may be the header of another table, whose columns mean something
     /// else.
-    fn may_be_header(&self, rows: &[(u32, Row)], index: usize, header: Option<&Row>) -> bool {
+    fn may_be_header(&self, rows: &[(u32, Row)], index: usize) -> bool {
         let (number, row) = &rows[index];
+        let asked = row.get(&self.question);
+        let is_question = asked.is_some_and(|asked| asks(asked));
+        let is_after_gap = |at: usize| {
+            at.checked_sub(1)
+                .is_none_or(|before| rows[before].0 + 1 < rows[at].0)
+        };
+        // The row before, when it has one cell as a title has.
+        let title = (index > self.first)
+            .then(|| &rows[index - 1])
+            .filter(|(_, above)| above.len() < 2);
         let Some(cell) = row.get(&self.answer) else {
             // The other table may have fewer columns. A title has one name, with a number or a code
             // beside it at most.
-            let is_repeated = row.contains_key(&self.question)
-                && header.is_some_and(|header| {
-                    row.iter().any(|(column, cell)| {
-                        *column != self.question
-                            && !is_shared(rows, index, self.question, *column)
-                            && header
-                                .get(column)
-                                .is_some_and(|above| fold(above) == fold(cell))
-                    })
+            let is_repeated = asked.is_some()
+                && row.iter().any(|(column, cell)| {
+                    *column != self.question
+                        && self.is_name(*column, cell)
+                        && !is_shared(rows, index, self.question, *column)
                 });
-            let names = row.values().filter(|cell| !is_code(cell)).count();
-            return is_repeated || names > 1 && self.is_like_header(*number);
+            let names = row
+                .iter()
+                .filter(|(column, cell)| {
+                    !is_number(cell) && (**column >= self.question || !is_code(cell))
+                })
+                .count();
+            let is_new_look = !is_question
+                && (is_after_gap(index) || title.is_some())
+                && self.above[index - self.first].sure > 0
+                && self
+                    .question_look(*number)
+                    .is_some_and(|look| !self.question_looks.contains(&look));
+            return is_repeated || names > 1 && (is_new_look || self.is_like_header(*number));
         };
-        let asked = row.get(&self.question);
         // Right below a header, a row without a question says how to answer: "Yes/No/NA".
         if asked.is_none() && index == self.first {
             return false;
@@ -1001,10 +1083,8 @@ impl<'a> AnswerCells<'a> {
         if self.is_like_header(*number) {
             return true;
         }
-        if self.is_prompt(cell) || is_shared(rows, index, self.question, self.answer) {
-            return false;
-        }
-        if asked.is_some_and(|asked| asks(asked)) {
+        if is_question || self.is_prompt(cell) || is_shared(rows, index, self.question, self.answer)
+        {
             return false;
         }
         let Some(formats) = self.formats.filter(|_| !self.looks.is_empty()) else {
@@ -1017,24 +1097,23 @@ impl<'a> AnswerCells<'a> {
             return true;
         }
         // It looks like the other answer cells, but so may a table whose header nobody formatted.
-        // That one starts after an empty row or a title, or has the only text in the column.
-        let is_after_gap = |at: usize| {
-            at.checked_sub(1)
-                .is_none_or(|before| rows[before].0 + 1 < rows[at].0)
-        };
-        let is_first = is_after_gap(index)
-            || index > self.first && {
-                let (before, above) = &rows[index - 1];
-                let look = |row: u32| formats.look(row, self.question);
-                above.len() < 2 && (look(*before) != look(*number) || is_after_gap(index - 1))
-            };
-        // Where most questions above have an answer already, this is one more.
-        let (questions, filled) = self.above[index - self.first];
-        let is_answered = filled > 1 && 2 * filled >= questions;
-        let is_known = is_answered || self.times(cell) >= SHARED_ANSWERS_MIN;
-        (is_first && !is_known || self.filled == 1)
-            && asked.is_none_or(|asked| !is_sentence(asked))
-            && is_short(cell)
+        // That one stands below the questions, after an empty row or a title, or has the only text
+        // in the column.
+        let above = self.above[index - self.first];
+        if above.sure == 0 || !is_short(cell) || asked.is_some_and(|asked| is_sentence(asked)) {
+            return false;
+        }
+        let is_own_title = title
+            .is_some_and(|(before, _)| self.question_look(*before) != self.question_look(*number));
+        let is_first =
+            is_after_gap(index) || title.is_some() && (is_own_title || is_after_gap(index - 1));
+        // Below a title that looks like one, where most questions above have an answer already,
+        // this is one more.
+        let is_answered = is_own_title
+            && !is_after_gap(index)
+            && above.filled > 1
+            && 2 * above.filled >= above.questions;
+        is_first && !is_answered && self.times(cell) < SHARED_ANSWERS_MIN || self.filled == 1
     }
 }
 
@@ -1084,7 +1163,7 @@ fn doubt(
     cells: &AnswerCells<'_>,
 ) -> Doubt {
     match doubt_by_name(rows, index, header, columns, cells) {
-        Doubt::None if cells.may_be_header(rows, index, header) => Doubt::Below,
+        Doubt::None if cells.may_be_header(rows, index) => Doubt::Below,
         doubt => doubt,
     }
 }
@@ -1107,10 +1186,8 @@ fn doubt_by_name(
     };
     // What the header above says already is no news.
     let is_same = |column: u32| {
-        header
-            .and_then(|header| header.get(&column))
-            .zip(row.get(&column))
-            .is_some_and(|(above, cell)| fold(above) == fold(cell))
+        row.get(&column)
+            .is_some_and(|cell| cells.is_name(column, cell))
     };
     let names_question = row
         .get(&question)
@@ -1348,7 +1425,7 @@ fn questions(
         };
         let mut answer_name = name(header, columns.answer_column);
         let mut comment_name = name(header, columns.comment_column);
-        let cells = AnswerCells::read(rows, (from, end), header_row, &columns, formats);
+        let cells = AnswerCells::read(rows, (from, end), (header_row, header), &columns, formats);
         let mut is_certain = true;
         for (index, (number, row)) in rows.iter().enumerate().take(end).skip(from) {
             let doubt = cells.as_ref().map_or(Doubt::None, |cells| {
@@ -1716,6 +1793,13 @@ mod tests {
         assert_eq!(formatted(score, &[1]), [true; 2]);
         let sections = "Question,Answer\nMFA is on,Yes\nLogs are kept,In part\nAccess,\nReviews happen,Yearly\n";
         assert_eq!(formatted(sections, &[1, 4]), [true; 4]);
+        let titled = "Question,Answer\nAccess,\nStaff sign in with one account,Central\nLogs are kept,90 days\n";
+        assert_eq!(formatted(titled, &[1, 2]), [true; 3]);
+        let codes = "Question,Details,Status,Answer\nA?,,,\nB?,,,\nSystem,RTO,RPO,\nCRM,4h,1h,\n";
+        assert_eq!(formatted(codes, &[1, 4]), [true, true, false, false]);
+        let topics =
+            "Question,Topic,Answer\nMFA is on,Access,\nLogs are kept,Logs,\nBackups run,Backups,\n";
+        assert_eq!(formatted(topics, &[3]), [true; 3]);
         let hint = "Question,Answer\n,Yes/No/NA\nLogs are kept,\n";
         assert_eq!(formatted(hint, &[1, 2]), [true]);
         let narrow =

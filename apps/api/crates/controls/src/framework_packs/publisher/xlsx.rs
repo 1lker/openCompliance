@@ -137,10 +137,14 @@ struct Format {
     is_locked: bool,
 }
 
+/// Stands for a cell the sheet does not list.
+const NO_CELL: u32 = u32::MAX;
+
 /// How the cells of a sheet are formatted.
 pub(crate) struct Formats {
     styles: Arc<[Format]>,
-    cells: HashMap<(u32, u32), usize>,
+    /// The style of each cell by row and then by column; `NO_CELL` where the sheet lists none.
+    cells: HashMap<u32, Vec<u32>>,
     rows: HashMap<u32, usize>,
     /// The first and last column, from 0, with their style.
     columns: Vec<(u32, u32, usize)>,
@@ -150,9 +154,11 @@ impl Formats {
     fn of(&self, row: u32, column: u32) -> Option<Format> {
         let style = self
             .cells
-            .get(&(row, column))
-            .or_else(|| self.rows.get(&row))
-            .copied()
+            .get(&row)
+            .and_then(|cells| cells.get(column as usize).copied())
+            .filter(|style| *style != NO_CELL)
+            .map(|style| style as usize)
+            .or_else(|| self.rows.get(&row).copied())
             .or_else(|| {
                 self.columns
                     .iter()
@@ -191,7 +197,12 @@ impl Formats {
                             let (column, row) = cell_position(&attribute(&element, "r")?)?;
                             if row <= ROWS_MAX && column < COLUMNS_MAX {
                                 let style = style(&element, "s").unwrap_or(0);
-                                formats.cells.insert((row, column), style);
+                                let cells = formats.cells.entry(row).or_default();
+                                let at = column as usize;
+                                if cells.len() <= at {
+                                    cells.resize(at + 1, NO_CELL);
+                                }
+                                cells[at] = u32::try_from(style).unwrap_or(0);
                             }
                         }
                         "row" => {
