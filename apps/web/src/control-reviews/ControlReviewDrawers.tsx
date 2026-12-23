@@ -48,11 +48,18 @@ export type ReviewChoice = {
   nextReviewOn?: string | null;
 };
 
-/** The next review date a control without an interval keeps by default: one still ahead, never one that has come. */
+/** A review recorded this many days before the due day, or fewer, answers that due day. */
+const ANSWERS_DUE_DAY_WITHIN_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+/**
+ * The next review date a control without an interval keeps by default. A date this close is the review being recorded, so
+ * keeping it would leave that review waiting.
+ */
 function offeredDate(schedule: ControlReviewSchedule): ISODateString | undefined {
-  const ahead = schedule.state !== "overdue" && schedule.state !== "due";
-  return ahead && schedule.dueOn !== null && isControlDate(schedule.dueOn)
-    ? schedule.dueOn as ISODateString : undefined;
+  if (schedule.state !== null || schedule.dueOn === null || !isControlDate(schedule.dueOn)) return undefined;
+  const daysAhead = (Date.parse(schedule.dueOn) - Date.now()) / DAY_MS;
+  return daysAhead > ANSWERS_DUE_DAY_WITHIN_DAYS ? schedule.dueOn as ISODateString : undefined;
 }
 
 export function RecordReviewDrawer({ access, control, schedule, busy, error, onClose, onSubmit, onAccessChange }: {
