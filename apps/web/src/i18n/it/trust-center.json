@@ -202,7 +202,7 @@
     "existing": "I visitatori lo richiedono. I link già inviati restano validi fino alla scadenza.",
     "validUntil": "Valido fino al",
     "validUntilHint": "Per un certificato o un report con scadenza. Dopo questo giorno, i framework che si basano su questo documento non mostrano più “Conforme”. Riceverà un avviso 30 giorni prima.",
-    "validUntilPassed": "Questo giorno è passato. I framework che si basano su questo documento mostrano solo il nome finché non indica un giorno successivo.",
+    "validUntilPassed": "Questo giorno è passato. I framework che si basano su questo documento non mostrano «Conforme» finché non lo modifica.",
     "name": "Documento",
     "version": "Versione",
     "notFound": "Documento non trovato",

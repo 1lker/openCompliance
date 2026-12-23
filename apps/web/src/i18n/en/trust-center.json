@@ -199,7 +199,7 @@
     "existing": "Visitors ask for it. Links you already sent keep working until they end.",
     "validUntil": "Valid until",
     "validUntilHint": "For a certificate or report that ends. After this day, frameworks that rest on this document no longer read “Compliant”. You are told 30 days before.",
-    "validUntilPassed": "This day has passed. Frameworks that rest on this document show only their name until you set a later day.",
+    "validUntilPassed": "This day has passed. Frameworks that rest on this document don’t read “Compliant” until you change it.",
     "name": "Document",
     "version": "Version",
     "notFound": "Document not found",

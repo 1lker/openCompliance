@@ -199,7 +199,7 @@
     "existing": "Ziyaretçiler belgeyi talep eder. Gönderdiğiniz bağlantılar süreleri dolana kadar geçerlidir.",
     "validUntil": "Geçerlilik sonu",
     "validUntilHint": "Süresi olan bir sertifika veya rapor için. Bu günden sonra bu belgeye dayanan çerçevelerde “Uyum beyan edildi” yazmaz. 30 gün önce haber verilir.",
-    "validUntilPassed": "Bu gün geçti. Daha ileri bir gün girene kadar bu belgeye dayanan çerçevelerin yalnızca adı görünür.",
+    "validUntilPassed": "Bu gün geçti. Siz değiştirene kadar bu belgeye dayanan çerçevelerde “Uyum beyan edildi” yazmaz.",
     "name": "Belge",
     "version": "Sürüm",
     "notFound": "Belge bulunamadı",

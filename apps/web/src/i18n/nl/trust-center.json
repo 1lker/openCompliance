@@ -199,7 +199,7 @@
     "existing": "Bezoekers vragen het aan. Eerder verstuurde links blijven werken tot ze verlopen.",
     "validUntil": "Geldig tot en met",
     "validUntilHint": "Voor een certificaat of rapport met een einddatum. Na deze dag staat bij normenkaders die op dit document steunen niet meer “Voldoet”. U krijgt 30 dagen van tevoren bericht.",
-    "validUntilPassed": "Deze dag is voorbij. Normenkaders die op dit document steunen, tonen alleen hun naam totdat u een latere dag invult.",
+    "validUntilPassed": "Deze dag is voorbij. Bij normenkaders die op dit document steunen, staat geen ‘Voldoet’ totdat u de dag wijzigt.",
     "name": "Document",
     "version": "Versie",
     "notFound": "Document niet gevonden",

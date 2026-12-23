@@ -95,8 +95,8 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     return change < 0 ? title : `${title.slice(0, change)}: ${vendorSignalSummary(title.slice(change + 2))}`;
   }
   if (event === "trust_center_proof_expiring" || event === "trust_center_proof_expired") {
-    const match = /^(.+) (?:is|was) valid until (\d+ \w+ \d{4})\. /.exec(title);
-    if (match) return t(`headline.${event}`, { title: match[1], date: formatDate(new Date(`${match[2]} UTC`).toISOString()) });
+    const match = /^Trust Center proof (?:was )?valid until (\d+ \w+ \d{4}): (.+)\. (?:After that day|Your Trust Center now) /.exec(title);
+    if (match) return t(`headline.${event}`, { title: match[2], date: formatDate(new Date(`${match[1]} UTC`).toISOString()) });
   }
   if (event === "work_digest") {
     const match = /^(\d+) items due soon or overdue(?: and (\d+) updates?)? in your workspace\.$/.exec(title);

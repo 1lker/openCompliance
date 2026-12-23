@@ -473,15 +473,11 @@ fn message_for(
             K::AuditCompleted => format!("The auditor completed the audit {title}"),
             K::TrustCenterProofExpiring => {
                 let day = last_valid_day(first);
-                format!(
-                    "{title} is valid until {day}. After that day your Trust Center shows only the framework's name, without \"Compliant\"."
-                )
+                format!("Trust Center proof valid until {day}: {title}")
             }
             K::TrustCenterProofExpired => {
                 let day = last_valid_day(first);
-                format!(
-                    "{title} was valid until {day}. Your Trust Center now shows only the framework's name, without \"Compliant\"."
-                )
+                format!("Trust Center proof was valid until {day}: {title}")
             }
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")

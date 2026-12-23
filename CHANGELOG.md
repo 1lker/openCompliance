@@ -9,7 +9,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - A published Trust Center document can have a last valid day. Program managers are told 30 days before the proof of a
   framework shown as "Compliant" ends. After that day the public page lists the framework by name only, until a later day
-  is set; publishing a newer version keeps the old day unless a new one is entered. Withdrawing a document past its day
+  is set or the day is removed; publishing a newer version keeps the old day unless a new one is entered. Withdrawing a document past its day
   can no longer leave "Compliant" behind. Documents published before have no such day and stay as they are. API clients
   set it as `validUntil`. Activity also records what a member chose for the public page when they withdrew such a proof.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity

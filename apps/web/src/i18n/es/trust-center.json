@@ -202,7 +202,7 @@
     "existing": "Los visitantes deben solicitarlo. Los enlaces ya enviados seguirán funcionando hasta que caduquen.",
     "validUntil": "Válido hasta",
     "validUntilHint": "Para un certificado o informe con vencimiento. Después de este día, los marcos que se apoyan en este documento dejan de mostrar «Cumplimiento declarado». Recibirá un aviso 30 días antes.",
-    "validUntilPassed": "Este día ya pasó. Los marcos que se apoyan en este documento solo muestran su nombre hasta que indique un día posterior.",
+    "validUntilPassed": "Este día ya pasó. Los marcos que se apoyan en este documento no muestran «Cumplimiento declarado» hasta que lo cambie.",
     "name": "Documento",
     "version": "Versión",
     "notFound": "No se encontró el documento",

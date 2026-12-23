@@ -626,22 +626,26 @@ pub(crate) async fn restate_unproven(
         Some(UnprovenStatus::Keep) => expired,
         Some(UnprovenStatus::InProgress | UnprovenStatus::Unset) => false,
     };
-    let active = sqlx::query(
+    let proven: Vec<i64> = sqlx::query_scalar(
         "UPDATE trust_center_frameworks SET status = $3
-         WHERE workspace_id = $1 AND certificate_publication_id = $2 AND status = 'compliant'",
+         WHERE workspace_id = $1 AND certificate_publication_id = $2 AND status = 'compliant'
+         RETURNING pack_id",
     )
     .bind(workspace_id)
     .bind(proof)
     .bind(next)
-    .execute(&mut *connection)
+    .fetch_all(&mut *connection)
     .await
-    .map_err(errors::database_input)?
-    .rows_affected();
+    .map_err(errors::database_input)?;
+    let active = proven.len();
     if active > 0 && undecided {
         // The caller's transaction ends here, so nothing above is kept.
         return Err(conflict(ErrorCode::FrameworkStatusUndecided));
     }
-    if active + inactive > 0 {
+    if expired && active > 0 {
+        restate_ended_families(&mut *connection, workspace_id, &proven, next).await?;
+    }
+    if active > 0 || inactive > 0 {
         // Settings opened before this must not write the old status or the withdrawn proof back.
         sqlx::query(
             "UPDATE trust_center_settings
@@ -658,6 +662,50 @@ pub(crate) async fn restate_unproven(
         changed: inactive > 0 || (active > 0 && !matches!(status, Some(UnprovenStatus::Keep))),
         decided: status.filter(|_| active > 0),
     })
+}
+
+/// Gives every part of the frameworks that packs `proven` belong to the status `next`, once their proof
+/// ended. The page had dropped "Compliant" for the whole framework, and the proof of another part must
+/// not bring it back.
+async fn restate_ended_families(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    proven: &[i64],
+    next: Option<&str>,
+) -> Result<(), AppError> {
+    let statement = format!(
+        "SELECT p.id, p.origin, p.framework
+         FROM {ACTIVE_FRAMEWORKS} WHERE p.workspace_id = $1"
+    );
+    let parts: Vec<(i64, Origin, String)> = sqlx::query_as(sqlx::AssertSqlSafe(&statement[..]))
+        .bind(workspace_id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let family = |origin: Origin, framework: &str| family_of(origin, framework).map(|it| it.name);
+    let ended: Vec<&str> = parts
+        .iter()
+        .filter(|(id, ..)| proven.contains(id))
+        .filter_map(|(_, origin, framework)| family(*origin, framework))
+        .collect();
+    let packs: Vec<i64> = parts
+        .iter()
+        .filter(|(_, origin, framework)| {
+            family(*origin, framework).is_some_and(|name| ended.contains(&name))
+        })
+        .map(|(id, ..)| *id)
+        .collect();
+    sqlx::query(
+        "UPDATE trust_center_frameworks SET status = $3
+         WHERE workspace_id = $1 AND pack_id = ANY($2) AND status = 'compliant'",
+    )
+    .bind(workspace_id)
+    .bind(&packs)
+    .bind(next)
+    .execute(connection)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(())
 }
 
 /// Replaces what the public page says about the workspace's frameworks. Each entry names an

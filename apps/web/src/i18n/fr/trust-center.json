@@ -202,7 +202,7 @@
     "existing": "Les visiteurs en font la demande. Les liens déjà envoyés restent valables jusqu’à expiration.",
     "validUntil": "Valable jusqu’au",
     "validUntilHint": "Pour un certificat ou un rapport qui expire. Après ce jour, les référentiels qui s’appuient sur ce document n’affichent plus « Conformité déclarée ». Vous êtes prévenu 30 jours avant.",
-    "validUntilPassed": "Ce jour est passé. Les référentiels qui s’appuient sur ce document n’affichent que leur nom tant que vous n’indiquez pas un jour ultérieur.",
+    "validUntilPassed": "Ce jour est passé. Les référentiels qui s’appuient sur ce document n’affichent pas « Conformité déclarée » tant que vous ne le modifiez pas.",
     "name": "Document",
     "version": "Version",
     "notFound": "Document introuvable",
