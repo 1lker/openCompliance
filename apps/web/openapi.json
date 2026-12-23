@@ -205815,6 +205815,10 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "lapsed": {
+            "type": "boolean",
+            "description": "Present and true when the result no longer counts: it is not a failure, and it is too old or\nits source was disconnected, turned off or set up again since. It counts under no result."
+          },
           "lastCompleteRunAt": {
             "type": [
               "string",

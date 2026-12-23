@@ -78,6 +78,7 @@ import {
   ScopeResult,
   TEST_STATUS_OPTIONS,
   testEntryDisabled,
+  testEntryLapsed,
   testEntryNotNeeded,
   testEntryResult,
   testEntryWaitsForSource,
@@ -147,25 +148,30 @@ function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
 /** Without a result filter the list is grouped by result, worst first, in the Status filter's order: a test whose
  * source is not connected and that has no result to show goes last, under Disabled. Each test is in one group, and the
  * groups that need action start open. */
-const OPEN_SECTIONS: readonly TestStatusFilter[] = ["failed", "insufficient_evidence", "not_run"];
+const OPEN_SECTIONS: readonly CatalogSection[] = ["failed", "insufficient_evidence", "not_run", "lapsed"];
 
 /** The last group: connected tests the workspace does not count, because no active framework needs them. */
 const NOT_NEEDED = "not_needed";
-type CatalogSection = TestStatusFilter | typeof NOT_NEEDED;
-const SECTIONS: readonly CatalogSection[] = [...TEST_STATUS_VALUES, NOT_NEEDED];
+/** Connected tests whose results no longer count, until they run again. No Status filter value names them. */
+const LAPSED = "lapsed";
+type CatalogSection = TestStatusFilter | typeof LAPSED | typeof NOT_NEEDED;
+const SECTIONS: readonly CatalogSection[] = [
+  ...TEST_STATUS_VALUES.filter((status) => status !== "disabled"), LAPSED, "disabled", NOT_NEEDED,
+];
 
-/** The rows a group lists: a result group its first page (its own filter shows the rest), the last group every row. */
+/** The rows a group lists: a result group its first page (its own filter shows the rest), a group no filter names every row. */
 function sectionRows({ section, rows }: { section: CatalogSection; rows: TestCatalogEntry[] }): TestCatalogEntry[] {
-  return section === NOT_NEEDED ? rows : rows.slice(0, CATALOG_PAGE_SIZE);
+  return section === NOT_NEEDED || section === LAPSED ? rows : rows.slice(0, CATALOG_PAGE_SIZE);
 }
 
 function resultSection(entry: TestCatalogEntry, reviewer: boolean): CatalogSection {
   if (testEntryNotNeeded(entry, reviewer)) return NOT_NEEDED;
-  return testEntryResult(entry) ?? "disabled";
+  return testEntryResult(entry) ?? (testEntryLapsed(entry) ? LAPSED : "disabled");
 }
 
 function sectionLabel(section: CatalogSection): string {
   if (section === NOT_NEEDED) return translate("tests.notNeeded");
+  if (section === LAPSED) return translate("tests.noCurrentResult");
   return section === "disabled" ? translate("tests.disabled") : CHECK_RESULT_FORMS[section].label;
 }
 
@@ -176,6 +182,7 @@ const SECTION_TONES: Record<CatalogSection, GroupTone> = {
   passed: "good",
   not_run: "idle",
   not_applicable: "idle",
+  [LAPSED]: "idle",
   disabled: "idle",
   [NOT_NEEDED]: "idle",
 };
@@ -422,7 +429,7 @@ function CatalogList({
     const groups = SECTIONS
       .map((section) => ({ section, rows: filtered.filter((entry) => resultSection(entry, reviewer) === section) }))
       .filter(({ rows }) => rows.length > 0);
-    const opensForAction = (section: CatalogSection) => section !== NOT_NEEDED && OPEN_SECTIONS.includes(section);
+    const opensForAction = (section: CatalogSection) => OPEN_SECTIONS.includes(section);
     return groups.map((group) => ({ ...group, startsOpen: opensForAction(group.section) }));
   }, [filtered, filters.status.length, grouped, reviewer]);
   const { groupOpen, toggle: toggleGroup, setOpen } = usePageGroups(access, "tests");
@@ -715,7 +722,7 @@ function CatalogList({
                 columns={columnsFor(inResultGroup, listed)}
                 isOneColumnList
               />
-              {section !== NOT_NEEDED && rows.length > CATALOG_PAGE_SIZE ? (
+              {section !== NOT_NEEDED && section !== LAPSED && rows.length > CATALOG_PAGE_SIZE ? (
                 <Actions isFlush>
                   <ActionLink
                     href={catalogHref({ ...filters, status: [section], page: 1 })}

@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 use crate::{
     access::Member,
     audit_engagement::team_open,
-    checks::CheckStatus,
+    checks::{CheckStatus, result_counts},
     connector_contract::{
         CoverageReason, CoverageState, OVERLAPPING_SETTINGS_SQL, Provider, UNSET_SETTINGS_SQL,
         github, health::HealthState,
@@ -26,30 +26,18 @@ use crate::{
     test_catalog::{CatalogRule, DirectMappings, LibraryRule, RuleVersion, find},
 };
 
-/// Since when a member has had `provider` disconnected, or its saved settings removed with nothing
-/// read from it since; `None` while it is connected and when it never was.
-pub(crate) async fn disconnected_at(
+/// Since when a member has had `provider` stopped: disconnected, turned off or without the settings
+/// it needs; `None` while it runs.
+pub(crate) async fn stopped_at(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT COALESCE(connector_disconnected_at($1, $2), (
-             SELECT max(removal.removed_at) FROM connector_settings_removals removal
-             WHERE removal.workspace_id = $1 AND removal.provider = $2
-               AND NOT EXISTS (
-                   SELECT 1 FROM connector_check_records record
-                   JOIN checks ON (checks.workspace_id, checks.id)
-                       = (record.workspace_id, record.check_id)
-                   WHERE record.workspace_id = $1 AND record.provider = $2
-                     AND checks.checked_at > removal.removed_at
-               )
-         ))",
-    )
-    .bind(workspace)
-    .bind(provider.as_str())
-    .fetch_one(connection)
-    .await
+    sqlx::query_scalar("SELECT connector_stopped_at($1, $2)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .fetch_one(connection)
+        .await
 }
 
 /// Whose results a catalog read may include.
@@ -399,6 +387,10 @@ pub(crate) struct ScopeState {
     /// The most recent run that read its full scope, whatever its outcome.
     #[schema(required = true)]
     pub(crate) last_complete_run_at: Option<DateTime<Utc>>,
+    /// Present and true when the result no longer counts: it is not a failure, and it is too old or
+    /// its source was disconnected, turned off or set up again since. It counts under no result.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lapsed: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -570,6 +562,7 @@ struct ResultRow {
     unset_settings: Vec<String>,
     overlapping_settings: Vec<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
+    lapsed: bool,
 }
 
 fn coverage(value: &str) -> CoverageState {
@@ -603,6 +596,7 @@ impl ResultRow {
             overlapping_settings: self.overlapping_settings,
             run_reason: None,
             last_complete_run_at: self.last_complete_run_at,
+            lapsed: self.lapsed,
         }
     }
 }
@@ -619,6 +613,7 @@ struct ScheduledRow {
     reason: Option<String>,
     check_id: Option<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
+    lapsed: bool,
 }
 
 impl ScheduledRow {
@@ -641,6 +636,7 @@ impl ScheduledRow {
             overlapping_settings: Vec::new(),
             run_reason: self.reason,
             last_complete_run_at: self.last_complete_run_at,
+            lapsed: self.lapsed,
         }
     }
 }
@@ -675,7 +671,8 @@ async fn scheduled_results(
          )
          SELECT latest.target_id, latest.rule_version, latest.result, latest.checked_at,
                 latest.complete, latest.reason, latest.last_complete_run_at, shown.check_id,
-                COALESCE(shown.target_name, named.target_name, latest.target_id) AS target_name
+                COALESCE(shown.target_name, named.target_name, latest.target_id) AS target_name,
+                NOT {counts} AS lapsed
          FROM latest
          LEFT JOIN LATERAL (
              SELECT record.check_id, record.target_name
@@ -695,7 +692,13 @@ async fn scheduled_results(
              ORDER BY checks.checked_at DESC, checks.id DESC
              LIMIT 1
          ) named ON TRUE
-         ORDER BY latest.target_id"
+         ORDER BY latest.target_id",
+        counts = result_counts(
+            "$1",
+            "'github'",
+            "latest.result::text",
+            "latest.checked_at",
+        ),
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -772,11 +775,21 @@ async fn latest_results(
                                      = (record.workspace_id, record.check_id)
                                  AND link.installation_id = $5::text::numeric))
          )
-         SELECT DISTINCT ON (rule_id, target_id) *,
-                max(checked_at) FILTER (WHERE coverage = 'complete')
-                    OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
-         FROM visible
-         ORDER BY rule_id, target_id, checked_at DESC, check_id DESC"
+         SELECT latest.*, NOT {counts} AS lapsed
+         FROM (
+             SELECT DISTINCT ON (rule_id, target_id) *,
+                    max(checked_at) FILTER (WHERE coverage = 'complete')
+                        OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
+             FROM visible
+             ORDER BY rule_id, target_id, checked_at DESC, check_id DESC
+         ) latest
+         ORDER BY latest.rule_id, latest.target_id",
+        counts = result_counts(
+            "$1",
+            "latest.provider",
+            "latest.result::text",
+            "latest.checked_at",
+        ),
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -1340,7 +1353,7 @@ pub async fn rule(
         )
     };
     let source_disconnected_at =
-        disconnected_at(connection, viewer.workspace, catalog_rule.provider()).await?;
+        stopped_at(connection, viewer.workspace, catalog_rule.provider()).await?;
     let mut entry = entry(catalog_rule, direct, sources, scopes);
     entry.needed = unfollowed_rules(connection, viewer.workspace, &[catalog_rule])
         .await?

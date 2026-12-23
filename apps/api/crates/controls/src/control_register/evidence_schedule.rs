@@ -397,18 +397,18 @@ fn control_test_rules(workspace: &str, control: &str) -> String {
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass that no
-/// longer counts, `pass_lapsed`, left out as no result; a failing or insufficient run holds the
+/// longer counts, `result_counts`, left out as no result; a failing or insufficient run holds the
 /// control back until a later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, and the time of
 /// its newest run as `latest_at`, and the test's `rule_id`. A removed check, a run that was not applicable and a test the
 /// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day's readiness reads the checks attached to the control alone.
 pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
     let rules = control_test_rules(workspace, control);
-    let lapsed = crate::checks::pass_lapsed(
+    let counts = crate::checks::result_counts(
         workspace,
         "counted.provider",
+        "ch.status::text",
         "ch.checked_at",
-        "statement_timestamp()",
     );
     format!(
         "SELECT DISTINCT ON (counted.provider,counted.rule_id)
@@ -430,7 +430,7 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
          ) target
          JOIN checks ch ON (ch.workspace_id,ch.id)=({workspace},target.check_id)
          WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'
-           AND NOT (ch.status::text='passed' AND {lapsed})
+           AND {counts}
          ORDER BY counted.provider,counted.rule_id,
                   CASE ch.status::text WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
                   ch.checked_at DESC,ch.id"

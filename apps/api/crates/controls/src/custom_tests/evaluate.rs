@@ -13,7 +13,7 @@ use super::{
     source::{Field, Source},
 };
 use crate::{
-    checks::{CheckStatus, PASS_COUNTS_DAYS, ResultCoverage, source_disconnected_at},
+    checks::{CheckStatus, PASS_COUNTS_DAYS, ResultCoverage, source_gone},
     connector_contract::{
         Coverage, CoverageReason, FailingResource, Observation, Outcome, Target,
         imported::{
@@ -166,14 +166,14 @@ pub(super) struct Collected {
 }
 
 /// The latest collection of `source`, or `None` when it was never collected or its connector is
-/// disconnected or its settings were removed since. A listing the latest collection no longer reads, such as a region taken out of
-/// the selection, does not count.
+/// gone since ([`source_gone`]). A listing the latest collection no longer reads, such as a region
+/// taken out of the selection, does not count.
 pub(super) async fn collected(
     connection: &mut PgConnection,
     workspace: &str,
     source: Source,
 ) -> Result<Option<Collected>, sqlx::Error> {
-    let disconnected = source_disconnected_at("$1", "$2", "attempted_at", "statement_timestamp()");
+    let disconnected = source_gone("$1", "$2", "attempted_at", "statement_timestamp()");
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH latest AS (
              SELECT source, complete, attempted_at,

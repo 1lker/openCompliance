@@ -45681,6 +45681,11 @@ export interface components {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
             /**
+             * @description Present and true when the result no longer counts: it is not a failure, and it is too old or
+             *     its source was disconnected, turned off or set up again since. It counts under no result.
+             */
+            lapsed?: boolean;
+            /**
              * Format: date-time
              * @description The most recent run that read its full scope, whatever its outcome.
              */

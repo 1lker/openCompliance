@@ -20,12 +20,12 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    checks::{CheckStatus, ResultCoverage, source_disconnected_at},
+    checks::{CheckStatus, ResultCoverage, source_gone},
     control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE},
     errors,
     limits::TITLE_MAX,
     page_cursor::{AfterQuery, after_cursor},
-    test_catalog_view::{PinnedControl, VISIBLE, Viewer, disconnected_at},
+    test_catalog_view::{PinnedControl, VISIBLE, Viewer, stopped_at},
     test_owners::{TestOwner, custom_test_owners},
 };
 use open_compliance_controls::custom_rules::{
@@ -170,7 +170,7 @@ async fn entries(
         columns = definition_columns(),
         seen = seen_rules(),
         reported = reported_at("latest.at", "rule.cadence_hours", "statement_timestamp()"),
-        disconnected = source_disconnected_at(
+        disconnected = source_gone(
             "rule.workspace_id",
             &Source::provider_sql("rule.conditions"),
             "latest.at",
@@ -512,11 +512,9 @@ pub async fn read(
         (checked, owner)
     };
     let source_disconnected_at = match &entry.rule.conditions {
-        Some(conditions) => {
-            disconnected_at(&mut tx, viewer.workspace, conditions.source.provider())
-                .await
-                .map_err(errors::database_unavailable)?
-        }
+        Some(conditions) => stopped_at(&mut tx, viewer.workspace, conditions.source.provider())
+            .await
+            .map_err(errors::database_unavailable)?,
         _ => None,
     };
     tx.commit().await.map_err(errors::database_unavailable)?;

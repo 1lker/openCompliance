@@ -1186,7 +1186,21 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
         StatusCode::OK
     );
     assert_eq!(collect().await, [run("south")]);
-    assert_eq!(south.save(&[(KEY, None)], false).await.0, StatusCode::OK);
+    // A removal ends when the key is saved again, and a later one is its own.
+    for key in [None, Some(south_key.as_str()), None] {
+        assert_eq!(south.save(&[(KEY, key)], false).await.0, StatusCode::OK);
+    }
+    let removals: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT workspace_id, restored_at IS NULL FROM connector_settings_removals
+         WHERE provider = 'render' ORDER BY workspace_id, removed_at",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        removals,
+        [("north", true), ("south", false), ("south", true)].map(|(id, open)| (id.into(), open))
+    );
 
     // None of it loaded the server's connectors again, which would have interrupted every workspace.
     assert!(!reloads.has_changed().unwrap());

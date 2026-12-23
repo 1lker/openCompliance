@@ -594,7 +594,7 @@ pub(super) const TABLES: &[Table] = &[
         Never(Secret) => [value, sealed_value],
     ),
     table!(connector_settings_removals, Export(Workspace),
-        Export(Portable) => [workspace_id, provider, removed_at, removed_by_member_id],
+        Export(Portable) => [workspace_id, provider, removed_at, removed_by_member_id, restored_at],
     ),
     table!(connector_switches, InstallationLevel,
         InstallationLevel => [provider, updated_by_member_id, updated_at, workspace_id],

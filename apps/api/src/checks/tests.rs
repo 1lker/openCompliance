@@ -49,6 +49,40 @@ async fn sign_in(
         .to_owned()
 }
 
+/// How many results each reader counts now: current runs, totals, Tests and a control's own test.
+async fn counted_everywhere(
+    app: &Router,
+    operator: &str,
+    reviewer: &str,
+) -> Vec<(&'static str, i64)> {
+    let mut counted = Vec::new();
+    for cookie in [operator, reviewer] {
+        let current = get(app, "/api/check-summaries?current=true", Some(cookie)).await;
+        counted.push((
+            "current runs",
+            current.1["checks"].as_array().unwrap().len() as i64,
+        ));
+        let totals = get(app, "/api/overview", Some(cookie)).await.1;
+        counted.push(("overview", totals["total"].as_i64().unwrap()));
+        let tests = get(app, "/api/test-catalog", Some(cookie)).await.1;
+        let scopes = tests["unknown"].as_array().unwrap().iter();
+        counted.push((
+            "tests",
+            scopes
+                .flat_map(|rule| rule["scopes"].as_array().unwrap())
+                .filter(|scope| scope["lapsed"] != true)
+                .count() as i64,
+        ));
+    }
+    let controls = get(app, "/api/controls", Some(operator)).await.1;
+    let health = &controls["controls"][0]["health"];
+    counted.push((
+        "control",
+        health["passedChecks"].as_i64().unwrap() + health["failedChecks"].as_i64().unwrap(),
+    ));
+    counted
+}
+
 async fn get(app: &Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
     let mut request = Request::get(path);
     if let Some(cookie) = cookie {
@@ -336,6 +370,17 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO program_controls (workspace_id, title, objective, scope, owner_member_id,
+             applicability, next_review_on, created_by_member_id, request_id, evidence_cadence,
+             automated_rule)
+         VALUES ($1, 'Tested control', 'Fixture', 'Fixture', 'operator', 'applicable', '2027-03-01',
+                 'operator', 'tested-control', 'continuous_automated', 'fixture@1')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     for (winner, passed) in [("run-b", 3), ("run-a", 2)] {
         if winner == "run-a" {
             sqlx::query("DELETE FROM connector_check_records WHERE workspace_id = $1 AND check_id = 'run-b'")
@@ -357,8 +402,8 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         assert_eq!(totals["total"], current["checks"].as_array().unwrap().len());
         assert_eq!(totals["passed"], passed);
 
-        // Once its source is disconnected, its settings are removed or it is too old, a pass is no
-        // longer current, for an auditor as for the operator; a failure stays.
+        // Once a member disconnects its source, turns it off or removes its settings, or it is too
+        // old, a pass counts nowhere, for an auditor as for the operator; a failure stays.
         sqlx::query(
             "INSERT INTO review_grants (workspace_id, member_id, check_id)
              VALUES ($1, 'ungranted', $2)",
@@ -368,7 +413,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         .execute(&pool)
         .await
         .unwrap();
-        let passes = winner == "run-b";
+        let removals = "DELETE FROM connector_settings_removals WHERE workspace_id = $1";
         for (lose, restore) in [
             (
                 "INSERT INTO connector_inventory (workspace_id, provider, resources,
@@ -377,9 +422,23 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 "DELETE FROM connector_inventory WHERE workspace_id = $1",
             ),
             (
-                "INSERT INTO connector_settings_removals (workspace_id, provider, removed_by_member_id)
+                "INSERT INTO connector_switches (workspace_id, provider, updated_by_member_id)
                  VALUES ($1, 'github', 'operator')",
-                "DELETE FROM connector_settings_removals WHERE workspace_id = $1",
+                "DELETE FROM connector_switches WHERE workspace_id = $1",
+            ),
+            // A run that ends after the removal read with settings that are gone.
+            (
+                "INSERT INTO connector_settings_removals
+                     (workspace_id, provider, removed_at, removed_by_member_id)
+                 VALUES ($1, 'github', now() - interval '1 day', 'operator')",
+                removals,
+            ),
+            // Saving settings again does not bring back what the removed ones read.
+            (
+                "INSERT INTO connector_settings_removals
+                     (workspace_id, provider, removed_at, removed_by_member_id, restored_at)
+                 VALUES ($1, 'github', now() - interval '1 day', 'operator', now())",
+                removals,
             ),
             (
                 "UPDATE checks SET checked_at = now() - interval '9 days'
@@ -387,21 +446,18 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 "UPDATE checks SET checked_at = now() WHERE workspace_id = $1 AND id LIKE 'run-_'",
             ),
         ] {
-            let shared = get(&app, "/api/overview", Some(&ungranted)).await.1;
-            sqlx::query(lose).bind(&workspace).execute(&pool).await.unwrap();
-            let current = get(&app, "/api/check-summaries?current=true", Some(&operator))
+            let before = counted_everywhere(&app, &operator, &ungranted).await;
+            assert!(before.iter().all(|(_, count)| *count > 0), "{before:?}");
+            sqlx::query(lose)
+                .bind(&workspace)
+                .execute(&pool)
                 .await
-                .1;
-            let totals = get(&app, "/api/overview", Some(&operator)).await.1;
-            let reviewed = get(&app, "/api/overview", Some(&ungranted)).await.1;
-            let lost = i64::from(passes);
-            assert_eq!(current["checks"].as_array().unwrap().len() as i64, 8 - lost);
-            assert_eq!(totals["total"], 8 - lost);
-            assert_eq!(totals["passed"], 2);
-            assert_eq!(
-                reviewed["total"].as_i64().unwrap(),
-                shared["total"].as_i64().unwrap() - lost
-            );
+                .unwrap();
+            let after = counted_everywhere(&app, &operator, &ungranted).await;
+            let lost = i64::from(winner == "run-b");
+            for ((reader, count), (_, left)) in before.iter().zip(&after) {
+                assert_eq!(*left, count - lost, "{reader} after {lose}");
+            }
             sqlx::query(restore)
                 .bind(&workspace)
                 .execute(&pool)
