@@ -50,7 +50,7 @@ export function TestTicketLine({ access, ruleId, failing }: {
         // A ticket whose creation was never answered has no link; the state beside the tracker's name says so.
         ticket.url
           ? <TextLink key="key" href={ticket.url} isExternalLink><bdi>{ticket.key}</bdi></TextLink>
-          : <Text key="key" type="body">{TICKET_PROVIDER_NAMES[ticket.provider]}</Text>,
+          : <Text key="key">{TICKET_PROVIDER_NAMES[ticket.provider]}</Text>,
         <LifecycleText key="state" kind="test_ticket" state={ticket.state} size="supporting" />,
         // The tracker's own name for the status says more than open or closed, while it is still read.
         ...(ticket.statusName && ticket.state !== "removed" && ticket.state !== "not_visible" ? [<Text key="status" type="supporting"><bdi>{ticket.statusName}</bdi></Text>] : []),
