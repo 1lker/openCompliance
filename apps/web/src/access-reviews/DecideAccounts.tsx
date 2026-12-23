@@ -20,7 +20,7 @@ import { SegmentedBar } from "../ui/SegmentedBar";
 import { AboutReview } from "./AboutReview";
 import { AccountRow } from "./AccountRow";
 import { accountRisk, gapNote, systemGaps, type Attention } from "./accountRisk";
-import { accountLabel } from "./accountText";
+import { accountLabel, ownDecider } from "./accountText";
 import { mayReachFar } from "./roleReach";
 import { systemLabel } from "./systems";
 import { keepAccessAccounts, type AccessDecision, type AccessReviewAccount, type AccessReviewDetail } from "./transport";
@@ -212,7 +212,8 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
   }
 
   const row = (account: AccessReviewAccount, attention: Attention) => (
-    <AccountRow key={account.id} account={account} detail={detail} likelyKept={tab === "to_decide" && attention === "plain"} isBusy={saving.has(account.id)} rowId={rowId(account.id)}
+    <AccountRow key={account.id} account={account} detail={detail} likelyKept={tab === "to_decide" && attention === "plain"} isBusy={saving.has(account.id)}
+      ownDecider={account.own ? ownDecider(review, account, access.memberId) : undefined} rowId={rowId(account.id)}
       end={rowEnd(account, attention)} openHref={tabHref}
       selection={tab === "to_decide" && joins(account) ? {
         label: t("selectAccount", { name: accountLabel(review, account) }),

@@ -866,17 +866,21 @@ fn with_failed_devices<'a>(
     workspace: &str,
     result: CheckResult,
     complete: bool,
-    devices: impl Iterator<Item = (&'a str, Option<Outcome>)>,
+    devices: impl Iterator<Item = (&'a str, Option<&'a str>, Option<Outcome>)>,
 ) -> CheckResult {
     if !complete || result.outcome() != ContractOutcome::Failed {
         return result;
     }
     let mut resources = Vec::new();
-    for (id, outcome) in devices {
+    for (id, name, outcome) in devices {
         match outcome {
             Some(Outcome::Passed) => continue,
             Some(Outcome::Failed) if valid_intune_id(id) && id == id.trim() => {
-                resources.push(FailingResource::new(format!("device/{id}"), id));
+                resources.push(FailingResource::named_or_id(
+                    format!("device/{id}"),
+                    name,
+                    id,
+                ));
             }
             _ => return result,
         }

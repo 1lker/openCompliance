@@ -34,7 +34,7 @@ import GoogleScopeList from "./GoogleScopeList";
 import { ConsentDrawer, RosterDecisionDrawer, type RosterDecisionTarget } from "./GoogleWorkspaceDrawers";
 import { GOOGLE_SCOPES, isSelectedListRun } from "./transport";
 import { reasonText, rosterAction } from "../test-catalog/display";
-import { gapSteps } from "../test-catalog/gapSteps";
+import { gapStep } from "../test-catalog/gapSteps";
 import { ActionLink, Notice } from "../ui/layout";
 import { TextLink } from "../ui/layout/TextLink";
 import type { GoogleAdminCoverageReason, GoogleReadRefusal, GoogleWorkspaceStatus, NarrowedGoogleRecordedRun } from "./types";
@@ -258,7 +258,7 @@ function PageNotice({
       return [
         // Some reasons say no more here than in the title.
         text === asSentence(reasonText([reason])) ? null : text,
-        NO_OWN_STEP.has(reason) ? null : steps(gapSteps[reason]),
+        NO_OWN_STEP.has(reason) ? null : steps(gapStep(reason)),
       ];
     };
     return (

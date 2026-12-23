@@ -35,6 +35,7 @@ use crate::{
     control_register::{PAGE_SIZE, invalid, not_found, positive_id, text},
     errors, limits,
     people::{PersonRef, person_sql},
+    training::{self, AssignedIn},
     valid_id, validation,
 };
 
@@ -2408,9 +2409,15 @@ pub async fn add_group_members(
         .map_err(errors::database_unavailable)?;
     }
 
+    let had_trainings = training::assigned(
+        &mut tx,
+        &member.workspace_id,
+        AssignedIn::People(&resolved_people),
+    )
+    .await?;
     let mut added_count: i64 = 0;
     let mut propagated_rounds_count: i64 = 0;
-    for person_id in resolved_people {
+    for &person_id in &resolved_people {
         let inserted = sqlx::query(
             "INSERT INTO policy_audience_group_members
                  (workspace_id, group_id, person_id, added_by_member_id)
@@ -2438,6 +2445,13 @@ pub async fn add_group_members(
         .await?;
         propagated_rounds_count += propagated as i64;
     }
+    training::tell_assigned(
+        &mut tx,
+        &member,
+        AssignedIn::People(&resolved_people),
+        &had_trainings,
+    )
+    .await?;
 
     record_optional_policy_event(&mut tx, &member, None, "policy_audience_group_updated").await?;
 

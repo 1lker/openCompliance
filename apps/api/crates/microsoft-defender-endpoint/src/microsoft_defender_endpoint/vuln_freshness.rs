@@ -1571,7 +1571,12 @@ pub fn result(
             .machines
             .iter()
             .filter(|m| m.standing.is_failing())
-            .map(|m| ("machine", m.machine_id.as_str())),
+            .map(|m| {
+                (
+                    ("machine", m.machine_id.as_str()),
+                    m.computer_dns_name.as_deref(),
+                )
+            }),
     )
 }
 

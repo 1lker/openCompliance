@@ -1512,7 +1512,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         ],
         filled: &[Filled::Workspace, Filled::Member, Filled::Request],
         idempotent: false,
-        admits: &route_guard::MANAGE_PROGRAM,
+        admits: &route_guard::ANY_INTERNAL_MEMBER,
     },
     WriteTool {
         name: "create_internal_audit",
@@ -2567,7 +2567,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "create_questionnaire",
         title: "Create questionnaire",
-        description: "Create a questionnaire from a base64 CSV or XLSX file or PDF form. Maximum 60 KiB of base64 (45 KiB decoded). The entire JSON-RPC request must fit in 64 KiB.",
+        description: "Create a questionnaire from a base64 CSV, XLSX or DOCX file or PDF form. Maximum 60 KiB of base64 (45 KiB decoded). The entire JSON-RPC request must fit in 64 KiB.",
         put: false,
         record_change: true,
         extended: true,
