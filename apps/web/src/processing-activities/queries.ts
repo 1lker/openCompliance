@@ -13,7 +13,7 @@ import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import type { ScopePage } from "../program-scope/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
 import { sessionScopeKey } from "../shared/access";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import {
   changeActivityOwner,
@@ -557,6 +557,11 @@ export function useRecordActivityReviewMutation(access: WorkspaceAccess) {
     }) => recordActivityReview(access, activityId, input, requestId, signal ?? new AbortController().signal),
     onSuccess: (saved) => {
       syncActivityCaches(queryClient, access, saved, { invalidateRevisions: true });
+    },
+    onError: (failure, { activityId }) => {
+      if (apiErrorCode(failure) !== "revision_changed") return;
+      void queryClient.invalidateQueries({ queryKey: processingActivityKeys.detail(access, activityId), exact: true });
+      void queryClient.invalidateQueries({ queryKey: processingActivityKeys.lists(access) });
     },
   });
 }

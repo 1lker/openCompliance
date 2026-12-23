@@ -274,6 +274,9 @@ pub struct AccessReviewDetail {
     pub review: AccessReview,
     /// Every account for program management, otherwise the accounts the viewer reviews.
     pub accounts: Vec<AccessReviewAccount>,
+    /// When the newest decision on one of these accounts was recorded.
+    #[schema(required = true)]
+    pub latest_decision_at: Option<DateTime<Utc>>,
     /// Whether `accounts` is the review's whole list, which exporting it needs.
     pub all_accounts: bool,
     /// Whether the viewer may decide accounts (other than their own) and record removals.
@@ -388,6 +391,10 @@ pub struct SignOffAccessReview {
     #[serde(default)]
     #[schema(required = false)]
     pub confirmed_keep_ids: Vec<String>,
+    /// The review's `latestDecisionAt` as the signer read it; a sign-off after a later decision is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_latest_decision_at: Option<DateTime<Utc>>,
     pub workspace_id: String,
     pub member_id: String,
 }
@@ -768,6 +775,10 @@ async fn read_detail(
         lacks_signer,
         access: member.clone(),
         review,
+        latest_decision_at: accounts
+            .iter()
+            .filter_map(|account| account.decided_at)
+            .max(),
         accounts,
         all_accounts,
     })
@@ -1671,6 +1682,9 @@ pub async fn sign_off(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let id = validation::positive_id(&id)?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    let expected_latest_decision_at = input
+        .expected_latest_decision_at
+        .ok_or_else(|| errors::invalid_code(ErrorCode::ExpectedLatestDecisionAtRequired))?;
     if lock_open_review(&mut tx, &member, id).await? {
         return Err(errors::forbidden(ErrorCode::AccessReviewSignerIsReviewer));
     }
@@ -1708,7 +1722,22 @@ pub async fn sign_off(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if outstanding > 0 || input.confirmed_keep_ids != unlinked {
+    if outstanding > 0 {
+        return Err(errors::conflict(ErrorCode::AccessReviewNotReady));
+    }
+    let latest_decision_at: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT max(decided_at) FROM access_review_accounts
+         WHERE workspace_id = $1 AND review_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if latest_decision_at != Some(expected_latest_decision_at) {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
+    if input.confirmed_keep_ids != unlinked {
         return Err(errors::conflict(ErrorCode::AccessReviewNotReady));
     }
     sqlx::query(

@@ -424,6 +424,7 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
             "workspaceId": workspace,
             "memberId": "alice",
             "requestId": "alice-approve-1",
+            "expectedDraftEdits": 2,
             "decision": "approved",
             "reason": "Looks good.",
             "singleOperator": false,
@@ -448,6 +449,7 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
             "workspaceId": workspace,
             "memberId": "bob",
             "requestId": "bob-approve-1",
+            "expectedDraftEdits": 2,
             "decision": "approved",
             "reason": "Looks good.",
             "singleOperator": false,
@@ -472,6 +474,7 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
             "workspaceId": workspace,
             "memberId": "carol",
             "requestId": "carol-misused",
+            "expectedDraftEdits": 2,
             "decision": "approved",
             "reason": "Looks good.",
             "singleOperator": true,
@@ -481,6 +484,34 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
+    // An approval that names no text, or the text before Bob's second edit, is refused although the revision matches.
+    for (read, expected, code) in [
+        (
+            Value::Null,
+            StatusCode::BAD_REQUEST,
+            "expected_draft_edits_required",
+        ),
+        (json!(1), StatusCode::CONFLICT, "revision_changed"),
+    ] {
+        let (status, refused) = call(
+            &app,
+            &format!("{revisions_path}/1/review"),
+            Some(&carol),
+            Some(json!({
+                "workspaceId": workspace,
+                "memberId": "carol",
+                "requestId": "carol-stale",
+                "expectedDraftEdits": read,
+                "decision": "approved",
+                "reason": "Independent approval.",
+                "singleOperator": false,
+                "effectiveFrom": today
+            })),
+        )
+        .await;
+        assert_eq!((status, refused), (expected, json!({"error": code})));
+    }
+
     let (status, carol_ok) = call(
         &app,
         &format!("{revisions_path}/1/review"),
@@ -489,6 +520,7 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
             "workspaceId": workspace,
             "memberId": "carol",
             "requestId": "carol-approve-1",
+            "expectedDraftEdits": 2,
             "decision": "approved",
             "reason": "Independent approval.",
             "singleOperator": false,
@@ -567,6 +599,7 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
             "workspaceId": workspace,
             "memberId": "bob",
             "requestId": "bob-single-op-2",
+            "expectedDraftEdits": 1,
             "decision": "approved",
             "reason": "Single-operator approval after editing.",
             "singleOperator": true,

@@ -20,6 +20,7 @@ import {
   type CloseIncidentInput,
   type CreateIncidentInput,
   type IncidentActivityPage,
+  type IncidentDetail,
   type IncidentDetailResponse,
   type IncidentFollowUpPage,
   type IncidentFollowUpResponse,
@@ -302,16 +303,17 @@ export async function saveIncidentExercise(
   return decoded;
 }
 
+/** Approves the exercise as the person read it: the server refuses the approval if the record changed since. */
 export async function approveIncidentExercise(
   access: WorkspaceAccess,
-  id: string,
+  opened: Pick<IncidentDetail, "id" | "updatedAt">,
   requestId: string,
   note: string | null,
   signal?: AbortSignal,
 ): Promise<IncidentDetailResponse> {
-  const body: Schemas["ApproveExercise"] = { ...writeEnvelope(access, requestId), note };
+  const body: Schemas["ApproveExercise"] = { ...writeEnvelope(access, requestId), note, expectedUpdatedAt: opened.updatedAt };
   const decoded = decodeIncidentDetailResponse(
-    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/exercise/approval`, jsonPost(body, signal)),
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(opened.id)}/exercise/approval`, jsonPost(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;
