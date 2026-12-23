@@ -3,7 +3,7 @@
     "title": "Wyślij kwestionariusz",
     "contact": "Dane kontaktowe",
     "name": "Imię i nazwisko",
-    "emailHint": "Zespół przechowuje Twoje imię, nazwisko i adres e-mail, aby odpowiedzieć, do czasu ich usunięcia lub odrzucenia kwestionariusza.",
+    "emailHint": "Zespół przechowuje Twoje imię, nazwisko, adres e-mail i plik, aby odpowiedzieć, do czasu ich usunięcia lub odrzucenia kwestionariusza.",
     "file": "Kwestionariusz bezpieczeństwa",
     "format": "CSV lub XLSX, do {{size}} MB",
     "hint": "Użyj kolumny z nagłówkiem „Question” albo wpisz jedno pytanie w każdym wierszu. Maksymalnie {{limit}} pytań.",

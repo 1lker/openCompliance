@@ -148,7 +148,8 @@ impl Reader {
         };
         let stored = receipt::supported(provider);
         let (health, coverage, collected_at) = if example {
-            let item = example::connector(db, workspace, provider).await?;
+            let runs = example::recorded_runs(db, workspace, &[provider]).await?;
+            let item = example::connector(db, workspace, provider, &runs).await?;
             (
                 item.health,
                 item.last_run_coverage,

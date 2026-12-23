@@ -1,5 +1,6 @@
 import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { useTranslation } from "react-i18next";
+import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { FieldStatus } from "@astryxdesign/core/FieldStatus";
@@ -144,15 +145,15 @@ function initial(setting: TestSetting): SettingForm {
 }
 
 /**
- * The value the form holds; otherwise the reason it cannot be saved, or null where the field's own
- * description already states the rule.
+ * The value the form holds; otherwise the reason it cannot be saved, or null where the field itself shows that
+ * reason or nothing is chosen yet.
  */
 function formValue(setting: TestSetting, form: SettingForm): ParameterValue | string | null {
   switch (setting.control) {
     case "days": {
       const { min, max } = daysBounds(setting.bounds);
       const days = parseWhole(form.days, min, max);
-      return days === null ? null : { kind: "days", days };
+      return days === null ? daysRule(setting.bounds) : { kind: "days", days };
     }
     case "count": {
       const count = parseCountValue(form.count);
@@ -161,7 +162,7 @@ function formValue(setting: TestSetting, form: SettingForm): ParameterValue | st
     case "hours": {
       const { min, max } = hoursBounds(setting.bounds);
       const hours = parseWhole(form.hours, min, max ?? MAX_HOURS);
-      return hours === null ? null : { kind: "label", label: String(hours) };
+      return hours === null ? hoursRule(setting.bounds) : { kind: "label", label: String(hours) };
     }
     case "boolean": {
       if (form.booleanValue !== "true" && form.booleanValue !== "false") {
@@ -193,7 +194,7 @@ function formValue(setting: TestSetting, form: SettingForm): ParameterValue | st
       const { min: minBound, max: maxBound } = daysBounds(setting.bounds);
       const min = parseWhole(form.min, minBound, maxBound);
       const max = parseWhole(form.max, minBound, maxBound);
-      return min === null || max === null || min > max ? null : { kind: "range", min, max };
+      return min === null || max === null || min > max ? rangeRule(setting.bounds) : { kind: "range", min, max };
     }
     case "label": {
       const label = form.label.trim();
@@ -203,13 +204,15 @@ function formValue(setting: TestSetting, form: SettingForm): ParameterValue | st
 }
 
 /** The one fact of a setting, changed in a dialog (DESIGN.md 1.6, single facts). */
-function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, onSave, onClose }: {
+function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, onSave, onConfirmNone, onClose }: {
   setting: TestSetting;
   busy: boolean;
   error: string;
   fieldError: string;
   onClearFieldError: () => void;
   onSave: (value: ParameterValue) => void;
+  /** Records that a list has no names; absent for a setting that is no list, or that already says so. */
+  onConfirmNone?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation("security-operations");
@@ -240,6 +243,9 @@ function SettingDialog({ setting, busy, error, fieldError, onClearFieldError, on
       submitLabel={t("tests.saveSetting")}
       isSubmitting={busy}
       isSubmitDisabled={!valid}
+      secondaryActions={onConfirmNone && (
+        <Button label={t("tests.confirmNone")} variant="secondary" isDisabled={busy} onClick={onConfirmNone} />
+      )}
       disabledReason={edited && typeof value === "string" ? value : undefined}
       error={error || undefined}
     >
@@ -533,14 +539,22 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
     setEditing(setting);
   }
 
+  function canConfirmNone(setting: TestSetting) {
+    return setting.kind === "names" && setting.current.state !== "none";
+  }
+
+  function confirmNone(setting: TestSetting) {
+    void apply(setting, { state: "none" }, translate("tests.setToNone", { label: setting.label }));
+  }
+
   /** What the row's menu holds beyond the row itself, which opens the change dialog. */
   function items(setting: TestSetting): DropdownMenuOption[] {
     const options: DropdownMenuOption[] = [];
-    if (setting.kind === "names" && setting.current.state !== "none") {
+    if (canConfirmNone(setting)) {
       options.push({
         label: translate("tests.confirmNone"),
         isDisabled: busy,
-        onClick: () => void apply(setting, { state: "none" }, translate("tests.setToNone", { label: setting.label })),
+        onClick: () => confirmNone(setting),
       });
     }
     if (setting.current.state === "operator" || setting.current.state === "none") {
@@ -659,6 +673,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
             fieldError={settingErrorText(fieldError)}
             onClearFieldError={() => setFieldError("")}
             onSave={(value) => void apply(activeSetting, { state: "operator", value }, t("tests.saved", { label: activeSetting.label }))}
+            onConfirmNone={canConfirmNone(activeSetting) ? () => confirmNone(activeSetting) : undefined}
             onClose={() => {
               setEditing(null);
               setError("");

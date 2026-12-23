@@ -77,13 +77,13 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Managed computers on the workspace's device roster matched against Microsoft Defender for Endpoint machines of one tenant.",
-    how_to_fix: "Onboard the listed computers to Microsoft Defender for Endpoint (for example with an Intune endpoint detection and response policy) and verify that they report. When evidence is insufficient, grant the Entra app registration the WindowsDefenderATP application permission Machine.Read.All with admin consent, authenticate with scope https://api.securitycenter.microsoft.com/.default, connect a complete device roster source, and confirm Excluded device names in this test's Settings section.",
+    how_to_fix: "Onboard the listed computers to Microsoft Defender for Endpoint (for example with an Intune endpoint detection and response policy) and verify that they report. Where a device's last contact is dated in the future, check the clock of the server that runs Open Compliance first, then the device's own clock, and let the device report again. When evidence is insufficient, grant the Entra app registration the WindowsDefenderATP application permission Machine.Read.All with admin consent, authenticate with scope https://api.securitycenter.microsoft.com/.default, connect a complete device roster source, and confirm Excluded device names in this test's Settings section.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Lists every machine of the tenant from GET https://api.security.microsoft.com/api/machines and joins them with the workspace's latest recorded device roster by Microsoft Entra device ID (aadDeviceId) or exact hostname (computerDnsName), checking onboardingStatus and lastSeen.",
         passes_when: "At least one managed computer is in scope, and every in-scope computer (excluding configured exempt device names) matches a unique Defender machine with onboardingStatus Onboarded and lastSeen within the last-seen window.",
         fails_when: "Any in-scope computer has no matching Defender machine (including computers outside the tenant's retention period), matches a machine whose onboardingStatus is CanBeOnboarded or Unsupported, or was last seen longer ago than the last-seen window.",
-        insufficient_when: "The app lacks Machine.Read.All or admin consent, the token audience is wrong, the machines API returns HTTP 404 (no machines in retention) or fails/throttles/stops mid-pagination, no complete device roster is recorded, a computer cannot be matched unambiguously or reports InsufficientInfo or unknown lastSeen, no computer is in scope, or a failing excludable computer awaits the Excluded device names setting.",
+        insufficient_when: "The app lacks Machine.Read.All or admin consent, the token audience is wrong, the machines API returns HTTP 404 (no machines in retention) or fails/throttles/stops mid-pagination, no complete device roster is recorded, a computer cannot be matched unambiguously or reports InsufficientInfo or an unknown or future lastSeen, no computer is in scope, or a failing excludable computer awaits the Excluded device names setting.",
         ..RuleVersion::BASE
     }],
 };
@@ -473,7 +473,8 @@ pub enum Standing {
     /// Matched a Defender machine whose `onboardingStatus` was `InsufficientInfo`, empty, or
     /// unrecognized.
     OnboardingUnknown,
-    /// Matched an `Onboarded` machine whose `lastSeen` timestamp was absent or unparseable.
+    /// Matched an `Onboarded` machine whose `lastSeen` timestamp was absent, unparseable or in the
+    /// future.
     LastSeenUnknown,
     /// Matched multiple Defender machines, or collided with another roster computer on one
     /// machine ID.
@@ -823,6 +824,11 @@ fn evaluate_matched(
             None => (
                 Standing::LastSeenUnknown,
                 "Matched Defender machine reports onboardingStatus Onboarded, but lastSeen is missing or unreadable."
+                    .to_owned(),
+            ),
+            Some(last_seen) if crate::device_roster::is_future_contact(last_seen, observed_at) => (
+                Standing::LastSeenUnknown,
+                "Matched Defender machine reports onboardingStatus Onboarded, but lastSeen is in the future, so it does not say when the machine last reported."
                     .to_owned(),
             ),
             Some(last_seen) => {

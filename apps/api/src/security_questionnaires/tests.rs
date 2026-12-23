@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 use axum::{
     Router,
@@ -13,6 +13,8 @@ use tower::ServiceExt;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    evidence_store::EvidenceStore,
+    framework_packs::publisher::fixtures::{part, questionnaire_book},
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -22,10 +24,10 @@ async fn pool() -> PgPool {
         .await
 }
 
-fn build_app(pool: PgPool) -> Router {
+fn build_app(pool: PgPool, evidence_store: Option<EvidenceStore>) -> Router {
     let state = AppState {
         pool,
-        evidence_store: None,
+        evidence_store,
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
         oidc: None,
         github: None,
@@ -115,7 +117,10 @@ fn file(text: &str) -> String {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() {
     let pool = pool().await;
-    let app = build_app(pool.clone());
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
+    let app = build_app(pool.clone(), Some(store));
     let ours = access::random_token().unwrap();
     let theirs = access::random_token().unwrap();
     let op = sign_in(&app, &pool, &ours, "op", Role::Operator).await;
@@ -123,7 +128,9 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
     let mut upload = json!({"workspaceId": theirs, "memberId": "op", "requestId": "q"});
     upload["title"] = json!("Review");
     upload["requester"] = json!("Contoso");
-    upload["file"] = json!(file("Is data backed up?\n"));
+    upload["file"] = json!(
+        base64::engine::general_purpose::STANDARD.encode(questionnaire_book("Is data backed up?"))
+    );
     let (status, created) = call(
         &app,
         Method::POST,
@@ -139,12 +146,37 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
     for path in [
         format!("/api/security-questionnaires/{id}"),
         format!("/api/security-questionnaires/{id}/export"),
+        format!("/api/security-questionnaires/{id}/answered-file"),
     ] {
         let (status, body, _) = raw(&app, Method::GET, &path, &op, None).await;
         let (missing_status, missing_body, _) =
             raw(&app, Method::GET, &path.replace(id, &missing), &op, None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!((status, body), (missing_status, missing_body));
+    }
+    // The file is there for its own workspace, and an answer nobody approved is not in it.
+    let question = format!("/api/security-questionnaires/{id}/questions/1");
+    let answered = format!("/api/security-questionnaires/{id}/answered-file");
+    for (revision, choice, approved, expected) in [
+        (1, None, true, StatusCode::BAD_REQUEST),
+        (1, Some("Maybe"), false, StatusCode::BAD_REQUEST),
+        (1, Some("No"), false, StatusCode::OK),
+        (2, Some("Yes"), true, StatusCode::OK),
+    ] {
+        let mut answer = json!({"workspaceId": theirs, "memberId": "op", "answer": "Every day."});
+        answer["revision"] = json!(revision);
+        answer["choice"] = json!(choice);
+        answer["approved"] = json!(approved);
+        let (status, saved) = call(&app, Method::PUT, &question, &other, Some(answer)).await;
+        assert_eq!(status, expected, "{saved}");
+        let (status, filled, _) = raw(&app, Method::GET, &answered, &other, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let sheet = part(&filled, "xl/worksheets/sheet1.xml");
+        assert_eq!(
+            sheet.contains(r#"<t xml:space="preserve">Yes</t>"#),
+            expected == StatusCode::OK && approved
+        );
+        assert!(!sheet.contains(">No<") && !sheet.contains("Every day."));
     }
     let session = json!({"workspaceId": ours, "memberId": "op"});
     let mut draft = session.clone();
@@ -222,7 +254,7 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_file_with_no_questions_or_not_a_spreadsheet_is_refused_with_its_reason() {
     let pool = pool().await;
-    let app = build_app(pool.clone());
+    let app = build_app(pool.clone(), None);
     let workspace = access::random_token().unwrap();
     let op = sign_in(&app, &pool, &workspace, "op", Role::Operator).await;
     for (request, content, code) in [

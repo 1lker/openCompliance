@@ -5,8 +5,8 @@ import { i18n } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { Check, CheckSource, SelfReportedSource, WorkspaceAccess } from "../api";
+import { isScopeDecision } from "../connectors/providerDisplay";
 import { testRecordHref } from "../test-catalog/route";
-import { readsCloudTargets } from "../connectors/providerDisplay";
 import { changesSettings } from "../test-catalog/TestSettings";
 import { MachineText, TightStack } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -172,12 +172,12 @@ export function CheckSubject({ check }: { check: Check }) {
     : <Text>{check.source?.targetName ?? check.repository}</Text>;
 }
 
-/** Says that a check's result no longer counts, and since when its repository, subscription or project is out of scope. */
-export function OutOfScopeResult({ since, source }: { since: string; source: CheckSource | null | undefined }) {
+/** Says that a check's result no longer counts, and since when. */
+export function OutOfScopeResult({ check, since }: { check: Check; since: string }) {
   return (
     <Trans
       ns="controls-frameworks"
-      i18nKey={source && readsCloudTargets(source.provider) ? "sourceLeftResult" : "outOfScopeResult"}
+      i18nKey={isScopeDecision(check) ? "outOfScopeResult" : "sourceLeftResult"}
       components={{ date: <DateText value={since} /> }}
     />
   );
@@ -223,7 +223,7 @@ export function CheckSourceFacts({
       <MetadataListItem label={t("outOfScope")}>
         <Text><Trans ns="controls-frameworks" i18nKey="outOfScopeSince" components={{ date: <DateText value={check.outOfScope.since} /> }} /></Text>
       </MetadataListItem>
-      {!(source && readsCloudTargets(source.provider)) && (
+      {isScopeDecision(check) && (
         <MetadataListItem label={t("outOfScopeBy")}>
           {check.outOfScope.decidedBy
             ? <Person person={check.outOfScope.decidedBy} inline />

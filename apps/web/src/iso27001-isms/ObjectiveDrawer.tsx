@@ -12,6 +12,7 @@ import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import { todayUtcDate } from "../shared/utcDate";
 import { DateField, toDateValue } from "../ui/DateField";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -309,7 +310,13 @@ export default function ObjectiveDrawer({
             value={toDateValue(targetOn)}
             onChange={(value) => { setTargetOn(value ?? ""); resetCreateRequestId(); setError(""); }}
             isDisabled={busy}
-            status={submitted && !isControlDate(targetOn) ? { type: "error", message: t("chooseATargetDate") } : undefined}
+            status={
+              submitted && !isControlDate(targetOn)
+                ? { type: "error", message: t("chooseATargetDate") }
+                : status === "active" && isControlDate(targetOn) && targetOn < todayUtcDate()
+                  ? { type: "warning", message: t("targetDateHasPassed") }
+                  : undefined
+            }
           />
 
           <Selector

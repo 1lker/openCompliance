@@ -377,7 +377,7 @@ export default function VulnerabilitiesView({
   });
   // The owner changes where "Edit vulnerability" would: operators, while the vulnerability is open or in progress.
   const canChangeOwner = (item: Vulnerability) => operator && (item.status === "open" || item.status === "in_progress");
-  const ownerField = (item: Vulnerability, size?: "supporting") => (
+  const ownerField = (item: Vulnerability, isInColumn = false) => (
     <OwnerField
       access={access}
       owner={item.owner}
@@ -385,7 +385,8 @@ export default function VulnerabilitiesView({
       canChange={canChangeOwner(item)}
       onSave={(memberId, requestId) => ownerSave.save(item, memberId, requestId)}
       onReload={() => ownerSave.reload(item.id)}
-      size={size}
+      size="supporting"
+      isBoundedToCell={isInColumn}
       onAuthFailure={onAccessChange}
     />
   );
@@ -612,16 +613,16 @@ export default function VulnerabilitiesView({
         title={titleLink(item)}
         status={item.status === groupStatus ? undefined : <VulnerabilityStatusText status={item.status} />}
         columns={([
-          { key: "owner", size: "person", content: canChangeOwner(item) ? ownerField(item, "supporting") : personFact(item.owner, [], item.ownerActive) },
-          { key: "severity", size: "short", content: <VulnerabilitySeverityFact severity={item.severity} /> },
-          { key: "source", size: "text", content: foundIn(item) },
-          { key: "deadline", size: "time", content: <VulnerabilityDeadlineFact vulnerability={item} /> },
+          { key: "owner", size: operator ? "owner" : "person", content: canChangeOwner(item) ? ownerField(item, true) : personFact(item.owner, [], item.ownerActive) },
+          { key: "severity", size: "level", content: <VulnerabilitySeverityFact severity={item.severity} /> },
+          { key: "source", size: "phrase", content: foundIn(item) },
+          { key: "deadline", size: "due", content: <VulnerabilityDeadlineFact vulnerability={item} /> },
         ] satisfies RowColumn[]).filter(({ key }) => shownProperty(key))}
         meta={canChangeOwner(item) ? (
           // The owner selector is a control, not phrasing text, so it leads the line beside the facts (as the row did
           // before) instead of inside their sentence.
           <InlineRow wrap="nowrap">
-            {ownerField(item, "supporting")}
+            {ownerField(item)}
             <InlineFacts
               items={[
                 shownProperty("severity") && <VulnerabilitySeverityFact key="severity" severity={item.severity} />,

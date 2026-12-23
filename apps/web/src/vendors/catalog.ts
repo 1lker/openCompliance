@@ -57,8 +57,6 @@ export function countryName(code: string): string {
   }
 }
 
-/** The register's limits as the server keeps them: a text up to `TEXT_MAX` characters, a title up to `TITLE_MAX`. */
-export { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 /** The characters in a text, as the server counts them. */
 export const characterCount = codePointLength;

@@ -32,6 +32,7 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import AnswerQuestionDrawer from "./AnswerQuestionDrawer";
 import { languageName } from "./AnswerSource";
+import { opensWith } from "./choice";
 import { questionnaireProgress, questionnaireState } from "./QuestionnaireList";
 import { questionnaireKeys, questionnaireQuery, refreshAnswers, rememberQuestionnaire } from "./queries";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
@@ -69,10 +70,16 @@ function emptyTab(tab: QuestionTab, open: boolean): { title: string; description
   return { title: translate("questionnaires.noApproved"), description: translate("questionnaires.noApprovedHint") };
 }
 
+/** Whether the customer's file takes only the choice of an answer, as it has no cell for the text beside it. */
+function isTextLeftOut({ answerPlace, choice, answer }: SecurityQuestion): boolean {
+  return Boolean(answerPlace && !answerPlace.commentCell && choice && answer && choice !== answer);
+}
+
 /**
  * DESIGN.md pattern 1 (record detail) with pattern 11 (confirm): one questionnaire with the facts the person
  * answering needs (who sent it, when it is due, progress), its questions as list rows under To review, Unanswered
- * and Approved tabs, a row click to answer, Suggest answers (and Draft with AI, when drafting is on) over the unanswered questions, Export CSV as a header action, and Complete as the one
+ * and Approved tabs, a row click to answer, Suggest answers (and Draft with AI, when drafting is on) over the unanswered questions, Download answered file (the customer's own file with the approved answers in it, the primary action once complete)
+ * and Export CSV as header actions, and Complete as the one
  * primary action once every answer is approved.
  */
 export default function QuestionnaireRecord({
@@ -99,7 +106,7 @@ export default function QuestionnaireRecord({
   const [completeBusy, setCompleteBusy] = useState(false);
   const [completeError, setCompleteError] = useState("");
   const [suggesting, setSuggesting] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<"csv" | "file" | null>(null);
   const drafting = useDraftingAction(access);
   const [confirmingDraft, setConfirmingDraft] = useState(false);
   const answeringPosition = useRef<number | null>(null);
@@ -188,6 +195,13 @@ export default function QuestionnaireRecord({
   }
 
   const { questionnaire, questions } = detail;
+  const hasFile = questionnaire.originalName !== null;
+  /** Answers the customer's file gets, whole: approved, with a cell for the choice and for the text beside it. */
+  const placed = questions.filter((question) => question.state === "approved" && question.answerPlace);
+  const written = placed.filter((question) => !isTextLeftOut(question)).length;
+  /** Questions whose answer has no sure cell in the customer's file. */
+  const withoutCell = hasFile ? questions.filter((question) => !question.answerPlace).length : 0;
+  const withoutText = questions.filter(isTextLeftOut).length;
   const open = questionnaire.status === "open";
   const visitor = questionnaire.createdBy.id === TRUST_CENTER_ACTOR;
   const ready = questionnaire.questionCount > 0 && questionnaire.approvedCount === questionnaire.questionCount;
@@ -204,6 +218,17 @@ export default function QuestionnaireRecord({
   const onUnanswered = open && tab === "unanswered" && counts.unanswered > 0;
   const suggestButton = (
     <Button label={t("questionnaires.suggest")} variant="secondary" isLoading={suggesting} isDisabled={bulk.progress !== null} onClick={suggest} />
+  );
+
+  const fileButton = (variant: "primary" | "secondary") => (
+    <Button
+      label={t("questionnaires.downloadFile")}
+      variant={variant}
+      isLoading={exporting === "file"}
+      isDisabled={placed.length === 0 || exporting === "csv"}
+      tooltip={placed.length === 0 ? t("questionnaires.approveOne") : undefined}
+      onClick={() => void download("file")}
+    />
   );
 
   const refuse = (error: unknown) => {
@@ -262,23 +287,38 @@ export default function QuestionnaireRecord({
     });
   }
 
-  async function download(reply = false) {
+  async function download(format: "csv" | "file", reply = false) {
     if (exporting) return;
-    setExporting(true);
+    setExporting(format);
     try {
-      const { blob, filename } = await exportQuestionnaire(access, questionnaireId, withRequestTimeout());
+      const signal = withRequestTimeout();
+      const { blob, filename, sent } = await exportQuestionnaire(access, questionnaireId, format, signal).then(
+        (file) => ({ ...file, sent: format }),
+        // An email can always go with the answers as rows.
+        async (error: unknown) => {
+          if (!reply || format === "csv" || !(error instanceof ApiError) || error.status !== 503) throw error;
+          return { ...await exportQuestionnaire(access, questionnaireId, "csv", signal), sent: "csv" as const };
+        },
+      );
       if (reply && !open && questionnaire.requesterEmail) {
-        const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"), t("questionnaires.message"), blob);
+        const attachments: Parameters<typeof replyDraft>[3] = [{ format: sent, answers: blob }];
+        // What the customer's file has no cell for goes along as CSV.
+        const partly = sent === "file" && written < questions.length;
+        if (partly) attachments.push({ format: "csv", answers: (await exportQuestionnaire(access, questionnaireId, "csv", signal)).blob });
+        const message = sent === "csv" ? "questionnaires.message" : partly ? "questionnaires.messageBoth" : "questionnaires.messageFile";
+        const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"), t(message), attachments);
         saveBlob(draft, t("questionnaires.draftName"));
         toast.done(t("questionnaires.verifyRecipient"));
       } else {
         saveBlob(blob, filename);
-        toast.done(t("questionnaires.exported"));
+        toast.done(format === "csv" ? t("questionnaires.exported") : written === questions.length
+          ? t("questionnaires.fileFilled")
+          : t("questionnaires.filePartlyFilled", { written: formatNumber(written), total: formatNumber(questions.length) }));
       }
     } catch (error) {
-      if (!refuse(error)) toast.failed(t("questionnaires.exportFailed"));
+      if (!refuse(error)) toast.failed(t(format === "file" ? "questionnaires.fillFailed" : "questionnaires.exportFailed"));
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   }
 
@@ -308,8 +348,10 @@ export default function QuestionnaireRecord({
     header: t("questionnaires.question"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (question) => {
-      const facts = [question.answerLanguage && question.state !== "approved"
+      const facts = [hasFile && !question.answerPlace && t("questionnaires.onlyCsv"), isTextLeftOut(question) && t("questionnaires.textOnlyCsv"),
+      question.answerLanguage && question.state !== "approved"
         && t("questionnaires.answerLanguage", { language: languageName(question.answerLanguage) }),
+      question.choice && !opensWith(question.answer ?? "", question.choice) && <bdi key="choice">{question.choice}</bdi>,
       question.answer ? <bdi key="answer">{question.answer}</bdi> : question.section && <bdi key="section">{question.section}</bdi>];
       return (
         <RowSummary
@@ -356,24 +398,26 @@ export default function QuestionnaireRecord({
           onClick={() => { setCompleteError(""); setCompleting(true); }}
         />
       ) : questionnaire.requesterEmail ? (
-        <Button label={t("questionnaires.draft")} variant="primary" isDisabled={exporting} onClick={() => void download(true)} />
-      ) : undefined}
+        <Button label={t("questionnaires.draft")} variant="primary" isDisabled={exporting !== null}
+          onClick={() => void download(hasFile ? "file" : "csv", true)} />
+      ) : hasFile ? fileButton("primary") : undefined}
       secondaryActions={(
         <>
           {open && !onUnanswered && suggestButton}
+          {hasFile && (open || questionnaire.requesterEmail) && fileButton("secondary")}
           <Button
             label={t("questionnaires.export")}
             variant="secondary"
-            isLoading={exporting}
-            isDisabled={questionnaire.approvedCount === 0}
+            isLoading={exporting === "csv"}
+            isDisabled={questionnaire.approvedCount === 0 || exporting === "file"}
             tooltip={questionnaire.approvedCount === 0 ? t("questionnaires.approveOne") : undefined}
-            onClick={() => void download()}
+            onClick={() => void download("csv")}
           />
           {visitor && questionnaire.requesterEmail && (
             <PageHeaderMenu label={t("questionnaires.more")} items={[{
               label: t(open ? "questionnaires.decline" : "questionnaires.erase"),
               variant: "destructive",
-              isDisabled: suggesting || exporting || completeBusy || manage.isPending,
+              isDisabled: suggesting || exporting !== null || completeBusy || manage.isPending,
               onClick: () => {
                 manage.reset();
                 setAction(open ? "decline" : "erase_contact");
@@ -392,6 +436,8 @@ export default function QuestionnaireRecord({
           action={<Button label={t("questionnaires.draftStop")} variant="secondary" onClick={bulk.stop} />}
         />
       ) : undefined}
+      plainFacts
+      leadFacts={[t("questionnaires.due"), t("questionnaires.progress")]}
       facts={(
         <Facts placement="page">
           <MetadataListItem label={t("questionnaires.sender")}><bdi>{visitor && !questionnaire.requesterEmail ? t("questionnaires.removed") : questionnaire.requester}</bdi></MetadataListItem>
@@ -402,6 +448,17 @@ export default function QuestionnaireRecord({
           <MetadataListItem label={t("questionnaires.uploaded")}>
             <Person person={visitor ? trustCenterActor() : questionnaire.createdBy} secondary={<DateText value={questionnaire.createdAt} />} inline />
           </MetadataListItem>
+          {(questionnaire.originalName ?? questionnaire.originalProblem) && (
+            <MetadataListItem label={t("questionnaires.originalFile")}>
+              {questionnaire.originalProblem ? t(`questionnaires.fileProblem.${questionnaire.originalProblem}`) : (
+                <InlineFacts tone="body" items={[
+                  <bdi key="name">{questionnaire.originalName}</bdi>,
+                  withoutCell > 0 && t("questionnaires.onlyCsvCount", { count: withoutCell, value: formatInlineCount(withoutCell) }),
+                  withoutText > 0 && t("questionnaires.textOnlyCsvCount", { count: withoutText, value: formatInlineCount(withoutText) }),
+                ]} />
+              )}
+            </MetadataListItem>
+          )}
           <MetadataListItem label={t("questionnaires.progress")}>{questionnaireProgress(questionnaire)}</MetadataListItem>
           {questionnaire.completedBy && questionnaire.completedAt && (
             <MetadataListItem label={t("questionnaires.completedBy")}>
@@ -416,6 +473,7 @@ export default function QuestionnaireRecord({
             {(question) => (
               <AnswerQuestionDrawer
                 visitor={visitor}
+                hasFile={hasFile}
                 access={access}
                 questionnaireId={questionnaireId}
                 question={question}

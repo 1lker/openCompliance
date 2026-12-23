@@ -32,7 +32,7 @@ pub(super) fn awaiting(filter: &str) -> String {
     format!(
         "SELECT pinned.id,pinned.control_id AS parent_id,NULL::int AS revision,NULL::text AS check_id,
                 NULL::text AS evidence_revision_digest,pinned.control_title AS title,
-                pinned.prompt AS detail,pinned.due_on,NULL::date AS waiting_since,
+                pinned.prompt AS detail,pinned.due_on,NULL::timestamptz AS waiting_since,
                 pinned.assignee_member_id AS owner_member_id,pinned.assignee_active AS owner_active,
                 TRUE AS can_move_due_date
          FROM (

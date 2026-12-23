@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { Check, WorkspaceAccess } from "../api";
 import { proposalHref } from "../check-exceptions/route";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
-import { checkDetailQuery, failingFinding } from "../evidence/checkFinding";
+import { checkDetailQuery, isImportedCheck, openingFinding } from "../evidence/checkFinding";
 import { readsChecks } from "../evidence/FailingFinding";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { ApiError } from "../shared/apiError";
@@ -16,8 +16,8 @@ import { TextLink } from "../ui/layout/TextLink";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
-import { PEEK_FINDING_ITEMS } from "./constants";
-import { enteredSettingsText, firstSentence, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
+import { CHANGE_APPROVAL_TEST, PEEK_FINDING_ITEMS } from "./constants";
+import { enteredSettingsText, firstSentence, isUnreadTarget, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
 import { answeredGaps } from "./gapSteps";
 import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
@@ -30,9 +30,10 @@ function normalized(text: string) {
   return text.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-/** A summary may include a preamble before quoting the entire rule. Neither is a finding. */
+/** A summary may include a preamble before quoting the entire rule, and an imported one describes its test. Neither is a finding. */
 function recordedFinding(run: Check, entry?: TestCatalogEntry) {
-  const finding = failingFinding(run);
+  if (isImportedCheck(run)) return undefined;
+  const finding = openingFinding(run);
   if (!finding) return undefined;
   const text = normalized(finding.text);
   const ruleText = [run.rule, entry?.current.checks, entry?.current.passesWhen, entry?.resourceScope];
@@ -105,7 +106,9 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     },
   });
 
-  const reasons = run?.source?.coverageReasons.length ? run.source.coverageReasons : primary?.coverageReasons ?? [];
+  const reasons = run?.source?.coverageReasons.length ? run.source.coverageReasons
+    // No run has asked the source about it, so nothing was unavailable.
+    : primary && !isUnreadTarget(primary) ? primary.coverageReasons : [];
   const missingPermission = reasons.includes("missing_permission");
   const missingSetting = reasons.some((reason) => reason === "setting_not_set" || reason === "overlapping_settings");
   const ruleId = entry?.ruleId ?? check?.source?.ruleId;
@@ -155,14 +158,14 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   const propose = failed && mayRead && checkId && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   const items = (failed || gap) && finding ? finding.itemLabels.slice(0, PEEK_FINDING_ITEMS) : [];
   // Change approval needs a repository and a collection window chosen on the GitHub page.
-  const needsWindow = provider === "github" && (!ruleId || ruleId === "github.change-approval");
+  const needsWindow = provider === "github" && (!ruleId || ruleId === CHANGE_APPROVAL_TEST);
   const runLabel = connector(result === "not_run" ? "providers.common.runNow" : "providers.common.runAgain");
   return (
     <>
       <ResultCard
         result={result}
         word={lapsed ? t("tests.noCurrentResult") : undefined}
-        ran={result === "not_run" ? undefined : check?.checkedAt ?? primary?.checkedAt}
+        ran={result === "not_run" ? undefined : check?.checkedAt ?? (primary && !isUnreadTarget(primary) ? primary.checkedAt : undefined)}
         lastComplete={lastComplete}
         sentence={completeSentence(sentence, i18n.language)}
         items={items}

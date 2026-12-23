@@ -19,7 +19,7 @@ fn waiting(filter: &str) -> String {
     format!(
         "SELECT item.id,item.parent_id,NULL::int AS revision,NULL::text AS check_id,
                 NULL::text AS evidence_revision_digest,item.title,item.detail,NULL::date AS due_on,
-                (item.submitted_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                item.submitted_at AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          FROM (

@@ -43,7 +43,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
@@ -325,32 +325,6 @@ impl Config {
                 client_secret_file,
             },
             client: LinearClient::new(origin).unwrap(),
-        })
-    }
-
-    /// An OAuth 2.0 `client_credentials` fixture connector with custom retry backoff for fast
-    /// rate-limit tests.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_oauth_with_backoff(
-        workspace: &str,
-        origin: Url,
-        organization: &str,
-        client_id: &str,
-        client_secret_file: PathBuf,
-        backoff_unit: Duration,
-    ) -> Arc<Self> {
-        let canonical_org =
-            client::parse_organization(organization).expect("valid fixture organization");
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            organization: canonical_org,
-            credentials: Credentials::OauthApp {
-                client_id: client_id.to_owned(),
-                client_secret_file,
-            },
-            client: LinearClient::new(origin)
-                .unwrap()
-                .with_backoff_unit(backoff_unit),
         })
     }
 }
@@ -1115,8 +1089,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// A run's hold on the workspace's schedule row; only the newest claim may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 /// Whether a run finished without a connection or provider gap. A check left undecided only by
@@ -1364,13 +1338,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("Linear run lease could not be released");
-        }
+        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
     }
     recorded
 }
