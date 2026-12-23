@@ -505,9 +505,7 @@ pub(crate) async fn admit(
     if admission.write && !assistant::is_change() {
         state.access.require_origin(headers)?;
     }
-    let mut connection = state
-        .pool
-        .acquire()
+    let mut connection = crate::connection_wait::acquire(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     let member = session_member(&mut connection, &state.access, headers)

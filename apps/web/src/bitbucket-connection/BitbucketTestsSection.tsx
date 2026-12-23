@@ -2,7 +2,7 @@ import { connectorText } from "../connectors/connectorText";
 import { isCheckStatus } from "../api";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { BITBUCKET_RULES, type BitbucketRunSummary, type BitbucketTestResult } from "./transport";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 
 type TestRow = {
   ruleId: string;

@@ -29,13 +29,18 @@ pub enum RunError {
     /// No connection, or not the one the run read: a disconnect or reconnect since it started.
     NotConnected,
     Database,
+    /// No free database connection within the request's time.
+    ServerBusy,
     /// The operator who asked for the run no longer holds the session or the role: the status
     /// and error code to answer with.
     Refused(axum::http::StatusCode, ErrorCode),
 }
 
 impl From<sqlx::Error> for RunError {
-    fn from(_: sqlx::Error) -> Self {
+    fn from(error: sqlx::Error) -> Self {
+        if crate::errors::no_free_connection(&error) {
+            return Self::ServerBusy;
+        }
         Self::Database
     }
 }
@@ -266,7 +271,7 @@ pub async fn run(pool: PgPool, config: Arc<Config>) {
         tick.tick().await;
         match run_once(&pool, &config).await {
             Ok(_) | Err(RunError::NotConnected) => {}
-            Err(RunError::Database | RunError::Refused(..)) => {
+            Err(RunError::Database | RunError::ServerBusy | RunError::Refused(..)) => {
                 tracing::warn!("Could not complete a scheduled Slack run");
             }
         }

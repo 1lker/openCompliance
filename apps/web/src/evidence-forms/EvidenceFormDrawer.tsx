@@ -12,7 +12,7 @@ import { ControlPinFields, todayUtcIso, usePinControlChoices } from "../evidence
 import { evidenceDocumentKeys } from "../evidence-documents/queries";
 import { documentSearch } from "../evidence-documents/route";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { ApiError, isAuthError, isServerBusyError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
@@ -28,7 +28,7 @@ function failureMessage(error: unknown) {
     if (error.status === 413) return evidenceText("evidence.theFormExceedsTheDocumentSizeLimit");
     if (error.status === 409 || error.status === 404) return evidenceText("evidence.aControlChangedOrIsUnavailableCheck");
     if (error.status === 400) return evidenceText("evidence.checkTheEvidenceDateControlsAndRequired");
-    if (error.status === 503) return evidenceText("evidence.privateDocumentStorageIsUnavailable");
+    if (error.status === 503 && !isServerBusyError(error)) return evidenceText("evidence.privateDocumentStorageIsUnavailable");
   }
   return evidenceText("evidence.couldNotConfirmTheSubmissionRetryWithout");
 }

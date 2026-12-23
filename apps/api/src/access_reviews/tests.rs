@@ -229,6 +229,34 @@ impl Fixture {
         .await
     }
 
+    /// One decision and one reason for several accounts; a `reason` of `None` leaves the field out.
+    async fn decide_several(
+        &self,
+        cookie: &str,
+        member: &str,
+        review: &str,
+        accounts: &[&str],
+        decision: &str,
+        reason: Option<&str>,
+    ) -> (StatusCode, Value) {
+        let mut payload = json!({
+            "workspaceId": self.workspace,
+            "memberId": member,
+            "accountIds": accounts,
+            "decision": decision,
+        });
+        if let Some(reason) = reason {
+            payload["reason"] = json!(reason);
+        }
+        call(
+            &self.app,
+            &format!("{REVIEWS}/{review}/decisions/several"),
+            Some(cookie),
+            Some(payload),
+        )
+        .await
+    }
+
     async fn record_removal(
         &self,
         cookie: &str,
@@ -605,6 +633,21 @@ async fn nobody_decides_on_their_own_account() {
         .keep(&fixture.dana, "dana", &review, &[&omar, &omar])
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    // Nor does one decision for several, which also needs the reason a single change or removal needs.
+    let reason = Some("Left the project");
+    for (accounts, decision, reason, expected) in [
+        (vec![&omar, &dana], "revoke", reason, StatusCode::FORBIDDEN),
+        (vec![&omar, &priya], "revoke", reason, StatusCode::CONFLICT),
+        (vec![&omar], "revoke", None, StatusCode::BAD_REQUEST),
+        (vec![&omar], "change", Some(" "), StatusCode::BAD_REQUEST),
+    ] {
+        let accounts: Vec<&str> = accounts.into_iter().map(String::as_str).collect();
+        let (status, body) = fixture
+            .decide_several(&fixture.dana, "dana", &review, &accounts, decision, reason)
+            .await;
+        assert_eq!(status, expected, "{body}");
+    }
     let (_, body) = call(
         &fixture.app,
         &format!("{REVIEWS}/{review}"),
@@ -714,6 +757,33 @@ async fn nobody_decides_on_their_own_account() {
         fixture.accounts_of("Sam Lee").await,
         (json!([]), json!(true))
     );
+
+    // Every account named gets the decision, its reason and who decided as its own record, and no other account does.
+    let others = [
+        account_id(&pasted, "sam@example.com"),
+        account_id(&pasted, "build-bot"),
+    ];
+    let named: Vec<&str> = others.iter().map(String::as_str).collect();
+    let (status, body) = fixture
+        .decide_several(
+            &fixture.dana,
+            "dana",
+            &pasted_review,
+            &named,
+            "revoke",
+            reason,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for row in body["accounts"].as_array().unwrap() {
+        if row["id"] == dana_pasted.as_str() {
+            assert_eq!(row["decision"], "keep", "{row}");
+        } else {
+            assert_eq!(row["decision"], "revoke", "{row}");
+            assert_eq!(row["reason"], "Left the project", "{row}");
+            assert_eq!(row["decidedBy"]["id"], "dana", "{row}");
+        }
+    }
 
     // A repeated account in a pasted list is refused, whatever its case.
     let (status, body) = fixture
@@ -1650,12 +1720,19 @@ async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none(
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(foreign, nothing);
-    for (action, field, value) in [
-        ("decisions/keep", "accountIds", json!([priya])),
-        ("evidence", "controlId", json!("1")),
+    for (action, input) in [
+        ("decisions/keep", json!({ "accountIds": [priya] })),
+        (
+            "decisions/several",
+            json!({ "accountIds": [priya], "decision": "keep" }),
+        ),
+        ("evidence", json!({ "controlId": "1" })),
     ] {
         let write = async |review: &str| {
-            let body = json!({ "workspaceId": other, "memberId": "priya", field: value });
+            let mut body = json!({ "workspaceId": other, "memberId": "priya" });
+            body.as_object_mut()
+                .unwrap()
+                .extend(input.as_object().unwrap().clone());
             let path = format!("{REVIEWS}/{review}/{action}");
             call(&fixture.app, &path, Some(&outsider), Some(body)).await
         };

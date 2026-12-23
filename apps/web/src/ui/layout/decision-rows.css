@@ -161,6 +161,83 @@
   grid-column: 2;
 }
 
+/*
+ * The checkbox lies over the figure, so a press on the figure selects the row on a touch screen too. It shows while
+ * the row is pointed at or has the focus, and on every row that can join once one is selected.
+ */
+.oc-decision-mark:has(> .oc-decision-select) {
+  display: grid;
+  place-items: center;
+}
+
+.oc-decision-mark:has(> .oc-decision-select) > * {
+  grid-area: 1 / 1;
+}
+
+.oc-decision-select {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+
+.oc-decision-select input[type="checkbox"] {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  min-inline-size: 1.75rem;
+  min-block-size: 1.75rem;
+}
+
+.oc-decision-mark[data-selecting] > .oc-decision-select,
+.oc-decision-select:focus-within {
+  opacity: 1;
+}
+
+.oc-decision-mark[data-selecting] > :not(.oc-decision-select),
+.oc-decision-mark:has(> .oc-decision-select:focus-within) > :not(.oc-decision-select) {
+  visibility: hidden;
+}
+
+@media (hover: hover) {
+  .oc-decision-row:hover .oc-decision-select {
+    opacity: 1;
+  }
+
+  .oc-decision-row:hover > .oc-decision-mark:has(> .oc-decision-select) > :not(.oc-decision-select) {
+    visibility: hidden;
+  }
+}
+
+@media (pointer: coarse) {
+  .oc-decision-select input[type="checkbox"] {
+    inline-size: var(--spacing-11);
+    block-size: var(--spacing-11);
+    min-inline-size: var(--spacing-11);
+    min-block-size: var(--spacing-11);
+  }
+}
+
+.oc-decision-row[data-selected],
+.oc-decision-row[data-selected]:hover {
+  background-color: var(--oc-selected-bg);
+}
+
+/* The buttons keep their room, so a selected row stands in the same columns as the others. */
+.oc-decision-row[data-selected] > .oc-decision-end {
+  visibility: hidden;
+}
+
+/* Selected rows that follow one another read as one block. */
+.oc-decision-row[data-selected] + .oc-decision-row[data-selected] {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+.oc-decision-row[data-selected]:has(+ .oc-decision-row[data-selected]) {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
 /* Beside its buttons a row has little room on a tablet, so what stands out goes under what the account holds. */
 @container oc-decision-group (40rem <= width < 46rem) {
   .oc-decision-row:has(> .oc-decision-end) {
@@ -251,13 +328,14 @@
 }
 
 .oc-decision-end[data-choices="even"] button,
-.oc-decision-end[data-choices="last"] button:not(:last-child) {
+.oc-decision-end[data-choices="last"] button:not(:last-child),
+.oc-selection-toolbar[data-choices] .oc-actions button {
   border-color: transparent;
   background-color: var(--color-background-muted);
   box-shadow: none;
 }
 
-.oc-decision-end[data-choices] button:not([aria-disabled="true"], :disabled):hover {
+:is(.oc-decision-end[data-choices], .oc-selection-toolbar[data-choices] .oc-actions) button:not([aria-disabled="true"], :disabled):hover {
   background-color: color-mix(in srgb, var(--color-background-muted), var(--color-text-primary) 6%);
 }
 
@@ -286,6 +364,7 @@
 
   .oc-decision-end {
     grid-column: 2 / -1;
+    flex-wrap: wrap;
     justify-content: start;
     margin-block-start: var(--spacing-1);
   }
@@ -312,6 +391,7 @@
     grid-column: 2;
   }
 
+  .oc-decision-row[data-selected] > .oc-decision-end,
   .oc-decision-end:empty,
   .oc-decision-note:empty,
   .oc-decision-holds:empty {
@@ -320,5 +400,26 @@
 
   .oc-decision-group-head {
     flex-wrap: wrap;
+  }
+}
+
+/* The bar of the selected rows: on a phone the count and the close button share a line over the answers. */
+@media (width < 40rem) {
+  .oc-selection-toolbar[data-choices] {
+    padding: var(--spacing-1) var(--spacing-2) var(--spacing-2) var(--spacing-4);
+    border-radius: 1.75rem;
+  }
+
+  .oc-selection-toolbar[data-choices] .astryx-toolbar > :has(> .oc-actions) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    row-gap: 0;
+  }
+
+  .oc-selection-toolbar[data-choices] .oc-actions {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding-inline-end: var(--spacing-2);
   }
 }

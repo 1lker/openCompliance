@@ -2,7 +2,7 @@ use axum::http::HeaderMap;
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::{Member, Role, admitted, lock_workspace, transaction_member, unauthorized, undeclared};
-use crate::{AppError, AppState, ErrorCode, errors, route_guard};
+use crate::{AppError, AppState, ErrorCode, connection_wait, errors, route_guard};
 
 /// The one guard of a route's transaction. It reads the session again inside the transaction,
 /// holding the membership row, applies the route's declared requirement, and for a write holds
@@ -12,9 +12,7 @@ pub async fn guard(
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
     let admission = route_guard::admission().ok_or_else(undeclared)?;
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     let member = transaction_member(&mut tx, state, headers, admission).await?;
@@ -34,9 +32,7 @@ pub async fn guard_locking_workspace(
         .access
         .session_digest(headers)
         .ok_or_else(unauthorized)?;
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     if admission.write {
@@ -70,9 +66,7 @@ pub async fn guard_recording_refusal(
     headers: &HeaderMap,
 ) -> Result<Guarded, AppError> {
     let admission = route_guard::admission().ok_or_else(undeclared)?;
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     let member = transaction_member(&mut tx, state, headers, admission).await?;
