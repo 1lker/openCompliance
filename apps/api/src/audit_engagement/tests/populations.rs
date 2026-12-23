@@ -335,13 +335,24 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
         json!([{"from":"2026-01-02T00:00:00Z","until":"2026-01-03T00:00:00Z","state":"not_connected"}])
     );
 
-    // The People register is kept by hand: unverified, never complete.
+    // The People register is kept by hand: unverified, never complete. An outside auditor whom only
+    // the sign-in put there did not join, and the rule says that they are left out.
+    sqlx::query(
+        "INSERT INTO policy_directory_people (workspace_id, member_id, display_name, joined_on)
+         VALUES ($1, 'reviewer', 'Outside Auditor', '2026-01-02')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut joined = operator_binding.clone();
     joined["kind"] = json!("people_joined");
     let (status, people) = call(&app, &populations, &operator, Some(joined.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{people}");
     assert_eq!(people["population"]["completeness"], "unverified");
     assert_eq!(people["population"]["rowCount"], 1);
+    let rule = people["population"]["rule"].as_str().unwrap();
+    assert!(rule.ends_with("left out: 1 in this period."), "{rule}");
     let people_path = format!(
         "{populations}/{}",
         people["population"]["id"].as_str().unwrap()
@@ -486,11 +497,29 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
         .await
         .unwrap();
     }
+    // A reviewer with a department is an employee who audits internally, and stays in.
+    sqlx::query(
+        "DELETE FROM policy_directory_people WHERE workspace_id = $1 AND member_id = 'reviewer'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO policy_directory_people
+             (workspace_id, member_id, display_name, department, active, joined_on, left_on, left_at)
+         VALUES ($1, 'reviewer', 'Internal Auditor', 'Finance', false, '2025-01-01', '2026-01-02',
+                 '2026-01-02T12:00:00Z')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut left = operator_binding.clone();
     left["kind"] = json!("people_left");
     let (status, leavers) = call(&app, &populations, &operator, Some(left)).await;
     assert_eq!(status, StatusCode::CREATED, "{leavers}");
-    assert_eq!(leavers["population"]["rowCount"], 2);
+    assert_eq!(leavers["population"]["rowCount"], 3);
     let leavers_path = format!(
         "{populations}/{}",
         leavers["population"]["id"].as_str().unwrap()

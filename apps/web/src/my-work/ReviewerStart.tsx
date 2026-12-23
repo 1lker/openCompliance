@@ -80,7 +80,8 @@ export function ReviewerStart({ access, item, answers, isAlone }: {
             ...(hasAccessEnd(engagement) ? accessEndFacts(engagement) : []),
             engagement.invitedByDisplayName
               && auditText("invitedByInvitedByDisplayName", { invitedByDisplayName: engagement.invitedByDisplayName }),
-            item.dueOn ? <DateText key="due" value={item.dueOn} /> : t("myWork.group.noDate"),
+            // The access end above is this item's due date: one date reads once.
+            !hasAccessEnd(engagement) && (item.dueOn ? <DateText key="due" value={item.dueOn} /> : t("myWork.group.noDate")),
           ]}
         />
       )}

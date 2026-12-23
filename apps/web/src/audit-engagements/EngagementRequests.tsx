@@ -39,7 +39,7 @@ import type { StatusTextSize } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { auditEngagementKeys } from "./queries";
 import {
-  answerAttachmentHref,
+  isActive, answerAttachmentHref,
   assignRequest,
   createRequest,
   decideAnswer,
@@ -62,17 +62,14 @@ import {
 import { StarterRequestListDrawer } from "./StarterRequestListDrawer";
 import { EngagementApiError, type AuditEngagement } from "./types";
 import { EmptyState as OcEmptyState } from "../ui/states";
+import { useUnsavedText } from "../ui/overlay/useUnsavedText";
+import { TEXT_MAX } from "../shared/limits";
 
 type Filter = "open" | "answered" | "closed" | "all";
 
 function filterOf(request: AuditRequest): Exclude<Filter, "all"> {
   if (isWaitingOnOrganization(request)) return "open";
   return request.state === "submitted" ? "answered" : "closed";
-}
-
-/** Accepted and withdrawn requests are settled: no owner to chase and nothing more to post. */
-function isActive(request: AuditRequest) {
-  return request.state !== "accepted" && request.state !== "withdrawn";
 }
 
 /**
@@ -485,16 +482,19 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
   );
 }
 
-function Thread({ title, thread, detail, canPost, onPost, busy }: {
+function Thread({ title, messageLabel, thread, detail, canPost, onPost, busy, body, onBodyChange }: {
   title: string;
+  messageLabel: string;
   thread: AuditRequestThread;
   detail: AuditRequestDetail;
   canPost: boolean;
   onPost: (thread: AuditRequestThread, body: string) => Promise<boolean>;
   busy: boolean;
+  /** The unsent message, held by the panel so that closing it can ask first. */
+  body: string;
+  onBodyChange: (body: string) => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
-  const [body, setBody] = useState("");
   const messages = detail.messages.filter((message) => message.thread === thread);
   return (
     <PeekBlock title={title}>
@@ -513,11 +513,11 @@ function Thread({ title, thread, detail, canPost, onPost, busy }: {
         )}
         {canPost && (
           <TightStack>
-            <TextArea label={thread === "internal" ? auditT("internalNote") : auditT("messageToTheAuditTeam")} value={body}
-              isDisabled={busy} onChange={setBody} />
+            <TextArea label={messageLabel} value={body}
+              isDisabled={busy} onChange={onBodyChange} maxLength={TEXT_MAX} />
             <InlineRow>
               <Button label={auditT("post")} variant="secondary" isDisabled={busy || !body.trim()}
-                onClick={() => void onPost(thread, body.trim()).then((posted) => { if (posted) setBody(""); })} />
+                onClick={() => void onPost(thread, body.trim()).then((posted) => { if (posted) onBodyChange(""); })} />
             </InlineRow>
           </TightStack>
         )}
@@ -546,6 +546,8 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
   });
   const [drawer, setDrawer] = useState<"assign" | "answer" | "return" | null>(null);
   const [onlyOperator, setOnlyOperator] = useState(false);
+  const [message, setMessage] = useState("");
+  const [note, setNote] = useState("");
   const write = useWrite(onAuthFailure);
   const operator = access.role === "operator";
   const shown = detail.data;
@@ -577,6 +579,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
     return true;
   }
 
+  const unsaved = useUnsavedText(Boolean(message.trim() || note.trim()), requestLabel(current));
   const waiting = isWaitingOnOrganization(current);
   const canAnswer = operator && !locked && (current.state === "open" || current.state === "returned");
   const canDecide = !operator && !locked && current.state === "submitted" && lastSent !== undefined;
@@ -593,7 +596,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
         title={`${requestLabel(current)} ${current.title}`}
         subtitle={engagement.title}
         isOpen
-        onClose={onClose}
+        onClose={() => unsaved.guard(onClose)}
         isBusy={write.busy}
         footer={hasActions ? (
           <>
@@ -669,14 +672,17 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
                 )}
               </PeekBlock>
             )}
-            <Thread title={auditT("withTheAuditTeam")} thread="shared" detail={shown} canPost={!locked && isActive(current)}
+            <Thread title={operator ? auditT("withTheAuditTeam") : auditT("withTheOrganization")}
+              messageLabel={operator ? auditT("messageToTheAuditTeam") : auditT("messageToTheOrganization")}
+              body={message} onBodyChange={setMessage} thread="shared" detail={shown} canPost={!locked && isActive(current)}
               onPost={post} busy={write.busy} />
             {operator && (
-              <Thread title={auditT("internal")} thread="internal" detail={shown} canPost={!locked && isActive(current)} onPost={post} busy={write.busy} />
+              <Thread title={auditT("internal")} messageLabel={auditT("internalNote")} body={note} onBodyChange={setNote} thread="internal" detail={shown} canPost={!locked && isActive(current)} onPost={post} busy={write.busy} />
             )}
           </>
         )}
       </InfoDrawer>
+      {unsaved.dialog}
       {drawer === "assign" && (
         <AssignDrawer access={access} engagementId={engagement.id} request={current} isOpen onClose={() => setDrawer(null)}
           onAuthFailure={onAuthFailure} onSaved={(next) => saved(next, auditT("requestAssigned"))} />

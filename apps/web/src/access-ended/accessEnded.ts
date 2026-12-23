@@ -57,6 +57,21 @@ export async function noteSessionRefusal(response: Response): Promise<void> {
   }
 }
 
+/**
+ * A lead reviewer who completes their last audit ends their own session with it, so no later answer can say why;
+ * the screen that completed it does.
+ */
+export function noteOwnCompletion(engagementTitle: string) {
+  publish({
+    accessEnded: {
+      engagementTitle,
+      endedOn: new Date().toISOString().slice(0, "YYYY-MM-DD".length),
+      reason: "completed",
+      invitedByDisplayName: null,
+    },
+  });
+}
+
 /** A successful sign-in clears the explanation. */
 export function clearAccessEnded() {
   if (notice) publish(undefined);
