@@ -76,6 +76,19 @@ function scopeText(connection: Connection) {
   return connectorText("providers.googleCloud.projectsCount", { count: connection.scope.length, amount: connectorCount(connection.scope.length) });
 }
 
+/**
+ * Every project to read; a configured one that was never read has its ID for a name and no tests. An organization's
+ * projects are the ones its last complete walk listed and a run recorded: the server names no others.
+ */
+function configuredProjects(connection: Connection): GoogleCloudProject[] {
+  if (connection.scopeKind !== "projects") return connection.projects;
+  const read = new Set(connection.projects.map((project) => project.projectId));
+  return [
+    ...connection.projects,
+    ...connection.scope.filter((id) => !read.has(id)).map((id) => ({ projectId: id, projectName: id, tests: [] })),
+  ];
+}
+
 /** One project's own results; with several, each test's worst one. */
 function summarizeTest(test: Connection["tests"][number], projects: readonly GoogleCloudProject[]): ConnectorTestRow {
   if (projects.length === 1) return projectTest(test, projects[0]!);
@@ -167,12 +180,14 @@ function ProjectResults({
     <Region
       level={3}
       title={project.projectName}
-      meta={<MachineText>{project.projectId}</MachineText>}
+      meta={project.projectName !== project.projectId && <MachineText>{project.projectId}</MachineText>}
     >
-      <ConnectorTestList
-        label={t("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
-        rows={tests.map((test) => projectTest(test, project))}
-      />
+      {project.tests.length > 0 ? (
+        <ConnectorTestList
+          label={t("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
+          rows={tests.map((test) => projectTest(test, project))}
+        />
+      ) : <Text as="p" color="secondary">{t("providers.common.notRunYet")}</Text>}
     </Region>
   );
 }
@@ -243,6 +258,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     );
   }
 
+  const projects = configuredProjects(connection);
   const schedule = connection.schedule;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
@@ -325,7 +341,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       facts={facts}
       overlays={<>{overlays}{removal.dialog}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
       results={{
-        rows: connection.tests.map((test) => summarizeTest(test, connection.projects)),
+        rows: connection.tests.map((test) => summarizeTest(test, projects)),
         connection: {
           disconnected,
           running: connection.lastRun !== null && connection.lastRun.finishedAt === null,
@@ -336,13 +352,13 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           ? t("providers.googleCloud.notEveryProjectOrTestCouldBeRead") : null,
       }}
     >
-      {connection.projects.length > 1 && <ConnectorFindingScope rows={connection.projects.flatMap((project) => project.tests)}>
+      {connection.projects.length > 0 && projects.length > 1 && <ConnectorFindingScope rows={connection.projects.flatMap((project) => project.tests)}>
         <Region
           title={t("providers.googleCloud.projects2")}
-          meta={t("providers.googleCloud.projectsCount", { count: connection.projects.length, amount: connectorCount(connection.projects.length) })}
+          meta={t("providers.googleCloud.projectsCount", { count: projects.length, amount: connectorCount(projects.length) })}
         >
           <ContentStack>
-            {connection.projects.map((project) => (
+            {projects.map((project) => (
               <ProjectResults key={project.projectId} project={project} tests={connection.tests} />
             ))}
           </ContentStack>

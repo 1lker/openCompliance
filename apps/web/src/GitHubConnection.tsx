@@ -14,6 +14,7 @@ import { connectionHeaderLinks } from "./connectors/connectionMenu";
 import { useConnectionRemoval } from "./connectors/useConnectionRemoval";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { onConnectorsReloaded } from "./connectors/connectorSettings";
+import { rowReason } from "./connectors/ConnectorResults";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { loadInventory, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
@@ -32,7 +33,7 @@ import {
   type SelectedRepository,
 } from "./github-connection/RepositorySelect";
 import { githubCatalogQuery } from "./github-connection/queries";
-import { gapOf, githubTestRows } from "./github-connection/testRows";
+import { githubTestRows, repositoryTestRows, type TestedRepository } from "./github-connection/testRows";
 import SettingsTests, { SettingsTestsDrawer } from "./github-connection/SettingsTests";
 import RecordedGitHubCoverage from "./github-connection/RecordedGitHubCoverage";
 import { useRepositories } from "./github-connection/useRepositories";
@@ -291,7 +292,17 @@ function ConfiguredView({
   const disconnected = block === "disconnected";
   const hasRan = (settingsTests.state.kind === "ready" && settingsTests.state.report.lastRunAt !== null)
     || Boolean(connector?.lastCompleteRunAt);
-  const canRunTests = !blocked && settingsTests.state.kind === "ready" && settingsTests.state.report.repositories.length > 0;
+  const report = settingsTests.state.kind === "ready" ? settingsTests.state.report : undefined;
+  // The decisions as they stand now. The settings run knows only the repositories selected when it was last read.
+  const testedRepositories: readonly TestedRepository[] | undefined = repositories.state.kind === "ready"
+    ? selected.map(({ repositoryId, fullName }) => ({ targetId: repositoryId, name: fullName }))
+    : report?.repositories;
+  const repositoryResults = (testedRepositories ?? []).map(({ targetId, name }) => ({
+    targetId,
+    name,
+    rows: catalog.data && repositoryTestRows({ targetId, name }, report, catalog.data.entries),
+  }));
+  const canRunTests = !blocked && settingsTests.state.kind === "ready" && (testedRepositories?.length ?? 0) > 0;
   const showFacts = (connector && connector.collection !== "disconnected") || Boolean(connection.repository && bootstrapRead);
 
   async function disconnect() {
@@ -408,29 +419,28 @@ function ConfiguredView({
         onClose={() => setDecidingRepositoryId(undefined)}
       />
       {removal.dialog}
-      <SettingsTestsDrawer tests={settingsTests} />
+      <SettingsTestsDrawer repositories={repositoryResults} />
       <GitHubScheduleDialog state={schedule} />
     </>
   );
 
-  const report = settingsTests.state.kind === "ready" ? settingsTests.state.report : undefined;
-  const rows = githubTestRows(report, catalog.data?.entries ?? []);
-  const readTests = report ? [...report.repositories, ...(report.organization ? [report.organization] : [])].flatMap((target) => target.tests) : [];
-  const isReadingResults = catalog.isPending || settingsTests.state.kind === "loading";
-  // Until both reads are in the page has no sentence to say. A later read that fails keeps the last results.
-  const hasResults = catalog.data !== undefined && (report !== undefined || settingsTests.state.kind === "unavailable");
+  const rows = githubTestRows(report, catalog.data?.entries ?? [], testedRepositories);
+  const isReadingResults = catalog.isPending || settingsTests.state.kind === "loading" || repositories.state.kind === "loading";
+  // Until these reads are in the page has no sentence to say. A later read that fails keeps the last results.
+  const hasResults = catalog.data !== undefined && repositories.state.kind !== "loading" && (report !== undefined || settingsTests.state.kind === "unavailable");
 
   const collectionNotice = connector && block ? <CollectionNotice connector={connector} /> : undefined;
-  const catalogFailure = catalog.isError ? (
+  // Either read can fail after the first time; what stands is as old as the older of the two that failed.
+  const staleReads = [catalog.data && catalog.isError ? catalog.dataUpdatedAt : null, settingsTests.staleSince].filter((time) => time !== null);
+  const resultsNotice = staleReads.length > 0 ? (
     <PageFailure
-      kind={catalog.data ? "refresh" : "load"}
+      kind="refresh"
       title={t("providers.github.couldNotLoadTheTestResults")}
-      loadedAt={catalog.data && new Date(catalog.dataUpdatedAt).toISOString()}
-      isRetrying={catalog.isFetching}
-      onRetry={() => void catalog.refetch()}
+      loadedAt={new Date(Math.min(...staleReads)).toISOString()}
+      isRetrying={catalog.isFetching || settingsTests.reloading}
+      onRetry={reloadResults}
     />
   ) : undefined;
-  const resultsNotice = catalog.data && catalogFailure;
   const notice = refreshNotice || resultsNotice || collectionNotice ? (
     <ContentStack>
       {refreshNotice}
@@ -449,7 +459,8 @@ function ConfiguredView({
       overlays={overlays}
       results={hasResults ? {
         rows,
-        reasonOf: gapOf(readTests),
+        reasonOf: rowReason,
+        withTime: true,
         connection: {
           disconnected,
           running: settingsTests.running,
@@ -459,14 +470,21 @@ function ConfiguredView({
       } : undefined}
     >
       {isReadingResults && <RegionSkeleton label={t("connectors.say.loading")} />}
-      {!catalog.data && catalogFailure}
+      {!catalog.data && catalog.isError && (
+        <PageFailure
+          kind="load"
+          title={t("providers.github.couldNotLoadTheTestResults")}
+          isRetrying={catalog.isFetching}
+          onRetry={() => void catalog.refetch()}
+        />
+      )}
       <GitHubRepositories
         repositories={repositories}
         headingId={repositoriesHeading}
         disconnected={disconnected}
         onSelectRepository={setDecidingRepositoryId}
       />
-      <SettingsTests tests={settingsTests} blocked={blocked} />
+      <SettingsTests tests={settingsTests} repositories={repositoryResults} blocked={blocked} />
       <GitHubRunHistory state={schedule} />
       <RecordedGitHubCoverage access={access} onAccessChange={onAccessChange} placement="connector" />
       <ConnectionVerification

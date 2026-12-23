@@ -43,6 +43,8 @@ export type ConnectorPageResults = {
   rows: readonly ConnectorTestRow[];
   reasonOf?: (row: ConnectorTestRow) => string | null;
   settingsNamed?: ReadonlySet<string>;
+  /** Each result's time of day stands beside its day. */
+  withTime?: boolean;
   connection: {
     disconnected: boolean;
     running: boolean;
@@ -112,7 +114,9 @@ function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[]): { l
       ),
     };
   }
-  if (!results && hasLapsed && without) return { lead: without, rest: join(next) };
+  // Some targets answered and others did not, so "no results yet" would be untrue.
+  const isPartlyRead = rows.some((row) => row.result === "not_run" && row.checkedAt !== null);
+  if (!results && without && isPartlyRead) return { lead: without, rest: join(next) };
   if (!results) {
     const lead = rows.length === 0 ? "noTests" : applicable === 0 ? "noneApplies" : applicable < rows.length ? "noApplicableResults" : "noResults";
     return { lead: say(lead), rest: join(next) };
@@ -149,10 +153,14 @@ type TestRowsProps = {
   reasonOf?: (row: ConnectorTestRow) => string | null;
   /** The tests whose missing settings the page's notice names. */
   settingsNamed?: ReadonlySet<string>;
+  withTime?: boolean;
 };
 
+/** The reason a page gave a row itself. */
+export const rowReason = (row: ConnectorTestRow) => row.reason ?? null;
+
 /** One test as a row, and why its result is short of decided. */
-function useTestRow({ rows, reasonOf, settingsNamed }: TestRowsProps) {
+function useTestRow({ rows, reasonOf, settingsNamed, withTime }: TestRowsProps) {
   const { t } = useTranslation("evidence-connectors");
   const { t: steps } = useTranslation("security-operations");
   const findings = useRowFindings(rows);
@@ -190,8 +198,9 @@ function useTestRow({ rows, reasonOf, settingsNamed }: TestRowsProps) {
           </>
         )}
         state={item.status === "unavailable" ? t("providers.common.notAvailable")
-          : isResultNamed && item.result ? [CHECK_RESULT_FORMS[item.result].label, partial].filter(Boolean).join(" · ") : partial}
+          : isResultNamed && item.result ? [item.result === "not_run" ? notRunLabel([item]) : CHECK_RESULT_FORMS[item.result].label, partial].filter(Boolean).join(" · ") : partial}
         date={isReady(item) ? item.checkedAt : null}
+        withTime={withTime}
         dateLink={item.checkId ? { href: evidenceHref(item.checkId), label: item.checkLabel ?? t("providers.common.openCheck") } : undefined}
       />
     );
@@ -232,7 +241,7 @@ export function ConnectorTestList({ label, ...props }: TestRowsProps & { label: 
 }
 
 /** A connection page's body: what its tests say, the tests by result, then what else the page shows. */
-export function ConnectorResults({ name, rows, reasonOf, settingsNamed, connection, gap, children }: ConnectorPageResults & {
+export function ConnectorResults({ name, rows, reasonOf, settingsNamed, withTime, connection, gap, children }: ConnectorPageResults & {
   name: string;
   children?: ReactNode;
 }) {
@@ -244,7 +253,7 @@ export function ConnectorResults({ name, rows, reasonOf, settingsNamed, connecti
         reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), isAnyAttempt: latestRun?.isAnyAttempt, nextRunAt }}
       />
       <OutcomeBody>
-        <ConnectorTestGroups rows={rows} reasonOf={reasonOf} settingsNamed={settingsNamed} />
+        <ConnectorTestGroups rows={rows} reasonOf={reasonOf} settingsNamed={settingsNamed} withTime={withTime} />
         {children}
       </OutcomeBody>
     </>

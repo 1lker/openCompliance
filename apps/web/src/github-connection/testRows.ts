@@ -1,9 +1,14 @@
+import { translate } from "../i18n/securityOperations";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { connectorText } from "../connectors/connectorText";
 import { summarizeTargets } from "../connectors/targetResults";
-import { featureOffReason, reasonText as catalogReasonText, testEntryNotNeeded } from "../test-catalog/display";
-import type { TestCatalogEntry } from "../test-catalog/transport";
+import { featureOffReason, scopeReason, testEntryNotNeeded } from "../test-catalog/display";
+import type { TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
+import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { permissionName, type CoverageReason, type SettingsReport, type SettingsTest, type TestTarget } from "./testResults";
+
+/** A repository whose settings are tested: one the workspace selected. */
+export type TestedRepository = Pick<TestTarget, "targetId" | "name">;
 
 const reasonText: Record<CoverageReason, string> = {
   get missing_permission() { return connectorText("providers.github.githubRefusedTheRead"); },
@@ -22,7 +27,7 @@ const reasonText: Record<CoverageReason, string> = {
   get contradictory() { return connectorText("connectors.contradictory"); },
 };
 
-/** Why a result is insufficient, in the words the person acts on. */
+/** What a settings run recorded beside a result, in the words the person acts on. */
 function testGap(test: SettingsTest) {
   if (test.missingPermissions.length > 0) {
     return connectorText("providers.github.acceptPermissions", {
@@ -37,27 +42,50 @@ function testGap(test: SettingsTest) {
   return offReason ? `${offReason}.` : null;
 }
 
-/** The tests of one repository. */
-export function targetRows(target: TestTarget): ConnectorTestRow[] {
-  return target.tests.map((test) => ({
-    ruleId: test.ruleId,
-    title: test.title,
-    result: test.outcome,
-    coverageReasons: test.coverageReasons,
-    checkedAt: test.checkedAt,
-    checkId: test.checkId,
-    checkLabel: connectorText("providers.github.openTheCheck", { v0: test.title }),
-  }));
+/** One repository's result of a test. */
+export type RepositoryTestRow = ConnectorTestRow & {
+  /** The workspace does not follow the test, so its result counts nowhere. */
+  isUncounted?: boolean;
+};
+
+/** Why the targets with this result have it: in the settings run's words where that run read the test, else the catalogue's. */
+function reasonFor(ruleId: string, result: CheckResult, scopes: readonly TestScopeState[], tests: readonly SettingsTest[]): string | null {
+  if (result !== "failed" && result !== "insufficient_evidence") return null;
+  const read = tests.filter((test) => test.ruleId === ruleId && test.outcome === result);
+  const gaps = [...new Set(read.map(testGap))].filter((gap) => gap !== null);
+  if (gaps.length > 0) return gaps.join(" ");
+  const recorded = scopes
+    .filter((scope) => !scope.lapsed && scope.result === result)
+    // A failure needs no reason, unless the run recorded what it could not read beside it.
+    .filter((scope) => result === "insufficient_evidence" || scope.coverageReasons.length > 0)
+    .map((scope) => scopeReason(scope, ruleId));
+  return [...new Set(recorded)].filter(Boolean).join(". ") || null;
 }
 
-/** Why a row has insufficient evidence: each reason once, in the settings run's words where that run read the test. */
-export function gapOf(tests: readonly SettingsTest[]) {
-  return (row: ConnectorTestRow): string | null => {
-    if (row.result !== "insufficient_evidence") return null;
-    const read = tests.filter((test) => test.ruleId === row.ruleId && test.outcome === "insufficient_evidence");
-    const gaps = [...new Set(read.map(testGap))].filter((gap) => gap !== null);
-    if (gaps.length > 0) return gaps.join(" ");
-    return row.coverageReasons?.length ? catalogReasonText([...row.coverageReasons]) : null;
+/** What a run could not see, for the steps that would settle it. */
+function recordedGaps(scopes: readonly TestScopeState[]) {
+  const insufficient = scopes.filter((scope) => !scope.lapsed && scope.result === "insufficient_evidence");
+  return {
+    coverageReasons: [...new Set(insufficient.flatMap((scope) => scope.coverageReasons))],
+    unsetSettings: [...new Set(insufficient.flatMap((scope) => scope.unsetSettings ?? []))],
+    overlappingSettings: [...new Set(insufficient.flatMap((scope) => scope.overlappingSettings ?? []))],
+  };
+}
+
+/** One target's own result, or that it has none that counts. */
+function targetRow({ ruleId, title }: TestCatalogEntry, scope: TestScopeState | undefined, tests: readonly SettingsTest[]): ConnectorTestRow {
+  const scopes = scope ? [scope] : [];
+  const result = !scope || scope.lapsed ? "not_run" : scope.result;
+  return {
+    ruleId,
+    title,
+    result,
+    isLapsed: scope?.lapsed,
+    reason: reasonFor(ruleId, result, scopes, tests),
+    ...recordedGaps(scopes),
+    checkedAt: scope?.checkedAt ?? null,
+    checkId: scope?.checkId ?? null,
+    checkLabel: connectorText("providers.github.openTheCheck", { v0: title }),
   };
 }
 
@@ -71,36 +99,56 @@ const ORGANIZATION_TESTS: ReadonlySet<string> = new Set([
   "github.default-code-security-configuration",
 ]);
 
+/** Read from pull requests by the schedule, not by the settings run. */
+const CHANGE_APPROVAL_TEST = "github.change-approval";
+
+const githubEntries = (entries: readonly TestCatalogEntry[]) => entries.filter((entry) => entry.provider === "github");
+
 /**
  * Every GitHub test the workspace follows, once, over the organization and the selected repositories. The catalogue
- * decides what counts, so this page and Tests agree: a pass lapses with age or a disconnect, and a selected repository
- * without a current result keeps a test from passing.
+ * decides which results count: a pass lapses with age or a disconnect. A selected repository without a result that
+ * counts keeps a test from passing here, while the Tests page still ranks a pass above a missing result.
  */
-export function githubTestRows(report: SettingsReport | undefined, entries: readonly TestCatalogEntry[]): ConnectorTestRow[] {
-  const selected = report && new Set(report.repositories.map((repository) => repository.targetId));
-  return entries.filter((entry) => entry.provider === "github" && !testEntryNotNeeded(entry)).map(({ ruleId, title, scopes }) => {
+export function githubTestRows(
+  report: SettingsReport | undefined,
+  entries: readonly TestCatalogEntry[],
+  repositories: readonly TestedRepository[] | undefined,
+): ConnectorTestRow[] {
+  const selected = repositories && new Set(repositories.map((repository) => repository.targetId));
+  const isSelected = (targetId: string) => !selected || selected.has(targetId);
+  const read = report ? [
+    ...report.repositories.filter((target) => isSelected(target.targetId)),
+    ...(report.organization ? [report.organization] : []),
+  ].flatMap((target) => target.tests) : [];
+  return githubEntries(entries).filter((entry) => !testEntryNotNeeded(entry)).map((entry) => {
+    const { ruleId, title, scopes } = entry;
     const owed = ORGANIZATION_TESTS.has(ruleId) ? undefined : selected;
     // The old result of a repository that was deselected since asks for nothing.
     const relevant = scopes.filter((scope) => !scope.lapsed || !owed || owed.has(scope.targetId));
     const targets = owed ? new Set([...owed, ...relevant.map((scope) => scope.targetId)]).size : Math.max(relevant.length, 1);
     const [only] = relevant;
-    const insufficient = relevant.filter((scope) => !scope.lapsed && scope.result === "insufficient_evidence");
-    const reasons = {
-      coverageReasons: [...new Set(insufficient.flatMap((scope) => scope.coverageReasons))],
-      unsetSettings: [...new Set(insufficient.flatMap((scope) => scope.unsetSettings ?? []))],
-      overlappingSettings: [...new Set(insufficient.flatMap((scope) => scope.overlappingSettings ?? []))],
-    };
-    if (!only || targets > 1) return { ...summarizeTargets({ ruleId, title }, relevant, targets), ...reasons };
-    return {
-      ruleId,
-      title,
-      result: only.lapsed ? "not_run" : only.result,
-      isLapsed: only.lapsed,
-      facts: [only.targetName],
-      ...reasons,
-      checkedAt: only.checkedAt,
-      checkId: only.checkId,
-      checkLabel: connectorText("providers.github.openTheCheck", { v0: title }),
-    };
+    if (only && targets === 1) return { ...targetRow(entry, only, read), facts: [only.targetName] };
+    const summary = summarizeTargets({ ruleId, title }, relevant, targets);
+    return { ...summary, ...recordedGaps(relevant), reason: reasonFor(ruleId, summary.result ?? "not_run", relevant, read) };
   });
+}
+
+/**
+ * The settings tests of one repository, by the same rules as the page's own list. A test the workspace does not follow
+ * stays readable and says that it counts nowhere.
+ */
+export function repositoryTestRows(
+  repository: TestedRepository,
+  report: SettingsReport | undefined,
+  entries: readonly TestCatalogEntry[],
+): RepositoryTestRow[] {
+  const read = report?.repositories.find((target) => target.targetId === repository.targetId)?.tests ?? [];
+  return githubEntries(entries)
+    .filter(({ ruleId }) => !ORGANIZATION_TESTS.has(ruleId) && ruleId !== CHANGE_APPROVAL_TEST)
+    .flatMap((entry) => {
+      const scope = entry.scopes.find((item) => item.targetId === repository.targetId);
+      const row = targetRow(entry, scope, read);
+      if (!testEntryNotNeeded(entry)) return [row];
+      return scope ? [{ ...row, isUncounted: true, facts: [translate("tests.notCounted")] }] : [];
+    });
 }

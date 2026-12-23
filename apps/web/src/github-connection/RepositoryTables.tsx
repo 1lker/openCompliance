@@ -150,7 +150,7 @@ export function RepositoryTable({ repositories, onDecide }: {
     {
       key: "repository",
       header: t("providers.common.repository"),
-      width: proportional(1.55),
+      width: proportional(1.5),
       renderCell: (repository) => (
         <TightStack>
           <RepositoryName repository={repository} />
@@ -162,13 +162,13 @@ export function RepositoryTable({ repositories, onDecide }: {
     {
       key: "coverage",
       header: t("providers.common.coverage"),
-      width: proportional(0.75),
+      width: proportional(1.1),
       renderCell: (repository) => <CoverageCell repository={repository} />,
     },
     {
       key: "health",
       header: t("providers.github.health"),
-      width: proportional(1.05),
+      width: proportional(0.95),
       renderCell: (repository) => <HealthCell repository={repository} />,
     },
     {
