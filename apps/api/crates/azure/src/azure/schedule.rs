@@ -47,6 +47,16 @@ async fn lock(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx
 /// started within the schedule's interval and no run is in progress. A run whose lease has
 /// expired is closed first, so it no longer counts as in progress. Returns the new run's ID.
 pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<Claim>, sqlx::Error> {
+    claim_due_after(pool, config, None).await
+}
+
+/// [`claim_due`], which does not wait an interval after `interrupted`, the run a stopped server
+/// left unfinished, once that run was closed because its lease ran out.
+async fn claim_due_after(
+    pool: &PgPool,
+    config: &Config,
+    interrupted: Option<i64>,
+) -> Result<Option<Claim>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
         return Ok(None);
@@ -63,8 +73,10 @@ pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<Claim>, 
              SELECT 1 FROM azure_runs
              WHERE workspace_id = $1
                AND (finished_at IS NULL
-                    OR started_at > statement_timestamp()
-                        - make_interval(hours => schedule.interval_hours)))
+                    OR (started_at > statement_timestamp()
+                            - make_interval(hours => schedule.interval_hours)
+                        AND (id = $4 AND NOT complete AND finished_at >= lease_expires_at)
+                            IS NOT TRUE)))
            AND NOT EXISTS (
              SELECT 1 FROM connector_inventory
              WHERE workspace_id = $1 AND provider = $2 AND disconnected_at IS NOT NULL)
@@ -73,10 +85,22 @@ pub async fn claim_due(pool: &PgPool, config: &Config) -> Result<Option<Claim>, 
     .bind(&config.workspace)
     .bind(Provider::Azure.as_str())
     .bind(f64::from(LEASE_SECONDS))
+    .bind(interrupted)
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
     Ok(id.map(|id| Claim { id, fence }))
+}
+
+/// The workspace's run that has not finished, if there is one.
+async fn open_run(pool: &PgPool, workspace: &str) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT id FROM azure_runs WHERE workspace_id = $1 AND finished_at IS NULL
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .fetch_optional(pool)
+    .await
 }
 
 /// The inventory row's change time, held `FOR SHARE` until the caller's transaction ends.
@@ -286,10 +310,18 @@ pub async fn run(pool: PgPool, config: Arc<Config>, entra_groups: Option<Arc<dyn
             return;
         }
     };
+    // Read before the first claim: a run still open now is one a stopped server left unfinished, or
+    // one another server is on, which closes it itself.
+    let interrupted = open_run(&pool, &config.workspace)
+        .await
+        .unwrap_or_else(|_| {
+            tracing::warn!("Azure schedule could not read the run a restart cut off");
+            None
+        });
     let mut ticker = tokio::time::interval(POLL_INTERVAL);
     loop {
         ticker.tick().await;
-        match claim_due(&pool, &config).await {
+        match claim_due_after(&pool, &config, interrupted).await {
             Ok(Some(claim)) => {
                 execute_logged(&pool, &config, &client, &claim, entra_groups.as_deref()).await
             }

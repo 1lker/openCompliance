@@ -28,8 +28,9 @@ use super::{
         CloseChangeRequest, CreateChangeRecord, DetailQuery, ImplementChangeRequest,
         ListChangesQuery, RejectChangeRequest, ReturnChangeToDraftRequest, SubmitChangeRequest,
         SystemsQuery, UpdateChangeRecord, UpdateChangeSettings, ValidChangeFields,
-        emergency_due_at, optional_bounded_text, sha256_digest, valid_day, valid_timestamp,
-        validate_change_fields, validate_evidence_document_ids, validate_request_id,
+        emergency_due_at, has_happened, optional_bounded_text, sha256_digest, valid_day,
+        valid_timestamp, validate_change_fields, validate_evidence_document_ids,
+        validate_request_id,
     },
     store::{
         ChangeProjection, LockedChangeForEdit, ViewerScope, append_history, approver_visible_sql,
@@ -1094,6 +1095,9 @@ pub async fn implement(
     let Json(input) = payload.map_err(|_| invalid())?;
     let request_id = validate_request_id(&input.request_id)?;
     let actual_at = valid_timestamp(input.actual_at)?;
+    if !has_happened(actual_at, Utc::now()) {
+        return Err(invalid());
+    }
     let notes = optional_bounded_text(input.notes.as_deref(), TEXT_MAX)?;
     let doc_ids = validate_evidence_document_ids(&input.evidence_document_ids)?;
     let digest = sha256_digest(
