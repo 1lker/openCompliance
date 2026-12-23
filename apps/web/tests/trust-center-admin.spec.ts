@@ -213,7 +213,7 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   const unstamped = page.getByRole("alertdialog", { name: "Share this PDF without the requester's name?" });
   await unstamped.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(unstamped).toBeHidden();
-  await expect(drawer.getByRole("alert")).toContainText("This PDF is encrypted");
+  await expect(drawer.getByRole("alert").filter({ hasText: "This PDF is encrypted" })).toBeVisible();
   expect(publishRequests).toHaveLength(1);
   await submitButton.click();
   await disclosureConfirm.getByRole("button", { name: "Publish on request", exact: true }).click();
