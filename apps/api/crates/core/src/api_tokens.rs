@@ -728,9 +728,8 @@ pub fn invalid_token() -> AppError {
     unauthorized_bearer(ErrorCode::ApiTokenInvalid)
 }
 
-fn token_unavailable(_: sqlx::Error) -> AppError {
-    tracing::error!("API token database operation failed");
-    AppError::internal(ErrorCode::AccessUnavailable)
+fn token_unavailable(error: sqlx::Error) -> AppError {
+    AppError::database_unavailable(error, ErrorCode::AccessUnavailable)
 }
 
 fn token_rate_limited(retry_after: i32) -> AppError {
@@ -896,7 +895,9 @@ pub(crate) async fn admit(
 ) -> Result<ApiToken, AppError> {
     state.access.require_private_mode()?;
     let presented = presented(headers)?;
-    let mut connection = state.pool.acquire().await.map_err(token_unavailable)?;
+    let mut connection = crate::connection_wait::acquire(&state.pool)
+        .await
+        .map_err(token_unavailable)?;
     let (stored, creator) = found(&mut connection, &presented, false).await?;
     let counted = count(&mut connection, &stored).await?;
     let token = stored.token(creator);
@@ -1005,7 +1006,9 @@ async fn guarded(
         .map_err(|_| undeclared())?;
     state.access.require_private_mode()?;
     let presented = presented(headers)?;
-    let mut tx = state.pool.begin().await.map_err(token_unavailable)?;
+    let mut tx = crate::connection_wait::begin(&state.pool)
+        .await
+        .map_err(token_unavailable)?;
     let (stored, creator) = found(&mut tx, &presented, admission.write).await?;
     let lapse = stored.lapse();
     let expired = stored.expired;

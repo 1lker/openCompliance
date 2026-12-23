@@ -787,6 +787,7 @@ pub async fn run_now(
         RunError::NotConnected => errors::not_found(),
         RunError::Refused(status, code) => AppError::new(status, code),
         RunError::Database => AppError::internal(ErrorCode::SlackRunUnavailable),
+        RunError::ServerBusy => errors::server_busy_error(),
     })?;
     let mut tx = write(&state, &headers, &member).await?;
     let response = view(&mut tx, Some(&config), &member.workspace_id).await?;

@@ -275,7 +275,10 @@ pub struct ChangeEvidenceDocument {
     pub classification: String,
     pub file_name: String,
     pub version: i32,
-    pub digest: String,
+    /// Absent when the member may not read the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub digest: Option<String>,
     pub linked_at: DateTime<Utc>,
     #[sqlx(json)]
     pub linked_by: PersonRef,

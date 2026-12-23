@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useStableRequestId } from "../../audit-engagements/useStableRequestId";
 import { DSR_RIGHT_TYPES } from "../../data-subject-requests/format";
 import type { DsrRightType } from "../../data-subject-requests/types";
-import { ApiError } from "../../shared/apiError";
+import { ApiError, isServerBusyError } from "../../shared/apiError";
 import { codePointLength } from "../../shared/decoders";
 import { EMAIL_MAX, TEXT_MAX } from "../../shared/limits";
 import { fieldStatus, hasFieldProblems, useActionToast, useLeftFields, type FieldProblems } from "../../ui/feedback";
@@ -90,7 +90,7 @@ export function VisitorRequestForm({
     if (send.error instanceof ApiError) {
       if (send.error.status === 429) return t("rateLimited");
       if (send.error.status === 400) return t("invalidInput");
-      if (send.error.status === 404 || send.error.status === 503) return t(`${kind}.unavailable`);
+      if (send.error.status === 404 || (send.error.status === 503 && !isServerBusyError(send.error))) return t(`${kind}.unavailable`);
     }
     return t(`${kind}.failure`);
   }

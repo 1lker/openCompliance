@@ -5,6 +5,7 @@ import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-q
 import { useCallback, useEffect, useRef, useState } from "react";
 import { recordLinkFor } from "../activity/recordLinks";
 import type { WorkspaceAccess } from "../api";
+import { precheckKey } from "../evidence-documents/prechecks";
 import { retentionKeys } from "../evidence-retention/queries";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
@@ -38,7 +39,8 @@ export function pinFailureMessage(failure: unknown, afterUpload: boolean): strin
 
 /**
  * Everything a pinned version changes: the control's evidence, the evidence requests that evidence now covers (their
- * details, the evidence register and My work), the version's retention holders and the activity log.
+ * details, the evidence register and My work), the version's retention holders, the AI notes on the document and the
+ * activity log.
  */
 export function invalidateAfterDocumentPin(
   queryClient: QueryClient,
@@ -51,6 +53,7 @@ export function invalidateAfterDocumentPin(
   void queryClient.invalidateQueries({
     queryKey: retentionKeys.recordStatus(access, "uploaded_documents", `${pin.documentId}:v${pin.version}`),
   });
+  void queryClient.invalidateQueries({ queryKey: precheckKey(access, pin.documentId) });
   void queryClient.invalidateQueries({ queryKey: ["workspace-activity", ...sessionScopeKey(access)] });
 }
 

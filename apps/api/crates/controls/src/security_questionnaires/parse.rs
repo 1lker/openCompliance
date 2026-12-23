@@ -122,6 +122,7 @@ struct HeaderWords {
     comment: BTreeMap<String, Vec<String>>,
     other: BTreeMap<String, Vec<String>>,
     theirs: BTreeMap<String, Vec<String>>,
+    ours: BTreeMap<String, Vec<String>>,
 }
 
 /// The words of every language that name each column, folded.
@@ -134,6 +135,9 @@ struct Words {
     other: Vec<String>,
     /// Words that say such a column is filled in by the customer, or was before.
     theirs: Vec<String>,
+    /// Words that may stand beside the word for an answer or a comment in the name of a column
+    /// that is ours to fill. The longest come first.
+    ours: Vec<String>,
 }
 
 static WORDS: LazyLock<Words> = LazyLock::new(|| {
@@ -145,6 +149,8 @@ static WORDS: LazyLock<Words> = LazyLock::new(|| {
             .map(|word| fold(&word))
             .collect::<Vec<_>>()
     };
+    let mut ours = fold_all(words.ours);
+    ours.sort_by_key(|word| std::cmp::Reverse(word.len()));
     Words {
         question: fold_all(words.question),
         section: fold_all(words.section),
@@ -152,6 +158,7 @@ static WORDS: LazyLock<Words> = LazyLock::new(|| {
         comment: fold_all(words.comment),
         other: fold_all(words.other),
         theirs: fold_all(words.theirs),
+        ours,
     }
 });
 
@@ -210,6 +217,27 @@ fn header_names(cell: &str, words: &[String], alone: bool) -> bool {
                 && cell.contains(word.as_str())
         }
     })
+}
+
+/// Whether a header without its hints says nothing but one of `words` and whose it is: "Answer" and
+/// "Vendor response", but not "Response rating" or "Incident response".
+fn is_ours(name: &str, words: &[String]) -> bool {
+    let is_cased = |word: &&String| word.chars().any(char::is_lowercase);
+    header_names(name, words, false)
+        && fold(name)
+            .split(|character: char| !character.is_alphanumeric())
+            .all(|token| {
+                let known = || words.iter().chain(&WORDS.ours);
+                if known().filter(is_cased).any(|word| word == token) {
+                    return true;
+                }
+                // Words of a script without case stand together.
+                let mut rest = token.to_owned();
+                for word in known().filter(|word| !is_cased(word)) {
+                    rest = rest.replace(word.as_str(), "");
+                }
+                rest.is_empty()
+            })
 }
 
 /// A header without the hints in brackets at its end: "Answer (Yes/No/N/A)" is "Answer", and
@@ -560,10 +588,10 @@ fn columns_of(
         .find(|(column, cell)| **column != question && header_names(cell, &words.section, false))
         .map(|(column, _)| *column);
     // Only a column that is surely the place to write is taken; the person can still choose
-    // another. Names of something else ("Response type") or of the customer's own ("Previous
-    // response") do not count, and of several that fit none is taken. Neither is a column with
-    // text beside a question, which may be guidance, unless its name says nothing but "Answer".
-    // A hint in brackets is no part of a name.
+    // another. Any name with more in it than whose answer it is does not count ("Response type",
+    // "Previous response"), and of several that fit none is taken. Neither is a column with text
+    // beside a question, which may be guidance, unless its name says nothing but "Answer". A hint
+    // in brackets is no part of a name, but may say that the column is not ours.
     let has_text = |column: u32| {
         below
             .iter()
@@ -581,26 +609,17 @@ fn columns_of(
                 && !row.contains_key(&(column + 1))
         })
     };
-    let to_fill = |names: &[String], less: &[String], over_text: bool, columns: &[u32]| {
-        let mut fit: Vec<(u32, &str, bool)> = columns
+    let to_fill = |names: &[String], over_text: bool, columns: &[u32]| {
+        let fit: Vec<(u32, bool)> = columns
             .iter()
             .filter_map(|column| Some((*column, without_brackets(row.get(column)?))))
-            .filter(|(_, name)| header_names(name, names, false))
-            .map(|(column, name)| (column, name, names.contains(&fold(name))))
-            .filter(|(column, name, is_plain)| {
-                (*is_plain || !header_names(name, &words.other, false))
-                    && !is_theirs(&row[column])
-                    && !is_split(*column)
+            .filter(|(column, name)| {
+                is_ours(name, names) && !is_theirs(&row[column]) && !is_split(*column)
             })
+            .map(|(column, name)| (column, names.contains(&fold(name))))
             .collect();
-        if fit.len() > 1 {
-            // "Response comments" beside "Response" is for comments.
-            fit.retain(|(_, name, is_plain)| *is_plain || !header_names(name, less, false));
-        }
         match fit.as_slice() {
-            [(column, _, is_plain)] if !has_text(*column) || (*is_plain && over_text) => {
-                Some(*column)
-            }
+            [(column, is_plain)] if !has_text(*column) || (*is_plain && over_text) => Some(*column),
             _ => None,
         }
     };
@@ -608,9 +627,9 @@ fn columns_of(
         return (section, None, None);
     };
     near.retain(|column| Some(*column) != section);
-    let answer = to_fill(&words.answer, &words.comment, true, &near);
+    let answer = to_fill(&words.answer, true, &near);
     near.retain(|column| Some(*column) != answer);
-    let comment = answer.and_then(|_| to_fill(&words.comment, &words.answer, false, &near));
+    let comment = answer.and_then(|_| to_fill(&words.comment, false, &near));
     (section, answer, comment)
 }
 
@@ -797,24 +816,41 @@ fn doubt(
             .zip(row.get(&column))
             .is_some_and(|(above, cell)| fold(above) == fold(cell))
     };
+    // A column such as "Type" that says something about the question above, too.
+    let is_described = |column: u32| {
+        header
+            .and_then(|header| header.get(&column))
+            .is_some_and(|name| header_names(name, &words.other, false))
+            && header.is_some_and(|header| {
+                rows[..index]
+                    .iter()
+                    .rev()
+                    .find(|(_, above)| above.contains_key(&question))
+                    .is_none_or(|(_, above)| {
+                        std::ptr::eq(above, header) || above.contains_key(&column)
+                    })
+            })
+    };
     let all_short = row.len() > 1 && row.values().all(|cell| is_short(cell));
     let named: Vec<u32> = row
         .iter()
         .filter(|(column, cell)| {
             let column = **column;
             let name = without_brackets(cell);
-            let is_plain = |names: &[String]| names.contains(&fold(name));
-            // "Incident response" may be a topic, so with other words the whole row must look
-            // like a header.
+            let is_answer = header_names(name, &words.answer, false);
+            let is_comment =
+                Some(column) != columns.comment_column && is_ours(name, &words.comment);
+            // "Incident response" may be a topic, a type or an answer the customer wrote.
             let is_named = if column == question {
-                row.len() > 1 && is_plain(&words.answer)
-            } else if Some(column) == columns.section_column {
-                false
+                row.len() > 1 && is_ours(name, &words.answer)
+            } else if Some(column) == columns.answer_column {
+                is_ours(name, &words.answer)
+                    || is_answer && (all_short || is_theirs(cell))
+                    || is_comment && all_short
+            } else if Some(column) == columns.section_column || is_described(column) {
+                is_ours(name, &words.answer)
             } else {
-                is_plain(&words.answer)
-                    || all_short
-                        && (header_names(name, &words.answer, false)
-                            || Some(column) != columns.comment_column && is_plain(&words.comment))
+                is_answer || is_comment
             };
             is_named && !is_kind(column) && !is_same(column)
         })
@@ -831,6 +867,14 @@ fn doubt(
         // "Expected response" in the same column is another one than "Response".
         let is_plain = named == [answer] && is_one_of(&words.answer) && !is_theirs(&row[&answer]);
         return if is_plain { Doubt::Row } else { Doubt::Below };
+    }
+    // The comment column has its name again.
+    if !is_same(answer)
+        && columns
+            .comment_column
+            .is_some_and(|column| is_same(column) && !is_kind(column))
+    {
+        return Doubt::Below;
     }
     // A header with no word for an answer: "Requirement, Guidance", or a row of several names such
     // as "Requirement, Expected evidence, Comments". "Vendor name, Acme" is an answer.
@@ -940,6 +984,9 @@ fn questions(
     let mut answer_by_hand = layout.answer_column != suggested.answer_column;
     let mut comment_by_hand = layout.comment_column != suggested.comment_column;
     let mut section_by_hand = layout.section_column != suggested.section_column;
+    // A person who chose no column for the answers or the comments gets none in the whole sheet.
+    let no_answer = layout.answer_column.is_none() && answer_by_hand;
+    let no_comment = layout.comment_column.is_none() && comment_by_hand;
     let mut from = first;
     loop {
         let none = Row::new();
@@ -1032,10 +1079,10 @@ fn questions(
         comment_by_hand &= repeated && same(columns.comment_column);
         section_by_hand &= repeated && same(columns.section_column);
         if !answer_by_hand {
-            columns.answer_column = answer;
+            columns.answer_column = answer.filter(|_| !no_answer);
         }
         if !comment_by_hand {
-            columns.comment_column = comment;
+            columns.comment_column = comment.filter(|_| !no_comment);
         }
         let section_column = if section_by_hand {
             columns.section_column
@@ -1181,6 +1228,28 @@ mod tests {
             ),
             [(2, 0, Some(1)), (0, 0, None), (0, 0, None)]
         );
+        for unclear in [
+            "Question,Supplier statement,Response rating\nA?,,\n",
+            "Question,Status,Incident response\nA?,,\n",
+        ] {
+            assert_eq!(places(unclear), [(0, 0, None)]);
+        }
+        assert_eq!(
+            places(
+                "Question,Answer,Comments\nA?,,\nRequirement,What we expect to see,Vendor response\nEncrypt backups,Backups must be encrypted at rest.,\n"
+            ),
+            [(2, 0, Some(1)), (0, 0, None), (0, 0, None)]
+        );
+        // A topic or a type that has the word in it stops nothing.
+        assert_eq!(
+            places(
+                "Topic,Question,Type,Answer\nLogs,A?,Text answer,\nIncident response,B?,Yes/No answer,\n"
+            ),
+            [(2, 1, Some(3)), (3, 1, Some(3))]
+        );
+        assert_eq!(places("設問,貴社回答欄,回答者\nA?,,\n"), [(2, 0, Some(1))]);
+        let not = "Question,Answer,Partially compliant,Not compliant\nA?,,,\n";
+        assert_eq!(preview(not.into()).unwrap()[0].layout.comment_column, None);
         // A title above the header is no header.
         assert_eq!(
             places("Security questions\nNo.,Question,Answer\n1,A?,\n"),
@@ -1400,7 +1469,7 @@ mod tests {
         };
         // Choosing the section by hand does not open the customer's text to an answer.
         let again =
-            "Area,Question,Vendor response\nx,A?,\nArea,Question,Vendor response\ny,B?,Text\n";
+            "Unit,Question,Vendor response\nx,A?,\nUnit,Question,Vendor response\ny,B?,Text\n";
         let mut by_hand = preview(again.into()).unwrap()[0].layout;
         by_hand.section_column = Some(0);
         let by_hand = parse_chosen(again.into(), &[choose("", by_hand)]).unwrap();

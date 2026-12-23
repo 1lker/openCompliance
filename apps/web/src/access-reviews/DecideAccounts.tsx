@@ -11,7 +11,7 @@ import { ApiError, apiErrorCode } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
-import { ContentStack, FilterBar, FilterSelector, TightStack, ViewTabs } from "../ui/layout";
+import { Actions, ContentStack, FilterBar, FilterSelector, SelectionToolbarFrame, TightStack, ViewTabs } from "../ui/layout";
 import { DecisionGroup } from "../ui/layout/DecisionRows";
 import { OutcomeBody } from "../ui/layout/OutcomePanel";
 import { TabCount } from "../ui/layout/TabCount";
@@ -21,12 +21,14 @@ import { AboutReview } from "./AboutReview";
 import { AccountRow } from "./AccountRow";
 import { accountRisk, gapNote, systemGaps, type Attention } from "./accountRisk";
 import { accountLabel } from "./accountText";
+import { mayReachFar } from "./roleReach";
 import { systemLabel } from "./systems";
 import { keepAccessAccounts, type AccessDecision, type AccessReviewAccount, type AccessReviewDetail } from "./transport";
 
 /** What a row's button opens: the decision dialog with a decision already chosen, or the completion dialog. */
 export type AccountAction =
   | { kind: "decide"; account: AccessReviewAccount; decision?: AccessDecision }
+  | { kind: "several"; accounts: readonly AccessReviewAccount[]; decision: AccessDecision }
   | { kind: "completion"; account: AccessReviewAccount };
 
 const TABS = ["to_decide", "to_carry_out", "done"] as const;
@@ -34,8 +36,10 @@ type Tab = (typeof TABS)[number];
 
 /** The groups of undecided accounts in the order they are worked through. */
 const ATTENTION_ORDER: readonly Attention[] = ["first", "high", "unknown", "plain", "listed"];
-/** The most accounts the API keeps in one call. */
-const KEEP_ACCOUNTS_MAX = 1000;
+/** An account with a warning or high access is decided on its own, so it is never overlooked among others. */
+const DECIDED_ALONE: readonly Attention[] = ["first", "high"];
+/** The most accounts the API decides in one call. */
+const DECIDE_ACCOUNTS_MAX = 1000;
 
 /** The tab an account waits in: a decision that still has to be carried out is not done. */
 function accountTab(account: AccessReviewAccount): Tab {
@@ -46,7 +50,7 @@ function accountTab(account: AccessReviewAccount): Tab {
 /**
  * An open review while it is worked on: how far it is, then the accounts grouped by the attention a decision needs.
  * An account keeps its access in one press only when its system reported everything about it and nothing stands out;
- * any other opens the decision dialog. A fact no system reported is named as unknown, never counted as fine.
+ * any other opens the decision dialog. Accounts without a warning or high access can also be selected for one decision. A fact no system reported is named as unknown, never counted as fine.
  */
 export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHere, onAction, onSaved, onStale, onAuthFailure }: {
   access: WorkspaceAccess;
@@ -138,6 +142,41 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
 
   const mayDecide = (account: AccessReviewAccount) => detail.canDecide && !account.own;
 
+  // The selection is kept through a search or a filter. An account someone else decided meanwhile drops out of it.
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const anchor = useRef<string | null>(null);
+  // What a service account may do and who answers for it stand only in its own decision.
+  const joins = (account: AccessReviewAccount) => mayDecide(account) && !account.serviceAccount
+    && !DECIDED_ALONE.includes(accountRisk(account, review).attention) && !mayReachFar(account, review.source);
+  const selected = inTabs.to_decide.filter((account) => selectedIds.has(account.id) && joins(account));
+  const joining = tab === "to_decide" ? groups.flatMap((group) => group.rows).filter(joins).map((account) => account.id) : [];
+  const isSelecting = tab === "to_decide" && selected.length > 0;
+  const isFull = selected.length >= DECIDE_ACCOUNTS_MAX;
+
+  function select(ids: readonly string[], isSelected: boolean) {
+    const next = new Set(selected.map((account) => account.id));
+    for (const id of ids) {
+      if (!isSelected) next.delete(id);
+      else if (next.size < DECIDE_ACCOUNTS_MAX) next.add(id);
+    }
+    setSelectedIds(next);
+  }
+
+  function toggle(id: string, isSelected: boolean, isRange: boolean) {
+    const from = isRange && anchor.current ? joining.indexOf(anchor.current) : -1;
+    const to = joining.indexOf(id);
+    select(from < 0 ? [id] : joining.slice(Math.min(from, to), Math.max(from, to) + 1), isSelected);
+    anchor.current = id;
+  }
+
+  function clearSelection() {
+    // The bar leaves with the button that was pressed, so the focus goes to a row that was selected.
+    const first = joining.find((id) => selectedIds.has(id));
+    setSelectedIds(new Set());
+    anchor.current = null;
+    ((first && document.getElementById(rowId(first))?.querySelector("input")) || area.current)?.focus();
+  }
+
   function rowEnd(account: AccessReviewAccount, attention: Attention): ReactNode {
     if (!mayDecide(account)) return undefined;
     const name = accountLabel(review, account);
@@ -168,6 +207,13 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
   const row = (account: AccessReviewAccount, attention: Attention) => (
     <AccountRow key={account.id} account={account} detail={detail} likelyKept={tab === "to_decide" && attention === "plain"} isBusy={saving.has(account.id)} rowId={rowId(account.id)}
       end={rowEnd(account, attention)} openHref={tabHref}
+      selection={tab === "to_decide" && joins(account) ? {
+        label: t("selectAccount", { name: accountLabel(review, account) }),
+        isSelected: selectedIds.has(account.id),
+        isSelecting,
+        isDisabled: saving.size > 0 || (isFull && !selectedIds.has(account.id)),
+        onToggle: (isSelected, isRange) => toggle(account.id, isSelected, isRange),
+      } : undefined}
       // A removal or change that was carried out is on record and can't be decided again.
       onOpen={mayDecide(account) && account.state !== "removed" && !account.changedOn ? () => onAction({ kind: "decide", account }) : undefined} />
   );
@@ -213,6 +259,24 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
           </FilterBar>
         )}
       />
+      {isSelecting && (
+        <SelectionToolbarFrame
+          aria-label={t("decideSelected")}
+          label={t("decideSelected")}
+          hasChoices
+          selection={{ selectedCount: selected.length, clearSelection }}
+          clearLabel={t("clearSelected")}
+          renderSelectionLabel={(count) => t(isFull ? "selectedMost" : "selectedAccounts", { count, formattedCount: formatCount(count) })}
+          startContent={(
+            <Actions>
+              {([["change", "changeShort"], ["revoke", "removeShort"], ["keep", "keepShort"]] as const).map(([decision, label]) => (
+                <Button key={decision} variant="secondary" label={t(label)} isDisabled={saving.size > 0}
+                  onClick={() => onAction({ kind: "several", accounts: selected, decision })} />
+              ))}
+            </Actions>
+          )}
+        />
+      )}
       <OutcomeBody>
         {shown.length === 0 && inTab.length > 0 ? (
           <EmptyState isCompact headingLevel={2} title={t("noAccountsMatch")} description={t("noAccountsMatchHint")} />
@@ -224,7 +288,7 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
             {shown.map((account) => row(account, "listed"))}
           </DecisionGroup>
         ) : groups.map(({ attention, rows }) => {
-          const keepable = attention === "plain" ? rows.filter(mayDecide).slice(0, KEEP_ACCOUNTS_MAX) : [];
+          const keepable = attention === "plain" ? rows.filter(mayDecide).slice(0, DECIDE_ACCOUNTS_MAX) : [];
           return (
             <DecisionGroup key={attention} title={groupTitle[attention]} count={rows.length} hint={attention === "unknown" ? gapNote(rows, gaps, review) : groupHint[attention]}
               action={keepable.length > 1 && (

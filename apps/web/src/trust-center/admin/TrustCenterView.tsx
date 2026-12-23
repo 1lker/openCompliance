@@ -41,7 +41,9 @@ import {
   type TrustCenterDocument,
   type TrustCenterDocumentFilter,
   type TrustCenterOverview,
+  type UnprovenStatus,
 } from "../types";
+import { WithdrawDocumentDialog } from "./WithdrawDocumentDialog";
 import AccessLinkDialog from "./AccessLinkDialog";
 import AccessRequestsSection from "./AccessRequestsSection";
 import ApproveAccessDialog from "./ApproveAccessDialog";
@@ -306,9 +308,9 @@ export default function TrustCenterView({
     openPeek(result.id);
   }
 
-  async function handleWithdraw(doc: TrustCenterDocument, source: ActionSource) {
+  async function handleWithdraw(doc: TrustCenterDocument, source: ActionSource, frameworkStatus?: UnprovenStatus) {
     const nextFocus: FocusTarget = source === "peek" ? { kind: "peek-heading" } : { kind: "heading" };
-    const result = await vm.withdraw(doc.id);
+    const result = await vm.withdraw(doc.id, frameworkStatus);
     if (isTrustCenterFailure(result)) {
       if (result.changed) {
         setTask(undefined);
@@ -1067,9 +1069,11 @@ export default function TrustCenterView({
 
           <OverlayPresence value={task?.kind === "withdraw" ? task : null}>
             {(activeTask) => (
-              <ConfirmDialog
-                cancelLabel={tc("cancel")}
-                isOpen
+              <WithdrawDocumentDialog
+                document={activeTask.document}
+                frameworks={overview.frameworks ?? []}
+                error={activeTask.error}
+                isBusy={vm.isWithdrawing}
                 onClose={() => {
                   if (!vm.isWithdrawing) {
                     setTask(undefined);
@@ -1080,12 +1084,8 @@ export default function TrustCenterView({
                     );
                   }
                 }}
-                title={tc("confirm.withdraw", { title: activeTask.document.publicTitle })}
-                error={activeTask.error}
-                description={tc("confirm.withdrawHint")}
-                actionLabel={activeTask.error ? tc("retry") : tc("document.withdraw")}
-                isBusy={vm.isWithdrawing}
-                onConfirm={() => void handleWithdraw(activeTask.document, activeTask.source)}
+                onWithdraw={(frameworkStatus) =>
+                  void handleWithdraw(activeTask.document, activeTask.source, frameworkStatus)}
               />
             )}
           </OverlayPresence>

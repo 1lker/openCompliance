@@ -14,7 +14,8 @@ use open_compliance_core::route_guard::{
 
 use crate::{
     check_drafts, check_review, connector_record, control_register, evidence_documents,
-    evidence_forms, evidence_upload, external_findings, framework_packs, restore_drills,
+    evidence_forms, evidence_prechecks, evidence_upload, external_findings, framework_packs,
+    restore_drills,
 };
 
 pub(super) fn routes() -> ApiRoutes {
@@ -241,6 +242,17 @@ pub(super) fn routes() -> ApiRoutes {
                 MembersRecordingRefusals(OWN_CONTROLS),
                 control_register::document_uses::list,
             ),
+        )
+        .route(
+            "/documents/{id}/prechecks",
+            route_guard::get(
+                MembersRecordingRefusals(OWN_CONTROLS),
+                evidence_prechecks::list,
+            ),
+        )
+        .route(
+            "/evidence-prechecks/availability",
+            route_guard::get(Members(OWN_CONTROLS), evidence_prechecks::availability),
         )
         .route(
             "/documents/{id}/versions",

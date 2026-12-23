@@ -5,13 +5,12 @@ import { CheckScopeError } from "../evidence/checkFinding";
 import { readsChecks } from "../evidence/FailingFinding";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
-import { StatusColumnScope } from "../ui/layout/CompactRegister";
 import { STALE_TIME } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
 import { connectorText } from "./connectorText";
-import type { ConnectorTestRow } from "./ConnectorTestsTable";
+import type { ConnectorTestRow } from "./connectorTestRow";
 
 type Finding = Pick<CheckSummary, "title" | "finding" | "explanation">;
 type Row = Pick<ConnectorTestRow, "checkId" | "result" | "finding" | "status">;
@@ -23,11 +22,7 @@ const FINDINGS_PAGE_SIZE = 100;
 /** Subscriptions and projects share a single read across all their tables. */
 export function ConnectorFindingScope({ rows, children }: { rows: readonly Row[]; children: ReactNode }) {
   const findings = useRowFindings(rows);
-  return (
-    <Findings.Provider value={findings}>
-      <StatusColumnScope>{children}</StatusColumnScope>
-    </Findings.Provider>
-  );
+  return <Findings.Provider value={findings}>{children}</Findings.Provider>;
 }
 
 /** Keep the query above the register's wide/narrow switch and scope cached labels to this member. */

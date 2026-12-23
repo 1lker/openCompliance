@@ -208,7 +208,7 @@ export default function AnswerQuestionDrawer({
                 })
                 : t("questionnaires.goesInto", { sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header) })
               : t("questionnaires.noCell")}
-            {answerPlace?.hidden && ` ${t("questionnaires.sheetHidden")}`}
+            {answerPlace?.hidden && ` ${t("questionnaires.cellHidden")}`}
           </Text>
         )}
         <TextInput

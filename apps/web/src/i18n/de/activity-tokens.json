@@ -165,6 +165,8 @@
     "ai_assistant_write_refused": "Änderung durch KI-Assistenten abgelehnt",
     "ai_drafting_settings_read": "Einstellungen für KI-Entwürfe angesehen",
     "ai_drafting_settings_saved": "Einstellungen für KI-Entwürfe gespeichert",
+    "ai_evidence_reading_on": "Lesen neuer Nachweise mit KI eingeschaltet",
+    "ai_evidence_reading_off": "Lesen neuer Nachweise mit KI ausgeschaltet",
     "ai_drafting_test_requested": "Verbindungstest für KI-Entwürfe angefordert",
     "ai_policy_draft_requested": "Richtlinienentwurf angefordert",
     "api_token_change_recorded": "Änderungsdatensatz per API-Token übermittelt",

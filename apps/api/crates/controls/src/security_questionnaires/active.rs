@@ -65,7 +65,7 @@ const OTHER_ENCODINGS: [&[u8]; 7] = [
 
 /// Functions that fetch or send something, run a program or work out text as a formula, in Excel
 /// or in another program that opens the file.
-const REACHING: [&str; 22] = [
+const REACHING: [&str; 24] = [
     "webservice",
     "rtd",
     "dde",
@@ -87,8 +87,12 @@ const REACHING: [&str; 22] = [
     "importfeed",
     "importxml",
     "importhtml",
+    "importtext",
+    "importcsv",
     "importrange",
 ];
+/// How deep formulas stand in each other: a rule's `f` in its `formula1`.
+const FORMULA_DEPTH_MAX: usize = 2;
 /// What a file puts before the name of a newer function.
 const FUNCTION_PREFIXES: [&str; 4] = ["_xlfn.", "_xlws.", "_xleta.", "_xludf."];
 
@@ -201,6 +205,7 @@ fn formulas_stay_inside(name: &str, xml: &str) -> Option<()> {
         }
         match event {
             Event::Start(element) if FORMULAS.contains(&element.local_name().as_ref()) => {
+                (open.len() < FORMULA_DEPTH_MAX).then_some(())?;
                 open.push(String::new());
                 is_outer = false;
             }
@@ -280,20 +285,50 @@ fn kept_text(call: &str) -> Option<String> {
     }
 }
 
-/// Whether the text has a character written as Excel writes one, `_x0053_` for S, which could
-/// spell a function that is not read here.
-fn has_escape(formula: &str) -> bool {
-    formula.as_bytes().windows(7).any(|part| {
-        part.starts_with(b"_x") && part[6] == b'_' && part[2..6].iter().all(u8::is_ascii_hexdigit)
-    })
+/// How long a character written as Excel writes one is: `_x0053_` for S.
+const ESCAPE_LEN: usize = 7;
+
+/// The formula with every character that is written as `_x0053_` read as that character, or
+/// `None` when one of them could end or start a text, a name or another part of the formula.
+fn unescaped(formula: &str) -> Option<String> {
+    let mut out = String::with_capacity(formula.len());
+    let mut rest = formula;
+    while let Some(at) = rest.find("_x") {
+        let escaped = rest
+            .get(at..at + ESCAPE_LEN)
+            .and_then(|part| part.strip_prefix("_x")?.strip_suffix('_'))
+            .filter(|digits| digits.bytes().all(|digit| digit.is_ascii_hexdigit()));
+        if let Some(digits) = escaped {
+            let character = char::from_u32(u32::from_str_radix(digits, 16).ok()?)?;
+            if matches!(character, '"' | '\'' | '[' | ']' | '(' | ')' | '|') {
+                return None;
+            }
+            out.push_str(&rest[..at]);
+            out.push(character);
+            rest = &rest[at + ESCAPE_LEN..];
+        } else {
+            let (before, after) = rest.split_at(at + 1);
+            out.push_str(before);
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    Some(out)
 }
 
 /// Whether a formula only works with the workbook's own cells: no function that reaches out, no
 /// program (`cmd|'…'!A1`) and no other file (`'C:\[Book.xlsx]Sheet'!A1`).
+///
+/// Read as it stands and with its escaped characters, as it is not known which Excel does.
 fn stays_inside(formula: &str) -> bool {
-    if has_escape(formula) {
-        return false;
+    match unescaped(formula) {
+        Some(read) if read != formula => reads_inside(&read) && reads_inside(formula),
+        Some(_) => reads_inside(formula),
+        None => false,
     }
+}
+
+fn reads_inside(formula: &str) -> bool {
     // Google Sheets keeps a formula Excel cannot work out as a text, and runs it again when it
     // opens the file: `IFERROR(__xludf.DUMMYFUNCTION("IMPORTXML(""https…"")"),"")`.
     let lower = formula.to_ascii_lowercase();

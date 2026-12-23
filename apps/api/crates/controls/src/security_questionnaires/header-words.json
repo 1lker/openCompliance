@@ -1,5 +1,5 @@
 {
-  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. A longer header with a word of `other`, such as \"Response due\" or \"Not applicable\", names no answer or comment column, and \"Question ID\" is no second question. A longer header with a word of `theirs`, such as \"Previous response\" or \"Auditor comments\", names a column that is not ours to fill. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
+  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. An answer or comment column is ours to fill only when its name has no words but those of `answer` or `comment` and `ours`: \"Vendor response\", but not \"Response rating\" or \"Incident response\". Words of `other` tell \"Question ID\" from a question. A word of `theirs`, also in brackets, as in \"Response (auditor)\", names a column that is not ours. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
   "question": {
     "de": ["frage", "fragen", "fragestellung"],
     "en": ["question", "questions"],
@@ -17,20 +17,20 @@
     "zh-CN": ["问题", "题目"]
   },
   "section": {
-    "de": ["abschnitt", "abschnitte", "kategorie", "kategorien", "bereich", "bereiche", "domäne"],
-    "en": ["section", "sections", "category", "categories", "domain", "domains"],
-    "es": ["sección", "secciones", "categoría", "categorías", "dominio", "dominios"],
-    "fr": ["section", "sections", "catégorie", "catégories", "domaine", "domaines"],
-    "id": ["bagian", "kategori", "domain"],
-    "it": ["sezione", "sezioni", "categoria", "categorie", "dominio", "domini"],
-    "ja": ["セクション", "カテゴリ", "分野"],
-    "ko": ["섹션", "범주", "카테고리", "영역"],
-    "nl": ["sectie", "secties", "categorie", "categorieën", "domein", "domeinen"],
-    "pl": ["sekcja", "sekcje", "kategoria", "kategorie", "domena", "domeny"],
-    "pt-BR": ["seção", "seções", "categoria", "categorias", "domínio", "domínios"],
-    "tr": ["bölüm", "bölümler", "kategori", "kategoriler"],
-    "uk": ["розділ", "розділи", "категорія", "категорії", "домен"],
-    "zh-CN": ["章节", "类别", "分类", "领域"]
+    "de": ["abschnitt", "abschnitte", "kategorie", "kategorien", "bereich", "bereiche", "domäne", "thema"],
+    "en": ["section", "sections", "category", "categories", "domain", "domains", "topic", "topics", "area", "areas"],
+    "es": ["sección", "secciones", "categoría", "categorías", "dominio", "dominios", "tema", "área"],
+    "fr": ["section", "sections", "catégorie", "catégories", "domaine", "domaines", "thème"],
+    "id": ["bagian", "kategori", "domain", "topik"],
+    "it": ["sezione", "sezioni", "categoria", "categorie", "dominio", "domini", "ambito"],
+    "ja": ["セクション", "カテゴリ", "分野", "項目"],
+    "ko": ["섹션", "범주", "카테고리", "영역", "주제"],
+    "nl": ["sectie", "secties", "categorie", "categorieën", "domein", "domeinen", "onderwerp"],
+    "pl": ["sekcja", "sekcje", "kategoria", "kategorie", "domena", "domeny", "obszar", "temat"],
+    "pt-BR": ["seção", "seções", "categoria", "categorias", "domínio", "domínios", "tema", "área"],
+    "tr": ["bölüm", "bölümler", "kategori", "kategoriler", "konu", "alan"],
+    "uk": ["розділ", "розділи", "категорія", "категорії", "домен", "тема"],
+    "zh-CN": ["章节", "类别", "分类", "领域", "主题"]
   },
   "answer": {
     "de": ["antwort", "antworten", "rückmeldung"],
@@ -44,7 +44,7 @@
     "nl": ["antwoord", "antwoorden"],
     "pl": ["odpowiedź", "odpowiedzi"],
     "pt-BR": ["resposta", "respostas"],
-    "tr": ["cevap", "cevaplar", "cevabı", "yanıt", "yanıtlar", "yanıtı"],
+    "tr": ["cevap", "cevaplar", "cevabı", "yanıt", "yanıtlar", "yanıtı", "yanıtınız", "cevabınız"],
     "uk": ["відповідь", "відповіді"],
     "zh-CN": ["回答", "答案", "答复"]
   },
@@ -67,8 +67,8 @@
   "other": {
     "de": ["fällig", "frist", "datum", "termin", "art", "typ", "format", "status", "optionen", "anwendbar", "verantwortlich", "nummer"],
     "en": ["due", "date", "dates", "deadline", "type", "format", "status", "owner", "option", "options", "choice", "choices", "applicable", "required", "score", "id", "ids", "by", "number", "nr", "ref", "reference", "code", "guidance", "help", "instructions", "category", "categories", "weight", "topic"],
-    "es": ["fecha", "plazo", "límite", "tipo", "formato", "estado", "opciones", "aplicable", "aplica", "responsable", "número", "numéro"],
-    "fr": ["date", "échéance", "délai", "limite", "type", "format", "statut", "état", "options", "applicable", "responsable", "número", "numéro"],
+    "es": ["fecha", "plazo", "límite", "tipo", "formato", "estado", "opciones", "aplicable", "aplica", "responsable", "número"],
+    "fr": ["date", "échéance", "délai", "limite", "type", "format", "statut", "état", "options", "applicable", "responsable", "numéro"],
     "id": ["tanggal", "tenggat", "batas", "jenis", "tipe", "format", "status", "pilihan", "berlaku", "nomor"],
     "it": ["data", "scadenza", "termine", "tipo", "formato", "stato", "opzioni", "applicabile", "responsabile", "numero"],
     "ja": ["期限", "日付", "期日", "種類", "形式", "状態", "該当", "番号"],
@@ -95,5 +95,21 @@
     "tr": ["inceleme", "önceki", "geçmiş", "son", "denetçi", "inceleyen", "değerlendiren", "iç", "dahili", "analist", "beklenen", "örnek", "önerilen", "müşteri"],
     "uk": ["попередня", "остання", "аудитор", "аудитора", "рецензент", "внутрішні", "внутрішній", "аналітик", "очікувана", "приклад", "клієнт", "клієнта"],
     "zh-CN": ["以前", "上次", "审计", "审核", "内部", "预期", "示例"]
+  },
+  "ours": {
+    "de": ["ihre", "ihr", "lieferant", "lieferanten", "anbieter", "anbieters", "dienstleister", "unternehmen", "unternehmens", "des", "der"],
+    "en": ["your", "our", "vendor", "supplier", "provider", "company", "organization", "organisation", "s", "the", "of", "from", "here"],
+    "es": ["su", "sus", "proveedor", "empresa", "del", "de", "la", "el"],
+    "fr": ["votre", "vos", "fournisseur", "prestataire", "société", "entreprise", "du", "de", "la", "le", "l"],
+    "id": ["anda", "vendor", "pemasok", "penyedia", "perusahaan", "dari"],
+    "it": ["vostra", "vostro", "vostre", "fornitore", "azienda", "del", "della", "dell"],
+    "ja": ["貴社", "御社", "ご", "御", "欄", "の"],
+    "ko": ["귀사", "공급업체", "의", "란"],
+    "nl": ["uw", "leverancier", "aanbieder", "bedrijf", "van", "de", "het"],
+    "pl": ["twoja", "twoje", "wasza", "państwa", "dostawca", "dostawcy", "firma", "firmy"],
+    "pt-BR": ["sua", "suas", "seu", "seus", "fornecedor", "prestador", "empresa", "do", "da"],
+    "tr": ["sizin", "tedarikçi", "tedarikçinin", "firma", "firmanın", "şirket", "şirketin"],
+    "uk": ["ваша", "ваші", "постачальник", "постачальника", "компанія", "компанії"],
+    "zh-CN": ["贵公司", "贵方", "贵司", "供应商", "您的", "你的", "您", "的", "栏"]
   }
 }

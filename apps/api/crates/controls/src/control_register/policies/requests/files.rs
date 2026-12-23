@@ -203,7 +203,10 @@ async fn run(job: Job, bytes: Vec<u8>) -> Result<Vec<u8>, AppError> {
     .map_err(|error| match (job, error) {
         (
             Job::Prepare,
-            Unstampable::Unreadable | Unstampable::TooLarge | Unstampable::Encrypted,
+            Unstampable::Unreadable
+            | Unstampable::Stopped
+            | Unstampable::TooLarge
+            | Unstampable::Encrypted,
         ) => invalid(),
         _ => unavailable(),
     })?;

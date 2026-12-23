@@ -8,6 +8,7 @@ use crate::{
 };
 use open_compliance_controls::custom_tests;
 use open_compliance_controls::evidence_forms;
+use open_compliance_controls::evidence_prechecks;
 use open_compliance_controls::governance_registers;
 use open_compliance_controls::isms_registers;
 
@@ -203,6 +204,8 @@ define_openapi! {
         control_register::document_pins::list,
         control_register::document_pins::pin,
         control_register::document_uses::list,
+        evidence_prechecks::list,
+        evidence_prechecks::availability,
         control_register::audit_request_lists::list,
         control_register::audit_request_lists::read,
         control_register::required_documents::list,

@@ -61,7 +61,7 @@ impl Archive {
     }
 
     /// The entry's text, or `None` when it is missing, too large or not UTF-8.
-    pub(super) fn text(&mut self, name: &str) -> Option<String> {
+    pub(crate) fn text(&mut self, name: &str) -> Option<String> {
         let text = String::from_utf8(self.bytes(name)?).ok()?;
         Some(
             text.strip_prefix('\u{feff}')

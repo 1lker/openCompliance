@@ -193,6 +193,8 @@ export default function QuestionnaireRecord({
   /** Answers the customer's file gets, whole: approved, with a cell for the choice and for the text beside it. */
   const placed = questions.filter((question) => question.state === "approved" && question.answerPlace);
   const written = placed.filter((question) => !question.choice || question.choice === question.answer || question.answerPlace?.commentCell).length;
+  /** Questions whose answer has no sure cell in the customer's file. */
+  const withoutCell = hasFile ? questions.filter((question) => !question.answerPlace).length : 0;
   const open = questionnaire.status === "open";
   const visitor = questionnaire.createdBy.id === TRUST_CENTER_ACTOR;
   const ready = questionnaire.questionCount > 0 && questionnaire.approvedCount === questionnaire.questionCount;
@@ -338,7 +340,8 @@ export default function QuestionnaireRecord({
     header: t("questionnaires.question"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (question) => {
-      const facts = [question.answerLanguage && question.state !== "approved"
+      const facts = [hasFile && !question.answerPlace && t("questionnaires.onlyCsv"),
+      question.answerLanguage && question.state !== "approved"
         && t("questionnaires.answerLanguage", { language: languageName(question.answerLanguage) }),
       question.choice !== question.answer && question.choice && <bdi key="choice">{question.choice}</bdi>,
       question.answer ? <bdi key="answer">{question.answer}</bdi> : question.section && <bdi key="section">{question.section}</bdi>];
@@ -437,7 +440,12 @@ export default function QuestionnaireRecord({
           </MetadataListItem>
           {(questionnaire.originalName ?? questionnaire.originalProblem) && (
             <MetadataListItem label={t("questionnaires.originalFile")}>
-              {questionnaire.originalProblem ? t(`questionnaires.fileProblem.${questionnaire.originalProblem}`) : <bdi>{questionnaire.originalName}</bdi>}
+              {questionnaire.originalProblem ? t(`questionnaires.fileProblem.${questionnaire.originalProblem}`) : (
+                <InlineFacts tone="body" items={[
+                  <bdi key="name">{questionnaire.originalName}</bdi>,
+                  withoutCell > 0 && t("questionnaires.onlyCsvCount", { count: withoutCell, value: formatInlineCount(withoutCell) }),
+                ]} />
+              )}
             </MetadataListItem>
           )}
           <MetadataListItem label={t("questionnaires.progress")}>{questionnaireProgress(questionnaire)}</MetadataListItem>

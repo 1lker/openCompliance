@@ -193,6 +193,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("ai_drafting_settings_read", "AI drafting settings viewed"),
     ("ai_drafting_settings_saved", "AI drafting settings saved"),
     (
+        "ai_evidence_reading_on",
+        "Reading of new evidence with AI turned on",
+    ),
+    (
+        "ai_evidence_reading_off",
+        "Reading of new evidence with AI turned off",
+    ),
+    (
         "ai_drafting_test_requested",
         "AI drafting connection test requested",
     ),

@@ -7,7 +7,7 @@ import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { type Coverage } from "../ui/status/CoverageText";
 import type { EntraConnection, EntraEvidence, EntraResult } from "./transport";
 import { timestampMs } from "../connectors/latestScope";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 
 const coverageKinds: Record<EntraResult["coverage"], Coverage> = {
   complete: "covered",
