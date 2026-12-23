@@ -1194,12 +1194,6 @@
     "moreConflicts_one": "Nog {{value}} conflicterend HR-record overgeslagen.",
     "moreConflicts_other": "Nog {{value}} conflicterende HR-records overgeslagen.",
     "actionsFor": "Acties voor {{name}}",
-    "role": {
-      "operator": "operator",
-      "reviewer": "beoordelaar",
-      "tester": "tester",
-      "participant": "deelnemer"
-    },
     "personRole": "Rol: {{role}}",
     "leftDate": "Vertrokken op <date/>",
     "personGroups": "Groepen: {{groups}}",

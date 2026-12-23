@@ -9,6 +9,7 @@ import { BODY_LIMIT_2M } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { FilesField } from "../ui/forms/FilesField";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 import { Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { batchTitle, skippedNotice, type BatchNotice } from "./batchNotice";
@@ -86,7 +87,7 @@ export default function PolicyImportDialog({
   onAccessChange: (error?: ApiError) => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
-  const { t } = useTranslation("policies-risks-checks");
+  const { t } = useTranslation(["policies-risks-checks", "controls-frameworks"]);
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const inflight = useRef<AbortController | null>(null);
@@ -124,6 +125,7 @@ export default function PolicyImportDialog({
   }
 
   const count = files.length;
+  const { showMissing, missingStatus } = useMissingInput(count === 0 ? ["files", t("controls-frameworks:chooseAFileToImport")] : null);
   return (
     <FormDialog
       title={t("policies.importPolicies")}
@@ -131,7 +133,7 @@ export default function PolicyImportDialog({
       onSubmit={() => void run()}
       submitLabel={count === 0 ? t("policies.import") : t("policies.importFiles", { count, value: formatInlineCount(count) })}
       isSubmitting={busy}
-      isSubmitDisabled={count === 0}
+      onMissing={showMissing}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       <FilesField
@@ -139,6 +141,7 @@ export default function PolicyImportDialog({
         labelTooltip={t("policies.eachBecomesADraft")}
         accept={EXTENSIONS.join(",")}
         files={files}
+        status={missingStatus("files")}
         isDisabled={busy}
         onChange={setFiles}
       />

@@ -1194,12 +1194,6 @@
     "moreConflicts_one": "Çakışan {{value}} İK kaydı daha atlandı.",
     "moreConflicts_other": "Çakışan {{value}} İK kaydı daha atlandı.",
     "actionsFor": "{{name}} için işlemler",
-    "role": {
-      "operator": "operatör",
-      "reviewer": "denetçi",
-      "tester": "test uzmanı",
-      "participant": "katılımcı"
-    },
     "personRole": "Rol: {{role}}",
     "leftDate": "Ayrılma tarihi <date/>",
     "personGroups": "Gruplar: {{groups}}",

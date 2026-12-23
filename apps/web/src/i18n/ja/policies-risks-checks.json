@@ -1194,12 +1194,6 @@
     "moreConflicts_one": "競合する人事記録をさらに{{value}}件スキップしました。",
     "moreConflicts_other": "競合する人事記録をさらに{{value}}件スキップしました。",
     "actionsFor": "{{name}}の操作",
-    "role": {
-      "operator": "運用担当者",
-      "reviewer": "レビュー担当者",
-      "tester": "テスト担当者",
-      "participant": "参加者"
-    },
     "personRole": "ロール：{{role}}",
     "leftDate": "退職日：<date/>",
     "personGroups": "グループ：{{groups}}",

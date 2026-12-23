@@ -1,3 +1,4 @@
+import type { InputStatus } from "@astryxdesign/core/Field";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +15,7 @@ export function FilesField({
   labelTooltip,
   accept,
   files,
+  status,
   isDisabled,
   onChange,
 }: {
@@ -22,6 +24,7 @@ export function FilesField({
   /** Accepted file types, in the HTML `accept` format. */
   accept?: string;
   files: readonly File[];
+  status?: InputStatus;
   isDisabled?: boolean;
   onChange: (files: File[]) => void;
 }) {
@@ -37,6 +40,7 @@ export function FilesField({
       accept={accept}
       isMultiple
       value={count}
+      status={status}
       isDisabled={isDisabled}
       onChange={(chosen) => onChange(chosen === null ? [] : Array.isArray(chosen) ? chosen : [chosen])}
     />

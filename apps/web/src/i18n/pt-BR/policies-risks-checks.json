@@ -1248,12 +1248,6 @@
     "moreConflicts_many": "Mais {{value}} registros de RH ignorados por conflito.",
     "moreConflicts_other": "Mais {{value}} registros de RH ignorados por conflito.",
     "actionsFor": "Ações de {{name}}",
-    "role": {
-      "operator": "operador",
-      "reviewer": "revisor",
-      "tester": "testador",
-      "participant": "participante"
-    },
     "personRole": "Função: {{role}}",
     "leftDate": "Saiu em <date/>",
     "personGroups": "Grupos: {{groups}}",

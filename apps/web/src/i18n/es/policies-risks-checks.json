@@ -1248,12 +1248,6 @@
     "moreConflicts_many": "Se omitieron {{value}} registros de RR. HH. adicionales con conflictos.",
     "moreConflicts_other": "Se omitieron {{value}} registros de RR. HH. adicionales con conflictos.",
     "actionsFor": "Acciones para {{name}}",
-    "role": {
-      "operator": "operador",
-      "reviewer": "revisor",
-      "tester": "responsable de pruebas",
-      "participant": "participante"
-    },
     "personRole": "Rol: {{role}}",
     "leftDate": "Baja el <date/>",
     "personGroups": "Grupos: {{groups}}",

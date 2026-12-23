@@ -1194,12 +1194,6 @@
     "moreConflicts_one": "{{value}} more conflicting HR record skipped.",
     "moreConflicts_other": "{{value}} more conflicting HR records skipped.",
     "actionsFor": "Actions for {{name}}",
-    "role": {
-      "operator": "operator",
-      "reviewer": "reviewer",
-      "tester": "tester",
-      "participant": "participant"
-    },
     "personRole": "Role: {{role}}",
     "leftDate": "Left <date/>",
     "personGroups": "Groups: {{groups}}",

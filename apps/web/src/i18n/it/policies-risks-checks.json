@@ -1248,12 +1248,6 @@
     "moreConflicts_many": "Ignorati {{value}} altri record del personale in conflitto.",
     "moreConflicts_other": "Ignorati {{value}} altri record del personale in conflitto.",
     "actionsFor": "Azioni per {{name}}",
-    "role": {
-      "operator": "operatore",
-      "reviewer": "revisore",
-      "tester": "addetto ai test",
-      "participant": "partecipante"
-    },
     "personRole": "Ruolo: {{role}}",
     "leftDate": "Uscita il <date/>",
     "personGroups": "Gruppi: {{groups}}",

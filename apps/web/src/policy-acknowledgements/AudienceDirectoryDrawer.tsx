@@ -68,6 +68,7 @@ import {
 } from "./transport";
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { roleLabels } from "../workspace-nav";
 
 type DirectoryTab = "groups" | "people" | "exclusions";
 
@@ -1188,7 +1189,7 @@ export default function AudienceDirectoryDrawer({
                                     size="supporting"
                                   />,
                                   person.memberRole
-                                    ? t("ack.personRole", { role: t(`ack.role.${person.memberRole}`) })
+                                    ? t("ack.personRole", { role: roleLabels[person.memberRole] })
                                     : t("ack.directoryOnly"),
                                   person.leftOn ? (
                                     <Trans

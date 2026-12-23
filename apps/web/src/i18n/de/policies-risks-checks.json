@@ -1194,12 +1194,6 @@
     "moreConflicts_one": "{{value}} weiteren widersprüchlichen Personaldatensatz übersprungen.",
     "moreConflicts_other": "{{value}} weitere widersprüchliche Personaldatensätze übersprungen.",
     "actionsFor": "Aktionen für {{name}}",
-    "role": {
-      "operator": "Operator",
-      "reviewer": "Prüfer",
-      "tester": "Tester",
-      "participant": "Teilnehmer"
-    },
     "personRole": "Rolle: {{role}}",
     "leftDate": "Ausgeschieden am <date/>",
     "personGroups": "Gruppen: {{groups}}",

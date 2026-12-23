@@ -1233,12 +1233,6 @@
     "moreConflicts_one": "{{value}} autre fiche RH en conflit ignorée.",
     "moreConflicts_other": "{{value}} autres fiches RH en conflit ignorées.",
     "actionsFor": "Actions pour {{name}}",
-    "role": {
-      "operator": "opérateur",
-      "reviewer": "examinateur",
-      "tester": "testeur",
-      "participant": "participant"
-    },
     "personRole": "Rôle : {{role}}",
     "leftDate": "Départ le <date/>",
     "personGroups": "Groupes : {{groups}}",
