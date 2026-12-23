@@ -581,15 +581,10 @@ impl SignInThrottle {
     }
 
     /// The address a sign-in started at a provider is counted under, or `None` when it cannot be
-    /// told: a peer on a private network that is no listed proxy may be one everybody comes
-    /// through, and a whole company must not share one limit.
+    /// told. Any address that is not public may be a proxy, a load balancer or a container network
+    /// everybody comes through, and a whole company must not share one limit.
     pub fn provider_start_source(&self, peer: PeerAddr, headers: &HeaderMap) -> Option<IpAddr> {
-        let unlisted_proxy = peer.0.is_some_and(|addr| {
-            let ip = canonical_ip(addr.ip());
-            crate::net_guard::is_non_public_ip(ip)
-                && !is_trusted(ip, &self.settings.trusted_proxies)
-        });
-        (!unlisted_proxy).then(|| self.source_ip(peer, headers))
+        Some(self.source_ip(peer, headers)).filter(|ip| !crate::net_guard::is_non_public_ip(*ip))
     }
 
     /// The address a visitor's own share of a public form is counted under, or `None` when it

@@ -66,8 +66,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A failing test's task goes to its control's owner when the chosen owner has left or can no longer own it.
 - **Needs attention** opens in under a second in a workspace with thousands of records. It could take fifteen.
 - With `compose.https.yaml`, sign-in limits now count each visitor on their own instead of everyone together.
-- One address may start 300 sign-ins at an identity provider in 15 minutes. The server skips this limit for a private
-  address that is not listed in `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS`, because it may be a proxy everybody comes through.
+- One public address may start 300 sign-ins at an identity provider in 15 minutes. A private address is not limited,
+  because it may be a proxy or an office network everybody comes through.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.
