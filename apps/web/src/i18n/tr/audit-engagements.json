@@ -438,6 +438,7 @@
   "unrated": "Derecelendirilmedi",
   "complete": "Tamamla",
   "alreadyInThisEngagement": "Zaten bu çalışmada yer alıyor.",
+  "yourRoleCannotOpenChecksSoItCannotAdd": "Rolünüz doğrulamaları açamadığı için onları ekleyemez.",
   "thisDocumentVersionIsAlreadySelected": "Bu belge sürümü zaten seçili.",
   "thisEngagementAlreadyHoldsAnApplicabilityStatement": "Bu çalışmada zaten bir uygulanabilirlik bildirgesi var.",
   "anEngagementCanIncludeOnlyOneApplicabilityStatement": "Bir çalışmaya yalnızca bir uygulanabilirlik bildirgesi dahil edilebilir.",

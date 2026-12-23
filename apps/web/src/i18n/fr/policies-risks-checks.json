@@ -139,6 +139,7 @@
     "accept": "Utiliser le brouillon",
     "cancel": "Annuler",
     "loading": "Préparation d’un brouillon à partir des fiches de l’espace de travail…",
+    "paused": "Cette installation est une copie restaurée : rien n’est envoyé au fournisseur d’IA.",
     "off": "La rédaction par IA est désactivée ou ses paramètres ont changé. Votre texte est inchangé.",
     "missing": "Le modèle sélectionné est indisponible.",
     "failed": "Le fournisseur d’IA n’a pas pu renvoyer de brouillon. Votre texte est inchangé.",

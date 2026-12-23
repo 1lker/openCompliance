@@ -3305,20 +3305,33 @@ pub(crate) async fn run_due_schedules(
     Ok(1)
 }
 
-/// The selected projects only. One person with access to two projects has one account.
+/// The selected projects only. One person with access to two projects has one account. `None` when
+/// GitLab could not be read, an error when our own database could not.
 pub async fn review_accounts(
     config: &Config,
     pool: &PgPool,
+) -> Result<Option<Vec<open_compliance_connectors::ReviewIdentity>>, sqlx::Error> {
+    let workspace = config.workspace();
+    let (stored, projects) = {
+        let mut db = pool.acquire().await?;
+        (
+            connection(&mut db, workspace, false).await?,
+            selected_projects(&mut db, workspace).await?,
+        )
+    };
+    Ok(match stored {
+        Some(stored) => project_accounts(config, stored, projects).await,
+        None => None,
+    })
+}
+
+async fn project_accounts(
+    config: &Config,
+    stored: StoredConnection,
+    projects: Vec<StoredProject>,
 ) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
     use open_compliance_connectors::ReviewIdentity;
     let workspace = config.workspace();
-    let (stored, projects) = {
-        let mut db = pool.acquire().await.ok()?;
-        (
-            connection(&mut db, workspace, false).await.ok()??,
-            selected_projects(&mut db, workspace).await.ok()?,
-        )
-    };
     if stored.disconnected_at.is_some() {
         return None;
     }

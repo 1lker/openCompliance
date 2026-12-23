@@ -438,6 +438,7 @@
   "unrated": "Niet beoordeeld",
   "complete": "Volledig",
   "alreadyInThisEngagement": "Al in deze opdracht.",
+  "yourRoleCannotOpenChecksSoItCannotAdd": "Met je rol kun je controles niet openen en dus niet toevoegen.",
   "thisDocumentVersionIsAlreadySelected": "Deze documentversie is al geselecteerd.",
   "thisEngagementAlreadyHoldsAnApplicabilityStatement": "Deze opdracht bevat al een verklaring van toepasselijkheid.",
   "anEngagementCanIncludeOnlyOneApplicabilityStatement": "Een opdracht kan maar één verklaring van toepasselijkheid bevatten.",

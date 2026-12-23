@@ -41,6 +41,7 @@ const GENERATION_FAILURE: Record<DraftFailure, string> = {
   unavailable: "drafts.generationFailed",
   timed_out: "drafts.timedOut",
   changed: "drafts.changed",
+  paused: "aiDraft.paused",
   unverified: "drafts.generationFailed",
   failed: "drafts.generationFailed",
 };

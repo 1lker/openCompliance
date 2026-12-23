@@ -1,5 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { EvidenceRequest } from "../controls/evidenceRequestTransport";
@@ -24,14 +24,9 @@ const TONES: Record<PrecheckFinding["outcome"], GroupTone> = {
 };
 const ORDER: PrecheckFinding["outcome"][] = ["look_closer", "cannot_tell", "seems_to_fit"];
 
-/** A retry of a read that never succeeded counts as failed until it ends, so the failure and its Retry keep their place. */
-const hasFailed = ({ data, isError, errorUpdateCount }: UseQueryResult) =>
-  isError || (data === undefined && errorUpdateCount > 0);
-
 /**
  * What the AI model noted about a document; empty while it is read, where the pre-check is off, and for who may not open
- * documents. A failure counts where the pre-check is on, or where that could not be read either: elsewhere there is no
- * note to miss.
+ * documents. A failure counts only where the pre-check is known to be on: elsewhere there is no note to miss.
  */
 export function usePrechecks(access: WorkspaceAccess | undefined, documentId: string | undefined) {
   const enabled = access !== undefined && access.workspaceId !== "demo" && access.role === "operator"
@@ -45,7 +40,8 @@ export function usePrechecks(access: WorkspaceAccess | undefined, documentId: st
     },
     refetchInterval: ({ state }) => state.data?.some((note) => note.state === "waiting") ? REVALIDATE_INTERVAL_MS : false,
   });
-  const isAsking = enabled && hasFailed(notes);
+  // A retry of a read that never succeeded counts as failed until it ends, so the failure and its Retry keep their place.
+  const isAsking = enabled && (notes.isError || (notes.data === undefined && notes.errorUpdateCount > 0));
   const availability = useQuery({
     queryKey: isAsking ? precheckAvailabilityKey(access) : ["evidence-precheck-availability", "idle"],
     enabled: isAsking,
@@ -53,15 +49,14 @@ export function usePrechecks(access: WorkspaceAccess | undefined, documentId: st
       if (!isAsking) throw new Error("No failure to explain");
       return readPrecheckAvailability(access, signal);
     },
+    // Until it is known, nothing is shown, so nobody could retry it.
+    refetchInterval: ({ state }) => state.data === undefined ? REVALIDATE_INTERVAL_MS : false,
   });
   return {
     notes: notes.data ?? [],
-    isFailed: isAsking && (availability.data ?? hasFailed(availability)),
-    isRetrying: notes.isFetching || availability.isFetching,
-    onRetry: () => {
-      void notes.refetch();
-      if (availability.data === undefined) void availability.refetch();
-    },
+    isFailed: isAsking && availability.data === true,
+    isRetrying: notes.isFetching,
+    onRetry: () => void notes.refetch(),
   };
 }
 

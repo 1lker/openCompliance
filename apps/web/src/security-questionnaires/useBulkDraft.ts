@@ -12,6 +12,8 @@ export type BulkDraftEnd =
   | { kind: "done"; filled: number; failed: number }
   | { kind: "stopped" }
   | { kind: "off" }
+  /** A restored copy of an installation sends nothing to the model. */
+  | { kind: "paused" }
   | { kind: "failed"; error: unknown };
 
 /** Drafts that may fail one after another before the provider counts as down, rather than the questions as difficult. */
@@ -20,7 +22,7 @@ const MAX_FAILURES_IN_A_ROW = 3;
 /** Whether no other question can be drafted either: the session, the questionnaire or drafting itself is gone. */
 const endsRun = (error: unknown) => error instanceof ControlScopeError
   || (error instanceof ApiError && [401, 403, 404].includes(error.status))
-  || ["drafting_not_configured", "questionnaire_completed"].includes(apiErrorCode(error) ?? "");
+  || ["drafting_not_configured", "collection_paused", "questionnaire_completed"].includes(apiErrorCode(error) ?? "");
 
 const isOpen = (detail: QuestionnaireDetail, position: number) =>
   detail.questions.find((question) => question.position === position && question.state === "open");
@@ -91,6 +93,7 @@ export function useBulkDraft(
         void queryClient.invalidateQueries({ queryKey, exact: true });
         return { kind: "off" };
       }
+      if (apiErrorCode(error) === "collection_paused") return { kind: "paused" };
       return { kind: "failed", error };
     }
   }

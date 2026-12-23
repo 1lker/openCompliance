@@ -17,6 +17,9 @@ use open_compliance_google::google_routes;
 use open_compliance_okta::okta_connector;
 use std::{sync::Arc, time::Duration};
 
+/// How long one source may take to list its accounts.
+const SOURCE_WAIT: Duration = Duration::from_secs(60);
+
 pub struct Connections {
     inventory: Box<dyn accounts::Inventory>,
     google: Option<Arc<google_routes::Config>>,
@@ -150,53 +153,57 @@ impl Connections {
         .await
     }
 
-    async fn read(&self, state: &AppState, workspace: &str, source: Provider) -> Option<Snapshot> {
-        let reader = {
-            let mut db = state.pool.acquire().await.ok()?;
-            self.open(&mut db, state, workspace, source).await.ok()??
+    /// The source's accounts now: `None` when the source could not be read, an error when our own
+    /// database could not, which says nothing about the source.
+    async fn read(
+        &self,
+        state: &AppState,
+        workspace: &str,
+        source: Provider,
+    ) -> Result<Option<Snapshot>, sqlx::Error> {
+        let opened = {
+            let mut db = state.pool.acquire().await?;
+            self.open(&mut db, state, workspace, source).await?
+        };
+        let Some(reader) = opened else {
+            return Ok(None);
         };
         let mut fetched_at = reader.source.collected_at;
         let rows = if reader.example {
-            reader.example_accounts()?
+            reader.example_accounts()
         } else {
             match source {
-                Provider::Github => github(state, workspace).await?,
-                Provider::Aws => {
-                    aws_connector::review_accounts(
-                        &state.pool,
-                        self.aws.as_ref().filter(|c| c.workspace() == workspace)?,
-                    )
-                    .await?
-                }
+                Provider::Github => github(state, workspace).await,
+                Provider::Aws => match self.aws.as_ref().filter(|c| c.workspace() == workspace) {
+                    Some(config) => aws_connector::review_accounts(&state.pool, config).await?,
+                    None => None,
+                },
                 Provider::GoogleWorkspace => {
-                    google_routes::review_accounts(
-                        self.google
-                            .as_ref()
-                            .filter(|c| c.workspace() == workspace)?,
-                        &state.pool,
-                    )
-                    .await?
+                    match self.google.as_ref().filter(|c| c.workspace() == workspace) {
+                        Some(config) => google_routes::review_accounts(config, &state.pool).await?,
+                        None => None,
+                    }
                 }
-                Provider::Okta => {
-                    okta_connector::review_accounts(
-                        self.okta.as_ref().filter(|c| c.workspace() == workspace)?,
-                    )
-                    .await?
-                }
-                Provider::Entra => {
-                    entra::review_accounts(
-                        self.entra.as_ref().filter(|c| c.workspace == workspace)?,
-                    )
-                    .await?
-                }
+                Provider::Okta => match self.okta.as_ref().filter(|c| c.workspace() == workspace) {
+                    Some(config) => okta_connector::review_accounts(config).await,
+                    None => None,
+                },
+                Provider::Entra => match self.entra.as_ref().filter(|c| c.workspace == workspace) {
+                    Some(config) => entra::review_accounts(config).await,
+                    None => None,
+                },
                 _ if reader.recorded() => {
-                    let mut db = state.pool.acquire().await.ok()?;
-                    let stored = reader.receipt(&mut db, workspace).await.ok()??;
-                    fetched_at = Some(stored.fetched_at);
-                    stored.rows
+                    let mut db = state.pool.acquire().await?;
+                    reader.receipt(&mut db, workspace).await?.map(|stored| {
+                        fetched_at = Some(stored.fetched_at);
+                        stored.rows
+                    })
                 }
                 _ => self.inventory.read(&state.pool, workspace, source).await?,
             }
+        };
+        let Some(rows) = rows else {
+            return Ok(None);
         };
         let mut seen = BTreeSet::new();
         if rows.is_empty()
@@ -213,31 +220,35 @@ impl Connections {
                         .any(|v| validation::single_line_text(v, TEXT_MAX).is_none())
             })
         {
-            return None;
+            return Ok(None);
         }
-        Some(Snapshot {
+        Ok(Some(Snapshot {
             provider: source,
             reader,
             fetched_at: fetched_at.unwrap_or_else(Utc::now),
             rows,
-        })
+        }))
     }
 
+    /// Reads every source at once: the snapshots, and the keys of the sources that could not be
+    /// read. An error is our own database's (`503 server_busy` on a full pool), so no source is
+    /// named as unreadable for it.
     pub(super) async fn fetch(
         &self,
         state: &AppState,
         workspace: &str,
         keys: &[String],
-    ) -> (Vec<Snapshot>, Vec<String>) {
-        let results = futures_util::future::join_all(keys.iter().map(|key| async move {
-            tokio::time::timeout(
-                Duration::from_secs(60),
-                self.read(state, workspace, accounts::provider(key)?),
-            )
-            .await
-            .ok()?
+    ) -> Result<(Vec<Snapshot>, Vec<String>), AppError> {
+        let results = futures_util::future::try_join_all(keys.iter().map(|key| async move {
+            let Some(source) = accounts::provider(key) else {
+                return Ok(None);
+            };
+            tokio::time::timeout(SOURCE_WAIT, self.read(state, workspace, source))
+                .await
+                .unwrap_or(Ok(None))
         }))
-        .await;
+        .await
+        .map_err(errors::database_unavailable)?;
         let mut snapshots = Vec::new();
         let mut failed = Vec::new();
         for (key, result) in keys.iter().zip(results) {
@@ -247,7 +258,7 @@ impl Connections {
                 failed.push(key.clone())
             }
         }
-        (snapshots, failed)
+        Ok((snapshots, failed))
     }
 }
 

@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { isTransientFailure } from "../data/queryClient";
+import { isOutcomeUnknown } from "../data/queryClient";
 import { policyCount } from "../policies/batchNotice";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -65,9 +65,7 @@ export default function AcknowledgeAllDialog({
     } catch (failure: unknown) {
       if (controller.signal.aborted || refused(failure)) return;
       // Without the server's own answer the acknowledgements may have been recorded; a retry sends the same request ID.
-      setErrorKey(failure instanceof ApiError && !isTransientFailure(failure)
-        ? "ack.acknowledgeAllFailed"
-        : "ack.notConfirmed");
+      setErrorKey(isOutcomeUnknown(failure) ? "ack.notConfirmed" : "ack.acknowledgeAllFailed");
     } finally {
       if (inflight.current === controller) {
         inflight.current = null;

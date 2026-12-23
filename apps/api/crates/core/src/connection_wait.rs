@@ -26,13 +26,19 @@ pub(crate) async fn budgeted<T>(request: impl Future<Output = T>) -> T {
     WAITED.scope(Cell::new(Duration::ZERO), request).await
 }
 
+/// Gives the request its full wait again. For a handler that has just spent long on something else,
+/// such as receiving a file: its caller waits for that work, not for the limit of a plain read.
+pub fn restart() {
+    let _ = WAITED.try_with(|waited| waited.set(Duration::ZERO));
+}
+
 /// [`PgPool::acquire`] within what is left of the request's budget.
 pub(crate) async fn acquire(pool: &PgPool) -> Result<PoolConnection<Postgres>, sqlx::Error> {
     within_budget(Box::pin(pool.acquire())).await
 }
 
 /// [`PgPool::begin`] within what is left of the request's budget.
-pub(crate) async fn begin(pool: &PgPool) -> Result<Transaction<'static, Postgres>, sqlx::Error> {
+pub async fn begin(pool: &PgPool) -> Result<Transaction<'static, Postgres>, sqlx::Error> {
     within_budget(Box::pin(pool.begin())).await
 }
 
