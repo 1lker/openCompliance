@@ -26,7 +26,7 @@ import { Notice } from "../ui/states";
 
 export default function SoaApproveDialog({
   access,
-  version,
+  version: current,
   onApproved,
   onReload,
   onClose,
@@ -40,6 +40,8 @@ export default function SoaApproveDialog({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
+  // The page reads the draft again while the dialog is open; the approval stays on the version it was opened with.
+  const [version] = useState(current);
   const isLastEditor = version.updatedByMemberId === access.memberId;
   const [approvalNote, setApprovalNote] = useState("");
   const [singleOperator, setSingleOperator] = useState(false);

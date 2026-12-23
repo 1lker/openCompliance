@@ -1206,6 +1206,8 @@ pub async fn record_manual_evidence(
             if doc_id <= 0 || input.evidence_document_version.is_some_and(|ver| ver <= 0) {
                 return Err(bad_bitbucket_request());
             }
+            open_compliance_core::document_access::require_readable(&mut tx, &member, doc_id)
+                .await?;
             let Some((version, content_digest)) = store::evidence_document_version(
                 &mut tx,
                 &member.workspace_id,

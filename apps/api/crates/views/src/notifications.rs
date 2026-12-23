@@ -13,6 +13,7 @@ pub mod mailer;
 pub mod message;
 pub mod preferences;
 pub mod routes;
+mod still_open;
 mod store;
 pub(crate) mod transport;
 pub mod unsubscribe;

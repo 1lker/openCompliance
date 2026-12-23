@@ -1039,7 +1039,7 @@ async fn review_recorded(
     .map_err(errors::database_unavailable)
 }
 
-pub(crate) async fn current_revision(
+pub async fn current_revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
@@ -1055,7 +1055,7 @@ pub(crate) async fn current_revision(
     .map_err(errors::database_unavailable)
 }
 
-pub(crate) async fn require_control(
+pub async fn require_control(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
@@ -1078,7 +1078,7 @@ pub(crate) async fn require_control(
 /// they own, on a control whose current revision names another owner. They read every control;
 /// they change, add evidence, request evidence and review submissions only on their own. Call
 /// after `require_control` locked the row.
-pub(crate) async fn require_own_control(
+pub async fn require_own_control(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,

@@ -44,6 +44,8 @@ Open Compliance **deliberately excludes** controls whose Atlas Administration AP
 
 Add to `.env` (and mount the secret files read-only by UID 10001; with Docker Compose, layer `deploy/compose/mongodb-atlas.yaml` alongside `compose.encryption-secret.yaml`). `OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_SECRET_FILE` is required and validated at startup as a readable regular file within 4 KiB; raw client secrets are never accepted in HTTP request bodies, and `clientId` cannot contain `:` (RFC 7617 section 2):
 
+On a server set up with `scripts/setup.sh` the secret is there already: leave out `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`, because another file would hide the one in use.
+
 ```sh
 OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE=default
 OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/secure/open-compliance/encryption-secret

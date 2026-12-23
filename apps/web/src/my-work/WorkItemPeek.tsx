@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlPeekById from "../controls/ControlPeekById";
-import { EvidenceRequestStatus } from "../controls/EvidenceRequestFacts";
+import { EvidenceRequestStatus, ReviewFacts } from "../controls/EvidenceRequestFacts";
 import { awaitsSubmission, readEvidenceRequest } from "../controls/evidenceRequestTransport";
 import { AssignFindingRemediationDrawer } from "../external-findings/AssignFindingRemediationDrawer";
 import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
@@ -19,6 +19,7 @@ import MyTrainingPeek from "../people-register/MyTrainingPeek";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { isProgramRecordId } from "../program-scope/transport";
+import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { sessionScopeKey } from "../shared/access";
@@ -58,9 +59,18 @@ export function workPeekSearch(currentSearch: string, nextPeek: string | null): 
   return query ? `?${query}` : "";
 }
 
+/** The request and control a notice's `evidence_request:<request ID>:<control ID>` names; a queue row's key has no control. */
+function linkedEvidenceRequest(peekKey: string | null): { id: string; parentId: string } | null {
+  const [kind, id, parentId] = peekKey?.split(":") ?? [];
+  return kind === "evidence_request" && id && parentId && isProgramRecordId(id) && isProgramRecordId(parentId)
+    ? { id, parentId }
+    : null;
+}
+
 function EvidenceRequestPeek({
   access,
   item,
+  requestId,
   controlId,
   openHref,
   originLabel,
@@ -69,10 +79,12 @@ function EvidenceRequestPeek({
   onNext,
   hasNavigation,
   onClose,
-  onStartAction,
+  onUpload,
 }: {
   access: WorkspaceAccess;
-  item: QueueRow;
+  /** The queue row; absent when a notice opened a request the queue does not show. */
+  item?: QueueRow;
+  requestId: string;
   controlId: string;
   openHref: string;
   originLabel?: string;
@@ -81,12 +93,13 @@ function EvidenceRequestPeek({
   onNext?: () => void;
   hasNavigation?: boolean;
   onClose: () => void;
-  onStartAction?: (item: WorkItem) => void;
+  onUpload?: () => void;
 }) {
   const { t } = useTranslation("workspace-admin");
+  const { t: controlText } = useTranslation("controls-frameworks");
   const query = useQuery({
-    queryKey: ["evidence-request-peek", ...sessionScopeKey(access), controlId, item.id],
-    queryFn: ({ signal }) => readEvidenceRequest(access, controlId, item.id, withRequestTimeout(signal)),
+    queryKey: ["evidence-request-peek", ...sessionScopeKey(access), controlId, requestId],
+    queryFn: ({ signal }) => readEvidenceRequest(access, controlId, requestId, withRequestTimeout(signal)),
     retry: false,
   });
 
@@ -98,15 +111,16 @@ function EvidenceRequestPeek({
   const refreshFailed = failed && Boolean(request);
   const loading = query.isPending && !request;
   const canOpen = !isRoleRestricted(access, "controls");
-  const isOwnRequest = item.owner === undefined || item.owner === null || item.owner.id === access.memberId;
-  const canUpload = Boolean(onStartAction)
-    && item.primaryAction === "upload_evidence"
+  const isOwnRequest = item
+    ? item.primaryAction === "upload_evidence" && (item.owner == null || item.owner.id === access.memberId)
+    : request?.assigneeMemberId === access.memberId;
+  const canUpload = Boolean(onUpload)
     && isOwnRequest
     && Boolean(request && awaitsSubmission(request));
 
   const subtitle = request
     ? t("myWork.peek.requestRevision", {
-      title: request.controlTitle === item.title ? t("myWork.kind.evidence_request") : request.controlTitle,
+      title: (item?.title ?? request.controlTitle) === request.controlTitle ? t("myWork.kind.evidence_request") : request.controlTitle,
       revision: formatInlineCount(request.controlRevision),
     })
     : t("myWork.kind.evidence_request");
@@ -126,7 +140,7 @@ function EvidenceRequestPeek({
         <Button
           label={t("myWork.step.upload_evidence")}
           variant="primary"
-          onClick={() => onStartAction?.(item)}
+          onClick={onUpload}
         />
       )}
     </>
@@ -134,8 +148,8 @@ function EvidenceRequestPeek({
 
   return (
     <PeekPanel
-      title={item.title}
-      subtitle={subtitle}
+      title={item?.title ?? request?.controlTitle ?? t("myWork.kind.evidence_request")}
+      subtitle={item || request ? subtitle : undefined}
       isOpen
       wholeTimes
       onClose={onClose}
@@ -195,6 +209,12 @@ function EvidenceRequestPeek({
           <PeekBlock title={t("myWork.peek.prompt")}>
             <WrittenText>{request.prompt}</WrittenText>
           </PeekBlock>
+
+          {request.review && (
+            <PeekBlock title={controlText("internalReview")}>
+              <ReviewFacts review={request.review} />
+            </PeekBlock>
+          )}
         </>
       )}
     </PeekPanel>
@@ -254,20 +274,26 @@ export default function WorkItemPeek({
     ? actionItem.id
     : peekRemediationTaskId;
   const remediationOpenedViaPeek = actionItem?.kind !== "remediation_task" && peekRemediationTaskId !== null;
+  const linkedRequest = useMemo(() => (inMyWork ? linkedEvidenceRequest(peekKey) : null), [inMyWork, peekKey]);
+  const [isAnsweringLinked, setAnsweringLinked] = useState(false);
+  const linkedAnswer = isAnsweringLinked && !actionItem ? linkedRequest : null;
   const evidenceRequest = useMemo(
     () => (actionItem?.kind === "evidence_request" && actionItem.parentId
       ? { id: actionItem.id, parentId: actionItem.parentId }
-      : null),
-    [actionItem],
+      : linkedAnswer),
+    [actionItem, linkedAnswer],
   );
 
   const findingAssignment = actionItem && opensFindingAssignment(actionItem, access) ? actionItem : null;
 
   // Transient form-drawer actions (`Upload evidence`, `RemediationTaskDrawer`) replace any open peek (DESIGN.md §1.6).
   const activePeek = useMemo(() => {
-    if (actionItem || peekRemediationTaskId || !peekKey || !ready) return null;
-    const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey)
-      ?? unlistedRows?.find((row) => workItemPeekKey(row) === peekKey);
+    if (actionItem || linkedAnswer || peekRemediationTaskId || !peekKey || !ready) return null;
+    const rowKey = linkedRequest ? workItemPeekKey({ kind: "evidence_request", id: linkedRequest.id }) : peekKey;
+    const peekItem = rows.find((row) => workItemPeekKey(row) === rowKey)
+      ?? unlistedRows?.find((row) => workItemPeekKey(row) === rowKey);
+    // A notice's request may have left the queue, or be further down than the queue has loaded.
+    if (!peekItem && linkedRequest) return { kind: "request" as const, ...linkedRequest };
     // Completed tasks have left the queue. The task endpoint still checks the
     // workspace and the member's access before opening the record.
     if (inMyWork && !peekItem && peekKey.startsWith("ad_hoc_task:")) {
@@ -292,7 +318,7 @@ export default function WorkItemPeek({
       hasNavigation,
       openHref,
     };
-  }, [access, actionItem, inMyWork, peekKey, peekRemediationTaskId, ready, rows, steppableRows, unlistedRows]);
+  }, [access, actionItem, inMyWork, linkedAnswer, linkedRequest, peekKey, peekRemediationTaskId, ready, rows, steppableRows, unlistedRows]);
 
   return (
     <>
@@ -336,10 +362,13 @@ export default function WorkItemPeek({
             access={access}
             controlId={activeItem.parentId}
             requestId={activeItem.id}
-            onClose={onCloseAction}
+            onClose={linkedAnswer ? () => setAnsweringLinked(false) : onCloseAction}
             onAccessError={onAccessError}
             onSubmitted={(message) => {
-              onCloseAction();
+              if (linkedAnswer) {
+                setAnsweringLinked(false);
+                onClosePeek();
+              } else onCloseAction();
               onMutated(message, true);
             }}
           />
@@ -358,6 +387,22 @@ export default function WorkItemPeek({
                     : t("myWork.peek.refreshHint")}
                 />
               </PeekPanel>
+            );
+          }
+
+          if (active.kind === "request") {
+            return (
+              <EvidenceRequestPeek
+                key={active.id}
+                access={access}
+                requestId={active.id}
+                controlId={active.parentId}
+                openHref={evidenceRequestHref(active.parentId, active.id)}
+                originLabel={originLabel}
+                focusKey={active.id}
+                onClose={onClosePeek}
+                onUpload={() => setAnsweringLinked(true)}
+              />
             );
           }
 
@@ -497,6 +542,7 @@ export default function WorkItemPeek({
                 key={focusKey}
                 access={access}
                 item={peekItem}
+                requestId={peekItem.id}
                 controlId={peekItem.parentId}
                 openHref={openHref}
                 originLabel={originLabel}
@@ -505,7 +551,7 @@ export default function WorkItemPeek({
                 onNext={onNext}
                 hasNavigation={hasNavigation}
                 onClose={onClosePeek}
-                onStartAction={onStartAction}
+                onUpload={onStartAction && (() => onStartAction(peekItem))}
               />
             );
           }

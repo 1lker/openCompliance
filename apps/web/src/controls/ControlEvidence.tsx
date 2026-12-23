@@ -1,21 +1,21 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { formatDateTime } from "../ui/format";
-import { EmptyState, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
+import { EmptyState, InlineFacts, PageFailure, RecordPages, Region } from "../ui/layout";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
+import { checkReading } from "./useControlProof";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { changesControl } from "../workspace-session/capabilities";
 import { CheckLinkDrawer } from "./CheckLinkDrawer";
 import type { CheckSummary } from "./evidenceTransport";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
+import { LINKED_CHECKS_HEADING_ID } from "./useControlProof";
 import { useControlEvidence } from "./useControlEvidence";
 import { usePinnedEvidenceReceipt } from "./usePinnedEvidenceReceipt";
 
@@ -111,7 +111,8 @@ export default function ControlEvidence({
     <Region
       title={t("linkedChecks")}
       level={sectionLevel}
-      headingId="linked-evidence-heading"
+      headingId={LINKED_CHECKS_HEADING_ID}
+      isFocusTarget
       actions={canChange && !hideWhenEmpty ? (
         <Button label={t("linkCheck")} variant="secondary" onClick={() => void vm.choose()} />
       ) : undefined}
@@ -129,37 +130,27 @@ export default function ControlEvidence({
         />
       )}
       {vm.page?.links.length ? (
-        <Rows aria-label={t("evidenceLinkedToThisControl")}>
-          {vm.page.links.map((link) => {
-            const metaText = [
-              t("checked1", { value: formatDateTime(link.checkedAt) }),
-              ...(link.controlRevision < latestControlRevision
-                ? [t("revision1Current2", { value: link.controlRevision, second: latestControlRevision })]
-                : []),
-              ...(link.selfReported ? [t("selfReported")] : []),
-            ].join(", ");
-            return (
-              <ListRow
-                key={link.id}
-                title={<Text as="span">{link.checkTitle}</Text>}
-                status={<CheckResultBadge result={link.result} />}
-                meta={(
-                  <InlineFacts
-                    items={[
-                      <>{t("checked")} <DateText value={link.checkedAt} withTime /></>,
-                      link.controlRevision < latestControlRevision
-                        && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
-                      link.selfReported && t("selfReported"),
-                    ]}
-                  />
-                )}
-                metaTitle={metaText}
-                activateHint={t("inspectReceipt")}
-                onActivate={() => void receipt.openReceipt(link)}
-              />
-            );
-          })}
-        </Rows>
+        <ProofList label={t("evidenceLinkedToThisControl")}>
+          {vm.page.links.map((link) => (
+            <ProofRow
+              key={link.id}
+              {...checkReading(link.result)}
+              title={link.checkTitle}
+              detail={(
+                <InlineFacts
+                  items={[
+                    <>{t("checked")} <DateText value={link.checkedAt} withTime /></>,
+                    link.controlRevision < latestControlRevision
+                      && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
+                    link.selfReported && t("selfReported"),
+                  ]}
+                />
+              )}
+              openHint={t("inspectReceipt")}
+              onOpen={() => void receipt.openReceipt(link)}
+            />
+          ))}
+        </ProofList>
       ) : vm.page && (
         <EmptyState
           headingLevel={subsectionLevel}

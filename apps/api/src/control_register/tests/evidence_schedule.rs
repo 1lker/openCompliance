@@ -606,6 +606,18 @@ async fn a_revised_control_is_asked_for_a_period_only_its_earlier_revision_cover
         periods["periods"][0]["request"].is_object(),
         "the month shows its request: {periods}"
     );
+    // The schedule tells the assignee, with nobody as the one who asked.
+    let told: Vec<(String, Option<String>, String)> = sqlx::query_as(
+        "SELECT target_id, actor_member_id, link_path FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'assignment'",
+    )
+    .bind(&fixture.workspace)
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    let request = periods["periods"][0]["request"]["id"].as_str().unwrap();
+    let link = format!("/my-work?peek=evidence_request%3A{request}%3A{earlier}");
+    assert_eq!(told, [(request.to_owned(), None, link)]);
 }
 
 #[tokio::test]

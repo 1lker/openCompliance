@@ -717,6 +717,54 @@ async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_u
         assert_eq!(location, expected, "tampered {subject} {tampered:?}");
     }
 
+    // One cancelled at the provider comes back without a code. It leads to the sign-in screen,
+    // opens no session, and uses up the attempt and its cookie.
+    let started = env.start(env.workspace_form()).await;
+    let authorization = Url::parse(location(&started)).unwrap();
+    let (_, state) = authorization
+        .query_pairs()
+        .find(|(name, _)| name == "state")
+        .unwrap();
+    let flow_cookie = started.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let digest: [u8; 32] = Sha256::digest(state.as_bytes()).into();
+    let waiting = || async {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM oidc_login_attempts WHERE state_digest = $1)",
+        )
+        .bind(digest.as_slice())
+        .fetch_one(&env.pool)
+        .await
+        .unwrap()
+    };
+    assert!(waiting().await);
+    let cancelled = env
+        .router
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/api/oidc/callback?state={state}&error=access_denied"
+            ))
+            .header(header::COOKIE, flow_cookie)
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(location(&cancelled), "/?signIn=not_finished");
+    assert!(!starts_session(&cancelled));
+    assert!(
+        cancelled.headers()[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .starts_with("oc_loopback_oidc_flow=;")
+    );
+    assert!(!waiting().await);
+
     deployment_oidc_policy_supersedes_workspace_saml(&env).await;
 }
 
@@ -1712,8 +1760,8 @@ async fn deployment_oidc_policy_supersedes_workspace_saml(env: &OidcTestEnv) {
     };
     for router in [&env.router, &preview] {
         assert_eq!(
-            post(router).await.unwrap().status(),
-            StatusCode::UNAUTHORIZED
+            location(&post(router).await.unwrap()),
+            "/?signIn=not_finished"
         );
     }
     // The same assertion works only after the deployment explicitly returns to preview.
@@ -1722,8 +1770,8 @@ async fn deployment_oidc_policy_supersedes_workspace_saml(env: &OidcTestEnv) {
         .unwrap()
         .unwrap();
     assert_eq!(
-        post(&env.router).await.unwrap().status(),
-        StatusCode::UNAUTHORIZED
+        location(&post(&env.router).await.unwrap()),
+        "/?signIn=not_finished"
     );
     let response = post(&preview).await.unwrap();
     assert_eq!(response.status(), StatusCode::SEE_OTHER);

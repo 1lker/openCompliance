@@ -35,8 +35,10 @@ export function ResultSection({ result, showHeading, children }: {
   );
 }
 
-export function ResultCard({ result, ran, lastComplete, sentence, items, remaining, href, limitation, actions }: {
+export function ResultCard({ result, word, ran, lastComplete, sentence, items, remaining, href, limitation, actions }: {
   result: CheckResult;
+  /** Said in place of the result's own word, for a result that no longer counts. */
+  word?: string;
   ran?: string;
   lastComplete?: string;
   sentence?: string;
@@ -53,7 +55,7 @@ export function ResultCard({ result, ran, lastComplete, sentence, items, remaini
     <ResultSection result={result}>
       <div className="oc-result-heading">
         <span className="oc-result-icon" aria-hidden="true">{icon ? <Icon icon={icon} size="sm" color="inherit" /> : "−"}</span>
-        <span className="oc-result-word">{CHECK_RESULT_FORMS[result].label}</span>
+        <span className="oc-result-word">{word ?? CHECK_RESULT_FORMS[result].label}</span>
         {(ran || lastComplete) && (
           <div className="oc-result-dates">
             {ran && (
