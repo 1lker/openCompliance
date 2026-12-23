@@ -734,7 +734,7 @@ pub async fn run_now(
             .await
             .map_err(errors::database_unavailable)?
             .ok_or_else(|| errors::conflict(ErrorCode::MongodbAtlasRunInProgress))?;
-        let roster = hr_roster::latest(&mut tx, &member.workspace_id)
+        let roster = hr_roster::latest_for_checks(&mut tx, &member.workspace_id, Utc::now())
             .await
             .map_err(errors::database_unavailable)?;
         tx.commit().await.map_err(errors::database_unavailable)?;

@@ -1,5 +1,5 @@
 //! Views across features: my work, notifications, policy distribution reminders, workspace
-//! activity, a member's owned work and its handover, connector coverage, the connector inventory
+//! activity, a person's own record, a member's owned work and its handover, connector coverage, the connector inventory
 //! routes, needs attention, the setup checklist, the test catalogue routes and view, and the status
 //! an API token reads. It uses `core`, `connectors`, `github`, `google`, `azure`, `google-cloud`,
 //! `aws`, `identity` (a handover's membership change), `controls`, `remediation` and `audit`; only
@@ -22,6 +22,7 @@ pub mod my_work;
 pub mod needs_attention;
 pub mod notifications;
 pub mod ops_metrics;
+pub mod person_record;
 pub mod policy_reminders;
 pub mod record_comments;
 pub mod release_update;
@@ -37,7 +38,7 @@ pub mod workspace_activity;
 pub mod workspace_usage;
 
 use open_compliance_anthropic::anthropic;
-use open_compliance_audit::{audit_engagement, vendors};
+use open_compliance_audit::{access_reviews, audit_engagement, vendors};
 use open_compliance_auth0::auth0;
 use open_compliance_aws::aws_connector;
 use open_compliance_azure::azure;

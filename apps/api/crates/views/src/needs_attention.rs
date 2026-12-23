@@ -134,7 +134,7 @@ struct AttentionGroups {
     missing_owners: AttentionGroup,
     /// Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control.
     scope_evidence_gaps: AttentionGroup,
-    /// Latest policy revisions not yet reviewed.
+    /// Latest revisions not yet reviewed of policies that are not retired.
     policy_reviews: AttentionGroup,
     /// Unresolved reviewer follow-ups.
     auditor_follow_ups: AttentionGroup,
@@ -509,7 +509,10 @@ pub async fn list(
             "(SELECT {}, created_at, policy_id FROM (
                 SELECT DISTINCT ON (revision.policy_id) revision.policy_id,revision.revision,revision.title,
                        revision.created_at,revision.created_by_member_id AS owner_member_id
-                FROM program_policy_revisions revision WHERE revision.workspace_id=$1
+                FROM program_policy_revisions revision
+                JOIN program_policies policy
+                  ON (policy.workspace_id,policy.id)=(revision.workspace_id,revision.policy_id)
+                WHERE revision.workspace_id=$1 AND policy.retired_at IS NULL
                 ORDER BY revision.policy_id,revision.revision DESC
              ) latest WHERE NOT EXISTS (
                 SELECT 1 FROM program_policy_reviews review

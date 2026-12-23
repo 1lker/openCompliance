@@ -255,12 +255,13 @@ async fn insert(
     )
     .await?;
     let level = |score: Option<i16>| score.map(RiskLevel::of_score);
-    sqlx::query(
+    let id: i64 = sqlx::query_scalar(
         "INSERT INTO program_risks (workspace_id,title,risk_statement,owner_member_id,active_owner_member_id,
              likelihood,impact,residual_likelihood,residual_impact,treatment_strategy,treatment_rationale,
              annex_a_codes,created_by_member_id,request_id,
              likelihood_score,impact_score,residual_likelihood_score,residual_impact_score)
-         VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",
+         VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&draft.title)
@@ -279,8 +280,8 @@ async fn insert(
     .bind(draft.impact)
     .bind(draft.residual_likelihood)
     .bind(draft.residual_impact)
-    .execute(connection)
+    .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_input)?;
-    Ok(())
+    super::tell_owner(connection, member, id, &draft.title, &draft.owner).await
 }

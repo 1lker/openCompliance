@@ -203,6 +203,41 @@ export async function listPeople(access: WorkspaceAccess, query: PeopleQuery, si
   return { people, total, page, pageSize, sections };
 }
 
+export type PersonRecord = Omit<Schemas["PersonRecord"], "access">;
+export type PersonTask = Schemas["PersonTask"];
+export type PersonAccount = Schemas["PersonAccount"];
+
+const TASK_STATES = ["overdue", "open", "done"] as const satisfies readonly PersonTask["state"][];
+const ACCOUNT_STATES = ["to_decide", "kept", "changed", "removal_open", "removed"] as const satisfies readonly PersonAccount["state"][];
+
+const ACCOUNT_SOURCES = ["workspace_members", "pasted_list", "connected", "csv"] as const satisfies readonly PersonAccount["source"][];
+
+function isPersonTask(value: unknown): value is PersonTask {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.title) && isOneOf(TASK_STATES, value.state)
+    && isNullable(value.dueOn, isControlDate) && isNullable(value.doneOn, isControlDate);
+}
+
+function isPersonAccount(value: unknown): value is PersonAccount {
+  return isRecord(value) && isId(value.reviewId) && isOneOf(ACCOUNT_SOURCES, value.source) && isNonBlankString(value.systemName)
+    && isNullable(value.provider, isNonBlankString) && isNonBlankString(value.account)
+    && isNullable(value.role, isNonBlankString) && isOneOf(ACCOUNT_STATES, value.state)
+    && isNullable(value.removedOn, isControlDate) && isNullable(value.changedOn, isControlDate) && isTimestamp(value.asOf);
+}
+
+/** One person with each policy and training asked of them and their accounts in the newest access reviews. */
+export async function readPersonRecord(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<PersonRecord> {
+  operatorOnly(access);
+  const { person, newHireId, policies, trainings, accounts, reviewedSystems, sharedEmail } =
+    await send(`/api/program/people/${encodeURIComponent(id)}`, access, { signal });
+  if (!isRegisterPerson(person) || !(newHireId === null || isId(newHireId))
+    || !Array.isArray(policies) || !policies.every(isPersonTask) || !Array.isArray(trainings) || !trainings.every(isPersonTask)
+    || !Array.isArray(accounts) || !accounts.every(isPersonAccount)
+    || !isNonNegativeSafeInteger(reviewedSystems) || typeof sharedEmail !== "boolean") {
+    throw new Error("Invalid person");
+  }
+  return { person, newHireId, policies, trainings, accounts, reviewedSystems, sharedEmail };
+}
+
 const trainingsPath = "/api/program/trainings";
 
 export type TrainingListResult = {

@@ -554,6 +554,28 @@ async fn participants_and_auditors_cannot_read_leavers_and_other_workspaces_read
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["total"], 0);
 
+    // Every leaver counts, also past the 2,000 read at a time.
+    sqlx::query(
+        "WITH people AS (
+             INSERT INTO policy_directory_people
+                 (workspace_id, external_ref, display_name, active, joined_on, left_on, left_at)
+             SELECT $1, 'rippling:many-' || n, 'Leaver ' || n, false, day - 400, day, day
+             FROM generate_series(1, 2001) n, (SELECT $2::date AS day) ended
+             RETURNING id, left_on, left_at
+         )
+         INSERT INTO policy_directory_person_departures
+             (workspace_id, person_id, left_on, left_at, reason)
+         SELECT $1, id, left_on, left_at, 'Left in the HR roster' FROM people",
+    )
+    .bind(&other.workspace)
+    .bind(today())
+    .execute(&other.pool)
+    .await
+    .unwrap();
+    let (status, page) = other.get(OFFBOARDING, &other.priya).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["summary"]["leavers"], 2001);
+
     new_hires_start_after_the_first_read_and_only_proof_completes_a_step(&fixture, &other).await;
     a_departure_closes_a_membership_only_for_who_manages_members(&fixture, &other).await;
 }

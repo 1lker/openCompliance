@@ -994,6 +994,70 @@ pub(super) fn microvm_tokens_expire(
     }
 }
 
+/// Whether the team has no Cloud Firewall while a public Droplet runs, or may run: every port is
+/// then open unless something else closes it, so "no firewall allows it" shows nothing.
+fn open_without_firewall(
+    inputs: &Inputs,
+    params: &Parameters,
+    observed_at: DateTime<Utc>,
+    coverage: &mut Coverage,
+    observations: &mut Vec<crate::connector_contract::Observation>,
+) -> bool {
+    let has_firewall = inputs
+        .firewalls
+        .iter()
+        .any(|fw| !fw.status.eq_ignore_ascii_case("failed"));
+    if has_firewall || inputs.firewalls_error.is_some() {
+        return false;
+    }
+    let public = inputs
+        .droplets
+        .iter()
+        .filter(|droplet| is_public_droplet(droplet) && !is_exempt_droplet(droplet, params))
+        .count();
+    let detail = if public > 0 {
+        *coverage = coverage.clone().and(true, CoverageReason::NotInUse);
+        format!(
+            "{public} active public Droplet(s) run and the team has no active Cloud Firewall, so DigitalOcean filters none of their ports."
+        )
+    } else if let Some(err) = inputs.droplets_error {
+        *coverage = coverage.clone().and(true, err.coverage_reason());
+        "The team has no active Cloud Firewall, and the Droplets could not be read, so whether a public Droplet runs without one is unknown."
+            .to_owned()
+    } else {
+        return false;
+    };
+    observations.push(obs(
+        "no-cloud-firewall",
+        "No Cloud Firewall",
+        detail,
+        "GET /v2/droplets",
+        observed_at,
+    ));
+    true
+}
+
+fn is_public_droplet(droplet: &super::Droplet) -> bool {
+    droplet.status.eq_ignore_ascii_case("active")
+        && (droplet.has_public_ipv4 || droplet.has_public_ipv6)
+}
+
+fn is_exempt_droplet(droplet: &super::Droplet, params: &Parameters) -> bool {
+    params
+        .exempt_droplet_ids
+        .iter()
+        .flatten()
+        .any(|id| *id == droplet.id)
+        || droplet.tags.iter().any(|tag| {
+            let tag = tag.trim().to_ascii_lowercase();
+            params
+                .exempt_droplet_tags
+                .iter()
+                .flatten()
+                .any(|exempt| *exempt == tag)
+        })
+}
+
 /// Rule 7: `digitalocean-firewall-no-open-admin-ports`.
 pub(super) fn firewall_no_open_admin_ports(
     inputs: &Inputs,
@@ -1091,11 +1155,18 @@ pub(super) fn firewall_no_open_admin_ports(
         ));
     }
 
-    failures.incomplete |= unparseable_ports;
+    let unfiltered = open_without_firewall(
+        inputs,
+        params,
+        observed_at,
+        &mut coverage,
+        &mut observations,
+    );
+    failures.incomplete |= unparseable_ports || unfiltered;
     let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
-    } else if unparseable_ports {
+    } else if unparseable_ports || unfiltered {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
@@ -1225,11 +1296,18 @@ pub(super) fn firewall_no_open_sensitive_ports(
         ));
     }
 
-    failures.incomplete |= unparseable_ports;
+    let unfiltered = open_without_firewall(
+        inputs,
+        params,
+        observed_at,
+        &mut coverage,
+        &mut observations,
+    );
+    failures.incomplete |= unparseable_ports || unfiltered;
     let failing = failures.count;
     let evaluated = if failing > 0 {
         Outcome::Failed
-    } else if unparseable_ports {
+    } else if unparseable_ports || unfiltered {
         Outcome::InsufficientEvidence
     } else {
         Outcome::Passed
@@ -1278,19 +1356,6 @@ pub(super) fn droplets_have_firewall(
         ));
     }
 
-    let exempt_ids: BTreeSet<u64> = params
-        .exempt_droplet_ids
-        .iter()
-        .flatten()
-        .copied()
-        .collect();
-    let exempt_tags: BTreeSet<&str> = params
-        .exempt_droplet_tags
-        .iter()
-        .flatten()
-        .map(String::as_str)
-        .collect();
-
     let succeeded_fws: Vec<&super::Firewall> = inputs
         .firewalls
         .iter()
@@ -1301,14 +1366,7 @@ pub(super) fn droplets_have_firewall(
     let mut failures = super::Failures::default();
 
     for droplet in &inputs.droplets {
-        let is_active = droplet.status.eq_ignore_ascii_case("active");
-        let is_public = droplet.has_public_ipv4 || droplet.has_public_ipv6;
-        let is_exempt = exempt_ids.contains(&droplet.id)
-            || droplet
-                .tags
-                .iter()
-                .any(|t| exempt_tags.contains(t.trim().to_ascii_lowercase().as_str()));
-        if !is_active || !is_public || is_exempt {
+        if !is_public_droplet(droplet) || is_exempt_droplet(droplet, params) {
             continue;
         }
         evaluated_count = evaluated_count.saturating_add(1);

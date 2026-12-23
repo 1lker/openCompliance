@@ -11,10 +11,16 @@ import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { PageFailure } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import {
@@ -24,6 +30,7 @@ import {
   type LinkedRecordOption,
 } from "./ProcessingActivityLinksPicker";
 import { useCreateDpiaRecordMutation, useProcessingActivityDetailQuery } from "./queries";
+import { getProcessingActivity } from "./transport";
 import {
   DPIA_DECISIONS,
   DpiaApproverRefusal,
@@ -65,6 +72,11 @@ interface DpiaRecordDraft {
   approverMemberId: string;
   singleOperator: boolean;
 }
+
+const RECORD_FIELDS = [
+  "description", "necessityAndProportionality", "riskIds", "residualRisk", "measures", "dpoAdvice", "decision",
+  "approverMemberId",
+] as const satisfies readonly DpiaRecordField[];
 
 const DECISION_DESCRIPTION_KEYS: Record<DpiaDecision, string> = {
   approved: "processing.decisionHint.approved",
@@ -193,31 +205,39 @@ function DpiaRecordDrawer({
 
   const detailReady = !needsDetail || detailQuery.detail !== undefined;
   const resolvedActivity = detailQuery.detail?.activity ?? activity;
+  // What a refused save read: newer than what the page around the form shows until that is read again.
+  const [reread, setReread] = useState<DpiaRecord | null>();
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const resolvedDpia = useMemo<DpiaRecord | null>(
     () => (
-      latestDpia !== undefined
-        ? latestDpia
-        : detailQuery.detail
-          ? matchingCurrentDpia(detailQuery.detail.latestScreening, detailQuery.detail.latestDpia)
-          : null
+      reread !== undefined
+        ? reread
+        : latestDpia !== undefined
+          ? latestDpia
+          : detailQuery.detail
+            ? matchingCurrentDpia(detailQuery.detail.latestScreening, detailQuery.detail.latestDpia)
+            : null
     ),
-    [detailQuery.detail, latestDpia],
+    [detailQuery.detail, latestDpia, reread],
   );
+  const resolvedVersion = resolvedDpia?.version ?? 0;
 
-  const formResetKey = isOpen && detailReady
-    ? `${resolvedActivity.id}:${resolvedDpia?.id ?? "new"}:${resolvedDpia?.version ?? 0}:${access.memberId}`
-    : null;
+  const resetKey = (record: DpiaRecord | null) =>
+    `${resolvedActivity.id}:${record?.id ?? "new"}:${record?.version ?? 0}:${access.memberId}`;
+  const formResetKey = isOpen && detailReady ? resetKey(resolvedDpia) : null;
 
   const approvers = useDpiaApprovers(access, isOpen && detailReady, onAccessChange);
   const soloOperator = detailReady && approvers.ready && !approvers.hasOtherOperators;
 
   const [draftState, setDraftState] = useState<{
     key: string | null;
+    /** The version `opened` was read at: a save must not replace a newer one unseen. */
+    version: number;
     opened: DpiaRecordDraft;
     draft: DpiaRecordDraft;
   }>(() => {
     const init = initialDraft(resolvedDpia, access.memberId, soloOperator);
-    return { key: formResetKey, opened: init, draft: init };
+    return { key: formResetKey, version: resolvedVersion, opened: init, draft: init };
   });
   const [errors, setErrors] = useState<DpiaRecordErrors>({});
   const [serverError, setServerError] = useState("");
@@ -236,6 +256,7 @@ function DpiaRecordDrawer({
     ? initialDraft(resolvedDpia, access.memberId, soloOperator)
     : draftState.opened;
   const draft = shouldSyncDraft ? opened : draftState.draft;
+  const openedVersion = shouldSyncDraft ? resolvedVersion : draftState.version;
 
   function setDraft(updater: (current: DpiaRecordDraft) => DpiaRecordDraft) {
     setDraftState((current) => {
@@ -249,6 +270,7 @@ function DpiaRecordDrawer({
       const baseDraft = syncing ? baseOpened : current.draft;
       return {
         key: formResetKey ?? current.key,
+        version: syncing ? resolvedVersion : current.version,
         opened: baseOpened,
         draft: updater(baseDraft),
       };
@@ -261,17 +283,19 @@ function DpiaRecordDrawer({
       setDraftState((current) => (current.key === null ? current : { ...current, key: null }));
       setErrors({});
       setServerError("");
+      setReread(undefined);
+      setSavedChanges([]);
       requestTracker.current = null;
       return;
     }
     if (shouldSyncDraft) {
       const next = initialDraft(resolvedDpia, access.memberId, soloOperator);
-      setDraftState({ key: formResetKey, opened: next, draft: next });
+      setDraftState({ key: formResetKey, version: resolvedVersion, opened: next, draft: next });
       setErrors({});
       setServerError("");
       requestTracker.current = null;
     }
-  }, [access.memberId, formResetKey, isOpen, resolvedDpia, shouldSyncDraft, soloOperator]);
+  }, [access.memberId, formResetKey, isOpen, resolvedDpia, resolvedVersion, shouldSyncDraft, soloOperator]);
 
   useEffect(() => {
     if (!soloOperator) return;
@@ -305,7 +329,9 @@ function DpiaRecordDrawer({
 
   const isUpdatingExisting = resolvedDpia !== null || (!detailReady && activity.dpiaStatus === "completed");
   const canOpenMembers = !lacksViewCapability(access, "members");
-  const busy = recordMutation.isPending;
+  // A refused save reads the record again: the form stays busy, so nothing typed meanwhile is lost.
+  const [saving, setSaving] = useState(false);
+  const busy = recordMutation.isPending || saving;
   const dirty = detailReady && isDraftDirty(draft, opened);
 
   function clearError(field: DpiaRecordField) {
@@ -325,6 +351,28 @@ function DpiaRecordDrawer({
     }
   }
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: DpiaRecord | null) {
+    const text = (value: string) => value || t("processing.notSet");
+    const risks = new Map([...(resolvedDpia?.risks ?? []), ...(saved?.risks ?? [])].map((risk) => [risk.id, risk.title]));
+    const approver = saved?.approver;
+    const shown: SavedField<DpiaRecordDraft>[] = [
+      { key: "description", label: t("processing.processingDescription"), show: (values) => text(values.description) },
+      { key: "necessityAndProportionality", label: t("processing.necessity"), show: (values) => text(values.necessityAndProportionality) },
+      { key: "riskIds", label: t("processing.linkedRisks"), show: (values) => (values.riskIds.every((id) => risks.has(id)) ? text(values.riskIds.map((id) => risks.get(id)).join(", ")) : null) },
+      { key: "measures", label: t("processing.mitigation"), show: (values) => text(values.measures) },
+      { key: "residualRisk", label: t("processing.residualRisk"), show: (values) => text(values.residualRisk) },
+      { key: "dpoAdvice", label: t("processing.dpoAdvice"), show: (values) => text(values.dpoAdvice) },
+      { key: "decision", label: t("processing.decision"), show: (values) => (values.decision ? t(dpiaDecisionKeys[values.decision]) : text("")) },
+      { key: "approverMemberId", label: t("processing.approver"), show: (values) => (!values.approverMemberId ? text("") : approver?.id === values.approverMemberId ? <Person person={approver} inline /> : null) },
+    ];
+    const next = initialDraft(saved, access.memberId, soloOperator);
+    const merged = mergeSavedChanges(opened, next, draft, shown);
+    setReread(saved);
+    setDraftState({ key: resetKey(saved), version: saved?.version ?? 0, opened: next, draft: merged.draft });
+    setSavedChanges(merged.changes);
+  }
+
   async function submit() {
     if (busy || !detailReady) return;
     const found = validateRecord(draft, access.memberId, soloOperator);
@@ -336,6 +384,7 @@ function DpiaRecordDrawer({
 
     setErrors({});
     setServerError("");
+    setSavedChanges([]);
 
     const input: CreateDpiaRecordInput = {
       description: draft.description.trim(),
@@ -357,12 +406,26 @@ function DpiaRecordDrawer({
     const controller = new AbortController();
     submitController.current = controller;
 
+    setSaving(true);
     try {
-      const result = await recordMutation.mutateAsync({
-        activityId: resolvedActivity.id,
-        input,
-        requestId: requestTracker.current.id,
-        signal: controller.signal,
+      const requestId = requestTracker.current.id;
+      const result = await saveOverRead({
+        opened: { version: openedVersion, record: resolvedDpia },
+        save: (read) => recordMutation.mutateAsync({
+          activityId: resolvedActivity.id,
+          expectedVersion: read.version,
+          input,
+          requestId,
+          signal: controller.signal,
+        }),
+        reload: async () => {
+          const latest = await getProcessingActivity(access, resolvedActivity.id, withRequestTimeout(controller.signal));
+          const record = matchingCurrentDpia(latest.latestScreening, latest.latestDpia);
+          return { version: record?.version ?? 0, record };
+        },
+        changesForm: (saved) => hasSavedChanges(
+          opened, initialDraft(saved.record, access.memberId, soloOperator), RECORD_FIELDS,
+        ),
       });
       if (controller.signal.aborted) return;
       requestTracker.current = null;
@@ -371,6 +434,11 @@ function DpiaRecordDrawer({
       onClose();
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (failure instanceof RecordChangedError) {
+        requestTracker.current = null;
+        showSavedChanges((failure.saved as { record: DpiaRecord | null }).record);
+        return;
+      }
       if (failure instanceof ApiError && failure.code === "request_id_reused") {
         requestTracker.current = null;
       }
@@ -389,6 +457,8 @@ function DpiaRecordDrawer({
       setServerError(
         processingActivityErrorKey(failure, "processing.dpiaFailed"),
       );
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -437,6 +507,13 @@ function DpiaRecordDrawer({
               title={t("processing.refreshDpiaFailed")}
               description={t("processing.lastDpia")}
               action={<RetryButton isLoading={detailQuery.isFetching} onClick={detailQuery.refetch} />}
+            />
+          )}
+
+          {savedChanges.length > 0 && (
+            <SavedChangesNotice
+              changes={savedChanges}
+              lastChange={resolvedDpia ? { by: resolvedDpia.recordedBy, at: resolvedDpia.recordedAt } : undefined}
             />
           )}
 

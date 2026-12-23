@@ -20,6 +20,7 @@ pub mod oauth_return_page;
 pub mod people_source;
 pub mod repeated_completion;
 pub mod repository_scope;
+pub mod roster_age;
 pub mod saved_settings;
 pub mod secret_file;
 pub mod startup;

@@ -665,7 +665,6 @@
     "digestOff": "Nessun riepilogo. Gli aggiornamenti impostati su «Email nel riepilogo» non vengono inviati.",
     "emailNotConfigured": "La posta in arrivo è attiva. L’email non è ancora configurata su questo server. Le preferenze email si applicheranno dopo la configurazione.",
     "noContact": "Non è registrata alcuna email di contatto, quindi non è ancora possibile ricevere email. Un amministratore può aggiungerla in Membri.",
-    "inTheAppDefault": "Nell’app (predefinito)",
     "inTheApp": "Nell’app",
     "unsavedChanges": "Modifiche non salvate",
     "discard": "Scarta",
@@ -821,14 +820,23 @@
     "auditRequestsAdded": "Richieste di audit aggiunte",
     "auditRequestAnswered": "Risposta a una richiesta di audit",
     "auditRequestReturned": "Risposta di audit restituita",
-    "auditRequestMessage": "Messaggio su una richiesta di audit"
+    "auditRequestMessage": "Messaggio su una richiesta di audit",
+    "auditCompleted": "Audit completato"
   },
   "inbox": {
+    "accessEnded": "Non hai più accesso a questo record",
     "selectNotification": "Selezionare una notifica per leggerla qui.",
     "unavailable": "Questa notifica non è più disponibile.",
     "resizePane": "Ridimensiona il riquadro delle notifiche",
     "openRecord": "Apri record",
     "viewFailedChecks": "Visualizza le verifiche non superate",
+    "viewChecks": "Vedi verifiche",
+    "undecided_one": "{{value}} verifiche con evidenze insufficienti",
+    "providerUndecided_one": "{{value}} verifiche con evidenze insufficienti in {{provider}}",
+    "undecided_many": "{{value}} verifiche con evidenze insufficienti",
+    "providerUndecided_many": "{{value}} verifiche con evidenze insufficienti in {{provider}}",
+    "undecided_other": "{{value}} verifiche con evidenze insufficienti",
+    "providerUndecided_other": "{{value}} verifiche con evidenze insufficienti in {{provider}}",
     "searchLoaded": "Cerca nelle notifiche caricate",
     "searchLoadedPlaceholder": "Cerca notifiche",
     "trustQuestionnaire": "Nuovo questionario di sicurezza dal Trust Center",
@@ -1984,6 +1992,7 @@
   },
   "headline": {
     "check_failed": "Verifica non superata: {{title}}",
+    "check_undecided": "Verifica con evidenze insufficienti: {{title}}",
     "connector_attention": "{{title}} richiede attenzione",
     "revoked": "{{title}} ha perso l’accesso e deve essere riconnesso",
     "collection_incomplete": "Raccolta pianificata incompleta per {{title}}",
@@ -2006,7 +2015,8 @@
     "audit_requests_added": "Un auditor ha aggiunto richieste all’audit {{title}}",
     "audit_request_answered": "La sua richiesta di audit {{title}} ha ricevuto risposta",
     "audit_request_returned": "Un auditor ha restituito la risposta a {{title}}",
-    "audit_request_message": "C’è un nuovo messaggio sulla richiesta di audit {{title}}"
+    "audit_request_message": "C’è un nuovo messaggio sulla richiesta di audit {{title}}",
+    "audit_completed": "L’auditor ha completato l’audit {{title}}"
   },
   "mention": {
     "control": "{{author}} L’ha menzionata in un commento sul controllo {{title}}.",

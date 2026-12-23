@@ -3494,6 +3494,7 @@
       "coverageStaysPartialUntilEachDifferenceIsDecided": "差分ごとに判定するまで、網羅範囲は一部に限られます。判定は次回の実行から適用されます。",
       "disconnectMicrosoftEntraID": "Microsoft Entra IDを切断しますか？",
       "eachFactShowsWhenItWasReadRegistration": "各項目には取得日時が表示されます。Microsoftの文書によると、登録情報の反映には最大{{v0}}時間かかるため、直近の変更は表示されない場合があります。",
+      "eligibleGroupMembers": "ロールを持つグループの資格のあるメンバー",
       "eligibleRoleAssignments": "資格のあるロールの割り当て",
       "eligibleThroughPIM": "PIMで資格あり",
       "eligibleThroughPIM2": "PIMで資格あり",

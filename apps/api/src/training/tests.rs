@@ -621,6 +621,14 @@ async fn another_workspaces_training_reads_exactly_like_no_training() {
     let theirs = fixture.get(&records(&sam), &other).await;
     assert_eq!(theirs.0, StatusCode::NOT_FOUND);
     assert_eq!(theirs, fixture.get(&records("999999999"), &other).await);
+    // So does the person's own record, which names their policies, trainings and accounts.
+    let record = |person: &str| format!("/api/program/people/{person}");
+    let (status, mine) = fixture.get(&record(&sam), &fixture.priya).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(mine["person"]["id"], sam);
+    let theirs = fixture.get(&record(&sam), &other).await;
+    assert_eq!(theirs.0, StatusCode::NOT_FOUND);
+    assert_eq!(theirs, fixture.get(&record("999999999"), &other).await);
 }
 
 async fn fixture_in_other_workspace(fixture: &Fixture) -> String {

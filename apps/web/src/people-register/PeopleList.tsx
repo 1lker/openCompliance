@@ -1,13 +1,12 @@
 import { PersonTitle } from "../ui/layout/RowFacts";
-import { ConnectorTrainingState } from "./ConnectorTrainingState";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useState } from "react";
 import { Person } from "../ui/Person";
-import ManagerDialog from "./ManagerDialog";
-import PersonDetailsDialog from "./PersonDetailsDialog";
+import { PersonActionDialogs, personActionItems, type PersonAction } from "./PersonActions";
+import { roleLabels, sourceLabels } from "./personLabels";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -18,7 +17,6 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
-import { DateText } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
@@ -32,10 +30,8 @@ import {
   PageFailure,
   RecordPages,
   RegisterTable,
-  Rows,
   RowSummary,
 } from "../ui/layout";
-import { providerDisplay } from "../connectors/providerDisplay";
 import { listAudienceGroupsPage } from "../policy-acknowledgements/transport";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -44,10 +40,9 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { PeopleStatus } from "./PeopleStatus";
 import { StatusMark } from "../ui/status/StatusMark";
-import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
-import { deviceKey } from "./devicesTransport";
-import { devicesPageQuery, peopleKeys, peoplePageQuery, personTrainingRecordsQuery } from "./queries";
-import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
+import { PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
+import { peopleKeys, peoplePageQuery } from "./queries";
+import { isPeopleStatus, peopleHref, personRecordHref, type PeopleRoute } from "./route";
 import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { STALE_TIME } from "../shared/queryTiming";
@@ -74,22 +69,6 @@ const SECTIONS: Record<PeopleSection, { label: string; open: boolean }> = {
   nothingAssigned: { get label() { return translate("peopleList.nothingAssigned"); }, open: false },
   excluded: { get label() { return translate("peopleList.excluded"); }, open: false },
   left: { get label() { return translate("peopleList.left"); }, open: false },
-};
-
-export const sourceLabels: Record<RegisterPerson["source"], string> = {
-  get member() { return translate("peopleList.workspaceMember"); },
-  get hr_roster() { return translate("peopleList.hrRoster"); },
-  get google_workspace() { return providerDisplay.google_workspace.label; },
-  get okta() { return providerDisplay.okta.label; },
-  get entra() { return providerDisplay.entra.label; },
-  get manual() { return translate("peopleList.addedByHand"); },
-};
-
-const roleLabels: Record<NonNullable<RegisterPerson["memberRole"]>, string> = {
-  get operator() { return translate("peopleList.operator"); },
-  get reviewer() { return translate("peopleList.auditor"); },
-  get tester() { return translate("peopleList.tester"); },
-  get participant() { return translate("peopleList.participant"); },
 };
 
 /** `3 of 4 policies`, or null when nothing was asked of them. */
@@ -393,7 +372,7 @@ function PersonPeek({
   trainingsHref: string;
 }) {
   const { t } = useTranslation("people");
-  const [editing, setEditing] = useState<"details" | "manager" | null>(null);
+  const [editing, setEditing] = useState<PersonAction | null>(null);
   return (
     <PeekPanel
       title={person?.displayName ?? t("peopleList.person")}
@@ -405,19 +384,9 @@ function PersonPeek({
       onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={person?.id}
-      headerEndContent={person && (person.active || person.source === "manual") && (
+      headerEndContent={person && personActionItems(person, setEditing).length > 0 && (
         <MoreMenu label={t("peopleList.personActions")} alignment="end"
-          items={[
-            {
-              label: t("detailsDialog.editDetails"),
-              isDisabled: person.source !== "manual",
-              description: person.source === "manual" ? undefined
-                : person.source === "member" ? t("detailsDialog.fromAccount")
-                  : t("detailsDialog.fromSource", { source: sourceLabels[person.source] }),
-              onClick: () => setEditing("details"),
-            },
-            ...(person.active ? [{ label: t("peopleList.changeManager"), onClick: () => setEditing("manager") }] : []),
-          ]} />
+          items={personActionItems(person, setEditing)} />
       )}
     >
       {loading ? (
@@ -430,9 +399,7 @@ function PersonPeek({
           <ContentStack>
             <Facts placement="peek">
               <MetadataListItem label={t("peopleList.status")}>
-                {person.active
-                  ? <PeopleStatus kind="directory_person" state="active" detail={<>{t("peopleList.since")} <DateText value={person.joinedOn} /></>} />
-                  : <PeopleStatus kind="directory_person" state="left" detail={person.leftOn ? <DateText value={person.leftOn} /> : undefined} />}
+                <PersonStanding person={person} />
               </MetadataListItem>
               <MetadataListItem label={t("peopleList.source")}>
                 <Text>{sourceLabels[person.source]}{person.memberRole ? t("peopleList.roleSuffix", { role: roleLabels[person.memberRole] }) : ""}</Text>
@@ -444,9 +411,7 @@ function PersonPeek({
                 <TaskFact counts={person.trainings} noun="training" />
               </MetadataListItem>
               <MetadataListItem label={t("peopleList.screening")}>
-                {person.screening === "completed" && person.screeningCompletedOn
-                  ? <PeopleStatus kind="screening" state="completed" detail={<DateText value={person.screeningCompletedOn} />} />
-                  : <PeopleStatus kind="screening" state={person.screening} />}
+                <PersonScreening person={person} />
               </MetadataListItem>
             </Facts>
           </ContentStack>
@@ -472,85 +437,12 @@ function PersonPeek({
             </PeekBlock>
           )}
           <PersonTrainingRecords access={access} personId={person.id} hasEmail={person.email !== null} />
-          <OverlayPresence value={editing}>
-            {(form) => form === "manager"
-              ? <ManagerDialog access={access} person={person} onClose={() => setEditing(null)} onScopeError={onScopeError} />
-              : <PersonDetailsDialog access={access} person={person} onClose={() => setEditing(null)} onScopeError={onScopeError} />}
-          </OverlayPresence>
+          <PeekBlock>
+            <ActionLink isFlush href={personRecordHref(person.id)} label={t("personRecord.openFullRecord")} />
+          </PeekBlock>
+          <PersonActionDialogs access={access} person={person} action={editing} onClose={() => setEditing(null)} onScopeError={onScopeError} />
         </>
       )}
     </PeekPanel>
-  );
-}
-
-/**
- * What connected training tools hold for the person, read when the panel opens. Nothing while no tool is connected;
- * otherwise the records, or one sentence on why there are none. It stands last, so nothing under it moves when it loads.
- */
-function PersonTrainingRecords({ access, personId, hasEmail }: { access: WorkspaceAccess; personId: string; hasEmail: boolean }) {
-  const { t } = useTranslation("people");
-  const query = useQuery(personTrainingRecordsQuery(access, personId));
-  const data = query.data;
-  if (query.isError && !data) {
-    return (
-      <PeekBlock title={t("peopleList.trainingToolRecords")}>
-        <PageFailure kind="load" title={t("peopleList.couldNotLoadTrainingRecords")} isRetrying={query.isRefetching}
-          onRetry={() => void query.refetch()} />
-      </PeekBlock>
-    );
-  }
-  if (!data || data.collections.length === 0) return null;
-  const unfinished = data.collections.filter((collection) => !collection.complete).map((collection) => collection.source);
-  return (
-    <PeekBlock title={t("peopleList.trainingToolRecords")}>
-      {data.records.length > 0 ? (
-        <Rows aria-label={t("peopleList.trainingToolRecords")}>
-          {data.records.map((record, index) => (
-            <RowSummary
-          wrapFacts
-              key={`${record.source}-${record.contentName ?? ""}-${record.completedOn ?? ""}-${index}`}
-              title={<Text><bdi>{record.contentName ?? record.source}</bdi></Text>}
-              status={<ConnectorTrainingState record={record} />}
-              meta={<InlineFacts items={[
-                record.contentName ? record.source : null,
-                record.completedOn ? <DateText key="on" value={record.completedOn} /> : null,
-              ]} />}
-            />
-          ))}
-        </Rows>
-      ) : !hasEmail ? (
-        <Text color="secondary">{t("peopleList.trainingRecordsNoEmail")}</Text>
-      ) : data.sharedEmail ? (
-        <Text color="secondary">{t("peopleList.trainingRecordsSharedEmail")}</Text>
-      ) : unfinished.length === 0 ? (
-        <Text color="secondary">{t("peopleList.trainingRecordsNone", { source: data.collections.map((collection) => collection.source).join(", ") })}</Text>
-      ) : null}
-      {unfinished.length > 0 && hasEmail && !data.sharedEmail && (
-        <Text color="secondary">{t("peopleList.trainingRecordsIncomplete", { source: unfinished.join(", ") })}</Text>
-      )}
-    </PeekBlock>
-  );
-}
-
-/** A person's managed devices in their peek, each linking to its own peek on the Devices tab; nothing when they have none. */
-function PersonDevices({ access, personId }: { access: WorkspaceAccess; personId: string }) {
-  const { t } = useTranslation("people");
-  const query = useQuery(devicesPageQuery(access, { q: "", standing: "all", person: personId, page: 1 }));
-  const devices = query.data?.devices ?? [];
-  if (devices.length === 0) return null;
-  return (
-    <PeekBlock title={t("peopleList.devices")}>
-      <ContentStack>
-        {devices.map((device) => (
-          <RowSummary
-          wrapFacts
-            key={deviceKey(device)}
-            title={<Link href={peopleHref({ tab: "devices", peek: deviceKey(device) })}><bdi>{deviceName(device)}</bdi></Link>}
-            status={<DeviceStandingMark device={device} />}
-            meta={<InlineFacts items={[osText(device), device.source]} />}
-          />
-        ))}
-      </ContentStack>
-    </PeekBlock>
   );
 }

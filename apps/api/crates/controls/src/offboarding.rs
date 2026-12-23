@@ -83,8 +83,9 @@ pub const DEFAULT_REMOVAL_DAYS: i32 = 1;
 pub const MAX_REMOVAL_DAYS: i32 = 30;
 /// The most systems a workspace tracks by hand at once.
 pub const MAX_ACTIVE_SYSTEMS: i64 = 100;
-/// The most leavers one list or export reads.
-pub const MAX_LEAVERS: i64 = 2000;
+/// Leavers read at a time, with their evidence. Lists, exports and the sweep read batch after batch
+/// until none is left, so no leaver is cut off.
+const LEAVER_BATCH: usize = 2000;
 const PAGE_SIZE: usize = 50;
 const REFERENCE_MAX: usize = 300;
 const LEAVER_SETTING: &str = "leaver_grace_days";
@@ -787,17 +788,21 @@ fn departure_select() -> String {
     )
 }
 
+/// Up to [`LEAVER_BATCH`] departures of a period, the latest end date first, after the departure
+/// `after` (its end date and ID).
 async fn departures(
     connection: &mut PgConnection,
     workspace: &str,
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
+    after: Option<(NaiveDate, i64)>,
 ) -> Result<Vec<DepartureRow>, AppError> {
     sqlx::query_as::<_, DepartureRow>(sqlx::AssertSqlSafe(format!(
         "{}
            AND departure.undone_at IS NULL
            AND ($2::date IS NULL OR departure.left_on >= $2)
            AND ($3::date IS NULL OR departure.left_on <= $3)
+           AND ($5::date IS NULL OR (departure.left_on, departure.id) < ($5, $6))
          ORDER BY departure.left_on DESC, departure.id DESC
          LIMIT $4",
         departure_select()
@@ -805,10 +810,33 @@ async fn departures(
     .bind(workspace)
     .bind(from)
     .bind(to)
-    .bind(MAX_LEAVERS)
+    .bind(LEAVER_BATCH as i64)
+    .bind(after.map(|(left_on, _)| left_on))
+    .bind(after.map(|(_, id)| id))
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
+}
+
+/// The record of every leaver of a period, the latest end date first, and the evidence of the
+/// last batch, whose settings, systems and connectors are the workspace's.
+async fn records(
+    connection: &mut PgConnection,
+    workspace: &str,
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+) -> Result<(Evidence, Vec<OffboardingRecord>), AppError> {
+    let mut records = Vec::new();
+    let mut after = None;
+    loop {
+        let batch = departures(&mut *connection, workspace, from, to, after).await?;
+        let evidence = evidence(&mut *connection, workspace, &batch).await?;
+        records.extend(batch.iter().map(|departure| build(&evidence, departure)));
+        match batch.last() {
+            Some(last) if batch.len() == LEAVER_BATCH => after = Some((last.left_on, last.id)),
+            _ => return Ok((evidence, records)),
+        }
+    }
 }
 
 async fn departure(
@@ -1508,14 +1536,9 @@ pub async fn list(
         return Err(errors::invalid());
     }
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
-    let departures = departures(&mut tx, &member.workspace_id, query.from, query.to).await?;
-    let evidence = evidence(&mut tx, &member.workspace_id, &departures).await?;
+    let (evidence, all) = records(&mut tx, &member.workspace_id, query.from, query.to).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let all: Vec<OffboardingRecord> = departures
-        .iter()
-        .map(|departure| build(&evidence, departure))
-        .collect();
     let mut summary = OffboardingSummary {
         leavers: all.len() as i64,
         ..OffboardingSummary::default()
@@ -2031,9 +2054,7 @@ pub async fn sweep_workspace(pool: &PgPool, workspace: &str) -> Result<(), AppEr
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let rows = departures(&mut tx, workspace, None, None).await?;
-    let evidence = evidence(&mut tx, workspace, &rows).await?;
-    let records: Vec<OffboardingRecord> = rows.iter().map(|row| build(&evidence, row)).collect();
+    let (_, records) = records(&mut tx, workspace, None, None).await?;
     sync_overdue(&mut tx, workspace, &records).await?;
     tx.commit().await.map_err(errors::database_unavailable)
 }
@@ -2489,13 +2510,8 @@ pub async fn export(
     let Query(query) = query.map_err(|_| errors::invalid())?;
     period(query.from, query.to, ErrorCode::OffboardingPeriodInvalid)?;
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
-    let departures = departures(&mut tx, &member.workspace_id, query.from, query.to).await?;
-    let evidence = evidence(&mut tx, &member.workspace_id, &departures).await?;
+    let (evidence, records) = records(&mut tx, &member.workspace_id, query.from, query.to).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let records: Vec<OffboardingRecord> = departures
-        .iter()
-        .map(|departure| build(&evidence, departure))
-        .collect();
     let bytes = render_csv(&records, evidence.settings.removal_days)?;
     let name = match (query.from, query.to) {
         (Some(from), Some(to)) => format!("leavers-{from}-to-{to}.csv"),

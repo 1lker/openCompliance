@@ -302,7 +302,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const peopleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.people,
-    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing", "accounts"),
+    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing", "accounts", "person"),
     ...screenOptions("people", () => import("./screens/PeopleScreen")),
   });
   const governanceRegistersRoute = createRoute({

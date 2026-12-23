@@ -665,7 +665,6 @@
     "digestOff": "Aucun récapitulatif. Les mises à jour réservées au récapitulatif ne seront pas envoyées.",
     "emailNotConfigured": "Votre boîte de réception fonctionne déjà. Vos préférences d’e-mail s’appliqueront dès que le serveur sera configuré pour envoyer des e-mails.",
     "noContact": "Vous ne pouvez pas encore recevoir d’e-mails. Un administrateur doit ajouter votre adresse de contact dans Membres.",
-    "inTheAppDefault": "Dans l’application (par défaut)",
     "inTheApp": "Dans l’application",
     "unsavedChanges": "Modifications non enregistrées",
     "discard": "Abandonner",
@@ -821,14 +820,23 @@
     "auditRequestsAdded": "Demandes d’audit ajoutées",
     "auditRequestAnswered": "Réponse à une demande d’audit",
     "auditRequestReturned": "Réponse d’audit renvoyée",
-    "auditRequestMessage": "Message sur une demande d’audit"
+    "auditRequestMessage": "Message sur une demande d’audit",
+    "auditCompleted": "Audit terminé"
   },
   "inbox": {
+    "accessEnded": "Vous n’avez plus accès à cet enregistrement",
     "selectNotification": "Sélectionnez une notification pour la lire ici.",
     "unavailable": "Cette notification n’est plus disponible.",
     "resizePane": "Redimensionner le volet des notifications",
     "openRecord": "Ouvrir la fiche",
     "viewFailedChecks": "Voir les vérifications en échec",
+    "viewChecks": "Voir les vérifications",
+    "undecided_one": "{{value}} vérifications aux preuves insuffisantes",
+    "providerUndecided_one": "{{value}} vérifications aux preuves insuffisantes pour {{provider}}",
+    "undecided_other": "{{value}} vérifications aux preuves insuffisantes",
+    "providerUndecided_other": "{{value}} vérifications aux preuves insuffisantes pour {{provider}}",
+    "undecided_many": "{{value}} vérifications aux preuves insuffisantes",
+    "providerUndecided_many": "{{value}} vérifications aux preuves insuffisantes pour {{provider}}",
     "searchLoaded": "Rechercher dans les notifications chargées",
     "searchLoadedPlaceholder": "Rechercher des notifications",
     "trustQuestionnaire": "Nouveau questionnaire de sécurité reçu du Trust Center",
@@ -1984,6 +1992,7 @@
   },
   "headline": {
     "check_failed": "Une vérification a échoué : {{title}}",
+    "check_undecided": "Vérification aux preuves insuffisantes : {{title}}",
     "connector_attention": "{{title}} nécessite votre attention",
     "revoked": "{{title}} a perdu son accès et doit être reconnecté",
     "collection_incomplete": "La collecte planifiée est incomplète pour {{title}}",
@@ -2006,7 +2015,8 @@
     "audit_requests_added": "Un auditeur a ajouté des demandes à l’audit {{title}}",
     "audit_request_answered": "Votre demande d’audit {{title}} a reçu une réponse",
     "audit_request_returned": "Un auditeur a renvoyé la réponse à {{title}}",
-    "audit_request_message": "Nouveau message sur la demande d’audit {{title}}"
+    "audit_request_message": "Nouveau message sur la demande d’audit {{title}}",
+    "audit_completed": "L’auditeur a terminé l’audit {{title}}"
   },
   "mention": {
     "control": "{{author}} vous a mentionné dans un commentaire sur la mesure {{title}}.",

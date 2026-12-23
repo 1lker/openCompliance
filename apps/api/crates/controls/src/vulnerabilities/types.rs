@@ -341,6 +341,11 @@ pub struct Vulnerability {
     #[schema(required = true)]
     pub affected_scope: Option<VulnerabilityScopeRef>,
     pub severity: VulnerabilitySeverity,
+    /// The severity the connected scanner states now, when it differs from the recorded one.
+    #[schema(required = true)]
+    pub source_severity: Option<VulnerabilitySeverity>,
+    #[schema(required = true)]
+    pub source_severity_at: Option<DateTime<Utc>>,
     pub severity_scale: SeverityScale,
     #[schema(required = true)]
     pub cvss_score: Option<f64>,
@@ -714,6 +719,10 @@ pub struct UpdateVulnerability {
     #[schema(max_items = 30)]
     pub references: Vec<String>,
     pub status: EditableVulnerabilityStatus,
+    /// The vulnerability's `updatedAt` as it was read; a vulnerability that changed since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 /// Request body for `POST /api/vulnerabilities/{id}/owner`.

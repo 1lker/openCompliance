@@ -2263,17 +2263,11 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
                         if conflicts == 1 { "record" } else { "records" },
                     )
                 }
-            } else if hr.roster.sources.len() >= 2 {
-                let incomplete =
-                    hr_roster::format_provider_names(&hr.roster.incomplete_providers(hr.provider));
-                format!(
-                    "Read from {source} on {}, not in full (incomplete: {incomplete}).",
-                    format_when(Some(hr.roster.as_of), "unknown"),
-                )
             } else {
                 format!(
-                    "Read from {source} on {}, not in full.",
+                    "Read from {source} on {}, {}.",
                     format_when(Some(hr.roster.as_of), "unknown"),
+                    hr.roster.shortfall(hr.provider)
                 )
             };
             facts.push(obs(

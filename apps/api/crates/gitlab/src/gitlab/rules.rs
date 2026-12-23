@@ -1987,6 +1987,28 @@ impl ApprovalRuleJudgedV2 {
     }
 }
 
+/// Whether a rule can hold a merge request back. GitLab approves a `regular` rule by itself when
+/// it has fewer eligible approvers than it needs approvals; an `any_approver` rule has no list.
+/// Source: <https://docs.gitlab.com/user/project/merge_requests/approvals/>
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Approvable {
+    Yes,
+    No,
+    /// GitLab did not say who can approve, or named only some of them.
+    Unknown,
+}
+
+fn approvable(rule: &GitLabApprovalRule) -> Approvable {
+    let eligible = u32::try_from(rule.eligible_approver_ids.len()).unwrap_or(u32::MAX);
+    if rule.rule_type != "regular" || eligible >= rule.approvals_required {
+        Approvable::Yes
+    } else if rule.eligible_approvers_known {
+        Approvable::No
+    } else {
+        Approvable::Unknown
+    }
+}
+
 fn rule_applies_to_branch(
     rule: &GitLabApprovalRule,
     production_branch: &str,
@@ -2052,7 +2074,7 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
         }
     }
 
-    let source_incomplete = reading.project_error.is_some()
+    let source_unread = reading.project_error.is_some()
         || reading.protected_branches.error.is_some()
         || reading.approval_rules.error.is_some()
         || reading.project_approvals_error.is_some();
@@ -2065,8 +2087,8 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
             .any(|pb| branch_pattern_matches(&pb.name, branch))
     });
 
-    let mut matched_rules: Vec<&GitLabApprovalRule> =
-        if plan_unavailable || source_incomplete || production_branch_unset {
+    let matched_rules: Vec<&GitLabApprovalRule> =
+        if plan_unavailable || source_unread || production_branch_unset {
             Vec::new()
         } else {
             let branch = production_branch.as_deref().unwrap_or_default();
@@ -2081,7 +2103,34 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
             matched
         };
 
-    let qualifying_approvals_required: Vec<u32> = matched_rules
+    let range = settings.range(REQUIRED_APPROVALS_RANGE.key);
+    let in_range = |rule: &GitLabApprovalRule| {
+        range.is_some_and(|(min, max)| {
+            (u32::from(min)..=u32::from(max)).contains(&rule.approvals_required)
+        })
+    };
+    // Only a rule whose approvers are unknown can still meet the setting: the answer depends on it.
+    let approvers_unknown = !matched_rules
+        .iter()
+        .any(|rule| in_range(rule) && approvable(rule) == Approvable::Yes)
+        && matched_rules
+            .iter()
+            .any(|rule| in_range(rule) && approvable(rule) == Approvable::Unknown)
+        && reading.disable_overriding_approvers_per_merge_request != Some(false);
+    if approvers_unknown {
+        coverage = coverage.and(observed_any, CoverageReason::NotStated);
+    }
+    let source_incomplete = source_unread || approvers_unknown;
+    let qualifying_rules: Vec<&GitLabApprovalRule> = if approvers_unknown {
+        Vec::new()
+    } else {
+        matched_rules
+            .iter()
+            .copied()
+            .filter(|rule| approvable(rule) == Approvable::Yes)
+            .collect()
+    };
+    let qualifying_approvals_required: Vec<u32> = qualifying_rules
         .iter()
         .map(|rule| rule.approvals_required)
         .collect::<BTreeSet<_>>()
@@ -2095,7 +2144,7 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
         plan_unavailable,
         source_incomplete,
         production_is_protected,
-        qualifying_rule_count: u32::try_from(matched_rules.len()).unwrap_or(u32::MAX),
+        qualifying_rule_count: u32::try_from(qualifying_rules.len()).unwrap_or(u32::MAX),
         qualifying_approvals_required,
         disable_overriding_approvers_per_merge_request: if plan_unavailable
             || source_incomplete
@@ -2107,7 +2156,6 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
         },
     };
     let evaluated = judged.outcome(&settings);
-    let range = settings.range(REQUIRED_APPROVALS_RANGE.key);
 
     let mut fixed_observations = Vec::new();
     if plan_unavailable {
@@ -2209,7 +2257,7 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
     // Build trimmable per-rule observations only when not already short-circuited by error/plan/unset.
     let rule_observations: Vec<Observation> = if !short_circuited {
         matched_rules
-            .drain(..)
+            .iter()
             .map(|rule| {
                 let branches: Vec<&str> = rule
                     .protected_branches
@@ -2220,12 +2268,17 @@ pub(crate) fn evaluate_approval_rule_on_production_branch(
                     key: format!("approval-rule-{}", rule.id),
                     label: format!("Approval rule '{}'", rule.name),
                     detail: format!(
-                        "type={}, approvals_required={}, all_protected_branches={}, branches=[{}], eligible_approver_count={}",
+                        "type={}, approvals_required={}, all_protected_branches={}, branches=[{}], eligible_approver_count={}{}",
                         rule.rule_type,
                         rule.approvals_required,
                         rule.applies_to_all_protected_branches,
                         branches.join(", "),
                         rule.eligible_approver_ids.len(),
+                        match approvable(rule) {
+                            Approvable::Yes => "",
+                            Approvable::No => " (not counted: GitLab approves a rule by itself when fewer people can approve it than it needs)",
+                            Approvable::Unknown => " (undecided: GitLab did not name everyone who can approve it)",
+                        },
                     ),
                     source: APPROVAL_RULES_SOURCE.to_owned(),
                     observed_at: reading.finished_at,

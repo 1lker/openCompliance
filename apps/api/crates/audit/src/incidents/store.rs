@@ -10,8 +10,9 @@ use crate::{
     audit_engagement::team_open,
     control_register::TODAY_UTC,
     errors::{self, conflict, invalid, not_found},
-    people::{PersonRef, person_json},
-    route_guard::{Admits, Internal},
+    notices::{self, Change},
+    people::{self, PersonRef, person_json},
+    route_guard::{Admits, Internal, MANAGE_PROGRAM},
 };
 
 use super::{
@@ -1810,6 +1811,57 @@ pub async fn load_incident_detail(
     })
 }
 
+/// Reads incident `incident_id` for a handoff package of engagement `engagement_id`, with its whole
+/// timeline. The caller has checked that the engagement selects it. Restricted fields are left out
+/// when the selection says so, and for a reviewer also when another engagement of theirs says so.
+/// Risks, documents and engagements stay to be narrowed to what the package carries.
+pub async fn for_handoff(
+    conn: &mut PgConnection,
+    member: &Member,
+    engagement_id: &str,
+    incident_id: i64,
+) -> Result<IncidentDetail, AppError> {
+    let selection_redacts = sqlx::query_scalar::<_, bool>(
+        "SELECT redact_restricted_fields FROM audit_engagement_incidents
+         WHERE (workspace_id, engagement_id, incident_id) = ($1, $2, $3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(engagement_id)
+    .bind(incident_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    let redact = selection_redacts
+        || (member.is_reviewer()
+            && check_readable(conn, member, Reader::Reviewer, incident_id, false).await?);
+    let now = db_now(conn).await?;
+    let mut incident = load_incident_detail(
+        conn,
+        member,
+        Reader::Operator,
+        incident_id,
+        redact,
+        None,
+        now,
+    )
+    .await?;
+    while let Some(before) = incident.timeline_next_before.take() {
+        let (page, next) = load_timeline_page(
+            conn,
+            &member.workspace_id,
+            incident_id,
+            Some(crate::validation::positive_id(&before)?),
+            redact,
+        )
+        .await?;
+        incident.timeline.extend(page);
+        incident.timeline_next_before = next;
+    }
+    people::as_seen_by(crate::access::Role::Reviewer, [&mut incident]);
+    Ok(incident)
+}
+
 /// Clears all restricted breach fields before sending a response to an external reviewer when
 /// engagement redaction is active.
 fn redact_breach_assessment(assessment: &mut BreachAssessment) {
@@ -2021,4 +2073,53 @@ pub fn parse_follow_up_status(
         Some("completed") => Ok(Some(IncidentFollowUpStatus::Completed)),
         Some(_) => Err(invalid()),
     }
+}
+
+/// Who owns the incident now.
+pub async fn owner_of(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<String, AppError> {
+    sqlx::query_scalar("SELECT owner_member_id FROM incidents WHERE workspace_id = $1 AND id = $2")
+        .bind(workspace)
+        .bind(id)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
+/// Tells the member who became the owner of the incident, unless `previous` names them already.
+pub async fn tell_owner(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    previous: Option<&str>,
+) -> Result<(), AppError> {
+    let (title, owner): (String, String) = sqlx::query_as(
+        "SELECT title, owner_member_id FROM incidents WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if previous == Some(owner.as_str()) {
+        return Ok(());
+    }
+    notices::became_owner(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "incident",
+            id: &id.to_string(),
+            title: &title,
+            link: &format!("/incidents/{id}"),
+        },
+        &owner,
+        MANAGE_PROGRAM,
+    )
+    .await
+    .map_err(errors::database_unavailable)
 }

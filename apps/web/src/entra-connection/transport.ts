@@ -83,7 +83,8 @@ function isHolder(value: unknown): value is EntraRoleHolder {
 function isEvidence(value: unknown): value is EntraEvidence {
   return isRecord(value) && isPart(value.capability) && isPart(value.enforcement)
     && isNullableBoolean(value.securityDefaults)
-    && isOneOf(READ_STATES, value.eligibleAssignments) && isOneOf(READ_STATES, value.registrationDetails)
+    && isOneOf(READ_STATES, value.eligibleAssignments)
+    && (value.eligibleGroupMembers === null || isOneOf(READ_STATES, value.eligibleGroupMembers)) && isOneOf(READ_STATES, value.registrationDetails)
     && isOneOf(READ_STATES, value.conditionalAccess)
     && Array.isArray(value.accounts) && value.accounts.every(isAccount)
     && Array.isArray(value.otherHolders) && value.otherHolders.every(isHolder)
