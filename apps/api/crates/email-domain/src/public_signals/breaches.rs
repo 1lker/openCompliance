@@ -10,7 +10,7 @@
 
 use std::{io, time::Duration};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use open_compliance_core::{
     config::invalid_setting,
     net_guard::{self, HttpGuardPolicy},
@@ -19,7 +19,7 @@ use reqwest::{Url, header};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::{Lookup, is_public};
+use super::{Lookup, is_public, security_txt::STORABLE_YEARS};
 
 const CATALOGUE: &str = "https://haveibeenpwned.com/api/v3/breaches";
 
@@ -114,6 +114,8 @@ pub fn parse(body: &str, domain: &str) -> Option<Vec<BreachNotice>> {
                 && !item.is_fabricated
                 && !item.is_spam_list
                 && item.pwn_count >= 0
+                && STORABLE_YEARS.contains(&item.breach_date.year())
+                && STORABLE_YEARS.contains(&item.added_date.year())
         })
         .filter_map(|item| {
             Some(BreachNotice {

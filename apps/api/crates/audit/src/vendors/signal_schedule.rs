@@ -54,6 +54,9 @@ const READS_AT_ONCE: usize = 4;
 /// Vendors whose website's domain is listed in one look.
 const WEBSITES_PER_TICK: i64 = 20;
 
+/// How long the address lookup of a website may take before the vendor is left for a later look.
+const LOOKUP_BUDGET: Duration = Duration::from_secs(3);
+
 /// When a claimed domain is due again if its read is never stored, because the server stopped.
 const RETRY_SECONDS: f64 = 3600.0;
 
@@ -286,81 +289,114 @@ async fn read_pages(
 /// Lists the domain of a vendor's website when nobody listed or removed one: otherwise a vendor
 /// would be read only once somebody had opened its signals. An address with a path can belong to a
 /// profile on somebody else's site, so it counts only for a vendor from the catalogue. A host that
-/// is not public, or has no address now, is left for a later look; the order is random so that
-/// such hosts never hold up the rest.
+/// is not public, or has no address now, is left for a later look; workspaces take turns and the
+/// order within one is random, so such hosts never hold up the rest.
 async fn list_websites(
     pool: &PgPool,
     reader: &Arc<dyn PublicSignalReader>,
 ) -> Result<(), AppError> {
     let vendors: Vec<(String, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT vendor.workspace_id, vendor.vendor_id, vendor.website
-         FROM vendor_current vendor
-         JOIN vendors base ON (base.workspace_id, base.id) = (vendor.workspace_id, vendor.vendor_id)
-         WHERE base.signal_domain_settled_at IS NULL AND vendor.status <> 'ended'
-           AND vendor.website IS NOT NULL
-           AND (base.catalog_vendor_id IS NOT NULL OR vendor.website ~* '^https://[^/?#]+/?$')
-           AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains listed
-                           WHERE (listed.workspace_id, listed.vendor_id)
-                               = (vendor.workspace_id, vendor.vendor_id))
-           AND {}
-         ORDER BY random() LIMIT $1",
+        "SELECT workspace_id, vendor_id, website
+         FROM (SELECT vendor.workspace_id, vendor.vendor_id, vendor.website,
+                      row_number() OVER (PARTITION BY vendor.workspace_id ORDER BY random()) AS place
+               FROM vendor_current vendor
+               JOIN vendors base ON (base.workspace_id, base.id) = (vendor.workspace_id, vendor.vendor_id)
+               WHERE base.signal_domain_settled_at IS NULL AND vendor.status <> 'ended'
+                 AND vendor.website IS NOT NULL
+                 AND (base.catalog_vendor_id IS NOT NULL OR vendor.website ~* '^https://[^/?#]+/?$')
+                 AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains listed
+                                 WHERE (listed.workspace_id, listed.vendor_id)
+                                     = (vendor.workspace_id, vendor.vendor_id))
+                 AND {}) turn
+         ORDER BY place, random() LIMIT $1",
         is_read("vendor.workspace_id"),
     )))
     .bind(WEBSITES_PER_TICK)
     .fetch_all(pool)
     .await
     .map_err(errors::database_unavailable)?;
-    for (workspace, vendor_id, website) in vendors {
-        let domain = website_domain(&website);
-        if let Some(domain) = &domain
-            && !reader.is_public(domain).await
-        {
-            continue;
-        }
-        // One vendor that cannot be stored must not hold up the others, nor the messages.
-        if let Err(error) = list_website(pool, &workspace, vendor_id, domain.as_deref()).await {
-            tracing::warn!(?error, "A vendor's website domain was not listed");
+    stream::iter(vendors)
+        .for_each_concurrent(
+            READS_AT_ONCE,
+            |(workspace, vendor_id, website)| async move {
+                let Some(domain) = public_domain(reader, &website).await else {
+                    return;
+                };
+                // One vendor that cannot be stored must not hold up the others, nor the messages.
+                if let Err(error) =
+                    list_website(pool, &workspace, vendor_id, &website, &domain).await
+                {
+                    tracing::warn!(?error, "A vendor's website domain was not listed");
+                }
+            },
+        )
+        .await;
+    Ok(())
+}
+
+/// The first of the website's domains that is public, when the address lookup says so in time.
+async fn public_domain(reader: &Arc<dyn PublicSignalReader>, website: &str) -> Option<String> {
+    for domain in website_domains(website) {
+        let answer = tokio::time::timeout(LOOKUP_BUDGET, reader.is_public(&domain)).await;
+        if answer.unwrap_or(false) {
+            return Some(domain);
         }
     }
-    Ok(())
+    None
 }
 
 async fn list_website(
     pool: &PgPool,
     workspace: &str,
     vendor_id: i64,
-    domain: Option<&str>,
+    website: &str,
+    domain: &str,
 ) -> Result<(), AppError> {
     let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
     let vendor = scope(&mut tx, workspace, vendor_id, true).await?;
     if vendor.status == VendorStatus::Ended {
         return Ok(());
     }
-    if let Some(domain) = domain {
-        sqlx::query(
-                "INSERT INTO vendor_signal_domains (workspace_id, vendor_id, domain, added_by_member_id)
-                 SELECT $1, $2, $3, $4
-                 FROM vendors WHERE (workspace_id, id) = ($1, $2) AND signal_domain_settled_at IS NULL
-                   AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains
-                                   WHERE (workspace_id, vendor_id) = ($1, $2))",
-            )
-            .bind(workspace)
-            .bind(vendor_id)
-            .bind(domain)
-            .bind(SYSTEM_MEMBER_ID)
-            .execute(&mut *tx)
-            .await
-            .map_err(errors::database_input)?;
+    // Somebody may have corrected the website, or listed a domain, during the lookup.
+    let listed = sqlx::query(
+        "INSERT INTO vendor_signal_domains (workspace_id, vendor_id, domain, added_by_member_id)
+         SELECT $1, $2, $3, $4
+         FROM vendors base
+         JOIN vendor_current vendor ON (vendor.workspace_id, vendor.vendor_id) = (base.workspace_id, base.id)
+         WHERE (base.workspace_id, base.id) = ($1, $2) AND base.signal_domain_settled_at IS NULL
+           AND vendor.website = $5
+           AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains
+                           WHERE (workspace_id, vendor_id) = ($1, $2))",
+    )
+    .bind(workspace)
+    .bind(vendor_id)
+    .bind(domain)
+    .bind(SYSTEM_MEMBER_ID)
+    .bind(website)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    if listed.rows_affected() == 0 {
+        return Ok(());
     }
     settle_domain(&mut tx, workspace, vendor_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)
 }
 
-/// The domain a website address names, without `www`, where a company keeps its email records.
-fn website_domain(website: &str) -> Option<String> {
-    let url = Url::parse(website).ok()?;
-    let host = url.domain()?;
-    validated_domain(host.strip_prefix("www.").unwrap_or(host)).ok()
+/// The domains a website address names: without `www` first, where a company keeps its email
+/// records, then the host itself.
+fn website_domains(website: &str) -> Vec<String> {
+    let Ok(url) = Url::parse(website) else {
+        return Vec::new();
+    };
+    let Some(host) = url.domain() else {
+        return Vec::new();
+    };
+    [host.strip_prefix("www."), Some(host)]
+        .into_iter()
+        .flatten()
+        .filter_map(|name| validated_domain(name).ok())
+        .collect()
 }
 
 /// Takes the domain the server listed off the vendor when its website no longer names it, so the
@@ -374,12 +410,12 @@ pub(super) async fn follow_website(
     let dropped = sqlx::query(
         "DELETE FROM vendor_signal_domains
          WHERE (workspace_id, vendor_id, added_by_member_id) = ($1, $2, $3)
-           AND domain IS DISTINCT FROM $4",
+           AND domain <> ALL($4)",
     )
     .bind(workspace)
     .bind(vendor_id)
     .bind(SYSTEM_MEMBER_ID)
-    .bind(website.and_then(website_domain))
+    .bind(website.map(website_domains).unwrap_or_default())
     .execute(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;

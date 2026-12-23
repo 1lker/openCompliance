@@ -242,7 +242,7 @@ Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or o
 
 ### Vendors' public signals
 
-The server reads the public signals of vendors' domains on its own, every day by default, and tells a vendor's owner what changed. For that it contacts the domains of the vendors in the register (public DNS and HTTPS) and asks the breach catalogue of [Have I Been Pwned](https://haveibeenpwned.com/) about each domain. Only the vendor's domain name is sent to the catalogue, and nothing about the workspace is sent to either.
+The server reads the public signals of vendors' domains on its own, every day by default, and tells a vendor's owner what changed. For that it contacts the domains of the vendors in the register (public DNS and HTTPS) and asks the breach catalogue of [Have I Been Pwned](https://haveibeenpwned.com/) about each domain that has a public address. Only the vendor's domain name is sent to the catalogue, and nothing about the workspace is sent to either.
 
 `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS` sets how often:
 

@@ -19,6 +19,7 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, TimeDelta, Utc};
 use futures_util::future::join_all;
+use open_compliance_core::signin_throttle::SYSTEM_MEMBER_ID;
 use open_compliance_email_domain::{
     email_domain::records::domain_valid,
     public_signals::{DomainSignals, PublicSignalReader, READER_VERSION, SignalState},
@@ -598,12 +599,16 @@ pub async fn add_domain(
     sqlx::query(
         "INSERT INTO vendor_signal_domains (workspace_id, vendor_id, domain, added_by_member_id)
          VALUES ($1, $2, $3, $4)
-         ON CONFLICT (workspace_id, vendor_id, domain) DO NOTHING",
+         ON CONFLICT (workspace_id, vendor_id, domain)
+             -- What the server listed is this person's choice from now on.
+             DO UPDATE SET added_by_member_id = EXCLUDED.added_by_member_id
+             WHERE vendor_signal_domains.added_by_member_id = $5",
     )
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(&domain)
     .bind(&member.member_id)
+    .bind(SYSTEM_MEMBER_ID)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
