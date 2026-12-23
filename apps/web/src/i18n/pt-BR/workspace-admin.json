@@ -207,6 +207,8 @@
     "name": "Seu nome",
     "required": "Digite seu nome.",
     "email": "E-mail profissional",
+    "emailHelp": "Você precisa dele para definir uma senha e receber e-mails.",
+    "emailRequired": "Informe seu e-mail profissional.",
     "create": "Criar administrador",
     "commands": "Encontre o link com <logs/> ou gere outro com <create/>.",
     "logs": "docker compose logs app",

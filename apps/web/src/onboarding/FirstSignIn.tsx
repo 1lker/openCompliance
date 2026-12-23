@@ -19,11 +19,12 @@ import { setupChecklistKeys } from "../home/setupChecklist";
 import BulkInviteResultsDialog, { type BulkInviteOutcome } from "../members/BulkInviteResultsDialog";
 import { readInvitationList, type InvitedPerson } from "../members/bulkInvite";
 import { invitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "../members/invitationEmail";
+import { isLocalAddress } from "../members/LocalAddressBanner";
 import { memberKeys } from "../members/queries";
 import { addMember, type MemberPreset } from "../members/transport";
 import {
   CLOUD_PROVIDER_LABELS, CODE_HOST_LABELS, DATA_KIND_LABELS, DEVICE_MANAGEMENT_LABELS, HEADCOUNT_LABELS, HR_SYSTEM_LABELS,
-  IDENTITY_PROVIDER_LABELS, MARKET_LABELS, PROFILE_STEPS, suggestedConnectors, suggestedFrameworks,
+  IDENTITY_PROVIDER_LABELS, MARKET_LABELS, PROFILE_STEPS, frameworkOrder, suggestedConnectors, suggestedFrameworks,
 } from "../program-profile/options";
 import {
   EMPTY_ANSWERS, programProfileKeys, programProfileQuery, saveProgramProfile, type ProgramAnswers, type ProgramProfile,
@@ -163,7 +164,8 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
     entry.kind === "family" || isEntryActive(entry) || (entry.pack.origin === "shipped" && !entry.pack.superseded)), [packs.data]);
   const suggested = useMemo(() => new Set(suggestedFrameworks(answers).map((entry) => entry.framework)), [answers]);
   const isSuggested = (entry: FrameworkEntry) => suggested.has(activationPack(entry)?.framework ?? "");
-  const ordered = [...entries].sort((a, b) => Number(isSuggested(b)) - Number(isSuggested(a)));
+  const place = (entry: FrameworkEntry) => frameworkOrder(activationPack(entry)?.framework ?? "", suggested);
+  const ordered = [...entries].sort((a, b) => place(a) - place(b));
   const selected = chosen ?? ordered.filter((entry) => isSuggested(entry) && !isEntryActive(entry)).map((entry) => entry.key);
   const picked = ordered.filter((entry) => isEntryActive(entry) || selected.includes(entry.key));
   const suggestedCount = ordered.filter(isSuggested).length;
@@ -475,7 +477,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
             options={[{ key: "contributor", label: t("team.contributor") }, { key: "administrator", label: t("team.administrator") }]}
             value={[asAdministrator ? "administrator" : "contributor"]}
             onToggle={(key) => setAsAdministrator(key === "administrator")} />
-          <OnboardingNote>{t(emailAvailable ? "team.emailed" : "team.links")}</OnboardingNote>
+          <OnboardingNote>{t(emailAvailable ? "team.emailed" : isLocalAddress() ? "team.localLinks" : "team.links")}</OnboardingNote>
           {failed && (
             <Notice status="error" title={t("saving.failed")}
               description={t(isExampleReadOnlyError(finish.error) ? "saving.readOnly" : "saving.failedDetail")} />

@@ -429,6 +429,12 @@ function useSetupChecklist(access: WorkspaceAccess, onAccessChange: (error?: Api
   };
 }
 
+/** Once some requirements have a control, the last few give way to the scope and the applicability statement. */
+function leadOrder(step: SetupStep): number {
+  const isBegun = step.key === "requirements_mapped" && step.counts.some(({ done }) => done > 0);
+  return isBegun ? setupOrder("applicability_recorded") + 0.5 : setupOrder(step.key);
+}
+
 /**
  * The next setup step for Needs attention: the first open step in the checklist's order that this member can do, then
  * vendor tiers, which only the stage view lists. The company profile stays in the checklist, because the first sign-in
@@ -444,7 +450,7 @@ export function useNextSetupStep(access: WorkspaceAccess, enabled: boolean): { l
   }
   if (data.complete || !data.leadsHome) return { loading: false };
   const steps = data.stages.flatMap((stage) => stage.steps).filter((step) => step.state === "to_do")
-    .sort((a, b) => setupOrder(a.key) - setupOrder(b.key))
+    .sort((a, b) => leadOrder(a) - leadOrder(b))
     .map((step) => stepOf(step, data));
   return { loading: false, step: steps.find(({ action }) => action && !lacksViewCapability(access, action.view)) };
 }

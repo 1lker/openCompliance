@@ -207,6 +207,8 @@
     "name": "Je naam",
     "required": "Voer je naam in.",
     "email": "Zakelijk e-mailadres",
+    "emailHelp": "Je hebt het nodig om een wachtwoord in te stellen en e-mails te ontvangen.",
+    "emailRequired": "Voer je zakelijke e-mailadres in.",
     "create": "Beheerder aanmaken",
     "commands": "Zoek de link op met <logs/> of genereer een nieuwe met <create/>.",
     "logs": "docker compose logs app",
