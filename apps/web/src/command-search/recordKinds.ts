@@ -1,4 +1,6 @@
 import { i18n } from "../i18n";
+import { accessReviewsHref } from "../access-reviews/route";
+import { listAccessReviews } from "../access-reviews/transport";
 import { loadCheckPage, type WorkspaceAccess } from "../api";
 import { listControlsPage } from "../controls/transport";
 import { evidencePageSearch, openCheckSearch } from "../evidence/route";
@@ -6,6 +8,7 @@ import { buildFindingsRouteSearch } from "../external-findings/helpers";
 import { listExternalFindings } from "../external-findings/transport";
 import { incidentPeekHref, parseIncidentsRegisterRoute } from "../incidents/route";
 import { listIncidents } from "../incidents/transport";
+import { loadMyWork, workGroupKeys, workItemHref, workItemKey, type WorkKind } from "../my-work/transport";
 import { parsePeopleRoute, peopleHref } from "../people-register/route";
 import { listPeople } from "../people-register/transport";
 import { listPolicies } from "../policies/transport";
@@ -14,19 +17,23 @@ import { listRisks } from "../risk-register/transport";
 import { riskPeekHref } from "../risk-register/route";
 import { hrefForViewSearch } from "../routes/paths";
 import { sameMemberScope } from "../shared/access";
-import type { RecordCommand } from "../ui/CommandMenu";
+import { fold, type RecordCommand } from "../ui/CommandMenu";
 import { personName } from "../ui/personName";
 import { listVendors } from "../vendors/transport";
 import { parseVendorRoute, vendorPeekHref } from "../vendors/route";
 import { viewIcons } from "../workspace-nav";
+import { meets, TEAM_QUEUE_REQUIRES } from "../workspace-session/capabilities";
 
 const t = i18n.getFixedT(null, "shell-home");
 
 /** How many records of one kind the command menu lists; the register's own search holds the rest. */
 const PER_KIND = 4;
 
+/** The kinds of My work that are tasks of their own; the rest name a record that the menu finds under its register. */
+const TASK_KINDS: readonly WorkKind[] = ["ad_hoc_task", "remediation_task"];
+
 type Kind = {
-  view: "controls" | "risk-register" | "policies" | "vendors" | "evidence" | "people" | "incidents" | "findings";
+  view: "controls" | "risk-register" | "policies" | "vendors" | "evidence" | "people" | "incidents" | "findings" | "access-reviews" | "my-work";
   group: string;
   find: (access: WorkspaceAccess, query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
 };
@@ -152,6 +159,48 @@ export const recordKinds: readonly Kind[] = [
         get group() { return t("states.findings"); },
         icon: viewIcons.audits,
         href: hrefForViewSearch(buildFindingsRouteSearch({ peekId: finding.id })),
+      }));
+    },
+  },
+  {
+    view: "access-reviews",
+    get group() { return t("nav.accessReviews"); },
+    // The API has no search: like the register's own field, this matches the reviews of each list's newest page.
+    find: async (access, query, signal) => {
+      const words = fold(query).split(/\s+/);
+      const pages = await Promise.all([
+        listAccessReviews(access, "in_review", null, signal),
+        listAccessReviews(access, "completed", null, signal),
+      ]);
+      return pages.flatMap((page) => page.items)
+        .filter((review) => words.every((word) => fold(review.systemName).includes(word)))
+        .slice(0, PER_KIND)
+        .map((review) => ({
+          id: `record:access-review:${review.id}`,
+          label: review.systemName,
+          get group() { return t("nav.accessReviews"); },
+          icon: viewIcons["access-reviews"],
+          hint: personName(review.reviewer),
+          href: accessReviewsHref({ status: review.status, reviewId: review.id }),
+        }));
+    },
+  },
+  {
+    view: "my-work",
+    get group() { return t("nav.myWork"); },
+    find: async (access, query, signal) => {
+      const work = await loadMyWork(access, signal, {
+        q: query,
+        kinds: TASK_KINDS,
+        scope: meets(access, TEAM_QUEUE_REQUIRES) ? "everyone" : "mine",
+      });
+      return workGroupKeys.flatMap((key) => work.groups[key].items).slice(0, PER_KIND).map((item) => ({
+        id: `record:task:${workItemKey(item)}`,
+        label: item.title,
+        get group() { return t("nav.myWork"); },
+        icon: viewIcons["my-work"],
+        hint: item.owner ? personName(item.owner) : undefined,
+        href: workItemHref(item, access),
       }));
     },
   },

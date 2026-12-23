@@ -310,6 +310,25 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A restored copy waits for an administrator to confirm it before it approves Trust Center requests automatically or
   creates workspaces from confirmed company sign-ups. The newest sign-up of each address is kept until then; on a copy
   confirmed as a drill they expire. On a clone, invitations still to be sent again wait up to 24 hours.
+- Marking a management review complete asks first: it says what can no longer be changed, and when no decision is
+  recorded yet.
+- A requirement that waits only for a policy says "Policy not in force" beside "Not met", in its panel and, on wider
+  screens, in the list.
+- An active information security objective whose target date has passed shows as overdue, and the form says so when
+  such a date is chosen.
+- The Vulnerabilities list keeps its named columns on a wide screen for people who can change an owner. The owner
+  selector was wider than its column, so the whole list fell back to two-line rows without column names. An overdue
+  deadline now puts its date under the "Overdue" chip, and a long source wraps in its column.
+- When a connector has read its source but the server cannot save the result, for example because the database had no
+  free connection, the next read is due within an hour instead of a whole interval later. A read that a stop or an
+  unreachable database cut off is found while the server runs, not only when it starts.
+- A member whom a directory added and nobody invited reads "Not signed in yet" in Members, not "Invitation expired",
+  with "Create invitation" and "Deactivate" in the menu. Changing a role or permissions says when it ends a custom role,
+  and Settings names the ways members really sign in: a link, a password, a passkey.
+- The command menu finds every section of Settings, the pages inside an area, such as Questionnaires, access reviews by
+  the system they cover, and open tasks.
+- To move the GitLab connection to another GitLab address after disconnecting, give that address its own token: remove
+  the connection and set GitLab up again. When the server's environment names the token file, write the file again.
 
 ## 0.2.0 (2026-12-23)
 
