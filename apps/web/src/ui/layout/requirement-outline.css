@@ -230,9 +230,23 @@
 .oc-outline .oc-outline-status .oc-status-fact > .astryx-text { color: var(--color-text-secondary); }
 
 @container (inline-size >= 40rem) {
-  .oc-outline .oc-outline-list {
+  .oc-outline :is(.oc-outline-head, .oc-outline-list) {
     /* 18rem holds the longest state and reason, so the states of every section start on one line. */
-    grid-template-columns: max-content minmax(0, 1fr) minmax(max-content, max(25%, 18rem));
+    --oc-outline-state-column: max(25%, 18rem);
+  }
+  .oc-outline .oc-outline-list {
+    grid-template-columns: max-content minmax(0, 1fr) minmax(max-content, var(--oc-outline-state-column));
+  }
+  /* A section's own state starts on the same line as those of its requirements. */
+  .oc-outline .oc-outline-head {
+    position: relative;
+  }
+  .oc-outline button.oc-outline-head-main:has(> .oc-outline-status) {
+    padding-inline-end: var(--oc-outline-state-column);
+  }
+  .oc-outline-head-main > .oc-outline-status {
+    position: absolute;
+    inset-inline-start: calc(100% - var(--oc-outline-state-column));
   }
   .oc-outline .oc-outline-line .oc-outline-status {
     justify-self: start;
