@@ -560,6 +560,7 @@
     "unsharedResources": "Recursos no compartidos con usted",
     "notReadYet": "Aún no se ha leído: la próxima ejecución lo leerá",
     "gapNextRun": "Para leerlo ahora, ejecute {{provider}} desde su página.",
+    "gapPeekRun": "Para leerlo ahora, seleccione «{{action}}» arriba.",
     "gapUnreadRun": "Para leer lo que aún no se ha leído, ejecute {{provider}} desde su página.",
     "disconnected": "{{provider}} no está conectado",
     "disconnectedSince": "Desde el <date/>",

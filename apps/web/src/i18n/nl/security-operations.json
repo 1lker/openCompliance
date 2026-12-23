@@ -560,6 +560,7 @@
     "unsharedResources": "Bronnen die niet met u zijn gedeeld",
     "notReadYet": "Nog niet gelezen: de volgende uitvoering leest het",
     "gapNextRun": "Start {{provider}} op zijn pagina om het nu te lezen.",
+    "gapPeekRun": "Kies hierboven ‘{{action}}’ om het nu te lezen.",
     "gapUnreadRun": "Start {{provider}} op zijn pagina om te lezen wat nog niet is gelezen.",
     "disconnected": "{{provider}} is niet verbonden",
     "disconnectedSince": "Sinds <date/>",

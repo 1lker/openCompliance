@@ -21,7 +21,7 @@ import { PEEK_FINDING_ITEMS } from "./constants";
 import { enteredSettingsText, firstSentence, isUnreadTarget, lapsedText, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
 import { answeredGaps } from "./gapSteps";
 import { testRecordHref } from "./route";
-import { isGitHubRunning, runFromPeek } from "./runFromPeek";
+import { isGitHubRunning, mayRunFromPeek, runFromPeek } from "./runFromPeek";
 import { changesSettings } from "./TestSettings";
 import type { TestCatalogEntry } from "./transport";
 
@@ -87,13 +87,11 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   const provider = entry?.provider ?? check?.source?.provider;
   const display = provider && providerDisplay[provider];
   const setup = provider && canOpenProviderSetup(access, provider) ? display?.setup.href : null;
-  const mayRun = !!provider && !!setup && access.workspaceId !== "demo" && entry?.state !== "disabled"
-    && entry?.connectorHealth !== "revoked" && entry?.connectorHealth !== "not_configured"
-    && check?.source?.health !== "revoked" && check?.source?.health !== "not_configured";
+  const mayRun = mayRunFromPeek(access, entry, check);
   const toast = useActionToast();
   const start = useMutation({
     mutationFn: async () => {
-      if (mayRun) await runFromPeek(access, provider);
+      if (mayRun && provider) await runFromPeek(access, provider);
     },
     onSuccess: () => {
       toast.done(connector("providers.common.runStarted"));
@@ -105,15 +103,16 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     },
   });
 
-  // GitHub's pull requests are read after the run has answered: follow it, and show its result when it ends.
+  // GitHub's pull requests are read after the run has answered: follow it, and show its result when it ends. A question
+  // that fails is asked again.
   const follow = useQuery({
     queryKey: githubConnectionKeys.running(access, start.submittedAt),
     queryFn: ({ signal }) => isGitHubRunning(signal),
     enabled: provider === "github" && start.isSuccess,
-    refetchInterval: ({ state }) => (state.data === false || state.status === "error" ? false : REVALIDATE_INTERVAL_MS),
+    refetchInterval: ({ state }) => (state.data === false ? false : REVALIDATE_INTERVAL_MS),
     meta: { shellBackground: true },
   });
-  const isFollowing = provider === "github" && start.isSuccess && follow.data !== false && !follow.isError;
+  const isFollowing = provider === "github" && start.isSuccess && follow.data !== false;
   const reload = useRef(onReload);
   useLayoutEffect(() => {
     reload.current = onReload;

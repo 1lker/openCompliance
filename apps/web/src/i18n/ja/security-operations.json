@@ -560,6 +560,7 @@
     "unsharedResources": "共有されていないリソース",
     "notReadYet": "まだ読み取られていません。次回の実行で読み取ります",
     "gapNextRun": "今すぐ読み取るには、{{provider}} のページから実行してください。",
+    "gapPeekRun": "今すぐ読み取るには、上の「{{action}}」を選択してください。",
     "gapUnreadRun": "まだ読み取られていない対象を読み取るには、{{provider}}をそのページから実行してください。",
     "disconnected": "{{provider}}は未接続です",
     "disconnectedSince": "<date/>以降",
