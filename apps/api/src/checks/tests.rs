@@ -629,7 +629,10 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                          DELETE FROM live_connector_heads
                          WHERE workspace_id = $1 AND check_id = 'run-a'
                      )
-                     UPDATE checks SET status = 'failed' WHERE workspace_id = $1 AND id = 'run-a'",
+                     UPDATE checks SET status = 'failed', checked_at = tied.checked_at
+                     FROM checks tied
+                     WHERE checks.workspace_id = $1 AND checks.id = 'run-a'
+                       AND (tied.workspace_id, tied.id) = ($1, 'run-b')",
                 )
                 .bind(&workspace)
                 .execute(&pool)
