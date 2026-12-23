@@ -281,14 +281,22 @@ async fn only_a_public_website_is_listed(s: &Signals) {
     let mut vendor =
         s.fx.create("signals-website", "Fabrikam", "none", "none")
             .await;
-    for (website, listed) in [
-        ("https://internal.fabrikam.example/", None),
-        ("https://old.example/", Some("old.example")),
-        ("https://www.new.example/", Some("new.example")),
+    for (request, website, listed) in [
+        (
+            "website-internal",
+            "https://internal.fabrikam.example/",
+            None,
+        ),
+        ("website-old", "https://old.example/", Some("old.example")),
+        (
+            "website-new",
+            "https://www.new.example/",
+            Some("new.example"),
+        ),
     ] {
-        let mut fields = s.fx.vendor_body(website, "Fabrikam", "none", "none");
+        let mut fields = s.fx.vendor_body(request, "Fabrikam", "none", "none");
         fields["website"] = json!(website);
-        vendor = s.fx.changed(&vendor, "revisions", website, fields).await;
+        vendor = s.fx.changed(&vendor, "revisions", request, fields).await;
         s.scheduled(&vendor).await;
         let (_, body) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
         let domains = body["domains"].as_array().unwrap();
