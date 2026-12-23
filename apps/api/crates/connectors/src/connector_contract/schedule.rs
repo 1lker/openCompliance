@@ -228,7 +228,7 @@ pub async fn run_resume(pool: sqlx::PgPool) {
 /// A read claimed before this server started is due at once. One claimed later was most likely
 /// refused by the database, so it waits [`UNRECORDED_RETRY_HOURS`] from the end of its lease: due at
 /// once, it would read the provider again every few minutes for as long as the database refuses it.
-async fn resume_interrupted(
+pub async fn resume_interrupted(
     pool: &sqlx::PgPool,
     started_at: DateTime<Utc>,
 ) -> Result<u64, sqlx::Error> {
