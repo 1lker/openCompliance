@@ -17874,6 +17874,12 @@ export interface components {
              * @description Days the link stays open, 1 to 365; defaults to the Trust Center setting.
              */
             days?: number | null;
+            /**
+             * Format: date-time
+             * @description `requestedAt` of the request as it was read. When sent, a request that changed since is
+             *     not approved.
+             */
+            expectedRequestedAt?: string | null;
             memberId: string;
             workspaceId: string;
         };
@@ -22371,7 +22377,10 @@ export interface components {
          * @enum {string}
          */
         ControlHealthState: "retired" | "excluded" | "check_failed" | "check_insufficient" | "needs_work" | "source_disconnected" | "required_items_missing" | "stale" | "due_soon" | "never_provided" | "current";
-        /** @description The newest non-tombstoned check receipt pinned to a control's current revision. */
+        /**
+         * @description The newest non-tombstoned check receipt pinned to a control's current revision, with the result
+         *     it counts with: a pass that a later failure replaced reads failed, at that failure's time.
+         */
         ControlLatestCheck: {
             checkId: string;
             checkTitle: string;
@@ -35462,6 +35471,8 @@ export interface components {
         NewerResult: {
             /** Format: date-time */
             checkedAt: string;
+            /** @description Whether it is a failure that replaces an earlier pass. Read it only when the check itself passed. */
+            replacesPass: boolean;
             result: components["schemas"]["CheckStatus"];
         };
         /**
@@ -41797,12 +41808,14 @@ export interface components {
             /** Format: int64 */
             neverProvided: number;
             /** Format: int64 */
+            notAccepted: number;
+            /** Format: int64 */
             overdue: number;
             /** Format: int64 */
             stale: number;
             /**
              * Format: int64
-             * @description Every request the counts cover; the five states add up to it.
+             * @description Every request the counts cover; the six states add up to it.
              */
             total: number;
         };
@@ -41946,11 +41959,13 @@ export interface components {
          *     stale while its control's evidence is stale. Otherwise it is collected when a reviewer accepted
          *     its latest submission as control evidence, or passing evidence covers the period it asks for
          *     before anyone answered it, and that evidence is fresh. Any other request, whether it still
-         *     waits, waits for review or was rejected, is due soon while its control is due soon and never
-         *     provided otherwise.
+         *     waits, waits for review or was rejected, is due soon while its control is due soon. Otherwise it
+         *     is not accepted while evidence was submitted for it that no reviewer accepted, and never
+         *     provided when none was, or when the control was revised after the evidence was accepted and has
+         *     none on its current revision.
          * @enum {string}
          */
-        RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "never_provided";
+        RegisterState: "collected" | "due_soon" | "overdue" | "stale" | "not_accepted" | "never_provided";
         /** @description A registered client (RFC 7591). */
         RegisteredClient: {
             client_id: string;
@@ -123688,7 +123703,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The request was already decided, or none of its documents is still published */
+            /** @description The request was already decided, changed since expectedRequestedAt (revision_changed), or none of its documents is still published */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -134082,7 +134097,7 @@ export interface operations {
             query?: {
                 /** @description Text the request prompt, control title, or mapped requirement contains, ignoring case; at most 160 characters */
                 q?: string;
-                /** @description Comma-separated states: collected, due_soon, overdue, stale, never_provided */
+                /** @description Comma-separated states: collected, due_soon, overdue, stale, not_accepted, never_provided */
                 state?: string;
                 /** @description Comma-separated member IDs; none for requests whose assignee may no longer be asked */
                 owner?: string;

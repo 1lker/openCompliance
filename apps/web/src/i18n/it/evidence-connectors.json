@@ -524,6 +524,7 @@
     "dueSoon": "In scadenza",
     "overdue": "In ritardo",
     "stale": "Obsoleto",
+    "notAccepted": "Non ancora accettata",
     "neverProvided": "Mai fornita",
     "notAvailable": "Non disponibile",
     "dueLower": "scadenza",

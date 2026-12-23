@@ -18,7 +18,7 @@ mod trim;
 use std::{io, sync::Arc};
 
 use crate::{
-    access,
+    access, address_ranges,
     config::setting,
     connector_contract::{RuleIdentity, portable::Judge},
     test_settings::RuleParameters,
@@ -49,8 +49,12 @@ const PROJECT_ID_MAX: usize = 30;
 /// page, read 4 December 2026).
 /// `maxServiceAccountKeyAgeDays`: SERVICE_ACCOUNT_KEY_NOT_ROTATED, CIS GCP 3.0 1.7.
 pub(crate) const DEFAULT_MAX_KEY_AGE_DAYS: i64 = 90;
-/// `publicSourceRanges`: the first condition of OPEN_FIREWALL.
-pub(crate) const DEFAULT_PUBLIC_SOURCE_RANGES: &[&str] = &["0.0.0.0/0"];
+/// `publicSourceRanges`: the first condition of OPEN_FIREWALL, and every IPv6 address, which a
+/// firewall rule names as `::/0`.
+/// https://docs.cloud.google.com/firewall/docs/firewalls
+pub(crate) const DEFAULT_PUBLIC_SOURCE_RANGES: &[&str] = &address_ranges::EVERY_ADDRESS;
+/// The default before IPv6 was added. A setting that only repeats it reads as the default.
+const FORMER_PUBLIC_SOURCE_RANGES: &[&str] = &["0.0.0.0/0"];
 /// `sshProtocolPorts`: the protocol-ports OPEN_SSH_PORT checks.
 pub(crate) const SSH_PROTOCOL_PORTS: &[&str] = &["TCP:22", "SCTP:22"];
 /// `rdpProtocolPorts`: the protocol-ports OPEN_RDP_PORT checks.
@@ -515,6 +519,9 @@ impl Config {
                 return Err(refused(
                     "OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES must list at least one source range",
                 ));
+            }
+            if parameters.public_source_ranges == FORMER_PUBLIC_SOURCE_RANGES {
+                parameters.public_source_ranges = Parameters::default().public_source_ranges;
             }
         }
         if let Some(buckets) = buckets {

@@ -514,6 +514,7 @@
     "dueSoon": "Binnenkort vereist",
     "overdue": "Te laat",
     "stale": "Verouderd",
+    "notAccepted": "Nog niet geaccepteerd",
     "neverProvided": "Nooit aangeleverd",
     "notAvailable": "Niet beschikbaar",
     "dueLower": "uiterste datum",

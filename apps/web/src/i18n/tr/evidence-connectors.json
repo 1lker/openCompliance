@@ -514,6 +514,7 @@
     "dueSoon": "Son tarih yaklaşıyor",
     "overdue": "Gecikmiş",
     "stale": "Güncelliğini yitirdi",
+    "notAccepted": "Henüz kabul edilmedi",
     "neverProvided": "Hiç sunulmadı",
     "notAvailable": "Bilgi yok",
     "dueLower": "son tarih",

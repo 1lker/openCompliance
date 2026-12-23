@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- File size limits for questionnaires and imports: the cells of a questionnaire or framework workbook may hold 64 MiB of
+  text together, and the files of a staged migration archive 256 MiB, or four times its compressed size when that is
+  more. A larger file is refused. One workbook and one archive are read at a time; a request that waits
+  longer than 5 seconds is told that the server is busy.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -503,6 +507,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
   it. Each follows the member's own choice for **Assigned to me**. My work also lists open incidents whose owner left or
   cannot open them for the members who manage the program. Upgrade applies migration `0625_member_notices`.
+- A linked check that passed stops counting for its control once a later result of the same test on the same target
+  failed: the failure counts in its place on the control, in framework readiness and in the reports, until a later run
+  replaces it. After the update a control or a readiness figure can go down for that reason, and Trends shows it from
+  the day of the failure. Signed statements, closed audit periods and the requests a pass linked before the failure had
+  closed stay as they were.
+- An evidence request reads **Not accepted yet** instead of **Never provided** when evidence was sent but no reviewer
+  accepted it, and the list can be filtered by it. Scripts that read `GET /api/workspace/evidence-requests` get the new
+  state `not_accepted` and its count `notAccepted`.
 - When a vendor's last review decided to end the relationship, its owner has the vendor in My work until it is
   offboarded, instead of seeing it again at the next review date. A completed action of a treatment plan shows the
   day it was completed.
@@ -584,6 +596,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   class on legal hold, which kept a server with a long history busy without end, and it deletes in steps of 5,000
   records, so a first run over a long history keeps its progress when the server restarts. What is deleted, and how
   long it is kept, does not change.
+- Approving a Trust Center access request covers the documents the manager saw. A request that changed in the meantime is
+  not approved; the page shows the current list to look at again.
+- Some connector tests that passed before can now fail or read insufficient evidence at their next run, with nothing
+  changed on your side. Earlier results stay as recorded.
+  - Google Cloud and Azure firewall tests (SSH, RDP and all ports open to the internet) count `::/0`, every IPv6
+    address, as the internet by default. If you set `OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES` or
+    `OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES` to the former default, it reads as the new one. Any other list stays as you
+    set it.
+  - The same tests, the Cloud SQL, DigitalOcean firewall, database and Kubernetes tests, and the Supabase network
+    test also fail when the ranges of one rule or list only together hold every address, such as `0.0.0.0/1` with
+    `128.0.0.0/1`.
+  - Confluence spaces: access given to anonymous visitors by a space role counts too. A space whose permissions or
+    roles cannot be read, or name nobody, reads insufficient evidence.
+  - Azure DevOps auditing: the two auditing tests count only entries of the last 8 days, so an old entry no longer
+    shows that auditing is on. In an organization without a recent entry they read insufficient evidence and say what
+    to check.
 
 ## 0.2.0 (2026-12-23)
 

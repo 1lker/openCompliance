@@ -432,13 +432,14 @@ export async function decideAccessRequest(
   access: WorkspaceAccess,
   id: string,
   action: AccessRequestAction,
-  extra: { days?: number; reason?: string },
+  extra: { days?: number; reason?: string; expectedRequestedAt?: string },
   signal: AbortSignal,
 ): Promise<AccessRequestDecisionResult> {
   const body = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
     ...(action === "approve" && extra.days !== undefined ? { days: extra.days } : {}),
+    ...(action === "approve" && extra.expectedRequestedAt ? { expectedRequestedAt: extra.expectedRequestedAt } : {}),
     ...(action === "decline" && extra.reason ? { reason: extra.reason } : {}),
   };
   const payload = await requestJson(

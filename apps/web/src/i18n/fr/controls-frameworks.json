@@ -98,6 +98,7 @@
   "noChecksAvailableToLink": "Aucune vérification à lier.",
   "noChecksMatch": "Aucune vérification correspondante",
   "searchChecks": "Rechercher une vérification",
+  "linkedResultPassed": "Résultat lié : réussi, <date/>",
   "newerResult": "Résultat plus récent, <date/>",
   "waitingForReview": "En attente d’examen",
   "loadOlderChecks": "Charger les vérifications précédentes",
