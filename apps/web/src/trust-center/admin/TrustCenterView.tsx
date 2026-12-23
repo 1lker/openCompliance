@@ -451,7 +451,7 @@ export default function TrustCenterView({
     action: "approve" | "decline" | "revoke" | "link",
     extra: { days?: number; reason?: string } = {},
   ) {
-    const result = await requestsVm.decide({ id: request.id, action, ...extra });
+    const result = await requestsVm.decide({ id: request.id, action, expectedRequestedAt: request.requestedAt, ...extra });
     if (isDecisionFailure(result)) {
       if (result.changed || action === "link") {
         setAccessTask(undefined);

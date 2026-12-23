@@ -588,6 +588,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   class on legal hold, which kept a server with a long history busy without end, and it deletes in steps of 5,000
   records, so a first run over a long history keeps its progress when the server restarts. What is deleted, and how
   long it is kept, does not change.
+- Approving a Trust Center access request covers the documents the manager saw. A request that changed in the meantime is
+  not approved; the page shows the current list to look at again.
 
 ## 0.2.0 (2026-12-23)
 

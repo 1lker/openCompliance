@@ -17874,6 +17874,12 @@ export interface components {
              * @description Days the link stays open, 1 to 365; defaults to the Trust Center setting.
              */
             days?: number | null;
+            /**
+             * Format: date-time
+             * @description `requestedAt` of the request as it was read. When sent, a request that changed since is
+             *     not approved.
+             */
+            expectedRequestedAt?: string | null;
             memberId: string;
             workspaceId: string;
         };
@@ -123688,7 +123694,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The request was already decided, or none of its documents is still published */
+            /** @description The request was already decided, changed since expectedRequestedAt (revision_changed), or none of its documents is still published */
             409: {
                 headers: {
                     [name: string]: unknown;
