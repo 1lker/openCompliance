@@ -69,7 +69,7 @@
     "title": "Fragebogen senden",
     "contact": "Kontaktdaten",
     "name": "Vollständiger Name",
-    "emailHint": "Das Team speichert Ihren Namen und Ihre E-Mail-Adresse für die Antwort, bis es sie löscht oder Ihren Fragebogen ablehnt.",
+    "emailHint": "Das Team speichert Ihren Namen, Ihre E-Mail-Adresse und Ihre Datei für die Antwort, bis es sie löscht oder Ihren Fragebogen ablehnt.",
     "file": "Sicherheitsfragebogen",
     "format": "CSV oder XLSX, bis zu {{size}} MB",
     "hint": "Verwenden Sie eine Spalte mit der Überschrift „Question“ oder führen Sie eine Frage pro Zeile auf. Bis zu {{limit}} Fragen.",

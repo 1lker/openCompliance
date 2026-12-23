@@ -23256,7 +23256,7 @@
             }
           },
           "400": {
-            "description": "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field",
+            "description": "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field, or a new address with the token kept from the previous one",
             "content": {
               "application/json": {
                 "schema": {
@@ -38939,7 +38939,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out",
+            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one whose result a check linked to the current revision already gives is left out",
             "content": {
               "application/json": {
                 "schema": {
@@ -83991,6 +83991,103 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/security-questionnaires/{id}/answered-file": {
+      "get": {
+        "tags": [
+          "security_questionnaires::original"
+        ],
+        "operationId": "downloadAnsweredSecurityQuestionnaire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The customer's own Excel file with every approved answer in its cell; the cell of an answer that is not approved is left as the customer sent it",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid questionnaire ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope, or its own file is not kept (originalName is null)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaire could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The file could not be read or filled in; export the answers as CSV (export_unavailable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/security-questionnaires/{id}/complete": {
       "post": {
         "tags": [
@@ -84223,7 +84320,7 @@
             }
           },
           "400": {
-            "description": "Invalid answer, or approving no answer",
+            "description": "Invalid answer or choice, or approving no answer or a question with choices without one",
             "content": {
               "application/json": {
                 "schema": {
@@ -108802,6 +108899,70 @@
         },
         "additionalProperties": false
       },
+      "AnswerPlace": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A cell of an Excel sheet. In a dropdown it takes the choice, and the text goes into the\ncomment cell when the sheet has one.",
+            "required": [
+              "sheet",
+              "cell",
+              "commentCell",
+              "header",
+              "commentHeader",
+              "hidden",
+              "replaces",
+              "kind"
+            ],
+            "properties": {
+              "cell": {
+                "type": "string",
+                "description": "The cell, such as D5."
+              },
+              "commentCell": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "commentHeader": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "header": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The header above the cell, so that a person sees which column was found."
+              },
+              "hidden": {
+                "type": "boolean",
+                "description": "Whether the workbook hides the cell: its sheet, row or column."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cell"
+                ]
+              },
+              "replaces": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The start of the text the cell already has, which the answer replaces."
+              },
+              "sheet": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Where one answer goes in the customer's file."
+      },
       "AnswerSecurityQuestion": {
         "type": "object",
         "description": "Saves one answer: new text, a library entry's text, or no answer.",
@@ -108822,6 +108983,13 @@
           "approved": {
             "type": "boolean",
             "description": "Approve the answer as ready to send."
+          },
+          "choice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the question's choices, which goes into the customer's file beside the answer. A\nchoice with no answer text is the whole answer. A question with choices is approved only\nwith one."
           },
           "clearSource": {
             "type": "boolean",
@@ -120374,7 +120542,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RepositoryOutOfScope",
-                "description": "Since when the check's repository is out of scope by a member's decision, or its subscription\nor project is no longer read. Its result then counts nowhere."
+                "description": "Since when the check's repository is out of scope by a member's decision, or its subscription,\nproject, email domain or account is no longer read. Its result then counts nowhere."
               },
               {
                 "type": "null"
@@ -129031,6 +129199,13 @@
           "file": {
             "type": "string",
             "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's name, which it keeps when it is given back with the answers. Absent names it\nafter the title."
           },
           "memberId": {
             "type": "string"
@@ -147746,7 +147921,7 @@
       },
       "FrameworkSetting": {
         "type": "object",
-        "description": "One framework entry of a settings update.",
+        "description": "One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as\n`compliant` while another part is.",
         "required": [
           "packId"
         ],
@@ -157340,6 +157515,7 @@
           "description",
           "measurementMethod",
           "targetOn",
+          "overdue",
           "ownerMemberId",
           "owner",
           "ownerActive",
@@ -157378,6 +157554,10 @@
           },
           "measurementMethod": {
             "type": "string"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Active, with a target date before today in UTC."
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
@@ -165791,6 +165971,7 @@
           "deactivatedAt",
           "identityLinked",
           "codeExpiresAt",
+          "invitationIssued",
           "lastSignedInAt",
           "exampleRoster",
           "standing"
@@ -165832,6 +166013,10 @@
           },
           "identityLinked": {
             "type": "boolean"
+          },
+          "invitationIssued": {
+            "type": "boolean",
+            "description": "Whether an invitation or sign-in link was ever issued since the membership began. False for\na member a directory or an identity subject provisioned, whom nobody invited."
           },
           "lastSignedInAt": {
             "type": [
@@ -190515,6 +190700,16 @@
         ],
         "description": "One saved answer in a vendor review questionnaire draft: a string for scalar questions or a\nlist of option IDs for multi-choice questions."
       },
+      "QuestionnaireFileProblem": {
+        "type": "string",
+        "description": "Why a questionnaire's own file is not kept to be given back with the answers. The answers are\nstill exported as CSV.",
+        "enum": [
+          "not_excel",
+          "unsafe",
+          "no_answer_cells",
+          "no_storage"
+        ]
+      },
       "QuestionnaireSheetChoice": {
         "type": "object",
         "description": "A sheet to read and where its questions are.",
@@ -190523,6 +190718,24 @@
           "questionColumn"
         ],
         "properties": {
+          "answerColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column the answers go into when the file is given back, from 0.",
+            "minimum": 0
+          },
+          "commentColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column for a comment beside a chosen answer, from 0. Needs answerColumn.",
+            "minimum": 0
+          },
           "headerRow": {
             "type": [
               "integer",
@@ -190562,17 +190775,39 @@
           "headerRow",
           "questionColumn",
           "sectionColumn",
+          "answerColumn",
+          "commentColumn",
+          "hidden",
           "columns",
           "questionCount",
+          "withoutCell",
           "problem",
           "readByDefault"
         ],
         "properties": {
+          "answerColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column the answers go into, when one was found.",
+            "minimum": 0
+          },
           "columns": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuestionnaireColumnPreview"
             }
+          },
+          "commentColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column for a comment beside a chosen answer, when one was found.",
+            "minimum": 0
           },
           "headerRow": {
             "type": [
@@ -190582,6 +190817,10 @@
             "format": "int32",
             "description": "The header row's number (from 1), found or suggested. Null reads every row.",
             "minimum": 0
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Whether the workbook hides the sheet."
           },
           "name": {
             "type": "string",
@@ -190622,6 +190861,11 @@
               "null"
             ],
             "format": "int32",
+            "minimum": 0
+          },
+          "withoutCell": {
+            "type": "integer",
+            "description": "How many of them have no cell for their answer in the file, when it can be given back.",
             "minimum": 0
           }
         }
@@ -196401,7 +196645,7 @@
       },
       "RepositoryOutOfScope": {
         "type": "object",
-        "description": "What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer\nreads the subscription or project.",
+        "description": "What keeps a repository out of scope: a member's decision. Without one, the subscription, project,\nemail domain or account is no longer read.",
         "required": [
           "since",
           "decidedBy"
@@ -203085,6 +203329,9 @@
           "section",
           "question",
           "answer",
+          "choices",
+          "choice",
+          "answerPlace",
           "state",
           "source",
           "sourceAnswerId",
@@ -203111,6 +203358,31 @@
               "null"
             ],
             "description": "The language of the answer (an ISO 639-1 code) when it is not the question's language.\nNull when they are the same or the texts are too short to tell."
+          },
+          "answerPlace": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerPlace",
+                "description": "Where the answer goes in the customer's file. Null when the file has no cell for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "choice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The choice that goes into the file beside the answer."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The choices the customer's file offers for this question; empty when it takes any text."
           },
           "draftSources": {
             "type": [
@@ -203235,7 +203507,9 @@
           "questionCount",
           "approvedCount",
           "suggestedCount",
-          "overdue"
+          "overdue",
+          "originalName",
+          "originalProblem"
         ],
         "properties": {
           "approvedCount": {
@@ -203275,6 +203549,24 @@
           },
           "id": {
             "type": "string"
+          },
+          "originalName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the customer's own file, when it is kept to be given back with the answers."
+          },
+          "originalProblem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireFileProblem",
+                "description": "Why the customer's own file cannot be given back with the answers. Null when it can, and for\na questionnaire uploaded before files were kept."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "overdue": {
             "type": "boolean",
@@ -203361,11 +203653,23 @@
         "description": "The sheets of a questionnaire file.",
         "required": [
           "access",
-          "sheets"
+          "sheets",
+          "fileProblem"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "fileProblem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireFileProblem",
+                "description": "Why the file cannot be given back with the answers, whichever columns are chosen."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sheets": {
             "type": "array",
@@ -213902,7 +214206,7 @@
           },
           "lapsed": {
             "type": "boolean",
-            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope or its subscription or project is no longer read. It counts under no result."
+            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope or its subscription, project, email domain or account is no\nlonger read. It counts under no result."
           },
           "lastCompleteRunAt": {
             "type": [
@@ -224827,6 +225131,14 @@
             ],
             "format": "date",
             "description": "UTC date the member was asked, for work that waits on them without a deadline; null otherwise."
+          },
+          "waitingSinceAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The instant behind `waiting_since`, so a reader sees the day it was in their own time zone; left out with it."
           }
         }
       },

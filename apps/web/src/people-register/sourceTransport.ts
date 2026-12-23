@@ -11,8 +11,6 @@ export const SOURCE_PROVIDERS = ["google_workspace", "okta", "entra"] as const s
 export type SourceProvider = (typeof SOURCE_PROVIDERS)[number];
 const HR_PROVIDERS = ["rippling", "bamboohr", "deel", "personio"] as const satisfies readonly Schemas["ConnectorProvider"][];
 
-/** The lists of accounts, in the order the Source tab shows them: what needs an answer first. */
-export const SOURCE_VIEWS = ["to_confirm", "left_out", "people", "left"] as const satisfies readonly SourceView[];
 export type SourceView = operations["listPeopleSourceAccounts"]["parameters"]["query"]["view"];
 
 const ACCOUNT_STATES = ["active", "not_started", "suspended", "deleted"] as const satisfies readonly Schemas["PeopleSourceAccountState"][];

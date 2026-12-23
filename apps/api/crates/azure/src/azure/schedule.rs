@@ -16,7 +16,7 @@ use super::{
 use crate::checks;
 use crate::connector_contract::{
     Provider,
-    schedule::{LEASE_SECONDS, POLL_INTERVAL},
+    schedule::{LEASE_SECONDS, POLL_INTERVAL, hours_after_run},
 };
 
 /// Serializes run starts of one workspace across server instances.
@@ -65,7 +65,7 @@ async fn claim_due_after(
     lock(&mut tx, &config.workspace).await?;
     let fence = changed_at(&mut tx, &config.workspace).await?;
     close_expired(&mut tx, config).await?;
-    let id = sqlx::query_scalar(
+    let id = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO azure_runs (workspace_id, lease_expires_at)
          SELECT schedule.workspace_id, statement_timestamp() + make_interval(secs => $3)
          FROM azure_check_schedules schedule
@@ -75,14 +75,15 @@ async fn claim_due_after(
              WHERE workspace_id = $1
                AND (finished_at IS NULL
                     OR (started_at > statement_timestamp()
-                            - make_interval(hours => schedule.interval_hours)
+                            - make_interval(hours => {})
                         AND (id = $4 AND NOT complete AND finished_at >= lease_expires_at)
                             IS NOT TRUE)))
            AND NOT EXISTS (
              SELECT 1 FROM connector_inventory
              WHERE workspace_id = $1 AND provider = $2 AND disconnected_at IS NOT NULL)
          RETURNING id",
-    )
+        hours_after_run()
+    )))
     .bind(&config.workspace)
     .bind(Provider::Azure.as_str())
     .bind(f64::from(LEASE_SECONDS))
@@ -213,24 +214,27 @@ async fn close_expired(connection: &mut PgConnection, config: &Config) -> Result
     .map(|done| done.rows_affected())
 }
 
-/// When the next scheduled run is due: one interval after the latest start. None while the
+/// When the next scheduled run is due, [`hours_after_run`] after the latest start. None while the
 /// schedule is off or was never set up.
 pub async fn next_run_at(
     connection: &mut PgConnection,
     config: &Config,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
-        "SELECT COALESCE(
-                    (SELECT max(started_at) FROM azure_runs WHERE workspace_id = $1)
-                        + make_interval(hours => schedule.interval_hours),
+    Ok(
+        sqlx::query_scalar::<_, Option<DateTime<Utc>>>(sqlx::AssertSqlSafe(format!(
+            "SELECT COALESCE(
+                    (SELECT max(started_at + make_interval(hours => {})) FROM azure_runs
+                     WHERE workspace_id = $1),
                     statement_timestamp())
          FROM azure_check_schedules schedule
          WHERE schedule.workspace_id = $1 AND schedule.enabled",
+            hours_after_run()
+        )))
+        .bind(&config.workspace)
+        .fetch_optional(connection)
+        .await?
+        .flatten(),
     )
-    .bind(&config.workspace)
-    .fetch_optional(connection)
-    .await?
-    .flatten())
 }
 
 /// The workspace's schedule as an operator saved it: whether it is on and its interval.

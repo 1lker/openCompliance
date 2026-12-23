@@ -6,7 +6,6 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Check, WorkspaceAccess } from "../api";
-import { readsCloudTargets } from "../connectors/providerDisplay";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { CloseDecisionDialog } from "../remediation/CloseDecisionDialog";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
@@ -24,6 +23,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import { WrittenText } from "../ui/WrittenText";
+import { isScopeDecision } from "../connectors/providerDisplay";
 import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationTask } from "./transport";
@@ -276,7 +276,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
       {(task === null || failedAgain) && (
         <Text as="p" color="secondary">
           {outOfScope
-            ? t(check.source && readsCloudTargets(check.source.provider) ? "controls-frameworks:sourceLeftNoFix" : "controls-frameworks:outOfScopeNoFix")
+            ? t(isScopeDecision(check) ? "controls-frameworks:outOfScopeNoFix" : "controls-frameworks:sourceLeftNoFix")
             : t(mayAssign ? "connectors.noOneOwnsTheFixYetAssign" : "connectors.noOneOwnsTheFixYetOperators")}
         </Text>
       )}

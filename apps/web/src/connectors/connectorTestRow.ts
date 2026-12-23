@@ -30,6 +30,8 @@ export type ConnectorTestRow = {
   /** Why the result is what it is, where the page works it out itself (`rowReason`). */
   reason?: string | null;
   coverage?: Coverage | null;
+  /** The provider permissions the test reads with, where the page's notice speaks of some of them. */
+  permissions?: readonly string[];
   coverageReasons?: readonly CoverageReason[];
   unsetSettings?: readonly string[];
   overlappingSettings?: readonly string[];

@@ -55,7 +55,7 @@ pub const ENCRYPTION_CATALOG: CatalogRule = CatalogRule {
         checks: "Reads every host from GET /api/v1/fleet/hosts, page by page, and the disk_encryption_enabled value Fleet reports for each computer. Never calls disk encryption key, recovery lock, or other secret endpoints.",
         passes_when: "At least one computer is in scope, the host listing completed, and every computer in scope was seen within the operator's window and reports disk encryption enabled.",
         fails_when: "Any computer in scope that was seen within the operator's window reports disk encryption disabled.",
-        insufficient_when: "The API token file is unreadable, the token was refused (401), the user lacks the Observer role (403), requests were rate limited or a page failed, the Last seen window is unset, no computer is in scope, or a computer in scope has an unknown platform, was not seen within the window, or does not report its disk encryption.",
+        insufficient_when: "The API token file is unreadable, the token was refused (401), the user lacks the Observer role (403), requests were rate limited or a page failed, the Last seen window is unset, no computer is in scope, or a computer in scope has an unknown platform, was not seen within the window, has a last-seen time in the future, or does not report its disk encryption.",
         ..RuleVersion::BASE
     }],
 };
@@ -344,7 +344,7 @@ pub enum EncryptionStanding {
     NotEncrypted,
     /// In scope, seen within the window, Fleet reports no disk encryption state.
     NotReported,
-    /// In scope, never seen or last seen before the window.
+    /// In scope, never seen, last seen before the window, or a last-seen time in the future.
     Stale,
     /// Fleet reported no platform, or one this check does not recognize.
     PlatformUnknown,
@@ -519,6 +519,15 @@ fn standing(
             format!("Undecided: operator parameter {LAST_SEEN_WINDOW_PARAMETER} is not set."),
         );
     };
+    if host
+        .seen_time
+        .is_some_and(|contact| device_roster::is_future_contact(contact, inputs.observed_at))
+    {
+        return (
+            EncryptionStanding::Stale,
+            device_roster::FUTURE_CONTACT_REASON.to_owned(),
+        );
+    }
     let recent = host
         .seen_time
         .is_some_and(|seen| inputs.observed_at - seen <= Duration::days(i64::from(days)));
@@ -674,7 +683,7 @@ pub fn assess(inputs: &Inputs) -> EncryptionAssessment {
         (
             Outcome::InsufficientEvidence,
             format!(
-                "{undecided} of {in_scope} computers in scope are undecided (not seen within the window, no encryption report, or unknown platform)."
+                "{undecided} of {in_scope} computers in scope are undecided (not seen within the window, a last-seen time in the future, no encryption report, or unknown platform)."
             ),
         )
     } else {
@@ -771,8 +780,8 @@ struct EncryptionJudged {
     /// Computers in scope with a last-seen time that report encryption disabled.
     failing: u32,
     newest_failing_seen_at: Option<DateTime<Utc>>,
-    /// Hosts that are undecided whatever the window: unknown platform, never seen, or no
-    /// encryption report.
+    /// Hosts that are undecided whatever the window: unknown platform, never seen, a
+    /// last-seen time in the future, or no encryption report.
     undecided: u32,
 }
 
@@ -794,7 +803,10 @@ impl EncryptionJudged {
                 }
                 Err(_) => continue,
             }
-            let Some(seen) = host.seen_time else {
+            let Some(seen) = host
+                .seen_time
+                .filter(|seen| !device_roster::is_future_contact(*seen, inputs.observed_at))
+            else {
                 judged.undecided = judged.undecided.checked_add(1)?;
                 continue;
             };

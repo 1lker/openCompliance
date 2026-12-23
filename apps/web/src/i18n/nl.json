@@ -43,7 +43,6 @@
     "proceed": "Doorgifte voortzetten",
     "suspend": "Doorgifte opschorten",
     "invalid": "Vul dit veld in.",
-    "invalidRisk": "Beschrijf het restrisico in maximaal 16.000 tekens.",
     "failed": "Kan de beoordelingen van de doorgiften niet laden.",
     "savingFailed": "Kan de beoordeling niet vastleggen. Probeer het opnieuw.",
     "stale": "De leveranciersgegevens zijn gewijzigd. Open de nieuwste versie van het leveranciersrecord voordat je akkoord gaat.",
@@ -657,13 +656,8 @@
     "failed": "Kan de wijzigingen niet opslaan. Probeer het opnieuw.",
     "load": "Kan governancerecords niet laden",
     "missing": "Record niet beschikbaar in deze werkruimte",
-    "placeholder": "Risico’s doorzoeken",
-    "emptyList": "Voeg eerst een risico toe onder Risico’s.",
-    "noMatch": "Geen overeenkomende risico’s.",
-    "moreMatch": "Typ een groter deel van de risicotitel om de lijst te verfijnen.",
     "loadFailed": "Kan risico’s niet laden.",
-    "basics": "Basisgegevens",
-    "ownershipAndLinks": "Eigenaarschap en koppelingen"
+    "basics": "Basisgegevens"
   },
   "cookies": {
     "publicationEvent": "Cookiebanner gepubliceerd",

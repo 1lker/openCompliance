@@ -76,7 +76,7 @@ The check reads every device and decides each one in this order:
 - Only what Rippling states excludes a device. One Rippling says is unmanaged, one whose lifecycle state is other than `ACTIVE`, and one on a platform outside the platforms in scope configured on the test's Settings page are out of scope and not listed.
 - While a parameter is not set, every other device is **Not decided**.
 - A device Rippling does not say is managed is **Management not reported**, one with no lifecycle state is **Lifecycle not reported**, and one with no platform, or one the connector does not know, is **Unknown platform**.
-- A device that last synced longer ago than the sync window, or never, is **Sync too old**, whatever encryption state it reports.
+- A device that last synced longer ago than the sync window, never, or on a date in the future is **Sync too old**, whatever encryption state it reports.
 - Otherwise a device that reports its disk encrypted is **Encrypted**, one that reports it not encrypted is **Not encrypted**, and one that reports no state is **No encryption state**.
 
 While a parameter is not set, the run is insufficient evidence. Otherwise it fails when any device in scope is not encrypted, even if another part was incomplete. It passes when every device in scope is encrypted, the worker and device listings were read in full, and at least one device is in scope. Anything else is insufficient evidence.
