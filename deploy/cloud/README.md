@@ -141,17 +141,16 @@ Open a shell on the server and run `sudo opencompliance help`:
 ### Settings
 
 The install writes its settings to `/etc/opencompliance/deploy.env`. Add your own Open Compliance
-settings, such as SMTP for email invitations or single sign-on, to
+settings, such as shared sign-in with OIDC, to
 `/var/lib/opencompliance/settings.env` (one `NAME=value` per line, see
 [Self-hosting](../../docs/self-hosting.md)) and run `sudo opencompliance update` to apply them. The file is on the data
-disk, so it is kept across updates and a replaced server.
+disk, so it is kept across updates and a replaced server. Email needs no setting here: an administrator sets it
+up under **Settings > Notifications > Channels > Email** ([Set up email in Settings](../../docs/notifications.md#set-up-email-in-settings)).
 
 An administrator can connect every connector from its own page in the app
 ([Connect from the app](../../docs/connector-setup.md#connect-from-the-app)); the installed server already has
 the encryption secret that needs, and nothing below is required for it. Connectors start with invitation-link
-sign-in too, and an administrator can run them by hand. Scheduled GitHub and Google Workspace collection runs
-only with shared sign-in (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings in `settings.env`), and
-`check-deployment` without `--live` reports a connector set in `settings.env` as failed until then.
+sign-in too, and their scheduled collection works with either sign-in method.
 
 To set a connector up on the server instead, with its secret in a file (see
 [Connector setup](../../docs/connector-setup.md)):

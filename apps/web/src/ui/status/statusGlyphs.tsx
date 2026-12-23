@@ -55,4 +55,6 @@ export const statusGlyphs = {
   "oc:glyphLevelLow": <Glyph>{levelBars(1)}</Glyph>,
   "oc:glyphLevelMedium": <Glyph>{levelBars(2)}</Glyph>,
   "oc:glyphLevelHigh": <Glyph>{levelBars(3)}</Glyph>,
+  /** The level above high: a filled square with an exclamation mark, a shape no state uses. */
+  "oc:glyphLevelCritical": <Glyph><rect x="1.25" y="1.25" width="13.5" height="13.5" rx="3.5" /><path d="M8 4.6v4M8 11.3v.01" {...sign} /></Glyph>,
 } as const;
