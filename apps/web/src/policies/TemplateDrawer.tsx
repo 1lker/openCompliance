@@ -36,6 +36,7 @@ import {
 import { planTemplate, type SkippedControl } from "./templatePlan";
 import type { PolicyTemplate } from "./templatesTransport";
 import { normalizePolicyDraft, writePolicy, type PolicyDraft, type PolicyRevision, type TemplateStart } from "./transport";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 /** A list read through the query cache, as the drawer needs it. */
 export type TemplateRead<T> = { data: T | undefined; status: string; refetch: () => void };
@@ -172,12 +173,11 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
 
   const normalizedDraft = template ? normalizePolicyDraft(resolvedTitle, resolvedContent) : undefined;
 
-  const missing = !templates.data
+  const blocked = !templates.data
     ? (failed(templates) ? t("policies.templatesUnavailable") : t("policies.loadingTheTemplates"))
-    : !template ? t("policies.chooseTemplateRequired")
+    : !template ? undefined
       : !plan ? (failed(library) ? t("policies.controlsUnavailable") : t("policies.loadingTheControls"))
-        : loadingProfile ? t("policies.profileFill.loading")
-        : !normalizedDraft ? t("policies.enterAPolicyTitleAndPolicyText") : "";
+        : loadingProfile ? t("policies.profileFill.loading") : undefined;
 
   const failedReads: { label: string; read: TemplateRead<unknown> }[] = [
     ...(failed(templates) ? [{ label: "templates", read: templates }] : []),
@@ -270,10 +270,12 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(!template ? ["template", t("policies.chooseTemplateRequired")]
+    : normalizedDraft ? null : ["draft", t("policies.enterAPolicyTitleAndPolicyText")], isOpen);
   return (
     <FormDrawer isOpen={isOpen} title={t("policies.startFromATemplate")} size="wide" isDirty={chosen !== initialId || hasEdits}
       onClose={onClose} onSubmit={() => void submit()} submitLabel={t("policies.createDraft")} isSubmitting={create.isPending}
-      disabledReason={missing || undefined} error={error || undefined}>
+      onMissing={showMissing} disabledReason={blocked} error={error || undefined}>
       <ContentStack>
       {loadFailure && (
         <PageFailure
@@ -283,7 +285,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
           onRetry={canRetry ? () => failedReads.forEach(({ read }) => read.refetch()) : undefined}
         />
       )}
-      <Selector label={t("policies.template")} options={options} value={chosen}
+      <Selector label={t("policies.template")} status={missingStatus("template")} options={options} value={chosen}
         onChange={(value) => selectTemplate(value ?? undefined)}
         hasSearch searchPlaceholder={t("policies.searchTemplatesByTitle")} isDisabled={create.isPending || !templates.data}
         isLoading={!templates.data && !failed(templates)}
@@ -337,6 +339,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
           onContentChange={handleContentChange}
         />
       )}
+      <MissingNote status={missingStatus("draft")} />
     </FormDrawer>
   );
 }

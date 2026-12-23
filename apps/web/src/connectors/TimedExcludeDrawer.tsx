@@ -7,6 +7,7 @@ import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** Current UTC calendar date (`YYYY-MM-DD`). */
 export function todayUtc(): string {
@@ -54,14 +55,10 @@ export function TimedExcludeDrawer({
 
   const today = todayUtc();
   const expiry = typeof expiresOn === "string" && isControlDate(expiresOn) ? expiresOn : "";
-  const disabledReason = !reason.trim()
-    ? t("connectors.giveAReasonForTheExclusion")
-    : !expiry
-      ? t("connectors.chooseTheLastDayTheExclusionCovers")
-      : expiry < today
-        ? t("connectors.theExclusionMustCoverTodayOrA")
-        : undefined;
 
+  const { showMissing, missingStatus } = useMissingInput(!reason.trim() ? ["reason", t("connectors.giveAReasonForTheExclusion")]
+    : !expiry ? ["until", t("connectors.chooseTheLastDayTheExclusionCovers")]
+      : expiry < today ? ["until", t("connectors.theExclusionMustCoverTodayOrA")] : null, isOpen);
   return (
     <FormDrawer
       size={size}
@@ -71,14 +68,14 @@ export function TimedExcludeDrawer({
       isSubmitting={busy}
       isDirty={reason.trim() !== initialReason.trim() || expiry !== initialExpiresOn}
       error={error || undefined}
-      disabledReason={disabledReason}
+      onMissing={showMissing}
       onSubmit={() => onSave(reason.trim(), expiry)}
       onClose={onClose}
     >
       <FormSection title={t("providers.common.exclusion")} description={subtitle ?? t("connectors.listedWithYourReasonUntilTheEnd")}>
       {subject}
       <TextArea
-        label={t("connectors.reason")}
+        label={t("connectors.reason")} status={missingStatus("reason")}
         value={reason}
         onChange={setReason}
         rows={3}
@@ -86,7 +83,7 @@ export function TimedExcludeDrawer({
         isDisabled={busy}
       />
       <DateField
-        label={t("connectors.excludedUntilUTC")}
+        label={t("connectors.excludedUntilUTC")} status={missingStatus("until")}
         value={expiresOn}
         onChange={setExpiresOn}
         isDisabled={busy}

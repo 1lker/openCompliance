@@ -754,14 +754,20 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         assert_eq!(health["insufficientChecks"], 0, "{health}");
         let kept: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM connector_repositories_left
-             WHERE workspace_id = $1 AND left_by_member_id = 'operator'
-               AND returned_at >= left_at AND dropped_at >= returned_at",
+             WHERE workspace_id = $1 AND returned_at IS NULL AND left_by_member_id IS NULL
+               AND provider IN ('gitlab', 'bitbucket', 'azure_devops')",
         )
         .bind(&workspace)
         .fetch_one(&pool)
         .await
         .unwrap();
-        assert_eq!(kept, 3, "who decided it, and when, stays");
+        assert_eq!(kept, 3, "gone with its account, which nobody decided");
+        // The next winner's results are on the same repositories.
+        sqlx::query("DELETE FROM connector_repositories_left WHERE workspace_id = $1")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
 
         // The same for a subscription, project or email domain that is no longer read, which nobody
         // decided.
@@ -908,11 +914,13 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         .await
         .unwrap();
         let before_change = chrono::Utc::now();
-        for (account, late, gone) in [
-            (former, false, vec![]),
-            (current, false, vec![former]),
-            (former, true, vec![former]),
-            (former, false, vec![current]),
+        // Back on the former account, a result that still doesn't pass is news again.
+        for (account, late, gone, told) in [
+            (former, false, vec![], true),
+            (current, false, vec![former], true),
+            (former, true, vec![former], false),
+            (former, false, vec![current], true),
+            (former, false, vec![current], false),
         ] {
             let started_at = if late {
                 before_change
@@ -926,8 +934,18 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             .unwrap();
             let result = google::result(&scope, started_at, chrono::Utc::now(), &[], None);
             let mut tx = pool.begin().await.unwrap();
-            store::record(&mut tx, &workspace, &result).await.unwrap();
+            let check = store::record(&mut tx, &workspace, &result).await.unwrap();
             tx.commit().await.unwrap();
+            let notices: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM notification_events
+                 WHERE workspace_id = $1 AND target_id = $2",
+            )
+            .bind(&workspace)
+            .bind(&check)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(notices == 1, told, "{account} late: {late}");
             let left: Vec<String> = sqlx::query_scalar(
                 "SELECT repository_id FROM connector_repositories_left
                  WHERE workspace_id = $1 AND provider = 'google_workspace'

@@ -114,7 +114,7 @@ export default function DocumentList({ access, page, onNavigateSearch, onAccessC
       <ContentStack>
         {records.page && items.length === 0 ? (
           <EmptyState variant="first-use" headingLevel={2} hint={canManage ? t("list.emptyHint") : t("list.emptyReader")}
-            action={canManage && <Button label={t("create.title")} variant="secondary" onClick={() => setCreating(true)} />}>
+            action={canManage && <Button data-create-action="true" label={t("create.title")} variant="secondary" onClick={() => setCreating(true)} />}>
             {t("list.empty")}
           </EmptyState>
         ) : items.length > 0 ? (

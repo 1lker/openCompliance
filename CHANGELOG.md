@@ -393,9 +393,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
   stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
   one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
-  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
-  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
-  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
+  After the update the number of failed tests can go down, a control held back only by such a failure can read
+  differently, and an open task on one offers "Close by decision". Upgrade applies migration
+  `0618_connector_accounts_left_behind`.
+- The same now holds for code hosts. When a GitLab, Bitbucket or Azure DevOps connection is moved to another host,
+  workspace or organization, no result of the old one counts, its repositories included; for GitHub, that starts when
+  the new account's repositories are listed, by a member or by the next scheduled run. A repository that a listing of
+  the same account leaves out keeps its results, because lost access looks the same. An Azure DevOps project list that
+  could not be read once holds its test back only until the list is read again. When an account, subscription, project,
+  domain or repository is read again and still fails, people are told again. The digest email says when a due task is
+  on a source nothing reads any more, so that it can be closed without proof. After the update the number of failed
+  tests can go down. Upgrade applies migration `0623_code_hosts_left_behind`.
 - Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
   administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
   read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
@@ -465,12 +473,31 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A cloud install's update removes the Open Compliance images that earlier updates replaced, except the last
   one. A server that follows `main` with automatic updates kept all of them until its disk was full and the app
   stopped.
+- The Activity log says more about each change. Reviews of a control and changes of a member's own notification choices
+  are recorded now, the review on the control's own Activity tab too. A row about a member names that member, and
+  shows the role, the name or the holder before and after where it was recorded. Turning AI assistant access on or
+  off, and creating, editing or completing a task, each has its own entry, and a task's entry opens the task. Events
+  from before the update keep the words they had. A link to one event opens it however many newer events there are.
+- A first setup no longer leaves the administrator without a way back in. Home and My work ask a member who came in
+  with a link, and has no password, passkey or connected sign-in provider, to set a password. The setup form
+  requires the work email that password belongs to, and the sign-in link page names the server command that gives the only administrator a
+  new code.
+- Connectors lists the tools chosen in the setup in an open group of their own, and a list with one group opens it.
+  The setup checklist asks for controls before the program scope and the applicability statement. Without a document
+  to choose, the document form opens on the upload.
+- The public demo prepares the work list Home shows when it starts, so Home no longer says "Could not load the queue"
+  on a small server.
+- The example workspace shows more: a security questionnaire that arrived as a customer's Excel file and is partly
+  answered, a Trust Center with the project's name, two documents about it and the status of SOC 2 (three parts),
+  ISO/IEC 27001 and GDPR, and two failing Google Workspace tests. An example that is already running gets them at its
+  next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
+- When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
+  before it reads the source again. It used to read it again every few minutes for as long as saving failed.
 - A test on Azure or Google Cloud reads "Insufficient evidence" while a subscription or project the connector is to read
   was never read, instead of "Passed" on the strength of the others, as for a selected repository. Of a Google
   Cloud organization these are the projects its last complete read found, and any found since, also when the run stopped
-  before it came to one. Passed tests, control figures and framework progress can drop until the next
-  run reads it.
-  Upgrade applies migration `0633_cloud_targets_never_read`.
+  before it came to one. Passed tests, control figures and framework progress can drop until the next run
+  reads it. Upgrade applies migration `0633_cloud_targets_never_read`.
 
 ## 0.2.0 (2026-12-23)
 

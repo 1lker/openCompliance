@@ -1,6 +1,7 @@
 import { evidenceText } from "./evidence/messages";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
@@ -27,6 +28,7 @@ export function EvidenceSignIn({
   returnTo,
   invitationCode,
   resetCode,
+  hostInstall = false,
 }: {
   onSuccess: () => void;
   showHeading?: boolean;
@@ -35,6 +37,8 @@ export function EvidenceSignIn({
   invitationCode?: string;
   /** The code of the password reset link the page was opened with. */
   resetCode?: string;
+  /** The one-step cloud install set the server up, so its commands are `sudo opencompliance ...`. */
+  hostInstall?: boolean;
 }) {
   const { t } = useTranslation();
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
@@ -117,7 +121,7 @@ export function EvidenceSignIn({
           secondary={formsSecondary} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={switched} />
       )}
       {method === "code" && !(passwordOffered && way !== "link") && (
-        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={formsSecondary}
+        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={formsSecondary} hostInstall={hostInstall}
           onUsePassword={passwordOffered ? () => switchTo("password") : undefined} takesFocus={switched} />
       )}
     </ContentStack>
@@ -212,8 +216,9 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode, se
   );
 }
 
-function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, onUsePassword, takesFocus }: {
+function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, hostInstall, onUsePassword, takesFocus }: {
   secondary: boolean;
+  hostInstall: boolean;
   headingLevel: 2 | 3;
   onSuccess: () => void;
   invitationCode?: string;
@@ -261,6 +266,14 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, 
               ? t("signIn.filled")
               : t("signIn.paste")}
           </Text>
+          {/* The only administrator has nobody to ask for a link: the server prints one. */}
+          {!fromLink && (
+            <Text as="p" color="secondary">
+              <Trans t={t} i18nKey="signIn.onlyAdministrator" components={{
+                command: <Code>{t(hostInstall ? "signIn.hostCodeCommand" : "signIn.codeCommand")}</Code>,
+              }} />
+            </Text>
+          )}
           <FormLayout defaultOptionality="required">
             <TextInput
               label={t("signIn.code")}

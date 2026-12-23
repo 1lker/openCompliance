@@ -358,7 +358,6 @@ export default function PublishDocumentDrawer({
   const selectedVersionRecord = version !== undefined
     ? versions.find((item) => item.version === version)
     : undefined;
-  const versionUnready = Boolean(chosen) && (versionsPending || versionsFailed || !selectedVersionRecord);
 
   const disabledReason = !canReadDocuments
     ? t("publish.permission")
@@ -368,25 +367,21 @@ export default function PublishDocumentDrawer({
         ? t("publish.reload")
         : noDocumentsInWorkspace
           ? t("publish.upload")
-          : !chosen
-            ? searchError
-              ? t("publish.searchAgain")
-              : t("publish.choose")
+          : searchError && !chosen
+            ? t("publish.searchAgain")
             : versionsPending
               ? t("publish.waitVersions")
               : versionsFailed
                 ? t("publish.reloadVersions")
                 : versionsMissing
                   ? t("publish.noVersions")
-                  : !selectedVersionRecord
-                    ? t("publish.selectVersion")
-                    : undefined;
+                  : undefined;
 
   const effectiveAccess: TrustCenterDocumentAccess = accessChoice
     ?? (chosen && (chosen.classification === "confidential" || chosen.classification === "restricted") ? "on_request" : "public");
 
   function submit() {
-    if (busy || disabledReason || versionUnready) return;
+    if (busy || disabledReason) return;
     const next = (!chosen ? { field: "documentId" as const, message: t("publish.select") } : null)
       ?? (chosen && !selectedVersionRecord
         ? { field: "version" as const, message: t("publish.versionRequired") }

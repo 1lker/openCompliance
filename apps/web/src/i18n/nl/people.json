@@ -179,7 +179,6 @@
     "withdrawItem": "De bevestiging voor {{name}} blijft geregistreerd maar telt niet meer mee. Het punt staat weer open.",
     "withdrawRemoval": "De bevestiging voor {{name}} blijft geregistreerd maar telt niet meer mee. De verwijdering staat weer open.",
     "auditSample": "Auditsteekproef",
-    "chooseASmallerFile": "Kies een bestand binnen de groottelimiet of verwijder het bestand.",
     "proof": "Bewijs",
     "proofHint": "Een schermafbeelding of export uit de beheerconsole van het systeem, maximaal {{size}}. Het bestand wordt opgeslagen als vertrouwelijk bewijsdocument.",
     "proofOptional": "Bewijs (optioneel)",
@@ -328,6 +327,7 @@
     "ownChecklist": "Je kunt je eigen checklist niet verwijderen. Vraag het aan iemand anders.",
     "dismissReason": "Reden",
     "dismissReasonExample": "Werkt hier al jaren, per ongeluk toegevoegd",
+    "reasonNeeded": "Vul een reden in.",
     "trackOffHint": "De stap wordt gesloten waar die nog open is. Die checklists tonen dat jij de stap hebt verwijderd."
   },
   "managerDialog": {
@@ -766,7 +766,6 @@
     "proofOptional": "Bewijs (optioneel)",
     "proofHint": "Een certificaat of een export uit de trainingstool van maximaal {{size}}. Het bestand wordt opgeslagen als vertrouwelijk bewijsdocument.",
     "proofTooLarge": "Dit bestand is groter dan {{size}}.",
-    "chooseASmallerFile": "Kies een kleiner bestand.",
     "proofRefused": "Dit bestandstype of deze bestandsgrootte wordt niet geaccepteerd. Kies een ander bestand.",
     "proofTitle": "Training voltooid: {{person}}, {{title}}",
     "activity": "Activiteit",
@@ -1218,6 +1217,7 @@
     "worksHereHint": "Bijvoorbeeld iemand met verlof. We vragen het opnieuw als het account verandert.",
     "notAPerson": "Geen persoon van dit bedrijf",
     "notAPersonHint": "Een gedeeld postvak, een serviceaccount of een gast. Het blijft buiten de lijst.",
+    "chooseAnswer": "Kies een antwoord.",
     "lastDay": "Laatste dag",
     "lastDayEach": "De laatste dag van elke persoon is de al geregistreerde dag, of de dag waarop het account werd geblokkeerd of verwijderd.",
     "reviewAccounts": "Accounts bekijken",

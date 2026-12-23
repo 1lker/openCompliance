@@ -27,12 +27,14 @@ mod program;
 mod program_content;
 mod prowler;
 mod public_signals;
+mod questionnaires;
 mod samples;
 pub(crate) mod switch;
 mod templates;
 mod test_owner;
 #[cfg(test)]
 mod tests;
+mod trust_center;
 
 /// Private evidence directory of the example when `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY` is
 /// unset: the image's `/var/lib/open-compliance/evidence`, under the working directory, which
