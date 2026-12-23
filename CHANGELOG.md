@@ -450,6 +450,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Keyboard and screen reader use: the focus no longer gets lost after you save an answer in a security questionnaire,
   fill its answers, or switch between the password and the sign-in link, and first setup moves it to a missing name. A
   screen reader hears the column name before each fact in a list, and which questionnaire fields are optional.
+- Files downloaded in Safari stay available while it asks whether to allow downloads from the site, also the private key
+  of a new GitHub App and the import templates for changes and vulnerabilities.
 
 ## 0.2.0 (2026-12-23)
 

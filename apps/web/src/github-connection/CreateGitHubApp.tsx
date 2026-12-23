@@ -20,6 +20,7 @@ import { connectorText } from "../connectors/connectorText";
 import { NoEncryptionSecretBanner } from "../connectors/NoEncryptionSecretBanner";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { apiErrorCode } from "../shared/apiError";
+import { saveBlob } from "../shared/download";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -112,12 +113,7 @@ function CreatedAppDrawer({ app, scope, onClose }: { app: CreatedApp; scope: Rep
     },
   });
   function download() {
-    const url = URL.createObjectURL(new Blob([app.privateKey], { type: "application/x-pem-file" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = keyFile;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveBlob(new Blob([app.privateKey], { type: "application/x-pem-file" }), keyFile);
     setSaved(true);
   }
   function copyKey() {
