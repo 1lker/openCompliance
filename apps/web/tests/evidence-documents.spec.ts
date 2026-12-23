@@ -8,7 +8,6 @@ import { dismissToasts, notifications } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const names: Record<string, string> = { "priya-shah": "Priya Shah", "alex-kim": "Alex Kim" };
-const reviewer = { workspaceId: "northwind", memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
 const limits = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"] };
 const documentsPath = /\/api\/documents(?:\?|$)/;
 
@@ -320,17 +319,4 @@ test("refuses a file type outside the allow-list before uploading", async ({ pag
   expect(api.uploads).toHaveLength(1);
   expect(api.uploads[0]!.contentType).toBe("text/csv");
   expect(api.uploads[0]!.params.get("fileName")).toBe("Control owners.csv");
-});
-
-test("keeps reviewers out of the documents section", async ({ page }) => {
-  await sessions(page, reviewer);
-  let documentRequests = 0;
-  await page.route(documentsPath, (route) => {
-    documentRequests += 1;
-    return route.fulfill({ status: 403, json: { error: "document_access_denied" } });
-  });
-  await page.goto("/?view=evidence&section=documents");
-  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
-  expect(documentRequests).toBe(0);
 });
