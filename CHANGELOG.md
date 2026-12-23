@@ -312,7 +312,7 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   open, and when an incident's follow-up or a corrective action is given to them.
 - A check that could not be decided is no longer announced as failed: it has a notice of its own, which says that
   the evidence was insufficient and opens those checks. Program managers are told when the lead auditor completes
-  an audit. Upgrade applies migration `0592_audit_completed_notice`.
+  an audit. Upgrade applies migration `0596_audit_completed_notice`.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
   its token expires or an administrator hands it to another member.
