@@ -18,7 +18,7 @@ import { inboxKeys } from "../inbox/transport";
 import { ControlScopeError } from "../controls/transport";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { ApiError, apiErrorCode } from "../shared/apiError";
-import { withRequestTimeout } from "../shared/timeouts";
+import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -70,7 +70,7 @@ function emptyTab(tab: QuestionTab, open: boolean): { title: string; description
   return { title: translate("questionnaires.noApproved"), description: translate("questionnaires.noApprovedHint") };
 }
 
-/** Whether the customer's file takes only the choice of an answer, as it has no cell for the text beside it. */
+/** Whether the customer's file takes only the choice of an answer, as it has no place for the text beside it. */
 function isTextLeftOut({ answerPlace, choice, answer }: SecurityQuestion): boolean {
   return Boolean(answerPlace && !hasCommentPlace(answerPlace) && choice && answer && choice !== answer);
 }
@@ -196,7 +196,7 @@ export default function QuestionnaireRecord({
 
   const { questionnaire, questions } = detail;
   const hasFile = questionnaire.originalName !== null;
-  /** Answers the customer's file gets, whole: approved, with a cell for the choice and for the text beside it. */
+  /** Answers the customer's file gets, whole: approved, with a place for the choice and for the text beside it. */
   const placed = questions.filter((question) => question.state === "approved" && question.answerPlace);
   const written = placed.filter((question) => !isTextLeftOut(question)).length;
   /** Questions whose answer has no sure place in the customer's file. */
@@ -291,20 +291,21 @@ export default function QuestionnaireRecord({
     if (exporting) return;
     setExporting(format);
     try {
-      const signal = withRequestTimeout();
-      const { blob, filename, sent } = await exportQuestionnaire(access, questionnaireId, format, signal).then(
+      // Writing the answers into a file takes longer than a read, and each file has its own time.
+      const exported = (kind: "csv" | "file") => exportQuestionnaire(access, questionnaireId, kind, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS));
+      const { blob, filename, sent } = await exported(format).then(
         (file) => ({ ...file, sent: format }),
         // An email can always go with the answers as rows.
         async (error: unknown) => {
           if (!reply || format === "csv" || !(error instanceof ApiError) || error.status !== 503) throw error;
-          return { ...await exportQuestionnaire(access, questionnaireId, "csv", signal), sent: "csv" as const };
+          return { ...await exported("csv"), sent: "csv" as const };
         },
       );
       if (reply && !open && questionnaire.requesterEmail) {
         const attachments: Parameters<typeof replyDraft>[3] = [{ format: sent, answers: blob }];
-        // What the customer's file has no cell for goes along as CSV.
+        // What the customer's file has no place for goes along as CSV.
         const partly = sent === "file" && written < questions.length;
-        if (partly) attachments.push({ format: "csv", answers: (await exportQuestionnaire(access, questionnaireId, "csv", signal)).blob });
+        if (partly) attachments.push({ format: "csv", answers: (await exported("csv")).blob });
         const message = sent === "csv" ? "questionnaires.message" : partly ? "questionnaires.messageBoth" : "questionnaires.messageFile";
         const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"), t(message), attachments);
         saveBlob(draft, t("questionnaires.draftName"));

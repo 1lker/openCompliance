@@ -9117,6 +9117,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same request sent again within two minutes: the first is returned and nothing is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Request recorded",
             "content": {
@@ -56367,7 +56377,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order",
+            "description": "Per kind: how many controls, open risks, evidence requests waiting for a submission, open remediation tasks, open corrective actions and policies in use the member owns, whether the member may own that kind, and up to 30 of them in ID order; and how many other records in use or open, which a handover does not move, the member owns",
             "content": {
               "application/json": {
                 "schema": {
@@ -83745,7 +83755,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields or sheets, a file that is not an Excel workbook, a Word document or CSV (questionnaire_file_unreadable), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
+            "description": "Invalid fields or sheets, a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long)",
             "content": {
               "application/json": {
                 "schema": {
@@ -83836,7 +83846,7 @@
         },
         "responses": {
           "200": {
-            "description": "Every sheet of the file, where its questions were found and how many there are; nothing is stored",
+            "description": "Every sheet of the file or the form of a PDF, where its questions were found and how many there are; nothing is stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -83846,7 +83856,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or a file that is not an Excel workbook, a Word document or CSV (questionnaire_file_unreadable)",
+            "description": "Invalid fields, or a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84010,7 +84020,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The customer's own Excel or Word file with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it",
+            "description": "The customer's own Excel file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it",
             "content": {
               "application/octet-stream": {
                 "schema": {
@@ -84320,7 +84330,7 @@
             }
           },
           "400": {
-            "description": "Invalid answer or choice, or approving no answer or a question with choices without one",
+            "description": "Invalid answer or choice, or approving no answer, one longer than the customer's file takes, or a question with choices without one",
             "content": {
               "application/json": {
                 "schema": {
@@ -108962,89 +108972,46 @@
           },
           {
             "type": "object",
-            "description": "A cell of a table in a Word document, or the content control in it.",
+            "description": "A form field of a PDF. It takes the text, or the choice when it offers any.",
             "required": [
-              "table",
-              "row",
-              "column",
-              "commentColumn",
-              "header",
-              "commentHeader",
+              "name",
+              "page",
+              "maxLength",
               "replaces",
               "kind"
             ],
             "properties": {
-              "column": {
-                "type": "integer",
-                "format": "int32",
-                "description": "The column, from 0.",
-                "minimum": 0
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "field"
+                ]
               },
-              "commentColumn": {
+              "maxLength": {
                 "type": [
                   "integer",
                   "null"
                 ],
                 "format": "int32",
+                "description": "The most characters it takes.",
                 "minimum": 0
               },
-              "commentHeader": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "header": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The header above the cell."
-              },
-              "kind": {
+              "name": {
                 "type": "string",
-                "enum": [
-                  "table_cell"
-                ]
+                "description": "The field's full name in the form."
+              },
+              "page": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The page it is on, from 1.",
+                "minimum": 0
               },
               "replaces": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The start of the text the cell already has, which the answer replaces."
-              },
-              "row": {
-                "type": "integer",
-                "format": "int32",
-                "description": "The row, from 1.",
-                "minimum": 0
-              },
-              "table": {
-                "type": "string",
-                "description": "The table's name: the line above it, or `#` and its number."
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "The empty paragraph below a question written as text in a Word document, or a new one.",
-            "required": [
-              "question",
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "below"
-                ]
-              },
-              "question": {
-                "type": "integer",
-                "format": "int32",
-                "description": "The question among the written ones, from 1.",
-                "minimum": 0
+                "description": "The start of the text or the choice the field already has, which the answer replaces."
               }
             }
           }
@@ -129286,7 +129253,7 @@
           },
           "file": {
             "type": "string",
-            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a Word document\n(.docx) or CSV text."
+            "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a PDF\nwith form fields or CSV text."
           },
           "fileName": {
             "type": [
@@ -129313,7 +129280,7 @@
             "items": {
               "$ref": "#/components/schemas/QuestionnaireSheetChoice"
             },
-            "description": "The sheets to read and where their questions are, as a preview found them or the person\nchanged them. Absent reads every sheet with a question header (or, when none has one,\nevery plain list of questions)."
+            "description": "The sheets to read and where their questions are, as a preview found them or the person\nchanged them. Absent reads every sheet with a question header (or, when none has one,\nevery plain list of questions). A PDF has none."
           },
           "title": {
             "type": "string"
@@ -142652,6 +142619,7 @@
           "questionnaire_file_unreadable",
           "questionnaire_has_no_questions",
           "questionnaire_not_ready",
+          "questionnaire_pdf_has_no_fields",
           "questionnaire_text_too_long",
           "rate_limited",
           "rationale_required",
@@ -176823,6 +176791,38 @@
           "custom"
         ]
       },
+      "OtherOwnedKind": {
+        "type": "string",
+        "description": "A kind of record a member can own that a handover does not move: its owner is changed on its own\npage. Work whose owner cannot be changed, an incident's follow-up or a management review's\naction, is not one: once its owner left it waits in the program managers' work queue.",
+        "enum": [
+          "vendor",
+          "processing_activity",
+          "data_subject_request",
+          "incident",
+          "vulnerability",
+          "risk_treatment_action",
+          "audit_request",
+          "task",
+          "asset"
+        ]
+      },
+      "OtherOwnedWork": {
+        "type": "object",
+        "description": "How many records of a kind that a handover does not move a member owns.",
+        "required": [
+          "kind",
+          "total"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/OtherOwnedKind"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "OtherRevisionEvidence": {
         "type": "object",
         "description": "Evidence records that cover a period but were recorded on another control revision than the\none the period is judged by. Records on a later revision count for the period; records on an\nearlier revision never do.",
@@ -177098,7 +177098,8 @@
         "required": [
           "access",
           "memberId",
-          "groups"
+          "groups",
+          "otherWork"
         ],
         "properties": {
           "access": {
@@ -177112,6 +177113,13 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "otherWork": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherOwnedWork"
+            },
+            "description": "What else in use or open the member owns that a handover does not move, by kind; only kinds\nthey own something of. Empty when the request names one kind."
           }
         }
       },
@@ -186138,7 +186146,7 @@
         "properties": {
           "file": {
             "type": "string",
-            "description": "The file, base64-encoded: an Excel workbook (.xlsx), a Word document\n(.docx) or CSV text."
+            "description": "The file, base64-encoded: an Excel workbook (.xlsx), a PDF with form fields or CSV text."
           },
           "memberId": {
             "type": "string"
@@ -190823,6 +190831,31 @@
           "no_storage"
         ]
       },
+      "QuestionnaireFormPreview": {
+        "type": "object",
+        "description": "What the form fields of a PDF ask.",
+        "required": [
+          "questionCount",
+          "withoutField",
+          "unnamedFields"
+        ],
+        "properties": {
+          "questionCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unnamedFields": {
+            "type": "integer",
+            "description": "Fields that do not say what they ask, so they are not read as questions.",
+            "minimum": 0
+          },
+          "withoutField": {
+            "type": "integer",
+            "description": "How many of them have no field an answer can go into, when the file can be given back.",
+            "minimum": 0
+          }
+        }
+      },
       "QuestionnaireSheetChoice": {
         "type": "object",
         "description": "A sheet to read and where its questions are.",
@@ -190885,7 +190918,6 @@
         "description": "One sheet of a questionnaire file, as an upload would read it.",
         "required": [
           "name",
-          "tableNumber",
           "headerRow",
           "questionColumn",
           "sectionColumn",
@@ -190938,7 +190970,7 @@
           },
           "name": {
             "type": "string",
-            "description": "The sheet's name; in a Word document the line above a table. Empty for CSV text, and for\nthe questions a document asks outside its tables."
+            "description": "The sheet's name; empty for CSV text."
           },
           "problem": {
             "oneOf": [
@@ -190975,15 +191007,6 @@
               "null"
             ],
             "format": "int32",
-            "minimum": 0
-          },
-          "tableNumber": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The number of a Word document's table, when no line above names it.",
             "minimum": 0
           },
           "withoutCell": {
@@ -203486,7 +203509,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AnswerPlace",
-                "description": "Where the answer goes in the customer's file. Null when the file has no cell for it."
+                "description": "Where the answer goes in the customer's file. Null when the file has no place for it."
               },
               {
                 "type": "null"
@@ -203773,10 +203796,11 @@
       },
       "SecurityQuestionnairePreview": {
         "type": "object",
-        "description": "The sheets of a questionnaire file.",
+        "description": "The sheets of a questionnaire file, or its form.",
         "required": [
           "access",
           "sheets",
+          "form",
           "fileProblem"
         ],
         "properties": {
@@ -203794,11 +203818,23 @@
               }
             ]
           },
+          "form": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireFormPreview",
+                "description": "The form of a PDF; null for any other file."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "sheets": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuestionnaireSheetPreview"
-            }
+            },
+            "description": "Empty for a PDF."
           }
         }
       },
@@ -211235,7 +211271,7 @@
           },
           "file": {
             "type": "string",
-            "description": "Base64 of a CSV or XLSX file, up to 1 MiB before encoding."
+            "description": "Base64 of a CSV or XLSX file or a PDF with form fields, up to 1 MiB before encoding."
           },
           "fileName": {
             "type": "string"

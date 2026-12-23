@@ -6,13 +6,13 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
-use open_compliance_parsers::evidence_documents::file_type::{DOCX, XLSX, name_matches};
+use open_compliance_parsers::evidence_documents::file_type::{DOCX, PDF, XLSX, name_matches};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 
 use super::{
-    QuestionnaireFileProblem, SecurityQuestionState, document, hex, parse, read_questionnaire,
-    read_questions, workbook,
+    QuestionnaireFileProblem, SecurityQuestionState, document, form, hex, parse,
+    read_questionnaire, read_questions, workbook,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, errors,
@@ -97,16 +97,10 @@ impl Uploaded {
             problem = Some(QuestionnaireFileProblem::NoAnswerCells);
         }
         asked.resize_with(questions.len(), workbook::Asked::default);
-        let (media_type, extension) = if is_document {
-            (DOCX, ".docx")
+        let name = if is_document {
+            named(name, DOCX, ".docx")
         } else {
-            (XLSX, ".xlsx")
-        };
-        let name = if name_matches(media_type, &name) {
-            name
-        } else {
-            let kept: String = name.chars().take(NAME_MAX - extension.len()).collect();
-            format!("{kept}{extension}")
+            named(name, XLSX, ".xlsx")
         };
         Self {
             digest,
@@ -116,6 +110,66 @@ impl Uploaded {
             asked,
             problem,
         }
+    }
+
+    /// The questions of a PDF's form and the fields their answers go into.
+    pub fn from_form(
+        bytes: Vec<u8>,
+        name: String,
+        form: form::Form,
+    ) -> Result<Self, parse::ParseFailure> {
+        let problem = form_problem(&form, true);
+        let texts = form::questions(&form)?;
+        let (questions, asked) = texts
+            .into_iter()
+            .zip(form.questions)
+            .map(|(question, found)| {
+                let question = parse::ParsedQuestion {
+                    section: None,
+                    question,
+                    spot: None,
+                };
+                (question, found.asked)
+            })
+            .unzip();
+        Ok(Self {
+            digest: hex(&Sha256::digest(&bytes)),
+            bytes,
+            name: named(name, PDF, ".pdf"),
+            questions,
+            asked,
+            problem,
+        })
+    }
+}
+
+/// Why no answer could be written into the form.
+pub(super) fn form_problem(
+    form: &form::Form,
+    keeps_files: bool,
+) -> Option<QuestionnaireFileProblem> {
+    if !form.is_returnable {
+        Some(QuestionnaireFileProblem::Unsafe)
+    } else if form
+        .questions
+        .iter()
+        .all(|question| question.asked.place.is_none())
+    {
+        Some(QuestionnaireFileProblem::NoAnswerCells)
+    } else if !keeps_files {
+        Some(QuestionnaireFileProblem::NoStorage)
+    } else {
+        None
+    }
+}
+
+/// The name a kept file is given back under: with the extension of what it is.
+fn named(name: String, media_type: &str, extension: &str) -> String {
+    if name_matches(media_type, &name) {
+        name
+    } else {
+        let kept: String = name.chars().take(NAME_MAX - extension.len()).collect();
+        format!("{kept}{extension}")
     }
 }
 
@@ -218,7 +272,7 @@ pub async fn discard(state: &AppState, digest: String) {
     operation_id = "downloadAnsweredSecurityQuestionnaire",
     params(("id" = String, Path, description = "Security questionnaire ID")),
     responses(
-        (status = 200, description = "The customer's own Excel or Word file with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it", body = Vec<u8>, content_type = "application/octet-stream"),
+        (status = 200, description = "The customer's own Excel or Word file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it", body = Vec<u8>, content_type = "application/octet-stream"),
         (status = 400, description = "Invalid questionnaire ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
@@ -255,7 +309,7 @@ pub async fn download(
     };
     let store = state.evidence_store.as_ref().ok_or_else(unavailable)?;
     let bytes = store.read(&digest).await.map_err(|_| unavailable())?;
-    let answers = questions
+    let answers: Vec<_> = questions
         .into_iter()
         .filter(|question| question.state == SecurityQuestionState::Approved)
         .filter_map(|question| {
@@ -266,19 +320,20 @@ pub async fn download(
             })
         })
         .collect();
-    let is_document = document::is_document(&bytes);
-    let fill = if is_document {
-        document::fill
+    let (media_type, filled) = if form::is_pdf(&bytes) {
+        (PDF, form::fill(bytes, answers).await)
     } else {
-        workbook::fill
+        let (media_type, fill): (_, fn(_, _) -> _) = if document::is_document(&bytes) {
+            (DOCX, document::fill)
+        } else {
+            (XLSX, workbook::fill)
+        };
+        let filled = tokio::task::spawn_blocking(move || fill(bytes, answers));
+        (media_type, filled.await.ok().flatten())
     };
-    let filled = tokio::task::spawn_blocking(move || fill(bytes, answers))
-        .await
-        .ok()
-        .flatten()
-        .ok_or_else(unavailable)?;
-    let media_type = if is_document { DOCX } else { XLSX };
     Ok(open_compliance_core::attachment::response(
-        media_type, &name, filled,
+        media_type,
+        &name,
+        filled.ok_or_else(unavailable)?,
     ))
 }

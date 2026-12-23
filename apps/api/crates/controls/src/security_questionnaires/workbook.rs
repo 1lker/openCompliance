@@ -102,10 +102,24 @@ pub enum AnswerPlace {
         /// The question among the written ones, from 1.
         question: u32,
     },
+    /// A form field of a PDF. It takes the text, or the choice when it offers any.
+    Field {
+        /// The field's full name in the form.
+        name: String,
+        /// The page it is on, from 1.
+        page: u32,
+        /// The most characters it takes.
+        #[serde(rename = "maxLength")]
+        #[schema(required = true)]
+        max_length: Option<u32>,
+        /// The start of the text or the choice the field already has, which the answer replaces.
+        #[schema(required = true)]
+        replaces: Option<String>,
+    },
 }
 
 /// What the file asks for one question.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Asked {
     /// `None` when the file has no cell that can take the answer.
     pub place: Option<AnswerPlace>,
@@ -114,6 +128,7 @@ pub struct Asked {
 }
 
 /// One approved answer and where it goes.
+#[derive(Deserialize, Serialize)]
 pub struct Filling {
     pub place: AnswerPlace,
     pub choice: Option<String>,

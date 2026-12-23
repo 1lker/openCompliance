@@ -13,7 +13,7 @@ import { formatInlineCount } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
-import { isValidText } from "../shared/decoders";
+import { codePointLength, isValidText } from "../shared/decoders";
 import { LONG_CONTENT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -88,7 +88,11 @@ export default function AnswerQuestionDrawer({
   /** A save was refused because someone, or a draft, answered the question first. */
   const [overtaken, setOvertaken] = useState(false);
   const [problemKey, setProblem] = useState("");
-  const problem = problemKey && t(problemKey, { limit: formatNumber(LONG_CONTENT_MAX) });
+  /** The most characters the customer's form takes for this answer. */
+  const fieldLimit = question.answerPlace?.kind === "field" ? question.answerPlace.maxLength : null;
+  const problem = problemKey && t(problemKey, {
+    limit: formatNumber(problemKey === "questionnaires.fieldLimit" && fieldLimit !== null ? fieldLimit : LONG_CONTENT_MAX),
+  });
   const serverError = useServerError(error && t(error), problem ? { field: "answer", message: problem } : undefined);
   const toast = useActionToast();
   const mutation = useRef<AbortController | null>(null);
@@ -122,6 +126,10 @@ export default function AnswerQuestionDrawer({
     if (mutation.current) return;
     if (typed !== "" && !isValidText(typed, LONG_CONTENT_MAX)) {
       setProblem("questionnaires.answerLength");
+      return;
+    }
+    if (approved && fieldLimit !== null && codePointLength(typed) > fieldLimit) {
+      setProblem("questionnaires.fieldLimit");
       return;
     }
     if (approved && choices.length > 0 && choice === null) {
@@ -193,6 +201,10 @@ export default function AnswerQuestionDrawer({
       });
       return choices.length > 0 && answerPlace.commentHeader
         ? `${place}. ${t("questionnaires.textIntoComment", { comment: answerPlace.commentHeader })}` : place;
+    }
+    if (answerPlace.kind === "field") {
+      const place = t("questionnaires.goesIntoField", { page: formatNumber(answerPlace.page) });
+      return fieldLimit === null ? place : `${place} ${t("questionnaires.fieldTakes", { limit: formatNumber(fieldLimit) })}`;
     }
     const { sheet, commentCell } = answerPlace;
     const cell = named(answerPlace.cell, answerPlace.header);
@@ -303,7 +315,8 @@ export default function AnswerQuestionDrawer({
         )}
         {answerPlace && answerPlace.kind !== "below" && answerPlace.replaces && (
           <Notice status="warning" description={answerPlace.replaces}
-            title={answerPlace.kind === "cell" ? t("questionnaires.replacesText", { cell: answerPlace.cell }) : t("questionnaires.replacesDocumentText")} />
+            title={answerPlace.kind === "cell" ? t("questionnaires.replacesText", { cell: answerPlace.cell })
+              : t(answerPlace.kind === "field" ? "questionnaires.replacesFieldText" : "questionnaires.replacesDocumentText")} />
         )}
         {overtaken && question.answer && typed !== question.answer.trim() && (
           <Notice status="info" title={t("questionnaires.savedMeanwhile")} description={question.answer} />

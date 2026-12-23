@@ -18,6 +18,7 @@ export type NewQuestionnaire = Omit<Schemas["CreateSecurityQuestionnaire"], "wor
 export type QuestionAnswerInput = Omit<Schemas["AnswerSecurityQuestion"], "workspaceId" | "memberId">;
 export type FileProblem = Schemas["QuestionnaireFileProblem"];
 export type SheetPreview = Schemas["QuestionnaireSheetPreview"];
+export type FormPreview = Schemas["QuestionnaireFormPreview"];
 export type SheetChoice = Schemas["QuestionnaireSheetChoice"];
 
 /** Whether the text beside a dropdown's choice has a place of its own. */
@@ -41,6 +42,14 @@ const STATES = ["open", "suggested", "drafted", "approved"] as const satisfies r
 const SHEET_PROBLEMS = ["unreadable", "no_questions", "text_too_long"] as const satisfies readonly NonNullable<SheetPreview["problem"]>[];
 const FILE_PROBLEMS = ["not_excel", "unsafe", "no_answer_cells", "no_storage"] as const satisfies readonly FileProblem[];
 const SOURCES = ["library", "policy", "draft"] as const satisfies readonly NonNullable<SecurityQuestion["source"]>[];
+
+/** The type of the customer's file when it is a PDF. */
+export const PDF_TYPE = "application/pdf";
+
+/** Whether the text beside a choice has a place of its own in the customer's file. */
+export function hasCommentPlace(place: SecurityQuestion["answerPlace"]): boolean {
+  return place?.kind === "cell" && place.commentCell !== null;
+}
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
@@ -85,7 +94,11 @@ function isAnswerPlace(value: unknown): value is SecurityQuestion["answerPlace"]
   if (value === null) return true;
   if (!isRecord(value)) return false;
   if (value.kind === "below") return isPositiveSafeInteger(value.question);
-  if (!isShownText(value.header) || !isShownText(value.commentHeader) || !isShownText(value.replaces)) return false;
+  if (!isShownText(value.replaces)) return false;
+  if (value.kind === "field") {
+    return isCustomerText(value.name) && isPositiveSafeInteger(value.page) && (value.maxLength === null || isPositiveSafeInteger(value.maxLength));
+  }
+  if (!isShownText(value.header) || !isShownText(value.commentHeader)) return false;
   if (value.kind === "cell") {
     return isCustomerText(value.sheet) && isNonBlankString(value.cell) && isOptionalText(value.commentCell) && typeof value.hidden === "boolean";
   }
@@ -143,6 +156,11 @@ function isSheetPreview(value: unknown): value is SheetPreview {
     && typeof value.readByDefault === "boolean";
 }
 
+function isFormPreview(value: unknown): value is FormPreview {
+  return isRecord(value) && isPositiveSafeInteger(value.questionCount) && isNonNegativeSafeInteger(value.withoutField)
+    && value.withoutField <= value.questionCount && isNonNegativeSafeInteger(value.unnamedFields);
+}
+
 function decodeDetail(payload: Record<string, unknown>): QuestionnaireDetail {
   const { questionnaire, questions } = payload;
   if (!isQuestionnaire(questionnaire) || !Array.isArray(questions) || !questions.every(isQuestion)) {
@@ -185,14 +203,14 @@ export async function createQuestionnaire(access: WorkspaceAccess, input: NewQue
   return decodeDetail(await requestControlPayload(questionnairesPath, access, body(access, "POST", { ...input, requestId }, signal)));
 }
 
-/** Reads a file's sheets and where their questions are; nothing is stored. */
+/** Reads a file's sheets and where their questions are, or what the fields of a PDF ask; nothing is stored. */
 export async function previewQuestionnaire(access: WorkspaceAccess, file: string, signal: AbortSignal,
-): Promise<{ sheets: SheetPreview[]; fileProblem: FileProblem | null }> {
-  const { sheets, fileProblem } = await requestControlPayload(`${questionnairesPath}/preview`, access, body(access, "POST", { file }, signal));
-  if (!Array.isArray(sheets) || !sheets.every(isSheetPreview) || !isFileProblem(fileProblem)) {
+): Promise<{ sheets: SheetPreview[]; form: FormPreview | null; fileProblem: FileProblem | null }> {
+  const { sheets, form, fileProblem } = await requestControlPayload(`${questionnairesPath}/preview`, access, body(access, "POST", { file }, signal));
+  if (!Array.isArray(sheets) || !sheets.every(isSheetPreview) || !(form === null || isFormPreview(form)) || !isFileProblem(fileProblem)) {
     throw new Error("Invalid questionnaire preview");
   }
-  return { sheets, fileProblem };
+  return { sheets, form, fileProblem };
 }
 
 export async function answerQuestion(access: WorkspaceAccess, id: string, position: number, input: QuestionAnswerInput,
@@ -242,7 +260,7 @@ export async function exportQuestionnaire(access: WorkspaceAccess, id: string, f
   }
   const blob = await response.blob();
   return { blob, filename: parseContentDispositionFilename(response.headers.get("Content-Disposition"), format === "file"
-    ? translate("questionnaires.answeredFilename", { id, extension: blob.type.includes("wordprocessingml") ? "docx" : "xlsx" })
+    ? translate("questionnaires.answeredFilename", { id, extension: blob.type === PDF_TYPE ? "pdf" : blob.type.includes("wordprocessingml") ? "docx" : "xlsx" })
     : translate("questionnaires.filename", { id })) };
 }
 
