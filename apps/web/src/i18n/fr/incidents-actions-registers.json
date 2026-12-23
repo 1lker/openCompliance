@@ -2168,5 +2168,21 @@
     "followUpsOpenLabel": "Ouverts",
     "followUpsOverdueLabel": "En retard",
     "exerciseNeedsRecord": "L’exercice n’a pas de compte rendu"
+  },
+  "assetOpening": {
+    "retired": "Cet actif n’a pas besoin d’examen, car il est retiré.",
+    "removed": "{{source}} ne recense plus cet actif depuis 30 jours.",
+    "notSeen": "Cet actif est absent du dernier recensement de {{source}}.",
+    "reviewLate": "L’examen de cet actif est en retard.",
+    "noOwner": "Cet actif n’a pas de responsable.",
+    "noScope": "Aucune entrée de périmètre n’est enregistrée.",
+    "undecided": "Son périmètre n’est pas décidé.",
+    "outOfScope": "Cet actif est hors périmètre.",
+    "lastListed": "Il a été recensé pour la dernière fois le {{date}}.",
+    "listedOn": "{{source}} a recensé cet actif pour la dernière fois le {{date}}.",
+    "wasDue": "L’échéance était le {{date}}.",
+    "nextReview": "Le prochain examen est le {{date}}.",
+    "noReview": "Aucun examen n’est planifié.",
+    "steps": "Étapes de cet actif"
   }
 }
