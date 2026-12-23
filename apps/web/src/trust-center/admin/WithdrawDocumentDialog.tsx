@@ -55,6 +55,7 @@ export function WithdrawDocumentDialog({ document, frameworks, error, isBusy, on
       error={error}
       submitLabel={actionLabel}
       submitVariant="destructive"
+      autoFocusCancel
       isSubmitting={isBusy}
       isSubmitDisabled={!choice}
       disabledReason={choice ? undefined : t("confirm.proofChoose")}

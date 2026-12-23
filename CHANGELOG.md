@@ -10,7 +10,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Withdrawing a Trust Center document that stands behind a framework shown as "Compliant" now asks what visitors read
   from then on: "In progress", only the framework's name, or still "Compliant". The list of frameworks marks each one
   that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
-  withdrawal is refused with `framework_status_undecided`.
+  withdrawal is refused with `framework_status_undecided`. A framework that is not active loses the status with its
+  document, so it doesn't read "Compliant" when it is activated again.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -204,6 +205,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in review before the update asks its approver only once it is saved again. A workspace with one program
   manager keeps the recorded exception for deciding alone. API clients that send an approved assessment with somebody
   else as approver now get `independent_approver_required`; send it in review instead.
+- The signed-in app opens faster: its code comes in a few files that load side by side instead of more than a hundred
+  that waited for each other, about a quarter less to download.
+- Controls and Risks read long lists in pages of 300 instead of 30, so the groups and the risk matrix of a register
+  with thousands of records appear in about 3 seconds instead of up to half a minute. The API takes `pageSize` on both
+  lists, at most 300; without it a page still holds 30.
+- Opening a page no longer works out the readiness of every framework only to decide whether the menu shows Privacy.
+  `GET /api/framework-packs?readiness=false` answers without those figures. The job that opens tasks for failing tests
+  asks the database for less too.
 
 ## 0.2.0 (2026-12-23)
 

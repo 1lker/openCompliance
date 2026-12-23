@@ -342,12 +342,14 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
     onSuccess: async (activated) => {
       queryClient.setQueryData<PackSummary[]>(packKeys.list(access), (current) =>
         current?.map((candidate) => activated.find((pack) => packKey(pack) === packKey(candidate)) ?? candidate));
+      // The list may not be read yet here: the shell and the tests read only which packs are active.
+      void queryClient.invalidateQueries({ queryKey: packKeys.activation(access) });
       await queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
     },
     onError: (failure) => {
       void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
-      void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+      void queryClient.invalidateQueries({ queryKey: packKeys.list(access) });
       void queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true });
       rejectScope(failure);
     },
@@ -369,7 +371,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
 
   /** What an adoption or import changes on the server: how many requirements have a control, the library's states, and the register cache. */
   function refreshAfterCreating() {
-    void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+    void queryClient.invalidateQueries({ queryKey: packKeys.list(access) });
     void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
     invalidateControlData(queryClient, access);
   }
