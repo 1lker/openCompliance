@@ -16,6 +16,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listDocuments } from "../evidence-documents/transport";
+import { reachesSection } from "../workspace-session/capabilities";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { todayUtcDate } from "../shared/utcDate";
@@ -355,7 +356,9 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
   const [attachment, setAttachment] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const write = useWrite(onAuthFailure);
+  const readsDocuments = reachesSection(access, "evidenceDocuments");
   const documents = useQuery({
+    enabled: readsDocuments,
     queryKey: ["evidence-documents", access.workspaceId, access.memberId, "request-answer-choices"],
     queryFn: ({ signal }) => listDocuments({ search: "", classification: null }, null, withRequestTimeout(signal)),
   });
@@ -401,9 +404,9 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       <TextInput label={auditT("linkOrReference")} value={reference} isOptional isDisabled={write.busy}
         labelTooltip={auditT("whereTheAuditTeamFindsItSuchAsAn")}
         onChange={setReference} />
-      <Selector label={auditT("evidenceDocument")} placeholder={auditT("noDocument")} options={options} value={attachment}
+      {readsDocuments && <Selector label={auditT("evidenceDocument")} placeholder={auditT("noDocument")} options={options} value={attachment}
         onChange={(value) => setAttachment(value ?? null)} hasClear isOptional isDisabled={write.busy || documents.isPending}
-        description={documents.isError ? auditT("evidenceDocumentsCouldNotBeLoaded") : undefined} />
+        description={documents.isError ? auditT("evidenceDocumentsCouldNotBeLoaded") : undefined} />}
     </FormDrawer>
   );
 }
