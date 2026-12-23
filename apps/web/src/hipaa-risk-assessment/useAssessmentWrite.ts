@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import { RecordChangedError } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 
 /** The answer that names why a write was refused, when the server said so. */
@@ -31,6 +32,8 @@ export function useAssessmentWrite(onAccessChange: (error?: ApiError) => void, o
     write: (requestId: string, signal: AbortSignal) => Promise<T>,
     onDone: (result: T) => void,
     failureKey: string,
+    /** Takes what a save was refused for, when the form shows it itself. */
+    onChanged?: (saved: unknown) => void,
   ) => {
     if (controller.current) return;
     const current = new AbortController();
@@ -49,6 +52,12 @@ export function useAssessmentWrite(onAccessChange: (error?: ApiError) => void, o
       }
       if (isAuthError(failure)) {
         onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof RecordChangedError) {
+        requestId.current = createRequestId("hipaa-sra");
+        onStale();
+        onChanged?.(failure.saved);
         return;
       }
       if (failure instanceof ApiError && failure.status === 409) {

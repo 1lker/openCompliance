@@ -204,6 +204,41 @@ pub(super) async fn respond(
     ))
 }
 
+/// A report of another feature, laid out as a policy is: its title, facts and Markdown text.
+pub struct Report {
+    pub title: String,
+    pub facts: Vec<(&'static str, String)>,
+    pub content: String,
+    /// The line each page carries at the foot, before its number.
+    pub footer: String,
+}
+
+/// Sends `report` as a PDF attachment named `file_name`, with the workspace's logo when it has one.
+/// A report with characters the PDF cannot show is refused unless `allow_missing_characters`.
+pub async fn report_response(
+    report: Report,
+    file_name: &str,
+    logo: Option<StoredLogo>,
+    allow_missing_characters: bool,
+) -> Result<Response, AppError> {
+    let Report {
+        title,
+        facts,
+        content,
+        footer,
+    } = report;
+    let document = Document {
+        title: title.clone(),
+        facts,
+        content,
+        footer,
+    };
+    let query = PdfQuery {
+        allow_missing_characters,
+    };
+    respond(title, vec![document], file_name, logo, &query).await
+}
+
 #[utoipa::path(
     get, path="/api/program/policies/{id}/revisions/{revision}/pdf", operation_id="downloadProgramPolicyRevisionPdf",
     params(("id"=String,Path,description="Policy ID"),("revision"=String,Path,description="Approved revision"),PdfQuery),

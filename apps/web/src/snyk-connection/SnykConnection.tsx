@@ -1,4 +1,3 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
@@ -34,7 +33,6 @@ import {
   SnykAccessRegion,
   SnykFindingsRegion,
   SnykRepositoriesRegion,
-  SnykTestsTable,
   syncSummaryText,
   type SnykTestRow,
 } from "./SnykTables";
@@ -458,13 +456,8 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
       notice={<SnykNotice connection={connection} refreshFailure={refreshFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows, connection }}
     >
-      <ConnectorTestsRegion
-        running={running}
-      >
-        <SnykTestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <SnykRepositoriesRegion
         parameters={connection.parameters}
         monitored={observedRun?.monitored ?? null}

@@ -179,6 +179,10 @@ pub struct UpsertExercise {
     pub restored_summary: Option<String>,
     #[serde(default)]
     pub restore_verification_output: Option<String>,
+    /// The incident's `updatedAt` that was read; a save over an incident that changed since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
@@ -533,11 +537,11 @@ async fn operator_detail(
     request_body = UpsertExercise,
     responses(
         (status = 200, description = "Exercise record saved: type, scenario, participants, dates, recovery targets and measured results, and restore proof", body = IncidentDetailResponse),
-        (status = 400, description = "Invalid exercise record, or a result with both a measurement and a reason", body = ApiError),
+        (status = 400, description = "Invalid exercise record, a result with both a measurement and a reason, or no version named (expected_updated_at_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
         (status = 404, description = "Incident not found in this workspace", body = ApiError),
-        (status = 409, description = "The record is not an exercise, is closed, or the request ID conflicts", body = ApiError),
+        (status = 409, description = "The record is not an exercise, is closed, changed since it was read (revision_changed), or the request ID conflicts", body = ApiError),
         (status = 500, description = "Exercise record could not be saved", body = ApiError)
     )
 )]
@@ -580,6 +584,8 @@ pub async fn upsert_exercise(
         VERIFICATION_OUTPUT_MAX,
     )?;
 
+    // The version is no part of the record, so a repeat of a recorded save is answered whether it names one or not.
+    let expected_updated_at = input.expected_updated_at.take();
     let digest = request_digest("upsert_incident_exercise", &input)?;
     let now = db_now(&mut tx).await?;
     if record_idempotency(
@@ -598,20 +604,27 @@ pub async fn upsert_exercise(
         return Ok(Json(response));
     }
 
-    let (is_exercise, current_state) = sqlx::query_as::<_, (bool, IncidentState)>(
-        "SELECT is_exercise, state FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(incident_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+    let expected_updated_at =
+        expected_updated_at.ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+    let (is_exercise, current_state, updated_at) =
+        sqlx::query_as::<_, (bool, IncidentState, DateTime<Utc>)>(
+            "SELECT is_exercise, state, updated_at FROM incidents
+         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
     if !is_exercise {
         return Err(conflict(ErrorCode::NotAnExercise));
     }
     if current_state == IncidentState::Closed {
         return Err(conflict(ErrorCode::IncidentClosed));
+    }
+    if updated_at != expected_updated_at {
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
 
     let existed = sqlx::query_scalar::<_, bool>(

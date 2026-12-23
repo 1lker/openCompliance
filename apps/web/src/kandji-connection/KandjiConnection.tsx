@@ -1,9 +1,7 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -177,11 +175,6 @@ function buildTestRows(
     }
   }
   return rows;
-}
-
-function KandjiTestsTable({ rows, running }: { rows: readonly KandjiTestRow[]; running: boolean }) {
-  const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.kandji.kandjiIruTests")} rows={rows} running={running} />;
 }
 
 function AccessRegion({ permissions, description }: {
@@ -529,14 +522,8 @@ export default function KandjiConnection({ access }: {
       notice={<KandjiNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows, connection }}
     >
-      <ConnectorTestsRegion
-        running={running}
-        description={t("providers.kandji.everyTestThatRunsOnKandjiIruOpen")}
-      >
-        <KandjiTestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <KandjiManagedComputers
         parameters={connection.parameters}
         filevault={completedRun?.filevault ?? null}

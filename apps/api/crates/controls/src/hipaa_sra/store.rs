@@ -12,7 +12,7 @@ use super::{
 use crate::{
     AppError, ErrorCode,
     access::Member,
-    errors::{conflict, database_input, database_unavailable, invalid, not_found},
+    errors::{conflict, database_input, database_unavailable, invalid, invalid_code, not_found},
     limits,
     people::{PersonRef, person_sql},
     valid_id,
@@ -339,6 +339,20 @@ fn on_scale(score: Option<i16>) -> bool {
     score.is_none_or(|score| (1..=catalogue::SCALE_MAX).contains(&score))
 }
 
+/// Refuses a write over an answer or rating the member has not read. The caller holds the lock of the
+/// assessment's newest version, so `saved` cannot change before the write.
+fn require_version_read(
+    expected: Option<Option<DateTime<Utc>>>,
+    saved: Option<DateTime<Utc>>,
+) -> Result<(), AppError> {
+    let expected = expected.ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+    if expected == saved {
+        Ok(())
+    } else {
+        Err(conflict(ErrorCode::RevisionChanged))
+    }
+}
+
 pub(super) async fn answer(
     db: &mut PgConnection,
     member: &Member,
@@ -351,6 +365,13 @@ pub(super) async fn answer(
         return Err(not_found());
     }
     let version = open_version(db, member, id).await?;
+    let saved = answers(db, member, id, version, Some(safeguard))
+        .await?
+        .pop();
+    require_version_read(
+        input.expected_updated_at,
+        saved.map(|answer| answer.answered_at),
+    )?;
     sqlx::query(
         "INSERT INTO hipaa_sra_safeguard_answers
              (workspace_id, assessment_id, version, safeguard_id, status, note, answered_by_member_id)
@@ -391,6 +412,11 @@ pub(super) async fn rate(
         return Err(not_found());
     }
     let version = open_version(db, member, id).await?;
+    let saved = ratings(db, member, id, version, Some(threat)).await?.pop();
+    require_version_read(
+        input.expected_updated_at,
+        saved.map(|rating| rating.rated_at),
+    )?;
     sqlx::query(
         "INSERT INTO hipaa_sra_threat_ratings
              (workspace_id, assessment_id, version, threat_key, applicable, likelihood, impact, note,

@@ -324,21 +324,8 @@ export default function MicrosoftDefenderEndpointNotice({ connection, dataFailur
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointIsDisconnected2")}
-        description={(
-          <>
-            {t("providers.microsoftDefenderEndpoint.scheduledRunsAreStoppedAndEarlierResultsStay5")}{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunChecksAgain")}
-          </>
-        )}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {

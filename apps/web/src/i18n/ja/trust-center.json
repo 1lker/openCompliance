@@ -335,6 +335,7 @@
     "list": "トラストセンターの文書"
   },
   "ready": {
+    "publish": "Trust Center を公開",
     "summary": "見出し下の概要",
     "addSummary": "概要を追加",
     "document": "公開文書",

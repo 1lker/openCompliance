@@ -201,15 +201,8 @@ export default function BambooHRNotice({ connection, dataFailure }: {
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        title={t("providers.bamboohr.bamboohrIsDisconnected2")}
-        description={t("providers.bamboohr.scheduledAndManualRunsAreStoppedAndBambooHR")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {

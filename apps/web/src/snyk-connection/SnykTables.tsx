@@ -1,5 +1,4 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount, connectorText, daysText, severityName } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
@@ -190,12 +189,6 @@ function isFindingsUnreadable(sla: SnykSlaAssessment | null): boolean {
 function sameStringList(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false;
   return a.every((value, index) => value === b[index]);
-}
-
-/** The two shipped Snyk checks with results, coverage reasons, and check links. */
-export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]; running: boolean }) {
-  const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.snyk.snykTests")} rows={rows} running={running} />;
 }
 
 function RepositoriesTable({

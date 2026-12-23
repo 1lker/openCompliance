@@ -838,12 +838,10 @@ pub async fn create(
         .await
         .map_err(errors::database_unavailable)?;
     // Serialize requests per workspace so the limits below hold under concurrent submissions.
-    let exists: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM workspaces WHERE id = $1
-         AND NOT EXISTS (SELECT 1 FROM trust_center_settings
-                         WHERE workspace_id = $1 AND NOT public_visible)
-         FOR KEY SHARE",
-    )
+    let exists: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT id FROM workspaces WHERE id = $1 AND {} FOR KEY SHARE",
+        super::is_public_sql("$1")
+    )))
     .bind(&slug)
     .fetch_optional(&mut *tx)
     .await

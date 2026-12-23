@@ -7,7 +7,6 @@ import { testRecordHref } from "../test-catalog/route";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { MachineText, PageFailure, SettingCode } from "../ui/layout";
-import { views } from "../workspace-nav";
 import {
   ANTIMALWARE_POLICY_RULE_ID,
   DEFENDER_PROTECTION_RULE_ID,
@@ -147,21 +146,8 @@ export default function IntuneNotice({ connection, dataFailure }: {
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.intune.microsoftIntuneIsDisconnected2")}
-        description={(
-          <>
-            {t("providers.intune.scheduledRunsAreStoppedAndEarlierResultsStay2")}{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunChecksAgain")}
-          </>
-        )}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {
