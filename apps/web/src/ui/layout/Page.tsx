@@ -442,6 +442,12 @@ function WorkspacePage({
   const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
   // The places a part of the content may fill (`PageSlot`): each is drawn only while something claims it.
   const [slotClaims, setSlotClaims] = useState<Record<PageSlotName, number>>({ status: 0, notice: 0, facts: 0 });
+  // An empty register's own create button stands in for the header's (product owner, 23 Dec 2026).
+  const [createClaims, setCreateClaims] = useState(0);
+  const claimCreateAction = useCallback(() => {
+    setCreateClaims((claims) => claims + 1);
+    return () => setCreateClaims((claims) => claims - 1);
+  }, []);
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
   const [factsSlot, setFactsSlot] = useState<HTMLElement | null>(null);
@@ -452,8 +458,8 @@ function WorkspacePage({
   const isConnector = type === "connection" && mark?.kind === "connector";
   const propertiesPlacement = isConnector && !narrow && !plainFacts ? "strip" : "peek";
   const slots = useMemo<PageSlotsValue>(
-    () => ({ claim: claimSlot, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
-    [claimSlot, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
+    () => ({ claim: claimSlot, claimCreateAction, propertiesPlacement, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
+    [claimSlot, claimCreateAction, propertiesPlacement, statusSlot, noticeSlot, factsSlot],
   );
 
   useEffect(() => {
@@ -667,7 +673,7 @@ function WorkspacePage({
           status={headerStatus}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
-          primaryAction={primaryAction}
+          primaryAction={createClaims > 0 ? undefined : primaryAction}
           secondaryActions={secondaryActions}
           actions={resolvedActions}
           headingId={resolvedHeadingId}

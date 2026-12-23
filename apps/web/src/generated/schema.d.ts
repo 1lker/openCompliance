@@ -16763,10 +16763,13 @@ export interface components {
             /** @description Title of the check the event is about. */
             checkTitle?: string | null;
             controlId: string | null;
+            controlReviewOutcome?: components["schemas"]["ControlReviewOutcome"] | null;
             /** Format: int32 */
             controlRevision: number | null;
             /** @description Title of the control the event is about, in the revision the event names. */
             controlTitle?: string | null;
+            /** @description The custom role an event created, deleted, assigned or removed, by the name it had then. */
+            customRoleName?: string | null;
             /** @description Identifier of the custom rule the event is about. */
             customRuleId?: string | null;
             /** @description Title of the custom rule the event is about. */
@@ -16844,6 +16847,7 @@ export interface components {
             member: components["schemas"]["PersonRef"];
             /** @description Recorded member. For access issuance and revocation this is the affected member. */
             memberId: string;
+            nameChange?: components["schemas"]["ActivityNameChange"] | null;
             /** @description Name of the new hire whose onboarding checklist an event is about. */
             newHireName?: string | null;
             nonconformityTitle?: string | null;
@@ -16867,6 +16871,7 @@ export interface components {
              *     revision when the event targets the policy without a specific revision).
              */
             policyTitle?: string | null;
+            presets?: components["schemas"]["Preset"][] | null;
             /**
              * Format: date
              * @description The due date an evidence request had before a due date change.
@@ -16880,6 +16885,8 @@ export interface components {
             previousMember: components["schemas"]["PersonRef"] | null;
             /** @description Member whose session an example role switch ended. */
             previousMemberId?: string | null;
+            /** @description What the member could do beside the role, before and after a membership change. */
+            previousPresets?: components["schemas"]["Preset"][] | null;
             previousRole?: components["schemas"]["Role"] | null;
             programRecord?: components["schemas"]["ProgramRecord"] | null;
             recordComment?: components["schemas"]["ActivityRecordComment"] | null;
@@ -16919,6 +16926,8 @@ export interface components {
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
             syncRecord?: string | null;
+            /** @description The title now of the task `syncRecord` names. */
+            taskTitle?: string | null;
             /** @description The test whose setting changed, by its rule ID. */
             testRuleId?: string | null;
             /** @description The setting that changed, by its key, and its label. */
@@ -16949,6 +16958,11 @@ export interface components {
             proposedBy: components["schemas"]["PersonRef"];
             /** @description The proposer or owner approved it without an independent approver. */
             singleOperator: boolean;
+        };
+        /** @description A name before and after it was changed. AI assistants never receive either. */
+        ActivityNameChange: {
+            currentName: string;
+            previousName: string | null;
         };
         ActivityPage: {
             access: components["schemas"]["Member"];
@@ -133570,6 +133584,8 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page. */
                 before?: string;
+                /** @description One event by its ID. Read/"viewed" events are then included unless `reads` says otherwise. */
+                id?: string;
                 /** @description Comma-separated actor member IDs (matches the actor who performed the event). */
                 actor?: string;
                 /** @description Comma-separated record types (e.g. `control`, `policy`, `document`, `engagement`). */
@@ -135539,7 +135555,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or not available yet */
+            /** @description Each stage of a first audit with its steps, every step counted from the workspace's records: done out of total, for the workspace or for each active framework, and whether it is done, to do or asks nothing of the workspace (not available) */
             200: {
                 headers: {
                     [name: string]: unknown;

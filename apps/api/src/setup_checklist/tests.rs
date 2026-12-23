@@ -1828,6 +1828,50 @@ async fn risks_assessed_follows_the_latest_risk_revision_for_likelihood_impact_a
     let both = f.checklist().await;
     assert_eq!(workspace_count(&both, "risks_assessed"), (2, 2));
     assert_eq!(step(&both, "risks_assessed")["state"], "done");
+    assert_eq!(step(&both, "risks_approved")["state"], "not_available");
+
+    // An accepted risk asks for an approval of its current revision that is not past its review date.
+    let accepted = f
+        .create_risk(
+            "r3-v1",
+            "Shared office network",
+            Some("low"),
+            Some("low"),
+            Some(json!({"strategy": "accept", "rationale": "No production access."})),
+        )
+        .await;
+    let waiting = f.checklist().await;
+    assert_eq!(workspace_count(&waiting, "risks_approved"), (0, 1));
+    assert_eq!(step(&waiting, "risks_approved")["state"], "to_do");
+    let today = f.today().await;
+    for (request, review_on, approved) in [
+        ("past", today - Days::new(1), (0, 1)),
+        ("current", today, (1, 1)),
+    ] {
+        sqlx::query(
+            "WITH proposed AS (
+                 INSERT INTO program_risk_acceptances
+                     (workspace_id, risk_id, risk_revision, reason_code, reason, review_on,
+                      proposed_by_member_id, request_id)
+                 VALUES ($1, $2::bigint, 1, 'RESIDUAL_RISK_WITHIN_APPETITE', 'Low.', $3, 'operator', $4)
+                 RETURNING workspace_id, risk_id, id
+             )
+             INSERT INTO program_risk_acceptance_decisions
+                 (workspace_id, risk_id, acceptance_id, decision, reason, decided_by_member_id, request_id)
+             SELECT workspace_id, risk_id, id, 'approved', 'Agreed.', 'approver', $4 FROM proposed",
+        )
+        .bind(&f.workspace)
+        .bind(accepted["id"].as_str().unwrap())
+        .bind(review_on)
+        .bind(request)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            workspace_count(&f.checklist().await, "risks_approved"),
+            approved
+        );
+    }
 }
 
 #[tokio::test]

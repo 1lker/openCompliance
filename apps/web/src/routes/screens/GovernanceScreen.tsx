@@ -98,12 +98,21 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
     {({ existing }) => <Editor access={access} kind={kind} existing={existing} onSaved={saved}
       onAccessChange={onAccessChange} onClose={() => setForm(undefined)} />}
   </OverlayPresence>;
-  const detail = (id: string, full: boolean) => <Detail key={id} id={id} full={full} access={access} kind={kind}
-    onEdit={canEdit ? setForm : undefined} onClose={() => navigate(list())} back={workspaceHref("governance", list())}
+  const rows = query.data?.items ?? [];
+  const peekIndex = rows.findIndex(row => row.id === peek);
+  /** The peek's arrow to the row `step` places away, or none past either end of the page. */
+  const stepTo = (step: 1 | -1) => {
+    const row = peekIndex < 0 ? undefined : rows[peekIndex + step];
+    return row && (() => navigate(select(row.id, false)));
+  };
+  // One panel stays open while its arrows change the record, as in the other registers.
+  const detail = (id: string, full: boolean) => <Detail key={full ? id : "peek"} id={id} full={full} access={access} kind={kind}
+    onEdit={canEdit ? setForm : undefined} onClose={() => navigate(list())}
+    onPrevious={stepTo(-1)} onNext={stepTo(1)} hasNavigation={peekIndex >= 0 && rows.length > 1} back={workspaceHref("governance", list())}
     href={workspaceHref("governance", select(id, true))} engagement={engagement} />;
   if (record) return <>{detail(record, true)}{editor}</>;
   // Every record in the same status (all "Active"): the chip would repeat on every row, so the rows leave it out.
-  const statusShared = isSharedByAll(query.data?.items ?? [], (r) => r.details?.status);
+  const statusShared = isSharedByAll(rows, (r) => r.details?.status);
   const columns: TableColumn<Revision>[] = [{
     key: "title", header: t("name_" + kind), width: proportional(1, { minWidth: 0 }),
     renderCell: r => {

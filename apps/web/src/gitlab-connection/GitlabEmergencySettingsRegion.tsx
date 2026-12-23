@@ -23,6 +23,7 @@ import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { REQUIRED_APPROVALS_KEY } from "./transport";
 import type { GitlabSettingEntry } from "./useGitlabConnection";
+import { type MissingInput, useMissingInput } from "../ui/forms/useMissingInput";
 
 const MAX_GITLAB_APPROVALS = 100;
 const daysRuleText = () => connectorText("providers.gitlab.enterAWholeNumberOfDaysFrom0", { v0: MAX_WHOLE_NUMBER });
@@ -99,20 +100,20 @@ function GitlabSettingDialogInner({
   const rangeRule = t("providers.gitlab.wholeNumbersFromToWithFewestNoMore", { v0: rangeMinBound, v1: rangeMaxBound });
 
   let parsedValue: ParameterValue | null = null;
-  let disabledReason: string | undefined;
+  let missing: MissingInput<"label" | "days" | "min" | "max"> | null = null;
 
   if (setting.kind === "label") {
     const trimmed = labelText.trim();
-    if (trimmed.length === 0) disabledReason = t("providers.gitlab.enterALabel");
+    if (trimmed.length === 0) missing = ["label", t("providers.gitlab.enterALabel")];
     else parsedValue = { kind: "label", label: trimmed };
   } else if (setting.kind === "days") {
     const days = parseWhole(daysText, 0, MAX_WHOLE_NUMBER);
-    if (days === null) disabledReason = daysRuleText();
+    if (days === null) missing = ["days", daysRuleText()];
     else parsedValue = { kind: "days", days };
   } else if (setting.kind === "range") {
     const min = parseWhole(minText, rangeMinBound, rangeMaxBound);
     const max = parseWhole(maxText, rangeMinBound, rangeMaxBound);
-    if (min === null || max === null || min > max) disabledReason = rangeRule;
+    if (min === null || max === null || min > max) missing = [min === null ? "min" : "max", rangeRule];
     else parsedValue = { kind: "range", min, max };
   }
 
@@ -121,6 +122,7 @@ function GitlabSettingDialogInner({
     onSave(entry.ruleId, setting.key, { state: "operator", value: parsedValue }, setting.label);
   }
 
+  const { showMissing, missingStatus } = useMissingInput(missing);
   return (
     <FormDialog
       isOpen
@@ -130,13 +132,12 @@ function GitlabSettingDialogInner({
       onSubmit={submit}
       submitLabel={t("providers.common.saveSetting")}
       isSubmitting={busy}
-      isSubmitDisabled={parsedValue === null}
-      disabledReason={disabledReason}
+      onMissing={showMissing}
       error={error || undefined}
     >
       {setting.kind === "label" && (
         <TextInput
-          label={t("providers.common.label")}
+          label={t("providers.common.label")} status={missingStatus("label")}
           type="text"
           labelTooltip={t("providers.gitlab.exactGitLabMergeRequestLabelNameMatchedCase")}
           value={labelText}
@@ -146,7 +147,7 @@ function GitlabSettingDialogInner({
       )}
       {setting.kind === "days" && (
         <TextInput
-          label={t("providers.common.days")}
+          label={t("providers.common.days")} status={missingStatus("days")}
           type="text"
           inputMode="numeric"
           labelTooltip={daysRuleText()}
@@ -158,7 +159,7 @@ function GitlabSettingDialogInner({
       {setting.kind === "range" && (
         <>
           <TextInput
-            label={t("providers.gitlab.fewest")}
+            label={t("providers.gitlab.fewest")} status={missingStatus("min")}
             type="text"
             inputMode="numeric"
             value={minText}
@@ -166,7 +167,7 @@ function GitlabSettingDialogInner({
             isDisabled={busy}
           />
           <TextInput
-            label={t("providers.gitlab.most")}
+            label={t("providers.gitlab.most")} status={missingStatus("max")}
             type="text"
             inputMode="numeric"
             labelTooltip={rangeRule}

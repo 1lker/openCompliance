@@ -113,7 +113,7 @@ export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
  */
 export function FormDrawer({
   title, subtitle, size = "default", isFrameless, isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), cancelIsBack, isSubmitting,
-  isSecondarySubmitting = false, isDirty, error, disabledReason, isSubmitDisabled = false, inlineFooterActions, secondaryActions, controlSize, onFormChange, formRef,
+  isSecondarySubmitting = false, isDirty, error, disabledReason, onMissing, isSubmitDisabled = false, inlineFooterActions, secondaryActions, controlSize, onFormChange, formRef,
   returnFocusFallbackRef, stepKey, onBack, backLabel = commonText("dialog.back"), isBackDisabled = false, children,
 }: {
   title: string;
@@ -137,8 +137,13 @@ export function FormDrawer({
   isDirty: boolean;
   /** A failure that belongs to no field. */
   error?: string;
-  /** What is missing. It shows above the buttons and keeps the primary from submitting. */
+  /**
+   * Why nothing can be saved now, when no field can fix it (no permission, still loading, nothing changed). It shows
+   * above the buttons and keeps the primary from submitting.
+   */
   disabledReason?: string;
+  /** Set while a field still needs input: the primary stays on, and pressing it calls this instead of `onSubmit`. */
+  onMissing?: () => void;
   /** Keeps the primary from submitting while something loads and nothing is missing. */
   isSubmitDisabled?: boolean;
   /** Keep a natural-width pair with true, or share the available phone row with "share". */
@@ -628,6 +633,11 @@ export function FormDrawer({
     // The second click of a double-click on a step's primary lands on the next step's primary: it is not a press of that one.
     if (clickCountRef.current > 1 && gestureStepRef.current !== stepKey) return;
     if (effectiveOpen && !isSubmitting && !blocked) {
+      if (onMissing) {
+        setSubmitTick((count) => count + 1);
+        onMissing();
+        return;
+      }
       beginSaveAttempt();
       setSubmitTick((count) => count + 1);
       onSubmit?.();
