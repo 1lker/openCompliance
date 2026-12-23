@@ -230,7 +230,7 @@ export function SharedCheckRecord({
       leadFacts={[prowler ? auditT("resource") : subjectLabel, auditT("disposition")]}
       facts={facts}
     >
-      {check && <CheckOutcome check={check} />}
+      {check && <CheckOutcome check={check} opensWithSummary />}
       {selection.withdrawnAt ? (
         <OutcomePanel isSlim lead={auditT("reviewerAccessToThisRecordHasEndedEarlierExported")}>
           <OutcomeDetails>
