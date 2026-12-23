@@ -64,7 +64,7 @@ export function IncidentOutcome({ incident, asOf, canManage, onContain, onResolv
       ? { state: "done" as const, date: breach.authorityNotifiedAt, note: breach.isLate ? t("notifiedLate") : undefined }
       : {
         state: breach.clockState === "past_deadline" ? "late" as const : "todo" as const,
-        date: breach.notificationDeadlineAt,
+        date: breach.notificationDeadlineAt, isDue: true,
         note: breach.clockState === "past_deadline" ? t("pastDeadline")
           : breach.clockState === "unstarted" ? t("incidentOutcome.clockNotRunning") : t("clockRunning"),
       }),

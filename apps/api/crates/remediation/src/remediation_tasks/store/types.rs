@@ -26,6 +26,10 @@ pub(crate) enum Error {
     Conflict,
     /// Verification asked of a task whose fix is not recorded yet.
     NotFixed,
+    /// A decision on a fix that does not say which one was read.
+    FixVersionRequired,
+    /// A decision on a fix that was replaced after it was read.
+    FixChanged,
     /// A fix recorded by a member who is not the task's assignee: only the assignee records one.
     NotAssignee,
     /// A new owner asked for a task whose fix is recorded: it waits for verification instead.

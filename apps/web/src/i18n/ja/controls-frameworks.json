@@ -1677,6 +1677,7 @@
   "testSettingNotSet": "テスト設定なし",
   "overlappingTestSettings": "テスト設定の重複",
   "noPeopleRoster": "人事システムの従業員名簿なし",
+  "notStated": "取得元の回答だけでは判定できませんでした",
   "selfReported": "自己申告",
   "subject": "対象",
   "selfReportedThroughTheAPIToken": "APIトークン経由の自己申告",

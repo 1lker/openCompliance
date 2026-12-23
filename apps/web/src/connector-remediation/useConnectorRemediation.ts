@@ -174,13 +174,13 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
   // A verification still in flight when the check or the session changes answers nothing here.
   useEffect(() => () => verifyRequest.current?.abort(), [access.workspaceId, access.memberId, checkId]);
   /** Verifies a fixed task's fix. A task that no longer waits for verification, or is gone, is read again. */
-  const verify = useCallback(async (taskId: string) => {
+  const verify = useCallback(async (shown: RemediationTask) => {
     verifyRequest.current?.abort();
     const controller = new AbortController();
     verifyRequest.current = controller;
     setVerifying(true);
     try {
-      const task = await verifyTaskFix(access, taskId, controller.signal);
+      const task = await verifyTaskFix(access, shown, controller.signal);
       if (controller.signal.aborted) return;
       queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => (
         current ? current.map((item) => (item.id === task.id ? task : item)) : [task]
@@ -194,8 +194,10 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
       toast.done(t("connectors.fixVerified"));
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return;
-      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) void load();
-      else toast.failed(t("connectors.couldNotVerifyTheFixTryAgain"));
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
+        if (error.code === "revision_changed") toast.failed(t("security-operations:remediation.fixChanged"));
+        void load();
+      } else toast.failed(t("connectors.couldNotVerifyTheFixTryAgain"));
     } finally {
       if (!controller.signal.aborted) setVerifying(false);
     }
@@ -204,14 +206,19 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
   const [sendingBack, setSendingBack] = useState(false);
   const sendBackRequest = useRef<AbortController | null>(null);
   useEffect(() => () => sendBackRequest.current?.abort(), [access.workspaceId, access.memberId, checkId]);
-  /** Sends a fixed task's fix back to its assignee with a reason; refreshes on 404/409 so stale actions clear. */
-  const sendBack = useCallback(async (taskId: string, reason: string): Promise<"sent" | "closed" | "failed"> => {
+  /**
+   * Sends a fixed task's fix back to its assignee with a reason; refreshes on 404/409 so stale actions clear. "outdated"
+   * means that the fix was replaced: the caller keeps the typed reason and reads the task again when its dialog closes.
+   */
+  const sendBack = useCallback(async (
+    shown: RemediationTask, reason: string,
+  ): Promise<"sent" | "closed" | "outdated" | "failed"> => {
     sendBackRequest.current?.abort();
     const controller = new AbortController();
     sendBackRequest.current = controller;
     setSendingBack(true);
     try {
-      const task = await sendBackTaskFix(access, taskId, reason, controller.signal);
+      const task = await sendBackTaskFix(access, shown, reason, controller.signal);
       if (controller.signal.aborted) return "closed";
       queryClient.setQueryData<RemediationTask[]>(taskKeyRef.current, (current) => (
         current ? current.map((item) => (item.id === task.id ? task : item)) : [task]
@@ -226,6 +233,7 @@ export function useConnectorRemediation({ access, checkId, onAccessChange, enabl
       return "sent";
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return "closed";
+      if (error instanceof ApiError && error.code === "revision_changed") return "outdated";
       if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
         void load();
         return "closed";

@@ -1321,7 +1321,7 @@ async fn adding_evidence_is_refused_whole_when_the_engagement_is_closed_full_or_
 
     // The engagement holds one document; it may hold up to the limit and no more.
     let mut policies = Vec::new();
-    for index in 0..crate::audit_engagement::MAX_SELECTIONS {
+    for index in 0..crate::audit_engagement::MAX_ENGAGEMENT_RECORDS {
         policies.push(policy_in_force(&f, &format!("limit-{index}"), "2026-01-01").await);
     }
     let last = policies.pop().unwrap();
@@ -1349,7 +1349,7 @@ async fn adding_evidence_is_refused_whole_when_the_engagement_is_closed_full_or_
     let (_, full) = detail().await;
     assert_eq!(
         held(&full),
-        (crate::audit_engagement::MAX_SELECTIONS - 1, 1),
+        (crate::audit_engagement::MAX_ENGAGEMENT_RECORDS - 1, 1),
         "{full}"
     );
 

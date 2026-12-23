@@ -10,25 +10,38 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The Activity page opens again after somebody changes who can download a published Trust Center document, sends a
   document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
   the page now lists it with its label, person and time and says so, instead of not opening.
+- A field that picks a person, such as Assignee or Owner, no longer stays empty on a slow connection when the language
+  settings arrive while the people load.
 - A decision is recorded only on the version that was read. If a policy, a change, an access review, an incident
-  exercise, a risk, an ISO 27001 register, the Statement of Applicability, a processing activity or a control changed
-  after the approver opened it, the decision is refused and the newer version can be read before deciding again.
+  exercise, a risk, an ISO 27001 register, the Statement of Applicability, a processing activity, a control, a
+  vulnerability, a corrective action or the fix of a remediation task changed after the approver opened it, the
+  decision is refused and the newer version can be read before deciding again.
   Scripts that decide through `/api` must send the version they read, or get a 400 that names the missing field:
   `expectedUpdatedAt` to approve or reject a change and to approve an exercise, `expectedLatestDecisionAt` to sign
-  off an access review, and `expectedDraftEdits` to review a policy whose draft was saved again before it was
-  submitted.
+  off an access review, `expectedDraftEdits` to review a policy whose draft was saved again before it was
+  submitted, `expectedUpdatedAt` to decide on accepting a vulnerability or on a false positive, `expectedRevision`
+  to review whether a corrective action was effective, and `expectedFixedAt` to verify a fix or send it back.
 - Two changes in the incident API: the first breach assessment of an incident must also send `expectedUpdatedAt`, as
   `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
 - A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
   in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
-- A passing test whose source was disconnected no longer counts as current evidence. After the update a control, the
-  progress of its frameworks, the Statement of Applicability and an evidence request it covered can go down until the
-  source is connected and read again.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
   working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
   Upgrade applies migration `0588_aws_accounts`.
+- A passed result stops counting on every page, total and export once its source is disconnected, turned off or
+  loses its settings, and connecting it again does not bring the old pass back. A pass older than eight days also
+  leaves Home, as it already left controls. The Tests page shows such a test as "No current result" and says why;
+  the next run gives it a result again. Failures and insufficient evidence keep counting, so after the update the
+  number of passed tests, a control, the progress of its frameworks, the Statement of Applicability and an evidence
+  request it covered can go down where a source is disconnected, until it is connected and read again. Settings
+  removed before the update left no record, so their passes count for up to eight more days. Upgrade applies migration
+  `0593_connector_settings_removals`.
+- An audit engagement holds up to 300 records instead of 50, so the 93 controls of ISO 27001 Annex A or a whole
+  control register fit in one audit. Long lists in an engagement are shown 50 at a time, controls by title. Each record
+  shows the auditor's latest answer however long the feedback is, the handoff package carries up to 6,000 feedback
+  entries instead of 1,000, and its preview says when the package would be too large to download.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.
@@ -49,6 +62,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
+- A test that could not be decided because the source answered without the needed detail now says "The source didn't
+  state enough to decide" instead of "The source was unavailable", and its guidance no longer sends you to look for a
+  connection fault. It applies to Okta, JumpCloud, Cloudflare and Datadog; earlier results keep their recorded
+  reason. Upgrade applies migration `0592_not_stated_coverage_reason`.
+- Some connector tests now read insufficient evidence when the source leaves out a fact they need: whether a JumpCloud
+  user is activated, the findings list of a DigitalOcean security scan, the level of a Supabase advisor finding,
+  whether a Vercel Owner's membership is confirmed, the membership status of a Cloudflare member, the membership
+  status or organization roles of a MongoDB Atlas user, the severity of an Azure DevOps security alert, and the rules
+  of an Azure network security group. A
+  Cloudflare zone listed without a status is now checked like any other active zone.
 - The Google Cloud firewall tests (no public SSH, RDP or other ports) now look for firewall policies. After the
   update they can turn from passed to insufficient evidence: where a firewall policy is attached, because the rules
   inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the

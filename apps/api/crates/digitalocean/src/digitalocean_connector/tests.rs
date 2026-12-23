@@ -27,7 +27,7 @@ use super::{
     },
 };
 use crate::{
-    connector_contract::{CoverageReason, Outcome, RuleIdentity, portable},
+    connector_contract::{CoverageReason, Outcome, RuleIdentity, health::HealthState, portable},
     server_secret::EncryptionSecret,
 };
 
@@ -481,6 +481,110 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
             .reasons()
             .contains(&CoverageReason::PaginationGap)
     );
+
+    // An empty findings list is zero findings. A filtered answer without the list is decided from
+    // the whole scan, and a scan that states no list anywhere is not zero findings.
+    assert_eq!(
+        eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &inputs).outcome(),
+        Outcome::Passed
+    );
+    let latest = "/v2/security/scans/latest";
+    let scan = |findings: Option<serde_json::Value>| {
+        let mut scan = json!({
+            "id": "scan-100",
+            "status": "COMPLETED",
+            "created_at": inputs.cspm_latest_scan.as_ref().unwrap().created_at
+        });
+        if let Some(findings) = findings {
+            scan["findings"] = findings;
+        }
+        Page::ok(json!({ "scan": scan }))
+    };
+    let finding =
+        |severity: &str| json!([{ "rule_uuid": "r-1", "name": "Open", "severity": severity }]);
+    let forbidden = Page::status(StatusCode::FORBIDDEN, json!({ "id": "forbidden" }));
+    let not_stated = Some(SourceError::NotStated);
+    for (whole, critical, error, outcome) in [
+        (
+            scan(None),
+            scan(None),
+            not_stated,
+            Outcome::InsufficientEvidence,
+        ),
+        (
+            scan(Some(finding("LOW"))),
+            scan(None),
+            None,
+            Outcome::Passed,
+        ),
+        (
+            scan(Some(finding("HIGH"))),
+            scan(None),
+            None,
+            Outcome::Failed,
+        ),
+        (
+            scan(Some(finding(""))),
+            scan(None),
+            not_stated,
+            Outcome::InsufficientEvidence,
+        ),
+        // A severity the filtered answer does not repeat is the one asked for.
+        (
+            scan(None),
+            scan(Some(finding(""))),
+            not_stated,
+            Outcome::Failed,
+        ),
+        // A read that failed is reported before a list that was left out.
+        (
+            forbidden,
+            scan(None),
+            Some(SourceError::PermissionDenied),
+            Outcome::InsufficientEvidence,
+        ),
+    ] {
+        fake.set(&format!("{latest}?per_page=200&page=1"), vec![whole]);
+        fake.set(
+            &format!("{latest}?severity=CRITICAL&per_page=200&page=1"),
+            vec![critical],
+        );
+        fake.set(
+            &format!("{latest}?severity=HIGH&per_page=200&page=1"),
+            vec![scan(None)],
+        );
+        fake.set(
+            "/v2/security/scans/scan-100/findings/r-1/affected_resources?per_page=200&page=1",
+            vec![Page::ok(json!({ "affected_resources": [] }))],
+        );
+        let found = client
+            .collect(
+                &token,
+                "team-northwind-1",
+                "Northwind",
+                full_parameters(),
+                Instant::now() + std::time::Duration::from_secs(30),
+            )
+            .await;
+        assert_eq!(found.cspm_findings_error, error);
+        let result = eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &found);
+        assert_eq!(result.outcome(), outcome);
+        if error == not_stated {
+            assert_eq!(
+                result.collection().coverage.reasons(),
+                &[CoverageReason::NotStated]
+            );
+        }
+        // A list that was left out is no fault of the connection; a refused read is.
+        let state = if error == Some(SourceError::PermissionDenied) {
+            HealthState::Degraded
+        } else {
+            HealthState::Verified
+        };
+        let mut otherwise_complete = passing_inputs(Utc::now());
+        otherwise_complete.cspm_findings_error = found.cspm_findings_error;
+        assert_eq!(otherwise_complete.health().state, state);
+    }
 }
 
 // ============================================================================

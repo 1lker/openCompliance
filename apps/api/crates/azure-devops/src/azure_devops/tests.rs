@@ -29,15 +29,15 @@ use super::{
         valid_tenant_id,
     },
     client::{
-        AuditLogSample, AuditStream, CompletionOptions, IdentityRef, PullRequest, ReviewerVote,
-        SourceError, parse_base_url, valid_organization,
+        AdvSecAlert, AuditLogSample, AuditStream, CompletionOptions, IdentityRef, PullRequest,
+        ReviewerVote, SourceError, parse_base_url, valid_organization,
     },
     constants::VOTE_APPROVED,
     pr_needs_labels,
     routes::{ConnectRequest, RetrospectiveApprovalRequest, ScheduleRequest},
     rules::{
-        self, JUDGES, JudgedAuditing, JudgedProjectVisibility, JudgedRepoCoverage, RULES,
-        RepoCoverageDetails,
+        self, AdvSecReadStatus, AlertGroupSummary, JUDGES, JudgedAdvSecVulns, JudgedAuditing,
+        JudgedProjectVisibility, JudgedRepoCoverage, RULES, RepoCoverageDetails,
         auditing_streams::{
             self, AuditStreamsReadStatus, AuditingProbeStatus, JudgedAuditingStreams,
         },
@@ -735,6 +735,41 @@ fn ado_public_projects_and_in_scope_repositories_covered_pass_fail_insufficient_
         now,
     );
     assert_portable_replay(&cov_insuff, Outcome::InsufficientEvidence);
+
+    // An open alert without a severity may be critical or high, so it is never skipped.
+    for (alerts, expected) in [
+        (json!([]), Outcome::Passed),
+        (
+            json!([{ "alertId": 1, "severity": "low" }]),
+            Outcome::Passed,
+        ),
+        (json!([{ "alertId": 1 }]), Outcome::InsufficientEvidence),
+    ] {
+        let alerts = AdvSecAlert::from_json(alerts);
+        let (critical, high, unstated_severity_count) = JudgedAdvSecVulns::sort_alerts(alerts);
+        let result = rules::advsec_vulns_check(
+            WORKSPACE,
+            Target {
+                id: REPO_ID.to_owned(),
+                name: REPO_NAME.to_owned(),
+            },
+            &JudgedAdvSecVulns {
+                read_status: AdvSecReadStatus::Read,
+                code_security_enabled: Some(true),
+                listing_complete: true,
+                critical: AlertGroupSummary::from_alerts(&critical),
+                high: AlertGroupSummary::from_alerts(&high),
+                unstated_severity_count,
+            },
+            &critical,
+            &high,
+            &Settings::defaults(rules::ADVSEC_VULNS_PARAMS.parameters),
+            Coverage::complete(),
+            now,
+            now,
+        );
+        assert_portable_replay(&result, expected);
+    }
 }
 
 // =============================================================================

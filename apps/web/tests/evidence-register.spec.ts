@@ -113,8 +113,20 @@ test("creates a request directly from Evidence › Requests and filters operator
       owners: [],
     },
   }));
+  // The language settings answer while the Assignee's people load, which must not drop that read.
+  let askPeople!: () => void;
+  const peopleAsked = new Promise<void>((resolve) => { askPeople = resolve; });
+  await page.route("**/api/language-settings", async (route) => {
+    await peopleAsked;
+    await route.fulfill({ json: { access: operator, language: "auto", nameManagedByDirectory: false, workspaceDefault: "en" } });
+  });
+  const settingsApplied = page.waitForResponse("**/api/language-settings")
+    .then((response) => response.finished())
+    .then(() => page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); })));
   const memberQueries: Array<{ role: string | null; capability: string | null; reach: string | null }> = [];
-  await page.route("**/api/workspace/members?*", (route) => {
+  await page.route("**/api/workspace/members?*", async (route) => {
+    askPeople();
+    await settingsApplied;
     const params = new URL(route.request().url()).searchParams;
     const role = params.get("role");
     const capability = params.get("capability");

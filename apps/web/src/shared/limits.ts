@@ -69,8 +69,10 @@ export const RESPONSIBILITY_NAME_MAX = 120;
 export const SCOPE_DESCRIPTION_MAX = 1000;
 /** Longest long-form DPIA or policy body, in characters (`RecordDpia.*.maxLength: 16000`, `apps/api/crates/controls/src/control_register/policies.rs:32` `CONTENT_MAX`). */
 export const LONG_CONTENT_MAX = 16_000;
-/** Maximum selections in an audit engagement or period preview batch (`PeriodPreviewRequest.records` / `AttachGitHubWindowSample.samples` `maxItems: 50`). */
+/** Maximum linked records in one register form or period preview batch (`PeriodPreviewRequest.records` / `AttachGitHubWindowSample.samples` `maxItems: 50`). */
 export const SELECTION_LIST_MAX = 50;
+/** Most records one audit engagement pins (`apps/api/crates/audit/src/audit_engagement.rs` `MAX_ENGAGEMENT_RECORDS`). */
+export const ENGAGEMENT_RECORDS_MAX = 300;
 /** Maximum linked items per record (scope entries, framework citations, vulnerability references; `openapi.json` `maxItems: 30`). */
 export const LINKED_ITEMS_MAX = 30;
 
@@ -94,6 +96,8 @@ export const DOMAIN_MAX = 253;
 export const REGISTER_PAGE_SIZE = 30;
 /** Audit engagements the server returns on one page (`apps/api/crates/audit/src/audit_engagement.rs` `PAGE_SIZE = 50`). */
 export const AUDIT_ENGAGEMENT_PAGE_SIZE = 50;
+/** Rows an engagement shows at a time of a list it holds in full, such as its controls; the page itself chooses this, the server sends them all. */
+export const AUDIT_ENGAGEMENT_LIST_PAGE_SIZE = 50;
 /** Most records one bulk action takes: an owner batch or a bulk evidence request accepts 1 to the register page size of ids (`apps/api/crates/controls/src/control_register/revisions.rs` `batch_ids`, which `bulk_create` in `control_register/evidence_requests.rs` calls). */
 export const BULK_SELECTION_MAX = REGISTER_PAGE_SIZE;
 /** Most distinct owners one policy list read names; the server refuses more with a 400 (`apps/api/crates/controls/src/control_register/policies.rs` `parse_csv_filter`, `values.len() > 30`). */

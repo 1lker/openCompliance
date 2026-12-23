@@ -154,6 +154,7 @@ import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 import { useEngagementTeam } from "./useEngagementTeam";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { TextLink } from "../ui/layout/TextLink";
+import { PinnedPages } from "./PinnedPages";
 
 export type { EngagementSectionId } from "./helpers";
 
@@ -620,42 +621,49 @@ export function EngagementDetailSheet({
     onAuthFailure,
   });
 
+  // The ledger loads a page at a time; where each record stands must not depend on which pages are loaded.
+  const recordFeedback = detail?.recordFeedback;
+  const recordEntries = useMemo(() => {
+    if (!recordFeedback) return feedbackEntries;
+    const loaded = new Set(feedbackEntries.map((entry) => entry.id));
+    return [...feedbackEntries, ...recordFeedback.entries.filter((entry) => !loaded.has(entry.id))];
+  }, [feedbackEntries, recordFeedback]);
   const hasExceptionDispositions = useMemo(
-    () => feedbackEntries.some((entry) => entry.kind === "disposition" && entry.disposition === "exception_noted"),
-    [feedbackEntries],
+    () => recordEntries.some((entry) => entry.kind === "disposition" && entry.disposition === "exception_noted"),
+    [recordEntries],
   );
   const dispositionsByTarget = useMemo(
-    () => latestDispositionsByTarget(feedbackEntries),
-    [feedbackEntries],
+    () => latestDispositionsByTarget(recordEntries),
+    [recordEntries],
   );
   const inspectedPolicyFollowUps = useMemo(
     () => (inspectedPolicy
-      ? followUpsForTarget(feedbackEntries, {
+      ? followUpsForTarget(recordEntries, {
           kind: "policy_version",
           policyId: inspectedPolicy.policyId,
           revision: inspectedPolicy.revision,
         })
       : []),
-    [feedbackEntries, inspectedPolicy],
+    [recordEntries, inspectedPolicy],
   );
   const inspectedRosterFollowUps = useMemo(
     () => (inspectedPolicyRosterId
-      ? followUpsForTarget(feedbackEntries, {
+      ? followUpsForTarget(recordEntries, {
           kind: "policy_roster",
           policyRosterId: inspectedPolicyRosterId,
         })
       : []),
-    [feedbackEntries, inspectedPolicyRosterId],
+    [recordEntries, inspectedPolicyRosterId],
   );
   const inspectedControlFollowUps = useMemo(
     () => (inspectedControl
-      ? followUpsForTarget(feedbackEntries, {
+      ? followUpsForTarget(recordEntries, {
           kind: "control",
           controlId: inspectedControl.controlId,
           revision: inspectedControl.revision,
         })
       : []),
-    [feedbackEntries, inspectedControl],
+    [recordEntries, inspectedControl],
   );
   const readEngagementNonconformities = useCallback(
     (before: string | null, signal: AbortSignal) =>
@@ -681,16 +689,16 @@ export function EngagementDetailSheet({
   const isoSoaDispositions = useMemo(() => {
     const soaId = detail?.iso27001Soa?.id;
     if (!soaId) return [];
-    return feedbackEntries.filter(
+    return recordEntries.filter(
       (entry) => entry.kind === "disposition"
         && entry.selection.kind === "iso27001_soa"
         && entry.selection.soaVersionId === soaId,
     );
-  }, [detail?.iso27001Soa?.id, feedbackEntries]);
+  }, [detail?.iso27001Soa?.id, recordEntries]);
 
   const riskSnapshotDispositions = useMemo(() => {
     const map = new Map<string, AuditFeedbackEvent[]>();
-    for (const entry of feedbackEntries) {
+    for (const entry of recordEntries) {
       if (entry.kind === "disposition" && entry.selection.kind === "risk_snapshot") {
         const list = map.get(entry.selection.snapshotId) ?? [];
         list.push(entry);
@@ -698,7 +706,7 @@ export function EngagementDetailSheet({
       }
     }
     return map;
-  }, [feedbackEntries]);
+  }, [recordEntries]);
 
   const prowlerChecks = useMemo(() => {
     if (!detail) return [];
@@ -2051,120 +2059,123 @@ export function EngagementDetailSheet({
               />
             )}
             {selections.length > 0 && (
-                <Rows aria-label={auditT("pinnedChecksAndReports")}>
-                  {selections.map((selection) => {
-                    const key = selectionKey(selection);
-                    const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
-                    const label = selection.kind === "check" && selection.title === "[Withdrawn]"
-                      ? auditT("withdrawnCheck")
-                      : selection.kind === "check" && selection.title === "[Redacted]"
-                        ? auditT("restrictedCheck")
-                        : pinnedSelectionLabel(selection);
-                    const labelStartsWithWithdrawn = label === auditT("withdrawnCheck") || /^withdrawn\b/i.test(label);
-                    const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
-                    const isWithdrawn = Boolean(selection.withdrawnAt);
-                    const withdrawnActor = isWithdrawn ? withdrawnByPerson(selection) : null;
-                    const redaction = selection.kind === "check" && selection.redacted ? selection.redaction : null;
-                    const isRedactionMissing = selection.kind === "check" && Boolean(selection.redactionMissing);
-                    const isTombstoned = selection.kind === "check" && Boolean(selection.tombstonedAt) && !redaction;
-                    const hideReviewerOpen = access.role === "reviewer" && (isWithdrawn || isRedactionMissing);
-                    const showWithdrawMenu = canManageProgram && !locked && !isWithdrawn;
-                    const itemDisposition = !isWithdrawn ? dispositionsByTarget.get(key) : undefined;
-                    const itemOpenFollowUps = !isWithdrawn
-                      ? followUpsForTarget(feedbackEntries, selection)
-                        .map((entry) => ({
-                          ...entry,
-                          turnState: feedbackFollowUpStates[entry.id]
-                            ?? (entry.resolved
-                              ? "resolved"
-                              : entry.replyCount > 0
-                                ? "waiting_on_reviewer"
-                                : "waiting_on_operator"),
-                        }))
-                        .filter((entry) => entry.turnState !== "resolved")
-                      : [];
-                    const firstOpenFollowUp = itemOpenFollowUps[0];
-                    const supportingItems = [
-                      selected ? auditT("selected") : false,
-                      firstOpenFollowUp ? (
-                        <TextLink
-                          key="follow-up"
-                          href={engagementHref({
-                            ...register,
-                            engagementId: engagement.id,
-                            section: "feedback",
-                            followUpId: firstOpenFollowUp.id,
-                          })}
-                          onClick={(event) => {
-                            if (!isPlainLinkClick(event)) return;
-                            event.preventDefault();
-                            onOpenFollowUp(firstOpenFollowUp.id);
-                          }}
-                        >
-                          {firstOpenFollowUp.turnState === "waiting_on_reviewer"
-                            ? auditT("answeredFollowUp")
-                            : auditT("openFollowUp")}
-                        </TextLink>
-                      ) : false,
-                      selfReported ? SELF_REPORTED : false,
-                      redaction ? (
-                        <Fragment key="redacted-digest">{auditT("redactedCopy")} <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
-                        </Fragment>
-                      ) : false,
-                      redaction ? auditT("redactedFieldsValue", { value: redaction.redactedFields.join(", ") }) : false,
-                      isTombstoned && selection.kind === "check" && selection.tombstonedAt ? (
-                        <Fragment key="tombstoned">{auditT("tombstoned")} <DateText value={selection.tombstonedAt} withTime />
-                        </Fragment>
-                      ) : false,
-                      isWithdrawn && !labelStartsWithWithdrawn ? auditT("withdrawn") : false,
-                      isWithdrawn && withdrawnActor ? (
-                        <bdi key="withdrawn-by">{personName(withdrawnActor)}</bdi>
-                      ) : false,
-                      isWithdrawn && withdrawnActor ? personStatus(withdrawnActor) : false,
-                      isWithdrawn && selection.withdrawnAt ? (
-                        <DateText key="withdrawn-at" value={selection.withdrawnAt} withTime />
-                      ) : false,
-                    ].filter(Boolean);
-                    const bodyLine = isRedactionMissing && !isWithdrawn
-                      ? auditT("aRedactedCopyHasNotYetBeenPreparedFor")
-                      : isWithdrawn && selection.withdrawnReason
-                        ? auditT("reasonWithdrawnReason", { withdrawnReason: selection.withdrawnReason })
-                        : null;
-                    return (
-                      <ListRow
-                        key={key}
-                        title={label}
-                        isCurrent={selected}
-                        href={hideReviewerOpen
-                          ? undefined
-                          : engagementHref({ ...register, engagementId: engagement.id, section: "evidence", item: selection })}
-                        onActivate={hideReviewerOpen ? undefined : () => inspectPinnedSelection(selection)}
-                        status={itemDisposition ? <DispositionText disposition={itemDisposition.disposition} /> : undefined}
-                        wrapMeta
-                        meta={supportingItems.length > 0 ? <InlineFacts items={supportingItems} /> : undefined}
-                        body={bodyLine ? <Text color="secondary">{bodyLine}</Text> : undefined}
-                        keepsMenuSlot={canManageProgram && !locked}
-                        menu={showWithdrawMenu ? (
-                          <MoreMenu
-                            ref={(el) => {
-                              if (el) selectionMenuRefs.current.set(key, el);
-                              else selectionMenuRefs.current.delete(key);
-                            }}
-                            label={auditT("moreActionsForLabel", { label })}
-                            alignment="end"
-                            items={[
-                              {
-                                label: auditT("withdrawAccess2"),
-                                variant: "destructive",
-                                onClick: () => openWithdrawSelection(selection),
-                              },
-                            ]}
+                <PinnedPages items={selections} label={auditT("pinnedChecksAndReports")} activeIndex={activeSelection ? selections.findIndex((selection) => selectionMatches(activeSelection, selection)) : -1}>
+                  {(shown) => (
+                    <Rows aria-label={auditT("pinnedChecksAndReports")}>
+                      {shown.map((selection) => {
+                        const key = selectionKey(selection);
+                        const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
+                        const label = selection.kind === "check" && selection.title === "[Withdrawn]"
+                          ? auditT("withdrawnCheck")
+                          : selection.kind === "check" && selection.title === "[Redacted]"
+                            ? auditT("restrictedCheck")
+                            : pinnedSelectionLabel(selection);
+                        const labelStartsWithWithdrawn = label === auditT("withdrawnCheck") || /^withdrawn\b/i.test(label);
+                        const selfReported = selection.kind === "check" && Boolean(selection.selfReported);
+                        const isWithdrawn = Boolean(selection.withdrawnAt);
+                        const withdrawnActor = isWithdrawn ? withdrawnByPerson(selection) : null;
+                        const redaction = selection.kind === "check" && selection.redacted ? selection.redaction : null;
+                        const isRedactionMissing = selection.kind === "check" && Boolean(selection.redactionMissing);
+                        const isTombstoned = selection.kind === "check" && Boolean(selection.tombstonedAt) && !redaction;
+                        const hideReviewerOpen = access.role === "reviewer" && (isWithdrawn || isRedactionMissing);
+                        const showWithdrawMenu = canManageProgram && !locked && !isWithdrawn;
+                        const itemDisposition = !isWithdrawn ? dispositionsByTarget.get(key) : undefined;
+                        const itemOpenFollowUps = !isWithdrawn
+                          ? followUpsForTarget(recordEntries, selection)
+                            .map((entry) => ({
+                              ...entry,
+                              turnState: feedbackFollowUpStates[entry.id]
+                                ?? (entry.resolved ? "resolved" : recordFeedback?.followUpStates[entry.id])
+                                ?? (entry.replyCount > 0
+                                    ? "waiting_on_reviewer"
+                                    : "waiting_on_operator"),
+                            }))
+                            .filter((entry) => entry.turnState !== "resolved")
+                          : [];
+                        const firstOpenFollowUp = itemOpenFollowUps[0];
+                        const supportingItems = [
+                          selected ? auditT("selected") : false,
+                          firstOpenFollowUp ? (
+                            <TextLink
+                              key="follow-up"
+                              href={engagementHref({
+                                ...register,
+                                engagementId: engagement.id,
+                                section: "feedback",
+                                followUpId: firstOpenFollowUp.id,
+                              })}
+                              onClick={(event) => {
+                                if (!isPlainLinkClick(event)) return;
+                                event.preventDefault();
+                                onOpenFollowUp(firstOpenFollowUp.id);
+                              }}
+                            >
+                              {firstOpenFollowUp.turnState === "waiting_on_reviewer"
+                                ? auditT("answeredFollowUp")
+                                : auditT("openFollowUp")}
+                            </TextLink>
+                          ) : false,
+                          selfReported ? SELF_REPORTED : false,
+                          redaction ? (
+                            <Fragment key="redacted-digest">{auditT("redactedCopy")} <TruncatedMachineValue value={redaction.redactedDigest} as="span" />
+                            </Fragment>
+                          ) : false,
+                          redaction ? auditT("redactedFieldsValue", { value: redaction.redactedFields.join(", ") }) : false,
+                          isTombstoned && selection.kind === "check" && selection.tombstonedAt ? (
+                            <Fragment key="tombstoned">{auditT("tombstoned")} <DateText value={selection.tombstonedAt} withTime />
+                            </Fragment>
+                          ) : false,
+                          isWithdrawn && !labelStartsWithWithdrawn ? auditT("withdrawn") : false,
+                          isWithdrawn && withdrawnActor ? (
+                            <bdi key="withdrawn-by">{personName(withdrawnActor)}</bdi>
+                          ) : false,
+                          isWithdrawn && withdrawnActor ? personStatus(withdrawnActor) : false,
+                          isWithdrawn && selection.withdrawnAt ? (
+                            <DateText key="withdrawn-at" value={selection.withdrawnAt} withTime />
+                          ) : false,
+                        ].filter(Boolean);
+                        const bodyLine = isRedactionMissing && !isWithdrawn
+                          ? auditT("aRedactedCopyHasNotYetBeenPreparedFor")
+                          : isWithdrawn && selection.withdrawnReason
+                            ? auditT("reasonWithdrawnReason", { withdrawnReason: selection.withdrawnReason })
+                            : null;
+                        return (
+                          <ListRow
+                            key={key}
+                            title={label}
+                            isCurrent={selected}
+                            href={hideReviewerOpen
+                              ? undefined
+                              : engagementHref({ ...register, engagementId: engagement.id, section: "evidence", item: selection })}
+                            onActivate={hideReviewerOpen ? undefined : () => inspectPinnedSelection(selection)}
+                            status={itemDisposition ? <DispositionText disposition={itemDisposition.disposition} /> : undefined}
+                            wrapMeta
+                            meta={supportingItems.length > 0 ? <InlineFacts items={supportingItems} /> : undefined}
+                            body={bodyLine ? <Text color="secondary">{bodyLine}</Text> : undefined}
+                            keepsMenuSlot={canManageProgram && !locked}
+                            menu={showWithdrawMenu ? (
+                              <MoreMenu
+                                ref={(el) => {
+                                  if (el) selectionMenuRefs.current.set(key, el);
+                                  else selectionMenuRefs.current.delete(key);
+                                }}
+                                label={auditT("moreActionsForLabel", { label })}
+                                alignment="end"
+                                items={[
+                                  {
+                                    label: auditT("withdrawAccess2"),
+                                    variant: "destructive",
+                                    onClick: () => openWithdrawSelection(selection),
+                                  },
+                                ]}
+                              />
+                            ) : undefined}
                           />
-                        ) : undefined}
-                      />
-                    );
-                  })}
-                </Rows>
+                        );
+                      })}
+                    </Rows>
+                  )}
+                </PinnedPages>
               )}
           </Region>
         )}
