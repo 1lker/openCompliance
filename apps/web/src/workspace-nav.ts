@@ -539,7 +539,8 @@ export type InnerPage = { id: string; label: string; href: string; area: Resolve
 
 /**
  * The pages the member may open inside an area their sidebar shows, each with that area's item. Audits lists its tabs,
- * Settings lists its own sections, and a connector's screen opens from Connectors.
+ * Settings lists its own sections, and a connector's screen opens from Connectors. A page the area's own item already
+ * opens is left out.
  */
 export function innerPages(
   access: WorkspaceAccess,
@@ -557,7 +558,7 @@ export function innerPages(
     : [];
   const pages = roleViewKeys[access.role].flatMap((key) => {
     const area = areas.get(ACTIVE_RAIL_KEY_BY_VIEW[key]);
-    return area && area.key !== key && !isAuditsView(key) && !FRAMEWORK_RECORD_VIEWS.has(key) && !Object.hasOwn(viewIcons, key)
+    return area && area.key !== key && views[key].href !== area.href && !isAuditsView(key) && !FRAMEWORK_RECORD_VIEWS.has(key) && !Object.hasOwn(viewIcons, key)
       && !providerOfScreen(workspaceHref(key)) && !isRoleRestricted(access, key)
       ? [{ id: key, label: viewLabel(key, access), href: views[key].href, area, isCurrent: key === view }]
       : [];
