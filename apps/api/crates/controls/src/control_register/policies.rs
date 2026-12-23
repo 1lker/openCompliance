@@ -70,6 +70,8 @@ fn revision_select_body() -> String {
             )
         ) responsible
     ), '[]'::jsonb) AS edited_by_member_ids,
+    (SELECT count(*)::int FROM program_policy_draft_edits edit
+     WHERE (edit.workspace_id,edit.policy_id,edit.revision)=(draft.workspace_id,draft.policy_id,draft.revision)) AS draft_edits,
     COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
             'person',", person_sql!("participant.workspace_id", "participant.member_id"), ",
@@ -352,6 +354,8 @@ struct PolicyRevision {
     #[sqlx(json)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     edited_by_member_ids: Vec<String>,
+    /// How many times this revision's text was saved in place. With the revision number it names the exact text.
+    draft_edits: i32,
     #[sqlx(json)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     participants: Vec<signatures::Participant>,

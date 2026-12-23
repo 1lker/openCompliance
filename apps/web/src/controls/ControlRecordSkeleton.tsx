@@ -7,5 +7,5 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
  */
 export function ControlRecordSkeleton() {
   const { t } = useTranslation("controls-frameworks");
-  return <PageSkeleton kind="record" label={t("loadingControlDetail")} hasSummary />;
+  return <PageSkeleton kind="record" label={t("loadingControlDetail")} hasOutcome hasTabs />;
 }

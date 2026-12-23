@@ -1,7 +1,10 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     access::Role,
-    audit_engagement::{requests::may_answer, team_open},
+    audit_engagement::{
+        requests::{may_answer, sent_title},
+        team_open,
+    },
     route_guard::{Admits, MANAGE_PROGRAM},
 };
 
@@ -69,23 +72,28 @@ const OPEN: &str = "FROM audit_engagement_requests request
 const DUE_ON: &str = "LEAST(request.auditor_due_on,request.internal_due_on)";
 const ASKED_ON: &str = "(request.requested_at AT TIME ZONE 'UTC')::date";
 
-/// `detail` is an SQL expression for the row's second line.
-fn request_rows(detail: &str, owner: &str, active: &str, filter: &str) -> String {
+/// SQL: a row's second line. What was sampled stays here, because the digest sends only titles.
+const DETAIL: &str = "CASE WHEN request.population_id IS NULL THEN ''
+          ELSE regexp_replace(request.title,'^Sample [0-9]+: ','') || ' · ' END || engagement.title";
+
+/// `status` is an SQL expression that opens the row's second line.
+fn request_rows(status: &str, owner: &str, active: &str, filter: &str) -> String {
     format!(
         "SELECT request.id::text AS id,request.engagement_id AS parent_id,NULL::integer AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
-                request.title AS title,{detail} AS detail,
+                {} AS title,{status} || {DETAIL} AS detail,
                 {DUE_ON} AS due_on,
                 CASE WHEN {DUE_ON} IS NULL THEN {ASKED_ON} END AS waiting_since,
                 {owner} AS owner_member_id,{active} AS owner_active,
                 FALSE AS can_move_due_date
-         {OPEN} AND {filter}"
+         {OPEN} AND {filter}",
+        sent_title("request")
     )
 }
 
 fn answers(filter: &str) -> String {
     request_rows(
-        "CASE request.state WHEN 'returned' THEN 'Returned · ' ELSE '' END || engagement.title",
+        "CASE request.state WHEN 'returned' THEN 'Returned · ' ELSE '' END",
         "request.owner_member_id",
         "TRUE",
         &format!(
@@ -121,7 +129,7 @@ fn unassigned() -> String {
 
 fn sends(filter: &str) -> String {
     request_rows(
-        "'Ready to send · ' || engagement.title",
+        "'Ready to send · '",
         "NULL::text",
         "NULL::boolean",
         &format!("request.state='in_review' AND {filter}"),
@@ -151,10 +159,10 @@ fn everyone_sends() -> String {
 }
 
 fn decisions() -> String {
-    concat!(
+    format!(
         "SELECT request.id::text AS id,request.engagement_id AS parent_id,NULL::integer AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
-                request.title AS title,'Answer to review · ' || engagement.title AS detail,NULL::date AS due_on,
+                {} AS title,'Answer to review · ' || {DETAIL} AS detail,NULL::date AS due_on,
                 (request.state_changed_at AT TIME ZONE 'UTC')::date AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
@@ -164,8 +172,8 @@ fn decisions() -> String {
          JOIN audit_engagement_reviewers reviewer
            ON (reviewer.workspace_id,reviewer.engagement_id)=(engagement.workspace_id,engagement.id)
          WHERE request.workspace_id=$1 AND request.state='submitted'
-           AND reviewer.member_id=$2 AND reviewer.removed_at IS NULL AND ",
+           AND reviewer.member_id=$2 AND reviewer.removed_at IS NULL AND {}",
+        sent_title("request"),
         team_open!(engagement)
     )
-    .to_owned()
 }

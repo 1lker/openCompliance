@@ -23,7 +23,8 @@ use super::{
     governance_member,
     internal_audits::InternalAuditStatus,
     nonconformities::NonconformityStatus,
-    normalize_id_list, record_event, request_digest, resolve_detail_read, reviewed_by, valid_date,
+    normalize_id_list, record_event, request_digest, require_done_by_today, resolve_detail_read,
+    reviewed_by, valid_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -1930,6 +1931,7 @@ pub async fn complete(
                 body,
             ));
         }
+        require_done_by_today(&mut tx, current.review_date, ErrorCode::ReviewDateInFuture).await?;
         if current.attendees.is_empty() {
             let body = ManagementReviewIncompleteError {
                 error: ErrorCode::ManagementReviewAttendeesRequired,

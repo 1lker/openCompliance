@@ -340,6 +340,8 @@
     "test": "Bağlantıyı test et",
     "testFailed": "Test başlatılamadı",
     "testRetry": "Kimlik sağlayıcı ayarlarını kontrol edip tekrar deneyin.",
+    "testNotFinished": "Test tamamlanmadı",
+    "testNotFinishedHint": "Bağlantı değişmedi. Kimlik sağlayıcı ayarlarını kontrol edip tekrar deneyin.",
     "delete": "Bağlantıyı sil",
     "deleteTitle": "SAML bağlantısı silinsin mi?",
     "deleteWarning": "Tüm SAML oturumları sonlanır, bekleyen girişler iptal edilir ve alan adları için SAML zorunluluğu kalkar. Üyeler sunucunun mevcut giriş yöntemini kullanabilir.",
@@ -504,6 +506,10 @@
     "invitation_invalid": {
       "title": "Bu davet bağlantısı artık geçerli değil",
       "description": "Bağlantının süresi dolmuş, bağlantı kullanılmış veya yenilenmiş olabilir. Yöneticinizden yeni bir davet isteyin."
+    },
+    "not_finished": {
+      "title": "Bu giriş tamamlanmadı",
+      "description": "Tekrar deneyin. Bir davet bağlantısıyla geldiyseniz bağlantıyı yeniden açın. Sorun sürerse yöneticinize danışın."
     },
     "provider_failed": {
       "title": "Bu giriş tamamlanmadı",

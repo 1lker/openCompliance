@@ -14,6 +14,7 @@ use tokio::time::Instant;
 
 use super::{
     PasswordStandard, REPORT_BACKOFF_BASE, REPORT_BACKOFF_MAX,
+    accounts::Label,
     essential_eight_constants::normalize_token,
     essential_eight_settings::{
         CW_APP_CONTROL_PARAMETER, CW_SECURITY_LOG_GROUP_PREFIXES, CloudTrailLogProtectionInputs,
@@ -2335,8 +2336,8 @@ fn is_regional(rule: &RuleIdentity) -> bool {
 
 /// The contract result of one test of one run, with every sentence it listed.
 #[cfg(test)]
-pub(crate) fn result(
-    account: &str,
+pub(crate) fn result<'a>(
+    account: impl Into<Label<'a>>,
     regions: &[String],
     rule: RuleIdentity,
     evaluation: Evaluation,
@@ -2344,7 +2345,7 @@ pub(crate) fn result(
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
     build(
-        account,
+        account.into(),
         regions,
         rule,
         &evaluation,
@@ -2359,9 +2360,9 @@ pub(crate) fn result(
 /// `portable::verify` reads, and counts the rest, so that every recorded check can be exported
 /// and replayed offline. Every call that left a gap stays named and each Region keeps its most
 /// important sentences (see [`Trim`]). Its outcome and coverage are those of the whole.
-pub(crate) fn recorded(
+pub(crate) fn recorded<'a>(
     workspace: &str,
-    account: &str,
+    account: impl Into<Label<'a>>,
     regions: &[String],
     rule: RuleIdentity,
     evaluation: Evaluation,
@@ -2383,15 +2384,16 @@ pub(crate) fn recorded(
 }
 
 /// [`recorded`] before a failing-resource list that would not fit is dropped.
-fn recorded_whole(
+fn recorded_whole<'a>(
     workspace: &str,
-    account: &str,
+    account: impl Into<Label<'a>>,
     regions: &[String],
     rule: RuleIdentity,
     evaluation: Evaluation,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
+    let account = account.into();
     let fit_observations = |eval: &Evaluation, floor: Option<&HashSet<(usize, usize)>>| {
         let keeping = |kept: Option<&HashSet<(usize, usize)>>| {
             build(account, regions, rule, eval, kept, started_at, finished_at)
@@ -2803,7 +2805,7 @@ fn displayable(item: &FailingResource) -> bool {
 }
 
 fn build(
-    account: &str,
+    account: Label<'_>,
     regions: &[String],
     rule: RuleIdentity,
     evaluation: &Evaluation,
@@ -2816,24 +2818,24 @@ fn build(
     let requested_scope = if regional {
         regions.to_vec()
     } else {
-        vec![account.to_owned()]
+        vec![account.id.to_owned()]
     };
     let description = if regional {
         format!(
-            "{} for AWS account {account} in {} Region{}.",
+            "{} for {account} in {} Region{}.",
             rule.title,
             regions.len(),
             if regions.len() == 1 { "" } else { "s" }
         )
     } else {
-        format!("{} for AWS account {account}.", rule.title)
+        format!("{} for {account}.", rule.title)
     };
     let mut result = CheckResult::new(
         Collection {
             rule,
             target: Target {
-                id: account.to_owned(),
-                name: format!("AWS account {account}"),
+                id: account.id.to_owned(),
+                name: account.to_string(),
             },
             run: CollectionRun {
                 requested_scope,

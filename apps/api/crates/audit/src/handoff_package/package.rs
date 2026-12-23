@@ -132,6 +132,8 @@ pub struct Selected {
     /// The audit team's request list, with sent answers and the shared thread.
     pub requests: bool,
     pub withheld_feedback_attachments: u32,
+    /// Names the selected records the package does not carry.
+    pub not_included_note: Option<String>,
 }
 
 /// Everything the manifest header states besides the key and the files.
@@ -172,6 +174,10 @@ fn sections(selected: &Selected) -> Vec<Section> {
             let not_available = NOT_AVAILABLE.iter().find(|(section, _)| section == name);
             let (status, note) = match (*name, not_available) {
                 (_, Some((_, note))) => (SectionStatus::NotAvailable, Some((*note).to_owned())),
+                ("selectedEvidence", None) => (
+                    SectionStatus::Included,
+                    selected.not_included_note.clone(),
+                ),
                 ("documentVersions", None) if !selected.documents => {
                     (SectionStatus::NotSelected, None)
                 }

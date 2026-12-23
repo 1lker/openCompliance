@@ -291,10 +291,12 @@ export default function FocusedControl({
       if (signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
         handleAccessError(failure);
+        return;
       }
-      // Other transient failures stay quiet so a section change never clears the open control.
+      // The change is saved and the open control stays, but what it says can be older than the change.
+      toast.failed(t("couldNotRefreshControl"));
     }
-  }, [access, controlId, handleAccessError, queryClient, readCurrent]);
+  }, [access, controlId, handleAccessError, queryClient, readCurrent, t, toast]);
 
   async function reloadSelectedControl(signal: AbortSignal) {
     if (!control) return undefined;
@@ -513,10 +515,10 @@ export default function FocusedControl({
           id={tabId(item)}
           panelId={panelId(item)}
           value={item}
-          label={CONTROL_TAB_LABELS[item]}
+          label={item === "evidence" ? t("overview") : CONTROL_TAB_LABELS[item]}
           endContent={item === "comments"
             ? <CommentCount access={access} kind="control" recordId={control.id} />
-            : <TabCount value={sectionCount(control, item)} />}
+            : item !== "evidence" && <TabCount value={sectionCount(control, item)} />}
         />
       ))}
     </TabList>
@@ -569,7 +571,8 @@ export default function FocusedControl({
     ...(canChange && nextAction?.kind !== "edit"
       ? [{ label: t("editControl"), isDisabled: headerBusy, onClick: () => setEditing(control) }]
       : []),
-    ...(canChange && nextAction?.kind !== "review"
+    // An excluded control asks for no review.
+    ...(canChange && nextAction?.kind !== "review" && control.applicability !== "excluded"
       ? [{ label: t("recordReview"), isDisabled: headerBusy, onClick: openRecordReview }]
       : []),
     ...(canChange
@@ -620,7 +623,6 @@ export default function FocusedControl({
       type="record"
       breadcrumbs={crumbs}
       title={control.title}
-      summary={control.objective}
       headingRef={detailHeading}
       status={!canChange && <StatusMark form="plain" label={control.retirement ? t("retired") : applicabilityLabel(control)} />}
       primaryAction={(
@@ -647,6 +649,8 @@ export default function FocusedControl({
       ) : undefined}
       tabs={tabs}
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
+      plainFacts
+      leadFacts={[t("owner"), t("reviewDue")]}
       facts={<ControlFactsStrip control={control} />}
       notice={notice}
       overlays={(
@@ -702,6 +706,7 @@ export default function FocusedControl({
           onTabChange={selectTab}
           pendingReviewOpen={pendingReviewOpen}
           onReviewOpenHandled={handleReviewOpenHandled}
+          onRecordReview={openRecordReview}
           pendingIntervalOpen={pendingIntervalOpen}
           onIntervalOpenHandled={handleIntervalOpenHandled}
           reviewInHeader={reviewInHeader}

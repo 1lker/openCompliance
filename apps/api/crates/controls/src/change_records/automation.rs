@@ -23,13 +23,14 @@ use crate::{
 use super::{
     model::{
         ChangeCategory, ChangeHistoryAction, ChangeOutcome, ChangeRecord, ChangeState, ChangeType,
-        TICKET_REF_MAX, emergency_due_at, optional_bounded_text, valid_timestamp,
+        TICKET_REF_MAX, emergency_due_at, has_happened, optional_bounded_text, valid_timestamp,
         validate_change_fields,
     },
     store::{
         append_history, fetch_change, read_emergency_window_hours, record_api_token_activity,
         require_system_in_workspace,
     },
+    tell,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -169,6 +170,9 @@ pub async fn record(
         .fetch_one(&mut *tx)
         .await
         .map_err(database_unavailable)?;
+    if actual_at.is_some_and(|at| !has_happened(at, now)) {
+        return Err(invalid());
+    }
 
     let (state, without_approval, emergency_window, emergency_due, recorded_actual_at) =
         if input.outcome.is_some() {
@@ -311,6 +315,14 @@ pub async fn record(
                 &token.workspace_id,
                 &token.actor_id,
                 token.principal_id(),
+            )
+            .await?;
+            tell::approvers(
+                &mut tx,
+                &token.workspace_id,
+                &token.actor_id,
+                id,
+                "recorded",
             )
             .await?;
             (StatusCode::CREATED, id)

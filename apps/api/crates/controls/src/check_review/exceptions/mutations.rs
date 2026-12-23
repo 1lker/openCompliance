@@ -9,7 +9,7 @@ use sqlx::PgConnection;
 use super::{
     queries::{
         awaits_decision, by_revision, current_eligible, newest_of_subject, not_independent,
-        require_current, require_renewable, respond, risk_available,
+        owns_control, require_current, require_renewable, respond, risk_available,
     },
     types::{
         CheckException, DecideException, EXCEPTION_SELECT, ExceptionDecisionKind,
@@ -27,9 +27,57 @@ use crate::{
     connector_contract::exception_coverage,
     control_register::retirement::require_not_retired,
     errors::{conflict, forbidden, invalid, invalid_code, not_found},
-    limits, valid_id,
+    limits,
+    notices::{self, Approvers, Change},
+    notification_events::NotificationEventKind,
+    route_guard::APPROVE,
+    valid_id,
     validation::{multiline_text, positive_id},
 };
+
+/// What a notice about the check's exception calls the check, and where it opens.
+async fn check_notice(
+    connection: &mut PgConnection,
+    member: &Member,
+    check: &str,
+    digest: &str,
+) -> Result<(String, String), AppError> {
+    let title: Option<String> = sqlx::query_scalar(
+        "SELECT evidence->>'title' FROM review_evidence_receipts
+         WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3",
+    )
+    .bind(&member.workspace_id)
+    .bind(check)
+    .bind(digest)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_error)?
+    .flatten();
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("check", check)
+        .finish();
+    Ok((
+        title.unwrap_or_else(|| check.to_owned()),
+        format!("/evidence?{query}"),
+    ))
+}
+
+/// The exception is named by its own ID: a check ID can be longer than an event key may be.
+fn exception_change<'a>(
+    member: &'a Member,
+    exception: &'a str,
+    title: &'a str,
+    link: &'a str,
+) -> Change<'a> {
+    Change {
+        workspace: &member.workspace_id,
+        actor: Some(&member.member_id),
+        kind: "check_exception",
+        id: exception,
+        title,
+        link,
+    }
+}
 
 /// The resource IDs a proposal accepts, sorted and without repeats: `None` accepts the whole rule
 /// and target. An empty list, more than 100 IDs or an ID that is blank or longer than 256
@@ -244,6 +292,31 @@ pub async fn propose(
     let saved = by_revision(&mut tx, &member, &id, &digest)
         .await?
         .ok_or_else(not_found)?;
+    let (title, link) = check_notice(&mut tx, &member, &id, &digest).await?;
+    // An owner of a control behind the check is not independent, so `decide` refuses them.
+    let mut involved: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT member.member_id FROM workspace_members member
+         WHERE member.workspace_id=$1 AND {}",
+        owns_control("member.member_id", "$2", "$3::bigint")
+    )))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(control_pin.map(|(control_id, _)| control_id))
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_error)?;
+    involved.extend([member.member_id.clone(), saved.owner_member_id.clone()]);
+    let involved: Vec<&str> = involved.iter().map(String::as_str).collect();
+    notices::approval_asked(
+        &mut tx,
+        exception_change(&member, &saved.id, &title, &link),
+        NotificationEventKind::ApprovalRequested,
+        &saved.id,
+        Approvers::All(APPROVE),
+        &involved,
+    )
+    .await
+    .map_err(database_error)?;
     let out = respond(tx, member, id, digest, true, Some(saved)).await?;
     Ok((StatusCode::CREATED, Json(out)))
 }
@@ -405,6 +478,15 @@ pub async fn decide(
     let saved = by_revision(&mut tx, &member, &id, &digest)
         .await?
         .ok_or_else(not_found)?;
+    let (title, link) = check_notice(&mut tx, &member, &id, &digest).await?;
+    notices::decided(
+        &mut tx,
+        exception_change(&member, &saved.id, &title, &link),
+        &saved.id,
+        &target.proposed_by_member_id,
+    )
+    .await
+    .map_err(database_error)?;
     Ok(Json(
         respond(tx, member, id, digest, true, Some(saved)).await?,
     ))

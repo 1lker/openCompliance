@@ -30,6 +30,7 @@ import {
   documentEventLabels,
   exampleRoleSwitched,
   policyEventLabelResolvers,
+  signatureEventLabels,
   recordCommentEventLabels,
   reportFileDownloaded,
   reviewerEventKinds,
@@ -59,6 +60,7 @@ const labels = new Map<string, () => string>([
   ...riskLifecycleEventLabels,
   ...riskRevisionEventLabels,
   ...policyEventLabelResolvers,
+  ...signatureEventLabels,
   ...auditPolicyEventLabels,
   ...documentEventLabels,
   ...vendorReadEventLabels,
@@ -111,6 +113,8 @@ const labels = new Map<string, () => string>([
   ["custom_rule_created", () => translate("events.custom_rule_created")],
   ["custom_rule_revised", () => translate("events.custom_rule_revised")],
   ["custom_rule_retired", () => translate("events.custom_rule_retired")],
+  ["aws_account_added", () => translate("events.aws_account_added")],
+  ["aws_account_removed", () => translate("events.aws_account_removed")],
   ["aws_schedule_configured", () => translate("events.aws_schedule_configured")],
   ["azure_schedule_configured", () => translate("events.azure_schedule_configured")],
   ["entra_roster_changed", () => translate("events.entra_roster_changed")],
@@ -599,6 +603,9 @@ const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
 const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
 
 export function actionLabel(event: ActivityEvent): string {
+  if (event.unreadableKind !== null) {
+    return translate("detailsUnreadable", { label: eventKindLabel(event.unreadableKind) });
+  }
   if (event.typedName) return translate("events.policyByLink");
   if (event.auditPhaseChange) {
     const { kind, assuranceType } = event.auditPhaseChange;
@@ -651,6 +658,22 @@ export function systemActorLabel(id: string): string | null {
   return null;
 }
 
+/** What a command on the server does to a member's access. */
+const SERVER_ACCESS_KINDS: ReadonlySet<string> = new Set(["access_issued", "access_revoked"]);
+
+/**
+ * True when a command on the server (`issue-access`, `sign-in-code`, `revoke-access`) gave or ended a member's access.
+ * No member did it, so the event has no actor; the member it names is the one it was done to, not the one who acted.
+ */
+export function isServerAccessCommand(event: ActivityEvent): boolean {
+  return SERVER_ACCESS_KINDS.has(event.kind) && event.actorMemberId === null;
+}
+
+/** True when the event's member is whom it was done to, beside the actor. */
+export function namesAffectedMember(event: ActivityEvent): boolean {
+  return event.actorMemberId !== null || isServerAccessCommand(event);
+}
+
 /** Who performed the event: the operator who changed a membership, otherwise the recorded member. */
 export function eventActor(event: ActivityEvent) {
   if (event.typedName) return { id: event.memberId, displayName: event.typedName };
@@ -660,6 +683,7 @@ export function eventActor(event: ActivityEvent) {
     }
     return eventPerson(event.actor, event.actorMemberId);
   }
+  if (isServerAccessCommand(event)) return "system";
   if (event.memberId === TRUST_CENTER_ACTOR) return trustCenterActor();
   if (event.memberId === SYSTEM_RETENTION_ACTOR) {
     return { id: SYSTEM_RETENTION_ACTOR, displayName: i18n.t("workspace-admin:retention.scheduler") };
@@ -759,6 +783,7 @@ const trustCenterChangedFieldLabels = {
   get title() { return translate("publicTitle"); },
   get summary() { return translate("publicSummary"); },
   get version() { return translate("versionLower"); },
+  get access() { return translate("publicAccess"); },
 } as const;
 
 /**

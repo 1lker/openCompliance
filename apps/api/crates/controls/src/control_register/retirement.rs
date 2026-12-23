@@ -90,7 +90,7 @@ impl RetireControl {
 
 /// Refuses with `409 control_retired` when the control has already been retired. Caller must have
 /// verified the control exists in the workspace (typically via `require_control(..., true)`).
-pub(crate) async fn require_not_retired(
+pub async fn require_not_retired(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
