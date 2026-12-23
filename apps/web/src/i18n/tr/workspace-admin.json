@@ -2867,6 +2867,9 @@
       "heldHint": "Süresi dolmuş ancak etkin bir saklama kararıyla korunan kayıtlar burada görünür.",
       "noHeld": "Saklama altında kayıt yok",
       "expectedAdmin": "Beklenen Google Workspace yöneticisi",
+      "expectedOktaAdmin": "Beklenen Okta yöneticisi",
+      "expectedEntraAdmin": "Beklenen Microsoft Entra ID yöneticisi",
+      "worksHere": "Burada çalışan kişi",
       "remediation": "Düzeltme: {{title}}",
       "remediationId": "Düzeltme görevi #{{id}}",
       "roster": "İK listesi ({{provider}})",
@@ -2968,6 +2971,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace yöneticisi",
+      "oktaAdmin": "Okta yöneticisi",
+      "entraAdmin": "Microsoft Entra ID yöneticisi",
+      "objectId": "Nesne kimliği",
+      "person": "Hesabı olmayan kişi",
+      "personId": "Kişi kimliği",
+      "personNone": "Burada bilgileri silinebilecek kimse yok.",
       "userId": "Kullanıcı kimliği",
       "userExample": "kullanici-1",
       "hrRoster": "İK listesi",
@@ -3014,7 +3023,8 @@
       "remediation": "Açık bir düzeltme görevinde bu kayda atıfta bulunuldu",
       "member": "Üye hâlâ çalışma alanında",
       "reviewer": "Açık bir denetim çalışmasında inceleyen olarak atandı",
-      "expected": "Hesap, yönetici listesinde beklenen hesap olarak işaretli"
+      "expected": "Hesap, yönetici listesinde beklenen hesap olarak işaretli",
+      "worksHere": "Kişi, Kişiler’de burada çalışıyor olarak kayıtlı"
     }
   },
   "confirmation": "Onay",

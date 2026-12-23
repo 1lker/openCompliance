@@ -2867,6 +2867,9 @@
       "heldHint": "Hier zie je verlopen records die door een actieve bewaarplicht worden beschermd.",
       "noHeld": "Geen records met bewaarplicht",
       "expectedAdmin": "Verwachte Google Workspace-beheerder",
+      "expectedOktaAdmin": "Verwachte Okta-beheerder",
+      "expectedEntraAdmin": "Verwachte Microsoft Entra ID-beheerder",
+      "worksHere": "Persoon die hier werkt",
       "remediation": "Herstel: {{title}}",
       "remediationId": "Hersteltaak #{{id}}",
       "roster": "HR-personeelslijst ({{provider}})",
@@ -2968,6 +2971,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace-beheerder",
+      "oktaAdmin": "Okta-beheerder",
+      "entraAdmin": "Microsoft Entra ID-beheerder",
+      "objectId": "Object-ID",
+      "person": "Persoon zonder account",
+      "personId": "Persoons-ID",
+      "personNone": "Er is niemand van wie de gegevens hier kunnen worden gewist.",
       "userId": "Gebruikers-ID",
       "userExample": "user-1",
       "hrRoster": "HR-personeelslijst",
@@ -3014,7 +3023,8 @@
       "remediation": "Vermeld in een openstaande hersteltaak",
       "member": "Lid hoort momenteel bij de werkruimte",
       "reviewer": "Toegewezen beoordelaar bij een openstaande auditopdracht",
-      "expected": "Account staat als verwacht in de beheerderslijst"
+      "expected": "Account staat als verwacht in de beheerderslijst",
+      "worksHere": "Persoon staat bij Personen als iemand die hier werkt"
     }
   },
   "confirmation": "Bevestiging",

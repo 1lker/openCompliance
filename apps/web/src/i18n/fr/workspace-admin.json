@@ -2948,6 +2948,9 @@
       "heldHint": "Les fiches expirées protégées par un gel actif apparaissent ici.",
       "noHeld": "Aucune fiche gelée",
       "expectedAdmin": "Administrateur Google Workspace attendu",
+      "expectedOktaAdmin": "Administrateur Okta attendu",
+      "expectedEntraAdmin": "Administrateur Microsoft Entra ID attendu",
+      "worksHere": "Personne qui travaille ici",
       "remediation": "Remédiation : {{title}}",
       "remediationId": "Tâche de remédiation nº {{id}}",
       "roster": "Liste du personnel ({{provider}})",
@@ -3051,6 +3054,12 @@
     },
     "source": {
       "googleAdmin": "Administrateur Google Workspace",
+      "oktaAdmin": "Administrateur Okta",
+      "entraAdmin": "Administrateur Microsoft Entra ID",
+      "objectId": "Identifiant d’objet",
+      "person": "Personne sans compte",
+      "personId": "Identifiant de la personne",
+      "personNone": "Il n’y a personne dont les données peuvent être effacées ici.",
       "userId": "Identifiant utilisateur",
       "userExample": "user-1",
       "hrRoster": "Liste du personnel",
@@ -3097,7 +3106,8 @@
       "remediation": "Référencé par une tâche de remédiation ouverte",
       "member": "Le membre fait actuellement partie de l’espace de travail",
       "reviewer": "Examinateur désigné pour une mission d’audit ouverte",
-      "expected": "Compte attendu dans la liste des administrateurs"
+      "expected": "Compte attendu dans la liste des administrateurs",
+      "worksHere": "La personne est indiquée dans Personnes comme travaillant ici"
     }
   },
   "confirmation": "Confirmation",

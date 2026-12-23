@@ -30,7 +30,7 @@ export type TrainingAudienceInput = Schemas["TrainingAudienceInput"];
 export type TrainingInput = Omit<Schemas["UpdateTraining"], "workspaceId" | "memberId" | "expectedUpdatedAt">;
 
 export type PeopleStatus = "active" | "left" | "all";
-export type PeopleQuery = { q: string; status: PeopleStatus; overdue: boolean; group: string | null; page: number };
+export type PeopleQuery = { q: string; status: PeopleStatus; overdue: boolean; group: string | null; page: number; erasable?: boolean };
 export type PeoplePage = {
   people: RegisterPerson[];
   total: number;
@@ -106,7 +106,7 @@ function isRegisterPerson(value: unknown): value is RegisterPerson {
     && isNullable(value.excludedReason, isNonBlankString)
     && isTaskCounts(value.policies) && isTaskCounts(value.trainings)
     && isOneOf(SCREENING, value.screening) && isNullable(value.screeningCompletedOn, isControlDate)
-    && isOneOf(PEOPLE_SECTIONS, value.section);
+    && isOneOf(PEOPLE_SECTIONS, value.section) && typeof value.erasable === "boolean";
 }
 
 function isSections(value: unknown): value is PeopleSections {
@@ -193,6 +193,7 @@ export async function listPeople(access: WorkspaceAccess, query: PeopleQuery, si
   if (query.status !== "active") params.set("status", query.status);
   if (query.overdue) params.set("overdue", "true");
   if (query.group) params.set("group", query.group);
+  if (query.erasable) params.set("erasable", "true");
   if (query.page > 1) params.set("page", String(query.page));
   const suffix = params.toString() ? `?${params}` : "";
   const payload = await send(`/api/program/people${suffix}`, access, { signal });

@@ -2867,6 +2867,9 @@
       "heldHint": "Hier erscheinen abgelaufene Datensätze, die durch eine aktive Sperre geschützt sind.",
       "noHeld": "Keine gesperrten Datensätze",
       "expectedAdmin": "Erwarteter Google Workspace-Administrator",
+      "expectedOktaAdmin": "Erwarteter Okta-Administrator",
+      "expectedEntraAdmin": "Erwarteter Microsoft Entra ID-Administrator",
+      "worksHere": "Person, die hier arbeitet",
       "remediation": "Behebung: {{title}}",
       "remediationId": "Aufgabe zur Behebung Nr. {{id}}",
       "roster": "Personalliste ({{provider}})",
@@ -2968,6 +2971,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace-Administrator",
+      "oktaAdmin": "Okta-Administrator",
+      "entraAdmin": "Microsoft Entra ID-Administrator",
+      "objectId": "Objekt-ID",
+      "person": "Person ohne Konto",
+      "personId": "Personen-ID",
+      "personNone": "Es gibt niemanden, dessen Angaben hier gelöscht werden können.",
       "userId": "Benutzer-ID",
       "userExample": "user-1",
       "hrRoster": "Personalliste",
@@ -3014,7 +3023,8 @@
       "remediation": "Von einer offenen Aufgabe zur Behebung referenziert",
       "member": "Mitglied gehört derzeit zum Arbeitsbereich",
       "reviewer": "Zugewiesener Prüfer eines offenen Auditauftrags",
-      "expected": "Konto ist in der Administratorliste als erwartet aufgeführt"
+      "expected": "Konto ist in der Administratorliste als erwartet aufgeführt",
+      "worksHere": "Person ist unter „Personen“ als hier arbeitend erfasst"
     }
   },
   "confirmation": "Bestätigung",

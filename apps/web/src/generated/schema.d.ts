@@ -6908,7 +6908,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["executeDataSubjectRequestErasure"];
         delete?: never;
         options?: never;
@@ -12917,7 +12917,7 @@ export interface paths {
         };
         get: operations["listLegalHolds"];
         put?: never;
-        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["placeLegalHold"];
         delete?: never;
         options?: never;
@@ -27213,8 +27213,9 @@ export interface components {
              *     `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
              *     `gitlab_mr_author:<project_id>:<mr_iid>`,
              *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
-             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or
-             *     `account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a
+             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
+             *     `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or
+             *     `person:<person_id>` (with deterministic `:sha256:<64-hex>` compact form when a
              *     code-host key exceeds 256 characters or starts with `sha256:`).
              */
             recordId: string;
@@ -27937,7 +27938,9 @@ export interface components {
          *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion
          *       snapshots (`training_snapshot:<provider>`), people-joins import rows
          *       (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts
-         *       in the asset inventory (`account_asset:<asset_id>`). When a
+         *       in the asset inventory (`account_asset:<asset_id>`), Okta and Microsoft Entra ID administrator
+         *       accounts (`okta_admin:<user_id>` and `entra_admin:<object_id>`), and people without a
+         *       membership (`person:<person_id>`); these three are erased on request and never by age. When a
          *       code-host key would push its plain record ID past `256` characters or begins with `sha256:`,
          *       the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.
          *     - `activity_log`: workspace activity events (`<event_id>`).
@@ -38607,8 +38610,9 @@ export interface components {
              *     `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
              *     `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
              *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
-             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and
-             *     `account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).
+             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
+             *     `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, and
+             *     `person:<person_id>` (using `:sha256:<64-hex>` for long code-host keys).
              */
             recordId?: string | null;
             requestId: string;
@@ -42025,6 +42029,11 @@ export interface components {
             department: string | null;
             displayName: string;
             email: string | null;
+            /**
+             * @description Whether a privacy request can erase their details through this entry (`person:<id>`): they left,
+             *     details of them are still here, and they never had an account or their account was erased before.
+             */
+            erasable: boolean;
             /** @description Why an active workspace-wide exclusion takes them out of the counts. */
             excludedReason: string | null;
             groups: components["schemas"]["PersonGroup"][];
@@ -105394,6 +105403,8 @@ export interface operations {
                 overdue?: boolean;
                 /** @description Only people in this group. */
                 group?: string;
+                /** @description Only people whose details a privacy request can erase through their entry. */
+                erasable?: boolean;
                 /** @description 1-based page number. */
                 page?: string;
             };
@@ -118513,7 +118524,7 @@ export interface operations {
             path: {
                 /** @description Evidence retention class */
                 evidence_class: components["schemas"]["EvidenceRetentionClass"];
-                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
+                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or `person:<person_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
                 record_id: string;
             };
             cookie?: never;

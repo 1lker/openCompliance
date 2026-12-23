@@ -98,6 +98,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
   opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
   time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
+- A privacy request can now erase a person in **People** who left and never had an account, and the Okta and Microsoft
+  Entra ID administrators a connector recorded. No retention period deletes them: they go only when you erase them.
+- An entry in **People** that an erasure or migration `0630_erased_members_in_people` left as it was, because a source
+  still listed the person or a legal hold covered them, can now be erased from a privacy request once neither applies:
+  choose **Person without an account**.
+- An erasure also clears the person's details from the technical copies of replies kept for repeated calls, a reference
+  somebody typed for them, and their account in the source of people as soon as that source no longer lists it and no
+  legal hold is open. People erased before whose details are still in such copies are listed under **Person without an
+  account**, so that a manager can finish the erasure. Migration `0641_erase_people_without_account` deletes nothing.
 
 ## 0.3.0 (2026-12-24)
 

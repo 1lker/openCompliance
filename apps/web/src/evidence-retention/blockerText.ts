@@ -4,6 +4,9 @@ import { blockerKindLabel, type RetentionBlocker } from "./types";
 
 const english = (path: string) => englishMessage("workspace-admin", `retention.${path}`);
 
+/** The API's fixed labels of an account or person that is still in use, by their key under `retention.preview`. */
+const ACTIVE_LABELS = ["expectedAdmin", "expectedOktaAdmin", "expectedEntraAdmin", "worksHere"] as const;
+
 // The API supplies fixed explanations for system blockers. Hold reasons are workspace text.
 export function blockerReason({ kind, reason }: RetentionBlocker): string {
   if (kind === "legal_hold") return reason;
@@ -14,7 +17,8 @@ export function blockerReason({ kind, reason }: RetentionBlocker): string {
 export function blockerLabel({ kind, id, label }: RetentionBlocker): string {
   if (kind === "active_member") {
     if (label === english("blockerKind.active_member")) return blockerKindLabel(kind);
-    if (label === english("preview.expectedAdmin")) return translate("retention.preview.expectedAdmin");
+    const known = ACTIVE_LABELS.find((key) => label === english(`preview.${key}`));
+    if (known) return translate(`retention.preview.${known}`);
   }
   if (kind === "open_remediation") {
     const prefix = english("preview.remediation")?.split("{{title}}")[0];
