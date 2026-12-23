@@ -5,7 +5,9 @@ use axum::{
 };
 use open_compliance_controls::evidence_prechecks;
 use open_compliance_core::{
-    evidence_store::EvidenceStore, installation_identity, scratch_database::ScratchDatabase,
+    evidence_store::EvidenceStore,
+    installation_identity,
+    scratch_database::{ScratchDatabase, ScratchPool},
 };
 use serde_json::Value;
 use serde_json::json;
@@ -20,17 +22,18 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     // Its own database: it pauses the installation, which every other test shares.
     let url = std::env::var(DATABASE).unwrap();
-    ScratchDatabase::run(&url, "oc_ai_drafting", |pool| async move {
+    ScratchDatabase::run_scratch_pool(&url, "oc_ai_drafting", 10, |scratch| async move {
         open_compliance_migrations::MIGRATOR
-            .run(&pool)
+            .run(scratch.pool())
             .await
             .unwrap();
-        drafting_and_prechecks(pool).await;
+        drafting_and_prechecks(scratch).await;
     })
     .await;
 }
 
-async fn drafting_and_prechecks(pool: sqlx::PgPool) {
+async fn drafting_and_prechecks(scratch: ScratchPool) {
+    let pool = scratch.into_pool();
     let app = crate::app(
         AppState {
             pool: pool.clone(),
