@@ -149,7 +149,8 @@ function buildTestRows<C extends BaseConnection>(
       rows.push(toRow(entry.ruleId, entry.title));
     }
   }
-  return rows;
+  const targetId = definition.exactTarget ? definition.targetId(connection) : null;
+  return targetId === null ? rows : rows.map((row) => ({ ...row, targetId }));
 }
 
 /** Reasons a source gap explains; the page's notice says that gap in the server's own words. */

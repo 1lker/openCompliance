@@ -42,6 +42,7 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddDomainDrawer from "./AddDomainDrawer";
 import ResultDrawer from "./ResultDrawer";
+import { domainResultRow } from "./domainResultRow";
 import type { EmailDomain, EmailDomainResult, EmailDomains as EmailDomainsState } from "./transport";
 import { dnssecText } from "./text";
 import { isFailure, useEmailDomains } from "./useEmailDomains";
@@ -97,14 +98,7 @@ function DomainDetails({ domain, latestRunAt }: { domain: EmailDomain; latestRun
 /** A domain's most pressing result, by the results the rows above still count. */
 function DomainState({ domain }: { domain: EmailDomain }) {
   const judge = useCountedRow();
-  const rows = domain.results.map((item) => judge({
-    ruleId: item.ruleId,
-    targetId: domain.name,
-    title: item.title,
-    result: item.outcome as CheckResult,
-    checkedAt: item.checkedAt,
-    checkId: null,
-  }));
+  const rows = domain.results.map((item) => judge(domainResultRow(domain.name, item)));
   const needed = rows.filter((row) => !row.isUncounted);
   const shown = needed.length > 0 ? needed : rows;
   const withheld = shown.find((row) => row.status !== undefined);
@@ -516,12 +510,6 @@ export default function EmailDomains({ access }: {
   const overlays = (
     <>
       {drawers}
-      <ResultDrawer
-        domain={opened?.domain}
-        result={opened?.result}
-        exampleNoteShownInList={exampleRun && testRows.some(({ result }) => result === opened?.result)}
-        onClose={() => setOpened(undefined)}
-      />
       <OverlayPresence value={removing}>
         {(activeRemoving) => (
           <ConfirmDialog
@@ -559,6 +547,13 @@ export default function EmailDomains({ access }: {
         gap: lastRun && !lastRun.complete ? t("providers.emailDomains.someLookupsOfTheLastRunFailedOr") : null,
       } : undefined}
     >
+      {/* Inside the results, so that it judges the opened one as the rows do. */}
+      <ResultDrawer
+        domain={opened?.domain}
+        result={opened?.result}
+        exampleNoteShownInList={exampleRun && testRows.some(({ result }) => result === opened?.result)}
+        onClose={() => setOpened(undefined)}
+      />
       {testRows.length === 0 && (
         <ConnectorTestsRegion running={running}>
           <EmptyState

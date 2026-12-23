@@ -10,6 +10,8 @@ export type ConnectorTestRow = {
   ruleId: string;
   /** The one target this row is about, where a page lists a test once for each. */
   targetId?: string;
+  /** Each target's own result, where the row sums up several of them. */
+  checks?: readonly { checkId: string; result: CheckResult }[];
   finding?: string;
   openRecords?: () => void;
   menu?: ReactNode;

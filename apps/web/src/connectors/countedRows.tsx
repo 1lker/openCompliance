@@ -1,16 +1,17 @@
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { withRequestTimeout } from "../shared/timeouts";
 import { testCatalogKey } from "../test-catalog/queries";
 import { readCatalog, type TestCatalogEntry } from "../test-catalog/transport";
 import { PageFailure } from "../ui/layout";
-import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import type { ConnectorTestRow } from "./connectorTestRow";
-import { connectorText } from "./connectorText";
+import { timestampMs } from "./latestScope";
+import { targetCountsText } from "./targetResults";
 
 /** The most urgent result first. A test without a result that counts ranks above a pass. */
 const WORST_FIRST = ["failed", "insufficient_evidence", "not_run", "passed", "not_applicable"] as const satisfies readonly CheckResult[];
@@ -20,13 +21,38 @@ export const worstResult = (results: readonly (CheckResult | null)[]) => WORST_F
 /** A failure or a gap that a run recorded stays visible while nobody can say what counts; a pass does not. */
 const needsSomeone = (row: ConnectorTestRow) => row.result === "failed" || row.result === "insufficient_evidence";
 
-/** Whether the result a row shows still counts, by the targets it was read from. */
-function isStanding(row: ConnectorTestRow, scopes: TestCatalogEntry["scopes"]) {
-  // A row over several targets names no check, and neither does a target that was not read: that is no match.
+type Scope = TestCatalogEntry["scopes"][number];
+
+/** A failure or gap from a run that the catalogue has not read yet: newer than everything it holds. */
+const isNews = (result: CheckResult, checkedAt: string | null, scopes: readonly Scope[]) => (
+  (result === "failed" || result === "insufficient_evidence") && checkedAt !== null
+  && scopes.every((scope) => timestampMs(scope.checkedAt) < timestampMs(checkedAt)));
+
+/**
+ * Whether the one result a row shows still counts. A row that names no check is known by its result. A result the
+ * catalogue no longer holds, such as that of a repository that left the scope and came back, does not count.
+ */
+function isStanding(row: ConnectorTestRow, scopes: readonly Scope[]) {
+  if (row.result === null || scopes.length === 0) return true;
   const recorded = row.checkId === null ? [] : scopes.filter((scope) => scope.checkId === row.checkId);
-  const alike = recorded.length > 0 ? recorded : scopes.filter((scope) => scope.result === row.result);
-  const behind = alike.length > 0 ? alike : scopes;
-  return behind.length === 0 || behind.some((scope) => !scope.lapsed);
+  const behind = recorded.length > 0 ? recorded : scopes.filter((scope) => scope.result === row.result);
+  return behind.length > 0 ? behind.some((scope) => !scope.lapsed) : isNews(row.result, row.checkedAt, scopes);
+}
+
+/** Which of the targets a row sums up still count, and whether the catalogue counts others than the row does. */
+function standingChecks(row: ConnectorTestRow, checks: NonNullable<ConnectorTestRow["checks"]>, scopes: readonly Scope[]) {
+  if (scopes.length === 0) return { standing: checks, isChanged: false };
+  const byCheck = new Map(scopes.map((scope) => [scope.checkId, scope]));
+  // None of them recorded yet: the run is newer than the catalogue, and the next read settles it.
+  if (!checks.some(({ checkId }) => byCheck.has(checkId)) && checks.some(({ result }) => isNews(result, row.checkedAt, scopes))) {
+    return { standing: checks, isChanged: false };
+  }
+  const standing = checks.filter(({ checkId }) => byCheck.get(checkId)?.lapsed === false);
+  const known = new Set<string | null>(standing.map(({ checkId }) => checkId));
+  return {
+    standing,
+    isChanged: standing.length < checks.length || scopes.some((scope) => !scope.lapsed && !known.has(scope.checkId)),
+  };
 }
 
 /**
@@ -41,23 +67,31 @@ function countedRow(row: ConnectorTestRow, entry: TestCatalogEntry | undefined):
   const judged = isUncounted ? { ...row, isUncounted } : row;
   if (row.result === null) return judged;
   const scopes = row.targetId === undefined ? entry.scopes : entry.scopes.filter((scope) => scope.targetId === row.targetId);
-  const own = row.result !== "not_run" && !isStanding(row, scopes) ? null : row.result;
+  const summed = row.checks && row.checks.length > 0 ? standingChecks(row, row.checks, scopes) : undefined;
+  const own = summed ? worstResult(summed.standing.map((check) => check.result)) ?? null
+    : row.result === "not_run" || isStanding(row, scopes) ? row.result : null;
   const counted = scopes.filter((scope) => !scope.lapsed);
   const result = worstResult([own, ...counted.map((scope) => scope.result)]);
-  if (result === own) return judged;
   // The old result went and nothing took its place: what the run said of it stays readable.
   if (!result) return { ...judged, result: "not_run", isLapsed: true };
-  const standing = counted.filter((scope) => scope.result === result);
+  if (result === row.result && result === own && !summed?.isChanged) return judged;
+  const deciding = counted.filter((scope) => scope.result === result);
+  if (deciding.length === 0) return { ...judged, result };
   return {
     ...judged,
     finding: undefined,
     summary: null,
     coverage: null,
+    enteredSettings: undefined,
     result,
-    facts: [standing.length === 1 ? standing[0]!.targetName : connectorText("providers.common.targets", { v0: standing.length })],
-    coverageReasons: [...new Set(standing.flatMap((scope) => scope.coverageReasons))],
-    checkedAt: standing.map((scope) => scope.checkedAt).sort().at(-1) ?? null,
-    checkId: standing.length === 1 ? standing[0]!.checkId : null,
+    // A list of one target says whose results they are.
+    facts: row.targetId !== undefined && row.facts === undefined ? []
+      : [deciding.length === 1 ? deciding[0]!.targetName : targetCountsText(counted.map((scope) => scope.result))],
+    coverageReasons: [...new Set(deciding.flatMap((scope) => scope.coverageReasons))],
+    unsetSettings: [...new Set(deciding.flatMap((scope) => scope.unsetSettings ?? []))],
+    overlappingSettings: [...new Set(deciding.flatMap((scope) => scope.overlappingSettings ?? []))],
+    checkedAt: deciding.map((scope) => scope.checkedAt).sort().at(-1) ?? null,
+    checkId: deciding.length === 1 ? deciding[0]!.checkId : null,
   };
 }
 
@@ -99,15 +133,20 @@ export function CountedRows<Row extends ConnectorTestRow>({ rows, disconnected, 
     if (isReadable) void refetch();
   }, [isReadable, refetch, state]);
 
+  // After a disconnect or a reconnect the last answer is about another connection, until the next one is here.
+  const [answered, setAnswered] = useState<{ disconnected: boolean; before: number | null }>({ disconnected, before: null });
+  if (answered.disconnected !== disconnected) setAnswered({ disconnected, before: catalog.dataUpdatedAt });
+  const isOutdated = answered.before === catalog.dataUpdatedAt || (disconnected && catalog.isError);
+
   const provide = (judge: (row: ConnectorTestRow) => ConnectorTestRow) => (
     <CountedRow.Provider value={judge}>{children(rows.map(judge))}</CountedRow.Provider>
   );
   if (!isReadable || rows.length === 0) return children(rows);
   // A page that reads the same catalogue itself says in its own notice that the read failed.
   const isOnlyReader = queryClient.getQueryCache().find({ queryKey, exact: true })?.getObserversCount() === 1;
+  const status = catalog.isError && !catalog.isFetching ? "unavailable" : "loading";
+  const withhold = (row: ConnectorTestRow): ConnectorTestRow => (needsSomeone(row) ? row : { ...row, status, result: null });
   if (!catalog.data) {
-    const status = catalog.isError && !catalog.isFetching ? "unavailable" : "loading";
-    const withhold = (row: ConnectorTestRow): ConnectorTestRow => (needsSomeone(row) ? row : { ...row, status, result: null });
     return (
       <>
         {status === "unavailable" && isOnlyReader && (
@@ -129,7 +168,10 @@ export function CountedRows<Row extends ConnectorTestRow>({ rows, disconnected, 
           onRetry={() => void refetch()}
         />
       )}
-      {provide((row) => countedRow(row, entries.get(row.ruleId)))}
+      {provide((row) => {
+        const judged = countedRow(row, entries.get(row.ruleId));
+        return isOutdated ? withhold(judged) : judged;
+      })}
     </>
   );
 }
@@ -139,6 +181,10 @@ export function CountedResult({ row }: { row: ConnectorTestRow }) {
   const { t } = useTranslation(["evidence-connectors", "security-operations"]);
   if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
   if (row.status === "loading" || row.result === null) return null;
+  if (row.isUncounted) {
+    const label = row.isLapsed ? t("tests.noCurrentResult", { ns: "security-operations" }) : CHECK_RESULT_FORMS[row.result].label;
+    return <Text color="secondary">{`${label} · ${t("tests.notCounted", { ns: "security-operations" })}`}</Text>;
+  }
   if (row.isLapsed) return <Text color="secondary">{t("tests.noCurrentResult", { ns: "security-operations" })}</Text>;
   return <CheckResultBadge result={row.result} />;
 }
