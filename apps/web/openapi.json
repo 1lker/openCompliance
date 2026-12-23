@@ -122785,7 +122785,8 @@
           "administrator",
           "email",
           "possibleDuplicate",
-          "expiresAt"
+          "expiresAt",
+          "language"
         ],
         "properties": {
           "administrator": {
@@ -122811,6 +122812,10 @@
           "id": {
             "type": "string"
           },
+          "language": {
+            "type": "string",
+            "description": "The language the registration page was read in."
+          },
           "possibleDuplicate": {
             "type": "boolean",
             "description": "Another pending request or a signed-in administrator uses this address."
@@ -122830,6 +122835,14 @@
           },
           "email": {
             "type": "string"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language the page is read in, such as `pt-BR`. English when it is missing or has no emails.",
+            "maxLength": 16
           },
           "name": {
             "type": "string"
