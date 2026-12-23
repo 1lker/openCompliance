@@ -46,11 +46,6 @@ const SOURCES = ["library", "policy", "draft"] as const satisfies readonly NonNu
 /** The type of the customer's file when it is a PDF. */
 export const PDF_TYPE = "application/pdf";
 
-/** Whether the text beside a choice has a place of its own in the customer's file. */
-export function hasCommentPlace(place: SecurityQuestion["answerPlace"]): boolean {
-  return place?.kind === "cell" && place.commentCell !== null;
-}
-
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
 }
