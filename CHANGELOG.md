@@ -338,7 +338,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The command menu finds every section of Settings, the pages inside an area, such as Questionnaires, access reviews by
   the system they cover, and open tasks.
 - To move the GitLab connection to another GitLab address after disconnecting, give that address its own token: remove
-  the connection and set GitLab up again. When the server's environment names the token file, write the file again.
+  the connection and set GitLab up again. When the server's environment names the token file, write a new token to the
+  file after disconnecting. A connected GitLab keeps running after the update, and the same address keeps its token.
+  If GitLab was already disconnected before the update, write a new token once the first attempt is refused.
+  Upgrade applies migration `0632_gitlab_disconnected_tokens`.
 - Dates no longer move by a day around midnight. A policy's **Effective from** is a UTC date, says so, and is saved
   exactly as shown. My work and Home show since when something waits, or when a check ran, in the reader's own time
   zone, like every other screen, and the failed checks file from My work carries the time of
@@ -576,6 +579,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An encrypted PDF, such as a report its auditor locked against changes, can be shared on request in the Trust Center.
   It cannot carry the line that names its requester, so the app asks before it shares the file as uploaded. The
   document and its access requests say so. Upgrade applies migration `0631_trust_document_unstamped`.
+- Google Cloud accepts a service account key file only with one of Google's own token addresses in it. Key files
+  downloaded from Google have one, so nothing needs to be done for them.
 
 ## 0.2.0 (2026-12-23)
 
