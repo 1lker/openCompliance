@@ -1,4 +1,12 @@
-use std::{os::unix::fs::PermissionsExt, path::Path};
+use std::{
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering::SeqCst},
+    },
+    time::Duration,
+};
 
 use axum::{Router, http::StatusCode};
 use serde_json::{Value, json};
@@ -15,6 +23,7 @@ const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const REVIEWS: &str = "/api/access-reviews";
 const PEOPLE: &str = "/api/program/people";
 
+#[derive(Clone)]
 struct Fixture {
     pool: PgPool,
     app: Router,
@@ -1777,7 +1786,45 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
     assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
     assert_eq!(failure["failedSources"], json!(["aws", "okta"]));
 
-    // The failed request did not consume its ID or create an empty review.
+    // A source that finds no free database connection is not named as unreadable. The pool counts
+    // the connections it lends, so the second start gets all of them up to the read of the source.
+    let lent = Arc::new(AtomicUsize::new(0));
+    let allowed = Arc::new(AtomicUsize::new(usize::MAX));
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .acquire_timeout(Duration::from_secs(1))
+        .before_acquire({
+            let (lent, allowed) = (lent.clone(), allowed.clone());
+            move |_, _| {
+                let full = lent.fetch_add(1, SeqCst) >= allowed.load(SeqCst);
+                Box::pin(async move {
+                    if full {
+                        std::future::pending::<()>().await;
+                    }
+                    Ok(true)
+                })
+            }
+        })
+        .connect_with(crate::test_support::test_connect_options(
+            &std::env::var(DATABASE).unwrap(),
+        ))
+        .await
+        .unwrap();
+    let busy = Fixture {
+        app: router(&pool),
+        ..fixture.clone()
+    };
+    let okta = json!({ "source": "connected", "providers": ["okta"] });
+    let (status, failure) = busy.start("sources", okta.clone()).await;
+    assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
+    // The last two were lent to the read of Okta and to the transaction after it.
+    allowed.store(lent.swap(0, SeqCst) - 2, SeqCst);
+    let (status, failure) = busy.start("sources", okta).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{failure}");
+    assert_eq!(failure, json!({ "error": "server_busy" }));
+    assert_eq!(lent.load(SeqCst), allowed.load(SeqCst) + 1);
+
+    // The failed requests did not consume their ID or create an empty review.
     let (status, detail) = fixture
         .start(
             "sources",

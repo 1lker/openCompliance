@@ -38,7 +38,7 @@ import {
 import ReassignEvidenceRequestDialog from "../controls/ReassignEvidenceRequestDialog";
 import { submissionFailure } from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError } from "../controls/transport";
-import { isOutcomeUnknown } from "../data/queryClient";
+import { isOutcomeStillUnknown, isOutcomeUnknown } from "../data/queryClient";
 import { EvidenceSections } from "../evidence-documents/EvidenceSections";
 import { hrefForViewSearch } from "../routes/paths";
 import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
@@ -188,14 +188,14 @@ function retryable(failure: unknown) {
   return isOutcomeUnknown(failure) || (failure instanceof ApiError && failure.status >= 500);
 }
 
-function failureMessage(failure: unknown, input: BulkInput, run: MatchingRun | null) {
+function failureMessage(failure: unknown, unconfirmed: boolean, input: BulkInput, run: MatchingRun | null) {
   const left = run && run.skipped.length > 0 ? evidenceText("evidence.andLeftAsTheyWere", { value: formatNumber(run.skipped.length) }) : "";
   const done = run && run.expected < run.total
     ? evidenceText("assigneeMemberId" in input ? "evidence.updatedAssignee" : "evidence.updatedDue", {
       count: run.updated.length, amount: formatNumber(run.updated.length), requests: requestCount(run.total), left,
     })
     : null;
-  if (isOutcomeUnknown(failure)) {
+  if (unconfirmed) {
     return done
       ? evidenceText("evidence.theAnswerToTheLastStepDid", { done })
       : evidenceText("evidence.theAnswerDidNotArriveSoThe");
@@ -372,6 +372,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const requestId = useRef<{ key: string; id: string } | null>(null);
   // The run's progress as its calls answer, for the failure message of the call that stops it.
   const runProgress = useRef<MatchingRun | null>(null);
+  // Whether a call of the open dialog lost its answer, so its change may have been saved.
+  const unconfirmed = useRef(false);
   const inflight = useRef<AbortController | null>(null);
   const rowSubmitInflight = useRef<AbortController | null>(null);
   const rowSubmissionKeys = useRef<SubmissionIds | undefined>(undefined);
@@ -439,6 +441,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       while (reached.expected > 0) {
         signal.throwIfAborted();
         const outcome = await send({ matching, count: reached.expected, cursor: reached.cursor });
+        unconfirmed.current = false;
         reached = {
           ...reached,
           expected: outcome.remaining ?? 0,
@@ -477,11 +480,12 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       const reached = from ? runProgress.current : null;
       // Stopped because the person left the screen or its query: the dialog is gone, so nothing is said.
       const stopped = signal.aborted;
+      unconfirmed.current = isOutcomeStillUnknown(err, unconfirmed.current);
       if (stopped) setRun(null);
-      else setError(failureMessage(err, input, reached));
+      else setError(failureMessage(err, unconfirmed.current, input, reached));
       // What a run changed before it stopped is real, and a call whose answer never arrived may have changed more: the
       // register and those requests are read again.
-      const unknown = stopped || isOutcomeUnknown(err);
+      const unknown = stopped || unconfirmed.current;
       for (const target of reached ? reached.updated : unknown ? requests : []) {
         void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, target.controlId, target.id) });
       }
@@ -522,6 +526,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
 
   function openForRequests(kind: "reassign" | "due", requests: RegisterRequest[]) {
     if (requests.length === 0) return;
+    unconfirmed.current = false;
     setError("");
     setRun(null);
     setDialog({ kind, requests });
@@ -533,6 +538,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       openForRequests(kind, chosen);
       return;
     }
+    unconfirmed.current = false;
     setError("");
     setRun(null);
     setDialog({ kind, requests: [], matching: { filters, count: awaitingMatching } });

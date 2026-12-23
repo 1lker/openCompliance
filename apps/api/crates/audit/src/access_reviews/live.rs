@@ -231,8 +231,8 @@ impl Connections {
     }
 
     /// Reads every source at once: the snapshots, and the keys of the sources that could not be
-    /// read. An error is our own database's (`503 server_busy` on a full pool), so no source is
-    /// named as unreadable for it.
+    /// read. With no free database connection the whole read ends in `503 server_busy`: that says
+    /// nothing about a source, so none is named for it.
     pub(super) async fn fetch(
         &self,
         state: &AppState,
@@ -243,9 +243,14 @@ impl Connections {
             let Some(source) = accounts::provider(key) else {
                 return Ok(None);
             };
-            tokio::time::timeout(SOURCE_WAIT, self.read(state, workspace, source))
-                .await
-                .unwrap_or(Ok(None))
+            match tokio::time::timeout(SOURCE_WAIT, self.read(state, workspace, source)).await {
+                Ok(Err(error)) if !errors::no_free_connection(&error) => {
+                    tracing::error!(source = %key, "An access review source could not be read from the database");
+                    Ok(None)
+                }
+                Ok(read) => read,
+                Err(_) => Ok(None),
+            }
         }))
         .await
         .map_err(errors::database_unavailable)?;
