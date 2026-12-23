@@ -395,7 +395,7 @@ export default function FrameworkPageShell({
             />
           ) : undefined}
           plainFacts
-          leadFacts={[t("requirements"), t("status")]}
+          leadFacts={[t("status")]}
           facts={(
             <Facts
               placement="page"
