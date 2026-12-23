@@ -14,22 +14,21 @@ import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
 import { ProductNameContext } from "./ui/documentTitle";
 import { workspaceBrandQuery } from "./settings/workspaceBrand";
 import { AppearanceMenu, useAppearance, workspaceTheme } from "./appearance";
-import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
-import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
-import { parseControlsRoute } from "./controls/FocusedControl";
+import { parseControlsRoute } from "./controls/controlsRoute";
 import { useRefusedForRole } from "./connector-return/useRefusedForRole";
 import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { useSessionActivity } from "./workspace-session/sessionActivity";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
-import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
-import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import { asksForSetup, guidesFirstRun } from "./home/FirstRunGuide";
 import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
-import { NotificationsAction } from "./notifications/NotificationsView";
+import { NotificationsAction } from "./notifications/NotificationsAction";
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
+import {
+  ADD_MEMBER_BUTTON_ID, CREATE_API_TOKEN_BUTTON_ID, CREATE_ENGAGEMENT_BUTTON_ID, NEW_CONTROL_BUTTON_ID,
+} from "./routes/createButtons";
 import { embeddedParent, embeddedHref } from "./routes/embedded";
 import { EmbeddedScreen } from "./ui/layout/EmbeddedScreen";
 import { isPublicPagePath } from "./routes/paths";
@@ -263,6 +262,7 @@ function WorkspaceApp({
         || (view === "internal-audits" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "access-reviews" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "questionnaires" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "trends" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "soc2-documents" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "changes" && (access?.role === "operator" || access?.role === "participant" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
@@ -390,7 +390,7 @@ function WorkspaceApp({
         <NotificationsAction controller={notifications} />
       ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
         <UploadDocumentAction />
-      ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
+      ) : access?.role === "operator" && view === "frameworks" && reachesSection(access, "frameworkCounts") && !roleRestricted && !verifyingNavigation && !hideProtectedContent
         ? frameworkHeaderAction(search, {
           onImportPack: () => setPackImportRequested(true),
           onAddStarter: () => setStarterRequested(true),

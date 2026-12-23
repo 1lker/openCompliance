@@ -96,6 +96,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "internal-audits": { route: "GET /api/nonconformities", requires: "contribution:assigned_work | reviewer" },
   "access-reviews": { route: "GET /api/access-reviews", requires: "any_internal_member" },
   questionnaires: { route: "GET /api/security-questionnaires", requires: "program_management:workspace" },
+  trends: { route: "GET /api/workspace/trends", requires: "program_management:workspace" },
   "soc2-documents": { route: "GET /api/soc2-documents", requires: "program_management:workspace | approval:workspace" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
@@ -109,7 +110,8 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   changes: { route: "GET /api/changes", requires: "program_management:workspace | approval:workspace | participant | reviewer" },
   "applicability-statements": { route: "GET /api/program/applicability-statements", requires: "program_management:workspace" },
   policies: { route: "GET /api/program/policies", requires: "program_management:workspace | approval:workspace" },
-  frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
+  // An approver without program management opens only the ISO 27001 records they sign here.
+  frameworks: { route: "GET /api/iso-27001/soa-versions", requires: "program_management:workspace | approval:workspace" },
   "iso27001-isms": { route: "GET /api/iso-27001/readiness", requires: "program_management:workspace" },
   "hipaa-risk-assessment": { route: "GET /api/hipaa-sra/assessments", requires: "program_management:workspace" },
   members: { route: "GET /api/members", requires: "workspace_administration:workspace" },
@@ -314,6 +316,10 @@ export const sectionRequirements = {
   },
   changeVulnerabilityStatuses: {
     route: "POST /api/vulnerabilities/change-status",
+    requires: "program_management:workspace",
+  },
+  manageIsmsRegisters: {
+    route: "POST /api/iso-27001/registers",
     requires: "program_management:workspace",
   },
   manageIso27001Soa: {

@@ -10,11 +10,13 @@ import { ADD_STARTER_CONTROLS_BUTTON_ID, frameworkActionOpener } from "../../fra
 import { packKeys } from "../../framework-packs/queries";
 import { packKey, type PackSummary } from "../../framework-packs/transport";
 import { isScopeFailure } from "../../framework-packs/useFrameworkPacks";
+import IsmsApprovals from "../../iso27001-isms/IsmsApprovals";
 import { ApiError } from "../../shared/apiError";
 import StarterControlsDrawer from "../../starter-controls/StarterControlsDrawer";
 import { useStarterFlow } from "../../starter-controls/useStarterFlow";
 import { focusAfterClosingModals, OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { WorkspacePending } from "../../WorkspaceFeedback";
+import { reachesSection } from "../../workspace-session/capabilities";
 import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
@@ -34,6 +36,7 @@ function FrameworksScreenContent() {
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const { packImportRequested, onPackImportHandled, starterRequested, onStarterHandled } = useShellActions();
   const isOperator = access?.role === "operator";
+  const managesFrameworks = isOperator && reachesSection(access, "frameworkCounts");
   const hasPack = new URLSearchParams(search).has("pack");
   const [packImportOpen, setPackImportOpen] = useState(false);
   const starterOpenedFromHeader = useRef(false);
@@ -44,7 +47,7 @@ function FrameworksScreenContent() {
     starterOpenedFromHeader.current = true;
   }, [onStarterHandled]);
   const starter = useStarterFlow({
-    isEnabled: isOperator,
+    isEnabled: managesFrameworks,
     search,
     isVerifying: verifyingNavigation,
     requested: starterRequested,
@@ -96,6 +99,11 @@ function FrameworksScreenContent() {
   }, [onAccessChange]);
 
   if (!isOperator) return <OverviewFallback overview={overview} />;
+  if (!managesFrameworks) {
+    return verifyingNavigation ? <WorkspacePending view="frameworks" /> : (
+      <IsmsApprovals key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+    );
+  }
   return verifyingNavigation ? (
     <WorkspacePending view="frameworks" />
   ) : (
@@ -118,7 +126,7 @@ function FrameworksScreenContent() {
               next[index] = pack;
               return next;
             });
-            void queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true });
+            void queryClient.invalidateQueries({ queryKey: packKeys.list(access) });
             setPackImportOpen(false);
             onNavigateSearch(packSearch(pack));
           }}

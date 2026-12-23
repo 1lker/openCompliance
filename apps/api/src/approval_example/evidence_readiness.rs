@@ -422,5 +422,22 @@ pub(super) async fn seed(
             .await?;
         }
     }
+    // A new workspace's Trust Center starts closed; the example shows an open one.
+    let trust_center = request(app, operator, Method::GET, "/api/trust-center", None).await?;
+    let settings = &trust_center["settings"];
+    if settings["publicVisible"] == false {
+        request(
+            app,
+            operator,
+            Method::PUT,
+            "/api/trust-center/settings",
+            Some(json!({
+                "workspaceId": WORKSPACE, "memberId": operator.member_id,
+                "expectedUpdatedAt": settings["updatedAt"],
+                "publicVisible": true, "subprocessorsEnabled": settings["subprocessorsEnabled"],
+            })),
+        )
+        .await?;
+    }
     Ok(())
 }

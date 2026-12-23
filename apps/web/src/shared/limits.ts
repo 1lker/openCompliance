@@ -94,6 +94,8 @@ export const CUSTOM_RULE_ID_MAX = 128;
 export const DOMAIN_MAX = 253;
 /** Standard cursor-paged register page size (`evidence_documents.rs`, `workspace_activity.rs`, `control_register/prowler.rs`: 30). */
 export const REGISTER_PAGE_SIZE = 30;
+/** Records per request when a register reads its whole list: the most the controls and risks lists give in one page. */
+export const WHOLE_LIST_PAGE_SIZE = 300;
 /** Audit engagements the server returns on one page (`apps/api/crates/audit/src/audit_engagement.rs` `PAGE_SIZE = 50`). */
 export const AUDIT_ENGAGEMENT_PAGE_SIZE = 50;
 /** Rows an engagement shows at a time of a list it holds in full, such as its controls; the page itself chooses this, the server sends them all. */

@@ -1,5 +1,3 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -32,6 +30,7 @@ import type {
   NarrowedGoogleRecordedRun,
   NarrowedGoogleSelectedListRun,
 } from "./types";
+import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 
 const ADMIN_2SV_RULE_ID = "google-workspace.selected-super-admin-2sv";
 const admin2SvTitleText = () => connectorText("providers.googleWorkspace.superAdmin2StepVerification");
@@ -98,23 +97,15 @@ function partDetail(part: GoogleTwoStepPart): string {
   return connectorText("providers.googleWorkspace.ofActiveRosterAccounts", { v0: part.satisfied, v1: part.total });
 }
 
-function TestsTable({ latest }: { latest: NarrowedGoogleRecordedRun | null }) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <ConnectorTestsTable
-      label={t("providers.googleWorkspace.googleWorkspaceTests")}
-      labels={{ openCheck: t("providers.common.openCheck2") }}
-      running={false}
-      checkAction="always"
-      rows={[{
-        ruleId: ADMIN_2SV_RULE_ID,
-        title: admin2SvTitleText(),
-        result: (latest?.receipt.check.outcome ?? "not_run") as CheckResult,
-        checkedAt: latest?.recordedAt ?? null,
-        checkId: latest?.checkId ?? null,
-      }]}
-    />
-  );
+/** The administrators' 2-Step Verification test, as the latest collection left it. */
+export function googleTestRows(latest: NarrowedGoogleRecordedRun | null): ConnectorTestRow[] {
+  return [{
+    ruleId: ADMIN_2SV_RULE_ID,
+    title: admin2SvTitleText(),
+    result: (latest?.receipt.check.outcome ?? "not_run") as CheckResult,
+    checkedAt: latest?.recordedAt ?? null,
+    checkId: latest?.checkId ?? null,
+  }];
 }
 
 function AdminSummary({ receipt }: { receipt: NarrowedGoogleAdminReceipt }) {
@@ -335,18 +326,11 @@ export default function GoogleDirectoryRunSection({
   onExport: (run: NarrowedGoogleSelectedListRun) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  if (!latest) {
-    return (
-      <ConnectorTestsRegion>
-        <TestsTable latest={null} />
-      </ConnectorTestsRegion>
-    );
-  }
+  if (!latest) return null;
 
   if (!isSelectedListRun(latest)) {
     return (
-      <ConnectorTestsRegion>
-        <TestsTable latest={latest} />
+      <>
         {/* What the run read: open when the run failed (which accounts failed), folded when the page notice says why it could not decide. */}
         <Collapsible
           key={latest.id}
@@ -358,7 +342,7 @@ export default function GoogleDirectoryRunSection({
             <AdminAccounts receipt={latest.receipt} openDifferences={openDifferences} />
           </ContentStack>
         </Collapsible>
-      </ConnectorTestsRegion>
+      </>
     );
   }
 
@@ -371,8 +355,8 @@ export default function GoogleDirectoryRunSection({
       : undefined;
 
   return (
-    <ConnectorTestsRegion
-      meta={t("providers.googleWorkspace.collection", { v0: latest.id })}
+    <Region
+      title={t("providers.googleWorkspace.collection", { v0: latest.id })}
       actions={(
         <Button
           label={t("providers.googleWorkspace.exportCollection")}
@@ -383,8 +367,6 @@ export default function GoogleDirectoryRunSection({
         />
       )}
     >
-      <TestsTable latest={latest} />
-
       {exportError && (
         <Banner
           status={exportError.status}
@@ -427,6 +409,6 @@ export default function GoogleDirectoryRunSection({
       <Text as="p" color="secondary">
         {t("providers.googleWorkspace.theExportHoldsTheCustomerAndAccountIDs")}
       </Text>
-    </ConnectorTestsRegion>
+    </Region>
   );
 }

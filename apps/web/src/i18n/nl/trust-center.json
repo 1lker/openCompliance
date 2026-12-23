@@ -335,6 +335,7 @@
     "list": "Trust Center-documenten"
   },
   "ready": {
+    "publish": "Trust Center publiceren",
     "summary": "Een samenvatting onder de kop",
     "addSummary": "Samenvatting toevoegen",
     "document": "Een gepubliceerd document",

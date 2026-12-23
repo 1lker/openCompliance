@@ -72,7 +72,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 276] {
+fn writers() -> [Writer; 277] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -1720,6 +1720,13 @@ fn writers() -> [Writer; 276] {
             event: None,
         },
         Writer {
+            name: "approve an assessment",
+            method: Method::POST,
+            path: "/api/privacy-assessments/approval",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
             name: "record a processing activity",
             method: Method::POST,
             path: "/api/processing-activities",
@@ -2577,14 +2584,14 @@ fn writers() -> [Writer; 276] {
             name: "answer a HIPAA safeguard",
             method: Method::PUT,
             path: "/api/hipaa-sra/assessments/1/safeguards/164.308(a)(1)(ii)(A)",
-            body: |_, _| json!({ "status": "implemented", "note": "" }),
+            body: |_, _| json!({ "status": "implemented", "note": "", "expectedUpdatedAt": null }),
             event: None,
         },
         Writer {
             name: "rate a HIPAA threat",
             method: Method::PUT,
             path: "/api/hipaa-sra/assessments/1/threats/ransomware",
-            body: |_, _| json!({ "applicable": true, "likelihood": 3, "impact": 4, "note": "" }),
+            body: |_, _| json!({ "applicable": true, "likelihood": 3, "impact": 4, "note": "", "expectedUpdatedAt": null }),
             event: None,
         },
         Writer {

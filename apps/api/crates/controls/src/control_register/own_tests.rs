@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 
 use super::{
     current_control_definitions_including_retired,
-    evidence_schedule::{control_test_results, control_test_rules, freshness_join},
+    evidence_schedule::{OnDay, control_test_results, control_test_rules, freshness_join},
     health::{
         ControlHealth, health_join, own_tests_not_pinned, rule_provider_sql, source_connected,
     },
@@ -89,7 +89,7 @@ pub async fn list(
         "freshness.freshness_on",
     );
     let own = own_tests_not_pinned("$1", "$2", "current.revision");
-    let rules = control_test_rules("$1", "$2");
+    let rules = control_test_rules("$1", "$2", OnDay::TODAY);
     let results = control_test_results("$1", "$2");
     let shipped_provider = rule_provider_sql("named.rule_id");
     let custom_provider = Source::provider_sql("custom.conditions");

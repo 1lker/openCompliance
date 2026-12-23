@@ -31,7 +31,7 @@ import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import type { PageGroups } from "../ui/layout/GroupedRegister";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { useIsNarrow } from "../ui/breakpoints";
-import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
 import { clearReturnFocus, pendingReturnFocus } from "./returnFocus";
 import {
   EMPTY_EVIDENCE_FILTERS,
@@ -80,7 +80,7 @@ function CheckTitle({ check, children }: { check: CheckSummary; children: ReactN
     : children;
 }
 
-/** The mark each result group's heading carries, the one its rows' chips have. */
+/** The mark each result group's heading carries. */
 const RESULT_TONES: Record<CheckStatus, GroupTone> = {
   failed: "danger",
   insufficient_evidence: "gap",
@@ -286,9 +286,6 @@ export function CheckTable({
   const narrow = useIsNarrow();
   const multipleAccounts = providersWithMultipleAccounts(checks);
 
-  // Every group keeps one status width, so the columns line up under the names that stand over the first group.
-  const hasLongStatus = checks.some((check) => check.status === "insufficient_evidence");
-
   function renderRow(check: CheckSummary) {
     const selected = check.id === selectedId;
     const account = isAccount(check);
@@ -306,7 +303,6 @@ export function CheckTable({
       ? <Identifier key="subject" value={accountId} label={t("evidence.subject")} isShort />
       : showSubject ? <bdi key="subject">{subject}</bdi> : undefined;
     const selfReported = check.selfReported ? t("evidence.selfReported") : undefined;
-    const result = <CheckResultBadge key="result" result={check.status} size="supporting" />;
     const checked = <DateText key="checked" value={check.checkedAt} />;
     const provider = check.provider ? providerDisplay[check.provider].label : undefined;
     return (
@@ -331,11 +327,10 @@ export function CheckTable({
             </Link>
           </CheckTitle>
         )}
-        status={narrow ? undefined : result}
-        statusSize={hasLongStatus ? "long" : undefined}
+        statusSize="none"
         factsUnderTitle
-        // A phone keeps the result, source and date on one line under the title.
-        meta={<InlineFacts items={narrow ? [result, subjectFact ?? provider, selfReported, checked] : [subjectFact ?? provider, selfReported]} />}
+        // The group's heading names the result once for its rows. A phone keeps source and date on one line under the title.
+        meta={<InlineFacts items={narrow ? [subjectFact ?? provider, selfReported, checked] : [subjectFact ?? provider, selfReported]} />}
         date={narrow ? undefined : checked}
         columns={[
           { key: "source", size: "detail", content: <InlineFacts items={[subjectFact ?? provider, selfReported]} /> },
@@ -354,7 +349,6 @@ export function CheckTable({
   const factHeaders = [
     { key: "source", label: t("evidence.source") },
     { key: "checked", label: t("evidence.checked") },
-    { key: "status", label: t("evidence.result") },
   ];
   const firstOpen = groups.sections.find((section) => section.open);
 

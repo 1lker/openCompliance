@@ -1,7 +1,7 @@
 import { translate } from "../i18n/controlsFrameworks";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
-import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { WHOLE_LIST_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { listControlsPage, type Control, type ControlListFilters } from "./transport";
 import { controlRegisterKeys } from "./useControlRegister";
@@ -46,9 +46,9 @@ export function controlSection(control: Control): ControlSectionKey {
 }
 
 /**
- * The register's pages after the first, read together from the same list endpoint with the same filters and order,
- * so the whole register can be grouped by health: the API filters and sorts the list but does not group it. Reads
- * only while `firstPage` says more follow; its total says how many pages there are.
+ * The whole register, read in large pages from the same list endpoint with the same filters and order, so it can be
+ * grouped by health: the API filters and sorts the list but does not group it. Reads only while `firstPage` says
+ * more follow; its total says how many pages there are. `wholeRegister` drops the controls the first page holds.
  */
 export function useRemainingControlPages(
   access: WorkspaceAccess,
@@ -61,11 +61,11 @@ export function useRemainingControlPages(
     enabled: filters !== null && Boolean(firstPage?.hasMore),
     placeholderData: keepPreviousData,
     queryFn: async ({ signal }) => {
-      const lastPage = Math.max(2, Math.ceil(totalCount / REGISTER_PAGE_SIZE));
+      const pageCount = Math.max(1, Math.ceil(totalCount / WHOLE_LIST_PAGE_SIZE));
       const pages = await Promise.all(
-        Array.from({ length: lastPage - 1 }, (_, index) => listControlsPage(
+        Array.from({ length: pageCount }, (_, index) => listControlsPage(
           access,
-          { ...filters, page: index + 2 },
+          { ...filters, page: index + 1, pageSize: WHOLE_LIST_PAGE_SIZE },
           withRequestTimeout(signal),
         )),
       );

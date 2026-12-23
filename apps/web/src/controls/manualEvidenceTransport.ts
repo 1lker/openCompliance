@@ -48,9 +48,9 @@ export function isStoredFile(value: unknown): value is StoredEvidenceFile | null
   return typeof documentId === "string" && recordId.test(documentId)
     && (uploadedThrough === undefined || isNonBlankString(uploadedThrough))
     && isPositiveSafeInteger(version)
-    && typeof fileDigest === "string" && digest.test(fileDigest)
+    && (fileDigest === undefined || (typeof fileDigest === "string" && digest.test(fileDigest)))
     && isNonEmptyString(fileName) && typeof contentType === "string"
-    && isPositiveSafeInteger(sizeBytes);
+    && (sizeBytes === undefined || isPositiveSafeInteger(sizeBytes));
 }
 
 export function isManualEvidence(value: unknown): value is ManualEvidence {

@@ -1,8 +1,6 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorCount, connectorText } from "../connectors/connectorText";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -180,11 +178,6 @@ function buildTestRows(
     }
   }
   return rows;
-}
-
-function DatadogTestsTable({ rows, running }: { rows: readonly DatadogTestRow[]; running: boolean }) {
-  const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.datadog.datadogTests")} rows={rows} running={running} />;
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
@@ -377,14 +370,8 @@ export default function DatadogConnection({ access }: {
       notice={<DatadogNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows, connection }}
     >
-      <ConnectorTestsRegion
-        running={running}
-        description={t("providers.datadog.theDatadogCheckThatRunsOnThisSite")}
-      >
-        <DatadogTestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <DatadogPostureRegion connection={connection} />
 
       <DatadogAccessRegion

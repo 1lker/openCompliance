@@ -1708,6 +1708,7 @@
       "ai_system_review": "AI system review",
       "obligation_review": "Obligation review",
       "dpia_review": "DPIA review",
+      "privacy_approval": "Privacy approval",
       "transfer_assessment_review": "Transfer assessment review",
       "management_review_action": "Management review action"
     },
@@ -1891,7 +1892,12 @@
       "scope": "Scope: {{text}}"
     },
     "vulnerabilityAcceptance": "Proposed risk acceptance",
-    "vulnerabilityFalsePositive": "Proposed false positive"
+    "vulnerabilityFalsePositive": "Proposed false positive",
+    "privacyApproval": {
+      "dpia": "DPIA to approve",
+      "transfer": "Transfer assessment to approve",
+      "screening": "DPIA screening to approve"
+    }
   },
   "assistants": {
     "permission": {

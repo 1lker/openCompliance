@@ -1708,6 +1708,7 @@
       "ai_system_review": "Beoordeling van AI-systeem",
       "obligation_review": "Beoordeling van verplichting",
       "dpia_review": "DPIA-beoordeling",
+      "privacy_approval": "Privacygoedkeuring",
       "transfer_assessment_review": "Beoordeling van doorgiftebeoordeling",
       "management_review_action": "Actie uit directiebeoordeling"
     },
@@ -1891,7 +1892,12 @@
       "scope": "Reikwijdte: {{text}}"
     },
     "vulnerabilityAcceptance": "Voorgestelde risicoacceptatie",
-    "vulnerabilityFalsePositive": "Voorgestelde fout-positieve melding"
+    "vulnerabilityFalsePositive": "Voorgestelde fout-positieve melding",
+    "privacyApproval": {
+      "dpia": "Goed te keuren DPIA",
+      "transfer": "Goed te keuren doorgiftebeoordeling",
+      "screening": "Goed te keuren DPIA-screening"
+    }
   },
   "assistants": {
     "permission": {

@@ -178,9 +178,7 @@ test("reads demo evidence from the running server", async ({ page, baseURL }) =>
   await page.goto(evidencePath);
   const checks = page.getByRole("region", { name: "Checks", exact: true });
   await expect(checks.getByRole("link")).toHaveCount(3);
-  const incomplete = checks.getByRole("row").filter({
-    has: page.locator('.oc-status-badge-gap', { hasText: "Insufficient evidence" }),
-  });
+  const incomplete = checks.getByRole("table", { name: "Insufficient evidence", exact: true });
   await incomplete.getByRole("link").click();
   const details = page.getByRole("article", { name: "Change approval #532", exact: true });
   await expect(details.getByText("Insufficient evidence", { exact: true })).toBeVisible();

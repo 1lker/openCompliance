@@ -1708,6 +1708,7 @@
       "ai_system_review": "Prüfung eines KI-Systems",
       "obligation_review": "Prüfung einer Verpflichtung",
       "dpia_review": "DSFA-Überprüfung",
+      "privacy_approval": "Datenschutz-Genehmigung",
       "transfer_assessment_review": "Überprüfung einer Übermittlungsbewertung",
       "management_review_action": "Maßnahme aus Managementbewertung"
     },
@@ -1891,7 +1892,12 @@
       "scope": "Umfang: {{text}}"
     },
     "vulnerabilityAcceptance": "Vorgeschlagene Risikoakzeptanz",
-    "vulnerabilityFalsePositive": "Vorgeschlagener Fehlalarm"
+    "vulnerabilityFalsePositive": "Vorgeschlagener Fehlalarm",
+    "privacyApproval": {
+      "dpia": "Zu genehmigende DSFA",
+      "transfer": "Zu genehmigende Übermittlungsbewertung",
+      "screening": "Zu genehmigende DSFA-Vorprüfung"
+    }
   },
   "assistants": {
     "permission": {

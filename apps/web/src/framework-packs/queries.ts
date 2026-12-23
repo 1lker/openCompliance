@@ -1,4 +1,4 @@
-import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { ControlScopeError } from "../controls/transport";
@@ -12,6 +12,8 @@ import { STALE_TIME } from "../shared/queryTiming";
 export const packKeys = {
   all: (access: WorkspaceAccess) => ["framework-packs", ...sessionScopeKey(access)] as const,
   list: (access: WorkspaceAccess) => [...packKeys.all(access), "list"] as const,
+  /** The same list without its readiness figures; under `list`, so what refreshes the list refreshes it too. */
+  activation: (access: WorkspaceAccess) => [...packKeys.list(access), "activation"] as const,
   /** Requirements, mapped controls, and coverage counts for one active framework pack. */
   gaps: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.all(access), "gaps", packKey(pack)] as const,
   /** Read-only requirement tree preview for an inactive framework pack. */
@@ -93,6 +95,26 @@ export function packsQuery(access: WorkspaceAccess | undefined) {
   });
 }
 
+/**
+ * Which packs are active, for a reader that shows no readiness: the shell asks on every page load. The list a screen
+ * read with its figures answers too while it is the newer one, so an activation shows at once.
+ */
+export function usePackActivation(access: WorkspaceAccess | undefined, { enabled = true, meta }: {
+  enabled?: boolean;
+  meta?: { shellBackground: true };
+} = {}) {
+  const full = useQuery({ ...packsQuery(access), enabled: false });
+  const light = useQuery({
+    queryKey: access ? packKeys.activation(access) : [...SIGNED_OUT_PACKS_KEY, "activation"] as const,
+    queryFn: ({ signal }) => (access ? listPacks(access, withRequestTimeout(signal), { withReadiness: false }) : []),
+    enabled: enabled && Boolean(access),
+    staleTime: STALE_TIME.standard,
+    ...(meta && { meta }),
+  });
+  const data = full.dataUpdatedAt > light.dataUpdatedAt ? full.data : light.data;
+  return { data: enabled ? data : undefined, error: light.error, isError: light.isError, isFetching: light.isFetching };
+}
+
 /** Requirements and current control mappings of one active framework pack. */
 export function gapsQuery(access: WorkspaceAccess, pack: PackKey) {
   return queryOptions({
@@ -113,7 +135,7 @@ export function previewGapsQuery(access: WorkspaceAccess, pack: PackKey) {
 /** Invalidates the pack list, gap requirements, and readiness readings affected by a mapping change. */
 export function invalidatePackReads(queryClient: QueryClient, access: WorkspaceAccess, pack: PackKey) {
   return Promise.all([
-    queryClient.invalidateQueries({ queryKey: packKeys.list(access), exact: true }),
+    queryClient.invalidateQueries({ queryKey: packKeys.list(access) }),
     queryClient.invalidateQueries({ queryKey: packKeys.gaps(access, pack), exact: true }),
     queryClient.invalidateQueries({ queryKey: packKeys.readinessReadings(access, pack) }),
     queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true }),

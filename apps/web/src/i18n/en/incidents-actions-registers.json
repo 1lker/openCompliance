@@ -1126,6 +1126,7 @@
   "clauseLiveMetrics": "Clause {{clause}} live metrics",
   "clauseRecords": "Clause {{clause}} records",
   "annexARegisters": "Annex A registers",
+  "ismsRegisters": "ISMS registers",
   "allGapKinds": "All gap kinds",
   "gap": "Gap",
   "reference": "Reference",
