@@ -660,7 +660,7 @@ async fn a_departure_closes_a_membership_only_for_who_manages_members(
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["membershipOpened"], true);
     let role: String = sqlx::query_scalar(
-        "SELECT role FROM workspace_members WHERE workspace_id = $1 AND member_id = 'kim'",
+        "SELECT role::text FROM workspace_members WHERE workspace_id = $1 AND member_id = 'kim'",
     )
     .bind(workspace)
     .fetch_one(pool)
