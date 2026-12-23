@@ -106229,7 +106229,7 @@
             "items": {
               "$ref": "#/components/schemas/AccessReviewFormerManager"
             },
-            "description": "When somebody who took part signs or signed: the program managers who could have signed\ninstead, but lost that role or left the workspace after the review started."
+            "description": "When somebody who took part signs or signed: the program managers who could have signed\ninstead, but lost that role or left the workspace after the review started. Empty for a viewer\nwho reads only a part of the review."
           },
           "hasSoleDecider": {
             "type": "boolean",
@@ -206482,7 +206482,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The independent signer's explicit second decision for each unlinked account kept."
+            "description": "The signer's explicit second decision for each unlinked account kept."
           },
           "expectedLatestDecisionAt": {
             "type": "string",

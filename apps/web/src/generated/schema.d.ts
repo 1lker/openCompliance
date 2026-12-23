@@ -16420,7 +16420,8 @@ export interface components {
             evidence: components["schemas"]["AccessReviewEvidence"] | null;
             /**
              * @description When somebody who took part signs or signed: the program managers who could have signed
-             *     instead, but lost that role or left the workspace after the review started.
+             *     instead, but lost that role or left the workspace after the review started. Empty for a viewer
+             *     who reads only a part of the review.
              */
             formerManagers: components["schemas"]["AccessReviewFormerManager"][];
             /**
@@ -45409,7 +45410,7 @@ export interface components {
         };
         /** @description Signs a review off. */
         SignOffAccessReview: {
-            /** @description The independent signer's explicit second decision for each unlinked account kept. */
+            /** @description The signer's explicit second decision for each unlinked account kept. */
             confirmedKeepIds?: string[];
             /**
              * Format: date-time
