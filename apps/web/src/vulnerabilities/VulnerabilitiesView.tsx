@@ -1,3 +1,4 @@
+import { PersonCell } from "../ui/layout/RowFacts";
 import { sortHeader } from "../ui/layout/RegisterSort";
 import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { visibleProperties } from "../ui/listDisplay";
@@ -379,7 +380,7 @@ export default function VulnerabilitiesView({
   });
   // The owner changes where "Edit vulnerability" would: operators, while the vulnerability is open or in progress.
   const canChangeOwner = (item: Vulnerability) => operator && (item.status === "open" || item.status === "in_progress");
-  const ownerField = (item: Vulnerability, size?: "supporting") => (
+  const ownerField = (item: Vulnerability, size?: "supporting", isInColumn?: boolean) => (
     <OwnerField
       access={access}
       eligible={VULNERABILITY_OWNER}
@@ -389,6 +390,7 @@ export default function VulnerabilitiesView({
       onSave={(memberId, requestId) => ownerSave.save(item, memberId, requestId)}
       onReload={() => ownerSave.reload(item.id)}
       size={size}
+      isInColumn={isInColumn}
       onAuthFailure={onAccessChange}
     />
   );
@@ -615,7 +617,9 @@ export default function VulnerabilitiesView({
         title={titleLink(item)}
         status={item.status === groupStatus ? undefined : <VulnerabilityStatusText status={item.status} />}
         columns={([
-          { key: "owner", size: "person", content: canChangeOwner(item) ? ownerField(item, "supporting") : personFact(item.owner, [], item.ownerActive) },
+          { key: "owner", size: "person", content: canChangeOwner(item)
+            ? ownerField(item, "supporting", true)
+            : <PersonCell person={item.owner} label={personFact(item.owner, [], item.ownerActive)} /> },
           { key: "severity", size: "short", content: <VulnerabilitySeverityFact severity={item.severity} /> },
           { key: "source", size: "text", content: foundIn(item) },
           { key: "deadline", size: "time", content: <VulnerabilityDeadlineFact vulnerability={item} /> },

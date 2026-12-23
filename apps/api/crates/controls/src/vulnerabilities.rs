@@ -295,7 +295,7 @@ pub async fn create(
         return Err(invalid_code(ErrorCode::InvalidFoundDate));
     }
 
-    access::require_admitted_member(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
@@ -555,7 +555,7 @@ pub async fn update(
     // owner through a status or details edit, as it does through the bulk status change, so someone
     // else can move the work along; naming another owner is the reassignment.
     if locked.owner_member_id != input.owner_member_id {
-        access::require_admitted_member(
+        access::require_owner(
             &mut tx,
             &member.workspace_id,
             &input.owner_member_id,
@@ -694,7 +694,7 @@ pub async fn change_owner(
     }
 
     if locked.owner_member_id != input.owner_member_id {
-        access::require_admitted_member(
+        access::require_owner(
             &mut tx,
             &member.workspace_id,
             &input.owner_member_id,

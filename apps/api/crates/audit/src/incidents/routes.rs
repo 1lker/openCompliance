@@ -368,7 +368,7 @@ pub async fn create(
         ));
     }
 
-    access::require_admitted_member(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
@@ -731,7 +731,7 @@ pub async fn update(
     } else {
         INCIDENT_OWNERS
     };
-    access::require_admitted_member(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
@@ -1111,7 +1111,7 @@ pub async fn change_owner(
     } else {
         INCIDENT_OWNERS
     };
-    access::require_admitted_member(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,

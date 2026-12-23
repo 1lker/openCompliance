@@ -215,7 +215,7 @@ function IncidentLinksDrawerBody({
       },
       undefined,
       (failure) => {
-        if (refusesOwner(failure, incident, draft.ownerMemberId)) {
+        if (refusesOwner(failure)) {
           setProblem({ field: "owner", message: ownerRefusedLabel() });
           setFocusCount((count) => count + 1);
           return true;

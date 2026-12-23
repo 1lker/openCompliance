@@ -144,7 +144,7 @@ function ChangeOwnerDialog({
       },
       undefined,
       (failure) => {
-        if (!refusesOwner(failure, incident, ownerMemberId)) return false;
+        if (!refusesOwner(failure)) return false;
         setProblem({ field: "owner", message: ownerRefusedLabel() });
         setFocusCount((count) => count + 1);
         return true;

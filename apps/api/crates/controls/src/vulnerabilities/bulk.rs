@@ -257,8 +257,7 @@ async fn run(
         return Ok((StatusCode::OK, outcome));
     }
     if let Change::Owner(owner) = change {
-        access::require_admitted_member(tx, &member.workspace_id, owner, &VULNERABILITY_OWNERS)
-            .await?;
+        access::require_owner(tx, &member.workspace_id, owner, &VULNERABILITY_OWNERS).await?;
     }
 
     // Lock every row in ID order, so two batches over the same vulnerabilities cannot wait on each

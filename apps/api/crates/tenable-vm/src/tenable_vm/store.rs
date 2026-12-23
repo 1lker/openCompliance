@@ -193,6 +193,7 @@ pub(crate) async fn write_run(
                     workspace_id: config.workspace(),
                     scanner_name: TENABLE_VM_SCANNER_NAME,
                     actor_member_id: actor,
+                    started_by: member,
                     request_id: &request_id,
                     snapshot_digest_hex: &snapshot_digest,
                     scan_complete,

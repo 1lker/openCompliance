@@ -61,7 +61,8 @@ export const ownerRefusedLabel = (): string => commonText("person.ownerRefused")
  */
 export function personFact(person: PersonRecord, notes: readonly string[] = [], operator?: boolean): string {
   const status = personStatus(person, operator);
-  const all = status ? [...notes, status.toLowerCase()] : notes;
+  // Only the first letter: a German noun keeps its capital inside the sentence.
+  const all = status ? [...notes, status.charAt(0).toLowerCase() + status.slice(1)] : notes;
   return all.length > 0 ? `${personName(person)} (${all.join(", ")})` : personName(person);
 }
 

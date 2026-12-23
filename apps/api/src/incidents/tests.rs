@@ -1424,6 +1424,7 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
     )
     .await;
     assert_eq!(st, StatusCode::NOT_FOUND, "{refused}");
+    assert_eq!(refused["error"], "owner_not_found");
     set_sam(Preset::ComplianceManager).await;
 
     // Change owner and severity via single-fact endpoints.

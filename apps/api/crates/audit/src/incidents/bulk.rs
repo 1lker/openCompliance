@@ -155,7 +155,7 @@ pub async fn reassign_owner(
     if locked.len() != sorted.len() {
         return Err(errors::not_found());
     }
-    access::require_admitted_member(
+    access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,

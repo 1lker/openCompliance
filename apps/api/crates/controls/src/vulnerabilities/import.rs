@@ -242,6 +242,8 @@ struct ParsedRow {
     due_date: NaiveDate,
     policy_days: i32,
     owner_member_id: String,
+    /// The file names the owner, rather than leaving the default or the current one.
+    owner_explicit: bool,
     references: Vec<String>,
 }
 
@@ -351,7 +353,7 @@ async fn build_import_plan(
             if !valid_id(owner) {
                 return Err(invalid());
             }
-            access::require_admitted_member(
+            access::require_owner(
                 connection,
                 &member.workspace_id,
                 owner,
@@ -752,6 +754,7 @@ async fn build_import_plan(
                     due_date: existing.due_date,
                     policy_days,
                     owner_member_id: effective_owner,
+                    owner_explicit,
                     references: effective_references,
                 };
                 planned_rows.push(PlannedRow::Updated {
@@ -791,6 +794,7 @@ async fn build_import_plan(
                 due_date,
                 policy_days,
                 owner_member_id,
+                owner_explicit,
                 references,
             }));
         }
@@ -1109,6 +1113,22 @@ pub async fn apply(
                     checked_inc(&mut unchanged_count)?;
                     continue;
                 }
+                // The preview read the owner before this lock. An owner the file leaves alone stays whoever it is
+                // now, and one the file gives it is judged as a new owner if it is not theirs already.
+                let owner_member_id = if row.owner_explicit {
+                    row.owner_member_id
+                } else {
+                    locked.owner_member_id.clone()
+                };
+                if locked.owner_member_id != owner_member_id {
+                    access::require_owner(
+                        &mut tx,
+                        &member.workspace_id,
+                        &owner_member_id,
+                        &VULNERABILITY_OWNERS,
+                    )
+                    .await?;
+                }
                 // Metadata updates NEVER move due_date, found_at, severity, or closed_timeliness.
                 let refs_json = serde_json::to_value(&row.references).map_err(|_| invalid())?;
                 sqlx::query(
@@ -1134,14 +1154,14 @@ pub async fn apply(
                 .bind(row.severity_scale.as_str())
                 .bind(row.cvss_score_tenths)
                 .bind(&row.cvss_vector)
-                .bind(&row.owner_member_id)
+                .bind(&owner_member_id)
                 .bind(refs_json)
                 .bind(batch_id)
                 .bind(&member.member_id)
                 .execute(&mut *tx)
                 .await
                 .map_err(errors::database_input)?;
-                if locked.owner_member_id != row.owner_member_id {
+                if locked.owner_member_id != owner_member_id {
                     super::tell_owner(&mut tx, &member, existing_id).await?;
                 }
 

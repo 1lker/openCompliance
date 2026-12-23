@@ -1356,6 +1356,15 @@ async fn snyk_org_pinned_complete_scan_closes_only_pinned_org_and_preserves_othe
         .find(|item| item["externalKey"].as_str() == Some(&from_admin_run))
         .map(|item| &item["ownerMemberId"]);
     assert_eq!(owner, Some(&json!("zoe")), "{page}");
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT recipient_scope::text FROM notification_events
+         WHERE workspace_id = $1 AND target_kind = 'vulnerability'",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(told.len() == 1 && told[0].contains("zoe"), "{told:?}");
     let status_for = |key: &str| -> String {
         items
             .iter()
