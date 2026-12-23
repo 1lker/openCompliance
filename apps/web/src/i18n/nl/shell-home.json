@@ -13,6 +13,17 @@
     "back": "Terug is niet beschikbaar zolang het opslaan wordt geweigerd. {{submit}} probeert het opnieuw en {{cancel}} sluit het paneel.",
     "saving": "Bezig met opslaan"
   },
+  "savedChanges": {
+    "title": "Het record is gewijzigd sinds u het opende",
+    "keepBoth": "Er is nog niets opgeslagen. Uw wijzigingen staan er nog en de nieuwere waarden hieronder staan nu in het formulier. Sla opnieuw op om beide te behouden.",
+    "replaces": "Er is nog niets opgeslagen. Uw wijzigingen staan er nog. Opnieuw opslaan vervangt de nieuwere waarden die als eerste staan.",
+    "alsoYours": "Ook door u gewijzigd",
+    "updated": "Bijgewerkt in dit formulier",
+    "savedValue": "Nu opgeslagen",
+    "yourValue": "Uw waarde",
+    "inField": "Uw keuze in het veld hieronder",
+    "lastChangedBy": "Laatst gewijzigd door"
+  },
   "nav": {
     "operator": "Operator",
     "reviewer": "Beoordelaar",
@@ -64,6 +75,7 @@
     "accessReviews": "Toegangsbeoordelingen",
     "securityQuestionnaires": "Beveiligingsvragenlijsten",
     "trends": "Trends",
+    "soc2Documents": "SOC 2-documenten",
     "controls": "Maatregelen",
     "programScope": "Toepassingsgebied",
     "responsibilities": "Verantwoordelijkheden",
@@ -144,6 +156,7 @@
     "loadingAccessReviews": "Toegangsbeoordelingen laden",
     "loadingSecurityQuestionnaires": "Beveiligingsvragenlijsten laden",
     "loadingTrends": "Trends laden",
+    "loadingSoc2Documents": "SOC 2-documenten laden",
     "loadingControls": "Maatregelen laden",
     "loadingProgramScope": "Toepassingsgebied van het programma laden",
     "loadingResponsibilities": "Verantwoordelijkheden laden",
@@ -457,6 +470,7 @@
     "everyCheckPasses": "Alle controles geslaagd",
     "checks": "Controles",
     "checked": "Gecontroleerd",
+    "oldestResult": "Oudste resultaat",
     "openEvidence": "Bewijs openen",
     "frameworkCountsLoaded": "Aantallen per normenkader geladen",
     "frameworkCountsNotAvailable": "Aantallen per normenkader niet beschikbaar",
@@ -2037,5 +2051,6 @@
     "stay": "Ingelogd blijven"
   },
   "showMoreRows": "Nog {{value}} tonen",
-  "stepLate": "Te laat"
+  "stepLate": "Te laat",
+  "rowDetails": "Details"
 }

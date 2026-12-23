@@ -14,6 +14,17 @@
     "back": "Volver no está disponible mientras se rechace este guardado. {{submit}} lo intenta de nuevo y {{cancel}} cierra el panel.",
     "saving": "Guardando"
   },
+  "savedChanges": {
+    "title": "El registro cambió desde que lo abrió",
+    "keepBoth": "Aún no se ha guardado nada. Sus cambios siguen aquí y los valores más recientes de abajo ya están en el formulario. Vuelva a guardar para conservar ambos.",
+    "replaces": "Aún no se ha guardado nada. Sus cambios siguen aquí. Si vuelve a guardar, se reemplazan los valores más recientes que aparecen primero.",
+    "alsoYours": "También modificado por usted",
+    "updated": "Actualizado en este formulario",
+    "savedValue": "Valor guardado",
+    "yourValue": "Su valor",
+    "inField": "Su elección en el campo de abajo",
+    "lastChangedBy": "Último cambio de"
+  },
   "nav": {
     "operator": "Operador",
     "reviewer": "Revisor",
@@ -65,6 +76,7 @@
     "accessReviews": "Revisiones de accesos",
     "securityQuestionnaires": "Cuestionarios de seguridad",
     "trends": "Tendencias",
+    "soc2Documents": "Documentos SOC 2",
     "controls": "Controles",
     "programScope": "Alcance del programa",
     "responsibilities": "Responsabilidades",
@@ -145,6 +157,7 @@
     "loadingAccessReviews": "Cargando revisiones de accesos",
     "loadingSecurityQuestionnaires": "Cargando cuestionarios de seguridad",
     "loadingTrends": "Cargando tendencias",
+    "loadingSoc2Documents": "Cargando documentos SOC 2",
     "loadingControls": "Cargando controles",
     "loadingProgramScope": "Cargando alcance del programa",
     "loadingResponsibilities": "Cargando responsabilidades",
@@ -460,6 +473,7 @@
     "everyCheckPasses": "Todas las comprobaciones se superaron",
     "checks": "Comprobaciones",
     "checked": "Comprobado",
+    "oldestResult": "Resultado más antiguo",
     "openEvidence": "Abrir Evidencias",
     "frameworkCountsLoaded": "Recuentos de marcos cargados",
     "frameworkCountsNotAvailable": "Recuentos de marcos no disponibles",
@@ -2077,5 +2091,6 @@
     "stay": "Mantener la sesión iniciada"
   },
   "showMoreRows": "Mostrar {{value}} más",
-  "stepLate": "Con retraso"
+  "stepLate": "Con retraso",
+  "rowDetails": "Detalles"
 }

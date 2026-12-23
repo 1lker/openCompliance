@@ -91,6 +91,8 @@ function failureMessage(failure: unknown, fallback: string): string {
       return connectorText("connectors.connectionChanged");
     case "connector_setting_set_by_environment":
       return connectorText("connectors.theServerSetsOneOfTheseSettings");
+    case "connector_secret_required":
+      return connectorText("connectors.enterTheSecretAgainForTheNewAddress");
     case "encryption_not_configured":
       return connectorText("connectors.theServerHasNoEncryptionSecretSo");
     case "connector_unavailable":

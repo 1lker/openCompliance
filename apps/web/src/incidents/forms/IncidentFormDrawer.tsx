@@ -8,9 +8,11 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
+import { hasSavedChanges, mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField } from "../../shared/savedChanges";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { FieldPair, FormSection } from "../../ui/forms/FormSection";
+import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
@@ -18,6 +20,7 @@ import {
   CSF_FUNCTION_LABELS,
   INCIDENT_KIND_LABELS,
   PROCESSING_ROLE_LABELS,
+  severityLabel,
 } from "../display";
 import { useIncidentCacheSync } from "../queries";
 import { createIncident, updateIncident } from "../transport";
@@ -40,6 +43,7 @@ import {
   MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
+  saveOverIncident,
   severityOptions,
   trimText,
   useIncidentWrite,
@@ -52,6 +56,7 @@ import {
   sameLinkedIds,
   type LinkedOption,
 } from "./LinkedRecordsField";
+import { dateValue, linkedValue, personValue } from "./savedValues";
 import {
   addHoursUtc,
   emptyDateTimeDraft,
@@ -107,6 +112,12 @@ type IncidentFormSnapshot = {
   linkedRisks: LinkedOption[];
   linkedDocuments: LinkedOption[];
 };
+
+/** The fields an edit shows; the awareness fields belong to a new incident and to the breach assessment. */
+const EDIT_FIELDS: readonly (keyof IncidentFormSnapshot)[] = [
+  "title", "description", "kind", "severity", "csfFunction", "ownerMemberId", "reporterMemberId", "detectedAt",
+  "reportedAt", "affectedSystems", "linkedControls", "linkedRisks", "linkedDocuments",
+];
 
 const csfOptions = CSF_FUNCTIONS.map((value) => ({ value, get label() { return CSF_FUNCTION_LABELS[value]; } }));
 const processingRoleOptions = BREACH_PROCESSING_ROLES.map((value) => ({
@@ -205,7 +216,7 @@ export function IncidentFormDrawer(props: IncidentFormDrawerProps) {
 function IncidentFormDrawerBody({
   access,
   isOpen,
-  incident,
+  incident: current,
   defaultExercise = false,
   settings,
   onClose,
@@ -214,6 +225,9 @@ function IncidentFormDrawerBody({
 }: IncidentFormDrawerProps) {
   const { t } = useTranslation("incidents-actions-registers");
   const { isOpen: effectiveOpen } = useOverlayPresence(isOpen);
+  // The incident as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [incident, setIncident] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
   const [opened, setOpened] = useState<IncidentFormSnapshot>(() =>
     buildInitialState(access, incident, defaultExercise),
   );
@@ -231,15 +245,21 @@ function IncidentFormDrawerBody({
 
   const isExercise = incident ? incident.isExercise : draft.isExercise;
 
+  const latestRef = useRef({ access, incident: current });
+  latestRef.current = { access, incident: current };
+
   useEffect(() => {
     if (!effectiveOpen) return;
-    const next = buildInitialState(access, incident, defaultExercise);
+    const latest = latestRef.current;
+    const next = buildInitialState(latest.access, latest.incident, defaultExercise);
+    setIncident(latest.incident);
+    setSavedChanges([]);
     setOpened(next);
     setDraft(next);
     setProblem(null);
     setDateProblems({});
     write.clearError();
-  }, [access, defaultExercise, incident, effectiveOpen]);
+  }, [access.workspaceId, access.memberId, defaultExercise, current?.id, effectiveOpen]);
 
   useEffect(() => {
     if (focusCount > 0) focusFirstInvalid(formRef);
@@ -346,6 +366,32 @@ function IncidentFormDrawerBody({
     }
   }
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: IncidentDetail) {
+    const next = buildInitialState(access, saved, defaultExercise);
+    const fields: SavedField<IncidentFormSnapshot>[] = [
+      { key: "title", label: t("title"), show: (values) => values.title },
+      { key: "description", label: t("description"), show: (values) => values.description },
+      { key: "kind", label: t("incidentKind"), show: (values) => INCIDENT_KIND_LABELS[values.kind] },
+      { key: "severity", label: t("severity"), show: (values) => severityLabel(values.severity, settings) },
+      { key: "csfFunction", label: t("responsePhase"), show: (values) => (values.csfFunction ? CSF_FUNCTION_LABELS[values.csfFunction] : t("notSet")) },
+      { key: "ownerMemberId", label: t("owner"), show: (values) => personValue(values.ownerMemberId, saved.owner) },
+      { key: "reporterMemberId", label: t("reporter"), show: (values) => personValue(values.reporterMemberId, saved.reporter) },
+      { key: "detectedAt", label: t("detected"), show: (values) => dateValue(values.detectedAt) },
+      { key: "reportedAt", label: t("reported"), show: (values) => dateValue(values.reportedAt) },
+      { key: "affectedSystems", label: t("affectedSystems"), show: (values) => linkedValue(values.affectedSystems) },
+      { key: "linkedControls", label: t("linkedControls"), show: (values) => linkedValue(values.linkedControls) },
+      { key: "linkedRisks", label: t("linkedRisks"), show: (values) => linkedValue(values.linkedRisks) },
+      { key: "linkedDocuments", label: t("linkedEvidenceDocuments"), show: (values) => linkedValue(values.linkedDocuments) },
+    ];
+    const merged = mergeSavedChanges(opened, next, draft, fields);
+    syncSavedIncident(saved);
+    setIncident(saved);
+    setOpened(next);
+    setDraft(merged.draft);
+    setSavedChanges(merged.changes);
+  }
+
   function submit() {
     if (write.busy) return;
     const titleError = validateTitle();
@@ -371,6 +417,7 @@ function IncidentFormDrawerBody({
     const firstFieldProblem = titleError ?? ownerError ?? reporterError ?? descriptionError ?? linkedError;
     setProblem(firstFieldProblem);
     setDateProblems(nextDateProblems);
+    setSavedChanges([]);
 
     if (
       firstFieldProblem
@@ -399,18 +446,19 @@ function IncidentFormDrawerBody({
     void write.run(
       (requestId, signal) => {
         if (incident && reported.kind === "valid") {
-          return updateIncident(
+          return saveOverIncident(access, incident, (read) => updateIncident(
             access,
-            incident.id,
+            read.id,
             requestId,
             {
               ...basePayload,
+              expectedUpdatedAt: read.updatedAt,
               isExercise: incident.isExercise,
               reportedAt: reported.iso,
               reporterMemberId: draft.reporterMemberId,
             },
             signal,
-          );
+          ), (saved) => hasSavedChanges(opened, buildInitialState(access, saved, defaultExercise), EDIT_FIELDS), signal);
         }
         return createIncident(
           access,
@@ -437,6 +485,12 @@ function IncidentFormDrawerBody({
             : t("incidentRecorded", { reference: response.incident.reference }),
         );
       },
+      undefined,
+      (failure) => {
+        if (!(failure instanceof RecordChangedError)) return false;
+        showSavedChanges(failure.saved);
+        return true;
+      },
     );
   }
 
@@ -456,6 +510,9 @@ function IncidentFormDrawerBody({
       onFormChange={write.clearError}
       formRef={formRef}
     >
+      {incident && savedChanges.length > 0 && (
+        <SavedChangesNotice changes={savedChanges} lastChange={{ by: incident.updatedBy, at: incident.updatedAt }} />
+      )}
       <FormSection title={t("basics")}>
       <TextInput
         label={t("title")}

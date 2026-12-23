@@ -14,6 +14,17 @@
     "back": "Le retour est indisponible tant que cet enregistrement est refusé. {{submit}} réessaie, et {{cancel}} ferme le panneau.",
     "saving": "Enregistrement"
   },
+  "savedChanges": {
+    "title": "La fiche a changé depuis son ouverture",
+    "keepBoth": "Rien n’a encore été enregistré. Vos modifications sont toujours là et les valeurs plus récentes ci-dessous figurent maintenant dans le formulaire. Enregistrez à nouveau pour conserver les deux.",
+    "replaces": "Rien n’a encore été enregistré. Vos modifications sont toujours là. Enregistrer à nouveau remplace les valeurs plus récentes indiquées en premier.",
+    "alsoYours": "Également modifié par vous",
+    "updated": "Mis à jour dans ce formulaire",
+    "savedValue": "Valeur enregistrée",
+    "yourValue": "Votre valeur",
+    "inField": "Votre choix dans le champ ci-dessous",
+    "lastChangedBy": "Dernière modification par"
+  },
   "nav": {
     "operator": "Opérateur",
     "reviewer": "Examinateur",
@@ -65,6 +76,7 @@
     "accessReviews": "Revues des accès",
     "securityQuestionnaires": "Questionnaires de sécurité",
     "trends": "Tendances",
+    "soc2Documents": "Documents SOC 2",
     "controls": "Mesures",
     "programScope": "Périmètre du programme",
     "responsibilities": "Responsabilités",
@@ -145,6 +157,7 @@
     "loadingAccessReviews": "Chargement des revues des accès",
     "loadingSecurityQuestionnaires": "Chargement des questionnaires de sécurité",
     "loadingTrends": "Chargement des tendances",
+    "loadingSoc2Documents": "Chargement des documents SOC 2",
     "loadingControls": "Chargement des mesures",
     "loadingProgramScope": "Chargement du périmètre du programme",
     "loadingResponsibilities": "Chargement des responsabilités",
@@ -460,6 +473,7 @@
     "everyCheckPasses": "Toutes les vérifications ont réussi",
     "checks": "Vérifications",
     "checked": "Vérifié",
+    "oldestResult": "Résultat le plus ancien",
     "openEvidence": "Ouvrir les preuves",
     "frameworkCountsLoaded": "Chiffres des référentiels chargés",
     "frameworkCountsNotAvailable": "Chiffres des référentiels indisponibles",
@@ -2077,5 +2091,6 @@
     "stay": "Rester connecté"
   },
   "showMoreRows": "Afficher {{value}} de plus",
-  "stepLate": "En retard"
+  "stepLate": "En retard",
+  "rowDetails": "Détails"
 }

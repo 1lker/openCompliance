@@ -225,6 +225,7 @@
     "access-reviews": "サインインしてアクセスレビューを表示",
     "questionnaires": "サインインしてセキュリティ質問票を表示",
     "trends": "サインインして推移を表示",
+    "soc2-documents": "サインインして SOC 2 文書を表示",
     "controls": "サインインして管理策を表示",
     "program-scope": "サインインしてプログラムの適用範囲を表示",
     "responsibilities": "サインインしてプログラムの責任分担を表示",

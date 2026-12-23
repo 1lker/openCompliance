@@ -33,8 +33,8 @@ export type OutcomeStep = {
   key: string;
   label: string;
   /**
-   * `late` is a step whose day has passed without it. A step not started or late says so in words under its name; a
-   * `note` that says it better ("7 days late") takes their place on screen.
+   * `late` is a step whose day has passed without it. A late step, and one not started that has no day
+   * yet, says so in words under its name; a `note` that says it better ("7 days late") takes their place on screen.
    */
   state: "done" | "now" | "todo" | "late";
   /** The day it happened, or is due. */
@@ -90,7 +90,7 @@ export function OutcomeSteps({ label, steps, action }: { label: string; steps: r
       {steps.map((step) => (
         <li key={step.key} data-state={step.state} aria-current={step.state === "now" ? "step" : undefined}>
           <TargetText className="oc-outcome-step-label" target={step.target}>{step.label}</TargetText>
-          {states[step.state] && (step.state === "done" || step.note
+          {states[step.state] && !(step.state === "todo" && step.date && !step.note) && (step.state === "done" || step.note
             ? <VisuallyHidden>{states[step.state]}</VisuallyHidden>
             : <span className="oc-outcome-step-note">{states[step.state]}</span>)}
           {step.date && <span className="oc-outcome-step-date"><DateText value={step.date} /></span>}

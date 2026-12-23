@@ -3,7 +3,7 @@
 //! lays them out and writes them itself, with the fonts it ships, so no network is needed. A
 //! workspace with a logo gets it in the top margin of each document's first page.
 
-mod markdown;
+pub(crate) mod markdown;
 mod render;
 
 use axum::{
@@ -17,7 +17,7 @@ use open_compliance_core::workspace_logo::{self, StoredLogo};
 pub(crate) use markdown::Style;
 pub(super) use render::{Document, render};
 pub use render::{EmbeddedFont, EmbeddedLine, RenderError, embedded_line};
-pub(crate) use render::{Fonts, Op, PAGE_HEIGHT, PAGE_WIDTH, letterhead, write};
+pub(crate) use render::{Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, flow, letterhead, write};
 
 use super::{
     PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT, comparison::state_label,

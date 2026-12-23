@@ -45,7 +45,7 @@
   padding: 0;
   list-style: none;
   color: var(--color-text-secondary);
-  font-size: var(--oc-text-meta-size);
+  font-size: var(--text-body-size, 0.875rem);
   line-height: var(--spacing-5);
 }
 
@@ -118,7 +118,7 @@
   align-items: start;
   gap: var(--spacing-2);
   color: var(--oc-amber-11);
-  font-size: var(--oc-text-meta-size);
+  font-size: var(--text-body-size, 0.875rem);
   font-weight: var(--font-weight-medium);
   line-height: var(--spacing-5);
 }
@@ -262,5 +262,12 @@
   .oc-outcome-body {
     gap: var(--spacing-8);
     padding-block-start: var(--spacing-4);
+  }
+}
+
+/* A plain section a step goes to stops under the phone's fixed top bar as well. */
+@media (width < 40rem) {
+  .oc-region-title-row [id][tabindex="-1"] {
+    scroll-margin-block-start: calc(var(--oc-inset-header-size) + var(--spacing-4));
   }
 }

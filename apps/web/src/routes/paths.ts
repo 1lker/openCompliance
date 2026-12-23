@@ -14,6 +14,7 @@ export const viewPaths = {
   "access-reviews": "/access-reviews",
   questionnaires: "/audits/questionnaires",
   trends: "/audits/trends",
+  "soc2-documents": "/audits/soc2-documents",
   controls: "/controls",
   "program-scope": "/settings/program-scope",
   responsibilities: "/settings/responsibilities",

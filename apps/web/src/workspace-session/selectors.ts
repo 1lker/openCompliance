@@ -46,6 +46,7 @@ export const AUDITS_AREA_VIEWS = [
   "access-reviews",
   "questionnaires",
   "trends",
+  "soc2-documents",
   "findings",
 ] as const satisfies readonly WorkspaceView[];
 
@@ -59,6 +60,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "access-reviews"
     || requestedView === "questionnaires"
     || requestedView === "trends"
+    || requestedView === "soc2-documents"
     || requestedView === "controls"
     || requestedView === "program-scope"
     || requestedView === "responsibilities"
@@ -166,7 +168,7 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 }
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
-  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "questionnaires" || view === "trends" || view === "controls" || view === "activity" || view === "members" || view === "scim" || view === "api-tokens" || view === "ai-assistants"
+  return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "questionnaires" || view === "trends" || view === "soc2-documents" || view === "controls" || view === "activity" || view === "members" || view === "scim" || view === "api-tokens" || view === "ai-assistants"
     || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "governance" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "my-work" || view === "inbox" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
@@ -239,6 +241,7 @@ export function isRoleRestricted(
   if (view === "access-reviews") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "trends") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "questionnaires") return access.workspaceId === "demo" || access.role !== "operator";
+  if (view === "soc2-documents") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "people") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "incidents") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "dpias") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");

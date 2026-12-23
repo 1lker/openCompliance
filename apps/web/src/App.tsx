@@ -266,6 +266,7 @@ function WorkspaceApp({
         || (view === "access-reviews" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "questionnaires" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "trends" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "soc2-documents" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "changes" && (access?.role === "operator" || access?.role === "participant" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || ((view === "controls" || view === "policies") && access?.role === "operator")

@@ -797,6 +797,54 @@ pub fn set_after(fields: &[Current], changes: &[(String, Change)], key: &str) ->
     }
 }
 
+/// The settings that may name any host, a customer's own server or domain included, so whoever
+/// changes one decides which server receives the connector's secret. Every other address is a
+/// name or a choice under its provider's own domain.
+const ANY_HOST_ADDRESSES: &[&str] = &[
+    "OPEN_COMPLIANCE_AUTH0_DOMAIN",
+    "OPEN_COMPLIANCE_FLEET_URL",
+    "OPEN_COMPLIANCE_JAMF_PRO_URL",
+    "OPEN_COMPLIANCE_KUBERNETES_URL",
+    "OPEN_COMPLIANCE_OKTA_ORG_URL",
+    "OPEN_COMPLIANCE_POSTHOG_URL",
+    "OPEN_COMPLIANCE_SENTINELONE_URL",
+    "OPEN_COMPLIANCE_SENTRY_URL",
+];
+
+/// A certificate the form keeps like a secret; sending it to another server gives nothing away.
+const PUBLIC_CERTIFICATE: &str = "OPEN_COMPLIANCE_KUBERNETES_CA_FILE";
+
+/// Whether `connection` has an address that may name any host.
+pub fn takes_any_host(connection: &Connection) -> bool {
+    connection
+        .fields
+        .iter()
+        .any(|field| ANY_HOST_ADDRESSES.contains(&field.key))
+}
+
+/// Whether `changes` point the connector at another server while keeping a secret it has over
+/// `fields`. A secret goes only to the address it was entered for, so the save must enter it
+/// again or remove it, whether the connector runs or is turned off.
+pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    let moved = fields.iter().any(|current| {
+        ANY_HOST_ADDRESSES.contains(&current.field.key)
+            && changes.iter().any(|(key, change)| {
+                key == current.field.key
+                    && match change {
+                        Change::Set(value) => current.value.as_deref() != Some(value.trim()),
+                        Change::Clear => current.source != Source::Unset,
+                    }
+            })
+    });
+    moved
+        && fields.iter().any(|current| {
+            current.field.secret
+                && current.field.key != PUBLIC_CERTIFICATE
+                && current.source != Source::Unset
+                && !changes.iter().any(|(key, _)| key == current.field.key)
+        })
+}
+
 /// Why a save was refused.
 #[derive(Debug, PartialEq, Eq)]
 pub enum SaveError {

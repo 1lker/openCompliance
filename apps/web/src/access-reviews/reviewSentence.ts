@@ -1,23 +1,12 @@
-import type { ConnectorProvider } from "../connectors/transport";
-import { providerDisplay } from "../connectors/providerDisplay";
 import { i18n } from "../i18n";
 import { translate } from "../i18n/accessReviews";
 import { formatCount } from "../ui/format";
 import { personFact } from "../ui/Person";
-import { systemLabel } from "./systems";
+import { listText, systemName } from "./accountText";
 import type { AccessReviewDetail } from "./transport";
 
 /** The most people a sentence names; more are counted. */
 const NAMED_PEOPLE = 3;
-
-/** A system by its own name, without the note on what is read from it that `systemLabel` adds. */
-export function systemName(provider: string): string {
-  return Object.hasOwn(providerDisplay, provider) ? providerDisplay[provider as ConnectorProvider].label : systemLabel(provider);
-}
-
-function joined(items: string[]): string {
-  return new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(items);
-}
 
 const counted = (key: string, count: number, values?: Record<string, string>) =>
   translate(key, { count, formattedCount: formatCount(count), ...values });
@@ -33,15 +22,15 @@ export function reviewSentence({ accounts, allAccounts }: AccessReviewDetail): {
   const systems = [...new Set(accounts.flatMap((row) => row.provider ?? []))].map(systemName);
   const deciders = new Map(accounts.flatMap((row) => (row.decidedBy ? [[row.decidedBy.id, personFact(row.decidedBy)] as const] : [])));
   const isDeciderKnown = accounts.every((row) => row.decidedBy);
-  const people = deciders.size > NAMED_PEOPLE ? counted("sentencePeople", deciders.size) : joined([...deciders.values()]);
+  const people = deciders.size > NAMED_PEOPLE ? counted("sentencePeople", deciders.size) : listText([...deciders.values()]);
   const lead = !isDeciderKnown ? counted("sentenceNoDecider", accounts.length)
-    : systems.length > 0 ? counted("sentenceReviewedIn", accounts.length, { people, systems: joined(systems) })
+    : systems.length > 0 ? counted("sentenceReviewedIn", accounts.length, { people, systems: listText(systems) })
     : counted("sentenceReviewed", accounts.length, { people });
   const removed = accounts.filter((row) => row.state === "removed").length;
   const changed = accounts.filter((row) => row.state === "changed" && row.changedOn).length;
   const kept = accounts.filter((row) => row.state === "kept").length;
   const text = kept === accounts.length ? counted("sentenceAllKept", kept) : translate("sentenceOutcome", {
-    parts: joined([
+    parts: listText([
       removed > 0 && counted("sentenceRemoved", removed),
       changed > 0 && counted("sentenceChanged", changed),
       kept > 0 && counted("sentenceKept", kept),

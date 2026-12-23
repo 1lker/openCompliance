@@ -97,6 +97,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "access-reviews": { route: "GET /api/access-reviews", requires: "any_internal_member" },
   questionnaires: { route: "GET /api/security-questionnaires", requires: "program_management:workspace" },
   trends: { route: "GET /api/workspace/trends", requires: "program_management:workspace" },
+  "soc2-documents": { route: "GET /api/soc2-documents", requires: "program_management:workspace | approval:workspace" },
   controls: { route: "GET /api/controls", requires: "contribution:own_controls" },
   "program-scope": { route: "GET /api/program/scope", requires: "program_management:workspace" },
   responsibilities: { route: "GET /api/program/responsibilities", requires: "program_management:workspace" },
@@ -323,6 +324,14 @@ export const sectionRequirements = {
   },
   approveIsmsRegister: {
     route: "POST /api/iso-27001/registers/approvals",
+    requires: "approval:workspace",
+  },
+  manageSoc2Documents: {
+    route: "POST /api/soc2-documents",
+    requires: "program_management:workspace",
+  },
+  approveSoc2Document: {
+    route: "POST /api/soc2-documents/{id}/approval",
     requires: "approval:workspace",
   },
   manageRiskAssessment: {

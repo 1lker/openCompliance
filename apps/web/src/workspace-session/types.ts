@@ -32,6 +32,7 @@ export type WorkspaceView =
   | "access-reviews"
   | "questionnaires"
   | "trends"
+  | "soc2-documents"
   | "controls"
   | "program-scope"
   | "responsibilities"

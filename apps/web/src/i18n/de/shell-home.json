@@ -13,6 +13,17 @@
     "back": "Zurück ist nicht verfügbar, solange dieses Speichern abgelehnt ist. {{submit}} versucht es erneut, und {{cancel}} schließt den Bereich.",
     "saving": "Wird gespeichert"
   },
+  "savedChanges": {
+    "title": "Der Eintrag wurde seit dem Öffnen geändert",
+    "keepBoth": "Noch wurde nichts gespeichert. Ihre Änderungen sind noch da, und die neueren Werte unten stehen jetzt im Formular. Speichern Sie erneut, um beides zu behalten.",
+    "replaces": "Noch wurde nichts gespeichert. Ihre Änderungen sind noch da. Erneutes Speichern ersetzt die zuerst aufgeführten neueren Werte.",
+    "alsoYours": "Auch von Ihnen geändert",
+    "updated": "In diesem Formular aktualisiert",
+    "savedValue": "Jetzt gespeichert",
+    "yourValue": "Ihr Wert",
+    "inField": "Ihre Auswahl im Feld unten",
+    "lastChangedBy": "Zuletzt geändert von"
+  },
   "nav": {
     "operator": "Operator",
     "reviewer": "Prüfer",
@@ -64,6 +75,7 @@
     "accessReviews": "Zugriffsüberprüfungen",
     "securityQuestionnaires": "Sicherheitsfragebögen",
     "trends": "Verlauf",
+    "soc2Documents": "SOC-2-Dokumente",
     "controls": "Maßnahmen",
     "programScope": "Geltungsbereich",
     "responsibilities": "Zuständigkeiten",
@@ -144,6 +156,7 @@
     "loadingAccessReviews": "Zugriffsüberprüfungen werden geladen",
     "loadingSecurityQuestionnaires": "Sicherheitsfragebögen werden geladen",
     "loadingTrends": "Verlauf wird geladen",
+    "loadingSoc2Documents": "SOC-2-Dokumente werden geladen",
     "loadingControls": "Maßnahmen werden geladen",
     "loadingProgramScope": "Geltungsbereich des Programms wird geladen",
     "loadingResponsibilities": "Zuständigkeiten werden geladen",
@@ -457,6 +470,7 @@
     "everyCheckPasses": "Alle Prüfungen bestanden",
     "checks": "Prüfungen",
     "checked": "Geprüft",
+    "oldestResult": "Ältestes Ergebnis",
     "openEvidence": "Nachweise öffnen",
     "frameworkCountsLoaded": "Anzahl der Regelwerke geladen",
     "frameworkCountsNotAvailable": "Anzahl der Regelwerke nicht verfügbar",
@@ -2037,5 +2051,6 @@
     "stay": "Angemeldet bleiben"
   },
   "showMoreRows": "{{value}} weitere anzeigen",
-  "stepLate": "Verspätet"
+  "stepLate": "Verspätet",
+  "rowDetails": "Details"
 }

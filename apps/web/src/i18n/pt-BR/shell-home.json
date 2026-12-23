@@ -14,6 +14,17 @@
     "back": "Voltar não está disponível enquanto este salvamento for recusado. {{submit}} tenta novamente e {{cancel}} fecha o painel.",
     "saving": "Salvando"
   },
+  "savedChanges": {
+    "title": "O registro mudou desde que você o abriu",
+    "keepBoth": "Nada foi salvo ainda. Suas alterações continuam aqui e os valores mais recentes abaixo já estão no formulário. Salve novamente para manter ambos.",
+    "replaces": "Nada foi salvo ainda. Suas alterações continuam aqui. Salvar novamente substitui os valores mais recentes listados primeiro.",
+    "alsoYours": "Também alterado por você",
+    "updated": "Atualizado neste formulário",
+    "savedValue": "Valor salvo",
+    "yourValue": "Seu valor",
+    "inField": "Sua escolha no campo abaixo",
+    "lastChangedBy": "Última alteração por"
+  },
   "nav": {
     "operator": "Operador",
     "reviewer": "Revisor",
@@ -65,6 +76,7 @@
     "accessReviews": "Análises de acesso",
     "securityQuestionnaires": "Questionários de segurança",
     "trends": "Tendências",
+    "soc2Documents": "Documentos SOC 2",
     "controls": "Controles",
     "programScope": "Escopo do programa",
     "responsibilities": "Responsabilidades",
@@ -145,6 +157,7 @@
     "loadingAccessReviews": "Carregando análises de acesso",
     "loadingSecurityQuestionnaires": "Carregando questionários de segurança",
     "loadingTrends": "Carregando tendências",
+    "loadingSoc2Documents": "Carregando documentos SOC 2",
     "loadingControls": "Carregando controles",
     "loadingProgramScope": "Carregando escopo do programa",
     "loadingResponsibilities": "Carregando responsabilidades",
@@ -460,6 +473,7 @@
     "everyCheckPasses": "Todas as verificações passaram",
     "checks": "Verificações",
     "checked": "Verificado",
+    "oldestResult": "Resultado mais antigo",
     "openEvidence": "Abrir Evidências",
     "frameworkCountsLoaded": "Contagens dos referenciais carregadas",
     "frameworkCountsNotAvailable": "Contagens dos referenciais indisponíveis",
@@ -2077,5 +2091,6 @@
     "stay": "Continuar conectado"
   },
   "showMoreRows": "Mostrar mais {{value}}",
-  "stepLate": "Atrasada"
+  "stepLate": "Atrasada",
+  "rowDetails": "Detalhes"
 }

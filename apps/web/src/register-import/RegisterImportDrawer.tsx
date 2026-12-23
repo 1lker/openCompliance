@@ -49,6 +49,12 @@ function countText(value?: number | null): string | undefined {
   return typeof value === "number" ? formatCount(value) : undefined;
 }
 
+/** Which wording of an issue fits: a record may have no owner, and a person is found by address. */
+function issueContext(register: ImportRegister, issue: ImportIssue, owner?: string): string | undefined {
+  if (issue.code.startsWith("owner_") && !owner) return "none";
+  return issue.code === "repeated_in_file" && register === "people" ? "people" : undefined;
+}
+
 function issueText(register: ImportRegister, issue: ImportIssue, owner?: string): string {
   return translate(`issue.${issue.code}`, {
     column: issue.column,
@@ -58,7 +64,7 @@ function issueText(register: ImportRegister, issue: ImportIssue, owner?: string)
     limit: countText(issue.limit),
     line: countText(issue.line),
     allowed: oneOf((issue.allowed ?? []).map((word) => word.replaceAll("_", " "))),
-    context: issue.code.startsWith("owner_") && !owner ? "none" : undefined,
+    context: issueContext(register, issue, owner),
     owner,
   });
 }
@@ -127,9 +133,10 @@ function ReviewRows({ register, title, description, rows }: { register: ImportRe
               supporting={(
                 <InlineFacts>
                   <InlineFact>{t("line", { line: formatCount(row.line) })}</InlineFact>
+                  {row.email && <InlineFact>{row.email}</InlineFact>}
                   {owner && <InlineFact>{owner}</InlineFact>}
                   {row.existing && row.existing.name.toLowerCase() !== row.name?.toLowerCase() && (
-                    <InlineFact>{t("nowCalled", { name: row.existing.name })}</InlineFact>
+                    <InlineFact>{t("nowCalled", { name: row.existing.name, context: register === "people" ? "people" : undefined })}</InlineFact>
                   )}
                 </InlineFacts>
               )}
@@ -188,6 +195,7 @@ function ImportDrawer({ access, register, onClose, onChanged, onImported, onAcce
   const [review, setReview] = useState<{ input: ImportInput; preview: ImportPreview; hasChanged: boolean } | null>(null);
   const requestId = useRef("");
   const serverError = useServerError(error, problem);
+  const hasOwner = register !== "people";
   const ownerIsOptional = register === "assets";
 
   /** Shows the failure, and says whether the request may still have reached the register. */
@@ -258,7 +266,7 @@ function ImportDrawer({ access, register, onClose, onChanged, onImported, onAcce
     }
     if (!file) return setProblem({ field: "file", message: t("file.missing") });
     if (file.size > CONTROL_IMPORT_MAX_BYTES) return;
-    if (!owner && !ownerIsOptional) return setProblem({ field: "owner", message: t("ownerMissing") });
+    if (hasOwner && !owner && !ownerIsOptional) return setProblem({ field: "owner", message: t("ownerMissing") });
     if (!reviewOn && register === "assets") return setProblem({ field: "review", message: t("reviewMissing") });
     const csv = await readText(file).catch(() => null);
     if (csv === null) return setProblem({ field: "file", message: t("file.unreadable") });
@@ -268,7 +276,7 @@ function ImportDrawer({ access, register, onClose, onChanged, onImported, onAcce
         access,
         register,
         csv,
-        defaultOwnerMemberId: owner || null,
+        defaultOwnerMemberId: hasOwner && owner ? owner : null,
         defaultReviewDueOn: register === "assets" ? reviewOn : null,
       },
       hasChanged: false,
@@ -311,7 +319,7 @@ function ImportDrawer({ access, register, onClose, onChanged, onImported, onAcce
           <ReviewRows register={register} title={t("toCorrect")} description={t("toCorrectHelp")}
             rows={rows.filter((row) => row.outcome === "problem")} />
           <ReviewRows register={register} title={t("toAdd")} description={register === "vendors" ? t("vendorsHelp") : undefined} rows={added} />
-          <ReviewRows register={register} title={t("existing")} description={t("existingHelp")}
+          <ReviewRows register={register} title={t("existing", { context: register === "people" ? "people" : undefined })} description={t("existingHelp", { context: register === "people" ? "people" : undefined })}
             rows={rows.filter((row) => row.outcome === "existing")} />
         </>
       ) : (
@@ -333,30 +341,32 @@ function ImportDrawer({ access, register, onClose, onChanged, onImported, onAcce
             />
             <ColumnHelp register={register} />
           </FormSection>
-          <FormSection title={t("gapsTitle")}>
-            <PersonPicker
-              access={access}
-              role="operator"
-              label={t("owner")}
-              value={owner}
-              isOptional={ownerIsOptional}
-              isDisabled={busy}
-              onAuthFailure={onAccessChange}
-              onChange={(next: string) => {
-                setOwner(next);
-                setProblem((current) => (current?.field === "owner" ? null : current));
-              }}
-              status={fieldStatus(problem, "owner")}
-            />
-            {register === "assets" && (
-              <DateField label={t("reviewOn")} value={toDateValue(reviewOn ?? "")} isRequired isDisabled={busy}
-                onChange={(value) => {
-                  setReviewOn(value ?? null);
-                  setProblem((current) => (current?.field === "review" ? null : current));
+          {hasOwner && (
+            <FormSection title={t("gapsTitle")}>
+              <PersonPicker
+                access={access}
+                role="operator"
+                label={t("owner")}
+                value={owner}
+                isOptional={ownerIsOptional}
+                isDisabled={busy}
+                onAuthFailure={onAccessChange}
+                onChange={(next: string) => {
+                  setOwner(next);
+                  setProblem((current) => (current?.field === "owner" ? null : current));
                 }}
-                status={fieldStatus(problem, "review")} />
-            )}
-          </FormSection>
+                status={fieldStatus(problem, "owner")}
+              />
+              {register === "assets" && (
+                <DateField label={t("reviewOn")} value={toDateValue(reviewOn ?? "")} isRequired isDisabled={busy}
+                  onChange={(value) => {
+                    setReviewOn(value ?? null);
+                    setProblem((current) => (current?.field === "review" ? null : current));
+                  }}
+                  status={fieldStatus(problem, "review")} />
+              )}
+            </FormSection>
+          )}
         </>
       )}
     </FormDrawer>

@@ -428,6 +428,7 @@ async fn breach_72h_deadline_late_delay_reason_and_close_refusal() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "br-boundary-1",
+            "expectedUpdatedAt": created["incident"]["breachAssessment"]["updatedAt"],
             "processingRole": "controller",
             "awareAt": near_deadline_aware.to_rfc3339(),
             "authorityNotificationDecision": "pending",
@@ -481,6 +482,7 @@ async fn breach_72h_deadline_late_delay_reason_and_close_refusal() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "br-past-1",
+            "expectedUpdatedAt": boundary_set["incident"]["breachAssessment"]["updatedAt"],
             "processingRole": "controller",
             "awareAt": past_aware.to_rfc3339(),
             "breachTypes": ["confidentiality"],
@@ -502,6 +504,27 @@ async fn breach_72h_deadline_late_delay_reason_and_close_refusal() {
         "past_deadline"
     );
     assert_eq!(past_updated["incident"]["breachAssessment"]["isLate"], true);
+
+    // A save based on the assessment as it was before that one is refused and changes nothing.
+    let (st, stale) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}/breach"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "br-stale-1",
+            "expectedUpdatedAt": boundary_set["incident"]["breachAssessment"]["updatedAt"],
+            "processingRole": "controller",
+            "likelyConsequences": "Written over an assessment that has moved on.",
+            "authorityNotificationDecision": "pending",
+            "dataSubjectsNotificationDecision": "pending"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{stale}");
+    assert_eq!(stale["error"], "revision_changed");
 
     // 2. Closing a breach without notification decision & reasoning MUST be refused.
     let (st, close_err) = send_json(
@@ -576,6 +599,7 @@ async fn breach_72h_deadline_late_delay_reason_and_close_refusal() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "br-late-withdelay-1",
+            "expectedUpdatedAt": past_updated["incident"]["breachAssessment"]["updatedAt"],
             "processingRole": "controller",
             "awareAt": aware_past.to_rfc3339(),
             "breachTypes": ["confidentiality"],
@@ -675,25 +699,32 @@ async fn breach_72h_deadline_late_delay_reason_and_close_refusal() {
     assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
     assert_eq!(err["error"], "aware_at_required");
 
-    let (st, err) = send_json(
-        &f.app,
-        Method::PUT,
-        &format!("{INCIDENTS}/{order_id}/breach"),
-        Some(&f.operator),
-        Some(json!({
-            "workspaceId": f.workspace,
-            "memberId": "priya",
-            "requestId": "br-before-aware",
-            "processingRole": "controller",
-            "awareAt": "2026-06-01T12:00:00Z",
-            "authorityNotificationDecision": "notify",
-            "authorityDecisionReasoning": "Notified",
-            "authorityNotifiedAt": "2026-06-01T11:59:59Z"
-        })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
-    assert_eq!(err["error"], "invalid_timestamp_order");
+    // Nor may it be dated after now: nobody has been told yet.
+    for (request, notified) in [
+        ("br-before-aware", "2026-06-01T11:59:59Z"),
+        ("br-to-come", "2999-01-01T00:00:00Z"),
+    ] {
+        let (st, err) = send_json(
+            &f.app,
+            Method::PUT,
+            &format!("{INCIDENTS}/{order_id}/breach"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "priya",
+                "requestId": request,
+                "processingRole": "controller",
+                "awareAt": "2026-06-01T12:00:00Z",
+                "authorityNotificationDecision": "notify",
+                "authorityDecisionReasoning": "Notified",
+                "authorityNotifiedAt": notified,
+                "delayReason": "Late"
+            })),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
+        assert_eq!(err["error"], "invalid_timestamp_order");
+    }
 }
 
 #[tokio::test]
@@ -891,6 +922,7 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "auth-breach-1",
+            "expectedUpdatedAt": created["incident"]["breachAssessment"]["updatedAt"],
             "processingRole": "controller",
             "awareAt": "2026-12-01T10:00:00Z",
             "breachTypes": ["confidentiality"],
@@ -1346,6 +1378,7 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "sf-flip-1",
+            "expectedUpdatedAt": created["incident"]["updatedAt"],
             "title": "Firewall rule drift",
             "description": "Unexpected egress rule added.",
             "kind": "security",
@@ -2004,6 +2037,7 @@ async fn update_incident_refuses_null_reporter_and_reported_at_and_keeps_valid_v
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "inc-308-3-null-reported",
+            "expectedUpdatedAt": created["incident"]["updatedAt"],
             "title": "Updated title",
             "description": "Updated description.",
             "kind": "security",
@@ -2029,6 +2063,7 @@ async fn update_incident_refuses_null_reporter_and_reported_at_and_keeps_valid_v
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "inc-308-3-null-reporter",
+            "expectedUpdatedAt": created["incident"]["updatedAt"],
             "title": "Updated title",
             "description": "Updated description.",
             "kind": "security",
@@ -2054,6 +2089,7 @@ async fn update_incident_refuses_null_reporter_and_reported_at_and_keeps_valid_v
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "inc-308-3-empty-reporter",
+            "expectedUpdatedAt": created["incident"]["updatedAt"],
             "title": "Updated title",
             "description": "Updated description.",
             "kind": "security",
@@ -2079,6 +2115,7 @@ async fn update_incident_refuses_null_reporter_and_reported_at_and_keeps_valid_v
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "inc-308-3-valid-update",
+            "expectedUpdatedAt": created["incident"]["updatedAt"],
             "title": "Updated security alert title",
             "description": "Updated alert description with more context.",
             "kind": "security",
@@ -2107,6 +2144,41 @@ async fn update_incident_refuses_null_reporter_and_reported_at_and_keeps_valid_v
             .unwrap(),
         explicit_reported_at
     );
+
+    // A save based on the incident as it was before that update is refused and changes nothing.
+    let (st, stale) = send_json(
+        &f.app,
+        Method::PUT,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace,
+            "memberId": "priya",
+            "requestId": "inc-308-3-stale-update",
+            "expectedUpdatedAt": created["incident"]["updatedAt"],
+            "title": "Written over a newer title",
+            "description": "Initial alert description.",
+            "kind": "security",
+            "isExercise": false,
+            "severity": "medium",
+            "detectedAt": "2026-12-01T08:00:00Z",
+            "reportedAt": explicit_reported_at.to_rfc3339(),
+            "ownerMemberId": "priya",
+            "reporterMemberId": "sam"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{stale}");
+    assert_eq!(stale["error"], "revision_changed");
+    let (_, stored) = send_json(
+        &f.app,
+        Method::GET,
+        &format!("{INCIDENTS}/{inc_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(stored["incident"]["title"], "Updated security alert title");
 }
 
 #[tokio::test]
@@ -2146,6 +2218,7 @@ async fn kind_downgrade_refuses_when_any_breach_field_is_populated() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "br-308-12-1",
+            "expectedUpdatedAt": created1["incident"]["breachAssessment"]["updatedAt"],
             "processingRole": "processor",
             "awareAt": null,
             "processorControllerInformedAt": informed_at.to_rfc3339(),
@@ -2168,6 +2241,7 @@ async fn kind_downgrade_refuses_when_any_breach_field_is_populated() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "upd-308-12-downgrade",
+            "expectedUpdatedAt": saved["incident"]["updatedAt"],
             "title": "Processor data exposure",
             "description": "Potential customer dataset exposure in processor environment.",
             "kind": "security",
@@ -2237,6 +2311,7 @@ async fn kind_downgrade_refuses_when_any_breach_field_is_populated() {
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "upd-308-12-clean",
+            "expectedUpdatedAt": created2["incident"]["updatedAt"],
             "title": "Misclassified false alarm",
             "description": "No personal data actually involved.",
             "kind": "security",
@@ -2381,6 +2456,7 @@ async fn update_incident_keeps_unchanged_departed_reporter_and_refuses_departed_
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "inc-580-2-keep-departed",
+            "expectedUpdatedAt": created["incident"]["updatedAt"],
             "title": "Historical reporter incident",
             "description": "Linked a control after the reporter left.",
             "kind": "security",
@@ -2414,6 +2490,7 @@ async fn update_incident_keeps_unchanged_departed_reporter_and_refuses_departed_
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "inc-580-2-change-departed",
+            "expectedUpdatedAt": kept["incident"]["updatedAt"],
             "title": "Historical reporter incident",
             "description": "Attempt to reassign reporter to departed member.",
             "kind": "security",
@@ -2440,6 +2517,7 @@ async fn update_incident_keeps_unchanged_departed_reporter_and_refuses_departed_
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "inc-580-2-change-active",
+            "expectedUpdatedAt": kept["incident"]["updatedAt"],
             "title": "Historical reporter incident",
             "description": "Reporter corrected to active member.",
             "kind": "security",
@@ -2466,6 +2544,7 @@ async fn update_incident_keeps_unchanged_departed_reporter_and_refuses_departed_
             "workspaceId": f.workspace,
             "memberId": "priya",
             "requestId": "inc-580-2-revert-departed",
+            "expectedUpdatedAt": reassigned["incident"]["updatedAt"],
             "title": "Historical reporter incident",
             "description": "Attempt to set reporter back to departed member.",
             "kind": "security",

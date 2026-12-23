@@ -340,6 +340,15 @@ export function countResults(entries: readonly TestCatalogEntry[], reviewer = fa
   return counts;
 }
 
+/** When the oldest of the runs behind the counted results was checked: no counted result is older. */
+export function oldestCountedRun(entries: readonly TestCatalogEntry[], reviewer = false): string | undefined {
+  return entries
+    .filter((entry) => !testEntryNotNeeded(entry, reviewer) && COUNTED_RESULTS.some((result) =>
+      result !== "not_run" && result === testEntryResult(entry)))
+    .flatMap((entry) => entry.scopes.map((scope) => scope.checkedAt))
+    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+}
+
 export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: string }[] = [
   { value: "failed", get label() { return CHECK_RESULT_FORMS.failed.label; } },
   { value: "insufficient_evidence", get label() { return CHECK_RESULT_FORMS.insufficient_evidence.label; } },

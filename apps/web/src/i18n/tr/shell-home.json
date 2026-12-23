@@ -13,6 +13,17 @@
     "back": "Kayıt reddedildiği için geri dönemezsiniz. Tekrar denemek için “{{submit}}”, paneli kapatmak için “{{cancel}}” düğmesini kullanın.",
     "saving": "Kaydet"
   },
+  "savedChanges": {
+    "title": "Siz açtıktan sonra bu kayıt değişti",
+    "keepBoth": "Henüz bir şey kaydedilmedi. Değişiklikleriniz duruyor ve aşağıdaki yeni değerler artık formda. İkisini de korumak için yeniden kaydedin.",
+    "replaces": "Henüz bir şey kaydedilmedi. Değişiklikleriniz duruyor. Yeniden kaydederseniz ilk sıradaki yeni değerlerin yerine sizinkiler geçer.",
+    "alsoYours": "Bunları siz de değiştirdiniz",
+    "updated": "Bu formda güncellendi",
+    "savedValue": "Kayıtlı değer",
+    "yourValue": "Sizinki",
+    "inField": "Aşağıdaki alandaki seçiminiz",
+    "lastChangedBy": "Son değiştiren"
+  },
   "nav": {
     "operator": "Operatör",
     "reviewer": "Denetçi",
@@ -64,6 +75,7 @@
     "accessReviews": "Erişim incelemeleri",
     "securityQuestionnaires": "Güvenlik anketleri",
     "trends": "Eğilimler",
+    "soc2Documents": "SOC 2 belgeleri",
     "controls": "Kontroller",
     "programScope": "Program kapsamı",
     "responsibilities": "Sorumluluklar",
@@ -144,6 +156,7 @@
     "loadingAccessReviews": "Erişim incelemeleri yükleniyor",
     "loadingSecurityQuestionnaires": "Güvenlik anketleri yükleniyor",
     "loadingTrends": "Eğilimler yükleniyor",
+    "loadingSoc2Documents": "SOC 2 belgeleri yükleniyor",
     "loadingControls": "Kontroller yükleniyor",
     "loadingProgramScope": "Program kapsamı yükleniyor",
     "loadingResponsibilities": "Sorumluluklar yükleniyor",
@@ -457,6 +470,7 @@
     "everyCheckPasses": "Tüm doğrulamalar başarılı",
     "checks": "Doğrulamalar",
     "checked": "Kontrol zamanı",
+    "oldestResult": "En eski sonuç",
     "openEvidence": "Kanıtları aç",
     "frameworkCountsLoaded": "Çerçeve sayıları yüklendi",
     "frameworkCountsNotAvailable": "Çerçeve sayıları kullanılamıyor",
@@ -2037,5 +2051,6 @@
     "stay": "Oturumu açık tut"
   },
   "showMoreRows": "{{value}} tane daha göster",
-  "stepLate": "Gecikti"
+  "stepLate": "Gecikti",
+  "rowDetails": "Ayrıntılar"
 }
