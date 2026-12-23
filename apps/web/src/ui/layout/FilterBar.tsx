@@ -734,16 +734,17 @@ export function FilterBar({ label, extraFilters, committedSearch, count, endCont
       if (!(child instanceof HTMLElement)) continue;
       const slot = child.dataset.ocFilterSlot;
       const rectWidth = Math.ceil(child.getBoundingClientRect().width);
+      const { flexShrink, marginInlineStart, minWidth } = getComputedStyle(child);
+      const slotWidth = rectWidth + (Number.parseFloat(marginInlineStart) || 0);
       if (slot === "leading") {
-        leadingWidths.push(rectWidth);
-        const { flexShrink, minWidth } = getComputedStyle(child);
+        leadingWidths.push(slotWidth);
         if (Number.parseFloat(flexShrink) > 0) shrinkRoom += Math.max(0, rectWidth - (Number.parseFloat(minWidth) || 0));
       } else if (slot === "trailing") {
-        trailingWidths.push(rectWidth);
+        trailingWidths.push(slotWidth);
       } else if (slot === "filter") {
         const index = Number(child.dataset.ocFilterIndex);
         if (Number.isInteger(index) && index >= 0) {
-          filterWidthsRef.current[index] = rectWidth;
+          filterWidthsRef.current[index] = slotWidth;
         }
       }
     }

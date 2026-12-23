@@ -32,8 +32,10 @@ body {
 }
 
 /* One look wherever it stands: the chosen segment on the surface, its label in the accent's ink, as in a secondary row of tabs. */
-.astryx-segmented-control-item[aria-checked="true"]:not([aria-disabled="true"], :disabled) {
-  color: var(--oc-current-ink);
+@media (forced-colors: none) {
+  .astryx-segmented-control-item[aria-checked="true"]:not([aria-disabled="true"], :disabled) {
+    color: var(--oc-current-ink);
+  }
 }
 
 /*
@@ -2930,8 +2932,7 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-select-all-row[data-oc-gutter-selection="true"] {
-  padding-inline-start: var(--spacing-2);
-  gap: var(--spacing-3);
+  gap: var(--spacing-2);
 }
 
 /*
@@ -3181,8 +3182,8 @@ a:has(.oc-break-at-separators) {
 /*
  * RegisterTable's slim checkbox column (wide screen, fine pointer; the attribute keeps its first name, "gutter
  * selection"). The checkbox sits inside the row, in its fill, before the title (owner's review, 16 Dec 2026: it used
- * to hang in the page margin, outside the fill). The column is the checkbox's 24 px hit box with --spacing-2 before it
- * and --spacing-1 after, and the title cell leads with --spacing-2, so the title starts 44 px into the row. A row's
+ * to hang in the page margin, outside the fill). The column is the checkbox's 24 px hit box with --spacing-3 before it,
+ * so the box stands at the page's content edge, and the title cell leads with --spacing-2, so the title starts 44 px into the row. A row's
  * checkbox shows on the row's hover and focus, and on every row once one is selected; the select-all checkbox always
  * shows.
  */
@@ -3609,12 +3610,12 @@ a:has(.oc-break-at-separators) {
   gap: var(--spacing-3);
 }
 
-/* The person in an entry's supporting line has that line's size. */
 /* A pasted address or a file name breaks anywhere, so one long word never makes the history wider than the page. */
 .oc-timeline-entry .astryx-text {
   overflow-wrap: anywhere;
 }
 
+/* The person in an entry's supporting line has that line's size. */
 .oc-timeline-entry .oc-facts-line .oc-person-text { font-size: inherit; }
 
 .oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {

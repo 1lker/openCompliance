@@ -765,7 +765,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   // With a fine pointer on a wide screen the checkbox column is slim and sits inside the row, in its fill, before the
-  // title (ui.css): the checkbox's hit box (--spacing-6) with --spacing-2 before it and --spacing-1 after. The checkbox
+  // title (ui.css): the checkbox's hit box (--spacing-6) with --spacing-3 before it. The checkbox
   // shows on hover, on focus and once a row is selected.
   const gutterSelection = useMediaQuery(GUTTER_SELECTION_QUERY);
   const selectionWidth = gutterSelection ? 36 : kind === "log" ? 52 : 56;
@@ -932,29 +932,15 @@ export function RegisterTable<T extends Record<string, unknown>>({
     }
     if (sorting) nextPlugins.ocSort = registerSortPlugin(sorting, showsRowColumns, SELECTION_COLUMN_KEY);
     if (hidesHeaderLabel) {
-      // A one-column list's header row holds only the select-all checkbox, whose own accessible name says what it
-      // does. Its column name stays for screen readers. On a wide screen the checkbox stays out of sight until a row
-      // is selected; where it always shows, "Select all" stands beside it, as in `SelectAllRow`.
+      // A one-column list's header row holds only the select-all checkbox (its own accessible name says what it
+      // does, Linear style, no visible "Select all"). Its column name stays for screen readers.
       nextPlugins.ocHideHeaderLabel = {
         rowModel: "flat",
         transformHeaderCell: (props, column) => (column.key === SELECTION_COLUMN_KEY
           ? props
           : {
             ...props,
-            content: (
-              <>
-                <VisuallyHidden>{props.content}</VisuallyHidden>
-                {!gutterSelection && (
-                  <span
-                    className="oc-select-all-label"
-                    aria-hidden="true"
-                    onClick={(event) => event.currentTarget.closest("tr")?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click()}
-                  >
-                    {translate("selectAll")}
-                  </span>
-                )}
-              </>
-            ),
+            content: <VisuallyHidden>{props.content}</VisuallyHidden>,
           }),
       };
     }
@@ -981,7 +967,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
       },
     };
     return Object.keys(nextPlugins).length > 0 ? nextPlugins : undefined;
-  }, [plugins, sorting, showsRowColumns, hasSelectAll, selectionWidth, dropsSelectAll, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, gutterSelection, stacked, kind]);
+  }, [plugins, sorting, showsRowColumns, hasSelectAll, selectionWidth, dropsSelectAll, recentlySavedRowId, idKey, onRecentlySavedEnd, keepsWholeWords, hidesHeaderRow, hidesHeaderLabel, stacked, kind]);
 
   const table = (
     <SizeProvider value={controlSize}>

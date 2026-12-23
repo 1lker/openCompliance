@@ -9,16 +9,15 @@ import type { TrustCenterCommitment } from "./types";
 type Group = { title: string | null; items: TrustCenterCommitment[] };
 
 /**
- * Commitments that name the same group share one heading, at the place of the group's first one; inside it the
- * operator's order is kept. Those without a group that follow a grouped one are headed "Other", so they do not read as
- * part of the group above them.
+ * Neighbouring commitments that name the same group share one heading; the operator's order is kept. A run without a
+ * group that follows a grouped one is headed "Other", so it does not read as part of the group above it.
  */
 function grouped(commitments: readonly TrustCenterCommitment[]): Group[] {
   const groups: Group[] = [];
   for (const commitment of commitments) {
     const title = commitment.group ?? null;
-    const group = groups.find((entry) => entry.title === title);
-    if (group) group.items.push(commitment);
+    const last = groups.at(-1);
+    if (last && last.title === title) last.items.push(commitment);
     else groups.push({ title, items: [commitment] });
   }
   return groups;
