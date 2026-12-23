@@ -1404,7 +1404,7 @@ mod tests {
             .outcome;
         assert_eq!(outcome, Outcome::InsufficientEvidence);
 
-        // 2. 401 on Alerts v2 -> Authentication (Revoked health, SourceUnavailable, NEVER MissingPermission).
+        // 2. 401 on Alerts v2 -> Authentication (Revoked health, CredentialRefused, NEVER MissingPermission).
         let fake_401 = FakeFalcon::start().await;
         fake_401.serve_all_covered(now);
         fake_401.set(
@@ -1427,7 +1427,7 @@ mod tests {
         assert_eq!(a401.outcome, Outcome::InsufficientEvidence);
         assert_eq!(
             a401.coverage_reasons,
-            vec![CoverageReason::SourceUnavailable]
+            vec![CoverageReason::CredentialRefused]
         );
         assert!(
             !collected

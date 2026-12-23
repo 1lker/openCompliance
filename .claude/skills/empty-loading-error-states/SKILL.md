@@ -5,7 +5,8 @@ description: Use when a screen in apps/web shows nothing yet, loads, fails, is d
 
 # Empty, loading, failure and feedback
 
-Rules: DESIGN.md §4.5, "Skeletons and loading states", "Loading and refresh". Code: `apps/web/src/ui/states/`
+Rules: [feedback.md](../../../docs/design/reference/feedback.md) §4.5 and "Loading and refresh",
+[foundations.md](../../../docs/design/reference/foundations.md#skeletons-and-loading-states) "Skeletons and loading states". Code: `apps/web/src/ui/states/`
 (`EmptyState.tsx`, `Notice.tsx`, `PageFailure.tsx`, `FullPageState.tsx` with `RecordNotFound`, `PageSkeleton.tsx`,
 `Pager.tsx`, `states.css`), `ui/NotSetUp.tsx`, `ui/feedback.ts` (`useActionToast`).
 
@@ -52,7 +53,7 @@ Rules: DESIGN.md §4.5, "Skeletons and loading states", "Loading and refresh". C
 - A page's own list loads as `PageSkeleton kind="register"` inside its `Page` (rows at real height); `RegionSkeleton` is for a region or card.
 - First paint of a full load: `WorkspaceShellPending` (frame, sidebar placeholders, the view's skeleton) for a browser signed in last time (`sessionHint.ts`); otherwise the quiet canvas. Never a blank window, never a workspace frame before the sign-in.
 - A focus ring is never cut: a clipping container leaves room, or the control rings on its own edge (`outline-offset: -2px`).
-- The skeleton has the loaded page's shape, so nothing jumps (DESIGN.md 4.5): same page type and width, the header's
+- The skeleton has the loaded page's shape, so nothing jumps (feedback.md §4.5): same page type and width, the header's
   title bar and actions, a record's tabs and Properties panel, a register's filter row, rows at real height filling the
   window, tiles in `TileGrid`, Home's two columns. Pick the shape per view in `skeletonKind` (`WorkspaceFeedback.tsx`):
   `toolbar`, `filters`, `recordSummary`, `overview`, `settings`; a record screen passes its `breadcrumbs`. Check it by

@@ -105,11 +105,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Trust Center: Edit details keeps what was typed when someone else changed the document meanwhile, and shows the
   newer values beside it.
 - The server log gives a reason of its own when the shared OIDC provider could not be reached during a sign-in.
-- An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
-  edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
-  stays possible.
-- A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
-  export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
 - An edit form for the risk method, a processing activity, its review interval or a training no longer saves over
   a change someone else made while it was open. The form keeps what was typed and shows what changed. Scripts that update
   a training through `/api` must send its `updatedAt` as `expectedUpdatedAt`, or get a 400 that names the field.
@@ -121,6 +116,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   else saved the same part keeps what was typed and shows both values. Scripts that change it with
   `PUT /api/trust-center/settings` must send the settings' `updatedAt` as `expectedUpdatedAt`, or `null` when they were
   never saved.
+- When the saved key or token of a source no longer works, the test result, the evidence record and the connector's
+  page say so and ask for a current one. They used to say that the source could not be reached. In `/api` answers this
+  is the new coverage reason `credential_refused`; results recorded before keep `source_unavailable`.
+- A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
+  link, instead of one mail per policy.
+- An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
+  edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
+  stays possible.
+- A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
+  export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
 
 ## 0.2.0 (2026-12-23)
 

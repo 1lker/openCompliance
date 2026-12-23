@@ -217,8 +217,8 @@ impl SourceError {
             Self::PermissionDenied => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
+            Self::Authentication => CoverageReason::CredentialRefused,
             Self::SecretUnreadable
-            | Self::Authentication
             | Self::Unavailable
             | Self::InvalidResponse
             | Self::ResponseTooLarge => CoverageReason::SourceUnavailable,

@@ -47,6 +47,7 @@ const COVERAGE_REASONS = new Set<string>([
   "pagination_gap",
   "rate_limit",
   "source_unavailable",
+  "credential_refused",
   "out_of_licence",
   "unconfirmed_roster",
   "setting_not_set",
