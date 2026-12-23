@@ -545,6 +545,9 @@ impl DigitaloceanClient {
             match self.get_json::<P>(next_url.clone(), token, deadline).await {
                 Ok(page) => {
                     pages_read = pages_read.saturating_add(1);
+                    if !page.states_items() {
+                        return (items, Some(SourceError::NotStated));
+                    }
                     let (page_items, next_link, meta_total) = page.split();
                     let page_len = page_items.len();
                     if !page_items.is_empty() {
@@ -1998,6 +2001,10 @@ where
 
 trait LinkPage: DeserializeOwned {
     type Item;
+    /// Whether the response held the list at all. An absent list is not an empty one.
+    fn states_items(&self) -> bool {
+        true
+    }
     fn split(self) -> (Vec<Self::Item>, Option<String>, Option<usize>);
 }
 
@@ -3376,8 +3383,9 @@ struct RawCspmScan {
     status: String,
     #[serde(default)]
     created_at: Option<DateTime<Utc>>,
-    #[serde(default, deserialize_with = "deserialize_null_default")]
-    findings: Vec<RawCspmFinding>,
+    /// `None` only when the key is absent. A `null` list is an empty one.
+    #[serde(default, deserialize_with = "deserialize_present_null_default")]
+    findings: Option<Vec<RawCspmFinding>>,
 }
 
 #[derive(Deserialize)]
@@ -3432,13 +3440,14 @@ struct RawCspmLatestFindingsPage {
 }
 
 /// Requires at least one of `scan` (DO OpenAPI v2 `/v2/security/scans/latest` schema) or
-/// top-level `findings` so HTTP `200 {}` fails closed with `InvalidResponse`.
+/// top-level `findings` so HTTP `200 {}` fails closed with `InvalidResponse`. A scan without a
+/// `findings` list, which the schema does not require, is `NotStated` unless `meta.total` is 0.
 /// Source: https://docs.digitalocean.com/reference/api/reference/openapi.json
 #[derive(Deserialize)]
 #[serde(try_from = "RawCspmLatestFindingsPage")]
 struct CspmLatestFindingsPage {
     scan: Option<RawCspmScan>,
-    findings: Vec<RawCspmFinding>,
+    findings: Option<Vec<RawCspmFinding>>,
     links: Option<Links>,
     meta: Option<Meta>,
 }
@@ -3452,7 +3461,7 @@ impl TryFrom<RawCspmLatestFindingsPage> for CspmLatestFindingsPage {
         }
         Ok(Self {
             scan: raw.scan,
-            findings: raw.findings.unwrap_or_default(),
+            findings: raw.findings,
             links: raw.links,
             meta: raw.meta,
         })
@@ -3461,10 +3470,19 @@ impl TryFrom<RawCspmLatestFindingsPage> for CspmLatestFindingsPage {
 
 impl LinkPage for CspmLatestFindingsPage {
     type Item = RawCspmFinding;
+    fn states_items(&self) -> bool {
+        self.findings.is_some()
+            || self
+                .scan
+                .as_ref()
+                .is_some_and(|scan| scan.findings.is_some())
+            // A stated total of zero says as much as an empty list.
+            || self.meta.as_ref().is_some_and(|meta| meta.total == Some(0))
+    }
     fn split(self) -> (Vec<Self::Item>, Option<String>, Option<usize>) {
-        let mut items = self.findings;
+        let mut items = self.findings.unwrap_or_default();
         if let Some(scan) = self.scan {
-            items.extend(scan.findings);
+            items.extend(scan.findings.unwrap_or_default());
         }
         (
             items,

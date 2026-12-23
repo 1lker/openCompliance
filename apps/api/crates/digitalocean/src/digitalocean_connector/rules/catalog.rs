@@ -1227,7 +1227,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 checks: "Reads active CRITICAL and HIGH findings from GET /v2/security/scans/latest (paginating by page increment when links are omitted) and affected resource URNs via rule_uuid plus /v2/security/settings tier_coverage.",
                 passes_when: "The latest completed CSPM scan is within maxScanAgeDays and reports zero active CRITICAL or HIGH findings older than maxFindingAgeDays.",
                 fails_when: "The latest completed CSPM scan reports one or more active CRITICAL or HIGH findings older than maxFindingAgeDays (or any when maxFindingAgeDays is 0).",
-                insufficient_when: "maxScanAgeDays or maxFindingAgeDays is unset, security:read is missing, CSPM is not enabled or has no completed scan within maxScanAgeDays, or pagination failed.",
+                insufficient_when: "maxScanAgeDays or maxFindingAgeDays is unset, security:read is missing, CSPM is not enabled or has no completed scan within maxScanAgeDays, the scan came without a findings list, or pagination failed.",
                 ..RuleVersion::BASE
             },
             RuleVersion {
@@ -1235,7 +1235,7 @@ pub const CATALOG: &[CatalogRule] = &[
                 checks: "Reads CRITICAL and HIGH findings and affected resource URNs from the latest completed CSPM scan plus /v2/security/settings tier_coverage.",
                 passes_when: "The latest completed CSPM scan is within maxScanAgeDays and reports zero unsuppressed CRITICAL or HIGH findings older than maxFindingAgeDays.",
                 fails_when: "The latest completed CSPM scan reports one or more unsuppressed CRITICAL or HIGH findings older than maxFindingAgeDays (or any when maxFindingAgeDays is 0).",
-                insufficient_when: "maxScanAgeDays or maxFindingAgeDays is unset, security:read is missing, CSPM is not enabled or has no completed scan within maxScanAgeDays, or pagination failed.",
+                insufficient_when: "maxScanAgeDays or maxFindingAgeDays is unset, security:read is missing, CSPM is not enabled or has no completed scan within maxScanAgeDays, the scan came without a findings list, or pagination failed.",
                 ..RuleVersion::BASE
             },
         ],

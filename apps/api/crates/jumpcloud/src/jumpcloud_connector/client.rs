@@ -331,7 +331,7 @@ struct RawSystemUser {
     #[serde(default)]
     state: Option<String>,
     #[serde(default)]
-    activated: bool,
+    activated: Option<bool>,
     #[serde(default)]
     suspended: bool,
     #[serde(default)]

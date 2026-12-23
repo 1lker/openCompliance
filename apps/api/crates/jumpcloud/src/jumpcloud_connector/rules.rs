@@ -186,7 +186,7 @@ const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
             checks: "Pages through GET /api/systemusers (limit 100, sort=_id, stop on short page) and checks that every user with activated true and suspended false outside the operator-listed service accounts has mfa.configured true when the mfa object is present (or totp_enabled true when mfa is absent), mfa.exclusion not true, and enable_user_portal_multifactor true, while recording mfaEnrollment details. Conditional Access Policies (Security > Conditional Access Policies) are not read (they require additional authn.readonly and group-read scopes), and mfa.configured counts SMS enrolment (recorded in mfaEnrollment.smsStatus) alongside TOTP, Push, WebAuthn, and JumpCloud Go.",
             passes_when: "The user list was read in full, at least one active non-excluded user was judged, and every active user outside operator-listed service accounts has MFA configured, no MFA exclusion in force, and enable_user_portal_multifactor true.",
             fails_when: "Any active user outside operator-listed service accounts has MFA not configured, an MFA exclusion in force, or enable_user_portal_multifactor false.",
-            insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, or an active user record is missing mfa.configured (or has no mfa object without totp_enabled true) or is missing enable_user_portal_multifactor.",
+            insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, a user record is missing activated, or an active user record is missing mfa.configured (or has no mfa object without totp_enabled true) or is missing enable_user_portal_multifactor.",
             ..RuleVersion::BASE
         },
         RuleVersion {
@@ -194,7 +194,7 @@ const USERS_MFA_CATALOG: CatalogRule = CatalogRule {
             checks: "Pages through GET /api/systemusers (limit 100, stop on short page) and checks that every user with activated true and suspended false outside the operator-listed service accounts has mfa.configured true when the mfa object is present (or totp_enabled true when mfa is absent) and mfa.exclusion not true, while recording mfaEnrollment details.",
             passes_when: "The user list was read in full, at least one active non-excluded user was judged, and every active user outside operator-listed service accounts has MFA configured and no MFA exclusion in force.",
             fails_when: "Any active user outside operator-listed service accounts has MFA not configured or an MFA exclusion in force.",
-            insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, or an active user record is missing mfa.configured (or has no mfa object without totp_enabled true).",
+            insufficient_when: "The user list could not be read in full (users.readonly missing, key refused, or pagination gap), the list is empty, no active user was left to judge, a user record is missing activated, or an active user record is missing mfa.configured (or has no mfa object without totp_enabled true).",
             ..RuleVersion::BASE
         },
     ],
@@ -498,7 +498,9 @@ pub struct SystemUser {
     pub email: Option<String>,
     #[schema(required = true)]
     pub state: Option<String>,
-    pub activated: bool,
+    /// `None` when JumpCloud left the field out, so nobody can say whether the user is active.
+    #[schema(required = true)]
+    pub activated: Option<bool>,
     pub suspended: bool,
     #[schema(required = true)]
     pub mfa: Option<UserMfa>,
@@ -511,9 +513,10 @@ pub struct SystemUser {
 }
 
 impl SystemUser {
-    /// Active user per `tests-jumpcloud.json`: `activated == true && suspended == false`.
-    fn is_active(&self) -> bool {
-        self.activated && !self.suspended
+    /// Suspended, or stated as not activated. A user JumpCloud does not state `activated` for is
+    /// not inactive: skipping them would hide them from the check.
+    fn is_inactive(&self) -> bool {
+        self.suspended || self.activated == Some(false)
     }
 
     fn display_label(&self) -> String {
@@ -1766,7 +1769,7 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
     let mut user_rows: Vec<(u8, Observation)> = Vec::new();
 
     for user in &inputs.users {
-        if !user.is_active() {
+        if user.is_inactive() {
             inactive_count = inactive_count.saturating_add(1);
             continue;
         }
@@ -1802,12 +1805,17 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
                     label: "Excluded service account".to_owned(),
                     detail: format!(
                         "{label_name} (state {state}, activated {}, suspended {}) is listed in excluded service accounts; totp_enabled={totp}, enable_user_portal_multifactor={portal}, {enr}.",
-                        user.activated, user.suspended
+                        opt_bool(user.activated),
+                        user.suspended
                     ),
                     source: format!("{USERS_SOURCE}, user {}", user.id),
                     observed_at,
                 },
             ));
+            if user.activated.is_none() {
+                missing_excluded.push(user.id.clone());
+                continue;
+            }
             // Track in failing/missing_mfa BEFORE exclusion if applicable, so replay can filter
             // against the recorded excluded_accounts setting cleanly.
             match standing {
@@ -1823,6 +1831,24 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
                     missing_excluded.push(user.id.clone());
                 }
             }
+            continue;
+        }
+
+        if user.activated.is_none() {
+            missing_non_excluded.push(user.id.clone());
+            coverage = coverage.and(true, CoverageReason::NotStated);
+            user_rows.push((
+                1,
+                Observation {
+                    key: format!("missing-activated-user-{}", user.id),
+                    label: "Activation state absent".to_owned(),
+                    detail: format!(
+                        "{label_name} (state {state}) has no activated field in the user record, so whether this account is in use could not be judged; totp_enabled={totp}, enable_user_portal_multifactor={portal}, {enr}."
+                    ),
+                    source: format!("{USERS_SOURCE}, user {}", user.id),
+                    observed_at,
+                },
+            ));
             continue;
         }
 
@@ -1990,7 +2016,7 @@ fn users_mfa_result_for(workspace: &str, inputs: &Inputs, rule: RuleIdentity) ->
         )
     } else {
         format!(
-            "{configured_count} of {judged_active} judged active users have MFA configured with no exclusion and User Portal MFA required. Failing (no MFA, exclusion in force, or User Portal MFA not required): {non_excluded_failing}. Missing MFA or portal MFA state: {non_excluded_missing}. Excluded service accounts: {excluded_count}. Inactive or suspended users: {inactive_count}. Conditional Access Policies are not read by this connector; mfa.configured counts SMS alongside other enrolled factors."
+            "{configured_count} of {judged_active} judged active users have MFA configured with no exclusion and User Portal MFA required. Failing (no MFA, exclusion in force, or User Portal MFA not required): {non_excluded_failing}. Missing MFA, portal MFA or activation state: {non_excluded_missing}. Excluded service accounts: {excluded_count}. Inactive or suspended users: {inactive_count}. Conditional Access Policies are not read by this connector; mfa.configured counts SMS alongside other enrolled factors."
         )
     };
     facts.push(Observation {
@@ -2621,7 +2647,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
                     account.id,
                     account.state.as_deref().unwrap_or("unknown"),
                     account.suspended,
-                    account.activated
+                    opt_bool(account.activated)
                 ),
                 None => "no matching JumpCloud user".to_owned(),
             };

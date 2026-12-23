@@ -432,7 +432,7 @@ pub const CATALOG: [CatalogRule; 15] = [
                 checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and inspects ERROR-level security lints covering Row Level Security and Data API exposure (including insecure_queue_exposed_in_api), plus WARN-level rls_policy_always_true (the level Supabase's linter emits it at).",
                 passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level RLS or Data API exposure findings and zero rls_policy_always_true findings (at WARN or ERROR).",
                 fails_when: "One or more active non-branch projects have an ERROR-level RLS or Data API exposure finding, or an rls_policy_always_true finding (at WARN or ERROR).",
-                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, or the response is malformed.",
+                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a relevant finding has no known level, or the response is malformed.",
                 ..RuleVersion::BASE
             },
             RuleVersion {
@@ -440,7 +440,7 @@ pub const CATALOG: [CatalogRule; 15] = [
                 checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and inspects ERROR-level security lints covering Row Level Security and Data API exposure.",
                 passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level RLS or Data API exposure findings.",
                 fails_when: "One or more active non-branch projects have an ERROR-level RLS or Data API exposure finding.",
-                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, or the response is malformed.",
+                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a relevant finding has no known level, or the response is malformed.",
                 ..RuleVersion::BASE
             },
         ],
@@ -455,7 +455,7 @@ pub const CATALOG: [CatalogRule; 15] = [
                 checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and evaluates all ERROR-level SECURITY findings, excluding plan-gated paid-feature lints that are unavailable on the workspace's plan or add-ons (treating no_backup_admin as remediable on all plans including Free).",
                 passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level SECURITY findings.",
                 fails_when: "One or more active non-branch projects have an unresolved non-plan-gated ERROR-level SECURITY finding.",
-                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a potentially plan- or add-on-gated ERROR finding appeared while plan/add-on eligibility could not be verified (missing organization_admin_read or feature endpoint error), or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
+                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a security finding has no known level, a potentially plan- or add-on-gated ERROR finding appeared while plan/add-on eligibility could not be verified (missing organization_admin_read or feature endpoint error), or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
                 ..RuleVersion::BASE
             },
             RuleVersion {
@@ -463,7 +463,7 @@ pub const CATALOG: [CatalogRule; 15] = [
                 checks: "Reads GET /v1/projects/{ref}/advisors/security for every active non-branch project and evaluates all ERROR-level SECURITY findings, excluding plan-gated paid-feature lints that are unavailable on the workspace's plan or add-ons.",
                 passes_when: "Security Advisor ran cleanly on every active non-branch project and reported zero ERROR-level SECURITY findings.",
                 fails_when: "One or more active non-branch projects have an unresolved non-plan-gated ERROR-level SECURITY finding.",
-                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a potentially plan- or add-on-gated ERROR finding appeared while plan/add-on eligibility could not be verified (missing organization_admin_read or feature endpoint error), or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
+                insufficient_when: "Projects or Security Advisor could not be read (missing organization_projects_read or advisors_read), a project is not ACTIVE_HEALTHY, Security Advisor reported advisor_check_unavailable or project_not_active, a security finding has no known level, a potentially plan- or add-on-gated ERROR finding appeared while plan/add-on eligibility could not be verified (missing organization_admin_read or feature endpoint error), or the only ERROR findings are gated by a paid plan or add-on the organization lacks.",
                 ..RuleVersion::BASE
             },
         ],
@@ -2902,6 +2902,29 @@ fn is_warn_level(lint: &AdvisorLint) -> bool {
         .is_some_and(|level| level.eq_ignore_ascii_case("WARN"))
 }
 
+/// Supabase lints are `ERROR`, `WARN` or `INFO`. One without a level, or with a level this release
+/// does not know, may be an open finding, so it is never dropped as harmless.
+fn level_unstated(lint: &AdvisorLint) -> bool {
+    let known = is_error_level(lint)
+        || is_warn_level(lint)
+        || lint
+            .level
+            .as_deref()
+            .is_some_and(|level| level.trim().eq_ignore_ascii_case("INFO"));
+    !known
+}
+
+fn level_unstated_verdict(names: &[&str]) -> ProjectVerdict {
+    ProjectVerdict::Insufficient(
+        CoverageReason::NotStated,
+        format!(
+            "Security Advisor returned {} finding(s) without a level it documents, so their severity could not be judged: {}.",
+            names.len(),
+            names.join(", ")
+        ),
+    )
+}
+
 fn matches_lint_name(lint: &AdvisorLint, allowed: &[&str]) -> bool {
     let name = lint.name.trim();
     allowed.iter().any(|n| name.eq_ignore_ascii_case(n))
@@ -2980,6 +3003,17 @@ fn evaluate_security_advisor_rls(
                     format!("Security Advisor reported {marker}."),
                 );
             }
+            let unstated: Vec<&str> = report
+                .lints
+                .iter()
+                .filter(|lint| {
+                    is_security_category(lint)
+                        && level_unstated(lint)
+                        && (matches_lint_name(lint, rls_exposure_lints)
+                            || matches_lint_name(lint, rls_warn_lints))
+                })
+                .map(|lint| lint.name.trim())
+                .collect();
             let mut resources = Some(Vec::new());
             let findings: Vec<String> = report
                 .lints
@@ -3001,7 +3035,13 @@ fn evaluate_security_advisor_rls(
                     }
                 })
                 .collect();
-            if findings.is_empty() {
+            if !unstated.is_empty() {
+                // One finding of unknown severity makes the list of failing tables incomplete.
+                resources = None;
+            }
+            if findings.is_empty() && !unstated.is_empty() {
+                level_unstated_verdict(&unstated)
+            } else if findings.is_empty() {
                 let detail = if rls_warn_lints.is_empty() {
                     "Zero ERROR-level RLS or Data API exposure findings."
                 } else {
@@ -3222,7 +3262,12 @@ fn evaluate_security_advisor_critical(
             let mut active_findings = Vec::new();
             let mut unverified_findings: Vec<(String, CoverageReason, String)> = Vec::new();
             let mut gated_findings = Vec::new();
+            let mut unstated: Vec<&str> = Vec::new();
             for lint in &report.lints {
+                if is_security_category(lint) && level_unstated(lint) {
+                    unstated.push(lint.name.trim());
+                    continue;
+                }
                 if !is_error_level(lint) || !is_security_category(lint) {
                     continue;
                 }
@@ -3251,12 +3296,14 @@ fn evaluate_security_advisor_critical(
                         active_findings.len(),
                         active_findings.join(", ")
                     ),
-                    if unverified_findings.is_empty() {
+                    if unverified_findings.is_empty() && unstated.is_empty() {
                         resources
                     } else {
                         None
                     },
                 )
+            } else if !unstated.is_empty() {
+                level_unstated_verdict(&unstated)
             } else if !unverified_findings.is_empty() {
                 let reason = unverified_findings
                     .iter()

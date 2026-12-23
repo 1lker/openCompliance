@@ -132360,7 +132360,8 @@
           "unavailable",
           "invalid_response",
           "not_supported",
-          "response_too_large"
+          "response_too_large",
+          "not_stated"
         ]
       },
       "DigitaloceanSpacesGrant": {
@@ -156731,7 +156732,11 @@
         ],
         "properties": {
           "activated": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`None` when JumpCloud left the field out, so nobody can say whether the user is active."
           },
           "email": {
             "type": [

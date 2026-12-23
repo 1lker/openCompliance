@@ -19,6 +19,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   state enough to decide" instead of "The source was unavailable", and its guidance no longer sends you to look for a
   connection fault. It applies to Okta, JumpCloud, Cloudflare and Datadog; earlier results keep their recorded
   reason. Upgrade applies migration `0589_not_stated_coverage_reason`.
+- Some connector tests now read insufficient evidence when the source leaves out a fact they need: whether a JumpCloud
+  user is activated, the findings list of a DigitalOcean security scan, the level of a Supabase advisor finding,
+  whether a Vercel Owner's membership is confirmed, the membership status of a Cloudflare member or a MongoDB
+  Atlas user, the severity of an Azure DevOps security alert, and the rules of an Azure network security group. A
+  Cloudflare zone listed without a status is now checked like any other active zone.
 - The Google Cloud firewall tests (no public SSH, RDP or other ports) now look for firewall policies. After the
   update they can turn from passed to insufficient evidence: where a firewall policy is attached, because the rules
   inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the

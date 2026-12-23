@@ -481,6 +481,38 @@ async fn multi_page_pagination_ssrf_guard_and_rate_limit_retry() {
             .reasons()
             .contains(&CoverageReason::PaginationGap)
     );
+
+    // An empty findings list is zero findings. A completed scan without the list is not.
+    assert_eq!(
+        eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &inputs).outcome(),
+        Outcome::Passed
+    );
+    fake.set(
+        "/v2/security/scans/latest?severity=HIGH&per_page=200&page=1",
+        vec![Page::ok(json!({
+            "scan": {
+                "id": "scan-100",
+                "status": "COMPLETED",
+                "created_at": inputs.cspm_latest_scan.as_ref().unwrap().created_at
+            }
+        }))],
+    );
+    let unstated = client
+        .collect(
+            &token,
+            "team-northwind-1",
+            "Northwind",
+            full_parameters(),
+            Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .await;
+    assert_eq!(unstated.cspm_findings_error, Some(SourceError::NotStated));
+    let findings = eval(CSPM_NO_CRITICAL_HIGH_FINDINGS, &unstated);
+    assert_eq!(findings.outcome(), Outcome::InsufficientEvidence);
+    assert_eq!(
+        findings.collection().coverage.reasons(),
+        &[CoverageReason::NotStated]
+    );
 }
 
 // ============================================================================

@@ -32,7 +32,9 @@ pub(crate) use self::catalog::{
 };
 pub use self::catalog::{CATALOG, RULES, V1_RULES};
 #[cfg(test)]
-pub(crate) use self::catalog::{DATABASE_BACKUPS_PRESENT, DATABASE_SUPPORTED_VERSION};
+pub(crate) use self::catalog::{
+    CSPM_NO_CRITICAL_HIGH_FINDINGS, DATABASE_BACKUPS_PRESENT, DATABASE_SUPPORTED_VERSION,
+};
 use crate::{
     ErrorCode,
     connector_contract::{
@@ -116,6 +118,8 @@ pub enum SourceError {
     NotSupported,
     /// Response body was larger than the deployment's connector response size limit.
     ResponseTooLarge,
+    /// DigitalOcean answered, but left out the part the check reads.
+    NotStated,
 }
 
 impl SourceError {
@@ -128,6 +132,7 @@ impl SourceError {
             Self::Unavailable | Self::InvalidResponse | Self::ResponseTooLarge => {
                 CoverageReason::SourceUnavailable
             }
+            Self::NotStated => CoverageReason::NotStated,
         }
     }
 
@@ -169,6 +174,10 @@ impl SourceError {
                 "DigitalOcean API returned a response, but {}.",
                 open_compliance_core::connector_response_limit::RESPONSE_TOO_LARGE_PHRASE
             ),
+            Self::NotStated => {
+                "DigitalOcean answered, but its response left out the list this check reads."
+                    .to_owned()
+            }
         }
     }
 }
