@@ -8,8 +8,9 @@ import { listScopeEntries } from "../program-scope/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import { RecordChangedError } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
-import { MAX_TAGS, normalizeTags, tagProblem, type AssetDetail } from "./transport";
+import { MAX_TAGS, normalizeTags, tagProblem, type Asset, type AssetDetail } from "./transport";
 
 /** Tags offered before anyone types one: the kinds of data and systems a program usually separates. */
 const SUGGESTED_TAGS = ["confidential", "customer data", "internal", "personal data", "production", "public"] as const;
@@ -106,7 +107,12 @@ export function assetWriteMessage(error: unknown, kind: AssetWriteKind = "update
  */
 export function useAssetWrite(
   onAccessChange: (error?: ApiError) => void,
-  { kind = "update", onStale }: { kind?: AssetWriteKind; onStale?: () => void } = {},
+  { kind = "update", onStale, onRecordChanged }: {
+    kind?: AssetWriteKind;
+    onStale?: () => void;
+    /** Takes the asset as it is saved now when a colleague changed the same decision meanwhile. */
+    onRecordChanged?: (saved: Asset) => void;
+  } = {},
 ) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -132,6 +138,10 @@ export function useAssetWrite(
         onAccessChange(failure);
         return;
       }
+      if (failure instanceof RecordChangedError) {
+        onRecordChanged?.(failure.saved as Asset);
+        return;
+      }
       if (failure instanceof ApiError && failure.status === 409) {
         requestId.current = createRequestId();
         // The asset changed elsewhere (retired, or its GitHub decision moved): read it again.
@@ -142,7 +152,7 @@ export function useAssetWrite(
       controller.current = null;
       setBusy(false);
     }
-  }, [onAccessChange, kind, onStale]);
+  }, [onAccessChange, kind, onStale, onRecordChanged]);
 
   const reset = useCallback(() => {
     controller.current?.abort();

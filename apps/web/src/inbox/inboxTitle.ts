@@ -21,10 +21,21 @@ function headline(key: keyof typeof english.headline, line: string) {
 }
 
 const PROVIDER_FAILED = /^(\d+) checks failed(?: in (.+))?$/;
+const PROVIDER_UNDECIDED = /^(\d+) checks have insufficient evidence(?: in (.+))?$/;
+
+/** Whether an event of a collection run is about checks it could not decide, which did not fail. */
+export function isUndecided({ title }: InboxItem): boolean {
+  return PROVIDER_UNDECIDED.test(title) || headlineSubject("check_undecided", title) !== undefined;
+}
+
+/** How many checks an item stands for: the server writes one item for the checks of one source and result. */
+export function checkCount({ title }: InboxItem): number {
+  return Number((PROVIDER_FAILED.exec(title) ?? PROVIDER_UNDECIDED.exec(title))?.[1] ?? 1);
+}
 
 /** The connector an event is about, for its logo. The item stores no provider, only the name in its line. */
 export function inboxConnector({ event, title }: InboxItem): string | undefined {
-  const name = event === "check_failed" ? PROVIDER_FAILED.exec(title)?.[2]
+  const name = event === "check_failed" ? (PROVIDER_FAILED.exec(title) ?? PROVIDER_UNDECIDED.exec(title))?.[2]
     : event === "connector_attention" ? headlineSubject("revoked", title) ?? headlineSubject("connector_attention", title)
     : event === "collection_incomplete" ? headlineSubject("collection_incomplete", title)
     : undefined;
@@ -32,12 +43,13 @@ export function inboxConnector({ event, title }: InboxItem): string | undefined 
   return Object.entries(providerDisplay).find(([, { label }]) => label === name)?.[0];
 }
 
-/** A failed check's own name, for a list whose heading already says that its checks failed. */
-export function failedCheckName(item: InboxItem): string {
-  return headlineSubject("check_failed", item.title) ?? inboxTitle(item);
+/** A check's own name, for a list whose heading already says what its checks came to. */
+export function runCheckName(item: InboxItem): string {
+  return headlineSubject("check_failed", item.title) ?? headlineSubject("check_undecided", item.title) ?? inboxTitle(item);
 }
 
-export function inboxTitle({ event, title, linkPath }: InboxItem): string {
+export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): string {
+  if (accessEnded) return t("inbox.accessEnded");
   if (event === "assignment" && linkPath.startsWith("/audits/questionnaires?questionnaire=")) {
     return t("inbox.trustQuestionnaire");
   }
@@ -52,6 +64,13 @@ export function inboxTitle({ event, title, linkPath }: InboxItem): string {
       const count = Number(match[1]);
       return t(match[2] ? "inbox.providerFailed" : "inbox.failed", { count, value: formatCount(count), provider: match[2] });
     }
+    const undecided = PROVIDER_UNDECIDED.exec(title);
+    if (undecided) {
+      const count = Number(undecided[1]);
+      return t(undecided[2] ? "inbox.providerUndecided" : "inbox.undecided", { count, value: formatCount(count), provider: undecided[2] });
+    }
+    const single = headline("check_undecided", title);
+    if (single) return single;
   }
   if (event === "assignment") {
     const match = /^You were assigned (\d+) items$/.exec(title);

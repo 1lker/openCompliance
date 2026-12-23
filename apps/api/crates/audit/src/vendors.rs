@@ -28,6 +28,7 @@ use requests::{
     ListFilters, due_soon_days, optional_catalog_vendor_id, request_digest, valid_date,
 };
 use reviewer_reads::ReviewerRead;
+pub use store::tell_owner;
 use store::{Change, Revise, begin_revision, insert_revision, revise};
 use types::{DRAFT_COLUMNS, Draft};
 

@@ -305,6 +305,7 @@ async fn run(
                 .execute(&mut **tx)
                 .await
                 .map_err(errors::database_input)?;
+                super::tell_owner(tx, &member, id).await?;
             }
             Change::Status(status) => {
                 sqlx::query(

@@ -1776,7 +1776,7 @@ async fn db_tier_detection_handles_quiet_premium_window_approval_state_403_and_s
             "approvals_required": 1,
             "applies_to_all_protected_branches": true,
             "protected_branches": [{"id": 1, "name": "main"}],
-            "eligible_approvers": [user_basic(20, "bob", "Bob")]
+            "eligible_approvers": []
         }])),
     );
     fake.set(
@@ -1819,6 +1819,15 @@ async fn db_tier_detection_handles_quiet_premium_window_approval_state_403_and_s
     assert_eq!(
         mr_chk4.outcome, "insufficient_evidence",
         "Premium /approval_state 403 must never silently pass MR check"
+    );
+    let rule_chk4 = r4
+        .checks
+        .iter()
+        .find(|c| c.rule_id == APPROVAL_RULE_ON_PRODUCTION_BRANCH.id)
+        .unwrap();
+    assert_eq!(
+        rule_chk4.outcome, "failed",
+        "GitLab approves a rule nobody can approve by itself, so it must not count"
     );
 
     // 5. Tier with `merge_request_approvers_available: true, multiple_approval_rules_available: false`

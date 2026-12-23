@@ -29,7 +29,9 @@ use crate::{
     access::{self, Member},
     config::DueSoonWindow,
     errors::{self, conflict, forbidden, invalid, not_found},
+    notices::{self, Change},
     people::PersonRef,
+    route_guard::OWN_CONTROLS,
     valid_id,
     validation::positive_id,
 };
@@ -982,6 +984,16 @@ pub(super) async fn insert_revision_with_previous_interval(
         review_interval_months,
         previous_review_interval_months,
     };
+    let previous_owner: Option<String> = sqlx::query_scalar(
+        "SELECT COALESCE(
+             (SELECT definition->>'ownerMemberId' FROM program_control_revisions
+              WHERE workspace_id=$1 AND control_id=$2 ORDER BY revision DESC LIMIT 1),
+             (SELECT owner_member_id FROM program_controls WHERE workspace_id=$1 AND id=$2))",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *connection)
+    .await?;
     sqlx::query(
         "INSERT INTO program_control_revisions
              (workspace_id,control_id,revision,definition,revised_by_member_id,request_id)
@@ -993,9 +1005,35 @@ pub(super) async fn insert_revision_with_previous_interval(
     .bind(DbJson(&stored))
     .bind(&member.member_id)
     .bind(request_id)
-    .execute(connection)
+    .execute(&mut *connection)
     .await?;
+    if previous_owner.as_deref() != Some(definition.owner_member_id.as_str()) {
+        tell_owner(connection, member, id, definition).await?;
+    }
     Ok(())
+}
+
+/// Tells the member who became the owner of the control.
+pub(super) async fn tell_owner(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    definition: &ControlDefinition,
+) -> Result<(), sqlx::Error> {
+    notices::became_owner(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "control",
+            id: &id.to_string(),
+            title: &definition.title,
+            link: &format!("/controls/{id}"),
+        },
+        &definition.owner_member_id,
+        OWN_CONTROLS,
+    )
+    .await
 }
 
 /// Whether the member already recorded a revision of control `id` under `request_id`.

@@ -33,7 +33,7 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use chrono::{DateTime, Days, NaiveDate, SubsecRound, Utc};
 use open_compliance_connectors::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
@@ -79,6 +79,11 @@ fn ts(value: &str) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(value)
         .unwrap()
         .with_timezone(&Utc)
+}
+
+/// When the people list was last read: recent enough to count, and whole seconds as stored.
+fn read_yesterday() -> DateTime<Utc> {
+    (Utc::now() - Days::new(1)).trunc_subsecs(0)
 }
 
 fn day(value: &str) -> NaiveDate {
@@ -306,7 +311,7 @@ async fn fetch_single_record(pool: &PgPool, workspace: &str, rule_id: &str) -> (
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn azure_devops_single_hr_complete_and_incomplete_origin_main_parity() {
     let pool = database().await;
-    let as_of = ts("2026-12-06T11:00:00Z");
+    let as_of = read_yesterday();
     let alice_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
     let bob_id = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
     let settings = Settings::defaults(ado_rules::USERS_LINKED_PARAMS.parameters);
@@ -596,7 +601,7 @@ async fn azure_devops_single_hr_complete_and_incomplete_origin_main_parity() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn bitbucket_single_hr_complete_and_incomplete_origin_main_parity() {
     let pool = database().await;
-    let as_of = ts("2026-12-06T11:00:00Z");
+    let as_of = read_yesterday();
     let rule = catalog_rule(
         &bb_rules::CATALOG,
         "bitbucket-accounts-linked-to-current-people",
@@ -842,7 +847,7 @@ async fn bitbucket_single_hr_complete_and_incomplete_origin_main_parity() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity() {
     let pool = database().await;
-    let as_of = ts("2026-12-06T11:00:00Z");
+    let as_of = read_yesterday();
     let leaver_end = Utc::now().date_naive() - Days::new(10);
     let rule = catalog_rule(atlas_rules::CATALOG, "mongodb-atlas-leavers-removed");
 

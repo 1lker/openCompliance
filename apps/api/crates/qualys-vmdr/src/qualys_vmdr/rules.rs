@@ -680,6 +680,7 @@ struct DeduplicatedOpenDetection {
     title: Option<String>,
     severity: QualysSeverity,
     first_found: Option<DateTime<Utc>>,
+    last_found: Option<DateTime<Utc>>,
     port: Option<u16>,
     protocol: Option<String>,
     is_ignored: bool,
@@ -736,7 +737,7 @@ impl DeduplicatedOpenDetection {
 }
 
 /// Deduplicates open detections sharing the same lowercase `external_key`, keeping the earliest
-/// `first_found` timestamp (conservative for SLA) and highest severity (`Critical > High > Medium > Low`).
+/// `first_found` timestamp (conservative for SLA), the latest `last_found` and highest severity (`Critical > High > Medium > Low`).
 fn deduplicate_open_detections(inputs: &Inputs) -> Vec<DeduplicatedOpenDetection> {
     let mut by_key: BTreeMap<String, DeduplicatedOpenDetection> = BTreeMap::new();
     for det in &inputs.detections {
@@ -747,6 +748,7 @@ fn deduplicate_open_detections(inputs: &Inputs) -> Vec<DeduplicatedOpenDetection
         let key_lower = external_key.to_lowercase();
         match by_key.get_mut(&key_lower) {
             Some(existing) => {
+                existing.last_found = existing.last_found.max(det.last_found);
                 existing.first_found = match (existing.first_found, det.first_found) {
                     (Some(a), Some(b)) => Some(a.min(b)),
                     (Some(a), None) | (None, Some(a)) => Some(a),
@@ -779,6 +781,7 @@ fn deduplicate_open_detections(inputs: &Inputs) -> Vec<DeduplicatedOpenDetection
                         title: det.title.clone(),
                         severity: det.severity,
                         first_found: det.first_found,
+                        last_found: det.last_found,
                         port: det.port,
                         protocol: det.protocol.clone(),
                         is_ignored: det.is_ignored,
@@ -1809,6 +1812,7 @@ pub fn vulnerability_feed_findings(inputs: &Inputs) -> Vec<FeedFinding> {
             references: vec![format!("QID-{}", det.qid)],
             ignored_upstream: det.is_ignored,
             upstream_ignore_id: None,
+            last_seen_at: det.last_found,
         });
     }
     findings

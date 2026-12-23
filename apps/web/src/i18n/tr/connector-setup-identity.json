@@ -29,7 +29,7 @@
   },
   "entra": {
     "register": "Microsoft Entra yönetim merkezinde Entra ID > App registrations > New registration yolunu izleyin. Uygulamaya ad verin, kiracınız için Single tenant only seçeneğini seçip Register’a tıklayın. Overview sayfasındaki Application (client) ID ve Directory (tenant) ID değerlerini kopyalayın.",
-    "permissions": "API permissions > Add a permission > Microsoft Graph > Application permissions yolunu izleyin. Yöneticilerin çok faktörlü kimlik doğrulamasını denetlemek için bu beş izni seçin. Diğer doğrulamalar için yalnızca kılavuzda ilgili doğrulama için belirtilen izinleri ekleyin. Add permissions’a tıklayın.",
+    "permissions": "API permissions > Add a permission > Microsoft Graph > Application permissions yolunu izleyin. Yöneticilerin çok faktörlü kimlik doğrulamasını denetlemek için bu izinleri seçin. Diğer doğrulamalar için yalnızca kılavuzda ilgili doğrulama için belirtilen izinleri ekleyin. Add permissions’a tıklayın.",
     "connect": "{{button}} düğmesini seçin. Kiracı ve istemci kimliklerini girin. İstemci gizli değerini veya RSA özel anahtarını da içeren PEM biçimindeki sertifikayı kullanın. Kaydedip doğrulamayı çalıştırın. Her yöneticiyi onaylayın veya kapsam dışında bırakın."
   },
   "intune": {

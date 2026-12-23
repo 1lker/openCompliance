@@ -65,6 +65,7 @@ export const deliveryEvents = [
   "audit_request_answered",
   "audit_request_returned",
   "audit_request_message",
+  "audit_completed",
   "mention",
   "test",
 ] as const;

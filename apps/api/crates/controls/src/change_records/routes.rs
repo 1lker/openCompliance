@@ -589,10 +589,10 @@ fn describe_edit(previous: &LockedChangeForEdit, next: &ValidChangeFields) -> St
     request_body = UpdateChangeRecord,
     responses(
         (status = 200, description = "Change record updated", body = ChangeRecordResponse),
-        (status = 400, description = "Invalid fields", body = ApiError),
+        (status = 400, description = "Invalid fields, or expected_updated_at_required", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Change record unavailable in this scope", body = ApiError),
-        (status = 409, description = "emergency_type_permanent or invalid_state_transition", body = ApiError),
+        (status = 409, description = "emergency_type_permanent, invalid_state_transition, or revision_changed when the record changed since it was read", body = ApiError),
         (status = 422, description = "unknown_system", body = ApiError),
         (status = 500, description = "Change record could not be updated", body = ApiError)
     )
@@ -623,6 +623,12 @@ pub async fn update(
     let locked = lock_change_for_edit(&mut tx, &member, change_id).await?;
     if locked.state != ChangeState::Draft {
         return Err(conflict(ErrorCode::InvalidStateTransition));
+    }
+    let expected_updated_at = input
+        .expected_updated_at
+        .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+    if expected_updated_at != locked.updated_at {
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
     // Emergency classification is permanent once recorded (IAN-122 Acceptance 3).
     if locked.change_type == ChangeType::Emergency && fields.change_type != ChangeType::Emergency {

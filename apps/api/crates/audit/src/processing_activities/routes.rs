@@ -571,11 +571,11 @@ pub async fn list_dpia_records(
     responses(
         (status = 201, description = "DPIA record version saved", body = DpiaRecordResponse),
         (status = 200, description = "Original DPIA record for an identical retry", body = DpiaRecordResponse),
-        (status = 400, description = "Invalid DPIA fields, IDs, or singleOperator flag", body = ApiError),
+        (status = 400, description = "Invalid DPIA fields, IDs, or singleOperator flag, or expected_version_required", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed)", body = ApiError),
         (status = 404, description = "Activity, linked risk, or approver unavailable in this scope", body = ApiError),
-        (status = 409, description = "Latest screening did not require a DPIA (dpia_not_required) or request ID reused", body = ApiError),
+        (status = 409, description = "Latest screening did not require a DPIA (dpia_not_required), another version was saved since the one read (revision_changed), or request ID reused", body = ApiError),
         (status = 500, description = "DPIA record could not be stored", body = ApiError)
     )
 )]

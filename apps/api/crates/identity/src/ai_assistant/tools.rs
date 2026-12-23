@@ -301,6 +301,7 @@ pub(crate) fn limit_fields(
                             | "auditor_reply"
                             | "auditor_resolved"
                             | "engagement_access"
+                            | "audit_completed"
                             | "check_failed"
                             | "access_review_assigned"
                             | "access_review_overdue"

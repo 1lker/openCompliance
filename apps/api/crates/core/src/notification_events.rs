@@ -119,10 +119,12 @@ pub enum NotificationEventKind {
     AuditRequestReturned,
     /// A message was written on an audit request.
     AuditRequestMessage,
+    /// The lead auditor completed the engagement.
+    AuditCompleted,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -147,6 +149,7 @@ impl NotificationEventKind {
         Self::AuditRequestAnswered,
         Self::AuditRequestReturned,
         Self::AuditRequestMessage,
+        Self::AuditCompleted,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -175,6 +178,7 @@ impl NotificationEventKind {
             Self::AuditRequestAnswered => "audit_request_answered",
             Self::AuditRequestReturned => "audit_request_returned",
             Self::AuditRequestMessage => "audit_request_message",
+            Self::AuditCompleted => "audit_completed",
         }
     }
 
@@ -204,6 +208,7 @@ impl NotificationEventKind {
             "audit_request_answered" => Some(Self::AuditRequestAnswered),
             "audit_request_returned" => Some(Self::AuditRequestReturned),
             "audit_request_message" => Some(Self::AuditRequestMessage),
+            "audit_completed" => Some(Self::AuditCompleted),
             _ => None,
         }
     }
@@ -233,7 +238,8 @@ impl NotificationEventKind {
             | Self::AuditRequestsAdded
             | Self::AuditRequestAnswered
             | Self::AuditRequestReturned
-            | Self::AuditRequestMessage => NotificationCategory::AuditorFollowUps,
+            | Self::AuditRequestMessage
+            | Self::AuditCompleted => NotificationCategory::AuditorFollowUps,
             Self::EngagementAccess => NotificationCategory::EngagementAccess,
         }
     }

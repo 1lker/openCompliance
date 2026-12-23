@@ -376,6 +376,9 @@ struct Untold {
     recipient: Option<String>,
 }
 
+/// The changes one message tells, by vendor.
+type ByVendor<'a> = BTreeMap<i64, Vec<&'a Untold>>;
+
 impl Untold {
     /// The change with where it was read and when, as a message lists it.
     fn line(&self) -> String {
@@ -430,7 +433,7 @@ async fn announce(pool: &PgPool) -> Result<(), AppError> {
     .await
     .map_err(errors::database_unavailable)?;
 
-    let mut told: BTreeMap<(&str, Option<&str>), BTreeMap<i64, Vec<&Untold>>> = BTreeMap::new();
+    let mut told: BTreeMap<(&str, Option<&str>), ByVendor> = BTreeMap::new();
     for change in &changes {
         told.entry((&change.workspace_id, change.recipient.as_deref()))
             .or_default()

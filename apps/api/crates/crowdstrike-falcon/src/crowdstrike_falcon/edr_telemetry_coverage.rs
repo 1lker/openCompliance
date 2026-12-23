@@ -1288,18 +1288,10 @@ pub fn result(
             "hosts",
         )
     } else if let Some(recorded) = inputs.roster.as_ref().filter(|r| !r.roster.complete) {
-        let all = recorded.source_label();
-        match recorded.incomplete_source_label() {
-            Some(incomplete) if incomplete != all => format!(
-                "The latest device roster from {incomplete} is incomplete (active device connectors: {all}), so MDM workstation EDR telemetry coverage cannot be judged."
-            ),
-            Some(incomplete) => format!(
-                "The latest device roster from {incomplete} is incomplete, so MDM workstation EDR telemetry coverage cannot be judged."
-            ),
-            None => format!(
-                "The latest device roster from {all} is incomplete, so MDM workstation EDR telemetry coverage cannot be judged."
-            ),
-        }
+        format!(
+            "{}, so MDM workstation EDR telemetry coverage cannot be judged.",
+            recorded.shortfall()
+        )
     } else {
         let roster_note = match &assessment.roster_source {
             Some(source) => format!(

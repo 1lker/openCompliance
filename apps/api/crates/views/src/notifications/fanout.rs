@@ -8,6 +8,8 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{FromRow, PgConnection, PgPool, types::Json as DbJson};
 
+use open_compliance_core::outcome::Outcome;
+
 use super::{
     choices,
     config::Config,
@@ -312,6 +314,10 @@ fn payload_text<'a>(event: &'a EventRow, key: &str) -> Option<&'a str> {
     event.payload.0.get(key).and_then(Value::as_str)
 }
 
+/// The kind of work that lists vendors whose public signals changed. A link that names it opens only
+/// for those who may read the signals.
+pub(super) const VENDOR_SIGNALS: &str = "vendor_signal_change";
+
 /// A vendor with what changed in its public signals.
 fn vendor_signal_line(event: &EventRow) -> String {
     let title = event.target_title.trim();
@@ -332,6 +338,11 @@ fn vendor_signal_changes(event: &EventRow) -> impl Iterator<Item = String> + '_ 
         .map(move |change| format!("{title}: {change}"))
 }
 
+/// Whether the check of a `check_failed` event was left undecided for lack of evidence, not failed.
+fn is_undecided(event: &EventRow) -> bool {
+    payload_text(event, "status") == Some(Outcome::InsufficientEvidence.as_str())
+}
+
 /// The message an event (or a batch of them) sends: what happened in plain words, with the
 /// record it happened to.
 fn message_for(
@@ -350,13 +361,21 @@ fn message_for(
             .collect();
         let more = names.len().saturating_sub(BATCH_ITEMS_LISTED) as i64;
         let provider = payload_text(first, "providerName");
+        let (result, link) = if is_undecided(first) {
+            (
+                "have insufficient evidence",
+                "/evidence?result=insufficient_evidence",
+            )
+        } else {
+            ("failed", "/evidence?result=failed")
+        };
         let headline = match provider {
-            Some(provider) => format!("{count} checks failed in {provider}"),
-            None => format!("{count} checks failed"),
+            Some(provider) => format!("{count} checks {result} in {provider}"),
+            None => format!("{count} checks {result}"),
         };
         (
             headline,
-            "/evidence?result=failed".to_owned(),
+            link.to_owned(),
             names.into_iter().take(BATCH_ITEMS_LISTED).collect(),
             more,
         )
@@ -367,7 +386,7 @@ fn message_for(
         let (headline, link) = if count > 1 {
             (
                 format!("Public signals changed for {count} vendors"),
-                "/my-work".to_owned(),
+                format!("/my-work?kind={VENDOR_SIGNALS}"),
             )
         } else {
             (vendor_signal_line(first), first.link_path.clone())
@@ -411,6 +430,9 @@ fn message_for(
         )
     } else {
         let headline = match kind {
+            K::CheckFailed if is_undecided(first) => {
+                format!("A check has insufficient evidence: {title}")
+            }
             K::CheckFailed => format!("A check failed: {title}"),
             K::ConnectorAttention => match payload_text(first, "state") {
                 Some("revoked") => format!("{title} lost access and needs to be reconnected"),
@@ -441,6 +463,7 @@ fn message_for(
             K::AuditRequestsAdded => format!("An auditor added requests to the audit {title}"),
             K::AuditRequestAnswered => format!("Your audit request {title} was answered"),
             K::AuditRequestReturned => format!("An auditor returned the answer to {title}"),
+            K::AuditCompleted => format!("The auditor completed the audit {title}"),
             K::AuditRequestMessage => {
                 format!("There is a new message on the audit request {title}")
             }
