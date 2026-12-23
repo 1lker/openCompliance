@@ -814,7 +814,7 @@ async fn a_past_day_doubts_passes_while_another_account_was_not_read() {
         assert_eq!(f.met_by_day().await, expected);
     }
 
-    // Nor does one on an Azure subscription, also when both were taken off since.
+    // Nor does one on an Azure subscription.
     let f = fixture().await;
     let rule = crate::azure::rules::NSG_NO_SSH.id;
     f.evidenced_control(rule).await;
@@ -827,14 +827,19 @@ async fn a_past_day_doubts_passes_while_another_account_was_not_read() {
             [Some(1), Some(0), Some(0), Some(0)],
         ),
         (
-            "UPDATE connector_read_targets SET removed_at=statement_timestamp()-interval '1 day'
-             WHERE workspace_id=$1 AND target_id='unread'",
+            "SELECT note_connector_targets($1,'azure','{run}',
+                                           statement_timestamp()-interval '1 day')",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
+        // A later run without it, and adding it again, leave the past days as they were.
+        (
+            "SELECT note_connector_targets($1,'azure','{run}',
+                                           statement_timestamp()-interval '1 minute')",
             [Some(1), Some(0), Some(1), Some(1)],
         ),
         (
-            "UPDATE connector_read_targets SET removed_at=statement_timestamp()
-             WHERE workspace_id=$1 AND target_id='run'",
-            [Some(1), Some(0), Some(1), Some(1)],
+            "SELECT note_connector_targets($1,'azure','{run,unread}',statement_timestamp())",
+            [Some(1), Some(0), Some(1), Some(0)],
         ),
     ] {
         sqlx::query(sql)

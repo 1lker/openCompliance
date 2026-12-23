@@ -5,15 +5,22 @@
 
 -- What a cloud connector is to read, and since when: the settings name it, or a walk of the Google
 -- Cloud organization found it. The server fills it with every run, and when it starts from settings that
--- name the targets. `removed_at` is the time of the settings or the walk that no longer name it.
+-- name the targets. Each time it was to be read has a row of its own, so that a past day keeps what it
+-- said. `removed_at` is the time of the first settings or walk that no longer name it, `absent_at` of the
+-- newest.
 CREATE TABLE connector_read_targets (
     workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     provider text NOT NULL CHECK (provider IN ('azure', 'google_cloud')),
     target_id text NOT NULL,
     since timestamptz NOT NULL,
     removed_at timestamptz CHECK (removed_at >= since),
-    PRIMARY KEY (workspace_id, provider, target_id)
+    absent_at timestamptz CHECK (absent_at >= removed_at),
+    PRIMARY KEY (workspace_id, provider, target_id, since),
+    CHECK ((removed_at IS NULL) = (absent_at IS NULL))
 );
+
+CREATE UNIQUE INDEX connector_read_targets_current
+    ON connector_read_targets (workspace_id, provider, target_id) WHERE removed_at IS NULL;
 
 -- A run or the settings of `read_from` name these targets, without a word on any other. One that
 -- left after `read_from` stays gone: whatever began before then does not know of it.
@@ -33,10 +40,13 @@ BEGIN
         WHERE (known.workspace_id, known.provider, known.repository_id)
               = (workspace, provider_name, named.id)
           AND known.returned_at IS NULL)
+      AND NOT EXISTS (
+        SELECT 1 FROM connector_read_targets known
+        WHERE (known.workspace_id, known.provider, known.target_id)
+              = (workspace, provider_name, named.id)
+          AND (known.removed_at IS NULL OR known.absent_at > read_from))
     ORDER BY named.id
-    ON CONFLICT (workspace_id, provider, target_id) DO UPDATE
-        SET since = EXCLUDED.since, removed_at = NULL
-        WHERE connector_read_targets.removed_at <= EXCLUDED.since;
+    ON CONFLICT DO NOTHING;
 END
 $$;
 
@@ -61,7 +71,9 @@ BEGIN
                      = (workspace, provider_name, head.target_id)
                  AND known.returned_at > read_from)
     ));
-    UPDATE connector_read_targets known SET removed_at = GREATEST(known.removed_at, read_from)
+    UPDATE connector_read_targets known
+    SET removed_at = COALESCE(known.removed_at, read_from),
+        absent_at = GREATEST(known.absent_at, known.removed_at, read_from)
     WHERE (known.workspace_id, known.provider) = (workspace, provider_name)
       AND NOT known.target_id = ANY(targets) AND known.since <= read_from;
     PERFORM note_connector_targets_read(workspace, provider_name, targets, read_from);
