@@ -1,0 +1,54 @@
+-- The rule for a repository out of scope, now for an Azure subscription and a Google Cloud project.
+-- No member decides on one of them: the connector's settings name what it reads, or a complete walk
+-- of the Google Cloud organization lists it. No run reads one that is gone from there, so none could
+-- ever replace its last result.
+
+-- Records what a connector reads: a target with a result that is not among `targets` leaves, and one
+-- of them that had left is back. `read_from` is when the reading began that found it back: what was
+-- read since counts, and nothing older does.
+CREATE FUNCTION note_connector_targets(
+    workspace text, provider_name text, targets text[], read_from timestamptz
+) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    changed text[];
+BEGIN
+    -- A connector that reads nothing has not said what is gone.
+    IF cardinality(targets) = 0 THEN
+        RETURN;
+    END IF;
+    WITH gone AS (
+        INSERT INTO connector_repositories_left AS known
+            (workspace_id, provider, repository_id, left_at)
+        SELECT DISTINCT workspace, provider_name, head.target_id, statement_timestamp()
+        FROM live_connector_heads head
+        WHERE (head.workspace_id, head.provider) = (workspace, provider_name)
+          AND NOT head.target_id = ANY(targets) AND head.target_id NOT LIKE 'prowler:%'
+        ON CONFLICT (workspace_id, provider, repository_id) DO UPDATE
+            SET left_at = EXCLUDED.left_at, left_by_member_id = NULL,
+                returned_at = NULL, dropped_at = NULL
+            WHERE known.returned_at IS NOT NULL
+        RETURNING known.repository_id
+    )
+    SELECT array_agg(repository_id) INTO changed FROM gone;
+    -- An open task on one of its failures can be closed without proof, which no run can give.
+    INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
+    SELECT workspace, waiting.check_id, provider_name, statement_timestamp()
+    FROM unnest(changed) AS target(id)
+    CROSS JOIN LATERAL connector_repository_task_checks(workspace, provider_name, target.id) waiting
+    ON CONFLICT (workspace_id, check_id) DO NOTHING;
+
+    WITH back AS (
+        UPDATE connector_repositories_left known
+        SET returned_at = GREATEST(known.left_at, read_from)
+        WHERE (known.workspace_id, known.provider) = (workspace, provider_name)
+          AND known.repository_id = ANY(targets) AND known.returned_at IS NULL
+        RETURNING known.repository_id
+    )
+    SELECT array_agg(repository_id) INTO changed FROM back;
+    DELETE FROM removed_connector_check_records marker
+    USING unnest(changed) AS target(id)
+    CROSS JOIN LATERAL connector_repository_task_checks(workspace, provider_name, target.id) waiting
+    WHERE marker.workspace_id = workspace AND marker.provider = provider_name
+      AND marker.record IS NULL AND marker.check_id = waiting.check_id;
+END
+$$;

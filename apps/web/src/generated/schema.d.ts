@@ -42405,7 +42405,10 @@ export interface components {
         ReportedCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
         ReportedVerdict: "pass" | "fail";
-        /** @description The decision that keeps a repository out of scope. */
+        /**
+         * @description What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer
+         *     reads the subscription or project.
+         */
         RepositoryOutOfScope: {
             decidedBy: components["schemas"]["PersonRef"] | null;
             /** Format: date-time */

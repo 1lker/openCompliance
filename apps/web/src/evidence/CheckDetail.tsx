@@ -538,7 +538,7 @@ export function CheckDetail({
           ) : undefined}
         >
           {!needsAttention && <WrittenText as="p" color="secondary">{check.description}</WrittenText>}
-          {!needsAttention && outOfScope && <Text as="p"><OutOfScopeResult since={outOfScope.since} /></Text>}
+          {!needsAttention && outOfScope && <Text as="p"><OutOfScopeResult since={outOfScope.since} source={check.source} /></Text>}
         </PaneHeader>
 
         {needsAttention && (
@@ -546,7 +546,7 @@ export function CheckDetail({
             status={check.status === "failed" ? "error" : "warning"}
             title={check.finding ? <FindingSentence check={check} /> : headline}
             description={outOfScope
-              ? <>{noticeText && <>{noticeText} </>}<OutOfScopeResult since={outOfScope.since} /></>
+              ? <>{noticeText && <>{noticeText} </>}<OutOfScopeResult since={outOfScope.since} source={check.source} /></>
               : noticeText}
             action={roster || (fixesSource && sourceSetup?.href) ? (
               <Actions isFlush>

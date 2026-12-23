@@ -6,6 +6,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Check, WorkspaceAccess } from "../api";
+import { readsCloudTargets } from "../connectors/providerDisplay";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { CloseDecisionDialog } from "../remediation/CloseDecisionDialog";
 import { FixDocumentFact, TaskActor } from "../remediation/RemediationFacts";
@@ -274,9 +275,9 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
 
       {(task === null || failedAgain) && (
         <Text as="p" color="secondary">
-          {outOfScope ? t("controls-frameworks:outOfScopeNoFix") : mayAssign
-            ? t("connectors.noOneOwnsTheFixYetAssign")
-            : t("connectors.noOneOwnsTheFixYetOperators")}
+          {outOfScope
+            ? t(check.source && readsCloudTargets(check.source.provider) ? "controls-frameworks:sourceLeftNoFix" : "controls-frameworks:outOfScopeNoFix")
+            : t(mayAssign ? "connectors.noOneOwnsTheFixYetAssign" : "connectors.noOneOwnsTheFixYetOperators")}
         </Text>
       )}
 

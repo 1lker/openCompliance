@@ -13,6 +13,7 @@ use super::{
     source::{Fetch, Google, SourceError},
 };
 use crate::{
+    checks,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -408,21 +409,30 @@ pub async fn finish(
 ) -> Result<(), RunError> {
     let mut tx = pool.begin().await?;
     require_connected(&mut tx, &config.workspace, summary.inventory_fence).await?;
-    let finished = sqlx::query(
+    let started_at = sqlx::query_scalar::<_, DateTime<Utc>>(
         "UPDATE google_cloud_runs
          SET finished_at = statement_timestamp(), projects = $3, complete = $4, listed_projects = $5
-         WHERE workspace_id = $1 AND id = $2 AND finished_at IS NULL",
+         WHERE workspace_id = $1 AND id = $2 AND finished_at IS NULL
+         RETURNING started_at",
     )
     .bind(&config.workspace)
     .bind(run_id)
     .bind(i32::try_from(summary.projects).unwrap_or(i32::MAX))
     .bind(summary.complete())
     .bind(summary.listed.as_deref())
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?
-    .rows_affected();
-    if finished == 0 {
-        return Err(RunError::Closed);
+    .ok_or(RunError::Closed)?;
+    // Only a walk that listed every project of the organization says which are gone.
+    if let Some(listed) = &summary.listed {
+        checks::note_targets(
+            &mut tx,
+            &config.workspace,
+            Provider::GoogleCloud,
+            listed,
+            started_at,
+        )
+        .await?;
     }
     // A requested run holds off the scheduler while it reads. Consume a
     // pending read only when the run records, so an expired lease still

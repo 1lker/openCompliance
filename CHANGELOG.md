@@ -283,6 +283,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   number of failed and passed tests can go down where a repository is out of scope. A remediation task whose source is
   gone (repository out of scope, connector or AWS account disconnected) shows "Close by decision", which closes it with
   a note. Upgrade applies migration `0611_connector_results_left_behind`.
+- The same goes for an Azure subscription or Google Cloud project that the connector no longer reads, because it was
+  taken out of the settings or a complete run of the Google Cloud organization no longer lists it. Before, its last
+  failure stayed on Tests, Home and the controls for good, while the connector's own page had dropped it. The change
+  counts from the server's start with the new settings, or from that complete run. A subscription or project that is
+  read again counts from its next run. After the update the number of failed tests can go down. Upgrade applies
+  migration `0612_cloud_targets_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 

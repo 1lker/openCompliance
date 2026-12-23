@@ -3954,6 +3954,24 @@ mod routes {
         finished_run(&pool, &config, &summary).await;
         let seen = google_cloud_coverage(&state, &config, &operator).await;
         assert_held_back_by_the_unreadable_project(&seen);
+
+        // A walk that listed every project says the other one is gone, and only that one.
+        let left = || async {
+            sqlx::query_scalar::<_, String>(
+                "SELECT repository_id FROM connector_repositories_left
+                 WHERE workspace_id = $1 AND returned_at IS NULL",
+            )
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        };
+        assert!(left().await.is_empty());
+        let summary = run::collect_and_record(&pool, &config, &readable, None)
+            .await
+            .unwrap();
+        finished_run(&pool, &config, &summary).await;
+        assert_eq!(left().await, [NEW_PROJECT]);
     }
 
     #[tokio::test]
