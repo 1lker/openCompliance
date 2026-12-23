@@ -190,6 +190,8 @@ export function decodeVendorPublicSignals(value: unknown): VendorPublicSignals {
       || !isRecord(domain.addedBy)
       || !isNullableTimestamp(domain.nextReadAt)
       || !isNullableTimestamp(domain.comparedSince)
+      || typeof domain.securityTxtNotCompared !== "boolean"
+      || !isStringArray(domain.pagesUnread)
     ) {
       throw new ApiError(500);
     }
@@ -199,6 +201,8 @@ export function decodeVendorPublicSignals(value: unknown): VendorPublicSignals {
       addedBy: person(domain.addedBy),
       nextReadAt: domain.nextReadAt,
       comparedSince: domain.comparedSince,
+      securityTxtNotCompared: domain.securityTxtNotCompared,
+      pagesUnread: domain.pagesUnread,
       signals: domain.signals === null ? null : decodeSignals(domain.signals),
     };
   });

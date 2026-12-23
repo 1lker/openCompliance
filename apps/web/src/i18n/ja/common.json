@@ -6,6 +6,9 @@
     "formerMember": "元メンバー",
     "inProgress": "進行中"
   },
+  "change": {
+    "notConfirmed": "確認できませんでした。再試行してください。"
+  },
   "person": {
     "noOwner": "責任者なし",
     "left": "ワークスペースから退出済み",
