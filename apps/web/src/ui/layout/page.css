@@ -1999,6 +1999,16 @@ ol.oc-rows {
   --oc-row-column-size: 7.5rem;
 }
 
+/* A person who can be changed in the row: the name and the selector's chevron. */
+.oc-list-row-column[data-size="owner"] {
+  --oc-row-column-size: 10.5rem;
+}
+
+/* Beside it a short fact keeps its place, so the name of its column stays whole. */
+.oc-list-row-columns:has(> [data-size="owner"]) > [data-size="short"] {
+  flex-shrink: 0;
+}
+
 /* Two requirement codes as tags and the count of the rest. */
 .oc-list-row-column[data-size="reference"] {
   --oc-row-column-size: 9.75rem;
@@ -2016,6 +2026,20 @@ ol.oc-rows {
 /* Wide enough for the longest dated fact, `Review overdue, 10 Dec 2026`. */
 .oc-list-row-column[data-size="date"] {
   --oc-row-column-size: 12rem;
+}
+
+/* A day with its state, `Overdue · due 14 Dec 2026`: the day takes a second line in the place, and is never cut. */
+.oc-list-row-column[data-size="due"] {
+  --oc-row-column-size: 8.5rem;
+
+  flex-shrink: 0;
+}
+
+.oc-list-row-column[data-size="due"] > *,
+.oc-list-row-column[data-size="due"] :is(.oc-facts-line, .oc-status-facts) {
+  inline-size: auto;
+  flex-wrap: wrap;
+  white-space: normal;
 }
 
 /* A dated fact with its time and zone: `Planned 19 Dec 2026, 13:00 GMT+3`. */
