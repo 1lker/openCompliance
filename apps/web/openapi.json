@@ -157340,6 +157340,7 @@
           "description",
           "measurementMethod",
           "targetOn",
+          "overdue",
           "ownerMemberId",
           "owner",
           "ownerActive",
@@ -157378,6 +157379,10 @@
           },
           "measurementMethod": {
             "type": "string"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Active, with a target date before today in UTC."
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"

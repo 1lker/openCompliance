@@ -111,7 +111,6 @@
     "finish": "Einrichtung abschließen"
   },
   "saving": {
-    "title": "{{name}} wird eingerichtet",
     "failed": "Einrichtung vorzeitig beendet",
     "failedDetail": "Gespeicherte Angaben bleiben erhalten. Versuchen Sie es erneut, um die Einrichtung abzuschließen.",
     "readOnly": "Dieser Beispielarbeitsbereich ist schreibgeschützt. Es wurde nichts gespeichert.",
