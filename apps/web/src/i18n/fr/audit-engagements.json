@@ -81,7 +81,7 @@
   "thisEngagementAlreadyHoldsLimitRecords": "Cette mission contient déjà {{limit}} fiches",
   "eachRefusedRowIsMarkedWithTheDateThat": "Chaque ligne refusée indique la date hors période ou son indisponibilité. Retirez-la et réessayez.",
   "goToFirstRefusedRow": "Aller à la première ligne refusée",
-  "unredactedChecksCanNamePeople": "Les vérifications non expurgées peuvent montrer des noms et adresses e-mail de personnes",
+  "unredactedChecksCanNamePeople": "Les vérifications non expurgées peuvent montrer des noms et des adresses courriel de personnes",
   "soaReplacementUsesExistingSlot": "La nouvelle SoA occupera la même place",
   "noAdditionalRecordsCanBeAddedButYouCan": "Vous ne pouvez plus ajouter de fiches, mais vous pouvez encore remplacer la déclaration d’applicabilité ISO 27001 sélectionnée ci-dessous.",
   "heldcountAlreadyInThisEngagementReplacingExistingSoA": "{{heldCount}} déjà dans cette mission · remplacement de la SoA existante",
