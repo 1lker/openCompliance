@@ -23,6 +23,7 @@ use axum::{
     routing::{get, post},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_connectors::token_account::claim_due;
 use open_compliance_core::scratch_database::ScratchDatabase;
 use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
@@ -489,10 +490,10 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
         assert!(!crate::github_schedule::run_once(&state, &catch_up).await.unwrap());
         assert!(crate::okta_connector::claim_due(&pool, &workspace).await.unwrap().is_none());
         assert!(crate::rippling::claim_due(&pool, &workspace).await.unwrap().is_none());
-        assert!(crate::supabase::claim_due(&pool, &workspace).await.unwrap().is_none());
-        assert!(crate::vercel::claim_due(&pool, &workspace).await.unwrap().is_none());
-        assert!(crate::cloudflare::claim_due(&pool, Some(&*workspace)).await.unwrap().is_none());
-        assert!(crate::netlify::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(claim_due::<crate::supabase::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
+        assert!(claim_due::<crate::vercel::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
+        assert!(claim_due::<crate::cloudflare::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
+        assert!(claim_due::<crate::netlify::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
         assert!(crate::kandji::claim_due(&pool, &workspace).await.unwrap().is_none());
         let kandji_due_while_paused: DateTime<Utc> = sqlx::query_scalar(
             "SELECT next_due_at FROM kandji_check_schedules WHERE workspace_id = $1",

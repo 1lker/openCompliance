@@ -5,7 +5,7 @@
 
 use crate::{
     AppError, ErrorCode, connector_contract::Provider, connector_inventory as inventory, errors,
-    test_catalog_routes::PlatformConfigs,
+    test_catalog_routes::PlatformConfigs, token_account::configured_for,
 };
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::saved_settings::{self, Change, Connection, Scope};
@@ -319,6 +319,19 @@ pub(super) async fn verify(
             Box::pin(config.accepts_replacement(value.trim())).await
         }};
     }
+    // The same for a connector without a connection of its own.
+    macro_rules! verify_account {
+        ($name:ident) => {{
+            let config = {
+                let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+                configured_for(&configs.$name, &mut conn, workspace)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .ok_or_else(changed)?
+            };
+            Box::pin(config.accepts_replacement(value.trim())).await
+        }};
+    }
     macro_rules! verify_file {
         ($config:expr) => {{
             let config = $config.ok_or_else(changed)?;
@@ -371,19 +384,10 @@ pub(super) async fn verify(
             .await
         }
         Provider::Kubernetes => verify!(kubernetes),
-        Provider::Cloudflare => {
-            let config = {
-                let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
-                crate::cloudflare::routes::configured_for(&configs.cloudflare, &mut conn, workspace)
-                    .await
-                    .map_err(errors::database_unavailable)?
-                    .ok_or_else(changed)?
-            };
-            Box::pin(config.accepts_replacement(value.trim())).await
-        }
-        Provider::Vercel => verify!(vercel),
-        Provider::Supabase => verify!(supabase),
-        Provider::Netlify => verify!(netlify),
+        Provider::Cloudflare => verify_account!(cloudflare),
+        Provider::Vercel => verify_account!(vercel),
+        Provider::Supabase => verify_account!(supabase),
+        Provider::Netlify => verify_account!(netlify),
         Provider::Sentry => verify!(sentry),
         Provider::Auth0 => verify!(auth0),
         Provider::Confluence => verify!(confluence),

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 
 use super::{
-    Config,
+    Config, Connector,
     routes::{configure_schedule, read, run_now},
     rules::{
         AUDIT_LOG_DRAIN, ENV_NO_READABLE_SECRETS, GIT_FORK_PROTECTION, IP_BLOCKING_READ,
@@ -30,6 +30,7 @@ use crate::{
     access::{self, AccessPolicy, Role},
     route_guard_app::serving,
 };
+use open_compliance_connectors::token_account::claim_due;
 use open_compliance_connectors::{
     hr_roster,
     test_settings::{self, Change as SettingChange, Value as SettingValue},
@@ -90,7 +91,7 @@ async fn shown(state: &AppState, vercel: &Vercel, headers: &HeaderMap) -> Answer
         "/connectors/vercel",
         read(
             State(state.clone()),
-            vercel.clone().map(Extension),
+            vercel.clone().map(Connector::of).map(Extension),
             headers.clone(),
         ),
     )
@@ -113,7 +114,7 @@ async fn started(
         "/connectors/vercel/runs",
         run_now(
             State(state.clone()),
-            vercel.clone().map(Extension),
+            vercel.clone().map(Connector::of).map(Extension),
             headers.clone(),
             Ok(Json(request.unwrap())),
         ),
@@ -144,7 +145,7 @@ async fn scheduled_every(
         "/connectors/vercel/schedule",
         configure_schedule(
             State(state.clone()),
-            vercel.clone().map(Extension),
+            vercel.clone().map(Connector::of).map(Extension),
             headers.clone(),
             Ok(Json(request.unwrap())),
         ),
@@ -288,7 +289,12 @@ async fn an_operator_runs_vercel_checks_replays_offline_and_leaks_no_secrets() {
     assert_eq!(status, StatusCode::ACCEPTED);
     assert_eq!(running["running"], true);
     wait_for_run(&pool, &workspace, 1).await;
-    assert!(super::claim_due(&pool, &workspace).await.unwrap().is_none());
+    assert!(
+        claim_due::<Config>(&pool, Some(&*workspace))
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     let (_, connection) = shown(&state, &vercel, &operator).await.unwrap();
     let latest = &connection["latestRun"];

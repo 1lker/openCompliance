@@ -210,6 +210,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   else as approver now get `independent_approver_required`; send it in review instead.
 - The signed-in app opens faster: its code comes in a few files that load side by side instead of more than a hundred
   that waited for each other, about a quarter less to download.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Netlify team,
+  Supabase organization and Vercel team from Connectors.
 - Controls and Risks read long lists in pages of 300 instead of 30, so the groups and the risk matrix of a register
   with thousands of records appear in about 3 seconds instead of up to half a minute. The API takes `pageSize` on both
   lists, at most 300; without it a page still holds 30.

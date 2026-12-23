@@ -1,7 +1,7 @@
 //! Unit tests for the Supabase collector, client, config, all 15 rules, plan gating,
 //! permissions, rate limits and offline replay. No test calls live Supabase.
 
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
 use super::{
     Config,
@@ -24,6 +24,7 @@ use crate::{
     },
     hr_roster::Status as HrStatus,
     test_settings::Value as SettingValue,
+    token_account::TokenAccount,
 };
 
 const WORKSPACE: &str = "northwind";
@@ -345,7 +346,10 @@ fn config_validates_env_vars_refuses_demo_and_unshared_oidc_and_hides_secrets() 
         .unwrap();
     assert_eq!(config.workspace(), "northwind");
     assert_eq!(config.target(), "northwind-org");
-    assert_eq!(config.token_file(), "/run/secrets/supabase-pat");
+    assert_eq!(
+        config.token_file(),
+        Some(Path::new("/run/secrets/supabase-pat"))
+    );
 
     // Debug never leaks token file path.
     let debug = format!("{config:?}");

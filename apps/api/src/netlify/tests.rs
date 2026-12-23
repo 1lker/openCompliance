@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config,
+    Config, Connector,
     routes::{READ_ONLY_WARNING, configure_schedule, read, run_now},
     rules::{
         ACCOUNT_AUDIT_LOG_ACTIVE, ALL, APPROVED_OWNER_EMAILS, DATABASE_BACKUPS_CURRENT,
@@ -95,7 +95,7 @@ async fn shown(state: &AppState, netlify: &NetlifyConfig, headers: &HeaderMap) -
         "/connectors/netlify",
         read(
             State(state.clone()),
-            netlify.clone().map(Extension),
+            netlify.clone().map(Connector::of).map(Extension),
             headers.clone(),
         ),
     )
@@ -118,7 +118,7 @@ async fn started(
         "/connectors/netlify/runs",
         run_now(
             State(state.clone()),
-            netlify.clone().map(Extension),
+            netlify.clone().map(Connector::of).map(Extension),
             headers.clone(),
             Ok(Json(request.unwrap())),
         ),
@@ -149,7 +149,7 @@ async fn scheduled_every(
         "/connectors/netlify/schedule",
         configure_schedule(
             State(state.clone()),
-            netlify.clone().map(Extension),
+            netlify.clone().map(Connector::of).map(Extension),
             headers.clone(),
             Ok(Json(request.unwrap())),
         ),
@@ -665,7 +665,7 @@ async fn auth_401_403_and_cross_workspace_404_byte_identical_body() {
     let (_dir, file) = token_file();
     let config = Config::fixture(&owner_ws, ACCOUNT_SLUG, fake.origin.clone(), file);
 
-    let configured_app = app(&pool, None).layer(Extension(config.clone()));
+    let configured_app = app(&pool, None).layer(Extension(Connector::of(config.clone())));
     let unconfigured_app = app(&pool, None);
 
     // 401 without a session on all three routes.

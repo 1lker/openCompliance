@@ -3,6 +3,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     netlify::{Config, client::Token},
@@ -90,7 +92,9 @@ pub(crate) async fn token_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::NetlifyConnection;
-    if token_readable(Path::new(&config.token_file())).await {
+    if let Some(path) = config.token_file()
+        && token_readable(path).await
+    {
         Probe::ok(id, "configured")
             .with_hint("Reads the API token from OPEN_COMPLIANCE_NETLIFY_TOKEN_FILE.")
     } else {

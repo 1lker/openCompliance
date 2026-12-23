@@ -14,7 +14,7 @@ use sqlx::{Postgres, Transaction, types::Json as Stored};
 use utoipa::ToSchema;
 
 use super::{
-    Config, Failure, Trigger,
+    Config, Connector, Failure, Trigger,
     rules::{self, CheckSummary, Receipt},
 };
 use crate::{
@@ -27,6 +27,7 @@ use crate::{
     },
     connector_inventory::{self, CollectionState},
     errors,
+    token_account::{self, TokenAccount, configured_for},
 };
 
 /// What each read-only Scoped PAT permission lets the connector read, as the connection screen
@@ -132,7 +133,8 @@ pub struct Run {
 #[schema(as = SupabaseConnection)]
 pub struct Connection {
     access: Member,
-    /// Whether this workspace has a Supabase organization connected in the deployment settings.
+    /// Whether this workspace has a Supabase organization connected: in the deployment settings or,
+    /// on a server that hosts several workspaces, with the organization slug and token it saved.
     configured: bool,
     /// The configured Supabase organization slug; null when not configured for this workspace.
     #[schema(required = true)]
@@ -155,14 +157,7 @@ pub struct Connection {
     latest_run: Option<Run>,
 }
 
-type SupabaseExt = Option<Extension<Arc<Config>>>;
-
-/// The configuration of the member's own workspace; any other workspace sees none.
-pub fn configured_for(ext: &SupabaseExt, workspace: &str) -> Option<Arc<Config>> {
-    ext.as_ref()
-        .map(|Extension(config)| config.clone())
-        .filter(|config| config.workspace() == workspace)
-}
+type SupabaseExt = Option<Extension<Arc<Connector>>>;
 
 /// The request names the signed-in member; one naming anyone else is refused.
 fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), AppError> {
@@ -316,7 +311,9 @@ pub async fn read(
     headers: HeaderMap,
 ) -> Result<Json<Connection>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let config = configured_for(&supabase, &member.workspace_id);
+    let config = configured_for(&supabase, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let connection = read_connection(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
@@ -349,11 +346,14 @@ pub async fn run_now(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&supabase, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&supabase, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     let deadline = super::deadline();
     connector_inventory::require_connected(&mut tx, &member.workspace_id, Provider::Supabase)
         .await?;
-    let claim = super::claim_now(&mut tx, &member.workspace_id)
+    let claim = token_account::claim_now::<Config>(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(|| errors::conflict(ErrorCode::SupabaseRunInProgress))?;
@@ -402,7 +402,10 @@ pub async fn configure_schedule(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
-    let config = configured_for(&supabase, &member.workspace_id).ok_or_else(errors::not_found)?;
+    let config = configured_for(&supabase, &mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(errors::not_found)?;
     if !INTERVAL_HOURS.contains(&payload.interval_hours) {
         return Err(errors::invalid_code(ErrorCode::InvalidScheduleInterval));
     }

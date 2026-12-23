@@ -722,6 +722,7 @@ struct RawSharedEnvPage {
 }
 
 /// The Vercel REST API at one origin.
+#[derive(Clone)]
 pub struct Vercel {
     client: Client,
     origin: Url,

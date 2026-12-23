@@ -415,6 +415,7 @@ struct RawAuthConfig {
 }
 
 /// Read-only HTTP client for the Supabase Management API at one origin.
+#[derive(Clone)]
 pub struct Supabase {
     client: Client,
     origin: Url,

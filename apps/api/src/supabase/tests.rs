@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, claim_now,
+    Config, Connector,
     routes::{configure_schedule, read, run_now},
     rules::{
         ADVISORS_READ, AUTH_MFA_ENABLED, DATABASE_BACKUPS_ENABLED, DATABASE_PITR_ENABLED,
@@ -34,6 +34,7 @@ use crate::{
     route_guard_app::serving,
     test_catalog::tests::app,
 };
+use open_compliance_connectors::token_account::claim_now;
 use open_compliance_connectors::{
     hr_roster::{self, Status as HrStatus},
     test_settings::{self, Change as SettingChange, Value as SettingValue},
@@ -94,7 +95,7 @@ async fn shown(state: &AppState, supabase: &SupabaseCfg, headers: &HeaderMap) ->
         "/connectors/supabase",
         read(
             State(state.clone()),
-            supabase.clone().map(Extension),
+            supabase.clone().map(Connector::of).map(Extension),
             headers.clone(),
         ),
     )
@@ -117,7 +118,7 @@ async fn started(
         "/connectors/supabase/runs",
         run_now(
             State(state.clone()),
-            supabase.clone().map(Extension),
+            supabase.clone().map(Connector::of).map(Extension),
             headers.clone(),
             Ok(Json(request.unwrap())),
         ),
@@ -148,7 +149,7 @@ async fn scheduled_every(
         "/connectors/supabase/schedule",
         configure_schedule(
             State(state.clone()),
-            supabase.clone().map(Extension),
+            supabase.clone().map(Connector::of).map(Extension),
             headers.clone(),
             Ok(Json(request.unwrap())),
         ),
@@ -593,7 +594,7 @@ async fn reviewers_testers_participants_and_unauthenticated_are_refused_every_su
     let fake = FakeSupabase::start().await;
     let (_dir, file) = token_file();
     let config = Config::fixture(&workspace, ORG_SLUG, fake.origin.clone(), file);
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config.clone())));
 
     // Unauthenticated requests via router -> 401.
     for (method, path) in [
@@ -729,7 +730,12 @@ async fn supabase_routes_refuse_in_progress_run_bad_interval_other_member_and_ot
     assert_eq!(status, StatusCode::FORBIDDEN);
 
     let mut tx = pool.begin().await.unwrap();
-    assert!(claim_now(&mut tx, &workspace).await.unwrap().is_some());
+    assert!(
+        claim_now::<Config>(&mut tx, &workspace)
+            .await
+            .unwrap()
+            .is_some()
+    );
     tx.commit().await.unwrap();
     let (status, err) = started(&state, &supabase, &operator, &workspace, "omar")
         .await

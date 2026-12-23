@@ -26,6 +26,7 @@ pub mod secret_file;
 pub mod startup;
 pub mod test_settings;
 pub mod ticketing_approval;
+pub mod token_account;
 pub mod training_roster;
 pub mod vulnerability_feed;
 pub mod vulnerability_primitives;
