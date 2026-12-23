@@ -55,6 +55,7 @@ export const deliveryEvents = [
   "policy_approval_requested",
   "approval_decided",
   "offboarding_overdue",
+  "new_hire_overdue",
   "access_review_assigned",
   "access_review_overdue",
   "access_review_not_started",

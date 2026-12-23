@@ -992,7 +992,7 @@ pub fn alert_center_result(
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if decision.explicit_empty_insufficient || decision.unreadable_gap {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
     }
 
     let active_total = inputs.total_alerts.saturating_sub(inputs.deleted_alerts);

@@ -101,12 +101,14 @@ impl InstalledAppReport {
             .checked_add(self.profile_count)
     }
 
-    /// Whether this record represents a Chrome browser extension.
+    /// Whether this record represents a Chrome browser extension, or may: a record whose type
+    /// Google left out is not shown to be anything else.
     pub fn is_extension(&self) -> bool {
-        self.app_type
-            .as_deref()
-            .map(str::trim)
-            .is_some_and(|t| t.eq_ignore_ascii_case("EXTENSION"))
+        self.app_type.as_deref().map(str::trim).is_none_or(|t| {
+            t.is_empty()
+                || t.eq_ignore_ascii_case("EXTENSION")
+                || t.eq_ignore_ascii_case("APP_TYPE_UNSPECIFIED")
+        })
     }
 
     /// Whether this installed app/extension is Adobe Flash Player (globally EOL under `ISM-1704`).

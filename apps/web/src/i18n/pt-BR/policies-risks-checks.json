@@ -907,6 +907,7 @@
     "syncFailed": "Não foi possível sincronizar os membros do espaço de trabalho e o diretório de RH.",
     "exclusionRecorded": "Exclusão registrada.",
     "duplicateGroup": "Já existe um grupo ativo com esse nome.",
+    "personEmailTaken": "Outra pessoa no registro já tem este e-mail.",
     "duplicateExclusion": "Esta pessoa já tem uma exclusão ativa para o escopo escolhido.",
     "submissionConflict": "Esta solicitação conflita com um envio anterior. Confira os dados e tente novamente.",
     "saveDirectoryFailed": "Não foi possível salvar as alterações. Confira os dados e tente novamente.",
@@ -2361,6 +2362,7 @@
       "kandji_devices": "Dispositivos do Kandji",
       "fleet_devices": "Dispositivos do Fleet",
       "rippling_devices": "Dispositivos do Rippling"
-    }
+    },
+    "ticket": "Ticket"
   }
 }

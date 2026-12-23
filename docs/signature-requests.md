@@ -6,6 +6,8 @@ In Policies, open a published revision and choose **Request signatures**, or cho
 
 Each signer opens the PDF, reviews it, types their name and confirms from their own session. The confirmation stores the member, typed name, timestamp, session reference and document digest. It omits IP addresses and browser details. Refusal or cancellation ends the request without a sealed file. Start a new request to collect fresh signatures. Existing policy acknowledgements and publication sign-offs remain separate.
 
+The PDF and its certificate have to show the title, the text and every name. A request is refused when a policy's text or an agreement's title contains [characters a PDF cannot show](policies.md#characters-a-pdf-cannot-show), and a signer whose name contains them is asked to write it in Latin letters. A name or title stored before this check appears in the certificate as "Written in characters this file cannot show", next to the member ID.
+
 ## Verify a completed PDF offline
 
 Download **Signed PDF** and **Download verification data** from the same completed request. Keep the files together as `signed.pdf` and `proof.json`. The proof contains only the final file digest, algorithm, public key, key identifier and detached signature. The signature covers the 32 raw SHA-256 digest bytes of the entire PDF including its completion certificate.

@@ -88,6 +88,8 @@ function failureMessage(failure: unknown, fallback: string): string {
   switch (apiErrorCode(failure)) {
     case "secret_reference_unverified":
       return connectorText("connectors.replacementUnverified");
+    case "connector_private_key_unusable":
+      return connectorText("connectors.privateKeyUnusable");
     case "connector_scope_changed":
       return connectorText("connectors.connectionChanged");
     case "connector_setting_set_by_environment":

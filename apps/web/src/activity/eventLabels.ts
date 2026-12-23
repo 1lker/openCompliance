@@ -8,6 +8,10 @@ import {
   formatRetentionDays,
   SYSTEM_RETENTION_ACTOR,
 } from "../evidence-retention/types";
+import type { components } from "../generated/schema";
+import { accessReviewsHref } from "../access-reviews/route";
+import { peopleHref } from "../people-register/route";
+import { workspaceHref } from "../routes/paths";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
@@ -18,9 +22,11 @@ import {
   isManagementReviewEventKind,
   isNonconformityEventKind,
   isProcessingEventKind,
+  newHireLink,
   recordCommentLink,
   recordCommentNoun,
   recordLinkFor,
+  type ActivityPageLink,
   type ActivityRecordLink,
 } from "./recordLinks";
 import {
@@ -66,6 +72,17 @@ const labels = new Map<string, () => string>([
   ...vendorReadEventLabels,
   ...recordCommentEventLabels,
   ["access_issued", () => translate("events.access_issued")],
+  ["finding_template_created", () => translate("events.finding_template_created")],
+  ["finding_template_updated", () => translate("events.finding_template_updated")],
+  ["finding_template_deleted", () => translate("events.finding_template_deleted")],
+  ["notification_email_updated", () => translate("events.notification_email_updated")],
+  ["notification_email_removed", () => translate("events.notification_email_removed")],
+  ["notification_destination_created", () => translate("events.notification_destination_created")],
+  ["notification_destination_updated", () => translate("events.notification_destination_updated")],
+  ["notification_destination_removed", () => translate("events.notification_destination_removed")],
+  ["notification_destination_secret_rotated", () => translate("events.notification_destination_secret_rotated")],
+  ["notification_settings_updated", () => translate("events.notification_settings_updated")],
+  ["notification_delivery_retried", () => translate("events.notification_delivery_retried")],
   ["access_revoked", () => translate("events.access_revoked")],
   ["service_request_refused", () => translate("events.service_request_refused")],
   ["service_grant_added", () => translate("events.service_grant_added")],
@@ -110,6 +127,7 @@ const labels = new Map<string, () => string>([
   ["api_token_result_pushed", () => translate("events.api_token_result_pushed")],
   ["api_token_change_recorded", () => translate("events.api_token_change_recorded")],
   ["test_setting_changed", () => translate("events.test_setting_changed")],
+  ["test_ticket_requested", () => translate("events.test_ticket_requested")],
   ["custom_rule_created", () => translate("events.custom_rule_created")],
   ["custom_rule_revised", () => translate("events.custom_rule_revised")],
   ["custom_rule_retired", () => translate("events.custom_rule_retired")],
@@ -141,7 +159,24 @@ const labels = new Map<string, () => string>([
   ["recovery_code_used", () => translate("events.recovery_code_used")],
   ["passkey_added", () => translate("events.passkey_added")],
   ["passkey_removed", () => translate("events.passkey_removed")],
+  ["new_hire_dismissed", () => translate("events.new_hire_dismissed")],
+  ["new_hire_step_confirmed", () => translate("events.new_hire_step_confirmed")],
+  ["new_hire_step_withdrawn", () => translate("events.new_hire_step_withdrawn")],
   ["people_source_changed", () => translate("events.people_source_changed")],
+  ["people_person_corrected", () => translate("events.people_person_corrected")],
+  ["framework_activated", () => translate("events.framework_activated")],
+  ["framework_deactivated", () => translate("events.framework_deactivated")],
+  ["people_person_added", () => translate("events.people_person_added")],
+  ["people_person_left", () => translate("events.people_person_left")],
+  ["people_manager_changed", () => translate("events.people_manager_changed")],
+  ["access_review_started", () => translate("events.access_review_started")],
+  ["access_review_signed_off", () => translate("events.access_review_signed_off")],
+  ["access_review_repeat_started", () => translate("events.access_review_repeat_started")],
+  ["access_review_repeat_stopped", () => translate("events.access_review_repeat_stopped")],
+  ["scope_entry_added", () => translate("events.scope_entry_added")],
+  ["scope_entry_revised", () => translate("events.scope_entry_revised")],
+  ["scope_entry_retired", () => translate("events.scope_entry_retired")],
+  ["scope_entry_reentered", () => translate("events.scope_entry_reentered")],
   ["people_source_decided", () => translate("events.people_source_decided")],
   ["email_settings_saved", () => translate("events.email_settings_saved")],
   ["email_settings_removed", () => translate("events.email_settings_removed")],
@@ -763,10 +798,51 @@ export function responsibilitySummary(event: ActivityEvent): string | null {
     : translate("responsibilityNoHolder", { responsibility: change.name });
 }
 
+const personDetailLabels: Record<components["schemas"]["PersonDetail"], string> = {
+  get displayName() { return translate("name"); },
+  get email() { return translate("personEmail"); },
+  get department() { return translate("personDepartment"); },
+};
+
+/**
+ * What a program change replaced (`old → new`), or each detail somebody corrected on a person: `Email: old → new`.
+ * A reader who may not open People reads only which details were corrected.
+ */
+export function personChangeLines(event: ActivityEvent): string[] {
+  const record = event.programRecord;
+  if (record) {
+    if (record.previousName === null && record.currentName === null) return [];
+    return [translate("settingChange", {
+      before: record.previousName ?? translate("personNoValue"), after: record.currentName ?? translate("personNoValue"),
+    })];
+  }
+  const change = event.personChange;
+  if (!change) return [];
+  const { previous, new: current } = change;
+  if (!previous || !current) {
+    return [translate("personCorrected", {
+      details: change.changedFields.map((field) => personDetailLabels[field]).join(", "),
+    })];
+  }
+  return change.changedFields.map((field) => `${personDetailLabels[field]}: ${translate("settingChange", {
+    before: previous[field] ?? translate("personNoValue"), after: current[field] ?? translate("personNoValue"),
+  })}`);
+}
+
 export function restoreDrillSummary(event: ActivityEvent): string | null {
   if (!event.restoreDrill) return null;
   const outcome = event.restoreDrill.verifyRecoveryPassed ? translate("recoveryVerified") : translate("recoveryCheckFailed");
   return translate("drillSummary", { outcome, duration: formatCount(event.restoreDrill.durationSeconds) });
+}
+
+/** The person's panel over People. The panel opens on the page of the list the person is on, so the name narrows it. */
+function personHref(id: string, name: string): string {
+  return peopleHref({ status: "all", q: name, peek: id });
+}
+
+/** A person without a name was erased, or the reader may not open People: only the number is left. */
+function personTarget(id: string, name: string | null): NamedTarget {
+  return { label: translate("person"), value: name ?? `#${id}`, link: name === null ? null : { href: personHref(id, name) } };
 }
 
 export type NamedTarget = {
@@ -776,7 +852,7 @@ export type NamedTarget = {
   isKindSaid?: boolean;
   supporting?: boolean;
   machine?: boolean;
-  link?: ActivityRecordLink | null;
+  link?: ActivityRecordLink | ActivityPageLink | null;
 };
 
 const trustCenterChangedFieldLabels = {
@@ -957,6 +1033,24 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       link: recordLinkFor("statement", event.applicabilityStatementId, event),
     });
   }
+  if (event.accessReviewId !== null) {
+    named.push({
+      label: translate("accessReview"),
+      value: `#${event.accessReviewId}`,
+      link: { href: accessReviewsHref({ reviewId: event.accessReviewId }) },
+    });
+  }
+  if (event.programRecord) {
+    const { id, displayName: name } = event.programRecord;
+    if (event.kind.startsWith("framework_")) {
+      named.push({ label: translate("framework"), value: name ?? `#${id}`, link: { href: workspaceHref("frameworks") } });
+    } else {
+      named.push(personTarget(id, name));
+    }
+  }
+  if (event.personChange) {
+    named.push(personTarget(event.personChange.personId, event.personChange.displayName));
+  }
   if (event.scopeEntryName !== null) {
     named.push({
       label: translate("scopeEntry"),
@@ -971,12 +1065,19 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       link: recordLinkFor("custom_rule", event.customRuleId, event),
     });
   }
+  // A setting change names its test beside the setting and its values.
+  if (event.testTitle !== null && event.testSettingBefore === null) {
+    named.push({ label: translate("test"), value: event.testTitle, link: recordLinkFor("test", event.testRuleId, event) });
+  }
   if (event.iso27001SoaTitle !== null) named.push({ label: translate("iso27001SoA"), value: event.iso27001SoaTitle });
   if (event.riskSnapshotTitle !== null) named.push({ label: translate("riskSnapshot"), value: event.riskSnapshotTitle });
   if (event.riskTreatmentItemTitle !== null) {
     named.push({ label: translate("treatmentPlanItem"), value: event.riskTreatmentItemTitle });
   }
   if (event.ismsObjectiveTitle !== null) named.push({ label: translate("ismsObjective"), value: event.ismsObjectiveTitle });
+  if (event.newHireName !== null) {
+    named.push({ label: translate("newHire"), value: event.newHireName, link: newHireLink(event) });
+  }
   if (event.apiTokenName !== null) {
     named.push({
       label: translate("apiToken"),
@@ -1183,6 +1284,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
     || event.riskSnapshotTitle !== null
     || event.riskTreatmentItemTitle !== null
     || event.ismsObjectiveTitle !== null
+    || event.newHireName !== null
     || event.responsibility !== null;
   return targets.flatMap(([label, field, isPrimaryRecord]): IdTarget[] => {
     const value = event[field];

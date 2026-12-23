@@ -7,8 +7,8 @@ use chrono::{Duration, TimeZone, Utc};
 use serde_json::{Value, json};
 
 use super::{
-    BACKUPDR_RESTORE_OPERATIONS, EssentialEightSettings, UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
-    VULNERABILITY_SCANNING_CADENCE,
+    BACKUPDR_RESTORE_OPERATIONS, EssentialEightSettings, OSCONFIG_WINDOWS_INVENTORY,
+    UNSUPPORTED_ONLINE_SERVICE_RUNTIMES, VULNERABILITY_SCANNING_CADENCE,
 };
 use crate::{
     connector_contract::{CheckResult, CoverageReason, CoverageState, Outcome, RuleIdentity},
@@ -731,6 +731,25 @@ async fn malformed_provider_resource_paths_are_rejected_and_never_fetched() {
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
         CoverageReason::SourceUnavailable
     ));
+    // A VM whose inventory names no operating system may run Windows.
+    let inventories = ["1001", "1002"].map(|vm| {
+        json!({
+            "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/{vm}/inventory"),
+            "updateTime": now().to_rfc3339(),
+            "items": {}
+        })
+    });
+    source.set(
+        format!(
+            "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+        ),
+        Ok(json!({ "inventories": inventories })),
+    );
+    let unstated = run_with(&source, project(), &full_parameters()).await;
+    assert_eq!(
+        result_of(&unstated, OSCONFIG_WINDOWS_INVENTORY).outcome(),
+        Outcome::InsufficientEvidence
+    );
     assert!(!source.sent().iter().any(|req| {
         req.url().contains("other-proj")
             || req.url().contains("..")

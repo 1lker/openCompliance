@@ -725,7 +725,7 @@ pub fn assess(inputs: &Inputs) -> Assessment {
         results.push(result);
     }
     if unread {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
     }
     let evaluated = if results
         .iter()

@@ -77,7 +77,7 @@ const COVERAGE_KINDS: Record<OktaRun["receipt"]["assessment"]["coverage"], Cover
 const FAILURES: Record<NonNullable<OktaRun["failure"]>, { title: string; description: string }> = {
   key_unreadable: {
     get title() { return connectorText("providers.okta.thePrivateKeyCouldNotBeRead"); },
-    get description() { return connectorText("providers.okta.nothingWasReadCheckThatOPENCOMPLIANCEOKTA"); },
+    get description() { return connectorText("providers.okta.privateKeyUnreadableNextStep"); },
   },
   key_refused: {
     get title() { return connectorText("providers.okta.oktaRefusedTheServiceAppSKey"); },

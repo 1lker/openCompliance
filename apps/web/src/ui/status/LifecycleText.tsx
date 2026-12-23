@@ -334,6 +334,14 @@ export const LIFECYCLES = {
     get in_sync() { return done(adminText("lifecycle.task_sync_link.in_sync")); },
     get conflict() { return attention(adminText("lifecycle.task_sync_link.conflict")); },
   },
+  test_ticket: {
+    get open() { return progress(adminText("lifecycle.test_ticket.open")); },
+    get closed() { return plain(adminText("lifecycle.test_ticket.closed")); },
+    get removed() { return plain(adminText("lifecycle.test_ticket.removed")); },
+    get unfollowed() { return plain(adminText("lifecycle.test_ticket.unfollowed")); },
+    get not_visible() { return attention(adminText("lifecycle.test_ticket.not_visible")); },
+    get unconfirmed() { return attention(adminText("lifecycle.test_ticket.unconfirmed")); },
+  },
   okta_enrollment: {
     get enrolled() { return done(commonText("lifecycle.okta_enrollment.enrolled")); },
     get not_enrolled() { return attention(commonText("lifecycle.okta_enrollment.not_enrolled")); },
@@ -720,6 +728,22 @@ export const LIFECYCLES = {
     get late() { return failure(commonText("lifecycle.offboarding.late")); },
     get open() { return progress(commonText("lifecycle.offboarding.open")); },
     get overdue() { return failure(commonText("lifecycle.offboarding.overdue")); },
+  },
+  new_hire: {
+    get in_progress() { return progress(commonText("lifecycle.new_hire.in_progress")); },
+    get overdue() { return failure(commonText("lifecycle.new_hire.overdue")); },
+    get completed() { return done(commonText("lifecycle.new_hire.completed")); },
+    get completed_late() { return plain(commonText("lifecycle.new_hire.completed_late")); },
+    get left() { return plain(commonText("lifecycle.new_hire.left")); },
+  },
+  new_hire_step: {
+    get on_time() { return done(commonText("lifecycle.new_hire_step.on_time")); },
+    get late() { return plain(commonText("lifecycle.new_hire_step.late")); },
+    get done() { return done(commonText("lifecycle.new_hire_step.done")); },
+    get open() { return progress(commonText("lifecycle.new_hire_step.open")); },
+    get overdue() { return failure(commonText("lifecycle.new_hire_step.overdue")); },
+    get left_open() { return plain(commonText("lifecycle.new_hire_step.left_open")); },
+    get not_required() { return plain(commonText("lifecycle.new_hire_step.not_required")); },
   },
   training: {
     get complete() { return done(commonText("lifecycle.training.complete")); },

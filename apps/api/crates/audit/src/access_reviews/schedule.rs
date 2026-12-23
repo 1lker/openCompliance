@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use axum::http::Extensions;
 use chrono::Months;
+use open_compliance_core::signin_throttle::SYSTEM_MEMBER_ID;
 
 use super::*;
 use crate::notification_events::{
@@ -167,6 +168,24 @@ pub async fn stop_schedule(
     if stopped == 0 {
         return Err(errors::not_found());
     }
+    // A repeat is set up together with its first review, so there is always one to name.
+    let latest_review: i64 = sqlx::query_scalar(
+        "SELECT max(id) FROM access_reviews WHERE workspace_id = $1 AND schedule_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let kind = "access_review_repeat_stopped";
+    record_activity(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        kind,
+        latest_review,
+    )
+    .await?;
     let schedules = read_schedules(&mut tx, member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(schedules))
@@ -382,7 +401,7 @@ async fn start_locked(
         due_on: today + chrono::Days::new(due.due_days.unsigned_abs().into()),
     };
     // A reviewer who left stays named: their accounts then wait on program management.
-    open_review(
+    let review = open_review(
         &mut *tx,
         &due.workspace_id,
         &due.created_by_member_id,
@@ -392,6 +411,8 @@ async fn start_locked(
         work::Started::BySchedule,
     )
     .await?;
+    let kind = "access_review_started";
+    record_activity(&mut *tx, &due.workspace_id, SYSTEM_MEMBER_ID, kind, review).await?;
     sqlx::query(
         "UPDATE access_review_schedules SET next_on = $3, failed_providers = NULL, failed_at = NULL
          WHERE workspace_id = $1 AND id = $2",

@@ -869,6 +869,7 @@
     "syncFailed": "Çalışma alanı üyeleri ve İK dizini eşitlenemedi.",
     "exclusionRecorded": "Hariç tutma kaydedildi.",
     "duplicateGroup": "Bu adda etkin bir hedef kitle grubu zaten var.",
+    "personEmailTaken": "Kişiler listesinde bu e-postayı kullanan başka biri var.",
     "duplicateExclusion": "Bu kişi için seçilen kapsamda zaten etkin bir hariç tutma kaydı var.",
     "submissionConflict": "Bu istek önceki bir gönderimle çakıştı. Girdilerinizi gözden geçirip tekrar deneyin.",
     "saveDirectoryFailed": "Değişiklikler kaydedilemedi. Girdiğiniz değerleri kontrol edip tekrar deneyin.",
@@ -2271,6 +2272,7 @@
       "kandji_devices": "Kandji cihazları",
       "fleet_devices": "Fleet cihazları",
       "rippling_devices": "Rippling cihazları"
-    }
+    },
+    "ticket": "İş kaydı"
   }
 }

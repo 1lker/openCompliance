@@ -869,6 +869,7 @@
     "syncFailed": "Mitglieder des Arbeitsbereichs und Personalverzeichnis konnten nicht synchronisiert werden.",
     "exclusionRecorded": "Ausschluss erfasst.",
     "duplicateGroup": "Eine aktive Empfängergruppe mit diesem Namen existiert bereits.",
+    "personEmailTaken": "Eine andere Person im Personenverzeichnis hat diese E-Mail-Adresse.",
     "duplicateExclusion": "Für diese Person besteht bereits ein aktiver Ausschluss im gewählten Geltungsbereich.",
     "submissionConflict": "Diese Anfrage steht im Konflikt mit einer früheren Einreichung. Prüfen Sie Ihre Eingaben und versuchen Sie es erneut.",
     "saveDirectoryFailed": "Änderungen konnten nicht gespeichert werden. Prüfen Sie Ihre Eingaben und versuchen Sie es erneut.",
@@ -2271,6 +2272,7 @@
       "kandji_devices": "Kandji-Geräte",
       "fleet_devices": "Fleet-Geräte",
       "rippling_devices": "Rippling-Geräte"
-    }
+    },
+    "ticket": "Ticket"
   }
 }

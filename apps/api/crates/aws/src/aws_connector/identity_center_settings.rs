@@ -396,6 +396,8 @@ impl JudgedPrivilegedAccess {
 pub(crate) enum IdentityCenterAbsence {
     Standalone,
     MemberWithoutRoles,
+    /// Another connected account read the organization's instance in full in the same run.
+    OrganizationReadElsewhere,
 }
 
 impl IdentityCenterAbsence {
@@ -409,11 +411,22 @@ impl IdentityCenterAbsence {
                 "instances_in_selected_regions": 0,
                 "identity_center_roles": 0,
             }),
+            Self::OrganizationReadElsewhere => serde_json::json!({
+                "organization_member": true,
+                "instances_in_all_regions": 0,
+                "organization_instance_read_in_full": true,
+            }),
         }
     }
 
     fn proven_by(receipt: &serde_json::Value) -> bool {
-        receipt == &Self::Standalone.receipt() || receipt == &Self::MemberWithoutRoles.receipt()
+        [
+            Self::Standalone,
+            Self::MemberWithoutRoles,
+            Self::OrganizationReadElsewhere,
+        ]
+        .into_iter()
+        .any(|absence| receipt == &absence.receipt())
     }
 }
 

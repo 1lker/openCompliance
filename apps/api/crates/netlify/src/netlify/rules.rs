@@ -1671,7 +1671,7 @@ fn evaluate_owner_count(
     }
     let members = latest_by_id(&inputs.members, |m| &m.id);
     if inputs.members_error.is_none() && members.is_empty() {
-        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(false, CoverageReason::NotStated);
         facts.push(obs(
             "empty-members",
             "Empty member list",
@@ -1893,7 +1893,7 @@ fn evaluate_owner_roster(
     }
     let members = latest_by_id(&inputs.members, |m| &m.id);
     if inputs.members_error.is_none() && members.is_empty() {
-        coverage = coverage.and(false, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(false, CoverageReason::NotStated);
         facts.push(obs(
             "empty-members",
             "Empty member list",
@@ -2389,7 +2389,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
     let members = latest_by_id(&inputs.members, |m| &m.id);
     if members.is_empty() {
         return not_judged(
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             vec![obs(
                 "evidence-gap-members",
                 "Evidence gap",
@@ -2548,7 +2548,7 @@ fn evaluate_leavers(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>)
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if total > 0 && !emailless_members.is_empty() {
-        coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
+        coverage = coverage.and(!by_email.is_empty(), CoverageReason::NotStated);
     }
     let roster_detail = if conflicts == 0 {
         format!(
@@ -4312,7 +4312,7 @@ fn evaluate_secrets_scanning(
         ));
     }
     if !redacted_notes.is_empty() {
-        coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+        coverage = coverage.and(true, CoverageReason::NotStated);
         facts.push(obs(
             "redacted-scan-control-keys",
             "Redacted secret scanning flag",

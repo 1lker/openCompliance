@@ -26,9 +26,13 @@ function visible(element: HTMLElement) {
   return !element.closest('[hidden], [inert], [aria-hidden="true"]') && element.checkVisibility({ visibilityProperty: true });
 }
 
-/** Puts the focus in the list's search, for a control over the list that goes away with its own press. */
-export function focusListSearch() {
-  Array.from(document.querySelectorAll<HTMLElement>(pageControls.search)).find(visible)?.focus();
+/**
+ * Gives a focus that went away with the control that held it to the list's filters: a control over the list that its own
+ * press removes. Not to the search, which opens the keyboard on a phone. A focus that is somewhere else stays there.
+ */
+export function focusListFilters() {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  Array.from(document.querySelectorAll<HTMLElement>(pageControls.filter)).find(visible)?.focus();
 }
 
 function moveTo(row: HTMLElement) {

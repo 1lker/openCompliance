@@ -22,6 +22,8 @@ import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog, ReasonDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
+import { PUBLIC_MAIL_DOMAINS } from "../../shared/publicMailDomains";
+import { Notice } from "../../ui/states";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
 import { meets } from "../../workspace-session/capabilities";
@@ -321,11 +323,12 @@ export default function TrustCenterView({
     setFocusTarget(nextFocus);
   }
 
+  /** Answers with the publication as it is saved now when it changed since `doc` was read; the dialog then stays open. */
   async function handleEditPublishedDocument(
     doc: TrustCenterDocument,
     source: ActionSource,
     input: EditPublishedDocumentInput,
-  ) {
+  ): Promise<TrustCenterDocument | undefined> {
     setEditDocError("");
     const result = await vm.updateDocument({
       id: doc.id,
@@ -336,6 +339,7 @@ export default function TrustCenterView({
       confirmNonPublicDisclosure: input.confirmNonPublicDisclosure,
     });
     if (isTrustCenterFailure(result)) {
+      if (result.saved) return result.saved;
       if (result.changed) {
         setEditDocTask(undefined);
         setEditDocError("");
@@ -346,7 +350,7 @@ export default function TrustCenterView({
       } else {
         setEditDocTask(undefined);
       }
-      return;
+      return undefined;
     }
     setEditDocTask(undefined);
     setEditDocError("");
@@ -354,6 +358,7 @@ export default function TrustCenterView({
     toast.clearFailures();
     toast.done(tc("feedback.updated"));
     setFocusTarget(source === "peek" ? { kind: "peek-menu", id: result.id } : { kind: "menu", id: result.id });
+    return undefined;
   }
 
   async function handlePublishNewerVersion(
@@ -656,6 +661,8 @@ export default function TrustCenterView({
 
   const { overview } = vm;
   const accessDays = overview.settings.accessDays ?? 30;
+  // Saved before public mail services were refused: they keep working, and the page says what that means.
+  const publicDomains = overview.settings.autoApproveDomains.filter((domain) => PUBLIC_MAIL_DOMAINS.has(domain));
   const customDomain = overview.settings.customDomain ?? null;
   const fullPublicUrl = overview.settings.publicUrl;
   const entriesPath = "/api/public/trust-center/" + encodeURIComponent(access.workspaceId) + "/entries";
@@ -826,7 +833,7 @@ export default function TrustCenterView({
                     );
                   }
                 }}
-                onSubmit={(input) => void handleEditPublishedDocument(activeTask.document, activeTask.source, input)}
+                onSubmit={(read, input) => handleEditPublishedDocument(read, activeTask.source, input)}
               />
             )}
           </OverlayPresence>
@@ -1297,6 +1304,9 @@ export default function TrustCenterView({
                 )}
               </MetadataListItem>}
             </Facts>
+            {publicDomains.length > 0 && (
+              <Notice status="warning" title={tc("access.publicApproved", { domains: publicDomains.join(", ") })} />
+            )}
           </Region>
         </>
       )}

@@ -18,12 +18,14 @@ import type { WorkspaceAccess } from "../api";
 import { listDocuments } from "../evidence-documents/transport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import { todayUtcDate } from "../shared/utcDate";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person, PersonNameText } from "../ui/Person";
@@ -157,6 +159,9 @@ function NewRequestDrawer({ access, engagement, controls, isOpen, onClose, onCre
   const [submitted, setSubmitted] = useState(false);
   const write = useWrite(onAuthFailure);
   const missing = title.trim() ? undefined : auditT("sayWhatIsNeeded");
+  // The audit team asks for something still to come. An operator also records requests that arrived another way, whose
+  // date may have passed.
+  const earliest = access.role === "reviewer" ? todayUtcDate() : undefined;
 
   async function submit() {
     setSubmitted(true);
@@ -194,6 +199,7 @@ function NewRequestDrawer({ access, engagement, controls, isOpen, onClose, onCre
         onChange={setTitle} />
       <TextArea label={auditT("details")} value={detail} isOptional isDisabled={write.busy} onChange={setDetail} />
       <DateField label={auditT("neededBy")} value={toDateValue(dueOn)} isOptional isDisabled={write.busy}
+        min={earliest === undefined ? undefined : toDateValue(earliest)}
         onChange={(value) => setDueOn(value ?? "")} />
       {controls.length > 0 && (
         <Selector
@@ -544,7 +550,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
     queryKey: key,
     queryFn: ({ signal }) => readRequest(engagement.id, request.id, withRequestTimeout(signal)),
   });
-  const [drawer, setDrawer] = useState<"assign" | "answer" | "return" | null>(null);
+  const [drawer, setDrawer] = useState<"assign" | "answer" | "return" | "withdraw" | null>(null);
   const [onlyOperator, setOnlyOperator] = useState(false);
   const [message, setMessage] = useState("");
   const [note, setNote] = useState("");
@@ -615,8 +621,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
             )}
             {canWithdraw && (
               <Button label={auditT("withdraw")} variant="secondary" isDisabled={write.busy}
-                onClick={() => void act((signal) => withdrawRequest(access, engagement.id, request.id, signal),
-                  auditT("requestWithdrawn"), auditT("theRequestCouldNotBeWithdrawnTryAgain"))} />
+                onClick={() => { write.setError(""); setDrawer("withdraw"); }} />
             )}
             {canDecide && lastSent && (
               <>
@@ -683,6 +688,18 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
         )}
       </InfoDrawer>
       {unsaved.dialog}
+      <ConfirmDialog
+        isOpen={drawer === "withdraw"}
+        title={auditT("withdrawValue", { value: current.title })}
+        description={auditT("withdrawRequestNotice")}
+        actionLabel={auditT("withdraw")}
+        actionVariant="destructive"
+        isBusy={write.busy}
+        error={write.error || undefined}
+        onClose={() => setDrawer(null)}
+        onConfirm={() => void act((signal) => withdrawRequest(access, engagement.id, request.id, signal),
+          auditT("requestWithdrawn"), auditT("theRequestCouldNotBeWithdrawnTryAgain"))}
+      />
       {drawer === "assign" && (
         <AssignDrawer access={access} engagementId={engagement.id} request={current} isOpen onClose={() => setDrawer(null)}
           onAuthFailure={onAuthFailure} onSaved={(next) => saved(next, auditT("requestAssigned"))} />
