@@ -25,6 +25,8 @@ use crate::limits::TITLE_MAX;
 /// Most choices read from one dropdown, and the longest one.
 const CHOICES_MAX: usize = 100;
 const CHOICE_TEXT_MAX: usize = TITLE_MAX;
+/// The same in bytes, with room for spaces around it; a character takes four at most.
+const CHOICE_BYTES_MAX: usize = 8 * CHOICE_TEXT_MAX;
 /// Most bytes of choices kept for one questionnaire; each question holds its own copy.
 const CHOICES_BYTES_MAX: usize = 1024 * 1024;
 /// Most cells looked at for the choices of one questionnaire's dropdowns.
@@ -340,15 +342,15 @@ struct Lists<'a> {
 impl Lists<'_> {
     /// The choices of a dropdown in `sheet`, or `None` when they cannot be read.
     fn choices(&mut self, sheet: &str, formula: &str, moved: (u32, u32)) -> Option<Vec<String>> {
-        let formula = formula.trim().trim_start_matches('=');
         if formula.len() > LIST_LENGTH_MAX {
             return None;
         }
+        let formula = formula.trim().trim_start_matches('=');
         if let Some(listed) = formula
             .strip_prefix('"')
             .and_then(|text| text.strip_suffix('"'))
         {
-            return usable(listed.replace("\"\"", "\"").split(',').map(str::to_owned));
+            return usable(listed.replace("\"\"", "\"").split(','));
         }
         let named = self.names.get(&formula.to_lowercase()).cloned();
         let target = named.as_deref().unwrap_or(formula);
@@ -393,7 +395,7 @@ impl Lists<'_> {
             });
             usable(rows.flat_map(|(_, row)| {
                 row.range(area.columns.0..=area.columns.1)
-                    .map(|(_, choice)| choice.clone())
+                    .map(|(_, choice)| choice.as_str())
             }))
         });
         if self.left == 0 {
@@ -405,10 +407,14 @@ impl Lists<'_> {
 }
 
 /// The choices without blanks and repeats, or `None` when there are none or too many.
-fn usable(choices: impl Iterator<Item = String>) -> Option<Vec<String>> {
+fn usable<'a>(choices: impl Iterator<Item = &'a str>) -> Option<Vec<String>> {
     let mut found: Vec<String> = Vec::new();
     let mut known = HashSet::new();
     for choice in choices {
+        // One long cell may be named by the dropdown of every question, so it is not read through.
+        if choice.len() > CHOICE_BYTES_MAX {
+            return None;
+        }
         let choice = choice.trim();
         if choice.is_empty() || known.contains(choice) {
             continue;
