@@ -65,7 +65,7 @@ import {
   firstSentence,
   lastCompleteRun,
   restOfChecks,
-  runInsufficientReason,
+  runReason,
   setupActionLabel,
   testEntryResult,
   versionLabel,
@@ -111,7 +111,7 @@ function conditionItems(version: TestRuleVersion) {
 }
 
 function RunResult({ run, ruleId }: { run: TestRun; ruleId?: string }) {
-  const detail = runInsufficientReason(run, ruleId);
+  const detail = runReason(run, ruleId);
   return (
     <TightStack>
       <CheckResultBadge result={run.result} />

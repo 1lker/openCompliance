@@ -97,6 +97,8 @@ pub(super) async fn build_traceability(
             "snapshot.revision",
             "snapshot.definition",
         );
+        let own_tests_not_passing =
+            evidence_schedule::own_tests_not_passing("c.workspace_id", "c.id");
         let not_reported = check_not_reported(
             "link.workspace_id",
             "link.check_id",
@@ -138,7 +140,7 @@ pub(super) async fn build_traceability(
                                   link.checked_at DESC, link.id DESC
                      ) pinned
                      WHERE pinned.result IN ('failed', 'insufficient_evidence')
-                        OR (pinned.result = 'passed' AND pinned.not_reported))
+                        OR (pinned.result = 'passed' AND pinned.not_reported)) + {own_tests_not_passing}
                         AS failing_or_not_reported_check_count
              FROM program_controls c
              {LATEST_CONTROL_REVISION}

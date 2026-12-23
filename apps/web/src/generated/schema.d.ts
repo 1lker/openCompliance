@@ -20169,6 +20169,11 @@ export interface components {
         CheckSource: {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * @description Labels of the settings a pass rests on although the source does not report their value:
+             *     they were entered in the workspace and are not checked.
+             */
+            enteredSettings?: string[];
             health: components["schemas"]["ConnectorHealth"] | null;
             /**
              * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
@@ -27750,8 +27755,8 @@ export interface components {
         FreshnessCounts: {
             /**
              * Format: int64
-             * @description Fresh controls held back from evidenced by a failed, incomplete or not reported pinned
-             *     check.
+             * @description Fresh controls held back from evidenced by a failed, incomplete or not reported check,
+             *     pinned or of the control's own connector tests.
              */
             checkNotPassing: number;
             /** Format: int64 */
@@ -27760,8 +27765,8 @@ export interface components {
             dueSoon: number;
             /**
              * Format: int64
-             * @description Controls counted as evidenced: fresh, with no failed, incomplete or not reported pinned
-             *     check.
+             * @description Controls counted as evidenced: fresh, with every required evidence item current and no
+             *     failed, incomplete or not reported check.
              */
             evidenced: number;
             /** Format: int64 */
@@ -34971,6 +34976,8 @@ export interface components {
         OktaRoleGrant: {
             /** @description The group the role is held through; null when it is assigned to the user directly. */
             groupId: string | null;
+            /** @description Whether Okta says that the assignment itself is not active; left out when it is. */
+            inactive?: boolean;
             label: string | null;
             /** @description The Okta role type, such as `SUPER_ADMIN` or `CUSTOM`. */
             roleType: string;
@@ -42823,8 +42830,9 @@ export interface components {
             currentCheckOutcomes: components["schemas"]["ScopeCheckOutcomes"];
             evidenceStatus: components["schemas"]["RecordedEvidenceStatus"];
             /**
-             * @description Fresh (current or due soon) and no pinned check on the current revision failed, lacked
-             *     evidence or passed for a custom rule that is not reported.
+             * @description Fresh (current or due soon), no required evidence item missing or stale, and no check fails,
+             *     lacks evidence or passed for a custom rule that is not reported: neither one pinned to the
+             *     current revision nor one of the control's own connector tests today.
              */
             evidenced: boolean;
             /** @description How recent the evidence on the current revision is under the control's schedule. */
@@ -46113,6 +46121,11 @@ export interface components {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
             /**
+             * @description Labels of the settings a pass rests on although the source does not report their value:
+             *     they were entered in the workspace and are not checked.
+             */
+            enteredSettings?: string[];
+            /**
              * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
              *     coverage reasons.
              */
@@ -46145,6 +46158,11 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * @description Labels of the settings a pass rests on although the source does not report their value:
+             *     they were entered in the workspace and are not checked.
+             */
+            enteredSettings?: string[];
             /**
              * Format: date-time
              * @description The most recent run that read its full scope, whatever its outcome.
@@ -80960,6 +80978,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description This address reported too much in the last minute or day; the banner sends a refused choice again later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listCustomRules: {
@@ -111339,7 +111364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests are waiting or arrived in the last hour */
+            /** @description Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111778,7 +111803,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111848,7 +111873,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many submissions */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111932,7 +111957,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
