@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import {
   mockOperatorWorld, mockReviewerWorld, northwindWorld, reviewerEngagements,
 } from "./support/auditTeamMocks";
+import { expectPressNamesMissingField } from "./support/submitReason";
 
 test("operator releases, invites with a one-time code shown once, removes a reviewer, extends with a reason and completes", async ({ page }) => {
   const world = northwindWorld();
@@ -56,8 +57,7 @@ test("operator releases, invites with a one-time code shown once, removes a revi
   await page.getByRole("menuitem", { name: "Extend access" }).click();
   const extend = page.getByRole("dialog", { name: "Extend access" });
   await extend.getByRole("combobox", { name: "New last day of access" }).fill("2027-04-30");
-  await expect(extend.getByRole("button", { name: "Extend access" })).toBeDisabled();
-  await expect(extend.locator("form").getByRole("status").filter({ hasText: /\S/ })).toBeVisible();
+  await expectPressNamesMissingField(extend, extend.getByRole("button", { name: "Extend access" }));
   expect(world.writes.some(({ path }) => path.endsWith("/access"))).toBe(false);
   await extend.getByRole("textbox", { name: "Reason" }).fill("Fieldwork moved by two weeks at the auditor's request.");
   await extend.getByRole("button", { name: "Extend access" }).click();

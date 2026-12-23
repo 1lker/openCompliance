@@ -51,6 +51,7 @@ import {
   type SaveManagementReviewInput,
 } from "./types";
 import { Notice } from "../ui/states";
+import { type MissingInput, useMissingInput } from "../ui/forms/useMissingInput";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -246,35 +247,35 @@ export function ManagementReviewFormDrawer({
     ? t("correctionLimit", { limit: GOVERNANCE_MAX_SELECTIONS })
     : null;
 
-  const missing = (() => {
-    if (!title.trim()) return t("enterAManagementReviewTitle");
-    if (titleTooLong) return t("titleLimit", { limit: GOVERNANCE_TITLE_MAX });
-    if (!ISO_DATE.test(reviewDate)) return t("chooseTheMeetingDate");
-    if (attendeesTooMany) return t("attendeeLimit", { limit: GOVERNANCE_MAX_SELECTIONS });
-    for (const entry of attendees) {
+  const missing = ((): MissingInput<string> | null => {
+    if (!title.trim()) return ["title", t("enterAManagementReviewTitle")];
+    if (titleTooLong) return ["title", t("titleLimit", { limit: GOVERNANCE_TITLE_MAX })];
+    if (!ISO_DATE.test(reviewDate)) return ["date", t("chooseTheMeetingDate")];
+    if (attendeesTooMany) return ["attendees", t("attendeeLimit", { limit: GOVERNANCE_MAX_SELECTIONS })];
+    for (const [index, entry] of attendees.entries()) {
       if (entry.name.trim().length > GOVERNANCE_TITLE_MAX) {
-        return t("nameLimit", { limit: GOVERNANCE_TITLE_MAX });
+        return [`name-${index}`, t("nameLimit", { limit: GOVERNANCE_TITLE_MAX })];
       }
       if (entry.roleTitle.trim().length > GOVERNANCE_TITLE_MAX) {
-        return t("roleLimit", { limit: GOVERNANCE_TITLE_MAX });
+        return [`role-${index}`, t("roleLimit", { limit: GOVERNANCE_TITLE_MAX })];
       }
     }
-    for (const entry of validAttendees) {
-      if (!entry.roleTitle) return t("enterRole", { name: entry.name });
+    for (const [index, entry] of attendees.entries()) {
+      if (entry.name.trim() && !entry.roleTitle.trim()) return [`role-${index}`, t("enterRole", { name: entry.name.trim() })];
     }
     for (const item of inputs) {
       if (item.status === "addressed" && !(item.summary ?? "").trim()) {
-        return t("addressedReviewTopicsRequireASummary");
+        return [`topic-${item.key}`, t("addressedReviewTopicsRequireASummary")];
       }
       if (item.status === "not_applicable" && !(item.notApplicableReason ?? "").trim()) {
-        return t("reviewTopicsMarkedNotApplicableRequireAReason");
+        return [`topic-${item.key}`, t("reviewTopicsMarkedNotApplicableRequireAReason")];
       }
     }
-    if (linkedAuditsError) return linkedAuditsError;
-    if (linkedNonconformitiesError) return linkedNonconformitiesError;
-    if (decisionsTooMany) return t("decisionLimit", { limit: GOVERNANCE_MAX_SELECTIONS });
-    for (const decision of decisions) {
-      if (!decision.summary.trim()) return t("enterASummaryForEachRecordedDecisionOr");
+    if (linkedAuditsError) return ["audits", linkedAuditsError];
+    if (linkedNonconformitiesError) return ["nonconformities", linkedNonconformitiesError];
+    if (decisionsTooMany) return ["decisions", t("decisionLimit", { limit: GOVERNANCE_MAX_SELECTIONS })];
+    for (const [index, decision] of decisions.entries()) {
+      if (!decision.summary.trim()) return [`decision-${index}`, t("enterASummaryForEachRecordedDecisionOr")];
     }
     return null;
   })();
@@ -346,6 +347,7 @@ export function ManagementReviewFormDrawer({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(attendeesTooMany || decisionsTooMany ? null : missing);
   return (
     <FormDrawer
       title={existing ? t("editManagementReview") : t("newManagementReview")}
@@ -359,7 +361,7 @@ export function ManagementReviewFormDrawer({
       submitLabel={existing ? t("saveDraft") : t("createReview")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing ?? undefined}
+      onMissing={showMissing} disabledReason={attendeesTooMany ? t("attendeeLimit", { limit: GOVERNANCE_MAX_SELECTIONS }) : decisionsTooMany ? t("decisionLimit", { limit: GOVERNANCE_MAX_SELECTIONS }) : undefined}
       error={error || undefined}
     >
       <FormSection title={t("basics")} description={existing ? undefined : t("recordMeetingDetailsAndAttendeesAddTopicsAnd")}>
@@ -367,11 +369,11 @@ export function ManagementReviewFormDrawer({
           label={t("reviewTitle")}
           value={title}
           onChange={setTitle}
-          status={titleTooLong ? { type: "error", message: t("titleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
+          status={missingStatus("title") ?? (titleTooLong ? { type: "error", message: t("titleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined)}
           isDisabled={busy}
         />
         <DateField
-          label={t("meetingDateUTC")}
+          label={t("meetingDateUTC")} status={missingStatus("date")}
           value={toDateValue(reviewDate)}
           onChange={(value) => setReviewDate(value ?? "")}
           isDisabled={busy}
@@ -414,9 +416,9 @@ export function ManagementReviewFormDrawer({
                     label={t("attendeeName", { number: formatCount(index + 1) })}
                     value={attendee.name}
                     onChange={(name) => updateAttendee(index, { name })}
-                    status={nameTooLong
+                    status={missingStatus(`name-${index}`) ?? (nameTooLong
                       ? { type: "error", message: t("nameLimit", { limit: GOVERNANCE_TITLE_MAX }) }
-                      : undefined}
+                      : undefined)}
                     isOptional
                     isDisabled={busy}
                   />
@@ -425,9 +427,9 @@ export function ManagementReviewFormDrawer({
                     placeholder={t("executiveSponsorComplianceLead")}
                     value={attendee.roleTitle}
                     onChange={(roleTitle) => updateAttendee(index, { roleTitle })}
-                    status={roleTooLong
+                    status={missingStatus(`role-${index}`) ?? (roleTooLong
                       ? { type: "error", message: t("roleLimit", { limit: GOVERNANCE_TITLE_MAX }) }
-                      : undefined}
+                      : undefined)}
                     isOptional
                     isDisabled={busy}
                   />
@@ -477,7 +479,7 @@ export function ManagementReviewFormDrawer({
                     />
                     {current.status === "addressed" && (
                       <TextArea
-                        label={t("topicSummary", { topic: canonical.topic })}
+                        label={t("topicSummary", { topic: canonical.topic })} status={missingStatus(`topic-${canonical.key}`)}
                         value={current.summary ?? ""}
                         onChange={(value) => updateInput(canonical.key, { summary: value })}
                         rows={2}
@@ -487,7 +489,7 @@ export function ManagementReviewFormDrawer({
                     )}
                     {current.status === "not_applicable" && (
                       <TextArea
-                        label={t("topicReason", { topic: canonical.topic })}
+                        label={t("topicReason", { topic: canonical.topic })} status={missingStatus(`topic-${canonical.key}`)}
                         value={current.notApplicableReason ?? ""}
                         onChange={(value) => updateInput(canonical.key, { notApplicableReason: value })}
                         rows={2}
@@ -512,7 +514,7 @@ export function ManagementReviewFormDrawer({
                 options={auditOptions}
                 value={internalAuditIds}
                 onChange={setInternalAuditIds}
-                status={linkedAuditsError ? { type: "error", message: linkedAuditsError } : undefined}
+                status={missingStatus("audits") ?? (linkedAuditsError ? { type: "error", message: linkedAuditsError } : undefined)}
                 isOptional
                 isLoading={loadingLinks}
                 isDisabled={busy}
@@ -525,7 +527,7 @@ export function ManagementReviewFormDrawer({
                 options={nonconformityOptions}
                 value={nonconformityIds}
                 onChange={setNonconformityIds}
-                status={linkedNonconformitiesError ? { type: "error", message: linkedNonconformitiesError } : undefined}
+                status={missingStatus("nonconformities") ?? (linkedNonconformitiesError ? { type: "error", message: linkedNonconformitiesError } : undefined)}
                 isOptional
                 isLoading={loadingLinks}
                 isDisabled={busy}
@@ -570,7 +572,7 @@ export function ManagementReviewFormDrawer({
                     isDisabled={busy}
                   />
                   <TextArea
-                    label={t("numberedSummary", { number: formatCount(index + 1) })}
+                    label={t("numberedSummary", { number: formatCount(index + 1) })} status={missingStatus(`decision-${index}`)}
                     value={decision.summary}
                     onChange={(value) => updateDecision(index, { summary: value })}
                     rows={2}
@@ -660,9 +662,9 @@ export function EditReviewInputDrawer({
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const missing = status === "addressed" && !summary.trim()
-    ? t("enterASummaryForThisTopic")
+    ? ["summary", t("enterASummaryForThisTopic")] as const
     : status === "not_applicable" && !notApplicableReason.trim()
-      ? t("enterAReasonWhyThisTopicIsNot")
+      ? ["reason", t("enterAReasonWhyThisTopicIsNot")] as const
       : null;
 
   const isDirty = status !== initialRef.current.status
@@ -727,6 +729,7 @@ export function EditReviewInputDrawer({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(missing);
   return (
     <FormDrawer
       title={t("editReviewTopic")}
@@ -738,7 +741,7 @@ export function EditReviewInputDrawer({
       submitLabel={t("saveTopic")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing ?? undefined}
+      onMissing={showMissing}
       error={error || undefined}
     >
       <Text color="secondary">{canonical.guidance}</Text>
@@ -753,7 +756,7 @@ export function EditReviewInputDrawer({
       />
       {status === "addressed" && (
         <TextArea
-          label={t("summary")}
+          label={t("summary")} status={missingStatus("summary")}
           value={summary}
           onChange={setSummary}
           rows={4}
@@ -763,7 +766,7 @@ export function EditReviewInputDrawer({
       )}
       {status === "not_applicable" && (
         <TextArea
-          label={t("reasonNotApplicable")}
+          label={t("reasonNotApplicable")} status={missingStatus("reason")}
           value={notApplicableReason}
           onChange={setNotApplicableReason}
           rows={3}
@@ -801,15 +804,10 @@ export function AddReviewDecisionDrawer({
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const atLimit = detail.review.decisions.length >= GOVERNANCE_MAX_SELECTIONS;
-  const missing = atLimit
-    ? t("decisionLimit", { limit: GOVERNANCE_MAX_SELECTIONS })
-    : !summary.trim()
-      ? t("enterADecisionSummary")
-      : null;
   const isDirty = category !== "continual_improvement" || summary !== "";
 
   async function submit() {
-    if (missing || busy) return;
+    if (atLimit || busy) return;
     const controller = new AbortController();
     controllerRef.current = controller;
     setBusy(true);
@@ -854,6 +852,7 @@ export function AddReviewDecisionDrawer({
     }
   }
 
+  const { showMissing, missingStatus } = useMissingInput(summary.trim() ? null : ["summary", t("enterADecisionSummary")]);
   return (
     <FormDrawer
       title={t("addDecision")}
@@ -865,7 +864,7 @@ export function AddReviewDecisionDrawer({
       submitLabel={t("addDecision")}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={missing ?? undefined}
+      onMissing={showMissing} disabledReason={atLimit ? t("decisionLimit", { limit: GOVERNANCE_MAX_SELECTIONS }) : undefined}
       error={error || undefined}
     >
       <Selector
@@ -885,7 +884,7 @@ export function AddReviewDecisionDrawer({
         isDisabled={busy}
       />
       <TextArea
-        label={t("decisionSummary")}
+        label={t("decisionSummary")} status={missingStatus("summary")}
         value={summary}
         onChange={setSummary}
         rows={4}

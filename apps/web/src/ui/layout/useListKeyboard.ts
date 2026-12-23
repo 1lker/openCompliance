@@ -17,7 +17,7 @@ const KEY_OWNER = [
 ].join(", ");
 
 const pageControls = {
-  create: '.oc-page-header [data-create-action="true"]',
+  create: '.oc-page-header [data-create-action="true"], .oc-empty-state [data-create-action="true"]',
   filter: '[data-oc-filter-slot="filter"] [aria-haspopup="listbox"], .oc-filter-overflow-trigger',
   search: '.oc-filter-bar input[type="search"], [data-oc-list-search] input',
 };
