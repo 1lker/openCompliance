@@ -20,16 +20,16 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    checks::{CheckStatus, ResultCoverage},
+    checks::{CheckStatus, ResultCoverage, source_gone},
     control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE},
     errors,
     limits::TITLE_MAX,
     page_cursor::{AfterQuery, after_cursor},
-    test_catalog_view::{PinnedControl, VISIBLE, Viewer, disconnected_at},
+    test_catalog_view::{PinnedControl, VISIBLE, Viewer, stopped_at},
     test_owners::{TestOwner, custom_test_owners},
 };
 use open_compliance_controls::custom_rules::{
-    CustomRuleDefinition, definition_columns, reported_at, source_disconnected_at, valid_rule_id,
+    CustomRuleDefinition, definition_columns, reported_at, valid_rule_id,
 };
 use open_compliance_controls::custom_tests::{
     conditions::Conditions, evaluate::Evaluation, source::Source,
@@ -49,7 +49,6 @@ pub enum ReportState {
     /// No result arrived within the rule's cadence, or none ever did. It never counts as passed.
     NotReported,
     /// The source of a test on connected data is disconnected, so an earlier pass no longer counts.
-    /// A reviewer reads the results shared with them whatever the connection.
     SourceDisconnected,
     /// The rule is retired: it takes no result and none is expected.
     Retired,
@@ -145,7 +144,7 @@ async fn entries(
          FROM (
              SELECT {columns}, latest.at AS latest_reported_at,
                     CASE WHEN rule.retired_at IS NOT NULL THEN 'retired'
-                         WHEN $2::text IS NULL AND {disconnected} THEN 'source_disconnected'
+                         WHEN {disconnected} THEN 'source_disconnected'
                          WHEN {reported} THEN 'reported' ELSE 'not_reported' END AS state
              {seen}
                AND ($6::text IS NULL OR rule.id COLLATE \"C\" > $6)
@@ -171,9 +170,10 @@ async fn entries(
         columns = definition_columns(),
         seen = seen_rules(),
         reported = reported_at("latest.at", "rule.cadence_hours", "statement_timestamp()"),
-        disconnected = source_disconnected_at(
+        disconnected = source_gone(
             "rule.workspace_id",
             &Source::provider_sql("rule.conditions"),
+            "latest.at",
             "statement_timestamp()",
         ),
     )))
@@ -372,7 +372,7 @@ pub struct CustomRuleDetail {
     #[schema(required = true)]
     owner: Option<TestOwner>,
     /// Since when the source of a test on connected data is disconnected, so that its results are
-    /// from before then; null while it is connected; operators only.
+    /// from before then; null while it is connected.
     #[schema(required = true)]
     source_disconnected_at: Option<DateTime<Utc>>,
     access: Member,
@@ -512,11 +512,9 @@ pub async fn read(
         (checked, owner)
     };
     let source_disconnected_at = match &entry.rule.conditions {
-        Some(conditions) if viewer.reviewer.is_none() => {
-            disconnected_at(&mut tx, viewer.workspace, conditions.source.provider())
-                .await
-                .map_err(errors::database_unavailable)?
-        }
+        Some(conditions) => stopped_at(&mut tx, viewer.workspace, conditions.source.provider())
+            .await
+            .map_err(errors::database_unavailable)?,
         _ => None,
     };
     tx.commit().await.map_err(errors::database_unavailable)?;

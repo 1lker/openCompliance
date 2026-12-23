@@ -70,6 +70,7 @@ import {
   testEntryResult,
   versionLabel,
   whyItMatters,
+  heldBackByUnsharedAccounts,
 } from "./display";
 import { ConnectionFact } from "./ConnectionFact";
 import { GapGuidance } from "./PeekGuidance";
@@ -740,8 +741,8 @@ export default function TestRecord({
     ? testRecordHref(entry.ruleId, "settings", filters)
     : undefined;
 
-  const showConnection = !reviewer && entry.state === "disabled";
-  const result = testEntryResult(entry, reviewer);
+  const showConnection = entry.state === "disabled" && (!reviewer || entry.scopes.length > 0);
+  const result = testEntryResult(entry);
   const showGap = !reviewer && result === "insufficient_evidence";
   const facts = (
     <Facts placement="page">
@@ -775,7 +776,7 @@ export default function TestRecord({
       breadcrumbs={crumbs(entry.title)}
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
-      status={reviewer ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
+      status={reviewer && !showConnection ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
       primaryAction={connectorAction}
       headingRef={heading}
       notice={detail.status === "error" ? (
@@ -792,13 +793,13 @@ export default function TestRecord({
       facts={facts}
       compactOnPhone
     >
-      {!showConnection && (
+      {(!showConnection || reviewer) && (
         <ResultSection result={entry.scopes.length > 1 ? null : result} showHeading>
           <LatestFinding
             access={access}
             entry={entry}
             reviewer={reviewer}
-            guidance={showGap && <GapGuidance entry={entry} />}
+            guidance={showGap && !heldBackByUnsharedAccounts(entry) && <GapGuidance entry={entry} />}
             primary={!connectorAction}
             settingsHref={settingsHref}
             fix={connects && setup.href && !connectorAction ? {

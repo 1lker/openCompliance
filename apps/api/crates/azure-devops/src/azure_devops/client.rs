@@ -2685,6 +2685,18 @@ struct RawAdvSecAlert {
     validity_details: Option<RawValidityDetails>,
 }
 
+#[cfg(test)]
+impl AdvSecAlert {
+    /// Dependency alerts as the client reads them from a response's `value` list.
+    pub(super) fn from_json(value: serde_json::Value) -> Vec<Self> {
+        serde_json::from_value::<Vec<RawAdvSecAlert>>(value)
+            .expect("alerts parse")
+            .into_iter()
+            .map(|raw| raw.into_model(AdvSecAlertType::Dependency))
+            .collect()
+    }
+}
+
 impl RawAdvSecAlert {
     fn into_model(self, requested: AdvSecAlertType) -> AdvSecAlert {
         AdvSecAlert {

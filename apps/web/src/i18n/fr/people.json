@@ -258,6 +258,7 @@
       "not_accepted": "Le résultat de la vérification n’est pas accepté",
       "outcomes_not_set": "Vérification faite. Choisissez les résultats acceptés dans le test de vérification des antécédents",
       "not_decided": "Les données de vérification ne permettent pas de conclure",
+      "exempt": "Exempté dans le test de vérification des antécédents",
       "before_start": "Confirmée avant l’arrivée. Envoyez de nouveau la politique"
     },
     "step": {
@@ -326,6 +327,7 @@
     "dueChanged": "Échéance modifiée : {{item}}",
     "fromTo": "Du {{from}} au {{to}}",
     "bySource": "Corrigée par votre source de personnes",
+    "startedBefore": "La date de début corrigée est antérieure à la connexion de votre source de personnes",
     "takenOff": "Retiré des nouvelles recrues",
     "couldNotLoadOne": "Impossible de charger cette liste.",
     "ownChecklist": "Vous ne pouvez pas retirer votre propre liste. Demandez à quelqu’un d’autre.",

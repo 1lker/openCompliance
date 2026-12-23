@@ -22,7 +22,8 @@
     "savedValue": "Jetzt gespeichert",
     "yourValue": "Ihr Wert",
     "inField": "Ihre Auswahl im Feld unten",
-    "lastChangedBy": "Zuletzt geändert von"
+    "lastChangedBy": "Zuletzt geändert von",
+    "decideAgain": "Dieser Eintrag wurde geändert, nachdem Sie ihn geöffnet haben. Es wurde nichts gespeichert. Schließen Sie das Fenster, lesen Sie die neuere Fassung und entscheiden Sie dann erneut."
   },
   "nav": {
     "operator": "Operator",
@@ -564,6 +565,7 @@
     "noContactEmail": "Keine Kontakt-E-Mail-Adresse",
     "memberDeactivated": "Mitglied deaktiviert",
     "channelNotSetUp": "Kanal nicht eingerichtet",
+    "memberCanNoLongerOpenIt": "Das Mitglied kann es nicht mehr öffnen",
     "raisedBeforeThisChannelWasSet": "Vor Einrichtung dieses Kanals ausgelöst",
     "addressNotAllowed": "Adresse nicht zulässig",
     "turnedOffByTheMember": "Vom Mitglied deaktiviert",
@@ -825,6 +827,8 @@
     "providerFailed_one": "{{value}} Prüfungen in {{provider}} fehlgeschlagen",
     "providerFailed_other": "{{value}} Prüfungen in {{provider}} fehlgeschlagen",
     "digest": "{{value}} bald fällige oder überfällige Einträge in Ihrem Arbeitsbereich.",
+    "assigned": "Ihnen wurden {{value}} Einträge zugewiesen",
+    "approvals": "Ihre Genehmigung ist für {{value}} Elemente erforderlich",
     "updates_one": "{{value}} bald fällige oder überfällige Einträge und {{updates}} Mitteilung in Ihrem Arbeitsbereich.",
     "updates_other": "{{value}} bald fällige oder überfällige Einträge und {{updates}} Mitteilungen in Ihrem Arbeitsbereich."
   },
@@ -2082,5 +2086,6 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "{{language}} konnte nicht geladen werden. Laden Sie die Seite neu, um es erneut zu versuchen. Nicht gespeicherte Änderungen gehen verloren."
+  "languageFailed": "{{language}} konnte nicht geladen werden. Laden Sie die Seite neu, um es erneut zu versuchen. Nicht gespeicherte Änderungen gehen verloren.",
+  "stepDue": "Fällig am <date/>"
 }

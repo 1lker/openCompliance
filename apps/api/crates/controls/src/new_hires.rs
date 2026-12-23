@@ -54,9 +54,13 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 
+use open_compliance_connectors::hr_roster;
 use open_compliance_hr::people_joins::{
     parser::{ScreeningRecord, ScreeningStatus},
-    rules::{ACCEPTED_OUTCOMES, BACKGROUND_CHECK_PARAMETERS, MATCH_KEY, ScreeningMatchKey},
+    rules::{
+        ACCEPTED_OUTCOMES, BACKGROUND_CHECK_PARAMETERS, EXEMPT_ROLES_OR_COUNTRIES, MATCH_KEY,
+        START_DATE_TOLERANCE_DAYS, ScreeningMatchKey, exempt_from_screening,
+    },
 };
 
 use crate::{
@@ -88,7 +92,8 @@ use crate::{
 const FIRST_WEEKS_DAYS: i32 = 30;
 /// A person who started longer ago than this is no longer found as a new hire.
 const FOUND_WITHIN_DAYS: u64 = 90;
-/// Days after the start date by which screening is done when the workspace has not said.
+/// Days after the start date by which screening is done when neither the checklist nor the
+/// background check test has a setting for it.
 const DEFAULT_SCREENING_DAYS: i32 = 0;
 /// Days after the start date by which a device is set up when the workspace has not said.
 const DEFAULT_DEVICE_DAYS: i32 = 7;
@@ -204,8 +209,8 @@ pub enum NewHireStepState {
     Done,
     /// Not done when the person left.
     LeftOpen,
-    /// The person is excluded from policies and trainings, or the step was removed before it was
-    /// done.
+    /// The person is excluded from policies and trainings or exempt from screening, or the step
+    /// was removed before it was done.
     NotRequired,
 }
 
@@ -252,6 +257,8 @@ pub enum NewHireEvidence {
     NotSetUp,
     /// The person is excluded from policies and trainings.
     Excluded,
+    /// The background check test exempts their role or country.
+    Exempt,
     /// The step was turned off or archived before it was done.
     Removed,
 }
@@ -266,7 +273,7 @@ pub enum NewHireState {
     InProgress,
     /// Every step is done, at least one after its due date or removed when it was past it.
     CompletedLate,
-    /// Every step was done by its due date.
+    /// Every step was done by its due date, or none of them is required.
     Completed,
     /// They left with steps not done.
     Left,
@@ -307,6 +314,10 @@ pub struct NewHireRecordedStep {
     /// their own due dates.
     #[schema(required = true)]
     pub due_offset_days: Option<i32>,
+    /// The background check test's tolerance, where screening follows it because the workspace
+    /// gave the step no due days of its own.
+    #[serde(skip)]
+    tolerance: Option<i32>,
 }
 
 impl NamesPeople for NewHireRecordedStep {
@@ -376,7 +387,9 @@ pub struct NewHireDateChange {
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NewHireDismissal {
-    pub dismissed_by: PersonRef,
+    /// Null when the source of people corrected the start to one before it was connected.
+    #[schema(required = true)]
+    pub dismissed_by: Option<PersonRef>,
     pub dismissed_at: DateTime<Utc>,
     pub reason: String,
 }
@@ -488,7 +501,7 @@ impl NamesPeople for NewHireRecord {
         people.extend(
             self.dismissals
                 .iter_mut()
-                .map(|dismissal| &mut dismissal.dismissed_by),
+                .filter_map(|dismissal| dismissal.dismissed_by.as_mut()),
         );
         people.extend(
             self.date_changes
@@ -701,6 +714,15 @@ fn left_between_sql(known: &str, start: &str) -> String {
     )
 }
 
+/// SQL: the first day of `person`: the one their source gives, else a day recorded here that is
+/// known. Null when neither is.
+fn known_start_sql(person: &str) -> String {
+    format!(
+        "COALESCE({person}.source_start_on,
+                  CASE WHEN {person}.joined_on_known THEN {person}.joined_on END)"
+    )
+}
+
 /// SQL: new hires of workspace `$1`, dismissed ones too.
 fn hire_select() -> String {
     let added_by = person_sql!("hire.workspace_id", "hire.added_by_member_id");
@@ -779,6 +801,7 @@ async fn find_new_hires(connection: &mut PgConnection, workspace: &str) -> Resul
     correct_start_dates(&mut *connection, workspace).await?;
     let for_good = left_for_good_sql("departure");
     let left_since = left_between_sql("known", "start.day");
+    let first_day = known_start_sql("person");
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO new_hires (workspace_id, person_id, start_on)
          SELECT person.workspace_id, person.id, start.day
@@ -788,7 +811,7 @@ async fn find_new_hires(connection: &mut PgConnection, workspace: &str) -> Resul
           AND source.provider = split_part(person.external_ref, ':', 1)
          CROSS JOIN LATERAL (
              SELECT GREATEST(
-                 CASE WHEN person.joined_on_known THEN person.joined_on END,
+                 {first_day},
                  (SELECT max(departure.rejoined_on)
                   FROM policy_directory_person_departures departure
                   WHERE (departure.workspace_id, departure.person_id)
@@ -829,22 +852,17 @@ async fn find_new_hires(connection: &mut PgConnection, workspace: &str) -> Resul
 }
 
 /// Takes over a start date the source of people corrected, for whoever it listed as a new hire and
-/// who never left. The due dates of their steps move with it, and the change is kept.
+/// who never left. The due dates of their steps move with it, and the change is kept. Someone who
+/// turns out to have worked here before the source was connected is no new hire: their checklist is
+/// dismissed as it stands, and comes back when the source corrects the date again.
 async fn correct_start_dates(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(), AppError> {
-    sqlx::query(
-        "WITH corrected AS (
-             SELECT hire.workspace_id, hire.id, hire.start_on AS from_day, person.joined_on AS to_day
-             FROM new_hires hire
-             JOIN policy_directory_people person
-               ON (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
-             WHERE hire.workspace_id = $1 AND hire.dismissed_at IS NULL
-               AND hire.added_by_member_id IS NULL
-               AND person.external_ref ~ $2 AND person.joined_on_known
-               AND person.joined_on <> hire.start_on
-               AND person.joined_on >= DATE '2000-01-01'
+    let first_day = known_start_sql("person");
+    // Never left, and no other checklist stands for them.
+    let one_start = "hire.workspace_id = $1 AND hire.added_by_member_id IS NULL
+               AND person.external_ref ~ $2
                AND NOT EXISTS (
                    SELECT 1 FROM policy_directory_person_departures departure
                    WHERE (departure.workspace_id, departure.person_id)
@@ -854,7 +872,63 @@ async fn correct_start_dates(
                    SELECT 1 FROM new_hires other
                    WHERE (other.workspace_id, other.person_id) = (hire.workspace_id, hire.person_id)
                      AND other.id <> hire.id AND other.dismissed_at IS NULL
-               )
+               )";
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH known AS (
+             SELECT hire.id
+             FROM new_hires hire
+             JOIN policy_directory_people person
+               ON (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
+             JOIN people_source_first_reads source
+               ON source.workspace_id = person.workspace_id
+              AND source.provider = split_part(person.external_ref, ':', 1)
+             WHERE {one_start} AND hire.dismissed_at IS NULL
+               AND ({first_day} <= source.first_read_on AND hire.start_on > source.first_read_on
+                    -- Found under an earlier source, and there before that one too.
+                    OR {first_day} < hire.start_on AND {first_day} <= (
+                        SELECT min(earliest.first_read_on) FROM people_source_first_reads earliest
+                        WHERE earliest.workspace_id = hire.workspace_id))
+             FOR NO KEY UPDATE OF hire
+         ), closed AS (
+             DELETE FROM new_hire_open_steps step USING known
+             WHERE step.workspace_id = $1 AND step.new_hire_id = known.id
+         )
+         UPDATE new_hires hire
+         SET dismissed_at = statement_timestamp(), dismissed_reason = $3
+         FROM known WHERE hire.workspace_id = $1 AND hire.id = known.id"
+    )))
+    .bind(workspace)
+    .bind(ROSTER_REF_PATTERN)
+    .bind(STARTED_BEFORE_REASON)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE new_hires hire SET dismissed_at = NULL, dismissed_reason = NULL
+         FROM policy_directory_people person
+         JOIN people_source_first_reads source
+           ON source.workspace_id = person.workspace_id
+          AND source.provider = split_part(person.external_ref, ':', 1)
+         WHERE (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
+           AND {one_start}
+           AND hire.dismissed_by_member_id IS NULL AND hire.dismissed_reason = $3
+           AND {first_day} > source.first_read_on"
+    )))
+    .bind(workspace)
+    .bind(ROSTER_REF_PATTERN)
+    .bind(STARTED_BEFORE_REASON)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH corrected AS (
+             SELECT hire.workspace_id, hire.id, hire.start_on AS from_day, {first_day} AS to_day
+             FROM new_hires hire
+             JOIN policy_directory_people person
+               ON (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
+             WHERE {one_start} AND hire.dismissed_at IS NULL
+               AND {first_day} <> hire.start_on
+               AND {first_day} >= DATE '2000-01-01'
              FOR NO KEY UPDATE OF hire
          ), moved AS (
              UPDATE new_hires hire SET start_on = corrected.to_day
@@ -868,8 +942,8 @@ async fn correct_start_dates(
                AND step.removed_at IS NULL
          )
          INSERT INTO new_hire_date_changes (workspace_id, new_hire_id, from_day, to_day)
-         SELECT workspace_id, id, from_day, to_day FROM corrected",
-    )
+         SELECT workspace_id, id, from_day, to_day FROM corrected"
+    )))
     .bind(workspace)
     .bind(ROSTER_REF_PATTERN)
     .execute(connection)
@@ -958,6 +1032,20 @@ async fn team_steps(
     .map_err(errors::database_unavailable)
 }
 
+/// Days after the start date by which the background check test wants the screening done, once the
+/// workspace has said so.
+async fn screening_tolerance(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<i32>, AppError> {
+    let settings = test_settings::resolve(connection, workspace, &BACKGROUND_CHECK_PARAMETERS)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(settings
+        .days(START_DATE_TOLERANCE_DAYS.key)
+        .map(|days| i32::from(days).min(MAX_DUE_OFFSET_DAYS)))
+}
+
 /// How each recorded step is tracked: what the workspace set, or its default.
 async fn recorded_steps(
     connection: &mut PgConnection,
@@ -981,6 +1069,7 @@ async fn recorded_steps(
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
+    let tolerance = screening_tolerance(&mut *connection, workspace).await?;
     let owner = person_sql!("step.workspace_id", "step.owner_member_id");
     let eligible = owner_eligible_sql();
     let rows = sqlx::query_as::<_, RecordedStepRow>(sqlx::AssertSqlSafe(format!(
@@ -1014,7 +1103,12 @@ async fn recorded_steps(
                 owner_eligible: row.and_then(|row| row.owner_eligible),
                 due_offset_days: row
                     .and_then(|row| row.due_offset_days)
+                    .or(tolerance.filter(|_| kind == NewHireStepKind::Screening))
                     .or(kind.default_due_days()),
+                tolerance: tolerance.filter(|_| {
+                    kind == NewHireStepKind::Screening
+                        && row.is_none_or(|row| row.due_offset_days.is_none())
+                }),
             }
         })
         .collect())
@@ -1034,6 +1128,8 @@ struct Live {
     training_completion_ids: Vec<i64>,
     /// The day a complete read showed no device of theirs that meets its settings.
     missing_on: Option<NaiveDate>,
+    /// Whether the screening test exempts them; `None` when that cannot be told.
+    exempt: Option<bool>,
 }
 
 impl Live {
@@ -1048,6 +1144,7 @@ impl Live {
             detail: None,
             training_completion_ids: Vec::new(),
             missing_on: None,
+            exempt: None,
         }
     }
 
@@ -1208,6 +1305,7 @@ fn asked<'a>(rows: impl Iterator<Item = &'a AskedRow>, unassigned_deadline: Naiv
         detail: None,
         training_completion_ids: rows.iter().filter_map(|row| row.completion_id).collect(),
         missing_on: None,
+        exempt: None,
     }
 }
 
@@ -1221,6 +1319,56 @@ struct Screenings {
     accepted: Option<Vec<String>>,
     /// The ID each person has in their source, and their address when nobody else active uses it.
     people: HashMap<i64, (Option<String>, Option<String>)>,
+    /// Whether the test's settings exempt each person, for those it can tell.
+    exempt: HashMap<i64, bool>,
+}
+
+/// Whom of `people` (directory ID, reference in their source, address) the screening test exempts
+/// by role or country. Only a complete roster on which their sources agree tells.
+async fn screening_exemptions(
+    connection: &mut PgConnection,
+    workspace: &str,
+    tokens: &[String],
+    people: &[(i64, Option<String>, Option<String>)],
+) -> Result<HashMap<i64, bool>, AppError> {
+    if tokens.iter().all(|token| token.trim().is_empty()) {
+        return Ok(people.iter().map(|(id, ..)| (*id, false)).collect());
+    }
+    let latest = hr_roster::latest(connection, workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let Some(recorded) = latest.single().filter(|recorded| recorded.roster.complete) else {
+        return Ok(HashMap::new());
+    };
+    let mut by_ref: HashMap<String, Option<bool>> = HashMap::new();
+    let mut by_email: HashMap<String, Option<bool>> = HashMap::new();
+    for person in &recorded.roster.people {
+        let exempt = exempt_from_screening(person, tokens);
+        by_ref.insert(person.source_external_ref(recorded.provider), exempt);
+        for source in &person.sources {
+            by_ref.insert(
+                format!("{}:{}", source.provider.as_str(), source.person_id.trim()),
+                exempt,
+            );
+        }
+        if let Some(email) = person.key(hr_roster::MatchKey::WorkEmail) {
+            // Two people with one address do not tell which of them it is.
+            by_email
+                .entry(email)
+                .and_modify(|known| *known = None)
+                .or_insert(exempt);
+        }
+    }
+    Ok(people
+        .iter()
+        .filter_map(|(id, reference, email)| {
+            let found = reference
+                .as_ref()
+                .and_then(|reference| by_ref.get(reference))
+                .or_else(|| email.as_ref().and_then(|email| by_email.get(email)));
+            Some((*id, (*found?)?))
+        })
+        .collect())
 }
 
 async fn screenings(
@@ -1244,8 +1392,7 @@ async fn screenings(
             .map_err(errors::database_unavailable)?;
     let keys: Vec<(i64, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT person.id,
-                CASE WHEN person.external_ref ~ $3
-                     THEN substr(person.external_ref, strpos(person.external_ref, ':') + 1) END,
+                CASE WHEN person.external_ref ~ $3 THEN person.external_ref END,
                 CASE WHEN NOT EXISTS (
                     SELECT 1 FROM policy_directory_people other
                     WHERE other.workspace_id = $1 AND other.id <> person.id AND other.active
@@ -1257,10 +1404,20 @@ async fn screenings(
     .bind(workspace)
     .bind(people)
     .bind(ROSTER_REF_PATTERN)
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
+    let exempt = screening_exemptions(
+        connection,
+        workspace,
+        &settings
+            .names(EXEMPT_ROLES_OR_COUNTRIES.key)
+            .unwrap_or_default(),
+        &keys,
+    )
+    .await?;
     Ok(Screenings {
+        exempt,
         imported: import.is_some(),
         records: import
             .filter(|(complete, _)| *complete)
@@ -1278,7 +1435,13 @@ async fn screenings(
         }),
         people: keys
             .into_iter()
-            .map(|(id, reference, email)| (id, (reference, email)))
+            .map(|(id, reference, email)| {
+                let in_source = reference
+                    .as_deref()
+                    .and_then(|reference| reference.split_once(':'))
+                    .map(|(_, id)| id.to_owned());
+                (id, (in_source, email))
+            })
             .collect(),
     })
 }
@@ -1294,7 +1457,10 @@ impl Screenings {
                 done: 1,
                 ..Live::missing(NewHireEvidence::Recorded, deadline, 1)
             },
-            Err(reason) => Live::missing(reason, deadline, 1),
+            Err(reason) => Live {
+                exempt: self.exempt.get(&person).copied(),
+                ..Live::missing(reason, deadline, 1)
+            },
         }
     }
 
@@ -1517,6 +1683,7 @@ struct GivenRow {
     step_key: String,
     deadline_on: Option<NaiveDate>,
     missing_seen_on: Option<NaiveDate>,
+    exempt: bool,
     removed_at: Option<DateTime<Utc>>,
     #[sqlx(json(nullable))]
     removed_by: Option<PersonRef>,
@@ -1541,7 +1708,7 @@ async fn given(
 ) -> Result<HashMap<(i64, String), GivenRow>, AppError> {
     let rows = sqlx::query_as::<_, GivenRow>(concat!(
         "SELECT step.new_hire_id, step.step_key, step.deadline_on, step.missing_seen_on,
-                step.removed_at, ",
+                step.exempt, step.removed_at, ",
         person_sql!("step.workspace_id", "step.removed_by_member_id"),
         " AS removed_by
          FROM new_hire_checklist_steps step
@@ -1593,8 +1760,8 @@ async fn date_changes(
 #[derive(FromRow)]
 struct DismissalRow {
     new_hire_id: i64,
-    #[sqlx(json)]
-    dismissed_by: PersonRef,
+    #[sqlx(json(nullable))]
+    dismissed_by: Option<PersonRef>,
     dismissed_at: DateTime<Utc>,
     reason: String,
 }
@@ -1642,6 +1809,23 @@ impl Evidence {
     /// Whether this person was never given a step.
     fn is_new(&self, hire: i64) -> bool {
         !self.given.keys().any(|(id, _)| *id == hire)
+    }
+
+    /// Whether the screening test exempts this person. After their first weeks, or while it cannot
+    /// be told, what was seen last stands.
+    fn exempt(&self, row: &HireRow) -> bool {
+        let seen = self
+            .given
+            .get(&(row.id, NewHireStepKind::Screening.as_str().to_owned()))
+            .map(|given| given.exempt);
+        let live = self
+            .live
+            .get(&(row.id, NewHireStepKind::Screening.as_str()))
+            .and_then(|live| live.exempt);
+        match seen {
+            Some(seen) if row.settled(self.today) => seen,
+            seen => live.or(seen).unwrap_or(false),
+        }
     }
 }
 
@@ -1731,7 +1915,8 @@ fn device(evidence: &DeviceEvidence, person: i64, deadline: NaiveDate) -> Live {
             ..Live::missing(NewHireEvidence::NeedsAttention, deadline, 1)
         };
     }
-    if let Some((detail, read_on)) = standing(DeviceStanding::Meets) {
+    // Another manager's incomplete read may leave out a device that does not meet its settings.
+    if let Some((detail, read_on)) = standing(DeviceStanding::Meets).filter(|_| evidence.complete) {
         return Live {
             completed: Some((read_on, device_on_time(read_on, deadline, None))),
             done: 1,
@@ -1826,6 +2011,10 @@ async fn evidence(
                         .map(|days| deadline_on(row.start_on, days))
                 })
                 .unwrap_or(unassigned);
+            // Nobody is late here whom the background check test still passes.
+            let due = step
+                .tolerance
+                .map_or(due, |days| due.max(deadline_on(row.start_on, days)));
             let found = match step.kind {
                 NewHireStepKind::Policies => {
                     asked(policies_of.get(&row.id).into_iter().flatten(), unassigned)
@@ -1997,6 +2186,11 @@ fn recorded_step(
         item.evidence = NewHireEvidence::Excluded;
         return Some(item);
     }
+    if completed.is_none() && step.kind == NewHireStepKind::Screening && evidence.exempt(row) {
+        item.state = NewHireStepState::NotRequired;
+        item.evidence = NewHireEvidence::Exempt;
+        return Some(item);
+    }
     item.completed_on = completed.map(|(day, _)| day);
     item.state = step_state(
         completed.map(|(_, on_time)| on_time),
@@ -2057,14 +2251,15 @@ fn team_step(evidence: &Evidence, row: &HireRow, step: &TeamStepRow) -> Option<N
     })
 }
 
-/// Where a whole checklist stands. One without a step is not complete: nothing was asked.
+/// Where a whole checklist stands. One without a step is not complete: nothing was asked. One whose
+/// every step turned out not to be required has nothing left to do.
 fn record_state(steps: &[NewHireStep]) -> NewHireState {
     let any = |state: NewHireStepState| steps.iter().any(|step| step.state == state);
     if any(NewHireStepState::LeftOpen) {
         NewHireState::Left
     } else if any(NewHireStepState::Overdue) {
         NewHireState::Overdue
-    } else if any(NewHireStepState::Open) || !steps.iter().any(|step| step.state.is_done()) {
+    } else if any(NewHireStepState::Open) || steps.is_empty() {
         NewHireState::InProgress
     } else if any(NewHireStepState::Late) || steps.iter().any(NewHireStep::removed_overdue) {
         NewHireState::CompletedLate
@@ -2156,14 +2351,13 @@ async fn keep_given(
     connection: &mut PgConnection,
     workspace: &str,
     evidence: &Evidence,
+    rows: &[HireRow],
     records: &[NewHireRecord],
 ) -> Result<(), AppError> {
-    let (mut hires, mut keys, mut deadlines, mut missing) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for record in records {
-        let Ok(hire) = record.id.parse::<i64>() else {
-            continue;
-        };
+    let (mut hires, mut keys, mut deadlines, mut missing, mut exempt) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (row, record) in rows.iter().zip(records) {
+        let hire = row.id;
         for step in record.steps.iter().filter(|step| step.removal.is_none()) {
             hires.push(hire);
             keys.push(step.key.clone());
@@ -2174,23 +2368,27 @@ async fn keep_given(
                     .get(&(hire, step.kind.as_str()))
                     .and_then(|live| live.missing_on),
             );
+            exempt.push(step.kind == NewHireStepKind::Screening && evidence.exempt(row));
         }
     }
     sqlx::query(
         "INSERT INTO new_hire_checklist_steps
-             (workspace_id, new_hire_id, step_key, deadline_on, missing_seen_on)
+             (workspace_id, new_hire_id, step_key, deadline_on, missing_seen_on, exempt)
          SELECT $1, given.*
-         FROM unnest($2::bigint[], $3::text[], $4::date[], $5::date[]) AS given
+         FROM unnest($2::bigint[], $3::text[], $4::date[], $5::date[], $6::boolean[]) AS given
          ON CONFLICT (workspace_id, new_hire_id, step_key) DO UPDATE
          SET missing_seen_on = GREATEST(new_hire_checklist_steps.missing_seen_on,
-                                        EXCLUDED.missing_seen_on)
-         WHERE EXCLUDED.missing_seen_on IS NOT NULL",
+                                        EXCLUDED.missing_seen_on),
+             exempt = EXCLUDED.exempt
+         WHERE EXCLUDED.missing_seen_on IS NOT NULL
+            OR new_hire_checklist_steps.exempt <> EXCLUDED.exempt",
     )
     .bind(workspace)
     .bind(&hires)
     .bind(&keys)
     .bind(&deadlines)
     .bind(&missing)
+    .bind(&exempt)
     .execute(connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -2432,7 +2630,7 @@ async fn settle(
 ) -> Result<(Evidence, Vec<NewHireRecord>), AppError> {
     let evidence = evidence(&mut *connection, workspace, rows).await?;
     let records: Vec<NewHireRecord> = rows.iter().map(|row| build(&evidence, row)).collect();
-    keep_given(&mut *connection, workspace, &evidence, &records).await?;
+    keep_given(&mut *connection, workspace, &evidence, rows, &records).await?;
     keep_results(&mut *connection, workspace, &evidence, rows).await?;
     sync_open_steps(connection, workspace, evidence.today, &records).await?;
     Ok((evidence, records))
@@ -3164,7 +3362,16 @@ pub async fn update_recorded_step(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-        if let Some(days) = input.due_offset_days.or(kind.default_due_days()) {
+        let tolerance = if kind == NewHireStepKind::Screening {
+            screening_tolerance(&mut tx, &member.workspace_id).await?
+        } else {
+            None
+        };
+        if let Some(days) = input
+            .due_offset_days
+            .or(tolerance)
+            .or(kind.default_due_days())
+        {
             move_due_dates(&mut tx, &member, &records, kind.as_str(), days).await?;
         }
     }
@@ -3433,13 +3640,14 @@ pub enum NewHireGap {
 
 /// SQL: the [`NewHireGap`] of population row `r` of a "people who joined" population.
 pub fn gap_sql() -> String {
+    let first_day = known_start_sql("person");
     format!(
         "(SELECT CASE
                  WHEN person.external_ref IS NULL OR person.external_ref !~ '{ROSTER_REF_PATTERN}'
                      THEN 'not_from_source'
-                 WHEN source.first_read_on IS NULL OR person.joined_on <= source.first_read_on
+                 WHEN source.first_read_on IS NULL OR COALESCE({first_day}, person.joined_on) <= source.first_read_on
                      THEN 'before_source'
-                 WHEN NOT person.joined_on_known THEN 'start_unknown'
+                 WHEN {first_day} IS NULL THEN 'start_unknown'
                  WHEN NOT person.active THEN 'left'
                  WHEN account.role NOT IN ('operator', 'participant') OR EXISTS (
                      SELECT 1 FROM policy_directory_exclusions exclusion
@@ -3458,6 +3666,11 @@ pub fn gap_sql() -> String {
           WHERE person.workspace_id = r.workspace_id AND 'person:' || person.id = r.item_key)"
     )
 }
+
+/// The reason a checklist is closed with when the source of people corrects the start date to one
+/// before it was connected.
+const STARTED_BEFORE_REASON: &str =
+    "The corrected start date is before the source of people was connected";
 
 /// The reason a checklist is closed with when its account turns out to be no person.
 const NOT_A_PERSON_REASON: &str = "The account is not a person";
@@ -3633,6 +3846,7 @@ fn evidence_text(step: &NewHireStep) -> String {
         NewHireEvidence::NothingAssigned => "Nothing assigned to them".to_owned(),
         NewHireEvidence::Unreadable => "The last read of the source was incomplete".to_owned(),
         NewHireEvidence::NotSetUp => "No source connected".to_owned(),
+        NewHireEvidence::Exempt => "Exempt in the background check test".to_owned(),
         NewHireEvidence::Excluded => "Excluded from policies and trainings".to_owned(),
     }
 }

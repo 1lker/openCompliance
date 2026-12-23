@@ -21,6 +21,10 @@ const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const OFFBOARDING: &str = "/api/program/offboarding";
 const NEW_HIRES: &str = "/api/program/new-hires";
 const GOOGLE_RULE: &str = "google-workspace.leavers-suspended";
+const BACKGROUND_CHECK_RULE: &str = "people-joins-background-check-before-start";
+const AWS_RULE: &str = "aws-identity-center-leavers-deactivated";
+/// An AWS account read beside the connection's own one.
+const ADDED_AWS_ACCOUNT: &str = "444455556666";
 
 struct Fixture {
     pool: PgPool,
@@ -174,6 +178,34 @@ fn at(day: NaiveDate, hours: i64) -> DateTime<Utc> {
 }
 
 impl Fixture {
+    /// Brings the directory in line with an HR roster that lists Noor with this first day.
+    async fn sync_noor(&self, start: NaiveDate) {
+        let roster = json!({ "asOf": Utc::now(), "complete": true, "people": [{
+            "id": "3", "status": "active", "sourceStatus": "ACTIVE", "startDate": start,
+            "endDate": null, "workEmail": "noor@example.com", "managerId": null,
+            "department": "Engineering", "title": "Engineer",
+        }]});
+        sqlx::query(
+            "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+             VALUES ($1, 'rippling', statement_timestamp(), true, $2)
+             ON CONFLICT (workspace_id, provider) DO UPDATE SET roster = EXCLUDED.roster",
+        )
+        .bind(&self.workspace)
+        .bind(roster)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        let (status, body) = self
+            .post(
+                "/api/program/policy-audience/people/sync",
+                &self.priya,
+                "priya",
+                json!({ "requestId": format!("sync-{start}") }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
     async fn get(&self, path: &str, cookie: &str) -> (StatusCode, Value) {
         let (status, bytes) = send(&self.app, Method::GET, path, cookie, None).await;
         (status, json_of(&bytes))
@@ -275,7 +307,7 @@ impl Fixture {
             "INSERT INTO connector_check_records
                  (workspace_id, check_id, provider, rule_id, rule_version, target_id, target_name,
                   coverage, coverage_reasons, record)
-             VALUES ($1, $2, $6, $3, $3 || '@2', 'C0example', 'example.com', $4, $5,
+             VALUES ($1, $2, $6, $3, $3 || '@2', $7, 'example.com', $4, $5,
                      '{}'::jsonb)",
         )
         .bind(&self.workspace)
@@ -288,6 +320,11 @@ impl Fixture {
             vec!["pagination_gap".to_owned()]
         })
         .bind(provider)
+        .bind(if provider == "aws" {
+            ADDED_AWS_ACCOUNT
+        } else {
+            "C0example"
+        })
         .execute(&self.pool)
         .await
         .unwrap();
@@ -336,6 +373,30 @@ async fn an_incomplete_run_proves_nothing() {
         .leaver("Ines Duarte", "1003", "ines@example.com", left_on)
         .await;
     fixture.run(at(left_on, 1), false, &[(3, "1003")]).await;
+    // An added AWS account is no further system to confirm: the record could never be complete.
+    fixture
+        .connector_run(at(left_on, 1), true, "aws", AWS_RULE, &[])
+        .await;
+    let systems = async || {
+        let record = fixture.record(departure).await;
+        let items = record["items"].as_array().unwrap();
+        items
+            .iter()
+            .filter(|item| item["kind"] == "connector")
+            .count()
+    };
+    assert_eq!(systems().await, 2);
+    sqlx::query(
+        "INSERT INTO aws_accounts
+             (workspace_id, account_id, name, role_arn, external_id, added_by_member_id)
+         VALUES ($1, $2, 'Production', 'arn:aws:iam::' || $2 || ':role/read', 'external', 'priya')",
+    )
+    .bind(&fixture.workspace)
+    .bind(ADDED_AWS_ACCOUNT)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(systems().await, 1);
 
     let record = fixture.record(departure).await;
     let item = google_item(&record);
@@ -646,14 +707,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     .execute(&f.pool)
     .await
     .unwrap();
-    sqlx::query(
-        "UPDATE policy_directory_people SET joined_on = joined_on - 1
-         WHERE workspace_id = $1 AND email = 'noor@example.com'",
-    )
-    .bind(&f.workspace)
-    .execute(&f.pool)
-    .await
-    .unwrap();
+    f.sync_noor(today() - Days::new(11)).await;
     f.get(NEW_HIRES, &f.priya).await;
     let (_, body) = f.get(&record, &f.priya).await;
     let step = |body: &Value, key: &str| {
@@ -676,6 +730,44 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
         "{body}"
     );
     assert_eq!(body["record"]["dateChanges"].as_array().unwrap().len(), 1);
+
+    // A date the source shows to be before it was connected takes them off the list until it is
+    // corrected again. The day a member recorded is never replaced.
+    f.sync_noor(first_read - Days::new(900)).await;
+    let (_, page) = f.get(NEW_HIRES, &f.priya).await;
+    assert_eq!(page["total"], 1, "{page}");
+    f.sync_noor(today() - Days::new(11)).await;
+    f.get(NEW_HIRES, &f.priya).await;
+    let recorded: NaiveDate = sqlx::query_scalar(
+        "SELECT joined_on FROM policy_directory_people
+         WHERE workspace_id = $1 AND email = 'noor@example.com'",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, today() - Days::new(10));
+
+    // Whoever the background check test exempts is not asked for a screening.
+    sqlx::query(
+        "INSERT INTO test_settings (workspace_id, rule_id, parameter, value, set_by_member_id)
+         VALUES ($1, $2, 'exempt_roles_or_countries',
+                 '{\"kind\":\"names\",\"names\":[\"role:engineer\"]}', 'priya')",
+    )
+    .bind(&f.workspace)
+    .bind(BACKGROUND_CHECK_RULE)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (_, body) = f.get(&record, &f.priya).await;
+    let exempt = step(&body, "screening");
+    assert_eq!(exempt["state"], "not_required", "{body}");
+    assert_eq!(exempt["evidence"], "exempt", "{body}");
+    sqlx::query("DELETE FROM test_settings WHERE workspace_id = $1")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
 
     // Turning an overdue step off does not hide that it was asked and overdue.
     let (status, body) = f

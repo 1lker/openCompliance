@@ -683,6 +683,7 @@
   "managementReviewNavigation": "Navegación de la revisión por la dirección",
   "managementReview": "Revisión por la dirección",
   "managementReviewMarkedComplete": "Revisión por la dirección marcada como completada.",
+  "dateAfterToday": "La fecha no puede ser posterior a hoy (UTC).",
   "completeRequiredReviewTopicsFirst": "Complete primero los temas de revisión obligatorios",
   "addressEachRequiredTopicOrMarkItNot": "Antes de finalizar, trate cada tema obligatorio o márquelo como no aplicable indicando el motivo.",
   "cannotMarkManagementReviewComplete": "No se puede marcar la revisión por la dirección como completada",

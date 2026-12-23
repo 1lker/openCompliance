@@ -127,7 +127,10 @@ function changesOf(record: NewHireRecord): { key: string; at: string; title: str
       key: `dismissal-${dismissal.dismissedAt}`,
       at: dismissal.dismissedAt,
       title: translate("newHires.takenOff"),
-      facts: [<bdi key="reason">{dismissal.reason}</bdi>, personFact(dismissal.dismissedBy)],
+      // The source of people corrected the start to one before it was connected.
+      facts: dismissal.dismissedBy
+        ? [<bdi key="reason">{dismissal.reason}</bdi>, personFact(dismissal.dismissedBy)]
+        : [translate("newHires.startedBefore"), translate("newHires.bySource")],
     })),
   ].sort((a, b) => a.at.localeCompare(b.at));
 }

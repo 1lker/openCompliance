@@ -96,8 +96,10 @@ pub(super) async fn read_clause_register_counts(
 ) -> Result<ClauseRegisterCounts, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH registers AS (
-            SELECT kind, count(*) AS total FROM isms_register_revisions
-            WHERE workspace_id = $1 AND revision = 1 GROUP BY kind
+            SELECT kind, count(*) AS total FROM (
+                SELECT DISTINCT ON (record_id) kind, status FROM isms_register_revisions
+                WHERE workspace_id = $1 ORDER BY record_id, revision DESC
+            ) latest WHERE status <> 'retired' GROUP BY kind
          )
          SELECT
             COALESCE((SELECT total FROM registers WHERE kind = 'context'), 0) AS context_count,

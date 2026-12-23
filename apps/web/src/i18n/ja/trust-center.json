@@ -47,6 +47,7 @@
     "asked": "申請日",
     "approve": "承認",
     "approveFor": "{{name}}の申請を承認",
+    "withdrawn": "申請された文書はすべて公開が取り下げられているため、この申請は不承認にすることしかできません。",
     "more": "{{name}}のその他の操作",
     "decline": "不承認にする",
     "actions": "{{name}}の操作",
@@ -297,7 +298,13 @@
     "replace": "公開版を差し替えるには「証拠」でこの文書の新版をアップロードしてください。",
     "openEvidence": "「証拠」で開く",
     "renamed": "「{{documentTitle}}」（第{{version}}版、{{fileName}}）の分類は「{{classificationLabel}}」です。「{{publicTitle}}」として公開すると、トラストセンターのリンクを持つ人は誰でもダウンロードできます。後で公開を取り下げられます。",
-    "disclosure": "「{{documentTitle}}」（第{{version}}版、{{fileName}}）の分類は「{{classificationLabel}}」です。トラストセンターのリンクを持つ人は誰でもダウンロードできます。後で公開を取り下げられます。"
+    "disclosure": "「{{documentTitle}}」（第{{version}}版、{{fileName}}）の分類は「{{classificationLabel}}」です。トラストセンターのリンクを持つ人は誰でもダウンロードできます。後で公開を取り下げられます。",
+    "onRequest": {
+      "confirm": "分類が「{{classification}}」の文書を申請制で公開しますか？",
+      "action": "申請制で公開",
+      "renamed": "「{{documentTitle}}」（第{{version}}版、{{fileName}}）の分類は「{{classificationLabel}}」です。「{{publicTitle}}」として公開します。トラストセンターに掲載され、申請が承認された人だけがダウンロードできます。後で公開を取り下げられます。",
+      "disclosure": "「{{documentTitle}}」（第{{version}}版、{{fileName}}）の分類は「{{classificationLabel}}」です。トラストセンターに掲載され、申請が承認された人だけがダウンロードできます。後で公開を取り下げられます。"
+    }
   },
   "filter": {
     "all": "すべて",
@@ -436,6 +443,7 @@
     "updates": "更新情報"
   },
   "failure": {
+    "changedSince": "開いた後にこのドキュメントが変更されました。何も保存されていません。内容を確認してから、もう一度お試しください。",
     "decided": "この申請は判断済みです。最新の一覧を表示しています。",
     "ended": "アクセス期間は終了しました。新しい申請を承認してください。",
     "changed": "申請が変更されました。最新の一覧を表示しています。",

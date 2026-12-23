@@ -383,7 +383,7 @@ pub(crate) struct ActivityEvent {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     pub(crate) disclosure_acknowledgement: Option<ActivityDisclosureAcknowledgement>,
-    /// What changed in an in-place `trust_center_document_updated` event (title, summary, or version).
+    /// What changed in an in-place `trust_center_document_updated` event (title, summary, version, or access).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     #[sqlx(json(nullable))]
@@ -405,12 +405,13 @@ pub(crate) enum TrustCenterDocumentChangedField {
     Title,
     Summary,
     Version,
+    Access,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ActivityTrustCenterDocumentUpdate {
-    /// Which fields changed in the in-place update (`title`, `summary`, or `version`).
+    /// Which fields changed in the in-place update (`title`, `summary`, `version`, or `access`).
     pub(crate) changed_fields: Vec<TrustCenterDocumentChangedField>,
     /// The previously published evidence document version when `version` changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]

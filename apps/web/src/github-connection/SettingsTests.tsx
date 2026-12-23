@@ -54,6 +54,7 @@ const reasonText: Record<CoverageReason, string> = {
   get setting_not_set() { return connectorText("providers.github.aTestSettingIsNotSetSetIt"); },
   get overlapping_settings() { return connectorText("providers.github.testSettingsOverlapMakeThemDisjointOnThis"); },
   get no_people_roster() { return connectorText("connectors.noPeopleRoster"); },
+  get not_stated() { return connectorText("connectors.notStated"); },
 };
 
 /** Why a result is insufficient, in the words the person acts on. */

@@ -252,6 +252,7 @@
       "not_accepted": "Das Ergebnis der Prüfung gehört nicht zu den akzeptierten",
       "outcomes_not_set": "Geprüft. Legen Sie im Test zur Hintergrundprüfung die akzeptierten Ergebnisse fest",
       "not_decided": "Die Prüfungsdaten lassen keine Aussage zu",
+      "exempt": "Im Test zur Hintergrundprüfung ausgenommen",
       "before_start": "Vor dem Eintritt bestätigt. Senden Sie die Richtlinie erneut"
     },
     "step": {
@@ -319,6 +320,7 @@
     "dueChanged": "Fälligkeit geändert: {{item}}",
     "fromTo": "Von {{from}} auf {{to}}",
     "bySource": "Von Ihrer Personenquelle korrigiert",
+    "startedBefore": "Das korrigierte Startdatum liegt vor der Verbindung Ihrer Personenquelle",
     "takenOff": "Aus den Neueinstellungen entfernt",
     "couldNotLoadOne": "Diese Checkliste konnte nicht geladen werden.",
     "ownChecklist": "Sie können Ihre eigene Checkliste nicht entfernen. Bitten Sie eine andere Person darum.",

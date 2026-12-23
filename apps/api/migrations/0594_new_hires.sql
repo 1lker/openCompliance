@@ -47,6 +47,9 @@ UPDATE policy_directory_people
 SET joined_on_known = false
 WHERE joined_on = (created_at AT TIME ZONE 'UTC')::date;
 ALTER TABLE policy_directory_people ALTER COLUMN joined_on_known SET DEFAULT false;
+-- The first day the source of people gives. It stands beside `joined_on`, which a member may have
+-- typed and which trainings and the audit's list of joiners go by.
+ALTER TABLE policy_directory_people ADD COLUMN source_start_on date;
 
 -- A person whose first weeks are tracked. Found in a source of people, or added by a member. One
 -- that is not a new hire after all is dismissed, never deleted, so it is not found again.
@@ -59,11 +62,13 @@ CREATE TABLE new_hires (
     added_by_member_id text CHECK (btrim(added_by_member_id) <> ''),
     recorded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     dismissed_at timestamptz,
+    -- Null when the source of people corrected the start to one before it was connected.
     dismissed_by_member_id text,
     dismissed_reason text CHECK (btrim(dismissed_reason) <> '' AND length(dismissed_reason) <= 500),
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, person_id) REFERENCES policy_directory_people (workspace_id, id),
-    CHECK (num_nonnulls(dismissed_at, dismissed_by_member_id, dismissed_reason) IN (0, 3))
+    CHECK (num_nonnulls(dismissed_at, dismissed_reason) IN (0, 2)),
+    CHECK (dismissed_by_member_id IS NULL OR dismissed_at IS NOT NULL)
 );
 CREATE UNIQUE INDEX new_hires_standing ON new_hires (workspace_id, person_id, start_on)
     WHERE dismissed_at IS NULL;
@@ -166,6 +171,8 @@ CREATE TABLE new_hire_checklist_steps (
     asked_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     -- The latest day a device manager could be read and showed no device that meets its settings.
     missing_seen_on date,
+    -- Whether the screening test's settings exempted them in their first weeks.
+    exempt boolean NOT NULL DEFAULT false,
     removed_at timestamptz,
     removed_by_member_id text,
     PRIMARY KEY (workspace_id, new_hire_id, step_key),

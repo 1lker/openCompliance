@@ -84,12 +84,54 @@ pub(super) fn policy_link_email(
 }
 
 /// One line of a digest: a title and its due date. Nothing else from the record is kept.
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DigestLine {
     title: String,
     due_on: NaiveDate,
     overdue: bool,
+    /// Whether the title is a leaver's name. Not known for a line stored before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    leaver: Option<bool>,
+    /// Whether the title is a new hire's name.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    new_hire: bool,
+}
+
+impl DigestLine {
+    /// The title on a channel that people other than the recipient read.
+    fn shared_title(&self) -> &str {
+        if self.new_hire {
+            return if self.overdue {
+                NEW_HIRE_OVERDUE
+            } else {
+                "A new hire step is due soon"
+            };
+        }
+        match (self.leaver, self.overdue) {
+            (Some(false), _) => &self.title,
+            (Some(true), _) => OFFBOARDING_OVERDUE,
+            (None, true) => "Overdue item",
+            (None, false) => "Item due soon",
+        }
+    }
+}
+
+/// How a message about an overdue leaver starts; the leaver's name follows.
+pub(crate) const OFFBOARDING_OVERDUE: &str = "Offboarding is overdue";
+
+/// How a message about a new hire's overdue step starts; the new hire's name follows.
+pub(crate) const NEW_HIRE_OVERDUE: &str = "A new hire step is overdue";
+
+/// The text without the name of an overdue leaver or a new hire.
+fn without_name(text: &str) -> &str {
+    [OFFBOARDING_OVERDUE, NEW_HIRE_OVERDUE]
+        .into_iter()
+        .find(|start| {
+            text.strip_prefix(start)
+                .is_some_and(|name| name.starts_with(" for "))
+        })
+        .unwrap_or(text)
 }
 
 /// One update a member chose to get in their digest: what happened, and where to see it.
@@ -105,7 +147,7 @@ fn is_zero(value: &i64) -> bool {
 }
 
 /// What a delivery says. Stored with the delivery so a retry sends the same message.
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Message {
     #[serde(rename_all = "camelCase")]
@@ -195,12 +237,32 @@ impl Message {
                     title: item.title,
                     due_on: item.due_on,
                     overdue: item.overdue,
+                    leaver: Some(item.leaver),
+                    new_hire: item.new_hire,
                 })
                 .collect(),
             more: work.more,
             updates,
             more_updates,
         })
+    }
+
+    /// Leaves out the names of leavers and new hires, for a channel that people other than the recipient read.
+    pub(crate) fn shared(&self) -> Self {
+        let mut message = self.clone();
+        match &mut message {
+            Self::Update { headline, .. } => *headline = without_name(headline).to_owned(),
+            Self::WorkDigest { lines, updates, .. } => {
+                for line in lines {
+                    line.title = line.shared_title().to_owned();
+                }
+                for update in updates {
+                    update.text = without_name(&update.text).to_owned();
+                }
+            }
+            _ => {}
+        }
+        message
     }
 
     /// The line a digest lists for this message when the member chose to get it there.
@@ -551,7 +613,16 @@ impl Message {
                 updates,
                 more_updates,
             } => {
-                payload["items"] = json!(lines);
+                payload["items"] = lines
+                    .iter()
+                    .map(|line| {
+                        json!({
+                            "title": line.title,
+                            "dueOn": line.due_on,
+                            "overdue": line.overdue,
+                        })
+                    })
+                    .collect();
                 payload["more"] = json!(more);
                 if !updates.is_empty() {
                     payload["updates"] = json!(
@@ -667,8 +738,8 @@ impl Message {
     /// Microsoft Teams Workflows (Power Automate) Adaptive Card v1.4 envelope. Never emits the
     /// retired legacy Office 365 Connector `MessageCard` format.
     pub fn teams(&self, origin: &str, workspace: &str) -> Vec<u8> {
-        let title = sanitize_single_line(&self.title());
-        let summary = sanitize_single_line(&self.summary());
+        let title = escape_card_markdown(&sanitize_single_line(&self.title()));
+        let summary = escape_card_markdown(&sanitize_single_line(&self.summary()));
         let link = self.link(origin);
         json!({
             "type": "message",
@@ -756,6 +827,18 @@ fn escape_slack_mrkdwn(value: &str) -> String {
             '>' => escaped.push_str("&gt;"),
             _ => escaped.push(ch),
         }
+    }
+    escaped
+}
+
+/// An Adaptive Card text block renders Markdown, so a record's title could otherwise draw a link.
+fn escape_card_markdown(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        if matches!(ch, '\\' | '[' | ']' | '*' | '_' | '`') {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
     }
     escaped
 }

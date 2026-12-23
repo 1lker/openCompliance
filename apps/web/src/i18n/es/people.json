@@ -258,6 +258,7 @@
       "not_accepted": "El resultado de la verificación no está entre los aceptados",
       "outcomes_not_set": "Verificado. Elija los resultados aceptados en la prueba de verificación de antecedentes",
       "not_decided": "Los registros de verificación no permiten decidirlo",
+      "exempt": "Exento en la prueba de verificación de antecedentes",
       "before_start": "Confirmada antes de su incorporación. Envíe la política de nuevo"
     },
     "step": {
@@ -326,6 +327,7 @@
     "dueChanged": "Fecha límite cambiada: {{item}}",
     "fromTo": "Del {{from}} al {{to}}",
     "bySource": "Corregida por su origen de personas",
+    "startedBefore": "La fecha de inicio corregida es anterior a la conexión de su origen de personas",
     "takenOff": "Quitado de nuevas incorporaciones",
     "couldNotLoadOne": "No se pudo cargar esta lista.",
     "ownChecklist": "No puede quitar su propia lista. Pídaselo a otra persona.",

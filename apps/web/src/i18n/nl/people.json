@@ -252,6 +252,7 @@
       "not_accepted": "De uitkomst van de screening wordt niet geaccepteerd",
       "outcomes_not_set": "Gescreend. Kies de geaccepteerde uitkomsten in de test voor achtergrondscreening",
       "not_decided": "De screeninggegevens geven geen uitsluitsel",
+      "exempt": "Vrijgesteld in de test voor achtergrondscreening",
       "before_start": "Bevestigd vóór de start. Verstuur het beleid opnieuw"
     },
     "step": {
@@ -319,6 +320,7 @@
     "dueChanged": "Deadline gewijzigd: {{item}}",
     "fromTo": "Van {{from}} naar {{to}}",
     "bySource": "Gecorrigeerd door je personenbron",
+    "startedBefore": "De gecorrigeerde startdatum ligt vóór de koppeling van je personenbron",
     "takenOff": "Uit nieuwe medewerkers verwijderd",
     "couldNotLoadOne": "Deze checklist kon niet worden geladen.",
     "ownChecklist": "Je kunt je eigen checklist niet verwijderen. Vraag het aan iemand anders.",

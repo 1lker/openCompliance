@@ -58,9 +58,9 @@ function takeFromLocation(key: string): string | undefined {
 }
 
 /** Why an identity sign-in came back to the sign-in screen without a session. */
-export type SignInReturn = "not_a_member" | "invitation_invalid" | "provider_failed" | "provider_no_member";
+export type SignInReturn = "not_a_member" | "invitation_invalid" | "not_finished" | "provider_failed" | "provider_no_member";
 
-const SIGN_IN_RETURNS: readonly string[] = ["not_a_member", "invitation_invalid", "provider_failed", "provider_no_member"];
+const SIGN_IN_RETURNS: readonly string[] = ["not_a_member", "invitation_invalid", "not_finished", "provider_failed", "provider_no_member"];
 
 export function signInReturnReason(search: string): SignInReturn | undefined {
   const reason = new URLSearchParams(search).get("signIn");

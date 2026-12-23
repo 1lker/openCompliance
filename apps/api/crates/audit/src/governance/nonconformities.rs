@@ -17,7 +17,8 @@ use utoipa::ToSchema;
 
 use super::{
     PinTarget, ReadRecordQuery, ReadScope, Reader, RevisionQuery, WriteBinding, record_event,
-    request_digest, resolve_detail_read, reviewed_by, today_utc, valid_date, valid_opt_date,
+    request_digest, require_done_by_today, resolve_detail_read, reviewed_by, today_utc, valid_date,
+    valid_opt_date,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -28,7 +29,7 @@ use crate::{
         LATEST_CONTROL_REVISION, PAGE_SIZE, date_overdue,
         handover::{self, HandedOver, HandoverNote},
     },
-    errors::{self, conflict, invalid, not_found},
+    errors::{self, conflict, invalid, invalid_code, not_found},
     limits::{TEXT_MAX, TITLE_MAX},
     people::{self, NamesPeople, PersonRef, person_json},
     remediation_tasks::{
@@ -558,6 +559,10 @@ pub struct RecordEffectivenessReview {
     pub member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
+    /// The revision the reviewer read; a review of a corrective action that was revised since is refused.
+    #[schema(required = true, value_type = i32, minimum = 1)]
+    #[serde(default)]
+    pub expected_revision: Option<i32>,
     pub reviewed_on: NaiveDate,
     pub outcome: EffectivenessOutcome,
     pub notes: String,
@@ -2702,6 +2707,13 @@ pub async fn record_effectiveness_review(
         if current.status == NonconformityStatus::Closed {
             return Err(conflict(ErrorCode::NonconformityAlreadyClosed));
         }
+        let read = input
+            .expected_revision
+            .ok_or_else(|| invalid_code(ErrorCode::ExpectedRevisionRequired))?;
+        if read != current.revision {
+            return Err(conflict(ErrorCode::RevisionChanged));
+        }
+        require_done_by_today(&mut tx, input.reviewed_on, ErrorCode::ReviewedOnInFuture).await?;
         // Acceptance 3: effectiveness review MUST be performed by someone other than the owner.
         if member.member_id == current.owner_member_id {
             return Err(conflict(ErrorCode::SamePersonEffectivenessReview));

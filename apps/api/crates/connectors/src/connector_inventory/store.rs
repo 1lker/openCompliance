@@ -209,6 +209,25 @@ pub async fn set_connected(
     connected: bool,
     member: &str,
 ) -> Result<(), sqlx::Error> {
+    if connected {
+        // What was read before the disconnect counts no more: the connection may now read another
+        // account. A disconnect of this same transaction only clears removed settings, which
+        // `saved_settings::record_removal` records.
+        sqlx::query(
+            "INSERT INTO connector_settings_removals
+                 (workspace_id, provider, removed_at, removed_by_member_id, restored_at)
+             SELECT workspace_id, provider, disconnected_at, disconnected_by_member_id,
+                    statement_timestamp()
+             FROM connector_inventory
+             WHERE workspace_id = $1 AND provider = $2
+               AND disconnected_at < transaction_timestamp()
+             ON CONFLICT (workspace_id, provider, removed_at) DO NOTHING",
+        )
+        .bind(workspace)
+        .bind(provider.as_str())
+        .execute(&mut *connection)
+        .await?;
+    }
     sqlx::query(
         "UPDATE connector_inventory
          SET disconnected_at = CASE WHEN $3 THEN NULL ELSE statement_timestamp() END,
@@ -386,10 +405,11 @@ pub(crate) async fn run_times(
         Provider::Aws => {
             "SELECT
                 (SELECT max(finished_at) FROM aws_runs WHERE workspace_id = $1) AS last_attempt_at,
-                (SELECT max(finished_at) FROM aws_runs WHERE workspace_id = $1 AND complete)
+                (SELECT max(finished_at) FROM aws_runs
+                 WHERE workspace_id = $1 AND COALESCE(collection_complete, complete))
                     AS last_complete_run_at,
-                (SELECT complete FROM aws_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1)
-                    AS last_run_complete,
+                (SELECT COALESCE(collection_complete, complete) FROM aws_runs
+                 WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 (SELECT next_due_at FROM aws_check_schedules WHERE workspace_id = $1 AND enabled)
                     AS next_run_at"
         }

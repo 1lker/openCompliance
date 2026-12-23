@@ -21,14 +21,24 @@ export function PersonCell({ person, label }: { person: PersonRecord; label: str
 const SHOWN_CODES = 2;
 
 /** Requirement codes in a list's column: each on its own small tag, then how many more there are. */
-export function CodeTags({ codes }: { codes: readonly string[] }) {
-  const more = codes.length - SHOWN_CODES;
+export function CodeTags({ codes, max = SHOWN_CODES, isWrapping = false }: {
+  codes: readonly string[];
+  max?: number;
+  /** The tags take as many lines as they need: a record's facts, not a list's cell. */
+  isWrapping?: boolean;
+}) {
+  const more = codes.length - max;
   return (
-    <span className="oc-code-tags">
-      {codes.slice(0, SHOWN_CODES).map((code) => <span key={code} className="oc-code-tag">{code}</span>)}
+    <span className="oc-code-tags" data-wraps={isWrapping || undefined}>
+      {codes.slice(0, max).map((code) => <span key={code} className="oc-code-tag">{code}</span>)}
       {more > 0 && <span className="oc-code-more">+{formatCount(more)}</span>}
     </span>
   );
+}
+
+/** One fact in a record's column with what belongs to it under it, each on its own line; the empty ones are left out. */
+export function FactLines({ lines }: { lines: readonly ReactNode[] }) {
+  return <span className="oc-fact-lines">{lines.map((line, index) => line && <span key={index}>{line}</span>)}</span>;
 }
 
 /** A person as a list row's title: initials, then the name. */

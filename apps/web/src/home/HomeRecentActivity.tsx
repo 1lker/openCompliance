@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   eventActor,
   eventPerson,
+  namesAffectedMember,
   systemActorLabel,
   namedTargets,
   type NamedTarget,
@@ -169,7 +170,7 @@ function activityText(
   }
 
   // Membership and audit-team events name the affected person as their object.
-  if (event.actorMemberId !== null) {
+  if (namesAffectedMember(event)) {
     const subject = resolvePersonName(eventPerson(event.member, event.memberId), roster);
     // The first administrator adds themselves when they set the workspace up; never "Ada added Ada".
     if (event.memberId === event.actorMemberId) {

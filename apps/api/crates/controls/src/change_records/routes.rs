@@ -28,8 +28,9 @@ use super::{
         CloseChangeRequest, CreateChangeRecord, DetailQuery, ImplementChangeRequest,
         ListChangesQuery, RejectChangeRequest, ReturnChangeToDraftRequest, SubmitChangeRequest,
         SystemsQuery, UpdateChangeRecord, UpdateChangeSettings, ValidChangeFields,
-        emergency_due_at, optional_bounded_text, sha256_digest, valid_day, valid_timestamp,
-        validate_change_fields, validate_evidence_document_ids, validate_request_id,
+        emergency_due_at, has_happened, optional_bounded_text, sha256_digest, valid_day,
+        valid_timestamp, validate_change_fields, validate_evidence_document_ids,
+        validate_request_id,
     },
     store::{
         ChangeProjection, LockedChangeForEdit, ViewerScope, append_history, approver_visible_sql,
@@ -40,6 +41,7 @@ use super::{
         record_activity, require_system_in_workspace, resolve_evidence_documents,
         reviewer_sampled_sql, self_approval_refused, self_rejection_refused, viewer_scope,
     },
+    tell,
 };
 
 #[utoipa::path(
@@ -459,6 +461,14 @@ pub async fn create(
                     Some(id),
                 )
                 .await?;
+                tell::approvers(
+                    &mut tx,
+                    &member.workspace_id,
+                    &member.member_id,
+                    id,
+                    &request_id,
+                )
+                .await?;
             }
             (StatusCode::CREATED, id)
         }
@@ -759,6 +769,14 @@ pub async fn submit(
             Some(change_id),
         )
         .await?;
+        tell::approvers(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            change_id,
+            &request_id,
+        )
+        .await?;
     }
 
     let change = fetch_change_for_member(&mut tx, &member, locked.id).await?;
@@ -890,6 +908,13 @@ pub async fn approve(
     )
     .await?
     {
+        // A repeat of a recorded decision is answered above, also when it names no version.
+        let expected_updated_at = input
+            .expected_updated_at
+            .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+        if expected_updated_at != locked.updated_at {
+            return Err(conflict(ErrorCode::RevisionChanged));
+        }
         let next_state = match (locked.change_type, locked.state, locked.approved_at) {
             (_, ChangeState::AwaitingApproval, None) => ChangeState::Approved,
             (ChangeType::Emergency, ChangeState::Implemented, None) => ChangeState::Implemented,
@@ -937,6 +962,7 @@ pub async fn approve(
             Some(change_id),
         )
         .await?;
+        tell::requester(&mut tx, &member, change_id, &request_id).await?;
     }
 
     let mut change = fetch_change(
@@ -993,6 +1019,13 @@ pub async fn reject(
     )
     .await?
     {
+        // A repeat of a recorded decision is answered above, also when it names no version.
+        let expected_updated_at = input
+            .expected_updated_at
+            .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+        if expected_updated_at != locked.updated_at {
+            return Err(conflict(ErrorCode::RevisionChanged));
+        }
         let is_unapproved_implemented_emergency = locked.change_type == ChangeType::Emergency
             && locked.state == ChangeState::Implemented
             && locked.approved_at.is_none();
@@ -1051,6 +1084,7 @@ pub async fn reject(
             Some(change_id),
         )
         .await?;
+        tell::requester(&mut tx, &member, change_id, &request_id).await?;
     }
 
     let mut change = fetch_change(
@@ -1094,6 +1128,9 @@ pub async fn implement(
     let Json(input) = payload.map_err(|_| invalid())?;
     let request_id = validate_request_id(&input.request_id)?;
     let actual_at = valid_timestamp(input.actual_at)?;
+    if !has_happened(actual_at, Utc::now()) {
+        return Err(invalid());
+    }
     let notes = optional_bounded_text(input.notes.as_deref(), TEXT_MAX)?;
     let doc_ids = validate_evidence_document_ids(&input.evidence_document_ids)?;
     let digest = sha256_digest(
@@ -1235,6 +1272,17 @@ pub async fn implement(
             Some(change_id),
         )
         .await?;
+        // Approvers were already asked about a change that was submitted first.
+        if locked.state == ChangeState::Draft {
+            tell::approvers(
+                &mut tx,
+                &member.workspace_id,
+                &member.member_id,
+                change_id,
+                &request_id,
+            )
+            .await?;
+        }
     }
 
     let mut change = fetch_change(

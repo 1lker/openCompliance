@@ -1,6 +1,7 @@
 //! Tells the side an audit request now waits on: its owner, or program management while nobody
 //! who may answer owns it, or the audit team once it may work in the engagement.
 
+use open_compliance_core::notices::{self, Change};
 use sqlx::PgConnection;
 
 use super::super::{AuditEngagement, team::EngagementState};
@@ -143,14 +144,21 @@ pub(super) async fn assigned(
     let Some(owner) = about.owner else {
         return Ok(());
     };
-    let occurrence = format!("assigned:{}", chrono::Utc::now().timestamp_micros());
-    let event = about.event(
-        actor,
-        NotificationEventKind::Assignment,
-        &occurrence,
-        RecipientScope::members([owner]),
-    );
-    emit(connection, actor, event).await
+    let request = about.request.to_string();
+    notices::assigned(
+        connection,
+        Change {
+            workspace: &actor.workspace_id,
+            actor: Some(&actor.member_id),
+            kind: "audit_request",
+            id: &request,
+            title: about.title,
+            link: &link(&about.engagement.id, Some(&request)),
+        },
+        owner,
+    )
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 /// An answer was sent to the audit team.

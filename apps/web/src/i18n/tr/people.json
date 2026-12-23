@@ -252,6 +252,7 @@
       "not_accepted": "Tarama sonucu kabul edilen sonuçlar arasında değil",
       "outcomes_not_set": "Tarama yapılmış. Kabul ettiğiniz sonuçları özgeçmiş taraması testinde seçin",
       "not_decided": "Tarama kayıtları kesin sonuç vermiyor",
+      "exempt": "Özgeçmiş taraması testinde muaf",
       "before_start": "İşe başlamadan önce onaylanmış. Politikayı yeniden gönderin"
     },
     "step": {
@@ -319,6 +320,7 @@
     "dueChanged": "Son tarih değişti: {{item}}",
     "fromTo": "{{from}} yerine {{to}}",
     "bySource": "Kişi kaynağınız düzeltti",
+    "startedBefore": "Düzeltilen başlangıç tarihi, kişi kaynağının bağlandığı günden önce",
     "takenOff": "Yeni çalışanlardan çıkarıldı",
     "couldNotLoadOne": "Bu kontrol listesi yüklenemedi.",
     "ownChecklist": "Kendi kontrol listenizi çıkaramazsınız. Başka birinden isteyin.",

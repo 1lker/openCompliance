@@ -386,6 +386,94 @@ async fn an_aws_test_counts_only_while_its_configured_account_read_every_region(
     let view = aws_coverage(&pool, &operator, &workspace, OLD_ACCOUNT).await;
     assert_eq!(test(&view, guardduty)["covers"], true);
     assert_eq!(test(&view, guardduty)["partialReasons"], json!([]));
+
+    // A control the root user test evidences, mapped to a requirement.
+    let deployment = aws_deployment(&pool, &workspace, OLD_ACCOUNT);
+    let (status, created) = post(
+        &deployment,
+        "/api/controls",
+        &operator,
+        frameworks::control_definition(
+            &workspace,
+            "root-mfa",
+            "The root user signs in with a second factor",
+            json!({"evidenceCadence": "continuous_automated", "automatedRule": root.version}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap().to_owned();
+    let (status, imported) = post(
+        &deployment,
+        "/api/framework-packs/imports",
+        &operator,
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "import",
+            "format": "json",
+            "content": include_str!("../../../framework-packs/aicpa-soc2-security-2017.json")
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let pack = format!("custom/{}/{}", SOC2.0, SOC2.1);
+    frameworks::map_control(&deployment, &operator, &workspace, &pack, "CC6.1", &control).await;
+    let judged = async || {
+        let (_, controls) = get(&deployment, "/api/controls", &operator).await;
+        let health = controls["controls"][0]["health"].clone();
+        let path = format!("/api/framework-packs/{pack}/readiness");
+        let (status, readiness) = get(&deployment, &path, &operator).await;
+        assert_eq!(status, StatusCode::OK, "{readiness}");
+        (
+            health["state"].clone(),
+            readiness["readiness"]["figure"]["met"].clone(),
+        )
+    };
+    assert_eq!(judged().await, (json!("current"), json!(1)));
+    let auditor = sign_in(&pool, &deployment, &workspace, "auditor", Role::Reviewer).await;
+    let shared: String = sqlx::query_scalar(
+        "SELECT check_id FROM connector_check_records
+         WHERE workspace_id = $1 AND rule_id = $2 AND target_id = $3",
+    )
+    .bind(&workspace)
+    .bind(root.id)
+    .bind(OLD_ACCOUNT)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    select_for_reviewer(&pool, &workspace, "auditor", &shared).await;
+    let audited = async || {
+        let (_, catalog) = get(&deployment, "/api/test-catalog", &auditor).await;
+        let path = format!("/api/test-catalog/{}", root.id);
+        let (_, detail) = get(&deployment, &path, &auditor).await;
+        assert!(!format!("{catalog}{detail}").contains(NEW_ACCOUNT));
+        assert_eq!(catalog["entries"][0]["scopes"], detail["entry"]["scopes"]);
+        let scopes = detail["entry"]["scopes"].as_array().unwrap();
+        scopes
+            .iter()
+            .map(|scope| scope["result"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(audited().await, ["passed"]);
+
+    // An account connected after the results is read by none of them, so neither the control nor
+    // the requirement stands on the account that was read.
+    sqlx::query(
+        "INSERT INTO aws_accounts
+             (workspace_id, account_id, name, role_arn, external_id, added_by_member_id)
+         VALUES ($1, $2, 'Production',
+                 'arn:aws:iam::444455556666:role/OpenComplianceRead', 'synthetic-id', 'operator')",
+    )
+    .bind(&workspace)
+    .bind(NEW_ACCOUNT)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(judged().await, (json!("check_insufficient"), json!(0)));
+    // The auditor, who is shared only the account that passed, is not told a pass either.
+    assert_eq!(audited().await, ["passed", "insufficient_evidence"]);
+    let view = aws_coverage(&pool, &operator, &workspace, OLD_ACCOUNT).await;
+    assert_eq!(test(&view, root)["covers"], false);
+    assert_eq!(test(&view, root)["unreadScopes"][0]["hasRun"], false);
 }
 
 #[tokio::test]

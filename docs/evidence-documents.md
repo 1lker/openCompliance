@@ -37,7 +37,7 @@ Document bytes live in the private evidence directory next to connector artifact
 
 The application does not encrypt document bytes or metadata itself. Encryption at rest depends on the storage under the evidence volume and the PostgreSQL volume: use an encrypted disk or encrypted volumes for both. Backups (`evidence.tar` and `database.dump`) contain the document bytes and metadata in readable form; keep them in private encrypted storage. Use an HTTPS origin so uploads and downloads are encrypted in transit.
 
-Malware scanning is not provided. Retention and deletion of documents are not available yet.
+Malware scanning is not provided.
 
 ## Backup and restore
 

@@ -18,7 +18,7 @@ export function isDocumentPin(value: unknown): value is DocumentPin {
     && typeof value.documentId === "string" && recordId.test(value.documentId)
     && typeof value.documentTitle === "string" && typeof value.fileName === "string"
     && isPositiveSafeInteger(value.version) && isPositiveSafeInteger(value.latestVersion) && isPositiveSafeInteger(value.controlRevision)
-    && typeof value.digest === "string" && digest.test(value.digest)
+    && (value.digest === undefined || (typeof value.digest === "string" && digest.test(value.digest)))
     && isControlDate(value.evidenceOn)
     && isTimestamp(value.uploadedAt)
     && isTimestamp(value.pinnedAt)

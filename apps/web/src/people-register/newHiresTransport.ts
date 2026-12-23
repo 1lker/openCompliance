@@ -27,7 +27,7 @@ const STEP_STATES = ["overdue", "open", "late", "on_time", "done", "left_open", 
 const KINDS = ["policies", "trainings", "screening", "device", "team"] as const satisfies readonly Schemas["NewHireStepKind"][];
 const EVIDENCE = ["recorded", "confirmed", "partial", "not_recorded", "pending", "not_accepted",
   "outcomes_not_set", "not_decided", "needs_attention", "before_start", "nothing_assigned", "unreadable", "not_set_up",
-  "excluded", "removed"] as const satisfies readonly Schemas["NewHireEvidence"][];
+  "excluded", "exempt", "removed"] as const satisfies readonly Schemas["NewHireEvidence"][];
 const SUMMARY = ["newHires", "overdue", "inProgress", "completed", "left"] as const satisfies readonly (keyof Schemas["NewHireSummary"])[];
 
 const path = "/api/program/new-hires";
@@ -93,7 +93,7 @@ function isRemoval(value: unknown): boolean {
 }
 
 function isDismissal(value: unknown): boolean {
-  return isRecord(value) && isPerson(value.dismissedBy) && isTimestamp(value.dismissedAt) && isNonBlankString(value.reason);
+  return isRecord(value) && (value.dismissedBy === null || isPerson(value.dismissedBy)) && isTimestamp(value.dismissedAt) && isNonBlankString(value.reason);
 }
 
 function isDateChange(value: unknown): boolean {

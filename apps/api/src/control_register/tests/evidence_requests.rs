@@ -101,6 +101,23 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
     second_input["requestId"] = json!("request-new");
     let (status, second) = call(&app, &path, Some(&issuer), Some(second_input)).await;
     assert_eq!(status, StatusCode::CREATED, "{second}");
+    // Each request tells its assignee once, also when its creation is repeated, and nobody else.
+    let told: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT target_id, recipient_scope FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'assignment' ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let assignee_only = json!({"kind":"members","ids":["assignee"]});
+    assert_eq!(
+        told,
+        [&first, &second["request"]].map(|request| (
+            request["id"].as_str().unwrap().to_owned(),
+            assignee_only.clone()
+        ))
+    );
     let second_id = second["request"]["id"].as_str().unwrap();
     sqlx::query("UPDATE control_evidence_requests SET due_on=(statement_timestamp() AT TIME ZONE 'UTC')::date - 1 WHERE workspace_id=$1 AND control_id=$2 AND id=$3")
         .bind(&workspace).bind(control.parse::<i64>().unwrap()).bind(second_id.parse::<i64>().unwrap()).execute(&pool).await.unwrap();

@@ -252,6 +252,7 @@
       "not_accepted": "The screening outcome is not among the accepted ones",
       "outcomes_not_set": "Screened. Choose the outcomes you accept in the background check test",
       "not_decided": "The screening records do not settle it",
+      "exempt": "Exempt in the background check test",
       "before_start": "Acknowledged before they started. Send the policy again"
     },
     "step": {
@@ -319,6 +320,7 @@
     "dueChanged": "Due date changed: {{item}}",
     "fromTo": "From {{from}} to {{to}}",
     "bySource": "Corrected by your source of people",
+    "startedBefore": "The corrected start date is before your source of people was connected",
     "takenOff": "Removed from new hires",
     "couldNotLoadOne": "Could not load this checklist.",
     "ownChecklist": "You cannot remove your own checklist. Ask someone else.",

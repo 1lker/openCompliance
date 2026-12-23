@@ -3,7 +3,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { sameMemberScope } from "../shared/access";
 import { apiErrorCode, isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
-import { withRequestTimeout } from "../shared/timeouts";
+import { ENGAGEMENT_RECORDS_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { loadHandoffPreview, type HandoffPreview } from "./transport";
 
 export type PreviewStatus = "loading" | "ready" | "error" | "too_large";
@@ -53,7 +53,7 @@ export function useHandoffPreview({
     }
 
     try {
-      const loaded = await loadHandoffPreview(engagementId, withRequestTimeout(signal));
+      const loaded = await loadHandoffPreview(engagementId, withRequestTimeout(signal, ENGAGEMENT_RECORDS_TIMEOUT_MS));
       if (signal.aborted || previewRequest.current !== requestId) return;
       if (!sameMemberScope(loaded.access, { workspaceId, memberId, role })) {
         throw new ControlScopeError();
@@ -64,6 +64,7 @@ export function useHandoffPreview({
         redacted: loaded.redacted,
         omitted: loaded.omitted,
         blocking: loaded.blocking,
+        notIncluded: loaded.notIncluded,
       });
       setPreviewStatus("ready");
     } catch (failure: unknown) {

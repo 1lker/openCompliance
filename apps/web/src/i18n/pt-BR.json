@@ -346,6 +346,8 @@
     "test": "Testar conexão",
     "testFailed": "Não foi possível iniciar o teste",
     "testRetry": "Confira as configurações do provedor de identidade e tente novamente.",
+    "testNotFinished": "O teste não foi concluído",
+    "testNotFinishedHint": "A conexão não foi alterada. Verifique as configurações do provedor de identidade e tente novamente.",
     "delete": "Excluir conexão",
     "deleteTitle": "Excluir conexão SAML?",
     "deleteWarning": "Todas as sessões SAML serão encerradas, os logins pendentes serão cancelados e a exigência por domínio será removida. Os membros poderão usar o método de login atual do servidor.",
@@ -514,6 +516,10 @@
     "invitation_invalid": {
       "title": "Este link de convite não funciona mais",
       "description": "O link expirou, já foi usado ou foi substituído por outro. Peça um novo link ao administrador."
+    },
+    "not_finished": {
+      "title": "Esse acesso não foi concluído",
+      "description": "Tente novamente. Se você veio de um link de convite, abra-o novamente. Se continuar acontecendo, fale com um administrador."
     },
     "provider_failed": {
       "title": "Esse acesso não foi concluído",

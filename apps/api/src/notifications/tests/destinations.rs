@@ -17,6 +17,9 @@ use axum::{
 use chrono::Days;
 use open_compliance_core::{
     installation_identity,
+    notification_events::{
+        self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
+    },
     server_secret::{EncryptionSecret, Purpose},
 };
 use serde_json::{Value, json};
@@ -953,6 +956,53 @@ async fn slack_teams_webhook_test_delivery_signature_rotation_and_redirect_refus
     assert_eq!(detail["delivery"]["status"], "failed");
     assert_eq!(detail["delivery"]["failure"], "rejected");
     assert_eq!(detail["delivery"]["httpStatus"], 302);
+
+    // A message stored before names were kept off shared channels goes out without them.
+    let (receiver_url, captured) = destination_receiver(status_code, None).await;
+    sqlx::query(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status)
+         VALUES ($1, 'work_digest', 'webhook', $2, 'Signed Webhook', $3, $4, 'pending')",
+    )
+    .bind(&workspace)
+    .bind(hook_id_num)
+    .bind(unique("stored-names"))
+    .bind(json!({
+        "event": "work_digest",
+        "lines": [
+            { "title": "Lee Leaver", "dueOn": "2026-12-01", "overdue": true },
+            { "title": "Noor New", "dueOn": "2026-12-01", "overdue": true, "leaver": false, "newHire": true },
+        ],
+        "more": 0,
+        "updates": [
+            { "text": "Offboarding is overdue for Lee Leaver: GitHub", "linkPath": "/people" },
+            { "text": "A new hire step is overdue for Noor New: Background screening", "linkPath": "/people" },
+        ],
+    }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    worker::deliver_due_with_hooks(
+        &pool,
+        &cfg,
+        Some(&seal),
+        Some(&workspace),
+        Some(&public_dns_hooks(Some(receiver_url))),
+    )
+    .await
+    .unwrap();
+    wait_for_captured(&captured, 1).await;
+    let stored: Value = serde_json::from_slice(&captured.lock().unwrap()[0].body).unwrap();
+    assert_eq!(
+        stored["items"],
+        json!([
+            { "title": "Overdue item", "dueOn": "2026-12-01", "overdue": true },
+            { "title": "A new hire step is overdue", "dueOn": "2026-12-01", "overdue": true },
+        ])
+    );
+    assert_eq!(stored["updates"][0]["text"], "Offboarding is overdue");
+    assert_eq!(stored["updates"][1]["text"], "A new hire step is overdue");
 }
 
 #[tokio::test]
@@ -1092,12 +1142,70 @@ async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worke
                 "name": "#paused",
                 "kind": "slack",
                 "url": SLACK_URL,
-                "events": ["connector_health"],
+                "events": ["connector_health", "due_reminders"],
             })),
         )
         .await;
         let dest_id = created["destination"]["id"].as_str().unwrap().to_owned();
         let dest_id_num: i64 = dest_id.parse().unwrap();
+
+        // An overdue leaver or new hire is named in the email to the person responsible, never on
+        // a shared channel.
+        let mut tx = pool.begin().await.unwrap();
+        for (kind, key, target, title) in [
+            (
+                NotificationEventKind::OffboardingOverdue,
+                "offboarding-overdue:1:access",
+                "offboarding",
+                "Lee Leaver",
+            ),
+            (
+                NotificationEventKind::NewHireOverdue,
+                "new-hire-overdue:1:screening",
+                "new_hire",
+                "Noor New: Background screening",
+            ),
+        ] {
+            notification_events::emit(
+                &mut tx,
+                NewNotificationEvent::new(
+                    &workspace,
+                    kind,
+                    key,
+                    NotificationTarget::new(target, "1", title, "/people"),
+                    RecipientScope::members(["priya"]),
+                ),
+            )
+            .await
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+        worker::run_once(&super::app_state(&pool, None), &cfg)
+            .await
+            .unwrap();
+        let sent: Vec<(String, String)> = sqlx::query_as(
+            "SELECT channel, message->>'headline' FROM notification_deliveries
+             WHERE workspace_id = $1 AND event IN ('offboarding_overdue', 'new_hire_overdue')
+             ORDER BY channel, event DESC",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            sent,
+            [
+                ("email", "Offboarding is overdue for Lee Leaver"),
+                (
+                    "email",
+                    "A new hire step is overdue for Noor New: Background screening",
+                ),
+                ("slack", "Offboarding is overdue"),
+                ("slack", "A new hire step is overdue"),
+            ]
+            .map(|(channel, headline)| (channel.to_owned(), headline.to_owned()))
+        );
+
         let failed_paused_id: i64 = sqlx::query_scalar(
             "INSERT INTO notification_deliveries
                  (workspace_id, event, channel, destination_id, destination_name_snapshot,

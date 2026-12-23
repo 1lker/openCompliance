@@ -25,7 +25,6 @@ import { formatDate, formatDateTime } from "../ui/format";
 import {
   Actions,
   ContentStack,
-  EmptyState,
   InlineFacts,
   InlineRow,
   ListRow,
@@ -681,16 +680,11 @@ export default function ControlEvidenceRequests({
               {records.page.items.map((request) => renderRequest(request))}
             </Rows>
           ) : records.page && (
-            <EmptyState
-              headingLevel={subsectionLevel}
-              variant="first-use"
-              placement="region"
-              hint={control.retirement
+            <Text as="p" color="secondary">
+              {control.retirement
                 ? t("noEvidenceRequestsWereRecordedBeforeRetirement")
-                : t("requestEvidenceFromAnOperatorOrParticipantWith")}
-            >
-              {t("noEvidenceRequestsForThisControl")}
-            </EmptyState>
+                : `${t("noEvidenceRequestsForThisControl")} ${t("requestEvidenceFromAnOperatorOrParticipantWith")}`}
+            </Text>
           )}
           {!records.page && records.status === "loading" && <RegionSkeleton label={t("loadingEvidenceRequests")} rows={2} />}
           {records.status === "error" && (!records.page || requiresRefresh) && (

@@ -258,6 +258,7 @@
       "not_accepted": "L’esito della verifica non è tra quelli accettati",
       "outcomes_not_set": "Verifica eseguita. Scegliere gli esiti accettati nel test sulle verifiche preliminari",
       "not_decided": "I dati della verifica non bastano per decidere",
+      "exempt": "Esente nel test sulle verifiche preliminari",
       "before_start": "Confermata prima dell’inizio. Inviare di nuovo la policy"
     },
     "step": {
@@ -326,6 +327,7 @@
     "dueChanged": "Scadenza modificata: {{item}}",
     "fromTo": "Dal {{from}} al {{to}}",
     "bySource": "Corretta dall’origine delle persone",
+    "startedBefore": "La data di inizio corretta è precedente al collegamento dell’origine delle persone",
     "takenOff": "Rimosso dai nuovi assunti",
     "couldNotLoadOne": "Impossibile caricare questa lista.",
     "ownChecklist": "Non è possibile rimuovere la propria lista. Chiedere a qualcun altro.",

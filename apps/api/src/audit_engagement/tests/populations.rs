@@ -648,6 +648,34 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
     assert_eq!(opened.len(), 1, "{requests}");
     assert_eq!(opened[0]["sampleOrdinal"], 1);
     assert_eq!(opened[0]["number"], sampled["rows"][0]["requestNumber"]);
+    // The person's name stays in the app: what notices and the digest send is the sample's number.
+    let one = format!("{root}/requests/{}", opened[0]["id"].as_str().unwrap());
+    for (path, cookie, input) in [
+        (
+            "assign",
+            &operator,
+            json!({"workspaceId":workspace,"memberId":"operator","ownerMemberId":"operator"}),
+        ),
+        (
+            "messages",
+            &reviewer,
+            json!({"workspaceId":workspace,"memberId":"reviewer","thread":"shared","body":"Any news?"}),
+        ),
+    ] {
+        let (status, body) = call(&app, &format!("{one}/{path}"), cookie, Some(input)).await;
+        assert!(status.is_success(), "{body}");
+    }
+    let sent: Vec<String> = sqlx::query_scalar(
+        "SELECT target_title FROM notification_events
+         WHERE workspace_id = $1 AND target_kind = 'audit_request'",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sent, ["Sample 1"]);
+    let (_, work) = call(&app, "/api/my-work?kind=audit_request", &operator, None).await;
+    assert!(work.to_string().contains(r#""title":"Sample 1""#), "{work}");
     // A roster of no engagement is not a source.
     let mut no_roster = operator_binding.clone();
     no_roster["kind"] = json!("policy_acknowledgements");

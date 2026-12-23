@@ -334,6 +334,9 @@ pub async fn update(
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    let expected_updated_at = input
+        .expected_updated_at
+        .ok_or_else(|| errors::invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
     types::validate_member_id(&input.owner_member_id)?;
     let request_types = types::normalize_request_types(&input.request_types)?;
     let summary = types::require_summary(&input.summary)?;
@@ -349,7 +352,7 @@ pub async fn update(
         &member,
         dsr_id,
         store::UpdateParams {
-            expected_updated_at: input.expected_updated_at,
+            expected_updated_at,
             intake_channel: input.intake_channel,
             processing_role: input.processing_role,
             requester_type: input.requester_type,
@@ -1147,7 +1150,7 @@ pub async fn remove_from_engagement(
         (status = 200, description = "Erasure executed through the shared deletion-to-tombstone path; retained held records carry their recorded legal basis", body = DsrErasureResultResponse),
         (status = 400, description = "Invalid ID, targets, or legal basis input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "role_not_allowed: the privacy capability is required, and the member must also read every record class the erasure touches (connector receipts need an operator, uploaded documents need contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the session binding is refused", body = ApiError),
+        (status = 403, description = "role_not_allowed: the privacy capability is required, and the member must also read every record class the erasure touches (connector receipts need an operator, uploaded documents need program management and contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration); or the session binding is refused", body = ApiError),
         (status = 404, description = "Data subject request or targeted evidence record not found in this workspace", body = ApiError),
         (status = 409, description = "Request closed, not an erasure request, held item missing legal basis (retention_legal_basis_required), already tombstoned, or requestId reused with different payload", body = DsrErasureBlockedError),
         (status = 500, description = "Erasure execution failed", body = ApiError)

@@ -652,6 +652,9 @@ async fn systems(
     .map_err(errors::database_unavailable)
 }
 
+/// The connected systems a leaver's access is followed in. AWS is one system per connection, under
+/// the account in its settings: a member confirms a removal there for every account it reads, so an
+/// added account asks for nothing more and its name stays out of the records shared with auditors.
 async fn connectors(
     connection: &mut PgConnection,
     workspace: &str,
@@ -664,6 +667,9 @@ async fn connectors(
          FROM connector_check_records record
          JOIN checks run ON (run.workspace_id, run.id) = (record.workspace_id, record.check_id)
          WHERE record.workspace_id = $1 AND record.rule_id = ANY($2)
+           AND NOT (record.provider = 'aws' AND EXISTS (
+               SELECT 1 FROM aws_accounts added
+               WHERE (added.workspace_id, added.account_id) = (record.workspace_id, record.target_id)))
          GROUP BY record.provider, record.rule_id, record.target_id",
     )
     .bind(workspace)

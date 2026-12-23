@@ -1552,13 +1552,14 @@ pub(crate) async fn apply_roster_people_in_tx(
                                                  THEN $8 ELSE display_name END,
                              email = COALESCE($4, email),
                              department = COALESCE($5, department),
-                             -- A start date the source corrected. The day somebody came back is
-                             -- not in it, so whoever left once keeps the day recorded here.
-                             joined_on = CASE WHEN $9::date IS NOT NULL AND NOT EXISTS (
+                             -- What the source says stands beside the day recorded here, which it
+                             -- never replaces. The day somebody came back is not in it, so for
+                             -- whoever left once nothing is taken over.
+                             source_start_on = CASE WHEN $9::date IS NOT NULL AND NOT EXISTS (
                                  SELECT 1 FROM policy_directory_person_departures departure
                                  WHERE (departure.workspace_id, departure.person_id) = ($1, $2)
-                             ) THEN $9 ELSE joined_on END,
-                             joined_on_known = joined_on_known OR $9::date IS NOT NULL
+                             ) THEN $9 ELSE source_start_on END,
+                             joined_on_known = joined_on_known OR COALESCE($9::date = joined_on, false)
                                  OR COALESCE($10::date = joined_on, false),
                              updated_at = statement_timestamp()
                          WHERE workspace_id = $1 AND id = $2",
@@ -1594,8 +1595,8 @@ pub(crate) async fn apply_roster_people_in_tx(
                     sqlx::query(
                         "INSERT INTO policy_directory_people
                              (workspace_id, external_ref, display_name, email, department, active,
-                              joined_on, joined_on_known)
-                         VALUES ($1, $2, $3, $4, $5, true, $6, $7)
+                              joined_on, joined_on_known, source_start_on)
+                         VALUES ($1, $2, $3, $4, $5, true, $6, $7, $8)
                          ON CONFLICT (workspace_id, external_ref) WHERE external_ref IS NOT NULL DO NOTHING",
                     )
                     .bind(workspace_id)
@@ -1605,6 +1606,7 @@ pub(crate) async fn apply_roster_people_in_tx(
                     .bind(&dept)
                     .bind(joined.unwrap_or(today))
                     .bind(joined.is_some())
+                    .bind(start_date)
                     .execute(&mut *connection)
                     .await
                     .map_err(errors::database_unavailable)?;

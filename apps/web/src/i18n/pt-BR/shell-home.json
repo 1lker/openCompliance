@@ -23,7 +23,8 @@
     "savedValue": "Valor salvo",
     "yourValue": "Seu valor",
     "inField": "Sua escolha no campo abaixo",
-    "lastChangedBy": "Última alteração por"
+    "lastChangedBy": "Última alteração por",
+    "decideAgain": "Isto mudou depois que você abriu. Nada foi registrado. Feche esta janela para ler a versão mais recente e decida novamente."
   },
   "nav": {
     "operator": "Operador",
@@ -578,6 +579,7 @@
     "noContactEmail": "Sem e-mail de contato",
     "memberDeactivated": "Membro desativado",
     "channelNotSetUp": "Canal não configurado",
+    "memberCanNoLongerOpenIt": "O membro não pode mais abrir",
     "raisedBeforeThisChannelWasSet": "Gerado antes da configuração deste canal",
     "addressNotAllowed": "Endereço não permitido",
     "turnedOffByTheMember": "Desativado pelo membro",
@@ -848,6 +850,8 @@
     "providerFailed_other": "{{value}} verificações falharam em {{provider}}",
     "providerFailed_many": "{{value}} verificações falharam em {{provider}}",
     "digest": "{{value}} itens com prazo próximo ou em atraso no seu espaço de trabalho.",
+    "assigned": "{{value}} itens foram atribuídos a você",
+    "approvals": "Solicitaram sua aprovação para {{value}} itens",
     "updates_one": "{{value}} itens com prazo próximo ou em atraso e {{updates}} atualização no seu espaço de trabalho.",
     "updates_other": "{{value}} itens com prazo próximo ou em atraso e {{updates}} atualizações no seu espaço de trabalho.",
     "updates_many": "{{value}} itens com prazo próximo ou em atraso e {{updates}} atualizações no seu espaço de trabalho."
@@ -2122,5 +2126,6 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "Não foi possível carregar o idioma {{language}}. Recarregue a página para tentar novamente. As alterações não salvas serão perdidas."
+  "languageFailed": "Não foi possível carregar o idioma {{language}}. Recarregue a página para tentar novamente. As alterações não salvas serão perdidas.",
+  "stepDue": "Prazo: <date/>"
 }

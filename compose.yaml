@@ -1,6 +1,8 @@
 services:
   app:
     build: .
+    # Back after a crash or a reboot; `docker compose stop` still keeps it stopped.
+    restart: unless-stopped
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -336,6 +338,7 @@ services:
 
   db:
     image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    restart: unless-stopped
     user: "70:70"
     read_only: true
     security_opt:

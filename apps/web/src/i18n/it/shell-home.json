@@ -23,7 +23,8 @@
     "savedValue": "Valore salvato",
     "yourValue": "Il suo valore",
     "inField": "La sua scelta nel campo qui sotto",
-    "lastChangedBy": "Ultima modifica di"
+    "lastChangedBy": "Ultima modifica di",
+    "decideAgain": "Questo elemento è cambiato dopo che lo ha aperto. Non è stato registrato nulla. Chiuda questa finestra per leggere la versione più recente, poi decida di nuovo."
   },
   "nav": {
     "operator": "Operatore",
@@ -578,6 +579,7 @@
     "noContactEmail": "Nessuna email di contatto",
     "memberDeactivated": "Membro disattivato",
     "channelNotSetUp": "Canale non configurato",
+    "memberCanNoLongerOpenIt": "Il membro non può più aprirlo",
     "raisedBeforeThisChannelWasSet": "Generato prima della configurazione del canale",
     "addressNotAllowed": "Indirizzo non consentito",
     "turnedOffByTheMember": "Disattivato dal membro",
@@ -848,6 +850,8 @@
     "providerFailed_many": "{{value}} verifiche non superate in {{provider}}",
     "providerFailed_other": "{{value}} verifiche non superate in {{provider}}",
     "digest": "{{value}} elementi in scadenza o in ritardo nell’area di lavoro.",
+    "assigned": "Le sono stati assegnati {{value}} elementi",
+    "approvals": "Approvazione richiesta per {{value}} elementi",
     "updates_one": "{{value}} elementi in scadenza o in ritardo e {{updates}} aggiornamento nell’area di lavoro.",
     "updates_many": "{{value}} elementi in scadenza o in ritardo e {{updates}} aggiornamenti nell’area di lavoro.",
     "updates_other": "{{value}} elementi in scadenza o in ritardo e {{updates}} aggiornamenti nell’area di lavoro."
@@ -2122,5 +2126,6 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "Impossibile caricare la lingua {{language}}. Ricaricare la pagina per riprovare. Le modifiche non salvate andranno perse."
+  "languageFailed": "Impossibile caricare la lingua {{language}}. Ricaricare la pagina per riprovare. Le modifiche non salvate andranno perse.",
+  "stepDue": "Scadenza <date/>"
 }

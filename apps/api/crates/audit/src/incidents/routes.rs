@@ -66,6 +66,24 @@ async fn incident_member(
     Ok((tx, member, reader))
 }
 
+/// Records that the incident changed when a record under it did, so whoever decides on it reads that change first.
+/// `updated_by` keeps naming who last changed the incident's own fields.
+async fn touch_incident(
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    incident_id: i64,
+    now: DateTime<Utc>,
+) -> Result<(), AppError> {
+    sqlx::query("UPDATE incidents SET updated_at = $3 WHERE workspace_id = $1 AND id = $2")
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .bind(now)
+        .execute(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListIncidentsQuery {
@@ -574,6 +592,9 @@ pub async fn update(
     input.linked_control_ids = control_ids.iter().map(i64::to_string).collect();
     input.linked_risk_ids = risk_ids.iter().map(i64::to_string).collect();
     input.linked_document_ids = document_ids.iter().map(i64::to_string).collect();
+    let expected_updated_at = input
+        .expected_updated_at
+        .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
     let digest = request_digest("update_incident", &input)?;
 
     let now = db_now(&mut tx).await?;
@@ -631,7 +652,7 @@ pub async fn update(
         return Err(conflict(ErrorCode::IncidentClosed));
     }
 
-    if input.expected_updated_at != current_updated_at {
+    if expected_updated_at != current_updated_at {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
 
@@ -1349,7 +1370,7 @@ pub async fn append_timeline(
 
     // Ensure incident exists in this workspace before checking replay / inserting.
     sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM incidents WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+        "SELECT true FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(&member.workspace_id)
     .bind(incident_id)
@@ -1438,6 +1459,8 @@ pub async fn append_timeline(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+
+    touch_incident(&mut tx, &member, incident_id, now).await?;
 
     record_incident_event(
         &mut tx,
@@ -1552,6 +1575,10 @@ pub async fn upsert_breach(
         }
     }
 
+    let expected_updated_at = input
+        .expected_updated_at
+        .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+
     let digest = request_digest("upsert_breach", &input)?;
     let now = db_now(&mut tx).await?;
     // A notification that is still to come would end the 72 hours before anyone was told.
@@ -1618,7 +1645,7 @@ pub async fn upsert_breach(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if input.expected_updated_at != stored_updated_at {
+    if expected_updated_at != stored_updated_at {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
 
@@ -2237,6 +2264,13 @@ pub async fn complete_follow_up(
         }));
     }
 
+    // The incident is locked before its follow-up, in the order closing and approving take them.
+    sqlx::query("SELECT 1 FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE")
+        .bind(&member.workspace_id)
+        .bind(incident_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     let current_status = sqlx::query_scalar::<_, super::types::IncidentFollowUpStatus>(
         "SELECT status FROM incident_follow_ups
          WHERE workspace_id = $1 AND incident_id = $2 AND id = $3 FOR UPDATE",
@@ -2270,6 +2304,8 @@ pub async fn complete_follow_up(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+
+    touch_incident(&mut tx, &member, incident_id, now).await?;
 
     let mut follow_up = load_follow_up(&mut tx, &member.workspace_id, incident_id, fu_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

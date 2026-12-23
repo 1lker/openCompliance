@@ -815,6 +815,7 @@ fn event_summary(event: &ActivityEvent) -> String {
                 TrustCenterDocumentChangedField::Title => "title",
                 TrustCenterDocumentChangedField::Summary => "summary",
                 TrustCenterDocumentChangedField::Version => "version",
+                TrustCenterDocumentChangedField::Access => "access",
             })
             .collect();
         if let Some(prev) = update.previous_document_version {

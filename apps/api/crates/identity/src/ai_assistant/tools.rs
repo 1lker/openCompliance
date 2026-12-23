@@ -31,6 +31,9 @@ pub(crate) enum Place {
     RequiredQuery(&'static str),
     /// Match a field of a row on the authorised page. Never forwarded to the route.
     Select(&'static str, &'static str),
+    /// Keep the rows of the authorised page whose field has this value. Never forwarded to the
+    /// route.
+    Filter(&'static str),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -49,6 +52,22 @@ pub(crate) struct Tool {
     /// The route under `/api`, with `{name}` for each path argument.
     pub path: &'static str,
     pub arguments: &'static [Argument],
+}
+
+/// The tool whose route answers with far more on each row than a list needs.
+const LIST_TESTS: &str = "list_tests";
+/// The most of the test catalogue the server reads before it keeps what `list_tests` returns.
+const TEST_CATALOGUE_LIMIT: usize = 8 * 1024 * 1024;
+
+impl Tool {
+    /// The most of the route's answer to read when the answer itself may carry `answer_limit`.
+    pub(crate) fn read_limit(&self, answer_limit: usize) -> usize {
+        if self.name == LIST_TESTS {
+            TEST_CATALOGUE_LIMIT
+        } else {
+            answer_limit
+        }
+    }
 }
 
 /// The longest text argument an assistant may pass.
@@ -138,6 +157,36 @@ fn about_audit_request(item: &Value) -> bool {
         .is_some_and(|link| link.starts_with("/audits/engagements?") && link.contains("&request="))
 }
 
+/// Leaves out where a new hire's background screening stands, with the totals that would give it
+/// away, and the titles of proof documents, which often name the person.
+fn limit_new_hire(row: &mut Value) {
+    let Some(steps) = row.get_mut("steps").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let mut screened = false;
+    for step in steps {
+        if step["kind"] == "screening" {
+            screened = true;
+            *step = fields(step, &["key", "kind", "name", "owner"]);
+        } else if let Some(documents) = step
+            .pointer_mut("/confirmation/documents")
+            .and_then(Value::as_array_mut)
+        {
+            for document in documents {
+                *document = fields(document, &["id"]);
+            }
+        }
+    }
+    if screened && let Some(row) = row.as_object_mut() {
+        for total in ["state", "done", "total", "nextDueOn"] {
+            row.remove(total);
+        }
+        if let Some(changes) = row.get_mut("dateChanges").and_then(Value::as_array_mut) {
+            changes.retain(|change| change["stepKey"] != "screening");
+        }
+    }
+}
+
 /// Project sensitive registers before selecting a row, including when a write
 /// returns the same register. Never pass through new fields added by the app.
 pub(crate) fn limit_fields(
@@ -158,16 +207,25 @@ pub(crate) fn limit_fields(
             let project_group = |group: &mut Value| {
                 if let Some(items) = group.get_mut("items").and_then(Value::as_array_mut) {
                     for item in items {
+                        if item["kind"] == "new_hire_step" {
+                            // The title is the new hire's name. The second line can say that
+                            // their background screening is open.
+                            if let Some(row) = item.as_object_mut() {
+                                row.remove("title");
+                                row.remove("detail");
+                            }
+                            continue;
+                        }
                         let field = match item["kind"].as_str() {
-                            Some("offboarding_overdue" | "new_hire_step") => "title",
-                            // A sampled request's title holds the sampled person's name. A row
-                            // for a whole engagement holds the engagement's title instead.
+                            Some("offboarding_overdue") => "title",
+                            // A sampled request's second line holds the sampled person's name. A
+                            // row for a whole engagement counts its requests there.
                             Some("audit_request")
                                 if !item["id"]
                                     .as_str()
                                     .is_some_and(|id| id.starts_with("engagement:")) =>
                             {
-                                "title"
+                                "detail"
                             }
                             // The excerpt starts with the comment author's display name.
                             Some("mention") => "detail",
@@ -186,6 +244,18 @@ pub(crate) fn limit_fields(
             }
             if let Some(group) = data.get_mut("group") {
                 project_group(group);
+            }
+        }
+        "/program/new-hires" | "/program/new-hires/{id}" => {
+            if let Some(rows) = data.get_mut("records").and_then(Value::as_array_mut) {
+                rows.iter_mut().for_each(limit_new_hire);
+            }
+            if let Some(row) = data.get_mut("record") {
+                limit_new_hire(row);
+            }
+            // How many are overdue tells the same of a short list.
+            if let Some(page) = data.as_object_mut() {
+                page.remove("summary");
             }
         }
         "/me/inbox" => {
@@ -455,6 +525,50 @@ fn summaries(rows: &Value, keys: &[&str]) -> Value {
     )
 }
 
+/// Each test of the catalogue with its state and latest results. What a test checks, reads and how
+/// to fix it stays with `get_test`.
+fn test_rows(tool: &Tool, arguments: Option<&Value>, catalogue: &Value) -> Value {
+    let asked = |row: &Value| {
+        tool.arguments.iter().all(|argument| match argument.place {
+            Place::Filter(field) => arguments
+                .and_then(|given| given[argument.name].as_str())
+                .is_none_or(|value| {
+                    row[field]
+                        .as_str()
+                        .is_some_and(|held| held.eq_ignore_ascii_case(value.trim()))
+                }),
+            _ => true,
+        })
+    };
+    Value::Array(
+        catalogue["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| asked(row))
+            .map(|row| {
+                let mut test = fields(
+                    row,
+                    &[
+                        "ruleId",
+                        "title",
+                        "provider",
+                        "connectorHealth",
+                        "state",
+                        "needed",
+                        "owner",
+                    ],
+                );
+                test["results"] = summaries(
+                    &row["scopes"],
+                    &["targetName", "result", "coverage", "checkedAt", "checkId"],
+                );
+                test
+            })
+            .collect(),
+    )
+}
+
 /// Anonymous submissions can reach both reads and the updated records returned by writes.
 pub(super) fn description(path: &str, text: &str) -> String {
     if [
@@ -494,6 +608,13 @@ pub(crate) fn select_record(
     if !extended && tool.name == "list_offboarding_systems" {
         let page: Value = serde_json::from_slice(&read.body).unwrap_or_default();
         read.body = json!({"systems":page["systems"]}).to_string().into();
+        return;
+    }
+    if tool.name == LIST_TESTS {
+        let catalogue: Value = serde_json::from_slice(&read.body).unwrap_or_default();
+        read.body = json!({"tests": test_rows(tool, arguments, &catalogue)})
+            .to_string()
+            .into();
         return;
     }
     let mut selectors = tool
@@ -742,11 +863,16 @@ pub(crate) const TOOLS: &[Tool] = &[
         ],
     },
     Tool {
-        name: "list_tests",
+        name: LIST_TESTS,
         title: "Tests",
-        description: "Every automated test the workspace runs, grouped by connector, with each test's latest result (passed, failed or insufficient evidence) and the controls it supports.",
+        description: "Every automated test, with its connector, its state and its latest result per target (passed, failed or insufficient evidence). Pass connector to read one connector's tests. get_test has what a test checks and the controls it supports.",
         path: "/test-catalog",
-        arguments: &[],
+        arguments: &[Argument {
+            name: "connector",
+            description: "Only this connector's tests, by the provider value of a row, such as github.",
+            kind: Kind::Text,
+            place: Place::Filter("provider"),
+        }],
     },
     Tool {
         name: "get_test",
@@ -2336,10 +2462,10 @@ pub(crate) fn address(tool: &Tool, arguments: Option<&Value>) -> Result<String, 
             (Place::Query(name) | Place::RequiredQuery(name), Some(given)) => {
                 query.push(format!("{name}={}", encode(&value(argument, given)?)));
             }
-            (Place::Select(..), Some(given)) => {
+            (Place::Select(..) | Place::Filter(_), Some(given)) => {
                 value(argument, given)?;
             }
-            (Place::Query(_), None) => {}
+            (Place::Query(_) | Place::Filter(_), None) => {}
         }
     }
     if query.is_empty() {
@@ -2607,6 +2733,16 @@ mod tests {
         let departure = json!({"kind":"offboarding_overdue","id":"42","title":"Private","detail":"Keep","dueOn":"2026-12-01"});
         let safe_departure =
             json!({"kind":"offboarding_overdue","id":"42","detail":"Keep","dueOn":"2026-12-01"});
+        let new_hire_work = json!({"kind":"new_hire_step","id":"8","title":"Private","detail":"Background screening","dueOn":"2026-12-01"});
+        let safe_new_hire_work = json!({"kind":"new_hire_step","id":"8","dueOn":"2026-12-01"});
+        let new_hire = json!({"id":"8","startOn":"2026-12-01","state":"overdue","done":1,"total":2,"nextDueOn":"2026-12-01","dateChanges":[{"stepKey":"screening","toDay":"2026-12-02"}],"steps":[
+            {"key":"screening","kind":"screening","state":"overdue","evidence":"not_accepted","deadlineOn":"2026-12-01"},
+            {"key":"step:1","kind":"team","state":"on_time","confirmation":{"id":"2","documents":[{"id":"3","title":"Onboarding proof: Private"}]}},
+        ]});
+        let safe_new_hire = json!({"id":"8","startOn":"2026-12-01","dateChanges":[],"steps":[
+            {"key":"screening","kind":"screening"},
+            {"key":"step:1","kind":"team","state":"on_time","confirmation":{"id":"2","documents":[{"id":"3"}]}},
+        ]});
         let task = json!({"kind":"ad_hoc_task","title":"Ordinary task"});
         let mention = json!({"id":1,"category":"comments","event":"mention","title":"Private mentioned you","linkPath":"/controls","createdAt":"today"});
         let safe_mention = json!({"id":1,"category":"comments","event":"mention","title":"You were mentioned in a comment","linkPath":"/controls","createdAt":"today"});
@@ -2624,9 +2760,9 @@ mod tests {
             json!({"items":[safe_mention,safe_overdue,notification,safe_signin],"unread":4});
         // A sampled request's title holds the sampled person's name, and these rows and events
         // do not say which requests are samples.
-        let work_request = json!({"kind":"audit_request","id":"7","parentId":"a","title":"Sample 7: Private","detail":"Audit"});
+        let work_request = json!({"kind":"audit_request","id":"7","parentId":"a","title":"Sample 7","detail":"Private · Audit"});
         let safe_work_request =
-            json!({"kind":"audit_request","id":"7","parentId":"a","detail":"Audit"});
+            json!({"kind":"audit_request","id":"7","parentId":"a","title":"Sample 7"});
         let work_requests = json!({"kind":"audit_request","id":"engagement:a","parentId":"a","title":"Audit","detail":"2 requests"});
         let request_link = "/audits/engagements?engagement=a&section=requests&request=7";
         let setting_event = json!({"id":"9","testSettingBefore":{"state":"operator","value":{"kind":"names","names":["old@example.test"]}},"testSettingAfter":{"state":"operator","value":{"kind":"names","names":["new@example.test","login"]}}});
@@ -2642,6 +2778,21 @@ mod tests {
                 "/my-work/{group}?kind=ad_hoc_task",
                 json!({"group":{"items":[departure,task],"nextCursor":"next"}}),
                 json!({"group":{"items":[safe_departure,task],"nextCursor":"next"}}),
+            ),
+            (
+                "/my-work/{group}",
+                json!({"group":{"items":[new_hire_work,task]}}),
+                json!({"group":{"items":[safe_new_hire_work,task]}}),
+            ),
+            (
+                "/program/new-hires",
+                json!({"records":[new_hire],"total":1,"summary":{"overdue":1}}),
+                json!({"records":[safe_new_hire],"total":1}),
+            ),
+            (
+                "/program/new-hires/{id}",
+                json!({"record":new_hire}),
+                json!({"record":safe_new_hire}),
             ),
             (
                 "/my-work",

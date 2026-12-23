@@ -18,7 +18,7 @@ import { parsePackKey } from "../framework-packs/transport";
 import { memberLabel, memberOptionDescription } from "../people/personRecord";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
-import { withRequestTimeout } from "../shared/timeouts";
+import { ENGAGEMENT_RECORDS_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { utcTodayIso } from "../policies/dateHelpers";
 import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
@@ -842,7 +842,7 @@ function CreateEngagementForm({
             : {}),
           ...(canonicalRestrictedClasses.length ? { restrictedExportClasses: canonicalRestrictedClasses } : {}),
         },
-        withRequestTimeout(signal),
+        withRequestTimeout(signal, ENGAGEMENT_RECORDS_TIMEOUT_MS),
       );
       if (signal.aborted || scopeInvalid.current) return;
       // Retire committed request token and close form immediately before awaiting GET refresh.

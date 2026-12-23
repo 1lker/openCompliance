@@ -140,3 +140,27 @@
 /* A linked fact in a column has the weight of the facts beside it: the title stays the strongest text of the row. */
 .oc-list-row-column .oc-facts-line .oc-text-link,
 .oc-list-row-column .oc-facts-line .oc-text-link > .astryx-text { font-weight: inherit; }
+
+.oc-code-tags[data-wraps] {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+/* The first line is the fact; what belongs to it follows a step smaller. */
+.oc-fact-lines {
+  display: grid;
+  justify-items: start;
+}
+
+.oc-fact-lines > span + span {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+/* Beside a record the codes are read, not scanned past: they take the size of the lines around them. */
+.oc-code-tags[data-wraps] .oc-code-tag {
+  padding: 2px var(--spacing-2);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}

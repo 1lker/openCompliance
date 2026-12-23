@@ -18,12 +18,14 @@ use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    applicability_statement, assurance::AssuranceChange, controls, document_versions,
-    engagement_in_scope, event, feedback, github_window_sample, governance_records, iso27001_soa,
-    manual_evidence, policies, policy_rosters, populations, prowler, receipt_error, requests,
-    risk_snapshots, risks, selected_check_meta, selected_report, selected_report_withdrawal,
-    selections, team,
+    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_ENGAGEMENT_RECORDS,
+    applicability_statement,
+    assurance::AssuranceChange,
+    controls, document_versions, engagement_in_scope, event, feedback, github_window_sample,
+    governance_records, iso27001_soa, manual_evidence,
+    not_included::{self, NotIncluded},
+    policies, policy_rosters, populations, prowler, receipt_error, requests, risk_snapshots, risks,
+    selected_check_meta, selected_report, selected_report_withdrawal, selections, team,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -55,7 +57,9 @@ use crate::{
 
 const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
 pub(crate) const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
-const MAX_FEEDBACK_EVENTS: i64 = 1_000;
+/// Most feedback events one package carries: 20 for each record an engagement can hold. Feedback
+/// is never deleted, so a lower limit would leave a long review without a package for good.
+const MAX_FEEDBACK_EVENTS: i64 = MAX_ENGAGEMENT_RECORDS as i64 * 20;
 /// Bytes of population rows (canonical JSON and CSV together) one package may carry.
 const MAX_POPULATION_BYTES: usize = 32 * 1024 * 1024;
 /// Response header naming the manifest digest the export history records.
@@ -136,6 +140,8 @@ pub struct HandoffPreview {
     pub omitted: HandoffPreviewOmitted,
     /// Records that block the export.
     pub blocking: HandoffPreviewBlocking,
+    /// Records selected for this engagement of kinds the package does not carry, by kind.
+    pub not_included: Vec<NotIncluded>,
 }
 
 struct ActiveCheckPayload {
@@ -146,7 +152,7 @@ struct ActiveCheckPayload {
 enum CheckOutcome {
     Active {
         redacted: bool,
-        payload: Option<Box<ActiveCheckPayload>>,
+        payload: Box<ActiveCheckPayload>,
     },
     Tombstoned,
     MissingRedaction,
@@ -185,6 +191,7 @@ struct CollectedHandoff {
     audit_team: Vec<team::EngagementReviewer>,
     populations: Vec<populations::PopulationSummary>,
     requests: Vec<requests::HandoffAuditRequest>,
+    not_included: Vec<NotIncluded>,
 }
 
 /// One immutable redacted derivative entry recorded in `handoff.json` and checked offline by
@@ -313,6 +320,11 @@ pub struct Handoff {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     requests: Vec<requests::HandoffAuditRequest>,
+    /// Records selected for this engagement of kinds the package does not carry, by kind. The
+    /// signed manifest names them too.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    not_included: Vec<NotIncluded>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -458,13 +470,12 @@ async fn collect_handoff(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     engagement: AuditEngagement,
-    include_payloads: bool,
 ) -> Result<CollectedHandoff, AppError> {
     let mut selected = selections(
         tx,
         &member.workspace_id,
         &engagement.id,
-        Some(MAX_SELECTIONS as i64 + 1),
+        Some(MAX_ENGAGEMENT_RECORDS as i64 + 1),
     )
     .await?;
     let manual_selections = manual_evidence::selections(tx, &engagement).await?;
@@ -473,32 +484,33 @@ async fn collect_handoff(
     let github_window_sample = github_window_sample::read(tx, &engagement).await?;
     let document_selections = document_versions::selections(tx, &engagement, false, true).await?;
     let mut controls = controls::selected(tx, &engagement).await?;
-    let mut selected_policies = policies::selected(tx, &engagement, include_payloads).await?;
+    let mut selected_policies = policies::selected(tx, &engagement, true).await?;
     let frozen_rosters = policy_rosters::selected_for_export(tx, &engagement).await?;
     let mut risks = risks::selected(tx, &engagement).await?;
     let governance_records = governance_records::selected_for_engagement(
         tx,
         &engagement.workspace_id,
         &engagement.id,
-        MAX_SELECTIONS,
+        MAX_ENGAGEMENT_RECORDS,
     )
     .await?;
     let mut internal_audits = governance_records::selected_internal_audits(tx, &engagement).await?;
     let mut management_reviews =
         governance_records::selected_management_reviews(tx, &engagement).await?;
     let mut nonconformities = governance_records::selected_nonconformities(tx, &engagement).await?;
-    if include_payloads {
-        crate::people::as_seen_by(crate::access::Role::Reviewer, &mut controls);
-        crate::people::as_seen_by(crate::access::Role::Reviewer, &mut selected_policies);
-        crate::people::as_seen_by(crate::access::Role::Reviewer, &mut risks);
-        crate::people::as_seen_by(crate::access::Role::Reviewer, &mut internal_audits);
-        crate::people::as_seen_by(crate::access::Role::Reviewer, &mut management_reviews);
-        crate::people::as_seen_by(crate::access::Role::Reviewer, &mut nonconformities);
-    }
+
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut controls);
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut selected_policies);
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut risks);
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut internal_audits);
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut management_reviews);
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut nonconformities);
+
     let iso27001_soa = iso27001_soa::export_for_handoff(tx, &engagement).await?;
     let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
     let populations = populations::released(tx, &engagement).await?;
     let requests = requests::for_handoff(tx, &engagement).await?;
+    let not_included = not_included::count(tx, &engagement).await?;
     let scope_entry_count = engagement.scope_entries.as_ref().map_or(0, Vec::len);
     if selected.len()
         + manual_selections.len()
@@ -517,7 +529,7 @@ async fn collect_handoff(
         + usize::from(iso27001_soa.is_some())
         + risk_snapshots.len()
         + scope_entry_count
-        > MAX_SELECTIONS
+        > MAX_ENGAGEMENT_RECORDS
     {
         return Err(too_large());
     }
@@ -576,18 +588,18 @@ async fn collect_handoff(
                 .await?;
                 if meta.withdrawn_at.is_some() {
                     omitted.withdrawn += 1;
-                    if include_payloads {
-                        checks.push(HandoffCheck::Omitted(OmittedSelectedCheck {
-                            check_id,
-                            evidence_revision_digest,
-                            tombstoned: false,
-                            withdrawn: true,
-                            withdrawn_by_member_id: meta.withdrawn_by_member_id,
-                            withdrawn_by_name: meta.withdrawn_by_name,
-                            withdrawn_at: meta.withdrawn_at,
-                            withdrawn_reason: meta.withdrawn_reason,
-                        }));
-                    }
+
+                    checks.push(HandoffCheck::Omitted(OmittedSelectedCheck {
+                        check_id,
+                        evidence_revision_digest,
+                        tombstoned: false,
+                        withdrawn: true,
+                        withdrawn_by_member_id: meta.withdrawn_by_member_id,
+                        withdrawn_by_name: meta.withdrawn_by_name,
+                        withdrawn_at: meta.withdrawn_at,
+                        withdrawn_reason: meta.withdrawn_reason,
+                    }));
+
                     continue;
                 }
 
@@ -602,7 +614,7 @@ async fn collect_handoff(
                     )
                     .await?
                     {
-                        let payload = include_payloads.then(|| {
+                        let payload = {
                             let mut evidence = resolved.payload;
                             evidence.sort_all_objects();
                             let receipt = Receipt {
@@ -614,7 +626,7 @@ async fn collect_handoff(
                                 receipt,
                                 redaction_summary: Some(resolved.summary),
                             })
-                        });
+                        };
                         CheckOutcome::Active {
                             redacted: true,
                             payload,
@@ -631,13 +643,13 @@ async fn collect_handoff(
                 } else {
                     match reviews::receipt(tx, member, &check_id, &evidence_revision_digest).await {
                         Ok(mut receipt) => {
-                            let payload = include_payloads.then(|| {
+                            let payload = {
                                 receipt.evidence.sort_all_objects();
                                 Box::new(ActiveCheckPayload {
                                     receipt,
                                     redaction_summary: None,
                                 })
-                            });
+                            };
                             CheckOutcome::Active {
                                 redacted: false,
                                 payload,
@@ -658,18 +670,18 @@ async fn collect_handoff(
                     }
                     CheckOutcome::Tombstoned => {
                         omitted.tombstoned += 1;
-                        if include_payloads {
-                            checks.push(HandoffCheck::Omitted(OmittedSelectedCheck {
-                                check_id,
-                                evidence_revision_digest,
-                                tombstoned: true,
-                                withdrawn: false,
-                                withdrawn_by_member_id: None,
-                                withdrawn_by_name: None,
-                                withdrawn_at: None,
-                                withdrawn_reason: None,
-                            }));
-                        }
+
+                        checks.push(HandoffCheck::Omitted(OmittedSelectedCheck {
+                            check_id,
+                            evidence_revision_digest,
+                            tombstoned: true,
+                            withdrawn: false,
+                            withdrawn_by_member_id: None,
+                            withdrawn_by_name: None,
+                            withdrawn_at: None,
+                            withdrawn_reason: None,
+                        }));
+
                         continue;
                     }
                     CheckOutcome::Active { redacted, payload } => (redacted, payload),
@@ -679,9 +691,6 @@ async fn collect_handoff(
                 if is_redacted {
                     redacted += 1;
                 }
-                let Some(payload) = payload else {
-                    continue;
-                };
                 let ActiveCheckPayload {
                     receipt,
                     redaction_summary,
@@ -758,26 +767,23 @@ async fn collect_handoff(
                         .await?;
                 if withdrawn.withdrawn_at.is_some() {
                     omitted.withdrawn += 1;
-                    if include_payloads {
-                        reports.push(HandoffReport::Withdrawn(WithdrawnHandoffReport {
-                            finding_id,
-                            report_id,
-                            withdrawn: true,
-                            withdrawn_by_member_id: withdrawn.withdrawn_by_member_id,
-                            withdrawn_by_name: withdrawn.withdrawn_by_name,
-                            withdrawn_at: withdrawn.withdrawn_at,
-                            withdrawn_reason: withdrawn.withdrawn_reason,
-                        }));
-                    }
+
+                    reports.push(HandoffReport::Withdrawn(WithdrawnHandoffReport {
+                        finding_id,
+                        report_id,
+                        withdrawn: true,
+                        withdrawn_by_member_id: withdrawn.withdrawn_by_member_id,
+                        withdrawn_by_name: withdrawn.withdrawn_by_name,
+                        withdrawn_at: withdrawn.withdrawn_at,
+                        withdrawn_reason: withdrawn.withdrawn_reason,
+                    }));
                 } else {
                     sections.reports += 1;
-                    if include_payloads {
-                        let mut report =
-                            selected_report(tx, member, &engagement, &finding_id, &report_id)
-                                .await?;
-                        crate::people::as_seen_by(crate::access::Role::Reviewer, [&mut report]);
-                        reports.push(HandoffReport::Active(Box::new(report)));
-                    }
+
+                    let mut report =
+                        selected_report(tx, member, &engagement, &finding_id, &report_id).await?;
+                    crate::people::as_seen_by(crate::access::Role::Reviewer, [&mut report]);
+                    reports.push(HandoffReport::Active(Box::new(report)));
                 }
             }
         }
@@ -788,37 +794,33 @@ async fn collect_handoff(
     let mut seen_doc_versions = BTreeSet::new();
     let mut seen_redactions = BTreeSet::new();
     let mut seen_missing_redactions = BTreeSet::new();
-    let mut document_versions = if include_payloads {
-        Vec::with_capacity(document_selections.len())
-    } else {
-        Vec::new()
-    };
+    let mut document_versions = Vec::with_capacity(document_selections.len());
     for selection in document_selections {
         let doc_id = selection.document_id()?;
         let version = selection.version();
         seen_doc_versions.insert((doc_id, version));
         if selection.withdrawn() {
             omitted.withdrawn += 1;
-            if include_payloads {
-                document_versions.push(HandoffDocumentVersion {
-                    selection,
-                    file: None,
-                    redacted_digest: None,
-                    redacted_fields: Vec::new(),
-                });
-            }
+
+            document_versions.push(HandoffDocumentVersion {
+                selection,
+                file: None,
+                redacted_digest: None,
+                redacted_fields: Vec::new(),
+            });
+
             continue;
         }
         if selection.tombstoned() && !selection.is_redacted() {
             omitted.tombstoned += 1;
-            if include_payloads {
-                document_versions.push(HandoffDocumentVersion {
-                    selection,
-                    file: None,
-                    redacted_digest: None,
-                    redacted_fields: Vec::new(),
-                });
-            }
+
+            document_versions.push(HandoffDocumentVersion {
+                selection,
+                file: None,
+                redacted_digest: None,
+                redacted_fields: Vec::new(),
+            });
+
             continue;
         }
         if selection.redaction_missing() {
@@ -835,9 +837,6 @@ async fn collect_handoff(
         sections.document_versions += 1;
         if selection.is_redacted() {
             redacted += 1;
-        }
-        if !include_payloads {
-            continue;
         }
 
         let size = selection.size_bytes().ok_or_else(unavailable)?;
@@ -983,9 +982,6 @@ async fn collect_handoff(
         if resolved.redacted {
             att.tombstoned_at = None;
         }
-        if !include_payloads {
-            continue;
-        }
 
         let size = u64::try_from(att.size_bytes).map_err(|_| unavailable())?;
         let path = package::document_path(&doc_id.to_string(), version, &att.file_name);
@@ -1107,75 +1103,28 @@ async fn collect_handoff(
         audit_team,
         populations,
         requests,
+        not_included,
     })
 }
 
-#[utoipa::path(
-    get, path = "/api/audit-engagements/{id}/export-preview", operation_id = "previewAuditHandoff",
-    params(("id" = String, Path, description = "Audit engagement ID")),
-    responses(
-        (status = 200, description = "Read-only preview of what exporting the handoff package includes, omits, or blocks on", body = HandoffPreview),
-        (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 422, description = "Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events", body = ApiError),
-        (status = 500, description = "Handoff preview or selected evidence unavailable", body = ApiError)
-    )
-)]
-pub async fn preview(
-    State(state): State<AppState>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-) -> Result<Json<HandoffPreview>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
-    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let collected = collect_handoff(&state, &mut tx, &member, engagement, false).await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(HandoffPreview {
-        access: member,
-        restricted_export_classes: collected.restricted_export_classes,
-        sections: collected.sections,
-        redacted: collected.redacted,
-        omitted: collected.omitted,
-        blocking: collected.blocking,
-    }))
+/// The package's generated files and `handoff.json`, within every size limit of a package.
+struct AssembledHandoff {
+    handoff: Handoff,
+    text: Vec<u8>,
+    artifacts: Vec<PackageArtifact>,
+    documents: Vec<PackageDocument>,
+    header: EngagementHeader,
+    selected_sections: Selected,
+    state_at_export: &'static str,
 }
 
-#[utoipa::path(
-    post, path = "/api/audit-engagements/{id}/export", operation_id = "exportAuditHandoff",
-    params(("id" = String, Path, description = "Audit engagement ID")),
-    request_body = EngagementActor,
-    responses(
-        (status = 200, description = "Signed handoff package: a ZIP archive holding manifest.json, detached Ed25519 and ML-DSA-65 signatures, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.", content_type = "application/zip", body = Vec<u8>),
-        (status = 400, description = "Invalid actor binding", body = ApiError),
-        (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Origin or actor binding refused", body = ApiError),
-        (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 409, description = "Signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)", body = ApiError),
-        (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 1,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be", body = ApiError),
-        (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError)
-    )
-)]
-pub async fn export(
-    State(state): State<AppState>,
-    secret: Option<Extension<Arc<SigningSecret>>>,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-    payload: Result<Json<EngagementActor>, JsonRejection>,
-) -> Result<Response, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(binding) = payload.map_err(|_| invalid())?;
-    binding.validate(&member)?;
-    if secret.is_some() {
-        signing::lock_before_first_key(&mut tx, &member.workspace_id)
-            .await
-            .map_err(errors::database_unavailable)?;
-    }
-    // Feedback writes and engagement revocation take an exclusive lock on
-    // this row. Keep the shared lock through serialization and the audit event.
-    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let Some(Extension(secret)) = secret else {
-        return Err(not_configured());
-    };
+/// Builds everything of a package but its signature and the uploaded files it streams, and
+/// refuses one that is too large. The preview and the export both run it.
+async fn assemble(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    collected: CollectedHandoff,
+) -> Result<AssembledHandoff, AppError> {
     let CollectedHandoff {
         engagement,
         restricted_export_classes,
@@ -1197,7 +1146,6 @@ pub async fn export(
         checks,
         reports,
         redactions,
-        missing_redactions,
         documents,
         document_versions,
         withheld_feedback_attachments,
@@ -1205,23 +1153,13 @@ pub async fn export(
         audit_team,
         populations,
         requests,
+        not_included,
         ..
-    } = collect_handoff(&state, &mut tx, &member, engagement, true).await?;
-
-    if !missing_redactions.is_empty() {
-        return Err(AppError::with_payload(
-            StatusCode::CONFLICT,
-            ErrorCode::RedactedDerivativeRequired,
-            RedactionRequiredError {
-                error: ErrorCode::RedactedDerivativeRequired,
-                missing: missing_redactions,
-            },
-        ));
-    }
+    } = collected;
 
     let mut manual_evidence = Vec::with_capacity(manual_selections.len());
     for selection in manual_selections {
-        let evidence = manual_evidence::selected(&mut tx, &engagement, &selection)
+        let evidence = manual_evidence::selected(tx, &engagement, &selection)
             .await?
             .without_people();
         manual_evidence.push(manual_evidence::SelectedManualEvidence {
@@ -1229,7 +1167,7 @@ pub async fn export(
             evidence,
         });
     }
-    let applicability_statement = applicability_statement::snapshot(&mut tx, &member, statement_id)
+    let applicability_statement = applicability_statement::snapshot(tx, member, statement_id)
         .await
         .map_err(|error| {
             if error.status() == StatusCode::UNPROCESSABLE_ENTITY {
@@ -1239,7 +1177,7 @@ pub async fn export(
             }
         })?;
     let statement_receipt_links = if statement_id.is_some() && !checks.is_empty() {
-        applicability_statement::selected_receipt_links(&mut tx, &engagement).await?
+        applicability_statement::selected_receipt_links(tx, &engagement).await?
     } else {
         Vec::new()
     };
@@ -1266,6 +1204,7 @@ pub async fn export(
         populations: !populations.is_empty(),
         requests: !requests.is_empty(),
         withheld_feedback_attachments,
+        not_included_note: not_included::manifest_note(&not_included),
     };
     let mut artifacts =
         Vec::with_capacity(selected_policies.len() + frozen_rosters.len() * 2 + controls.len());
@@ -1337,7 +1276,7 @@ pub async fn export(
     let mut population_artifacts = Vec::new();
     let mut handoff_populations = Vec::with_capacity(populations.len());
     for packaged in
-        populations::package(&mut tx, &engagement, populations, package::population_path).await?
+        populations::package(tx, &engagement, populations, package::population_path).await?
     {
         for (path, bytes) in packaged.files {
             population_bytes = population_bytes
@@ -1393,6 +1332,7 @@ pub async fn export(
         risk_snapshots,
         populations: handoff_populations,
         requests,
+        not_included,
     };
     // Everything but the streamed evidence document bytes shares the 8 MiB download budget
     // (handoff.json plus all generated policy and roster artifacts).
@@ -1414,6 +1354,111 @@ pub async fn export(
             unavailable()
         }
     })?;
+    Ok(AssembledHandoff {
+        handoff,
+        text: text.bytes,
+        artifacts,
+        documents,
+        header,
+        selected_sections,
+        state_at_export,
+    })
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/export-preview", operation_id = "previewAuditHandoff",
+    params(("id" = String, Path, description = "Audit engagement ID")),
+    responses(
+        (status = 200, description = "Read-only preview of what exporting the handoff package includes, omits, or blocks on", body = HandoffPreview),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
+        (status = 422, description = "The package would be refused as too large: more than 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 6,000 feedback events", body = ApiError),
+        (status = 500, description = "Handoff preview or selected evidence unavailable", body = ApiError)
+    )
+)]
+pub async fn preview(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<HandoffPreview>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let collected = collect_handoff(&state, &mut tx, &member, engagement).await?;
+    let preview = HandoffPreview {
+        access: member,
+        restricted_export_classes: collected.restricted_export_classes.clone(),
+        sections: collected.sections.clone(),
+        redacted: collected.redacted,
+        omitted: collected.omitted.clone(),
+        blocking: collected.blocking.clone(),
+        not_included: collected.not_included.clone(),
+    };
+    // A package that waits for redacted copies cannot be measured yet; every other one is built
+    // here, so the preview refuses exactly what the export would refuse as too large.
+    if collected.missing_redactions.is_empty() {
+        assemble(&mut tx, &preview.access, collected).await?;
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(preview))
+}
+
+#[utoipa::path(
+    post, path = "/api/audit-engagements/{id}/export", operation_id = "exportAuditHandoff",
+    params(("id" = String, Path, description = "Audit engagement ID")),
+    request_body = EngagementActor,
+    responses(
+        (status = 200, description = "Signed handoff package: a ZIP archive holding manifest.json, detached Ed25519 and ML-DSA-65 signatures, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.", content_type = "application/zip", body = Vec<u8>),
+        (status = 400, description = "Invalid actor binding", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or actor binding refused", body = ApiError),
+        (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
+        (status = 409, description = "Signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)", body = ApiError),
+        (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 6,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be", body = ApiError),
+        (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError)
+    )
+)]
+pub async fn export(
+    State(state): State<AppState>,
+    secret: Option<Extension<Arc<SigningSecret>>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<EngagementActor>, JsonRejection>,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(binding) = payload.map_err(|_| invalid())?;
+    binding.validate(&member)?;
+    if secret.is_some() {
+        signing::lock_before_first_key(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
+    // Feedback writes and engagement revocation take an exclusive lock on
+    // this row. Keep the shared lock through serialization and the audit event.
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let Some(Extension(secret)) = secret else {
+        return Err(not_configured());
+    };
+    let mut collected = collect_handoff(&state, &mut tx, &member, engagement).await?;
+    let missing = std::mem::take(&mut collected.missing_redactions);
+    if !missing.is_empty() {
+        return Err(AppError::with_payload(
+            StatusCode::CONFLICT,
+            ErrorCode::RedactedDerivativeRequired,
+            RedactionRequiredError {
+                error: ErrorCode::RedactedDerivativeRequired,
+                missing,
+            },
+        ));
+    }
+    let AssembledHandoff {
+        handoff,
+        text,
+        artifacts,
+        documents,
+        header,
+        selected_sections,
+        state_at_export,
+    } = assemble(&mut tx, &member, collected).await?;
     let store = if documents.is_empty() {
         None
     } else {
@@ -1484,7 +1529,7 @@ pub async fn export(
             engagement: header,
         },
         &selected_sections,
-        text.bytes,
+        text,
         artifacts,
         documents,
         Signer {

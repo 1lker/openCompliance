@@ -5,16 +5,17 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_connectors::vulnerability_primitives::{closure_timeliness, format_human_date};
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 
 use super::{
     constants::{EVIDENCE_NOTE_MAX, EVIDENCE_REFERENCE_MAX},
     store::{
-        Reader, bind_session, check_history_replay, due_soon_days, load_detail, load_vulnerability,
-        lock_vulnerability, materialize_expired_acceptance_if_needed, record_event, record_history,
-        request_digest, require_evidence_document, today_utc,
+        LockedVulnerability, Reader, bind_session, check_history_replay, due_soon_days,
+        load_detail, load_vulnerability, lock_vulnerability,
+        materialize_expired_acceptance_if_needed, record_event, record_history, request_digest,
+        require_evidence_document, today_utc,
     },
     types::{
         AcceptanceDecisionKind, DecideFalsePositive, DecideVulnerabilityAcceptance,
@@ -25,12 +26,102 @@ use super::{
     },
 };
 use crate::{
-    ApiError, AppError, AppState, ErrorCode, access,
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
     config::DueSoonWindow,
     errors::{self, conflict, forbidden, invalid, invalid_code, not_found},
-    route_guard, valid_id,
+    notices::{self, Approvers, Change},
+    notification_events::NotificationEventKind,
+    route_guard::{self, APPROVE, Admits, MANAGE_PROGRAM},
+    valid_id,
     validation::positive_id,
 };
+
+/// Refuses a decision that names no version of the vulnerability, or one that a scan or a colleague has changed since.
+fn require_version_read(
+    locked: &LockedVulnerability,
+    expected_updated_at: Option<DateTime<Utc>>,
+) -> Result<(), AppError> {
+    let read =
+        expected_updated_at.ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+    if read != locked.updated_at {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
+    Ok(())
+}
+
+async fn title(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<String, AppError> {
+    sqlx::query_scalar("SELECT title FROM vulnerabilities WHERE workspace_id = $1 AND id = $2")
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
+fn change<'a>(member: &'a Member, id: &'a str, title: &'a str, link: &'a str) -> Change<'a> {
+    Change {
+        workspace: &member.workspace_id,
+        actor: Some(&member.member_id),
+        kind: "vulnerability",
+        id,
+        title,
+        link,
+    }
+}
+
+/// Asks everyone `admits` lets decide, except the proposer, about the member's `proposal`.
+async fn ask(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    proposal: &str,
+    admits: Admits,
+) -> Result<(), AppError> {
+    let title = title(connection, member, id).await?;
+    notices::approval_asked(
+        connection,
+        change(
+            member,
+            &id.to_string(),
+            &title,
+            &format!("/vulnerabilities/{id}?tab=closure"),
+        ),
+        NotificationEventKind::ApprovalRequested,
+        proposal,
+        Approvers::All(admits),
+        &[&member.member_id],
+    )
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+async fn tell_proposer(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    proposal: &str,
+    proposer: &str,
+) -> Result<(), AppError> {
+    let title = title(connection, member, id).await?;
+    notices::decided(
+        connection,
+        change(
+            member,
+            &id.to_string(),
+            &title,
+            &format!("/vulnerabilities/{id}?tab=closure"),
+        ),
+        proposal,
+        proposer,
+    )
+    .await
+    .map_err(errors::database_unavailable)
+}
 
 #[utoipa::path(
     post, path = "/api/vulnerabilities/{id}/fix", operation_id = "fixVulnerability",
@@ -393,9 +484,9 @@ pub async fn propose_acceptance(
         .fetch_optional(&mut *tx)
         .await
         .map_err(errors::database_input)?;
-        if inserted.is_none() {
+        let Some(proposal) = inserted else {
             return Err(conflict(ErrorCode::RequestIdReused));
-        }
+        };
 
         let summary = format!(
             "Proposed acceptance through {}.",
@@ -416,6 +507,14 @@ pub async fn propose_acceptance(
             &member,
             "vulnerability_acceptance_proposed",
             Some(id),
+        )
+        .await?;
+        ask(
+            &mut tx,
+            &member,
+            id,
+            &format!("acceptance:{proposal}"),
+            APPROVE,
         )
         .await?;
         StatusCode::CREATED
@@ -516,6 +615,7 @@ pub async fn decide_acceptance(
     if target.expires_on < today {
         return Err(conflict(ErrorCode::AcceptanceLapsed));
     }
+    require_version_read(&locked, input.expected_updated_at)?;
     materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
     if locked.status != "open" && locked.status != "in_progress" {
         return Err(conflict(ErrorCode::VulnerabilityNotOpen));
@@ -582,6 +682,14 @@ pub async fn decide_acceptance(
 
     record_history(&mut tx, &member, id, history_kind, &summary, None, None).await?;
     record_event(&mut tx, &member, event_kind, Some(id)).await?;
+    tell_proposer(
+        &mut tx,
+        &member,
+        id,
+        &format!("acceptance:{}", target.id),
+        &target.proposed_by_member_id,
+    )
+    .await?;
 
     let detail = load_detail(&mut tx, &member, reader, id, due_soon_days(window)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -684,9 +792,9 @@ pub async fn propose_false_positive(
         .fetch_optional(&mut *tx)
         .await
         .map_err(errors::database_input)?;
-        if inserted.is_none() {
+        let Some(proposal) = inserted else {
             return Err(conflict(ErrorCode::RequestIdReused));
-        }
+        };
 
         record_history(
             &mut tx,
@@ -703,6 +811,14 @@ pub async fn propose_false_positive(
             &member,
             "vulnerability_false_positive_proposed",
             Some(id),
+        )
+        .await?;
+        ask(
+            &mut tx,
+            &member,
+            id,
+            &format!("false-positive:{proposal}"),
+            MANAGE_PROGRAM,
         )
         .await?;
         StatusCode::CREATED
@@ -806,6 +922,7 @@ pub async fn decide_false_positive(
         return Err(conflict(ErrorCode::FalsePositiveAlreadyDecided));
     }
     let today = today_utc(&mut tx).await?;
+    require_version_read(&locked, input.expected_updated_at)?;
     materialize_expired_acceptance_if_needed(&mut tx, &member, &mut locked, today).await?;
     if locked.status != "open" && locked.status != "in_progress" {
         return Err(conflict(ErrorCode::VulnerabilityNotOpen));
@@ -871,6 +988,14 @@ pub async fn decide_false_positive(
 
     record_history(&mut tx, &member, id, history_kind, summary, None, None).await?;
     record_event(&mut tx, &member, event_kind, Some(id)).await?;
+    tell_proposer(
+        &mut tx,
+        &member,
+        id,
+        &format!("false-positive:{}", target.id),
+        &target.proposed_by_member_id,
+    )
+    .await?;
 
     let detail = load_detail(
         &mut tx,

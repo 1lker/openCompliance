@@ -657,6 +657,7 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         compose(target, "stop", "app")
         wrong_volume_override.write_text(f"""services:
   app:
+    restart: "no"
     volumes: !override
       - wrong-evidence-data:{EVIDENCE_DIRECTORY}
 volumes:

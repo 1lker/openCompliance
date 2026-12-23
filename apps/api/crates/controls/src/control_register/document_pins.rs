@@ -22,17 +22,18 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, conflict, forbidden, invalid, not_found},
+    evidence_documents::{readable_sql, require_readable},
     people::profile_display_name_sql,
     valid_id,
     validation::positive_id,
 };
 
-/// Columns of one pin, its document and the document's newest version. Alias `p` is the pin.
-pub(crate) const PIN_FIELDS: &str = concat!(
+/// Columns of one pin, its document and the document's newest version, without what [`file_facts`]
+/// adds. Alias `p` is the pin.
+const PIN_FIELDS: &str = concat!(
     "p.id::text AS id, p.control_id::text AS control_id,
     p.control_revision, p.document_id::text AS document_id, d.title AS document_title,
-    p.document_version AS version, 'sha256:' || p.content_digest AS digest, v.file_name,
-    v.content_type, v.size_bytes, v.uploaded_at, p.evidence_on, p.pinned_by_member_id,
+    p.document_version AS version, v.file_name, v.content_type, v.uploaded_at, p.evidence_on, p.pinned_by_member_id,
     ",
     profile_display_name_sql!("pinned_by"),
     " AS pinned_by_name, p.pinned_at, latest.version AS latest_version,
@@ -42,7 +43,7 @@ pub(crate) const PIN_FIELDS: &str = concat!(
 );
 
 /// Joins for `PIN_FIELDS`.
-pub(crate) const PIN_JOINS: &str = "JOIN evidence_documents d
+const PIN_JOINS: &str = "JOIN evidence_documents d
            ON (d.workspace_id, d.id) = (p.workspace_id, p.document_id)
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version) = (p.workspace_id, p.document_id, p.document_version)
@@ -52,6 +53,15 @@ pub(crate) const PIN_JOINS: &str = "JOIN evidence_documents d
          ) latest
          LEFT JOIN workspace_member_profiles pinned_by
            ON (pinned_by.workspace_id, pinned_by.member_id) = (p.workspace_id, p.pinned_by_member_id)";
+
+/// The columns that describe a pin's file, only for a member who may read the document.
+fn file_facts(member: &Member) -> String {
+    let readable = readable_sql(member, "p.workspace_id", "p.document_id");
+    format!(
+        "CASE WHEN {readable} THEN 'sha256:' || p.content_digest END AS digest,
+         CASE WHEN {readable} THEN v.size_bytes END AS size_bytes"
+    )
+}
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -76,11 +86,17 @@ pub(crate) struct DocumentPin {
     document_id: String,
     document_title: String,
     version: i32,
-    /// SHA-256 of the pinned bytes, prefixed with sha256:.
-    digest: String,
+    /// SHA-256 of the pinned bytes, prefixed with sha256:. Absent when the member may not read the
+    /// document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    digest: Option<String>,
     file_name: String,
     content_type: String,
-    size_bytes: i64,
+    /// Absent when the member may not read the document.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    size_bytes: Option<i64>,
     /// When the server stored this version.
     uploaded_at: DateTime<Utc>,
     /// The date the evidence is about.
@@ -139,9 +155,10 @@ pub async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
     let mut pins = sqlx::query_as::<_, DocumentPin>(sqlx::AssertSqlSafe(format!(
-        "SELECT {PIN_FIELDS} FROM control_document_pins p {PIN_JOINS}
+        "SELECT {PIN_FIELDS}, {} FROM control_document_pins p {PIN_JOINS}
          WHERE p.workspace_id = $1 AND p.control_id = $2 AND ($3::bigint IS NULL OR p.id < $3)
-         ORDER BY p.id DESC LIMIT $4"
+         ORDER BY p.id DESC LIMIT $4",
+        file_facts(&member)
     )))
     .bind(&member.workspace_id)
     .bind(id)
@@ -251,11 +268,11 @@ pub async fn pin(
 
 /// Pins one exact document version to the control at `revision` and records the attachment,
 /// naming the API token when `member`'s token pinned it. The caller holds the control's row lock.
-/// Returns the pin ID; a document version that is not in the workspace answers like a missing
-/// one. An evidence date that has not begun anywhere is refused (`evidence_date_after_upload`), as
+/// Returns the pin ID; a document version that is not in the workspace, or that `member` may not
+/// read, answers like a missing one. An evidence date that has not begun anywhere is refused (`evidence_date_after_upload`), as
 /// for every other record of evidence: a pin dated ahead would count as cover for a period
 /// that is still under way.
-pub(crate) async fn insert_pin(
+pub async fn insert_pin(
     connection: &mut PgConnection,
     member: &Member,
     (control_id, revision): (i64, i32),
@@ -265,6 +282,7 @@ pub(crate) async fn insert_pin(
     api_token_id: Option<i64>,
 ) -> Result<i64, AppError> {
     require_dated_by_upload(connection, evidence_on, None).await?;
+    require_readable(&mut *connection, member, document).await?;
     let version_row: Option<(Option<DateTime<Utc>>,)> = sqlx::query_as(
         "SELECT tombstoned_at FROM evidence_document_versions
          WHERE (workspace_id, document_id, version) = ($1, $2, $3)
@@ -323,8 +341,9 @@ async fn by_request(
     request_id: &str,
 ) -> Result<Option<DocumentPin>, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {PIN_FIELDS} FROM control_document_pins p {PIN_JOINS}
-         WHERE p.workspace_id = $1 AND p.pinned_by_member_id = $2 AND p.request_id = $3"
+        "SELECT {PIN_FIELDS}, {} FROM control_document_pins p {PIN_JOINS}
+         WHERE p.workspace_id = $1 AND p.pinned_by_member_id = $2 AND p.request_id = $3",
+        file_facts(member)
     )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
