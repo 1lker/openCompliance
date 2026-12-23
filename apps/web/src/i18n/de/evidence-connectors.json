@@ -620,6 +620,7 @@
     "precheck": {
       "title": "KI-Notiz",
       "canBeWrong": "Ein KI-Modell hat diese Notiz anhand der Datei geschrieben. Sie kann falsch sein und entscheidet nichts.",
+      "notAsked": "Zu dieser Datei wurde kein KI-Modell befragt.",
       "readBy": "{{model}} hat die Datei am <date/> gelesen.",
       "forControl": "Für <control>{{control}}</control>",
       "forItem": "Für <control>{{control}}</control>: {{item}}",

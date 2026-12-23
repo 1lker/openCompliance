@@ -620,6 +620,7 @@
     "precheck": {
       "title": "Yapay zekâ notu",
       "canBeWrong": "Bu notu bir yapay zekâ modeli dosyadan yazdı. Yanılabilir ve hiçbir şeye karar vermez.",
+      "notAsked": "Bu dosya hiçbir yapay zekâ modeline sorulmadı.",
       "readBy": "{{model}} dosyayı <date/> tarihinde okudu.",
       "forControl": "Kontrol: <control>{{control}}</control>",
       "forItem": "Kontrol: <control>{{control}}</control>: {{item}}",

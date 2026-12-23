@@ -380,12 +380,12 @@ fn sheet_cells(
                             return None;
                         }
                     }
+                    if text.trim().is_empty() {
+                        continue;
+                    }
                     if row > ROWS_MAX {
                         *is_cut = true;
                         return Some(cells);
-                    }
-                    if text.trim().is_empty() {
-                        continue;
                     }
                     if column < COLUMNS_MAX {
                         cells.entry(row).or_default().insert(column, text.clone());

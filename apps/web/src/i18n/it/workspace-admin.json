@@ -40,7 +40,7 @@
     "disclosure": "Il modello riceve dettagli dell’area di lavoro, modelli di testo, domande e record corrispondenti.",
     "readEvidence": "Leggi le nuove evidenze con l’IA",
     "readEvidenceDisclosure": "Quando un file viene aggiunto come evidenza, il server ne invia il testo, il titolo e il nome, insieme a ciò che chiede il controllo o la richiesta, a {{address}}. Il modello scrive per chi esamina una nota che può sbagliare e non decide nulla. I documenti ad accesso limitato non vengono mai inviati e si leggono al massimo {{limit}} file in 24 ore.",
-    "addressBelow": "l’indirizzo qui sotto",
+    "addressBelow": "questo indirizzo qui sotto",
     "readsEvidence": "Legge le nuove evidenze",
     "provider": "Provider",
     "chooseProvider": "Scegliere un provider",

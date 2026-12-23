@@ -107,7 +107,8 @@ function PrecheckNote({ note, currentVersion }: { note: EvidencePrecheck; curren
       {currentVersion !== undefined && note.version !== currentVersion && (
         <Text type="supporting" color="secondary">{t("evidence.version", { version: note.version })}</Text>
       )}
-      <Text color="secondary">{note.state === "done" ? t("evidence.precheck.canBeWrong") : t(`evidence.precheck.state.${note.state}`)}</Text>
+      <Text color="secondary">{note.state !== "done" ? t(`evidence.precheck.state.${note.state}`)
+        : note.model ? t("evidence.precheck.canBeWrong") : t("evidence.precheck.notAsked")}</Text>
       {findings.length > 0 && (
         <ProofList label={t("evidence.precheck.title")}>
           {findings.map((finding, index) => <FindingRow key={`${finding.reason}:${index}`} finding={finding} />)}
@@ -140,7 +141,7 @@ export function PrecheckNotes({ notes, currentVersion, isFailed, isRetrying, onR
   }
   return (
     <ContentStack>
-      {notes.map((note) => <PrecheckNote key={`${note.controlId}:${note.itemName}:${note.evidenceRequestId}:${note.attempt}:${note.checkedAt}`} note={note} currentVersion={currentVersion} />)}
+      {notes.map((note, index) => <PrecheckNote key={`${note.version}:${note.controlId}:${note.evidenceRequestId}:${note.attempt}:${index}`} note={note} currentVersion={currentVersion} />)}
     </ContentStack>
   );
 }

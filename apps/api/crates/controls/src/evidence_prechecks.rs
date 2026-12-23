@@ -70,7 +70,7 @@ const ITEM_OF_ASK: &str = "LEFT JOIN LATERAL (
 const IS_DUE: &str = "settings.evidence_prechecks_on_at IS NOT NULL
     AND ask.asked_at >= GREATEST(settings.evidence_prechecks_on_at, now() - interval '7 days')";
 
-#[derive(Serialize, ToSchema)]
+#[derive(Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = PrecheckState)]
 pub enum PrecheckState {
@@ -143,8 +143,8 @@ impl From<Row> for EvidencePrecheck {
             item_name: row.item_name,
             evidence_request_id: row.evidence_request_id.map(|id| id.to_string()),
             attempt: row.attempt,
+            model: row.model.filter(|_| state == PrecheckState::Done),
             state,
-            model: row.model,
             checked_at: row.finished_at,
             findings: row.findings.map(|DbJson(found)| found).unwrap_or_default(),
         }

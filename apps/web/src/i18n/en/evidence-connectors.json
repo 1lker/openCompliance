@@ -620,6 +620,7 @@
     "precheck": {
       "title": "AI note",
       "canBeWrong": "An AI model wrote this note from the file. It can be wrong, and it decides nothing.",
+      "notAsked": "No AI model was asked about this file.",
       "readBy": "{{model}} read the file on <date/>.",
       "forControl": "For <control>{{control}}</control>",
       "forItem": "For <control>{{control}}</control>: {{item}}",

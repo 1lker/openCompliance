@@ -620,6 +620,7 @@
     "precheck": {
       "title": "AI-notitie",
       "canBeWrong": "Een AI-model schreef deze notitie op basis van het bestand. De notitie kan fout zijn en beslist niets.",
+      "notAsked": "Er is geen AI-model over dit bestand geraadpleegd.",
       "readBy": "{{model}} las het bestand op <date/>.",
       "forControl": "Voor <control>{{control}}</control>",
       "forItem": "Voor <control>{{control}}</control>: {{item}}",

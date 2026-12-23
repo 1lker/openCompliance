@@ -620,6 +620,7 @@
     "precheck": {
       "title": "AIのメモ",
       "canBeWrong": "AIモデルがファイルを読んで書いたメモです。誤りを含むことがあり、何も決定しません。",
+      "notAsked": "このファイルについてAIモデルには問い合わせていません。",
       "readBy": "{{model}} が <date/> にファイルを読みました。",
       "forControl": "対象の管理策: <control>{{control}}</control>",
       "forItem": "対象の管理策: <control>{{control}}</control>（{{item}}）",

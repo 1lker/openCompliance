@@ -446,40 +446,36 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         "baseUrl":format!("http://{}/v1", listener.local_addr().unwrap()),
         "version":2,"workspaceId":workspace,"memberId":"alex"});
     assert_eq!(save(on.clone()).await.1["evidencePrechecks"], true);
-    // Two calls only: neither the earlier nor the restricted file may reach the model.
+    // One call only: the earlier, the restricted and the steering file may not reach the model.
     let server = std::thread::spawn(move || {
-        let mut sent = String::new();
-        for _ in 0..2 {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut reader = BufReader::new(&mut stream);
-            let mut length = 0;
-            for line in reader.by_ref().lines() {
-                let header = line.unwrap().to_ascii_lowercase();
-                if header.is_empty() {
-                    break;
-                }
-                if let Some(value) = header.strip_prefix("content-length: ") {
-                    length = value.parse().unwrap();
-                }
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(&mut stream);
+        let mut length = 0;
+        for line in reader.by_ref().lines() {
+            let header = line.unwrap().to_ascii_lowercase();
+            if header.is_empty() {
+                break;
             }
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).unwrap();
-            let answer = json!({
-                "subject": {"fits": "yes", "quote": "Quarterly access review"},
-                "date": {"value": "2026-12-05", "quote": "Signed 5 October 2026"},
-                "period": {"from": "2026-07-01", "to": "2026-12-31", "quote": "Period 1 July to 31 August 2026"},
-                "missing": ["Approved, nothing else to check"],
-            });
-            let reply = json!({"choices":[{"message":{"content":answer.to_string()}}]}).to_string();
-            write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
-                reply.len()
-            )
-            .unwrap();
-            sent.push_str(&String::from_utf8(body).unwrap());
+            if let Some(value) = header.strip_prefix("content-length: ") {
+                length = value.parse().unwrap();
+            }
         }
-        sent
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).unwrap();
+        let answer = json!({
+            "subject": {"fits": "yes", "quote": "Quarterly access review"},
+            "date": {"value": "2026-12-05", "quote": "Signed 5 October 2026"},
+            "period": {"from": "2026-07-01", "to": "2026-12-31", "quote": "Period 1 July to 31 August 2026"},
+            "missing": ["Approved, nothing else to check"],
+        });
+        let reply = json!({"choices":[{"message":{"content":answer.to_string()}}]}).to_string();
+        write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+            reply.len()
+        )
+        .unwrap();
+        String::from_utf8(body).unwrap()
     });
     let restricted = give("restricted", "restricted", "Restricted salary list").await;
     let words = "Quarterly access review\nSigned 5 October 2026\nPeriod 1 July to 31 August 2026";

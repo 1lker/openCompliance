@@ -10,6 +10,7 @@ use utoipa::ToSchema;
 use open_compliance_core::evidence_store::MAX_OBJECT_BYTES;
 use open_compliance_parsers::evidence_documents::file_type::{DOCX, PPTX, XLSX};
 
+use super::judge::shown;
 use crate::{
     framework_packs::publisher::{
         archive::Archive,
@@ -28,6 +29,9 @@ pub(super) const TEXT_CHARS: usize = 40_000;
 const PDF_PAGES: u32 = 200;
 /// Most bytes one page's content may inflate to.
 const PDF_PAGE_BYTES: usize = 4 * 1024 * 1024;
+
+/// The longest name Excel gives a sheet.
+const SHEET_NAME_CHARS: usize = 31;
 
 /// Where a part of the text stands in its file.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -282,10 +286,11 @@ fn xlsx(bytes: &[u8]) -> Option<FileText> {
             text.is_partial = true;
             continue;
         };
+        let name: String = shown(&sheet).chars().take(SHEET_NAME_CHARS).collect();
         for (number, row) in cells {
             let row = row.into_values().collect::<Vec<_>>().join(" | ");
             let place = Place::Row {
-                sheet: sheet.clone(),
+                sheet: name.clone(),
                 number,
             };
             if !text.push(place, &row, &mut room) {

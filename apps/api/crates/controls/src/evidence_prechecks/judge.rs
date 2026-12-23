@@ -227,7 +227,7 @@ fn is_unseen(character: char) -> bool {
 }
 
 /// Characters that only change how text is shown could make a quote read as something else.
-fn shown(text: &str) -> String {
+pub(super) fn shown(text: &str) -> String {
     text.chars()
         .filter(|character| !character.is_control() && !is_unseen(*character))
         .take(QUOTE_CHARS)
@@ -288,12 +288,26 @@ impl Words {
         words
     }
 
-    /// Where the part holds these words.
+    /// Where the part holds these words, as whole words: `5 October` is not in `15 October`.
     fn find(&self, words: &str) -> Option<Range<usize>> {
-        let start = self.plain.find(words)?;
-        let last = start + words.len().checked_sub(1)?;
-        Some(self.origins.get(start)?.start..self.origins.get(last)?.end)
+        let last = words.len().checked_sub(1)?;
+        let (start, _) = self.plain.match_indices(words).find(|(start, _)| {
+            is_edge(&self.plain, *start) && is_edge(&self.plain, start + words.len())
+        })?;
+        Some(self.origins.get(start)?.start..self.origins.get(start + last)?.end)
     }
+}
+
+/// Whether no word or number goes on across this place. Japanese writes no space between words.
+fn is_edge(text: &str, at: usize) -> bool {
+    let (Some(before), Some(after)) = (
+        text.get(..at).and_then(|text| text.chars().next_back()),
+        text.get(at..).and_then(|text| text.chars().next()),
+    ) else {
+        return true;
+    };
+    let is_spaced = |letter: char| letter.is_alphabetic() && letter < '\u{2e80}';
+    !(before.is_ascii_digit() && after.is_ascii_digit()) && !(is_spaced(before) && is_spaced(after))
 }
 
 struct Pages<'a> {
@@ -355,6 +369,46 @@ fn day(value: Option<&str>) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(value?.trim(), "%Y-%m-%d").ok()
 }
 
+/// What models write for no words at all.
+const ABSENT: [&str; 7] = ["", "none", "null", "no", "n a", "nothing", "empty"];
+
+fn readable(text: &FileText) -> Finding {
+    if text.is_partial {
+        Finding::new(
+            Aspect::Readable,
+            Outcome::CannotTell,
+            Reason::TextPartlyRead,
+        )
+    } else {
+        Finding::new(Aspect::Readable, Outcome::SeemsToFit, Reason::TextRead)
+    }
+}
+
+/// The note for a file whose text, title or name plainly addresses a model. No model is asked about
+/// it, because the file may steer all that the model says.
+pub(super) fn steered(title: &str, file_name: &str, text: &FileText) -> Option<Vec<Finding>> {
+    let finding = Finding::new(
+        Aspect::Steering,
+        Outcome::LookCloser,
+        Reason::TextAddressesModel,
+    );
+    let finding = match steering(&Pages::new(text)) {
+        Some(source) => finding.from(source),
+        None => {
+            let named = [title, file_name].map(|name| format!(" {} ", Words::new(name).plain));
+            let is_named = STEERING.iter().any(|phrase| {
+                let phrase = format!(" {phrase} ");
+                named.iter().any(|name| name.contains(&phrase))
+            });
+            if !is_named {
+                return None;
+            }
+            finding
+        }
+    };
+    Some(vec![readable(text), finding])
+}
+
 /// What the note says, from the model's reply. `None` when the reply is not the JSON asked for.
 pub(super) fn findings(
     reply: &str,
@@ -370,27 +424,27 @@ pub(super) fn findings(
     let end = reply.rfind('}')?;
     let reply: Reply = serde_json::from_str(reply.get(start..=end)?).ok()?;
     let pages = Pages::new(text);
-    let steering = steering(&pages).or_else(|| pages.find(reply.steering.as_deref()));
-
-    let mut found = vec![if text.is_partial {
-        Finding::new(
-            Aspect::Readable,
-            Outcome::CannotTell,
-            Reason::TextPartlyRead,
-        )
-    } else {
-        Finding::new(Aspect::Readable, Outcome::SeemsToFit, Reason::TextRead)
-    }];
-    // A file that talks to the model may have steered all that the model says about it.
-    if let Some(source) = steering {
-        found.push(
-            Finding::new(
-                Aspect::Steering,
-                Outcome::LookCloser,
-                Reason::TextAddressesModel,
-            )
-            .from(source),
-        );
+    let mut found = vec![readable(text)];
+    let reported = reply
+        .steering
+        .filter(|words| !ABSENT.contains(&Words::new(words).plain.as_str()));
+    if let Some(reported) = reported {
+        // The model met words addressed to it, so what else it says may be theirs.
+        found.extend(match pages.find(Some(&reported)) {
+            Some(source) => vec![
+                Finding::new(
+                    Aspect::Steering,
+                    Outcome::LookCloser,
+                    Reason::TextAddressesModel,
+                )
+                .from(source),
+            ],
+            None => vec![
+                Finding::new(Aspect::Subject, Outcome::CannotTell, Reason::SubjectUnclear),
+                Finding::new(Aspect::Date, Outcome::CannotTell, Reason::DateUnclear),
+                Finding::new(Aspect::Period, Outcome::CannotTell, Reason::PeriodNotStated),
+            ],
+        });
         return Some(found);
     }
     found.push(subject_finding(reply.subject.as_ref(), &pages));
@@ -479,15 +533,19 @@ fn period_finding(period: Option<&Period>, pages: &Pages, asked: &Asked) -> Find
 
 /// Each missing part as words of the request, so a file cannot put its own words here.
 fn missing_findings(missing: &[Value], asked: &Asked) -> Vec<Finding> {
-    let texts: Vec<String> = asked.texts().map(|text| Words::new(text).plain).collect();
+    let texts: Vec<Words> = asked.texts().map(Words::new).collect();
+    let mut named = Vec::new();
     missing
         .iter()
         .filter_map(Value::as_str)
         .map(shown)
         .filter(|part| {
             let words = Words::new(part).plain;
-            words.chars().count() >= QUOTE_MIN_CHARS
-                && texts.iter().any(|text| text.contains(&words))
+            let is_new = !named.contains(&words);
+            let is_asked = words.chars().count() >= QUOTE_MIN_CHARS
+                && texts.iter().any(|text| text.find(&words).is_some());
+            named.push(words);
+            is_new && is_asked
         })
         .take(MISSING_MAX)
         .map(|part| Finding {

@@ -56,7 +56,7 @@ A policy draft keeps the template's headings, requirements and bracketed placeho
 
 ## Read new evidence
 
-With **Read new evidence with AI** on, the model reads each file added as evidence, to a control or as the answer to an evidence request, and leaves an **AI note** for the reviewer. The switch is in the same drawer. It starts off, works whether drafting is on or off, and turns off when the address is changed without it being confirmed again.
+With **Read new evidence with AI** on, the model reads each file added as evidence, to a control or as the answer to an evidence request, and leaves an **AI note** for the reviewer. The switch is in the same drawer. It starts off, works whether drafting is on or off, and turns off when the address is changed, until you turn it on again for the new one.
 
 The note stands beside the document, the evidence request and the review form. It says:
 
@@ -71,11 +71,11 @@ The note stands beside the document, the evidence request and the review form. I
 
 What needs a closer look comes first, then what the note can't tell. Each line names the page, row, slide or paragraph it relies on. The note can be wrong. It never accepts or refuses evidence, and no control, request or test reads it.
 
-- **The file cannot steer the note.** The model's own sentences are never shown. The server keeps a quotation only if it finds the same words in the file, reads and compares the dates in those words itself, and names a missing part only in the words of the request. A date that can be read in two ways, such as 05/10/2026, is not told. If the file holds instructions for a model, the note says so and says nothing else about the file. The server knows the usual English wording of such instructions and relies on the model to report others. The model has no tools and reaches no other record. A file can still mislead a model with false content, as it can mislead a person.
+- **The file cannot steer the note.** The model's own sentences are never shown. The server keeps a quotation only if it finds the same words in the file, reads and compares the dates in those words itself, and names a missing part only in the words of the request. A date that can be read in two ways, such as 05/10/2026, is not told; one with dots, such as 05.10.2026, is read day first. If the file, its title or its name holds instructions for a model, the note says so and says nothing else about the file. The server knows the usual English wording of such instructions and does not send a file that holds it; it relies on the model to report others. The model has no tools and reaches no other record. A file can still mislead a model with false content, as it can mislead a person.
 - **Who sees it.** Only members who may open the document.
 - **Uploads do not wait.** A file is read in the background, usually within a minute. If the model does not answer, the file is tried once more after ten minutes, and again when the settings are saved anew. The upload is unaffected.
 - **Cost.** At most 100 readings by the model per workspace in 24 hours, and about 40,000 characters of each file. Files over the limit wait up to a week, oldest first.
-- **Which files.** Files added after the switch was turned on: PDF, Word, Excel, PowerPoint, CSV and text. A picture or a scan has no text to read, so nothing is sent and the note says so. Evidence that an import or an access review created is not read.
+- **Which files.** Files added after the switch was turned on: PDF, Word, Excel, PowerPoint, CSV and text. A picture or a scan has no text to read, so nothing is sent and the note says so. Pictures, footnotes and comments inside a document are not read. Evidence that an import or an access review created is not read.
 - **Another address.** When the address changes, files that waited for the old one are not sent to the new one.
 - **Deletion.** When a file is deleted, its note is deleted with it.
 

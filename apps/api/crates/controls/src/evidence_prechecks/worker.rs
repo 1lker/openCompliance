@@ -26,6 +26,7 @@ struct Claimed {
     workspace_id: String,
     id: i64,
     started_at: DateTime<Utc>,
+    asked_at: DateTime<Utc>,
     is_restricted: bool,
     content_digest: String,
     content_type: String,
@@ -44,7 +45,8 @@ struct Claimed {
 enum Ended {
     Done(Option<String>, Vec<judge::Finding>),
     NotSent,
-    Failed,
+    /// Without a result, and the model that was asked, if one was.
+    Failed(Option<String>),
     /// The pre-check was turned off, or the file was deleted, while it was read.
     Withdrawn,
 }
@@ -96,6 +98,11 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
     .await
     .map_err(database_unavailable)?;
     let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    // One claim at a time, so that servers that share a database stay within the day's limit.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('evidence_prechecks', 0))")
+        .execute(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
     let claimed = sqlx::query_as::<_, Claimed>(sqlx::AssertSqlSafe(format!(
         "WITH next AS (
              SELECT ask.*, settings.version AS settings_version, note.id AS note_id,
@@ -113,7 +120,7 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
              LEFT JOIN (
                  SELECT workspace_id, sum(tries) AS checks FROM evidence_prechecks
                  WHERE started_at > now() - interval '24 hours'
-                   AND (state IN ('running', 'failed') OR model IS NOT NULL)
+                   AND (state = 'running' OR model IS NOT NULL)
                  GROUP BY workspace_id
              ) today ON today.workspace_id = settings.workspace_id
              WHERE {IS_DUE}
@@ -144,7 +151,7 @@ async fn claim(state: &AppState) -> Result<Option<Claimed>, AppError> {
              ON CONFLICT DO NOTHING
              RETURNING id, started_at
          )
-         SELECT ask.workspace_id, taken.id, taken.started_at, ask.is_restricted, ask.content_digest,
+         SELECT ask.workspace_id, taken.id, taken.started_at, ask.asked_at, ask.is_restricted, ask.content_digest,
                 ask.content_type, ask.file_name, ask.document_title,
                 COALESCE(latest.definition->>'title', control.title) AS control_title,
                 COALESCE(latest.definition->>'objective', control.objective) AS control_objective,
@@ -186,19 +193,22 @@ async fn check(
     drop(db);
     match model {
         PrecheckModel::Off => return Ok(Ended::Withdrawn),
-        PrecheckModel::Unusable => return Ok(Ended::Failed),
+        PrecheckModel::Unusable => return Ok(Ended::Failed(None)),
         PrecheckModel::Ready(_) => {}
     }
     let Ok(bytes) = store.read(&claimed.content_digest).await else {
-        return Ok(Ended::Failed);
+        return Ok(Ended::Failed(None));
     };
     let text = match text::read(&claimed.content_type, bytes).await {
         Ok(text) => text,
         Err(reason) => {
             return Ok(judge::without_text(reason)
-                .map_or(Ended::Failed, |findings| Ended::Done(None, findings)));
+                .map_or(Ended::Failed(None), |findings| Ended::Done(None, findings)));
         }
     };
+    if let Some(findings) = judge::steered(&claimed.document_title, &claimed.file_name, &text) {
+        return Ok(Ended::Done(None, findings));
+    }
     let asked = judge::Asked {
         control_title: claimed.control_title.clone(),
         control_objective: claimed.control_objective.clone(),
@@ -207,16 +217,20 @@ async fn check(
         prompt: claimed.prompt.clone(),
         covers: claimed.covers_from.zip(claimed.covers_to),
     };
-    // Read just before sending: the file may be gone, restricted or the check off by now.
+    // Read just before sending: the file may be gone or restricted by now, or the check off or turned
+    // on again for another address. The settings stay as they are until the model is chosen.
     let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
     let may_send = sqlx::query_scalar::<_, bool>(
         "SELECT d.classification <> 'restricted' FROM evidence_prechecks note
          JOIN evidence_documents d ON (d.workspace_id, d.id) = (note.workspace_id, note.document_id)
-         WHERE (note.workspace_id, note.id, note.started_at) = ($1, $2, $3)",
+         JOIN ai_drafting_settings settings ON settings.workspace_id = note.workspace_id
+         WHERE (note.workspace_id, note.id, note.started_at) = ($1, $2, $3)
+           AND settings.evidence_prechecks_on_at <= $4 FOR SHARE OF settings",
     )
     .bind(&claimed.workspace_id)
     .bind(claimed.id)
     .bind(claimed.started_at)
+    .bind(claimed.asked_at)
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_unavailable)?;
@@ -229,7 +243,7 @@ async fn check(
     }
     let model = match model {
         PrecheckModel::Off => return Ok(Ended::Withdrawn),
-        PrecheckModel::Unusable => return Ok(Ended::Failed),
+        PrecheckModel::Unusable => return Ok(Ended::Failed(None)),
         PrecheckModel::Ready(model) => model,
     };
     let input = judge::input(&asked, &claimed.document_title, &claimed.file_name, &text);
@@ -244,7 +258,7 @@ async fn check(
         .and_then(|reply| judge::findings(&reply, &asked, &text, latest));
     Ok(match findings {
         Some(findings) => Ended::Done(Some(model.name().to_owned()), findings),
-        None => Ended::Failed,
+        None => Ended::Failed(Some(model.name().to_owned())),
     })
 }
 
@@ -254,7 +268,7 @@ async fn finish(state: &AppState, claimed: &Claimed, ended: Ended) -> Result<(),
     let (name, model, findings) = match ended {
         Ended::Done(model, findings) => ("done", model, Some(Json(findings))),
         Ended::NotSent => ("not_sent", None, None),
-        Ended::Failed => ("failed", None, None),
+        Ended::Failed(model) => ("failed", model, None),
         Ended::Withdrawn => {
             sqlx::query(
                 "DELETE FROM evidence_prechecks WHERE (workspace_id, id, started_at) = ($1, $2, $3)",

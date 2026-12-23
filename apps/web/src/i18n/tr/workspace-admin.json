@@ -40,7 +40,7 @@
     "disclosure": "Çalışma alanı bilgileri, şablonlar, sorular, eşleşen kayıtlar ve bir doğrulama takibi için o doğrulamanın kanıt özeti modele gönderilir.",
     "readEvidence": "Yeni kanıtları yapay zekâ ile oku",
     "readEvidenceDisclosure": "Bir dosya kanıt olarak eklendiğinde sunucunuz dosyanın metnini, başlığını ve adını, kontrolün ya da talebin ne istediğiyle birlikte {{address}} adresine gönderir. Model, inceleyen kişi için bir not yazar; not yanılabilir ve hiçbir şeye karar vermez. Kısıtlı belgeler hiçbir zaman gönderilmez ve 24 saatte en fazla {{limit}} dosya okunur.",
-    "addressBelow": "aşağıdaki",
+    "addressBelow": "aşağıdaki model",
     "readsEvidence": "Yeni kanıtları okuyor",
     "provider": "Sağlayıcı",
     "chooseProvider": "Sağlayıcı seçin",

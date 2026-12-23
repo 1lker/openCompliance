@@ -96,7 +96,12 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
   const { t } = useTranslation("workspace-admin");
   const [enabled, setEnabled] = useState(saved.enabled);
   const [evidencePrechecks, setEvidencePrechecks] = useState(saved.evidencePrechecks);
-  const [baseUrl, setBaseUrl] = useState(saved.baseUrl);
+  const [baseUrl, setAddress] = useState(saved.baseUrl);
+  // Evidence goes to another address only once it is turned on again for that address.
+  const setBaseUrl = (address: string) => {
+    setAddress(address);
+    if (saved.evidencePrechecks) setEvidencePrechecks(false);
+  };
   const [provider, setProvider] = useState<string | undefined>(() => draftingProviderOf(saved.baseUrl));
   const hosted = draftingProviders.find((option) => option.value === provider);
   const chooseProvider = (value: string) => {

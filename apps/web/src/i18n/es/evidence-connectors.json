@@ -634,6 +634,7 @@
     "precheck": {
       "title": "Nota de IA",
       "canBeWrong": "Un modelo de IA escribió esta nota a partir del archivo. Puede equivocarse y no decide nada.",
+      "notAsked": "No se consultó a ningún modelo de IA sobre este archivo.",
       "readBy": "{{model}} leyó el archivo el <date/>.",
       "forControl": "Para <control>{{control}}</control>",
       "forItem": "Para <control>{{control}}</control>: {{item}}",

@@ -23,6 +23,18 @@ const MONTHS: [&str; 12] = [
 const ORDINALS: [&str; 6] = ["st", "nd", "rd", "th", "er", "º"];
 /// Words between a day, a month and a year, as in `5 de octubre de 2026`.
 const JOINING: [&str; 5] = ["de", "del", "of", "di", "do"];
+/// Words of a year that starts on a day of the organisation's own.
+const FISCAL: [&str; 9] = [
+    "fy",
+    "fiscal",
+    "fiscale",
+    "financial",
+    "mali",
+    "exercice",
+    "ejercicio",
+    "geschäftsjahr",
+    "boekjaar",
+];
 const YEAR_DIGITS: usize = 4;
 /// A year written with two digits is one of this century.
 const CENTURY: u32 = 2000;
@@ -202,17 +214,16 @@ impl Tokens {
             .number(at + 1)
             .filter(|(quarter, digits)| *digits == 1 && (1..=4).contains(quarter))?
             .0;
-        let before = at
-            .checked_sub(1)
-            .and_then(|before| self.year(before))
-            .filter(|_| {
-                at.checked_sub(2)
-                    .and_then(|fiscal| self.word(fiscal))
-                    .is_none_or(|word| word != "fy")
-            });
+        let before = at.checked_sub(1).and_then(|before| self.year(before));
         let after = self.year(at + 2);
         let next = at + 2 + usize::from(after.is_some());
-        let span = Span::Months(quarter * 3 - 2, quarter * 3);
+        let is_fiscal =
+            (0..self.0.len()).any(|at| self.word(at).is_some_and(|word| FISCAL.contains(&word)));
+        let span = if is_fiscal {
+            Span::Unclear
+        } else {
+            Span::Months(quarter * 3 - 2, quarter * 3)
+        };
         Some((after.or(before), span, next))
     }
 }
