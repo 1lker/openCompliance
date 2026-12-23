@@ -1,4 +1,8 @@
 {
+  "examplePersonHasNoLink": "Dies ist eine Beispielperson, die sich ohne Link anmeldet. Laden Sie eine neue Person ein, um einen Link zu erstellen.",
+  "reviewersMayNeedANewLink": "Prüfer, die sich nicht mehr anmelden können, brauchen einen neuen Anmeldelink. Ein Workspace-Administrator erstellt ihn in der Liste des Auditteams.",
+  "onlyProgramManagersOwnRequests": "Nur Personen, die das Programm verwalten, können für eine Auditanfrage verantwortlich sein.",
+  "anotherPersonSendsYourAnswer": "Eine andere Person, die das Programm verwaltet, sendet Ihre vorbereitete Antwort.",
   "registerRecords": "Verpflichtungen und KI-Systeme",
   "pinObligation": "Verpflichtungen auswählen",
   "pinSystem": "KI-Systeme auswählen",
@@ -1627,6 +1631,9 @@
   "requestNumber": "Anfrage R-{{number}}",
   "opensOffboardingRecord": "öffnet den Offboarding-Datensatz",
   "plan": {
+    "noneOpen": "Keine offen",
+    "engagementClosed": "Beendet",
+    "planned": "Geplant:",
     "title": "Plan",
     "planning": "Planung",
     "observationPeriod": "Beobachtungszeitraum",

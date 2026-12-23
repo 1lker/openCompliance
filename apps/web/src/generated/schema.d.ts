@@ -18684,6 +18684,11 @@ export interface components {
         };
         AuditRequestDetail: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Operators only: whether another member may send an answer the reader prepared, so the
+             *     reader may not send it themselves.
+             */
+            anotherSender?: boolean | null;
             /** @description Oldest first. The audit team sees sent answers only. */
             answers: components["schemas"]["AuditRequestAnswer"][];
             /** @description Oldest first. The audit team sees the shared thread only. */
@@ -44843,7 +44848,7 @@ export interface components {
         };
         SendAuditRequestAnswer: {
             memberId: string;
-            /** @description The preparer sends it themselves and says they are the only operator. */
+            /** @description The preparer sends it themselves, as the only member who may answer audit requests. */
             singleOperator?: boolean;
             workspaceId: string;
         };
@@ -58764,7 +58769,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Actor binding refused, or the preparer sending without saying they are the only operator; or the route does not admit the member's role */
+            /** @description Actor binding refused, or the preparer sending without saying they are the only operator, or while another member may send it; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

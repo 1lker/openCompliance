@@ -1,4 +1,5 @@
 import { translate } from "../i18n/auditEngagements";
+import { translate as adminText } from "../i18n/workspaceAdmin";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -37,6 +38,7 @@ export function EngagementTeamSection({
   inviteButtonRef,
   onInvite,
   onRemove,
+  onNewLink,
   hasContentAbove = false,
 }: {
   engagement: AuditEngagement;
@@ -47,6 +49,8 @@ export function EngagementTeamSection({
   inviteButtonRef?: Ref<HTMLButtonElement>;
   onInvite?: () => void;
   onRemove: (reviewer: EngagementReviewer) => Promise<boolean>;
+  /** Issues a reviewer's new one-time sign-in link; absent for a reader who may not change members. */
+  onNewLink?: (reviewer: EngagementReviewer) => void;
   /** Something sits right above the region (the review summary): keep the title drawn unless an action row separates it. */
   hasContentAbove?: boolean;
 }) {
@@ -95,7 +99,17 @@ export function EngagementTeamSection({
                 <MoreMenu
                   label={auditT("actionsForReviewer", { reviewer: memberInSentence(reviewer) })}
                   alignment="end"
-                  items={[{ label: auditT("removeReviewer"), variant: "destructive", onClick: () => setRemoving(reviewer) }]}
+                  items={[
+                    ...(onNewLink ? [
+                      {
+                        label: adminText(reviewer.signedIn ? "members.newLink" : "members.resendInvitation"),
+                        isDisabled: busy,
+                        onClick: () => onNewLink(reviewer),
+                      },
+                      { type: "divider" as const },
+                    ] : []),
+                    { label: auditT("removeReviewer"), variant: "destructive" as const, onClick: () => setRemoving(reviewer) },
+                  ]}
                 />
               ) : undefined}
             />

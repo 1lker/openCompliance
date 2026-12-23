@@ -255,6 +255,41 @@ fn planned_for(engagement: &AuditEngagement) -> Vec<(PhaseKind, NaiveDate, Naive
     )
 }
 
+/// Moves the phases of a new plan that would already be over to `today`, so a plan laid over a
+/// running or past period starts no work late. The observation period keeps its dates, which are
+/// the engagement's own. A moved phase keeps its length, cut at the day before fieldwork where
+/// that is still ahead, and never starts after a later phase.
+fn moved_to_come(phases: &mut [(PhaseKind, NaiveDate, NaiveDate)], today: NaiveDate) {
+    let before_fieldwork = phases
+        .iter()
+        .find(|(kind, ..)| *kind == PhaseKind::Fieldwork)
+        .map(|(_, starts_on, _)| minus(*starts_on, 1))
+        .filter(|day| *day >= today);
+    let mut next_starts_on = LATEST;
+    for (kind, starts_on, ends_on) in phases.iter_mut().rev() {
+        if *kind == PhaseKind::Observation {
+            continue;
+        }
+        if *ends_on < today {
+            let last = (today + (*ends_on - *starts_on)).min(LATEST);
+            *starts_on = today.min(next_starts_on);
+            *ends_on = match (kind, before_fieldwork) {
+                (PhaseKind::Planning | PhaseKind::Evidence, Some(day)) => last.min(day),
+                _ => last,
+            };
+        }
+        next_starts_on = *starts_on;
+    }
+}
+
+/// Whether a phase that starts on `earlier` may stand before one that starts on `later`: phases
+/// may overlap but never start before an earlier one. Planning and the observation period are
+/// the exception, because an engagement is often planned while its period already runs.
+fn in_order(earlier: &PhaseDates, later: &PhaseDates) -> bool {
+    earlier.starts_on <= later.starts_on
+        || (earlier.kind, later.kind) == (PhaseKind::Planning, PhaseKind::Observation)
+}
+
 async fn insert(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
@@ -288,12 +323,18 @@ async fn insert(
     Ok(())
 }
 
-/// Lays the template over a new engagement.
+/// Lays the template over a new engagement, with no phase of work already over.
 pub(super) async fn plan_new(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
 ) -> Result<(), AppError> {
-    insert(connection, engagement, &planned_for(engagement), None).await
+    let today = sqlx::query_scalar("SELECT (now() AT TIME ZONE 'UTC')::date")
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let mut phases = planned_for(engagement);
+    moved_to_come(&mut phases, today);
+    insert(connection, engagement, &phases, None).await
 }
 
 #[derive(sqlx::FromRow)]
@@ -518,11 +559,11 @@ pub async fn save(
     let dated = input.phases.iter().all(|phase| {
         phase.starts_on <= phase.ends_on && phase.starts_on >= EARLIEST && phase.ends_on <= LATEST
     });
-    // A later phase may overlap the one before it, but never starts before it.
-    let ordered = input
-        .phases
-        .windows(2)
-        .all(|pair| pair[0].starts_on <= pair[1].starts_on);
+    let ordered = input.phases.iter().enumerate().all(|(position, later)| {
+        input.phases[..position]
+            .iter()
+            .all(|earlier| in_order(earlier, later))
+    });
     if !(named && dated && ordered) {
         return Err(invalid());
     }

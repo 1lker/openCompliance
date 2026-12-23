@@ -333,6 +333,7 @@ function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
     >
       <Text as="p" color="secondary">{auditT(choosesOwner ? "theOwnerPreparesTheAnswerTheAuditTeamSees" : "theAuditTeamDoesNotSeeThisDate")}</Text>
       {choosesOwner && <PersonPicker access={access} role="operator" capability="program_management" reach="workspace" label={auditT("owner")} value={owner} isOptional
+        labelTooltip={auditT("onlyProgramManagersOwnRequests")}
         knownPeople={request.owner ? [request.owner] : undefined}
         onChange={setOwner} onAuthFailure={onAuthFailure} isDisabled={write.busy} />}
       <DateField label={auditT("internalDueDate")} value={toDateValue(dueOn)} isOptional isDisabled={write.busy}
@@ -599,6 +600,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
   const canSend = operator && !locked && pending !== undefined;
   const hasActions = (operator && !locked && waiting) || canAnswer || canSend || canWithdraw || canDecide;
   const ownPending = pending !== undefined && pending.preparedBy.id === access.memberId;
+  const sendsAlone = ownPending && onlyOperator && !shown?.anotherSender;
 
   return (
     <>
@@ -618,8 +620,8 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
                   onClick={() => void act((signal) => discardAnswer(access, engagement.id, request.id, pending.id, signal),
                     auditT("answerDiscarded"), auditT("theAnswerCouldNotBeDiscardedTryAgain"))} />
                 <Button label={auditT("sendToAuditTeam")} variant="primary" isLoading={write.busy}
-                  isDisabled={ownPending && !onlyOperator}
-                  onClick={() => void act((signal) => sendAnswer(access, engagement.id, request.id, pending.id, ownPending && onlyOperator, signal),
+                  isDisabled={ownPending && !sendsAlone}
+                  onClick={() => void act((signal) => sendAnswer(access, engagement.id, request.id, pending.id, sendsAlone, signal),
                     auditT("answerSentToTheAuditTeam"), auditT("theAnswerCouldNotBeSentTryAgain"))} />
               </>
             )}
@@ -675,10 +677,12 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
                     <AnswerBlock key={answer.id} engagementId={engagement.id} request={current} answer={answer} />
                   ))}
                 </DividerRows>
-                {operator && !locked && ownPending && (
+                {operator && !locked && ownPending && (shown.anotherSender ? (
+                  <Text as="p" color="secondary">{auditT("anotherPersonSendsYourAnswer")}</Text>
+                ) : (
                   <CheckboxInput label={auditT("iAmTheOnlyOperator")} value={onlyOperator} onChange={setOnlyOperator}
                     description={auditT("sendTheAnswerYouPreparedYourselfTheAuditTeam")} />
-                )}
+                ))}
               </PeekBlock>
             )}
             <Thread title={operator ? auditT("withTheAuditTeam") : auditT("withTheOrganization")}

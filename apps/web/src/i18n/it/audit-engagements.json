@@ -1,4 +1,8 @@
 {
+  "examplePersonHasNoLink": "Questa è una persona di esempio che accede senza link. Inviti una nuova persona per crearne uno.",
+  "reviewersMayNeedANewLink": "Un revisore che non riesce più ad accedere ha bisogno di un nuovo link di accesso, che un amministratore dell’area di lavoro crea dall’elenco del gruppo di audit.",
+  "onlyProgramManagersOwnRequests": "Solo chi gestisce il programma può essere responsabile di una richiesta di audit.",
+  "anotherPersonSendsYourAnswer": "La risposta preparata viene inviata da un’altra persona che gestisce il programma.",
   "registerRecords": "Obblighi e sistemi di IA",
   "pinObligation": "Seleziona obblighi",
   "pinSystem": "Seleziona sistemi di IA",
@@ -1673,6 +1677,9 @@
   "requestNumber": "Richiesta R-{{number}}",
   "opensOffboardingRecord": "apre la scheda di uscita",
   "plan": {
+    "noneOpen": "Nessuno aperto",
+    "engagementClosed": "Chiuso",
+    "planned": "Previsto:",
     "title": "Piano",
     "planning": "Pianificazione",
     "observationPeriod": "Periodo di osservazione",

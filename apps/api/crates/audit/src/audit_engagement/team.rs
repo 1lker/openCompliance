@@ -109,6 +109,15 @@ pub struct EngagementReviewer {
     signed_in: bool,
 }
 
+/// Whether the domain of a validated address has an ending, as every public mailbox does:
+/// `name@firm.example`, not `name@firm`.
+fn has_domain_ending(email: &str) -> bool {
+    email
+        .rsplit_once('@')
+        .and_then(|(_, domain)| domain.rsplit_once('.'))
+        .is_some_and(|(name, ending)| !name.is_empty() && !ending.is_empty())
+}
+
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum InvitedPerson {
@@ -663,6 +672,14 @@ pub async fn invite(
                 role: valid.role,
                 presets: valid.presets,
             };
+            // The invitation goes to a mailbox outside the organization, so its domain has an ending.
+            if person
+                .contact_email
+                .as_deref()
+                .is_some_and(|email| !has_domain_ending(email))
+            {
+                return Err(invalid());
+            }
             let oidc_subject = valid.oidc_subject;
             let request_id = valid.request_id;
             let sign_in = match (&state.access.oidc, oidc_subject.as_deref()) {

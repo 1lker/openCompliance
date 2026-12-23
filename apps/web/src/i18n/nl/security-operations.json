@@ -733,6 +733,7 @@
     "groupItems": "Items in {{group}}"
   },
   "assignment": {
+    "noEligibleMatch": "Niemand met de vereiste rechten heeft deze naam",
     "noOwner": "Geen eigenaar",
     "updated": "{{label}} bijgewerkt.",
     "changed": "Het record is gewijzigd sinds je het opende.",

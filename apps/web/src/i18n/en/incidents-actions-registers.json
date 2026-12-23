@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "Withdraw evidence the audit team does not need, or split the evidence over two engagements, then export again.",
   "actionOutcome": {
     "effectiveOn": "The fix was found effective on {{date}}.",
     "reviewedBy": "Reviewed by {{person}}.",

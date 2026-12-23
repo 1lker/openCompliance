@@ -1,4 +1,8 @@
 {
+  "examplePersonHasNoLink": "これはリンクなしでサインインするサンプルの人物です。リンクを作成するには、新しい人を招待してください。",
+  "reviewersMayNeedANewLink": "サインインできなくなったレビュー担当者には新しいサインインリンクが必要です。ワークスペース管理者が監査チームの一覧から作成します。",
+  "onlyProgramManagersOwnRequests": "監査依頼の責任者になれるのは、プログラムを管理する担当者だけです。",
+  "anotherPersonSendsYourAnswer": "作成した回答は、プログラムを管理する別の担当者が送信します。",
   "registerRecords": "義務とAIシステム",
   "pinObligation": "義務を選択",
   "pinSystem": "AIシステムを選択",
@@ -1627,6 +1631,9 @@
   "requestNumber": "依頼 R-{{number}}",
   "opensOffboardingRecord": "退職手続きの記録を開きます",
   "plan": {
+    "noneOpen": "未解決なし",
+    "engagementClosed": "終了",
+    "planned": "予定:",
     "title": "計画",
     "planning": "計画立案",
     "observationPeriod": "観察期間",

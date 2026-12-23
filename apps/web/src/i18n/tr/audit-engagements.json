@@ -1,4 +1,8 @@
 {
+  "examplePersonHasNoLink": "Bu örnek bir kişi, bağlantı olmadan giriş yapar. Bağlantı oluşturmak için yeni bir kişi davet edin.",
+  "reviewersMayNeedANewLink": "Artık giriş yapamayan bir denetçiye yeni giriş bağlantısı gerekir. Bağlantıyı çalışma alanı yöneticisi denetim ekibi listesinden oluşturur.",
+  "onlyProgramManagersOwnRequests": "Denetim taleplerinin sorumlusu yalnızca programı yöneten kişiler olabilir.",
+  "anotherPersonSendsYourAnswer": "Hazırladığınız yanıtı, programı yöneten başka biri gönderir.",
   "registerRecords": "Yükümlülükler ve yapay zekâ sistemleri",
   "pinObligation": "Yükümlülük seçin",
   "pinSystem": "Yapay zekâ sistemi seçin",
@@ -1627,6 +1631,9 @@
   },
   "opensOffboardingRecord": "işten ayrılma kaydını açar",
   "plan": {
+    "noneOpen": "Açık konu yok",
+    "engagementClosed": "Kapatıldı",
+    "planned": "Planlanan:",
     "title": "Plan",
     "planning": "Planlama",
     "observationPeriod": "Gözlem dönemi",

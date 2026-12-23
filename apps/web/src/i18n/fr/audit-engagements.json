@@ -1,4 +1,8 @@
 {
+  "examplePersonHasNoLink": "Cette personne d’exemple se connecte sans lien. Invitez une nouvelle personne pour en créer un.",
+  "reviewersMayNeedANewLink": "Un examinateur qui ne peut plus se connecter a besoin d’un nouveau lien de connexion, qu’un administrateur de l’espace de travail crée depuis la liste de l’équipe d’audit.",
+  "onlyProgramManagersOwnRequests": "Seules les personnes qui gèrent le programme peuvent être responsables d’une demande d’audit.",
+  "anotherPersonSendsYourAnswer": "Une autre personne qui gère le programme envoie la réponse que vous avez préparée.",
   "registerRecords": "Obligations et systèmes d’IA",
   "pinObligation": "Sélectionner des obligations",
   "pinSystem": "Sélectionner des systèmes d’IA",
@@ -1673,6 +1677,9 @@
   "requestNumber": "Demande R-{{number}}",
   "opensOffboardingRecord": "ouvre la fiche de départ",
   "plan": {
+    "noneOpen": "Aucun ouvert",
+    "engagementClosed": "Clôturé",
+    "planned": "Prévu :",
     "title": "Plan",
     "planning": "Planification",
     "observationPeriod": "Période d’observation",

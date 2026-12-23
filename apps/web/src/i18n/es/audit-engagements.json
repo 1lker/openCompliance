@@ -1,4 +1,8 @@
 {
+  "examplePersonHasNoLink": "Esta es una persona de ejemplo que inicia sesión sin enlace. Invite a una persona nueva para crear uno.",
+  "reviewersMayNeedANewLink": "Un revisor que ya no puede iniciar sesión necesita un nuevo enlace, que un administrador del espacio de trabajo crea desde la lista del equipo de auditoría.",
+  "onlyProgramManagersOwnRequests": "Solo las personas que gestionan el programa pueden ser responsables de una solicitud de auditoría.",
+  "anotherPersonSendsYourAnswer": "Otra persona que gestiona el programa envía la respuesta que preparó.",
   "registerRecords": "Obligaciones y sistemas de IA",
   "pinObligation": "Seleccionar obligaciones",
   "pinSystem": "Seleccionar sistemas de IA",
@@ -1673,6 +1677,9 @@
   "requestNumber": "Solicitud R-{{number}}",
   "opensOffboardingRecord": "abre el registro de baja",
   "plan": {
+    "noneOpen": "Ninguno abierto",
+    "engagementClosed": "Cerrado",
+    "planned": "Previsto:",
     "title": "Plan",
     "planning": "Planificación",
     "observationPeriod": "Periodo de observación",

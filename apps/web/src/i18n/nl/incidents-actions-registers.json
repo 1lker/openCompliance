@@ -1,4 +1,5 @@
 {
+  "handoffTooLargeNext": "Trek bewijs in dat het auditteam niet nodig heeft of verdeel het bewijs over twee opdrachten en exporteer opnieuw.",
   "actionOutcome": {
     "effectiveOn": "De oplossing is op {{date}} doeltreffend bevonden.",
     "reviewedBy": "Beoordeeld door {{person}}.",

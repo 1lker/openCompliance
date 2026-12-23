@@ -1,4 +1,8 @@
 {
+  "examplePersonHasNoLink": "Dit is een voorbeeldpersoon die zonder link inlogt. Nodig een nieuw persoon uit om een link te maken.",
+  "reviewersMayNeedANewLink": "Een beoordelaar die niet meer kan inloggen, heeft een nieuwe aanmeldlink nodig. Een beheerder van de werkruimte maakt die aan in de lijst van het auditteam.",
+  "onlyProgramManagersOwnRequests": "Alleen mensen die het programma beheren, kunnen verantwoordelijk zijn voor een auditverzoek.",
+  "anotherPersonSendsYourAnswer": "Iemand anders die het programma beheert, verstuurt je voorbereide antwoord.",
   "registerRecords": "Verplichtingen en AI-systemen",
   "pinObligation": "Verplichtingen selecteren",
   "pinSystem": "AI-systemen selecteren",
@@ -1627,6 +1631,9 @@
   "requestNumber": "Verzoek R-{{number}}",
   "opensOffboardingRecord": "opent het record van de uitdiensttreding",
   "plan": {
+    "noneOpen": "Geen open",
+    "engagementClosed": "Gesloten",
+    "planned": "Gepland:",
     "title": "Planning",
     "planning": "Voorbereiding",
     "observationPeriod": "Observatieperiode",
