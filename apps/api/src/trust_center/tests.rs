@@ -1436,6 +1436,76 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
             Some("restricted".into())
         )
     );
+
+    // A document that proves a framework shown as compliant is withdrawn only with a decision on
+    // what visitors read from then on.
+    sqlx::query(
+        "WITH pack AS (
+             INSERT INTO framework_packs (workspace_id, origin, framework, edition, name, source_note,
+                 licence_note, content_digest, recorded_by_member_id, request_id)
+             VALUES ($1, 'custom', 'proven', '1', 'Proven framework', 'Northwind import',
+                 'Internal use', repeat('b', 64), 'priya', 'proven') RETURNING id
+         ), active AS (
+             INSERT INTO framework_pack_activations
+                 (workspace_id, pack_id, active, recorded_by_member_id, request_id)
+             SELECT $1, id, true, 'priya', 'proven' FROM pack
+         )
+         INSERT INTO trust_center_frameworks
+             (workspace_id, pack_id, status, certificate_publication_id)
+         SELECT $1, id, 'compliant', $2 FROM pack",
+    )
+    .bind(&fx.workspace)
+    .bind(&pub_c_id)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let withdraw = async |decision: Option<&str>| {
+        let mut body = json!({ "workspaceId": fx.workspace, "memberId": "priya" });
+        if let Some(decision) = decision {
+            body["frameworkStatus"] = json!(decision);
+        }
+        let path = format!("/api/trust-center/documents/{pub_c_id}/withdraw");
+        call_json(&fx.app, Method::POST, &path, Some(&fx.operator), Some(body)).await
+    };
+    let shown = async || {
+        sqlx::query_as::<_, (bool, Option<String>)>(
+            "SELECT t.withdrawn_at IS NOT NULL, f.status
+             FROM trust_center_frameworks f
+             JOIN trust_center_documents t
+               ON (t.workspace_id, t.id) = (f.workspace_id, f.certificate_publication_id)
+             WHERE f.workspace_id = $1",
+        )
+        .bind(&fx.workspace)
+        .fetch_one(&fx.pool)
+        .await
+        .unwrap()
+    };
+    let (status, refused) = withdraw(None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "framework_status_undecided");
+    assert_eq!(shown().await, (false, Some("compliant".into())));
+    let (status, withdrawn) = withdraw(Some("unset")).await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    assert_eq!(shown().await, (true, None));
+
+    // A deactivated framework asks nothing, and doesn't come back as compliant without its proof.
+    for statement in [
+        "UPDATE trust_center_documents
+         SET withdrawn_at = NULL, withdrawn_by_member_id = NULL WHERE workspace_id = $1",
+        "UPDATE trust_center_frameworks SET status = 'compliant' WHERE workspace_id = $1",
+        "INSERT INTO framework_pack_activations
+             (workspace_id, pack_id, active, recorded_by_member_id, request_id)
+         SELECT $1, id, false, 'priya', 'dormant' FROM framework_packs WHERE workspace_id = $1",
+    ] {
+        sqlx::query(statement)
+            .bind(&fx.workspace)
+            .execute(&fx.pool)
+            .await
+            .unwrap();
+    }
+    let (status, withdrawn) = withdraw(None).await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    assert_eq!(shown().await, (true, None));
 }
 
 #[tokio::test]
