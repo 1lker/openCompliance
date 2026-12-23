@@ -245,7 +245,11 @@ export function StatusMark(props: StatusMarkProps) {
     const labelledBadge = (
       <Badge
         variant={tone === "gap" ? "neutral" : tone}
-        className={tone === "gap" ? `${STATUS_BADGE_CLASS} oc-status-badge-gap` : STATUS_BADGE_CLASS}
+        className={[
+          STATUS_BADGE_CLASS,
+          tone === "gap" && "oc-status-badge-gap",
+          props.form === "badge" && props.level && "oc-status-badge-level",
+        ].filter(Boolean).join(" ")}
         icon={badgeIconOf(props)}
         label={splitDate ? splitDate.badgeLabel : props.label}
       />

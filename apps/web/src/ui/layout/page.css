@@ -2013,17 +2013,6 @@ ol.oc-rows {
   --oc-row-column-size: 10rem;
 }
 
-/* A workspace's own word for a level may be longer than the column: it wraps in its chip and is never cut. */
-.oc-list-row-column[data-size="rating"] .oc-status-badge,
-.oc-list-row-column[data-size="rating"] .oc-status-badge span {
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-
-.oc-list-row-column[data-size="rating"] :is(.oc-status-text, .oc-status-badge) {
-  max-inline-size: 100%;
-}
-
 /* Wide enough for the longest dated fact, `Review overdue, 10 Dec 2026`. */
 .oc-list-row-column[data-size="date"] {
   --oc-row-column-size: 12rem;

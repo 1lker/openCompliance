@@ -43,8 +43,8 @@ import {
   DECISION_CATEGORY_LABELS,
   MANAGEMENT_REVIEW_INPUT_BY_KEY,
   MANAGEMENT_REVIEW_INPUTS,
-  SEVERITY_LABELS,
 } from "./constants";
+import { SeverityFact } from "./rowFacts";
 import {
   governanceKeys,
   managementReviewDetailQuery,
@@ -701,7 +701,7 @@ export default function ManagementReviewRecord({
                     description={(
                       <InlineFacts>
                         <InlineFact>{t("actionId", { id: nc.id })}</InlineFact>
-                        <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
+                        <InlineFact><SeverityFact severity={nc.severity} isLabelled /></InlineFact>
                         <InlineFact><Trans ns="audit-review" i18nKey="dueOn" components={{ date: <DateText value={nc.dueOn} /> }} /></InlineFact>
                       </InlineFacts>
                     )}
