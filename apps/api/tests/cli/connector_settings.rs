@@ -961,7 +961,7 @@ async fn workspaces_connect_jumpcloud_in_their_own_region(pool: &sqlx::PgPool) {
 /// workspace is read with its own keys, and half of that pair is never saved. Leaves no saved
 /// setting.
 async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
-    use open_compliance_connectors::saved_settings;
+    use open_compliance_connectors::{connector_contract::Provider, saved_settings};
     use open_compliance_core::{access, server_secret::EncryptionSecret};
     use open_compliance_render::render_connector::{
         Config, run_due_once, test_support::FakeRender,
@@ -1187,6 +1187,15 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
         StatusCode::OK
     );
     assert_eq!(collect().await, [run("south")]);
+    // Removing a connection that still has its settings, as when the server's environment supplies
+    // them too, ends what it read before.
+    let render = saved_settings::connection(Provider::Render).unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let own = saved_settings::Scope::Workspace("south");
+    saved_settings::record_removal(&mut tx, own, render, "south", "sam", true, true)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
     // A removal ends when the key is saved again, and a later one is its own. Turning the connector
     // off and on above left one that ended in each workspace.
     for key in [None, Some(south_key.as_str()), None] {
@@ -1204,6 +1213,7 @@ async fn workspaces_connect_render_with_their_own_keys(pool: &sqlx::PgPool) {
         [
             ("north", false),
             ("north", true),
+            ("south", false),
             ("south", false),
             ("south", false),
             ("south", true)

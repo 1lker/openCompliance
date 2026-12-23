@@ -818,7 +818,9 @@ fn configured(fields: &[Current]) -> bool {
 
 /// Records what a save did to the settings the connector needs, given whether it had them before:
 /// since when it lacks them, or since when it has them again. The results read in between count no
-/// more (`connector_result_counts`). A connector that never had them all is left alone.
+/// more (`connector_result_counts`). A connector that never had them all is left alone. With
+/// `removing`, a member removed the connection itself: what it read counts no more, also when the
+/// server's environment supplies the settings from now on.
 pub async fn record_removal(
     tx: &mut sqlx::PgConnection,
     scope: Scope<'_>,
@@ -826,29 +828,30 @@ pub async fn record_removal(
     workspace: &str,
     member_id: &str,
     before: bool,
+    removing: bool,
 ) -> Result<(), sqlx::Error> {
     let provider = connection.provider.as_str();
     let after = is_configured(&mut *tx, scope, connection).await?;
     if after {
-        return sqlx::query(
+        sqlx::query(
             "UPDATE connector_settings_removals SET restored_at = statement_timestamp()
              WHERE workspace_id = $1 AND provider = $2 AND restored_at IS NULL",
         )
         .bind(workspace)
         .bind(provider)
-        .execute(tx)
-        .await
-        .map(|_| ());
+        .execute(&mut *tx)
+        .await?;
     }
-    if before {
+    if before && (removing || !after) {
         sqlx::query(
             "INSERT INTO connector_settings_removals
-                 (workspace_id, provider, removed_by_member_id)
-             VALUES ($1, $2, $3)",
+                 (workspace_id, provider, removed_by_member_id, restored_at)
+             VALUES ($1, $2, $3, CASE WHEN $4 THEN statement_timestamp() END)",
         )
         .bind(workspace)
         .bind(provider)
         .bind(member_id)
+        .bind(after)
         .execute(tx)
         .await?;
     }

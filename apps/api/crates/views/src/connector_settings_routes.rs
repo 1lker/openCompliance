@@ -687,6 +687,7 @@ pub async fn save(
         &member.workspace_id,
         &member.member_id,
         configured,
+        removing,
     )
     .await
     .map_err(errors::database_unavailable)?;
