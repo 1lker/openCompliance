@@ -9,7 +9,7 @@ pub mod fixtures;
 mod iso_42001;
 mod vda_isa;
 pub(crate) mod xlsx;
-mod xml;
+pub(crate) mod xml;
 mod yaml;
 
 use serde::Deserialize;

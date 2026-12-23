@@ -139,6 +139,7 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
     for path in [
         format!("/api/security-questionnaires/{id}"),
         format!("/api/security-questionnaires/{id}/export"),
+        format!("/api/security-questionnaires/{id}/answered-file"),
     ] {
         let (status, body, _) = raw(&app, Method::GET, &path, &op, None).await;
         let (missing_status, missing_body, _) =

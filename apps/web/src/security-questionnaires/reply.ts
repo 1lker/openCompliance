@@ -1,11 +1,16 @@
 import { base64Of } from "../shared/base64";
 
-/** A local, unsent MIME draft. Only the server's approved CSV goes into the attachment.
+/** A local, unsent MIME draft. Only the server's approved answers go into the attachment.
  * Keep all visitor text out of headers except for the single validated mailbox. */
-export async function replyDraft(to: string, subject: string, message: string, csv: Blob): Promise<Blob> {
+export async function replyDraft(to: string, subject: string, message: string, answers: Blob,
+  format: "csv" | "file"): Promise<Blob> {
   if (!/^[a-z0-9._+-]+@[a-z0-9.-]+$/i.test(to)) throw new Error("Invalid mailbox");
   const encode = (text: string) => base64Of(new Blob([text]));
-  const attachment = await base64Of(csv);
+  const attachment = await base64Of(answers);
+  // The attachment's own name: the customer's file name is visitor text.
+  const [type, name] = format === "file"
+    ? ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "answers.xlsx"]
+    : ["text/csv; charset=utf-8", "answers.csv"];
   return new Blob([[
     "X-Unsent: 1",
     `To: ${to}`,
@@ -19,8 +24,8 @@ export async function replyDraft(to: string, subject: string, message: string, c
     "",
     await encode(message),
     "--answers-part",
-    'Content-Type: text/csv; charset=utf-8; name="answers.csv"',
-    'Content-Disposition: attachment; filename="answers.csv"',
+    `Content-Type: ${type}; name="${name}"`,
+    `Content-Disposition: attachment; filename="${name}"`,
     "Content-Transfer-Encoding: base64",
     "",
     attachment.match(/.{1,76}/g)?.join("\r\n"),

@@ -2228,7 +2228,7 @@
     "declined": "Questionnaire refusé et supprimé.",
     "erase": "Effacer les coordonnées",
     "eraseTitle": "Effacer les coordonnées du visiteur ?",
-    "eraseHint": "Le nom et l’adresse e-mail seront définitivement retirés de cette fiche. Les réponses approuvées restent disponibles. Vous ne pourrez plus télécharger de brouillon d’e-mail.",
+    "eraseHint": "Le nom et l’adresse e-mail seront définitivement retirés de cette fiche. Les réponses approuvées restent disponibles. Vous ne pourrez plus télécharger de brouillon d’e-mail. Le fichier envoyé sera également supprimé.",
     "removed": "Coordonnées effacées",
     "erased": "Coordonnées du visiteur effacées.",
     "actionFailed": "Impossible de mettre à jour le questionnaire. Actualisez la page et réessayez.",
@@ -2496,6 +2496,34 @@
       "results_shared": "Partage des rapports",
       "customer_support": "Support client",
       "accessibility": "Accessibilité"
-    }
+    },
+    "fileProblem": {
+      "not_excel": "Impossible à remplir : ce n’est pas un classeur Excel (.xlsx).",
+      "unsafe": "Impossible à remplir : il contient des macros, des liens vers d’autres fichiers ou des éléments impossibles à vérifier.",
+      "no_answer_cells": "Impossible à remplir : aucune colonne de réponses n’a été choisie, ou ses cellules ne peuvent pas recevoir les réponses.",
+      "no_storage": "Impossible à remplir : cette installation ne conserve aucun fichier."
+    },
+    "answeredFilename": "questionnaire-{{id}}.xlsx",
+    "answerColumn": "Colonne des réponses",
+    "answerColumnHint": "Au téléchargement, les réponses approuvées sont inscrites dans cette colonne du fichier du client. Le reste du fichier ne change pas.",
+    "noAnswerColumn": "Aucune colonne de réponses",
+    "commentColumn": "Colonne des commentaires",
+    "commentColumnHint": "Si la colonne des réponses est une liste déroulante, le choix y est inscrit et votre texte va ici.",
+    "noCommentColumn": "Aucune colonne de commentaires",
+    "answersAsCsv": "Les réponses seront exportées en CSV",
+    "choice": "Choix pour le fichier",
+    "choiceHint": "Le fichier du client propose une liste déroulante pour cette question. Votre choix y est inscrit une fois la réponse approuvée.",
+    "chooseChoice": "Choisir une option",
+    "choiceRequired": "Choisissez une option avant d’approuver.",
+    "choiceOnly": "Le fichier n’accepte que le choix",
+    "choiceOnlyHint": "Il n’a pas de cellule de commentaire pour votre texte. Le texte reste ici et dans le CSV.",
+    "goesInto": "Va dans {{sheet}}, cellule {{cell}}",
+    "noCell": "Le fichier du client n’a pas de cellule pour cette réponse. Elle figure uniquement dans le CSV.",
+    "downloadFile": "Télécharger le fichier rempli",
+    "fileFilled": "Toutes les réponses sont dans le fichier.",
+    "filePartlyFilled": "{{written}} réponses sur {{total}} sont dans le fichier. Les autres ne sont pas approuvées ou n’y ont pas de cellule.",
+    "fillFailed": "Impossible de remplir le fichier du client. Exportez plutôt les réponses en CSV.",
+    "originalFile": "Fichier du client",
+    "messageFile": "Veuillez trouver nos réponses dans la copie jointe de votre fichier."
   }
 }

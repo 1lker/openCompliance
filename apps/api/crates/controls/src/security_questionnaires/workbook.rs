@@ -1,0 +1,1007 @@
+//! Finds the cells a customer's workbook asks to have answered, and writes approved answers into
+//! them.
+//!
+//! The workbook is never rebuilt: every part of the package is copied as it is, and in a sheet
+//! only the answered cells are replaced in its XML, each keeping its own style. An answer is
+//! written as text, never as a formula. A cell that cannot take the answer safely has no place: a
+//! formula, a cell merged over several questions, or a dropdown whose choices cannot be read.
+//! What was written is read back and compared with the original cell by cell before the file is
+//! handed out.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::{Cursor, Write};
+
+use open_compliance_parsers::evidence_documents::file_type::{XLSX, content_matches};
+use quick_xml::Reader;
+use quick_xml::events::{BytesStart, Event};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use super::parse::{ParsedQuestion, Spot};
+use crate::framework_packs::publisher::xlsx::{ROWS_MAX, Workbook, cell_position};
+use crate::framework_packs::publisher::xml::{attribute, reference};
+use crate::limits::TITLE_MAX;
+
+/// Most choices read from one dropdown, and the longest one.
+const CHOICES_MAX: usize = 100;
+const CHOICE_TEXT_MAX: usize = TITLE_MAX;
+/// Most merged areas, validations and array formulas looked at in one sheet. A sheet with more is
+/// not filled in.
+const RANGES_MAX: usize = 5_000;
+/// The longest number written as a number; Excel keeps 15 digits.
+const NUMBER_LENGTH_MAX: usize = 15;
+
+/// Where one answer goes in the customer's file.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum AnswerPlace {
+    /// A cell of an Excel sheet. In a dropdown it takes the choice, and the text goes into the
+    /// comment cell when the sheet has one.
+    Cell {
+        sheet: String,
+        /// The cell, such as D5.
+        cell: String,
+        #[serde(rename = "commentCell")]
+        #[schema(required = true)]
+        comment_cell: Option<String>,
+    },
+}
+
+/// What the file asks for one question.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Asked {
+    /// `None` when the file has no cell that can take the answer.
+    pub place: Option<AnswerPlace>,
+    /// The choices of the answer cell's dropdown; empty when it takes any text.
+    pub choices: Vec<String>,
+}
+
+/// One approved answer and where it goes.
+pub struct Filling {
+    pub place: AnswerPlace,
+    pub choice: Option<String>,
+    pub answer: String,
+}
+
+/// Whether the file is an Excel workbook that may be kept and given back: no macros, no active
+/// content and no links to other files.
+pub fn returnable(bytes: &[u8]) -> bool {
+    content_matches(XLSX, bytes)
+}
+
+/// Whether the file is an archive, as a workbook is, rather than text.
+pub fn is_archive(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"PK\x03\x04")
+}
+
+/// An area of cells, both corners included.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct Area {
+    rows: (u32, u32),
+    columns: (u32, u32),
+}
+
+impl Area {
+    fn holds(&self, row: u32, column: u32) -> bool {
+        (self.rows.0..=self.rows.1).contains(&row)
+            && (self.columns.0..=self.columns.1).contains(&column)
+    }
+
+    /// `D5` or `D5:E9`.
+    fn read(text: &str) -> Option<Self> {
+        let (from, to) = text.split_once(':').unwrap_or((text, text));
+        let (left, top) = cell_position(from)?;
+        let (right, bottom) = cell_position(to)?;
+        (left <= right && top <= bottom).then_some(Self {
+            rows: (top, bottom),
+            columns: (left, right),
+        })
+    }
+}
+
+struct Validation {
+    kind: String,
+    areas: Vec<Area>,
+    formula: String,
+}
+
+/// What a sheet says about its cells besides their values.
+#[derive(Default)]
+struct Rules {
+    formulas: HashSet<(u32, u32)>,
+    formula_areas: Vec<Area>,
+    merged: Vec<Area>,
+    validations: Vec<Validation>,
+}
+
+impl Rules {
+    fn read(xml: &str) -> Option<Self> {
+        let mut reader = Reader::from_str(xml);
+        let mut rules = Self::default();
+        let mut cell = None;
+        let mut validation: Option<Validation> = None;
+        let mut areas = String::new();
+        let (mut in_formula, mut in_areas) = (false, false);
+        let mut ranges = 0usize;
+        loop {
+            let event = reader.read_event().ok()?;
+            let is_empty = matches!(event, Event::Empty(_));
+            match event {
+                Event::Start(element) | Event::Empty(element) => {
+                    match element.local_name().as_ref() {
+                        "c" if !is_empty => cell = cell_position(&attribute(&element, "r")?),
+                        "f" => {
+                            if let Some((column, row)) = cell {
+                                rules.formulas.insert((row, column));
+                                let kind = attribute(&element, "t").unwrap_or_default();
+                                if matches!(kind.as_str(), "array" | "dataTable") {
+                                    ranges += 1;
+                                    rules
+                                        .formula_areas
+                                        .push(Area::read(&attribute(&element, "ref")?)?);
+                                }
+                            }
+                        }
+                        "mergeCell" => {
+                            ranges += 1;
+                            rules.merged.push(Area::read(&attribute(&element, "ref")?)?);
+                        }
+                        "dataValidation" => {
+                            areas = attribute(&element, "sqref").unwrap_or_default();
+                            let found = Validation {
+                                kind: attribute(&element, "type").unwrap_or_default(),
+                                areas: Vec::new(),
+                                formula: String::new(),
+                            };
+                            // An empty element has a type but no formula: it allows anything.
+                            validation = (!is_empty).then_some(found);
+                        }
+                        "formula1" => in_formula = !is_empty,
+                        // Validations with a list on another sheet name their cells in an element.
+                        "sqref" => in_areas = !is_empty && validation.is_some(),
+                        _ => {}
+                    }
+                }
+                Event::End(element) => match element.local_name().as_ref() {
+                    "c" => cell = None,
+                    "formula1" => in_formula = false,
+                    "sqref" => in_areas = false,
+                    "dataValidation" => {
+                        if let Some(mut found) = validation.take() {
+                            for area in areas.split_ascii_whitespace() {
+                                ranges += 1;
+                                if ranges > RANGES_MAX {
+                                    return None;
+                                }
+                                found.areas.push(Area::read(area)?);
+                            }
+                            rules.validations.push(found);
+                        }
+                    }
+                    _ => {}
+                },
+                Event::Text(text) => {
+                    if in_areas {
+                        areas.push_str(&text.xml10_content());
+                    } else if in_formula && let Some(validation) = &mut validation {
+                        validation.formula.push_str(&text.xml10_content());
+                    }
+                }
+                Event::GeneralRef(entity) if in_formula => {
+                    if let Some(validation) = &mut validation {
+                        validation.formula.push(reference(&entity)?);
+                    }
+                }
+                Event::Eof => return Some(rules),
+                _ => {}
+            }
+            if ranges > RANGES_MAX {
+                return None;
+            }
+        }
+    }
+
+    fn has_formula(&self, row: u32, column: u32) -> bool {
+        self.formulas.contains(&(row, column))
+            || self
+                .formula_areas
+                .iter()
+                .any(|area| area.holds(row, column))
+    }
+
+    /// The cell that shows what is written at `row` and `column`: itself, or the first cell of its
+    /// merged area. `None` when that area also covers another question's row or the question.
+    fn shown_at(
+        &self,
+        spot: &Spot,
+        column: u32,
+        question_rows: &HashSet<u32>,
+    ) -> Option<(u32, u32)> {
+        let row = spot.row;
+        let Some(area) = self.merged.iter().find(|area| area.holds(row, column)) else {
+            return Some((row, column));
+        };
+        let alone = area.rows.0 == row
+            && !area.holds(row, spot.question_column)
+            && !(area.rows.0..=area.rows.1.min(ROWS_MAX))
+                .any(|other| other != row && question_rows.contains(&other));
+        alone.then_some((row, area.columns.0))
+    }
+}
+
+/// The names a workbook gives to areas, in lower case.
+fn defined_names(workbook: &str) -> Option<HashMap<String, String>> {
+    let mut reader = Reader::from_str(workbook);
+    let mut names = HashMap::new();
+    let mut current: Option<(String, String)> = None;
+    loop {
+        match reader.read_event().ok()? {
+            // A name of one sheet only could stand for another area elsewhere.
+            Event::Start(element)
+                if element.local_name().as_ref() == "definedName"
+                    && attribute(&element, "localSheetId").is_none() =>
+            {
+                current = Some((attribute(&element, "name")?.to_lowercase(), String::new()));
+            }
+            Event::End(element) if element.local_name().as_ref() == "definedName" => {
+                names.extend(current.take());
+            }
+            Event::Text(text) => {
+                if let Some((_, area)) = &mut current {
+                    area.push_str(&text.xml10_content());
+                }
+            }
+            Event::GeneralRef(entity) => {
+                if let Some((_, area)) = &mut current {
+                    area.push(reference(&entity)?);
+                }
+            }
+            Event::Eof => return Some(names),
+            _ => {}
+        }
+    }
+}
+
+/// One corner of a list's area. A row or column with no `$` moves with the cell that has the list.
+fn corner(text: &str, (down, right): (u32, u32)) -> Option<(u32, u32)> {
+    let (column_fixed, rest) = match text.strip_prefix('$') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let row_fixed = rest.contains('$');
+    let (column, row) = cell_position(&rest.replacen('$', "", 1))?;
+    Some((
+        if row_fixed {
+            row
+        } else {
+            row.checked_add(down)?
+        },
+        if column_fixed {
+            column
+        } else {
+            column.checked_add(right)?
+        },
+    ))
+}
+
+/// Reads the choices of dropdowns, each list once.
+struct Lists<'a> {
+    book: &'a mut Workbook,
+    names: HashMap<String, String>,
+    read: HashMap<(String, Area), Option<Vec<String>>>,
+}
+
+impl Lists<'_> {
+    /// The choices of a dropdown in `sheet`, or `None` when they cannot be read.
+    fn choices(&mut self, sheet: &str, formula: &str, moved: (u32, u32)) -> Option<Vec<String>> {
+        let formula = formula.trim().trim_start_matches('=');
+        if let Some(listed) = formula
+            .strip_prefix('"')
+            .and_then(|text| text.strip_suffix('"'))
+        {
+            return usable(listed.replace("\"\"", "\"").split(',').map(str::to_owned));
+        }
+        let named = self.names.get(&formula.to_lowercase()).cloned();
+        let target = named.as_deref().unwrap_or(formula);
+        let (source, cells) = match target.rsplit_once('!') {
+            Some((name, cells)) => {
+                let name = match name.strip_prefix('\'') {
+                    Some(quoted) => quoted.strip_suffix('\'')?.replace("''", "'"),
+                    None => name.to_owned(),
+                };
+                (name, cells)
+            }
+            None if named.is_some() => return None,
+            None => (sheet.to_owned(), target),
+        };
+        let (from, to) = cells.split_once(':').unwrap_or((cells, cells));
+        let (top, left) = corner(from, moved)?;
+        let (bottom, right) = corner(to, moved)?;
+        if top > bottom || left != right || bottom - top >= ROWS_MAX {
+            return None;
+        }
+        let area = Area {
+            rows: (top, bottom),
+            columns: (left, right),
+        };
+        let key = (source, area);
+        if let Some(known) = self.read.get(&key) {
+            return known.clone();
+        }
+        let found = self.book.cells(&key.0).and_then(|cells| {
+            usable(
+                cells
+                    .range(top..=bottom)
+                    .filter_map(|(_, row)| row.get(&left).cloned()),
+            )
+        });
+        self.read.insert(key, found.clone());
+        found
+    }
+}
+
+/// The choices without blanks and repeats, or `None` when there are none or too many.
+fn usable(choices: impl Iterator<Item = String>) -> Option<Vec<String>> {
+    let mut found: Vec<String> = Vec::new();
+    for choice in choices {
+        let choice = choice.trim();
+        if choice.is_empty() || found.iter().any(|known| known == choice) {
+            continue;
+        }
+        if found.len() == CHOICES_MAX
+            || choice.chars().count() > CHOICE_TEXT_MAX
+            || choice.chars().any(char::is_control)
+        {
+            return None;
+        }
+        found.push(choice.to_owned());
+    }
+    (!found.is_empty()).then_some(found)
+}
+
+fn cell_name(row: u32, column: u32) -> String {
+    let mut letters = Vec::new();
+    let mut left = column + 1;
+    while left > 0 {
+        letters.push(char::from(b'A' + ((left - 1) % 26) as u8));
+        left = (left - 1) / 26;
+    }
+    letters.iter().rev().collect::<String>() + &row.to_string()
+}
+
+/// What the workbook asks for each question, in their order.
+pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Vec<Asked> {
+    let mut asked = vec![Asked::default(); questions.len()];
+    let book = if visitor {
+        Workbook::visitor(bytes)
+    } else {
+        Workbook::open(bytes)
+    };
+    let Some(mut book) = book else {
+        return asked;
+    };
+    let Some(names) = book
+        .part("xl/workbook.xml")
+        .and_then(|workbook| defined_names(&workbook))
+    else {
+        return asked;
+    };
+    let mut lists = Lists {
+        book: &mut book,
+        names,
+        read: HashMap::new(),
+    };
+    let mut sheets: BTreeMap<&str, Vec<(usize, &Spot)>> = BTreeMap::new();
+    for (index, question) in questions.iter().enumerate() {
+        if let Some(spot) = &question.spot {
+            sheets.entry(&spot.sheet).or_default().push((index, spot));
+        }
+    }
+    for (sheet, spots) in sheets {
+        let Some(rules) = lists
+            .book
+            .sheet_part(sheet)
+            .and_then(|(_, xml)| Rules::read(&xml))
+        else {
+            continue;
+        };
+        let question_rows: HashSet<u32> = spots.iter().map(|(_, spot)| spot.row).collect();
+        for (index, spot) in spots {
+            if let Some(found) = ask(&mut lists, &rules, sheet, spot, &question_rows) {
+                asked[index] = found;
+            }
+        }
+    }
+    asked
+}
+
+fn ask(
+    lists: &mut Lists<'_>,
+    rules: &Rules,
+    sheet: &str,
+    spot: &Spot,
+    question_rows: &HashSet<u32>,
+) -> Option<Asked> {
+    let (row, column) = rules.shown_at(spot, spot.answer_column, question_rows)?;
+    if rules.has_formula(row, column) {
+        return None;
+    }
+    let mut choices = Vec::new();
+    if let Some((validation, first)) = rules.validations.iter().find_map(|validation| {
+        validation
+            .areas
+            .iter()
+            .any(|area| area.holds(row, column))
+            .then(|| (validation, validation.areas[0]))
+    }) {
+        match validation.kind.as_str() {
+            "list" => {
+                let moved = (
+                    row.checked_sub(first.rows.0)?,
+                    column.checked_sub(first.columns.0)?,
+                );
+                choices = lists.choices(sheet, &validation.formula, moved)?;
+            }
+            // A number or a date, which an answer in words is not.
+            "whole" | "decimal" | "date" | "time" => return None,
+            _ => {}
+        }
+    }
+    let comment = spot
+        .comment_column
+        .and_then(|column| rules.shown_at(spot, column, question_rows))
+        .filter(|at| {
+            *at != (row, column)
+                && !rules.has_formula(at.0, at.1)
+                && !rules.validations.iter().any(|validation| {
+                    matches!(
+                        validation.kind.as_str(),
+                        "list" | "whole" | "decimal" | "date" | "time"
+                    ) && validation.areas.iter().any(|area| area.holds(at.0, at.1))
+                })
+        });
+    Some(Asked {
+        place: Some(AnswerPlace::Cell {
+            sheet: sheet.to_owned(),
+            cell: cell_name(row, column),
+            comment_cell: comment.map(|(row, column)| cell_name(row, column)),
+        }),
+        choices,
+    })
+}
+
+/// What one cell gets.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Content {
+    Text(String),
+    Number(String),
+}
+
+impl Content {
+    /// A choice from a list of numbers is a number, as Excel stores it when it is picked.
+    fn choice(choice: &str) -> Self {
+        let digits = choice.strip_prefix('-').unwrap_or(choice);
+        let (whole, fraction) = digits.split_once('.').unwrap_or((digits, "0"));
+        let is_number = [whole, fraction]
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+            && (whole == "0" || !whole.starts_with('0'))
+            && digits.len() <= NUMBER_LENGTH_MAX;
+        if is_number {
+            Self::Number(choice.to_owned())
+        } else {
+            Self::text(choice)
+        }
+    }
+
+    /// The text as a sheet stores it: line breaks as `\n`, no character XML cannot hold, and an
+    /// underscore escaped where Excel would read `_x0041_` as a letter.
+    fn text(text: &str) -> Self {
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let text: String = text
+            .chars()
+            .filter(|character| {
+                matches!(character, '\t' | '\n')
+                    || (!character.is_control() && !matches!(character, '\u{fffe}' | '\u{ffff}'))
+            })
+            .collect();
+        let mut stored = String::with_capacity(text.len());
+        for (at, character) in text.char_indices() {
+            let escape = &text.as_bytes()[at..];
+            if escape.len() >= 7
+                && escape.starts_with(b"_x")
+                && escape[6] == b'_'
+                && escape[2..6].iter().all(u8::is_ascii_hexdigit)
+            {
+                stored.push_str("_x005F_");
+            } else {
+                stored.push(character);
+            }
+        }
+        Self::Text(stored)
+    }
+
+    fn stored(&self) -> &str {
+        match self {
+            Self::Text(text) | Self::Number(text) => text,
+        }
+    }
+}
+
+/// What a sheet's cells get, by row and then by 0-based column.
+type Changes = BTreeMap<u32, BTreeMap<u32, Content>>;
+
+/// The workbook with the answers in their cells, or `None` when it cannot be filled in without
+/// changing anything else.
+pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
+    if !returnable(&bytes) {
+        return None;
+    }
+    let mut sheets: BTreeMap<String, Changes> = BTreeMap::new();
+    for filling in answers {
+        let AnswerPlace::Cell {
+            sheet,
+            cell,
+            comment_cell,
+        } = filling.place;
+        let changes = sheets.entry(sheet).or_default();
+        let mut put = |cell: &str, content| {
+            let (column, row) = cell_position(cell)?;
+            let earlier = changes.entry(row).or_default().insert(column, content);
+            earlier.is_none().then_some(())
+        };
+        match filling.choice {
+            Some(choice) => {
+                // The choice repeated as text adds nothing to the comment.
+                if let Some(comment) = comment_cell.filter(|_| choice != filling.answer) {
+                    put(&comment, Content::text(&filling.answer))?;
+                }
+                put(&cell, Content::choice(&choice))?;
+            }
+            None => put(&cell, Content::text(&filling.answer))?,
+        }
+    }
+
+    let mut book = Workbook::open(bytes.clone())?;
+    let mut parts: HashMap<String, String> = HashMap::new();
+    for (sheet, changes) in &sheets {
+        let (path, xml) = book.sheet_part(sheet)?;
+        // Two names for one part would write it twice.
+        if parts.insert(path, fill_sheet(&xml, changes)?).is_some() {
+            return None;
+        }
+    }
+    let names: Vec<String> = book.sheet_names().map(str::to_owned).collect();
+    let mut calculated = false;
+    for name in &names {
+        calculated |= match book.sheet_part(name) {
+            Some((_, xml)) => ["<f>", "<f ", ":f>", ":f "]
+                .iter()
+                .any(|tag| xml.contains(tag)),
+            None => true,
+        };
+    }
+    if calculated {
+        // A score the customer works out from the answers is worked out again on opening.
+        let workbook = book.part("xl/workbook.xml")?;
+        parts.insert("xl/workbook.xml".to_owned(), recalculated(&workbook)?);
+    }
+    let filled = repack(&bytes, &parts)?;
+    if !returnable(&filled) {
+        return None;
+    }
+
+    // Nothing but the answers may have changed.
+    let mut before = Workbook::open(bytes)?;
+    let mut after = Workbook::open(filled.clone())?;
+    if !after.sheet_names().eq(names.iter().map(String::as_str)) {
+        return None;
+    }
+    for name in &names {
+        let mut expected = before.cells(name);
+        if let (Some(cells), Some(changes)) = (&mut expected, sheets.get(name)) {
+            for (row, columns) in changes {
+                for (column, content) in columns {
+                    cells
+                        .entry(*row)
+                        .or_default()
+                        .insert(*column, content.stored().to_owned());
+                }
+            }
+        }
+        if after.cells(name) != expected {
+            return None;
+        }
+    }
+    Some(filled)
+}
+
+/// The package with `parts` replaced and every other entry copied as it is stored.
+fn repack(bytes: &[u8], parts: &HashMap<String, String>) -> Option<Vec<u8>> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::with_capacity(bytes.len())));
+    let mut written = 0;
+    for index in 0..archive.len() {
+        let entry = archive.by_index_raw(index).ok()?;
+        let name = entry.name().ok()?.into_owned();
+        let Some(text) = parts.get(&name) else {
+            writer.raw_copy_file(entry).ok()?;
+            continue;
+        };
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+            .last_modified_time(entry.last_modified().unwrap_or_default());
+        writer.start_file(name, options).ok()?;
+        writer.write_all(text.as_bytes()).ok()?;
+        written += 1;
+    }
+    (written == parts.len()).then_some(())?;
+    Some(writer.finish().ok()?.into_inner())
+}
+
+/// The namespace prefix of an element's name, with its colon: `x:` in `x:row`.
+fn prefix(element: &BytesStart<'_>) -> String {
+    let name = element.name();
+    let name: &str = name.as_ref();
+    name.rfind(':')
+        .map(|at| name[..=at].to_owned())
+        .unwrap_or_default()
+}
+
+/// The start tag again, without the attributes in `removed` and with `added`.
+fn tag(
+    element: &BytesStart<'_>,
+    removed: &[&str],
+    added: &[(&str, &str)],
+    is_empty: bool,
+) -> Option<String> {
+    let mut tag = format!("<{}", element.name().as_ref());
+    for attribute in element.attributes() {
+        let attribute = attribute.ok()?;
+        let key: &str = attribute.key.as_ref();
+        if removed.contains(&key) || added.iter().any(|(name, _)| *name == key) {
+            continue;
+        }
+        // The value is still escaped as the file had it, in the quotes it can stand in.
+        let quote = if attribute.value.contains('"') {
+            '\''
+        } else {
+            '"'
+        };
+        tag.push_str(&format!(" {key}={quote}{}{quote}", attribute.value));
+    }
+    for (name, value) in added {
+        tag.push_str(&format!(" {name}=\"{value}\""));
+    }
+    tag.push_str(if is_empty { "/>" } else { ">" });
+    Some(tag)
+}
+
+/// The workbook part, told to work out every formula when it is opened.
+fn recalculated(xml: &str) -> Option<String> {
+    const RECALCULATE: (&str, &str) = ("fullCalcOnLoad", "1");
+    let mut reader = Reader::from_str(xml);
+    let mut after = None;
+    loop {
+        let start = usize::try_from(reader.buffer_position()).ok()?;
+        let event = reader.read_event().ok()?;
+        let end = usize::try_from(reader.buffer_position()).ok()?;
+        let is_empty = matches!(event, Event::Empty(_));
+        let closed = match event {
+            Event::Start(element) | Event::Empty(element)
+                if element.local_name().as_ref() == "calcPr" =>
+            {
+                let tag = tag(&element, &[], &[RECALCULATE], is_empty)?;
+                return Some(format!("{}{tag}{}", &xml[..start], &xml[end..]));
+            }
+            Event::Empty(element) => {
+                Some((element.local_name().as_ref().to_owned(), prefix(&element)))
+            }
+            Event::End(element) => {
+                let name = element.name();
+                let name: &str = name.as_ref();
+                let at = name.rfind(':').map_or(0, |at| at + 1);
+                Some((name[at..].to_owned(), name[..at].to_owned()))
+            }
+            Event::Eof => break,
+            _ => None,
+        };
+        // The elements the schema puts before calcPr.
+        if let Some((name, prefix)) = closed
+            && matches!(
+                name.as_str(),
+                "sheets" | "functionGroups" | "externalReferences" | "definedNames"
+            )
+        {
+            after = Some((end, prefix));
+        }
+    }
+    let (at, prefix) = after?;
+    let (name, value) = RECALCULATE;
+    Some(format!(
+        "{}<{prefix}calcPr {name}=\"{value}\"/>{}",
+        &xml[..at],
+        &xml[at..]
+    ))
+}
+
+/// Writes the cells of one row that come before `until`, or all that are left.
+fn write_before(
+    out: &mut String,
+    left: &mut BTreeMap<u32, Content>,
+    until: Option<u32>,
+    row: u32,
+    prefix: &str,
+    style: &dyn Fn(u32) -> Option<String>,
+) {
+    while let Some((&column, _)) = left.first_key_value()
+        && until.is_none_or(|until| column < until)
+        && let Some((_, content)) = left.pop_first()
+    {
+        write_cell(out, row, column, prefix, style(column).as_deref(), &content);
+    }
+}
+
+fn write_cell(
+    out: &mut String,
+    row: u32,
+    column: u32,
+    prefix: &str,
+    style: Option<&str>,
+    content: &Content,
+) {
+    let name = cell_name(row, column);
+    let style = style.map_or_else(String::new, |style| format!(" s=\"{style}\""));
+    match content {
+        Content::Number(number) => out.push_str(&format!(
+            "<{prefix}c r=\"{name}\"{style}><{prefix}v>{number}</{prefix}v></{prefix}c>"
+        )),
+        Content::Text(text) => {
+            let text = quick_xml::escape::escape(text.as_str());
+            out.push_str(&format!(
+                "<{prefix}c r=\"{name}\"{style} t=\"inlineStr\"><{prefix}is><{prefix}t \
+                 xml:space=\"preserve\">{text}</{prefix}t></{prefix}is></{prefix}c>"
+            ));
+        }
+    }
+}
+
+/// A style is an index into the workbook's styles.
+fn style_index(style: Option<String>) -> Option<String> {
+    style.filter(|style| !style.is_empty() && style.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// The sheet with `changes` in their cells and every other byte as it was. A cell that was there
+/// keeps its style; a new one takes its row's or its column's.
+fn fill_sheet(xml: &str, changes: &Changes) -> Option<String> {
+    let mut changes = changes.clone();
+    let mut reader = Reader::from_str(xml);
+    let mut out = String::with_capacity(xml.len());
+    // Everything before `copied` is in `out`.
+    let mut copied = 0;
+    let mut column_styles: Vec<(u32, u32, String)> = Vec::new();
+    let mut row_number = 0;
+    let mut row_style = None;
+    let mut row_prefix = String::new();
+    let mut left: BTreeMap<u32, Content> = BTreeMap::new();
+    // The answered cell being read: where its content goes and its style.
+    let mut replacing: Option<(u32, String, Option<String>)> = None;
+    loop {
+        let start = usize::try_from(reader.buffer_position()).ok()?;
+        let event = reader.read_event().ok()?;
+        let end = usize::try_from(reader.buffer_position()).ok()?;
+        let is_empty = matches!(event, Event::Empty(_));
+        let style_of = |column: u32| {
+            row_style.clone().or_else(|| {
+                column_styles
+                    .iter()
+                    .find(|(from, to, _)| (*from..=*to).contains(&(column + 1)))
+                    .map(|(_, _, style)| style.clone())
+            })
+        };
+        match event {
+            Event::Start(element) | Event::Empty(element) => match element.local_name().as_ref() {
+                "col" => {
+                    if let Some(style) = style_index(attribute(&element, "style")) {
+                        column_styles.push((
+                            attribute(&element, "min")?.parse().ok()?,
+                            attribute(&element, "max")?.parse().ok()?,
+                            style,
+                        ));
+                    }
+                }
+                "row" => {
+                    row_number = match attribute(&element, "r") {
+                        Some(number) => number.parse().ok()?,
+                        None => row_number + 1,
+                    };
+                    let is_set = |name: &str| {
+                        attribute(&element, name)
+                            .is_some_and(|value| matches!(value.as_str(), "1" | "true"))
+                    };
+                    row_style = is_set("customFormat")
+                        .then(|| style_index(attribute(&element, "s")))
+                        .flatten();
+                    row_prefix = prefix(&element);
+                    // A row with a question is never empty.
+                    if !is_empty && let Some(answers) = changes.remove(&row_number) {
+                        left = answers;
+                        out.push_str(&xml[copied..start]);
+                        // A height nobody set by hand is measured again, so a long answer shows.
+                        let removed: &[&str] = if is_set("customHeight") {
+                            &["spans"]
+                        } else {
+                            &["spans", "ht"]
+                        };
+                        out.push_str(&tag(&element, removed, &[], false)?);
+                        copied = end;
+                    }
+                }
+                "c" if !left.is_empty() => {
+                    let (column, row) = cell_position(&attribute(&element, "r")?)?;
+                    if row != row_number {
+                        return None;
+                    }
+                    out.push_str(&xml[copied..start]);
+                    copied = start;
+                    write_before(
+                        &mut out,
+                        &mut left,
+                        Some(column),
+                        row,
+                        &row_prefix,
+                        &style_of,
+                    );
+                    if left.contains_key(&column) {
+                        let style = style_index(attribute(&element, "s"));
+                        if is_empty {
+                            let content = left.remove(&column)?;
+                            write_cell(
+                                &mut out,
+                                row,
+                                column,
+                                &row_prefix,
+                                style.as_deref(),
+                                &content,
+                            );
+                            copied = end;
+                        } else {
+                            replacing = Some((column, row_prefix.clone(), style));
+                        }
+                    }
+                }
+                // Never over a formula, whatever was found when the file was read.
+                "f" if replacing.is_some() => return None,
+                _ => {}
+            },
+            Event::End(element) => match element.local_name().as_ref() {
+                "c" => {
+                    if let Some((column, prefix, style)) = replacing.take() {
+                        let content = left.remove(&column)?;
+                        write_cell(
+                            &mut out,
+                            row_number,
+                            column,
+                            &prefix,
+                            style.as_deref(),
+                            &content,
+                        );
+                        copied = end;
+                    }
+                }
+                "row" if !left.is_empty() => {
+                    out.push_str(&xml[copied..start]);
+                    copied = start;
+                    write_before(
+                        &mut out,
+                        &mut left,
+                        None,
+                        row_number,
+                        &row_prefix,
+                        &style_of,
+                    );
+                }
+                _ => {}
+            },
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    out.push_str(&xml[copied..]);
+    changes.is_empty().then_some(out)
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use crate::framework_packs::publisher::fixtures::zip;
+    use crate::security_questionnaires::parse::parse;
+
+    const SHEET: &str = r#"<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:cols><x:col min="3" max="3" width="20" style="4"/></x:cols><x:sheetData><x:row r="1"><x:c r="A1" t="str"><x:v>Question</x:v></x:c><x:c r="B1" t="str"><x:v>Score</x:v></x:c><x:c r="C1" t="str"><x:v>Answer (Yes/No)</x:v></x:c><x:c r="D1" t="str"><x:v>Comments</x:v></x:c></x:row><x:row r="2" ht="15"><x:c r="A2" t="str"><x:v>Dropdown?</x:v></x:c><x:c r="D2" s="7"/></x:row><x:row r="3"><x:c r="A3" t="str"><x:v>Text?</x:v></x:c><x:c r="C3" s="5" t="str"><x:v>Fill in</x:v></x:c><x:c r="E3"><x:f>LEN(C3)</x:f><x:v>7</x:v></x:c></x:row><x:row r="4"><x:c r="A4" t="str"><x:v>Formula?</x:v></x:c><x:c r="C4"><x:f>B4</x:f><x:v>0</x:v></x:c></x:row><x:row r="5"><x:c r="A5" t="str"><x:v>Merged?</x:v></x:c></x:row><x:row r="6"><x:c r="A6" t="str"><x:v>With the one above?</x:v></x:c></x:row><x:row r="7"><x:c r="A7" t="str"><x:v>Unreadable list?</x:v></x:c></x:row></x:sheetData><x:mergeCells><x:mergeCell ref="C5:C6"/></x:mergeCells><x:dataValidations><x:dataValidation type="list" sqref="C7"><x:formula1>INDIRECT("x")</x:formula1></x:dataValidation></x:dataValidations><x:extLst><x14:dataValidation xmlns:x14="u" type="list"><x14:formula1><xm:f xmlns:xm="m">'My lists'!$A$1:$A$3</xm:f></x14:formula1><xm:sqref xmlns:xm="m">C2</xm:sqref></x14:dataValidation></x:extLst></x:worksheet>"#;
+
+    fn book() -> Vec<u8> {
+        zip(&[
+            (
+                "[Content_Types].xml",
+                r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#,
+            ),
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheets><sheet name="Review" id="a"/><sheet name="My lists" id="b"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="a" Type="sheet" Target="worksheets/sheet1.xml"/><Relationship Id="b" Type="sheet" Target="worksheets/sheet2.xml"/></Relationships>"#,
+            ),
+            ("xl/worksheets/sheet1.xml", SHEET),
+            (
+                "xl/worksheets/sheet2.xml",
+                r#"<worksheet><sheetData><row r="1"><c r="A1" t="str"><v>Yes</v></c></row><row r="3"><c r="A3" t="str"><v>No</v></c></row></sheetData></worksheet>"#,
+            ),
+        ])
+    }
+
+    /// Run by the export test: the workbook is the other way the answers leave.
+    pub fn only_the_answer_cells_change_and_no_answer_becomes_a_formula() {
+        let asked = locate(book(), false, &parse(book()).unwrap());
+        let place = |cell: &str, comment: Option<&str>| AnswerPlace::Cell {
+            sheet: "Review".into(),
+            cell: cell.into(),
+            comment_cell: comment.map(str::to_owned),
+        };
+        let found: Vec<_> = asked.iter().map(|asked| asked.place.clone()).collect();
+        // A formula, a cell shared by two questions and a dropdown nobody can read take no answer.
+        assert_eq!(
+            found,
+            [
+                Some(place("C2", Some("D2"))),
+                Some(place("C3", Some("D3"))),
+                None,
+                None,
+                None,
+                None
+            ]
+        );
+        assert_eq!(asked[0].choices, ["Yes", "No"]);
+        assert!(asked[1].choices.is_empty());
+
+        let filling = |place, choice: Option<&str>, answer: &str| Filling {
+            place,
+            choice: choice.map(str::to_owned),
+            answer: answer.into(),
+        };
+        let filled = fill(
+            book(),
+            vec![
+                filling(place("C2", Some("D2")), Some("Yes"), "Since <2024> & on"),
+                filling(place("C3", Some("D3")), None, "=1+1"),
+            ],
+        )
+        .unwrap();
+        let mut after = Workbook::open(filled).unwrap();
+        let expected = SHEET
+            .replace(r#"<x:row r="2" ht="15">"#, r#"<x:row r="2">"#)
+            .replace(
+                r#"<x:c r="D2" s="7"/>"#,
+                r#"<x:c r="C2" s="4" t="inlineStr"><x:is><x:t xml:space="preserve">Yes</x:t></x:is></x:c><x:c r="D2" s="7" t="inlineStr"><x:is><x:t xml:space="preserve">Since &lt;2024&gt; &amp; on</x:t></x:is></x:c>"#,
+            )
+            .replace(
+                r#"<x:c r="C3" s="5" t="str"><x:v>Fill in</x:v></x:c>"#,
+                r#"<x:c r="C3" s="5" t="inlineStr"><x:is><x:t xml:space="preserve">=1+1</x:t></x:is></x:c>"#,
+            );
+        assert_eq!(after.sheet_part("Review").unwrap().1, expected);
+        // The customer's own formulas are worked out again when the file is opened.
+        assert!(
+            after
+                .part("xl/workbook.xml")
+                .unwrap()
+                .contains(r#"</sheets><calcPr fullCalcOnLoad="1"/>"#)
+        );
+        // A place that turns out to hold a formula is refused.
+        assert!(fill(book(), vec![filling(place("C4", None), None, "x")]).is_none());
+    }
+}

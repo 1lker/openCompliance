@@ -2228,7 +2228,7 @@
     "declined": "Questionario rifiutato ed eliminato.",
     "erase": "Cancella dati di contatto",
     "eraseTitle": "Cancellare i dati di contatto del visitatore?",
-    "eraseHint": "Nome e indirizzo email verranno rimossi definitivamente da questo record. Le risposte approvate restano disponibili. Non sarà possibile scaricare un’altra bozza di email.",
+    "eraseHint": "Nome e indirizzo email verranno rimossi definitivamente da questo record. Le risposte approvate restano disponibili. Non sarà possibile scaricare un’altra bozza di email. Verrà eliminato anche il file inviato.",
     "removed": "Dati di contatto cancellati",
     "erased": "Dati di contatto del visitatore cancellati.",
     "actionFailed": "Impossibile aggiornare il questionario. Ricaricare la pagina e riprovare.",
@@ -2496,6 +2496,34 @@
       "results_shared": "Condivisione dei report",
       "customer_support": "Assistenza clienti",
       "accessibility": "Accessibilità"
-    }
+    },
+    "fileProblem": {
+      "not_excel": "Non compilabile: non è una cartella di lavoro Excel (.xlsx).",
+      "unsafe": "Non compilabile: contiene macro, collegamenti ad altri file o parti che non si possono verificare.",
+      "no_answer_cells": "Non compilabile: non è stata scelta una colonna delle risposte o le sue celle non possono contenerle.",
+      "no_storage": "Non compilabile: questa installazione non conserva file."
+    },
+    "answeredFilename": "questionnaire-{{id}}.xlsx",
+    "answerColumn": "Colonna delle risposte",
+    "answerColumnHint": "Quando si scarica il file del cliente, le risposte approvate vengono scritte in questa colonna. Il resto del file non cambia.",
+    "noAnswerColumn": "Nessuna colonna delle risposte",
+    "commentColumn": "Colonna dei commenti",
+    "commentColumnHint": "Se la colonna delle risposte è un elenco a discesa, la scelta va lì e il testo va qui.",
+    "noCommentColumn": "Nessuna colonna dei commenti",
+    "answersAsCsv": "Le risposte verranno esportate in CSV",
+    "choice": "Scelta per il file",
+    "choiceHint": "Il file del cliente ha un elenco a discesa per questa domanda. La scelta viene inserita lì quando la risposta è approvata.",
+    "chooseChoice": "Scegliere un’opzione",
+    "choiceRequired": "Scegliere un’opzione prima di approvare.",
+    "choiceOnly": "Il file accetta solo la scelta",
+    "choiceOnlyHint": "Non ha una cella di commento per il testo. Il testo resta qui e nel CSV.",
+    "goesInto": "Va in {{sheet}}, cella {{cell}}",
+    "noCell": "Il file del cliente non ha una cella per questa risposta. Compare solo nel CSV.",
+    "downloadFile": "Scarica il file compilato",
+    "fileFilled": "Tutte le risposte sono nel file.",
+    "filePartlyFilled": "{{written}} risposte su {{total}} sono nel file. Le altre non sono approvate o non vi hanno una cella.",
+    "fillFailed": "Impossibile compilare il file del cliente. Esportare invece le risposte in CSV.",
+    "originalFile": "File del cliente",
+    "messageFile": "In allegato le nostre risposte nella copia del vostro file."
   }
 }

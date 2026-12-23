@@ -83478,6 +83478,103 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/security-questionnaires/{id}/answered-file": {
+      "get": {
+        "tags": [
+          "security_questionnaires::original"
+        ],
+        "operationId": "downloadAnsweredSecurityQuestionnaire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Security questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The customer's own Excel file with every approved answer in its cell; the cell of an answer that is not approved is left as the customer sent it",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid questionnaire ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Security questionnaire unavailable in this scope, or its own file is not kept (originalName is null)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Security questionnaire could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The file could not be read or filled in; export the answers as CSV (export_unavailable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/security-questionnaires/{id}/complete": {
       "post": {
         "tags": [
@@ -83710,7 +83807,7 @@
             }
           },
           "400": {
-            "description": "Invalid answer, or approving no answer",
+            "description": "Invalid answer or choice, or approving no answer or a question with choices without one",
             "content": {
               "application/json": {
                 "schema": {
@@ -107981,6 +108078,42 @@
         },
         "additionalProperties": false
       },
+      "AnswerPlace": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A cell of an Excel sheet. In a dropdown it takes the choice, and the text goes into the\ncomment cell when the sheet has one.",
+            "required": [
+              "sheet",
+              "cell",
+              "commentCell",
+              "kind"
+            ],
+            "properties": {
+              "cell": {
+                "type": "string",
+                "description": "The cell, such as D5."
+              },
+              "commentCell": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "cell"
+                ]
+              },
+              "sheet": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Where one answer goes in the customer's file."
+      },
       "AnswerSecurityQuestion": {
         "type": "object",
         "description": "Saves one answer: new text, a library entry's text, or no answer.",
@@ -108001,6 +108134,13 @@
           "approved": {
             "type": "boolean",
             "description": "Approve the answer as ready to send."
+          },
+          "choice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the question's choices, which goes into the customer's file beside the answer. A\nchoice with no answer text is the whole answer. A question with choices is approved only\nwith one."
           },
           "clearSource": {
             "type": "boolean",
@@ -128084,6 +128224,13 @@
           "file": {
             "type": "string",
             "description": "The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx) or CSV text."
+          },
+          "fileName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's name, which it keeps when it is given back with the answers. Absent names it\nafter the title."
           },
           "memberId": {
             "type": "string"
@@ -188686,6 +188833,16 @@
         ],
         "description": "One saved answer in a vendor review questionnaire draft: a string for scalar questions or a\nlist of option IDs for multi-choice questions."
       },
+      "QuestionnaireFileProblem": {
+        "type": "string",
+        "description": "Why a questionnaire's own file is not kept to be given back with the answers. The answers are\nstill exported as CSV.",
+        "enum": [
+          "not_excel",
+          "unsafe",
+          "no_answer_cells",
+          "no_storage"
+        ]
+      },
       "QuestionnaireSheetChoice": {
         "type": "object",
         "description": "A sheet to read and where its questions are.",
@@ -188694,6 +188851,24 @@
           "questionColumn"
         ],
         "properties": {
+          "answerColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column the answers go into when the file is given back, from 0.",
+            "minimum": 0
+          },
+          "commentColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column for a comment beside a chosen answer, from 0. Needs answerColumn.",
+            "minimum": 0
+          },
           "headerRow": {
             "type": [
               "integer",
@@ -188733,17 +188908,37 @@
           "headerRow",
           "questionColumn",
           "sectionColumn",
+          "answerColumn",
+          "commentColumn",
           "columns",
           "questionCount",
           "problem",
           "readByDefault"
         ],
         "properties": {
+          "answerColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column the answers go into, when one was found.",
+            "minimum": 0
+          },
           "columns": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuestionnaireColumnPreview"
             }
+          },
+          "commentColumn": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The column for a comment beside a chosen answer, when one was found.",
+            "minimum": 0
           },
           "headerRow": {
             "type": [
@@ -201209,6 +201404,9 @@
           "section",
           "question",
           "answer",
+          "choices",
+          "choice",
+          "answerPlace",
           "state",
           "source",
           "sourceAnswerId",
@@ -201235,6 +201433,31 @@
               "null"
             ],
             "description": "The language of the answer (an ISO 639-1 code) when it is not the question's language.\nNull when they are the same or the texts are too short to tell."
+          },
+          "answerPlace": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnswerPlace",
+                "description": "Where the answer goes in the customer's file. Null when the file has no cell for it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "choice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The choice that goes into the file beside the answer."
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The choices the customer's file offers for this question; empty when it takes any text."
           },
           "draftSources": {
             "type": [
@@ -201359,7 +201582,9 @@
           "questionCount",
           "approvedCount",
           "suggestedCount",
-          "overdue"
+          "overdue",
+          "originalName",
+          "originalProblem"
         ],
         "properties": {
           "approvedCount": {
@@ -201399,6 +201624,24 @@
           },
           "id": {
             "type": "string"
+          },
+          "originalName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the customer's own file, when it is kept to be given back with the answers."
+          },
+          "originalProblem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireFileProblem",
+                "description": "Why the customer's own file cannot be given back with the answers. Null when it can, and for\na questionnaire uploaded before files were kept."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "overdue": {
             "type": "boolean",
@@ -201485,11 +201728,23 @@
         "description": "The sheets of a questionnaire file.",
         "required": [
           "access",
-          "sheets"
+          "sheets",
+          "fileProblem"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "fileProblem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireFileProblem",
+                "description": "Why the file cannot be given back with the answers, whichever columns are chosen."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sheets": {
             "type": "array",

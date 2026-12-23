@@ -99,16 +99,34 @@ impl Workbook {
         self.sheets.iter().map(|(name, _)| name.as_str())
     }
 
+    /// The part that holds the sheet named `name` (case-insensitive), and its XML.
+    pub(crate) fn sheet_part(&mut self, name: &str) -> Option<(String, String)> {
+        let path = self.path(name)?;
+        let text = self.archive.text(&path)?;
+        Some((path, text))
+    }
+
+    /// The text of a part of the package, such as `xl/workbook.xml`.
+    pub(crate) fn part(&mut self, path: &str) -> Option<String> {
+        self.archive.text(path)
+    }
+
+    fn path(&self, name: &str) -> Option<String> {
+        let named = |matches: &dyn Fn(&str) -> bool| {
+            self.sheets
+                .iter()
+                .find(|(sheet, _)| matches(sheet))
+                .map(|(_, path)| path.clone())
+        };
+        // Two sheets may differ only in a trailing space, so the exact name goes first.
+        named(&|sheet| sheet == name)
+            .or_else(|| named(&|sheet| sheet.trim().eq_ignore_ascii_case(name)))
+    }
+
     /// The cells of the sheet named `name` (case-insensitive), or `None` when it is missing or
     /// unreadable.
     pub(crate) fn cells(&mut self, name: &str) -> Option<Cells> {
-        let path = self
-            .sheets
-            .iter()
-            .find(|(sheet, _)| sheet.trim().eq_ignore_ascii_case(name))?
-            .1
-            .clone();
-        let text = self.archive.text(&path)?;
+        let (_, text) = self.sheet_part(name)?;
         sheet_cells(&text, &self.shared, self.visitor)
     }
 }
@@ -193,7 +211,7 @@ fn shared_strings(text: &str) -> Option<Vec<String>> {
 }
 
 /// Splits a cell reference such as `AB12` into a 0-based column index and a row number.
-fn cell_position(reference: &str) -> Option<(u32, u32)> {
+pub(crate) fn cell_position(reference: &str) -> Option<(u32, u32)> {
     let split = reference.find(|character: char| character.is_ascii_digit())?;
     let (letters, digits) = reference.split_at(split);
     if letters.is_empty() || letters.len() > 3 {

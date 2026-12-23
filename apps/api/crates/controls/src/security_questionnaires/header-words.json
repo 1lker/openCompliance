@@ -31,5 +31,37 @@
     "tr": ["bölüm", "bölümler", "kategori", "kategoriler"],
     "uk": ["розділ", "розділи", "категорія", "категорії", "домен"],
     "zh-CN": ["章节", "类别", "分类", "领域"]
+  },
+  "answer": {
+    "de": ["antwort", "antworten", "rückmeldung"],
+    "en": ["answer", "answers", "response", "responses", "reply"],
+    "es": ["respuesta", "respuestas"],
+    "fr": ["réponse", "réponses"],
+    "id": ["jawaban"],
+    "it": ["risposta", "risposte"],
+    "ja": ["回答"],
+    "ko": ["답변", "응답"],
+    "nl": ["antwoord", "antwoorden"],
+    "pl": ["odpowiedź", "odpowiedzi"],
+    "pt-BR": ["resposta", "respostas"],
+    "tr": ["cevap", "cevaplar", "cevabı", "yanıt", "yanıtlar", "yanıtı"],
+    "uk": ["відповідь", "відповіді"],
+    "zh-CN": ["回答", "答案", "答复"]
+  },
+  "comment": {
+    "de": ["kommentar", "kommentare", "bemerkung", "bemerkungen", "anmerkung", "anmerkungen", "erläuterung", "erläuterungen"],
+    "en": ["comment", "comments", "explanation", "explanations", "remarks", "notes", "details", "justification"],
+    "es": ["comentario", "comentarios", "observaciones", "explicación", "notas"],
+    "fr": ["commentaire", "commentaires", "remarque", "remarques", "explication", "explications", "précisions"],
+    "id": ["komentar", "keterangan", "penjelasan", "catatan"],
+    "it": ["commento", "commenti", "osservazioni", "spiegazione", "note"],
+    "ja": ["コメント", "備考", "補足"],
+    "ko": ["의견", "비고", "설명"],
+    "nl": ["opmerking", "opmerkingen", "toelichting", "commentaar"],
+    "pl": ["komentarz", "komentarze", "uwagi", "wyjaśnienie"],
+    "pt-BR": ["comentário", "comentários", "observação", "observações", "explicação", "justificativa"],
+    "tr": ["yorum", "yorumlar", "açıklama", "açıklamalar", "açıklaması", "not", "notlar"],
+    "uk": ["коментар", "коментарі", "примітка", "примітки", "пояснення"],
+    "zh-CN": ["备注", "说明", "评论"]
   }
 }

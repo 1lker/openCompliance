@@ -18,8 +18,9 @@ import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Notice } from "../ui/states/Notice";
 import {
-  createQuestionnaire, previewQuestionnaire, type QuestionnaireDetail, type SheetChoice, type SheetPreview,
+  createQuestionnaire, previewQuestionnaire, type FileProblem, type QuestionnaireDetail, type SheetChoice, type SheetPreview,
 } from "./transport";
 
 type Field = "title" | "requester" | "file" | "dueOn";
@@ -37,8 +38,26 @@ function fileProblem(code: string) {
   return Object.hasOwn(FILE_PROBLEMS, code) ? FILE_PROBLEMS[code as keyof typeof FILE_PROBLEMS] : undefined;
 }
 
-/** A sheet of the chosen file: whether to read it and its question and section columns, as found or changed. */
-type Sheet = { preview: SheetPreview; read: boolean; questionColumn?: string; sectionColumn: string | null };
+/** A sheet of the chosen file: whether to read it and its columns, as found or changed. */
+type Sheet = {
+  preview: SheetPreview; read: boolean; questionColumn?: string;
+  sectionColumn: string | null; answerColumn: string | null; commentColumn: string | null;
+};
+
+/** The sheet with a column chosen, taken away from any other field that held it. A comment goes only beside an answer. */
+function choose(sheet: Sheet, field: "questionColumn" | "sectionColumn" | "answerColumn" | "commentColumn", column: string | null): Sheet {
+  const next = { ...sheet };
+  for (const other of ["sectionColumn", "answerColumn", "commentColumn"] as const) {
+    if (next[other] === column) next[other] = null;
+  }
+  if (field !== "questionColumn") next[field] = column;
+  else if (column !== null) next.questionColumn = column;
+  if (next.answerColumn === null) next.commentColumn = null;
+  return next;
+}
+
+/** The columns the server reads of a sheet. */
+const SHEET_COLUMNS_MAX = 100;
 
 /** The spreadsheet letter of a 0-based column: 0 is A, 26 is AA. */
 function columnLetter(column: number): string {
@@ -53,7 +72,8 @@ function isAsFound(sheet: Sheet) {
 /**
  * DESIGN.md pattern 2 (create form): uploads a questionnaire a customer sent. Once a file is chosen the server reads
  * its sheets without storing anything, and each sheet gets a card: whether to read it, its question column and its
- * section column, as found by the column headers in any app language, which the person may change.
+ * section column and, for a file that can be given back, the columns its answers go into, as found by the column headers in
+ * any app language, which the person may change.
  */
 export default function UploadQuestionnaireDrawer({
   access,
@@ -80,6 +100,7 @@ export default function UploadQuestionnaireDrawer({
   const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);
   const [sheets, setSheets] = useState<Sheet[] | null>(null);
   const [sheetProblems, setSheetProblems] = useState<Record<number, string>>({});
+  const [unfillable, setUnfillable] = useState<FileProblem | null>(null);
   const reading = useRef<AbortController | null>(null);
   const [previewing, setPreviewing] = useState(false);
 
@@ -93,11 +114,14 @@ export default function UploadQuestionnaireDrawer({
     try {
       const found = await previewQuestionnaire(access, await base64Of(chosen), withRequestTimeout(controller.signal));
       if (controller.signal.aborted) return;
-      setSheets(found.map((preview) => ({
+      setUnfillable(found.fileProblem);
+      setSheets(found.sheets.map((preview) => ({
         preview,
         read: preview.readByDefault,
         questionColumn: preview.questionColumn?.toString(),
         sectionColumn: preview.sectionColumn?.toString() ?? null,
+        answerColumn: preview.answerColumn?.toString() ?? null,
+        commentColumn: preview.commentColumn?.toString() ?? null,
       })));
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -147,6 +171,8 @@ export default function UploadQuestionnaireDrawer({
       ...(sheet.preview.headerRow === null ? {} : { headerRow: sheet.preview.headerRow }),
       questionColumn: Number(sheet.questionColumn),
       ...(sheet.sectionColumn === null ? {} : { sectionColumn: Number(sheet.sectionColumn) }),
+      ...(sheet.answerColumn === null ? {} : { answerColumn: Number(sheet.answerColumn) }),
+      ...(sheet.commentColumn === null ? {} : { commentColumn: Number(sheet.commentColumn) }),
     }));
 
     const controller = new AbortController();
@@ -155,7 +181,7 @@ export default function UploadQuestionnaireDrawer({
     setError("");
     serverError.submitted();
     try {
-      const body = { ...input, ...(dueOn ? { dueOn } : {}), file: await base64Of(file), ...(choices ? { sheets: choices } : {}) };
+      const body = { ...input, ...(dueOn ? { dueOn } : {}), file: await base64Of(file), fileName: file.name, ...(choices ? { sheets: choices } : {}) };
       const key = JSON.stringify(body);
       if (requestKey.current?.key !== key) requestKey.current = { key, id: createRequestId() };
       const detail = await createQuestionnaire(access, body, requestKey.current.id, withRequestTimeout(controller.signal));
@@ -203,6 +229,13 @@ export default function UploadQuestionnaireDrawer({
     label: header ?? t("questionnaires.column", { letter: columnLetter(column) }),
     ...(sample ? { description: sample } : {}),
   }));
+  /** Every column up to the first one past the text: an answer column is often empty, and may have no header. */
+  const emptyColumnOptions = (preview: SheetPreview, options: ReturnType<typeof columnOptions>) => {
+    const last = Math.max(-1, ...preview.columns.map(({ column }) => column));
+    return Array.from({ length: Math.min(last + 2, SHEET_COLUMNS_MAX) }, (_, column) =>
+      options.find((option) => option.value === column.toString())
+        ?? { value: column.toString(), label: t("questionnaires.column", { letter: columnLetter(column) }) });
+  };
   return (
     <FormDrawer
       title={t("questionnaires.uploadQuestionnaire")}
@@ -229,6 +262,7 @@ export default function UploadQuestionnaireDrawer({
             const chosen = Array.isArray(value) ? value[0] ?? null : value;
             setFile(chosen);
             setSheets(null);
+            setUnfillable(null);
             setSheetProblems({});
             setProblems(({ file: _replaced, ...rest }) => rest);
             if (chosen) void readSheets(chosen);
@@ -250,9 +284,13 @@ export default function UploadQuestionnaireDrawer({
           isDisabled={busy}
         />
         <DateField label={t("questionnaires.dueDate")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
+        {sheets && unfillable && (
+          <Notice status="info" title={t("questionnaires.answersAsCsv")} description={t(`questionnaires.fileProblem.${unfillable}`)} />
+        )}
       </FormSection>
       {sheets?.map((sheet, index) => {
         const options = columnOptions(sheet.preview);
+        const answerOptions = emptyColumnOptions(sheet.preview, options).filter((option) => option.value !== sheet.questionColumn);
         const problem = sheetProblems[index];
         return (
           <FormSection key={`${index}:${sheet.preview.name}`} title={sheet.preview.name || file?.name || t("questionnaires.file")}>
@@ -263,7 +301,7 @@ export default function UploadQuestionnaireDrawer({
               isDisabled={busy || sheet.preview.problem === "unreadable"}
               onChange={(read) => changeSheet(index, { read })}
             />
-            {sheet.read && (
+            {sheet.read && (<>
               <FieldPair>
                 <Selector
                   label={t("questionnaires.questionColumn")}
@@ -272,10 +310,7 @@ export default function UploadQuestionnaireDrawer({
                   placeholder={t("questionnaires.chooseColumn")}
                   status={problem ? { type: "error", message: t(problem) } : undefined}
                   isDisabled={busy}
-                  onChange={(questionColumn) => changeSheet(index, {
-                    questionColumn,
-                    ...(sheet.sectionColumn === questionColumn ? { sectionColumn: null } : {}),
-                  })}
+                  onChange={(column) => changeSheet(index, choose(sheet, "questionColumn", column))}
                 />
                 <Selector
                   label={t("questionnaires.sectionColumn")}
@@ -286,10 +321,36 @@ export default function UploadQuestionnaireDrawer({
                   value={sheet.sectionColumn}
                   placeholder={t("questionnaires.noSectionColumn")}
                   isDisabled={busy}
-                  onChange={(sectionColumn) => changeSheet(index, { sectionColumn })}
+                  onChange={(column) => changeSheet(index, choose(sheet, "sectionColumn", column))}
                 />
               </FieldPair>
-            )}
+              {!unfillable && (
+                <FieldPair>
+                  <Selector
+                    label={t("questionnaires.answerColumn")}
+                    labelTooltip={t("questionnaires.answerColumnHint")}
+                    isOptional
+                    hasClear
+                    options={answerOptions}
+                    value={sheet.answerColumn}
+                    placeholder={t("questionnaires.noAnswerColumn")}
+                    isDisabled={busy}
+                    onChange={(column) => changeSheet(index, choose(sheet, "answerColumn", column))}
+                  />
+                  <Selector
+                    label={t("questionnaires.commentColumn")}
+                    labelTooltip={t("questionnaires.commentColumnHint")}
+                    isOptional
+                    hasClear
+                    options={answerOptions.filter((option) => option.value !== sheet.answerColumn)}
+                    value={sheet.commentColumn}
+                    placeholder={t("questionnaires.noCommentColumn")}
+                    isDisabled={busy || sheet.answerColumn === null}
+                    onChange={(column) => changeSheet(index, choose(sheet, "commentColumn", column))}
+                  />
+                </FieldPair>
+              )}
+            </>)}
           </FormSection>
         );
       })}

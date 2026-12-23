@@ -267,6 +267,7 @@ define_openapi! {
         security_questionnaires::complete,
         security_questionnaires::visitor_action,
         security_questionnaires::export,
+        security_questionnaires::original::download,
         security_questionnaires::library::list,
         security_questionnaires::library::create,
         security_questionnaires::library::revise,

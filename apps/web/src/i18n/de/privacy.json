@@ -2181,7 +2181,7 @@
     "declined": "Fragebogen abgelehnt und gelöscht.",
     "erase": "Kontaktdaten löschen",
     "eraseTitle": "Kontaktdaten des Besuchers löschen?",
-    "eraseHint": "Name und E-Mail-Adresse werden dauerhaft aus diesem Datensatz entfernt. Genehmigte Antworten bleiben verfügbar. Sie können keinen weiteren E-Mail-Entwurf herunterladen.",
+    "eraseHint": "Name und E-Mail-Adresse werden dauerhaft aus diesem Datensatz entfernt. Genehmigte Antworten bleiben verfügbar. Sie können keinen weiteren E-Mail-Entwurf herunterladen. Die gesendete Datei wird ebenfalls gelöscht.",
     "removed": "Kontaktdaten gelöscht",
     "erased": "Kontaktdaten des Besuchers gelöscht.",
     "actionFailed": "Der Fragebogen konnte nicht aktualisiert werden. Laden Sie die Seite neu und versuchen Sie es erneut.",
@@ -2443,6 +2443,34 @@
       "results_shared": "Bereitstellung von Berichten",
       "customer_support": "Kundensupport",
       "accessibility": "Barrierefreiheit"
-    }
+    },
+    "fileProblem": {
+      "not_excel": "Kann nicht ausgefüllt werden: Es ist keine Excel-Arbeitsmappe (.xlsx).",
+      "unsafe": "Kann nicht ausgefüllt werden: Die Datei enthält Makros, Verknüpfungen zu anderen Dateien oder nicht prüfbare Teile.",
+      "no_answer_cells": "Kann nicht ausgefüllt werden: Es wurde keine Antwortspalte gewählt oder ihre Zellen können die Antworten nicht aufnehmen.",
+      "no_storage": "Kann nicht ausgefüllt werden: Diese Installation speichert keine Dateien."
+    },
+    "answeredFilename": "questionnaire-{{id}}.xlsx",
+    "answerColumn": "Antwortspalte",
+    "answerColumnHint": "Genehmigte Antworten kommen beim Herunterladen in diese Spalte der Kundendatei. Alles andere in der Datei bleibt, wie es ist.",
+    "noAnswerColumn": "Keine Antwortspalte",
+    "commentColumn": "Kommentarspalte",
+    "commentColumnHint": "Ist die Antwortspalte eine Auswahlliste, kommt die Auswahl dorthin und Ihr Text hierher.",
+    "noCommentColumn": "Keine Kommentarspalte",
+    "answersAsCsv": "Antworten werden als CSV exportiert",
+    "choice": "Auswahl für die Datei",
+    "choiceHint": "Die Kundendatei hat für diese Frage eine Auswahlliste. Ihre Auswahl wird dort eingetragen, sobald die Antwort genehmigt ist.",
+    "chooseChoice": "Option wählen",
+    "choiceRequired": "Wählen Sie vor der Genehmigung eine Option.",
+    "choiceOnly": "Die Datei nimmt nur die Auswahl auf",
+    "choiceOnlyHint": "Für Ihren Text gibt es keine Kommentarzelle. Der Text bleibt hier und in der CSV-Datei.",
+    "goesInto": "Kommt in {{sheet}}, Zelle {{cell}}",
+    "noCell": "Die Kundendatei hat keine Zelle für diese Antwort. Sie steht nur in der CSV-Datei.",
+    "downloadFile": "Beantwortete Datei herunterladen",
+    "fileFilled": "Alle Antworten stehen in der Datei.",
+    "filePartlyFilled": "{{written}} von {{total}} Antworten stehen in der Datei. Die übrigen sind nicht genehmigt oder haben dort keine Zelle.",
+    "fillFailed": "Die Kundendatei konnte nicht ausgefüllt werden. Exportieren Sie die Antworten stattdessen als CSV.",
+    "originalFile": "Kundendatei",
+    "messageFile": "Unsere Antworten finden Sie in der angehängten Kopie Ihrer Datei."
   }
 }

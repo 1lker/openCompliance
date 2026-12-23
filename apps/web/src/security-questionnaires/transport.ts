@@ -16,6 +16,7 @@ export type SecurityQuestionState = Schemas["SecurityQuestionState"];
 export type QuestionnaireAnswer = Schemas["QuestionnaireAnswer"];
 export type NewQuestionnaire = Omit<Schemas["CreateSecurityQuestionnaire"], "workspaceId" | "memberId" | "requestId">;
 export type QuestionAnswerInput = Omit<Schemas["AnswerSecurityQuestion"], "workspaceId" | "memberId">;
+export type FileProblem = Schemas["QuestionnaireFileProblem"];
 export type SheetPreview = Schemas["QuestionnaireSheetPreview"];
 export type SheetChoice = Schemas["QuestionnaireSheetChoice"];
 
@@ -28,6 +29,7 @@ const answersPath = "/api/questionnaire-answers";
 const STATUSES = ["open", "completed"] as const satisfies readonly SecurityQuestionnaireStatus[];
 const STATES = ["open", "suggested", "drafted", "approved"] as const satisfies readonly SecurityQuestionState[];
 const SHEET_PROBLEMS = ["unreadable", "no_questions", "text_too_long"] as const satisfies readonly NonNullable<SheetPreview["problem"]>[];
+const FILE_PROBLEMS = ["not_excel", "unsafe", "no_answer_cells", "no_storage"] as const satisfies readonly FileProblem[];
 const SOURCES = ["library", "policy", "draft"] as const satisfies readonly NonNullable<SecurityQuestion["source"]>[];
 
 function isId(value: unknown): value is string {
@@ -52,7 +54,17 @@ function isQuestionnaire(value: unknown): value is SecurityQuestionnaire {
     && isNonNegativeSafeInteger(value.questionCount) && isNonNegativeSafeInteger(value.approvedCount)
     && isNonNegativeSafeInteger(value.suggestedCount)
     && value.approvedCount + value.suggestedCount <= value.questionCount
-    && typeof value.overdue === "boolean";
+    && typeof value.overdue === "boolean"
+    && isOptionalText(value.originalName) && isFileProblem(value.originalProblem);
+}
+
+function isFileProblem(value: unknown): value is FileProblem | null {
+  return value === null || isOneOf(FILE_PROBLEMS, value);
+}
+
+function isAnswerPlace(value: unknown): value is SecurityQuestion["answerPlace"] {
+  return value === null || (isRecord(value) && value.kind === "cell" && isNonBlankString(value.sheet)
+    && isNonBlankString(value.cell) && isOptionalText(value.commentCell));
 }
 
 function isQuestion(value: unknown): value is SecurityQuestion {
@@ -60,6 +72,8 @@ function isQuestion(value: unknown): value is SecurityQuestion {
     && (isAbsent(value.section) || isNonBlankString(value.section)) && isNonBlankString(value.question)
     && (isAbsent(value.answer) || isNonBlankString(value.answer)) && isOneOf(STATES, value.state)
     && (value.state === "open") === isAbsent(value.answer)
+    && Array.isArray(value.choices) && value.choices.every(isNonBlankString)
+    && (value.choice === null || (isNonBlankString(value.choice) && value.choices.includes(value.choice))) && isAnswerPlace(value.answerPlace)
     && (isAbsent(value.source) || isOneOf(SOURCES, value.source))
     && (isAbsent(value.sourceAnswerId) || isId(value.sourceAnswerId))
     && (isAbsent(value.sourcePolicyId) || isId(value.sourcePolicyId))
@@ -93,6 +107,8 @@ function isSheetPreview(value: unknown): value is SheetPreview {
     && (value.headerRow === null || isPositiveSafeInteger(value.headerRow))
     && (value.questionColumn === null || isColumn(value.questionColumn))
     && (value.sectionColumn === null || isColumn(value.sectionColumn))
+    && (value.answerColumn === null || isColumn(value.answerColumn))
+    && (value.commentColumn === null || isColumn(value.commentColumn))
     && Array.isArray(value.columns) && value.columns.every((column) => isRecord(column) && isColumn(column.column)
       && isOptionalText(column.header) && isOptionalText(column.sample))
     && isNonNegativeSafeInteger(value.questionCount)
@@ -143,10 +159,13 @@ export async function createQuestionnaire(access: WorkspaceAccess, input: NewQue
 }
 
 /** Reads a file's sheets and where their questions are; nothing is stored. */
-export async function previewQuestionnaire(access: WorkspaceAccess, file: string, signal: AbortSignal): Promise<SheetPreview[]> {
-  const { sheets } = await requestControlPayload(`${questionnairesPath}/preview`, access, body(access, "POST", { file }, signal));
-  if (!Array.isArray(sheets) || !sheets.every(isSheetPreview)) throw new Error("Invalid questionnaire preview");
-  return sheets;
+export async function previewQuestionnaire(access: WorkspaceAccess, file: string, signal: AbortSignal,
+): Promise<{ sheets: SheetPreview[]; fileProblem: FileProblem | null }> {
+  const { sheets, fileProblem } = await requestControlPayload(`${questionnairesPath}/preview`, access, body(access, "POST", { file }, signal));
+  if (!Array.isArray(sheets) || !sheets.every(isSheetPreview) || !isFileProblem(fileProblem)) {
+    throw new Error("Invalid questionnaire preview");
+  }
+  return { sheets, fileProblem };
 }
 
 export async function answerQuestion(access: WorkspaceAccess, id: string, position: number, input: QuestionAnswerInput,
@@ -184,16 +203,18 @@ export async function manageVisitorQuestionnaire(access: WorkspaceAccess, id: st
   throw new Error("Invalid visitor action result");
 }
 
-export async function exportQuestionnaire(access: WorkspaceAccess, id: string,
+/** The approved answers as CSV, or written into the customer's own file. */
+export async function exportQuestionnaire(access: WorkspaceAccess, id: string, format: "csv" | "file",
   signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
   if (access.role !== "operator") throw new ControlScopeError();
-  const response = await fetch(`${questionnairesPath}/${encodeURIComponent(id)}/export`, { cache: "no-store", signal });
+  const path = `${questionnairesPath}/${encodeURIComponent(id)}/${format === "file" ? "answered-file" : "export"}`;
+  const response = await fetch(path, { cache: "no-store", signal });
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => undefined);
     throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   const blob = await response.blob();
-  return { blob, filename: parseContentDispositionFilename(response.headers.get("Content-Disposition"), translate("questionnaires.filename", { id })) };
+  return { blob, filename: parseContentDispositionFilename(response.headers.get("Content-Disposition"), translate(format === "file" ? "questionnaires.answeredFilename" : "questionnaires.filename", { id })) };
 }
 
 export async function listAnswers(access: WorkspaceAccess, q: string, before: string | null,

@@ -2181,7 +2181,7 @@
     "declined": "Anket reddedildi ve silindi.",
     "erase": "İletişim bilgilerini sil",
     "eraseTitle": "Ziyaretçinin iletişim bilgileri silinsin mi?",
-    "eraseHint": "Ad ve e-posta adresi bu kayıttan kalıcı olarak silinir. Onaylı yanıtlar korunur. Bir daha e-posta taslağı indiremezsiniz.",
+    "eraseHint": "Ad ve e-posta adresi bu kayıttan kalıcı olarak silinir. Onaylı yanıtlar korunur. Bir daha e-posta taslağı indiremezsiniz. Gönderdikleri dosya da silinir.",
     "removed": "İletişim bilgileri silindi",
     "erased": "Ziyaretçinin iletişim bilgileri silindi.",
     "actionFailed": "Anket güncellenemedi. Sayfayı yenileyip tekrar deneyin.",
@@ -2443,6 +2443,34 @@
       "results_shared": "Raporların paylaşılması",
       "customer_support": "Müşteri desteği",
       "accessibility": "Erişilebilirlik"
-    }
+    },
+    "fileProblem": {
+      "not_excel": "Doldurulamıyor: Excel çalışma kitabı (.xlsx) değil.",
+      "unsafe": "Doldurulamıyor: makro, başka dosyalara bağlantı veya denetlenemeyen bölümler içeriyor.",
+      "no_answer_cells": "Doldurulamıyor: yanıt sütunu seçilmedi veya hücreleri yanıt yazmaya uygun değil.",
+      "no_storage": "Doldurulamıyor: bu kurulum dosya saklamıyor."
+    },
+    "answeredFilename": "anket-{{id}}.xlsx",
+    "answerColumn": "Yanıt sütunu",
+    "answerColumnHint": "Dosyayı indirdiğinizde onaylanan yanıtlar müşterinin dosyasındaki bu sütuna yazılır. Dosyadaki diğer her şey olduğu gibi kalır.",
+    "noAnswerColumn": "Yanıt sütunu yok",
+    "commentColumn": "Yorum sütunu",
+    "commentColumnHint": "Yanıt sütunu açılır listeyse seçim oraya, metniniz buraya yazılır.",
+    "noCommentColumn": "Yorum sütunu yok",
+    "answersAsCsv": "Yanıtlar CSV olarak dışa aktarılacak",
+    "choice": "Dosyaya yazılacak seçim",
+    "choiceHint": "Müşterinin dosyasında bu soru için açılır liste var. Yanıt onaylanınca seçiminiz oraya yazılır.",
+    "chooseChoice": "Bir seçenek belirleyin",
+    "choiceRequired": "Onaylamadan önce bir seçenek belirleyin.",
+    "choiceOnly": "Dosya yalnızca seçimi alıyor",
+    "choiceOnlyHint": "Metniniz için yorum hücresi yok. Metin burada ve CSV'de kalır.",
+    "goesInto": "Yazılacağı yer: {{sheet}}, {{cell}} hücresi",
+    "noCell": "Müşterinin dosyasında bu yanıt için hücre yok. Yanıt yalnızca CSV'ye yazılır.",
+    "downloadFile": "Yanıtlanmış dosyayı indir",
+    "fileFilled": "Tüm yanıtlar dosyada.",
+    "filePartlyFilled": "{{total}} yanıttan {{written}} tanesi dosyada. Diğerleri onaylanmadı veya dosyada hücresi yok.",
+    "fillFailed": "Müşterinin dosyası doldurulamadı. Yanıtları CSV olarak dışa aktarın.",
+    "originalFile": "Müşterinin dosyası",
+    "messageFile": "Yanıtlarımızı dosyanızın ekteki kopyasında bulabilirsiniz."
   }
 }

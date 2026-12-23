@@ -10,7 +10,8 @@
 //! Unless the person chose the sheets after a preview, every sheet with a question header is read,
 //! in workbook order; plain lists are read only when no sheet has a question header, so a cover
 //! sheet of instructions is not taken for questions. When questions come from more than one sheet,
-//! a question with no section takes its sheet's name. Nothing in the file is run or followed:
+//! a question with no section takes its sheet's name. A column whose header names an answer is where
+//! the answers go when the file is given back (`workbook`). Nothing in the file is run or followed:
 //! formulas read as their stored values.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,6 +27,21 @@ use crate::limits::{TEXT_MAX, TITLE_MAX};
 pub struct ParsedQuestion {
     pub section: Option<String>,
     pub question: String,
+    /// Where the file asks for the answer, when it has an answer column.
+    pub spot: Option<Spot>,
+}
+
+/// The cells of one question's row that are the customer's to have filled in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spot {
+    pub sheet: String,
+    /// The row, from 1.
+    pub row: u32,
+    /// The question's own column, from 0.
+    pub question_column: u32,
+    pub answer_column: u32,
+    /// The column for a comment beside a chosen answer.
+    pub comment_column: Option<u32>,
 }
 
 /// Why a file gave no questions.
@@ -50,6 +66,10 @@ pub struct Layout {
     pub question_column: Option<u32>,
     /// The section column (0-based), when one was found.
     pub section_column: Option<u32>,
+    /// The column the answers go into (0-based), when one was found.
+    pub answer_column: Option<u32>,
+    /// The column for a comment beside a chosen answer (0-based), when one was found.
+    pub comment_column: Option<u32>,
 }
 
 /// A sheet the person chose to read, and where its questions are.
@@ -93,10 +113,19 @@ const PREVIEW_TEXT_MAX: usize = 120;
 struct HeaderWords {
     question: BTreeMap<String, Vec<String>>,
     section: BTreeMap<String, Vec<String>>,
+    answer: BTreeMap<String, Vec<String>>,
+    comment: BTreeMap<String, Vec<String>>,
 }
 
-/// The question words and the section words of every language, folded.
-static WORDS: LazyLock<(Vec<String>, Vec<String>)> = LazyLock::new(|| {
+/// The words of every language that name each column, folded.
+struct Words {
+    question: Vec<String>,
+    section: Vec<String>,
+    answer: Vec<String>,
+    comment: Vec<String>,
+}
+
+static WORDS: LazyLock<Words> = LazyLock::new(|| {
     let words: HeaderWords = serde_json::from_str(include_str!("header-words.json"))
         .expect("header-words.json is valid");
     let fold_all = |map: BTreeMap<String, Vec<String>>| {
@@ -105,7 +134,12 @@ static WORDS: LazyLock<(Vec<String>, Vec<String>)> = LazyLock::new(|| {
             .map(|word| fold(&word))
             .collect::<Vec<_>>()
     };
-    (fold_all(words.question), fold_all(words.section))
+    Words {
+        question: fold_all(words.question),
+        section: fold_all(words.section),
+        answer: fold_all(words.answer),
+        comment: fold_all(words.comment),
+    }
 });
 
 /// Lower case, with the Turkish capital İ read as i.
@@ -161,6 +195,12 @@ fn header_names(cell: &str, words: &[String], alone: bool) -> bool {
     })
 }
 
+/// A header without the hint in brackets after it: "Answer (Yes/No/N/A)" is "Answer".
+fn without_brackets(cell: &str) -> &str {
+    let name = cell.split(['(', '（', '[']).next().unwrap_or_default();
+    if name.trim().is_empty() { cell } else { name }
+}
+
 /// The questions in `bytes`, an Excel workbook (a ZIP archive) or UTF-8 CSV text.
 pub fn parse(bytes: Vec<u8>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     parse_file(bytes, false)
@@ -175,10 +215,20 @@ pub fn parse_chosen(
     for choice in choices {
         let layout = choice.layout;
         let column_ok = |column: u32| column < COLUMNS_MAX;
+        let columns = [
+            layout.question_column,
+            layout.section_column,
+            layout.answer_column,
+            layout.comment_column,
+        ];
+        let mut taken = BTreeSet::new();
         if !names.insert(choice.name.as_str())
-            || !layout.question_column.is_some_and(column_ok)
-            || !layout.section_column.is_none_or(column_ok)
-            || (layout.section_column.is_some() && layout.section_column == layout.question_column)
+            || layout.question_column.is_none()
+            || !columns
+                .into_iter()
+                .flatten()
+                .all(|column| column_ok(column) && taken.insert(column))
+            || (layout.comment_column.is_some() && layout.answer_column.is_none())
             || layout
                 .header_row
                 .is_some_and(|row| row == 0 || row > ROWS_MAX)
@@ -195,7 +245,7 @@ pub fn parse_chosen(
             return Ok(());
         };
         let rows = rows.ok_or(ParseFailure::UnknownChoice)?;
-        read.push((name.to_owned(), questions(rows, choice.layout)?));
+        read.push((name.to_owned(), questions(name, rows, choice.layout)?));
         Ok(())
     })?;
     if read.len() != choices.len() {
@@ -224,7 +274,7 @@ pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
         };
         let layout = layout(rows);
         let questions = if layout.question_column.is_some() {
-            questions(rows, layout).and_then(|found| {
+            questions(name, rows, layout).and_then(|found| {
                 if found.is_empty() {
                     Err(ParseFailure::NoQuestions)
                 } else {
@@ -281,7 +331,7 @@ fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, Pars
         };
         let layout = layout(rows);
         let has_header = layout.header_row.is_some() && layout.question_column.is_some();
-        let mut found = questions(rows, layout);
+        let mut found = questions(name, rows, layout);
         let count = found.as_ref().map_or(0, Vec::len);
         if has_header {
             headed += count;
@@ -385,7 +435,7 @@ fn each_sheet(
 /// Where a sheet's questions are: under a question header, or in a plain list. A sheet with
 /// neither suggests its first row with two filled cells as the header.
 fn layout(rows: &[(u32, Row)]) -> Layout {
-    let (question_words, section_words) = &*WORDS;
+    let words = &*WORDS;
     for (number, row) in rows {
         // Of several question columns ("Question ID", "Question"), the one with the most text.
         let text_below = |column: u32| -> usize {
@@ -397,7 +447,7 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
         };
         let Some(question) = row
             .iter()
-            .filter(|(_, cell)| header_names(cell, question_words, row.len() == 1))
+            .filter(|(_, cell)| header_names(cell, &words.question, row.len() == 1))
             .map(|(column, _)| (text_below(*column), std::cmp::Reverse(*column)))
             .max()
             .map(|(_, std::cmp::Reverse(column))| column)
@@ -406,12 +456,31 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
         };
         let section = row
             .iter()
-            .find(|(column, cell)| **column != question && header_names(cell, section_words, false))
+            .find(|(column, cell)| {
+                **column != question && header_names(cell, &words.section, false)
+            })
             .map(|(column, _)| *column);
+        // Of several answer columns ("Answer options", "Answer"), the emptiest: it is the one left
+        // for the answers. The same for comments. A hint in brackets is no part of the name.
+        let to_fill = |names: &[String], taken: &[Option<u32>]| {
+            row.iter()
+                .filter(|(column, cell)| {
+                    !taken.contains(&Some(**column))
+                        && header_names(without_brackets(cell), names, false)
+                })
+                .map(|(column, _)| (text_below(*column), *column))
+                .min()
+                .map(|(_, column)| column)
+        };
+        let answer = to_fill(&words.answer, &[Some(question), section]);
+        let comment =
+            answer.and_then(|_| to_fill(&words.comment, &[Some(question), section, answer]));
         return Layout {
             header_row: Some(*number),
             question_column: Some(question),
             section_column: section,
+            answer_column: answer,
+            comment_column: comment,
         };
     }
     let filled = || rows.iter().filter(|(_, row)| !row.is_empty());
@@ -423,15 +492,14 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
         return Layout {
             header_row: None,
             question_column: Some(first),
-            section_column: None,
+            ..Layout::default()
         };
     }
     Layout {
         header_row: filled()
             .find(|(_, row)| row.len() > 1)
             .map(|(number, _)| *number),
-        question_column: None,
-        section_column: None,
+        ..Layout::default()
     }
 }
 
@@ -498,13 +566,17 @@ fn text(value: &str, maximum: usize) -> Result<Option<String>, ParseFailure> {
 }
 
 /// The questions below the header row, in its question column.
-fn questions(rows: &[(u32, Row)], layout: Layout) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+fn questions(
+    sheet: &str,
+    rows: &[(u32, Row)],
+    layout: Layout,
+) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     let Some(question_column) = layout.question_column else {
         return Ok(Vec::new());
     };
     let mut found = Vec::new();
     let mut section = None;
-    for (_, row) in rows
+    for (number, row) in rows
         .iter()
         .filter(|(number, _)| layout.header_row.is_none_or(|header| *number > header))
     {
@@ -520,6 +592,13 @@ fn questions(rows: &[(u32, Row)], layout: Layout) -> Result<Vec<ParsedQuestion>,
             found.push(ParsedQuestion {
                 section: section.clone(),
                 question,
+                spot: layout.answer_column.map(|answer_column| Spot {
+                    sheet: sheet.to_owned(),
+                    row: *number,
+                    question_column,
+                    answer_column,
+                    comment_column: layout.comment_column,
+                }),
             });
         }
     }
@@ -618,11 +697,13 @@ mod tests {
             [
                 ParsedQuestion {
                     section: access.clone(),
-                    question: "MFA kullanılıyor mu?".into()
+                    question: "MFA kullanılıyor mu?".into(),
+                    spot: None,
                 },
                 ParsedQuestion {
                     section: access,
-                    question: "Parolalar değişiyor mu?".into()
+                    question: "Parolalar değişiyor mu?".into(),
+                    spot: None,
                 },
             ]
         );
@@ -727,12 +808,21 @@ mod tests {
             header_row,
             question_column,
             section_column,
+            ..Layout::default()
         };
         assert_eq!(
             summary,
             [
                 ("Hinweise", layout(None, Some(0), None), Ok(2), false),
-                ("Zugriff", layout(Some(1), Some(0), None), Ok(1), true),
+                (
+                    "Zugriff",
+                    Layout {
+                        answer_column: Some(1),
+                        ..layout(Some(1), Some(0), None)
+                    },
+                    Ok(1),
+                    true
+                ),
                 ("Betrieb", layout(Some(2), Some(1), Some(0)), Ok(2), true),
             ]
         );

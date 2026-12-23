@@ -43,4 +43,12 @@ In **Audits → Questionnaires**, choose **Suggest answers** to fill the open qu
 
 Compare each question with the answer library. Check that the answer covers this product and the dates the customer asked about. Update outdated claims before marking an answer **Approved**. Add reusable answers to the library, leaving out customer-specific details.
 
-Choose **Export CSV** and inspect the exported rows before sending them to the customer.
+### Give the customer's own Excel file back
+
+Upload the Excel workbook (`.xlsx`) the customer sent. When you choose the file, each sheet shows the column the answers go into and, beside a dropdown, the column for comments. Both are found by their headers in every language the app offers, and you can change them. If a question has a dropdown in the file, choose one of its options before you approve the answer. The option goes into the dropdown and your text into the comment column.
+
+**Download answered file** gives you the same workbook with the approved answers in their cells. Formatting, sheets, formulas, dropdowns and protection stay as the customer sent them, and Excel works the formulas out again when it opens the file. Answers are written as text, never as formulas. A cell whose answer is not approved keeps what the customer had in it. A question has no cell when its answer cell holds a formula, is merged with another question's, takes only a number or a date, or has a dropdown whose options can't be read. Its answer is only in the CSV.
+
+A workbook with macros, active content or links to other files is not kept. Neither is a CSV file, or any file when the installation has no evidence storage. Their questions are read and answered as usual, and the page says why the file can't be filled in. The file is stored with the workspace's evidence files and is deleted when you decline a visitor's questionnaire or erase the visitor's contact details.
+
+For any questionnaire, **Export CSV** gives the questions and approved answers as rows. Open the file you send and check it first.
