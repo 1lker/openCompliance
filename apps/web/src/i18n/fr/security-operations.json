@@ -556,6 +556,7 @@
     "codeScanningOff": "L’analyse du code est désactivée",
     "secretScanningOff": "La détection des secrets est désactivée",
     "incompleteCoverage": "Couverture incomplète",
+    "unsharedAwsAccounts": "Comptes AWS non partagés avec vous",
     "disconnected": "{{provider}} n’est pas connecté",
     "disconnectedSince": "Depuis le <date/>",
     "sharedEvidence": "Preuves partagées",

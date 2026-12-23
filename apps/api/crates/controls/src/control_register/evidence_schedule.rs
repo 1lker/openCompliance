@@ -404,9 +404,10 @@ pub(crate) const OWN_TEST_RESULT_DAYS: i32 = 8;
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass older than
-/// [`OWN_TEST_RESULT_DAYS`], or whose source is disconnected, left out as no
-/// result), with that run's `check_id`, `title` and `checked_at`, and the time of
-/// its newest run as `latest_at`, and the test's `rule_id` and `provider`. A removed check, a run that was not applicable and a test the
+/// [`OWN_TEST_RESULT_DAYS`], or whose source is disconnected, left out as no result; a pass while a
+/// connected AWS account was never read counts as insufficient evidence), with that run's
+/// `check_id`, `title` and `checked_at`, the time of its newest run as `latest_at`, and the test's
+/// `rule_id` and `provider`. A removed check, a run that was not applicable and a test the
 /// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day's readiness reads the checks attached to the control alone.
 /// A pull request that passed proves nothing about the ones that were not read, so while a
@@ -419,6 +420,8 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
         "counted.provider",
         "statement_timestamp()",
     );
+    let unread =
+        crate::checks::aws_account_unread(workspace, "counted.provider", "counted.rule_id");
     format!(
         "SELECT DISTINCT ON (counted.provider,counted.rule_id)
                 ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,counted.provider,
@@ -439,8 +442,10 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
          ) target
          JOIN checks ch ON (ch.workspace_id,ch.id)=({workspace},target.check_id)
          CROSS JOIN LATERAL (
-             SELECT CASE WHEN ch.status::text='passed' AND counted.rule_id='{pull_requests}'
-                              AND {unread_window}
+             -- A custom test counts unread accounts itself, on its own target.
+             SELECT CASE WHEN ch.status::text='passed'
+                              AND ((counted.rule_id='{pull_requests}' AND {unread_window})
+                                   OR (counted.rule_id NOT LIKE 'custom.%' AND {unread}))
                          THEN 'insufficient_evidence' ELSE ch.status::text END AS result
          ) judged
          WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'

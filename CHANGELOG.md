@@ -8,8 +8,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
-  in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right. A
-  passing test whose source was disconnected is no longer counted there.
+  in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
+- A passing test whose source was disconnected no longer counts as current evidence. After the update a control, the
+  progress of its frameworks, the Statement of Applicability and an evidence request it covered can go down until the
+  source is connected and read again.
+- One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
+  connected account was read and passed, an account that could not be read is named, and each check says which
+  account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
+  working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
+  Upgrade applies migration `0588_aws_accounts`.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.

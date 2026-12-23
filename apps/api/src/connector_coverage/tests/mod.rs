@@ -30,7 +30,7 @@ use crate::{
         CatalogRule, DirectMappings, RuleVersion, SHIPPED, direct,
         tests::{
             app, configure_google, database, get, post, record_github, record_google,
-            schedule_github, scheduled_run, sign_in,
+            schedule_github, scheduled_run, select_for_reviewer, sign_in,
         },
     },
 };

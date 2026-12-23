@@ -1,3 +1,4 @@
+import { AWS_ACCOUNT_ID } from "./constants";
 import { ConnectorTestsRegion } from "./ConnectorTestsRegion";
 import { ConnectorTestsTable } from "./ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
@@ -21,9 +22,6 @@ import { intervalText } from "./ScheduleDialog";
 import { exampleInventoryQuery, exampleTestsQuery, INVENTORY_HEALTH, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay } from "./providerDisplay";
 import type { Connector, ConnectorProvider } from "./transport";
-
-/** An AWS account ID is twelve digits; every other AWS resource the inventory lists is a Region. */
-const AWS_ACCOUNT_ID = /^\d{12}$/;
 
 /**
  * The provider's selected resources as facts, one `MetadataListItem` each, for `Facts` to lay out. AWS lists its account ID and its Regions together: they are two facts,

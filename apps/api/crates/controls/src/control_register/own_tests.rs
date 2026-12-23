@@ -14,13 +14,16 @@ use utoipa::ToSchema;
 use super::{
     current_control_definitions_including_retired,
     evidence_schedule::{control_test_results, control_test_rules, freshness_join},
-    health::{ControlHealth, health_join, own_tests_not_pinned},
+    health::{
+        ControlHealth, health_join, own_tests_not_pinned, rule_provider_sql, source_connected,
+    },
     revisions::require_control,
 };
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
     checks::CheckStatus,
+    custom_tests::source::Source,
     errors,
     validation::positive_id,
 };
@@ -45,9 +48,10 @@ pub struct ControlTests {
     access: Member,
     /// Failed tests first, then those with insufficient evidence, then the passing ones.
     tests: Vec<ControlTest>,
-    /// Tests of the control that ran but have no result to count today: a pass that is too old, or
-    /// whose source is disconnected. A test that never ran, whose newest run was not applicable, or
-    /// that no active framework needs is not one of them.
+    /// Tests of the control that have no result to count today: a pass that is too old or whose
+    /// source is disconnected, and a test of a connected source that has not run. A test whose newest
+    /// run was not applicable, that no active framework needs, or whose source was never connected is
+    /// not one of them.
     tests_without_result: i64,
     /// The control's health read together with `tests`: it counts exactly these beside the checks
     /// linked to the current revision, so the rest of its counts are the linked checks'.
@@ -87,6 +91,9 @@ pub async fn list(
     let own = own_tests_not_pinned("$1", "$2", "current.revision");
     let rules = control_test_rules("$1", "$2");
     let results = control_test_results("$1", "$2");
+    let shipped_provider = rule_provider_sql("named.rule_id");
+    let custom_provider = Source::provider_sql("custom.conditions");
+    let connected = source_connected("$1", "test.provider");
     // One statement reads the tests and the health, so their counts can't disagree.
     let (tests, tests_without_result, health) =
         sqlx::query_as::<_, (SqlJson<Vec<ControlTest>>, i64, SqlJson<ControlHealth>)>(
@@ -107,23 +114,33 @@ pub async fn list(
                  ) own_tests
                  CROSS JOIN LATERAL (
                      SELECT count(*) AS total FROM (
-                         SELECT DISTINCT newest.provider, newest.rule_id FROM (
-                             SELECT DISTINCT ON (head.provider, head.rule_id, head.target_id)
-                                    head.provider, head.rule_id, head.check_id
-                             FROM live_connector_heads head
-                             WHERE head.workspace_id = $1 AND head.rule_id IN ({rules})
-                               AND head.target_id NOT LIKE 'prowler:%'
-                             ORDER BY head.provider, head.rule_id, head.target_id,
-                                      head.checked_at DESC, head.check_id DESC
+                         SELECT listed.rule_id, listed.provider, newest.has_run, newest.is_applicable
+                         FROM (
+                             SELECT named.rule_id, COALESCE({shipped_provider}, (
+                                 SELECT {custom_provider} FROM custom_rules custom
+                                 WHERE (custom.workspace_id, custom.id) = ($1, named.rule_id)
+                             )) AS provider
+                             FROM ({rules}) named
+                             OFFSET 0
+                         ) listed
+                         CROSS JOIN LATERAL (
+                             SELECT count(*) > 0 AS has_run,
+                                    COALESCE(bool_or(checks.status::text <> 'not_applicable'), FALSE) AS is_applicable
+                             FROM (
+                                 SELECT DISTINCT ON (head.provider, head.target_id) head.check_id
+                                 FROM live_connector_heads head
+                                 WHERE (head.workspace_id, head.rule_id) = ($1, listed.rule_id)
+                                   AND head.target_id NOT LIKE 'prowler:%'
+                                 ORDER BY head.provider, head.target_id, head.checked_at DESC, head.check_id DESC
+                             ) head
+                             JOIN checks ON (checks.workspace_id, checks.id) = ($1, head.check_id)
+                             WHERE checks.tombstoned_at IS NULL
                          ) newest
-                         JOIN checks ON (checks.workspace_id, checks.id) = ($1, newest.check_id)
-                         WHERE checks.tombstoned_at IS NULL AND checks.status::text <> 'not_applicable'
+                         WHERE test_rule_needed($1, listed.provider, listed.rule_id)
                          OFFSET 0
-                     ) ran
-                     WHERE test_rule_needed($1, ran.provider, ran.rule_id)
-                       AND (ran.provider, ran.rule_id) NOT IN (
-                           SELECT counted.provider, counted.rule_id FROM ({results}) counted
-                       )
+                     ) test
+                     WHERE (test.is_applicable OR (NOT test.has_run AND {connected}))
+                       AND test.rule_id NOT IN (SELECT counted.rule_id FROM ({results}) counted)
                  ) without_result
                  WHERE current.id = $2"
             )),

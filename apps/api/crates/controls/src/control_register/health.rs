@@ -128,6 +128,27 @@ pub(crate) fn rule_provider_sql(rule_expr: &str) -> String {
     format!("CASE split_part(COALESCE({rule_expr}, ''), '.', 1) {cases} ELSE NULL END")
 }
 
+/// SQL: whether `provider` (an expression) is connected in `workspace`, as a control's health judges
+/// its automated source in [`health_join`]: no member disconnected it, and its newest health event,
+/// or without one its inventory, says it is set up. False without a provider.
+pub(crate) fn source_connected(workspace: &str, provider: &str) -> String {
+    format!(
+        "({provider} IS NOT NULL
+          AND connector_disconnected_at({workspace}, {provider}) IS NULL
+          AND COALESCE(
+              (SELECT event.state NOT IN ('not_configured', 'revoked')
+               FROM connector_health_events event
+               WHERE (event.workspace_id, event.provider) = ({workspace}, {provider})
+               ORDER BY event.id DESC LIMIT 1),
+              EXISTS (
+                  SELECT 1 FROM connector_inventory inventory
+                  WHERE (inventory.workspace_id, inventory.provider) = ({workspace}, {provider})
+                    AND inventory.disconnected_at IS NULL
+              )
+          ))"
+    )
+}
+
 /// SQL: today's results of the control's own tests ([`control_test_results`], whose columns it
 /// keeps) that are not already pinned to `revision` as a linked check, so no result counts twice.
 pub(crate) fn own_tests_not_pinned(workspace: &str, control: &str, revision: &str) -> String {
