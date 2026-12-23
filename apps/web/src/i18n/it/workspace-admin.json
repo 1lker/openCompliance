@@ -1700,6 +1700,7 @@
       "engagement": "Incarico di audit",
       "vendor_review": "Riesame del fornitore",
       "vendor_certificate": "Certificato del fornitore",
+      "vendor_signal_change": "Segnale del fornitore",
       "failed_check": "Verifica non superata",
       "insufficient_evidence": "Evidenze insufficienti",
       "policy_approval": "Approvazione della politica",

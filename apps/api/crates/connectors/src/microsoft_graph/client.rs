@@ -52,10 +52,10 @@ pub enum SourceError {
 impl SourceError {
     pub fn reason(self) -> CoverageReason {
         match self {
-            Self::Refused | Self::NoToken => CoverageReason::MissingPermission,
+            Self::Refused => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::Unauthorized => CoverageReason::CredentialRefused,
+            Self::Unauthorized | Self::NoToken => CoverageReason::CredentialRefused,
             Self::NotFound | Self::Unavailable | Self::ResponseTooLarge => {
                 CoverageReason::SourceUnavailable
             }

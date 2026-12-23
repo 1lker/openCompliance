@@ -17,7 +17,7 @@ import { workItemKey, type WorkItem } from "./transport";
 import { CONTROL_OWNER, TASK_OWNER, VENDOR_OWNER, type OwnerEligibility } from "../shared/ownerEligibility";
 
 const TASK_KINDS: ReadonlySet<WorkItem["kind"]> = new Set(["evidence_request", "remediation_task", "corrective_action"]);
-const VENDOR_KINDS: ReadonlySet<WorkItem["kind"]> = new Set(["vendor_review", "vendor_certificate", "vendor_agreement_renewal"]);
+const VENDOR_KINDS: ReadonlySet<WorkItem["kind"]> = new Set(["vendor_review", "vendor_certificate", "vendor_agreement_renewal", "vendor_signal_change"]);
 
 function assignSkipReason(item: WorkItem): string {
   return item.kind === "remediation_task" && item.primaryAction === "verify_fix"

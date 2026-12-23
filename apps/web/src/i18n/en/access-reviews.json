@@ -353,5 +353,11 @@
   "changeMany_one": "Change requested for {{formattedCount}} account. Record completion once applied.",
   "changeMany_other": "Change requested for {{formattedCount}} accounts. Record each completion once applied.",
   "removeMany_one": "Access revoked for {{formattedCount}} account. Record the removal once it is done.",
-  "removeMany_other": "Access revoked for {{formattedCount}} accounts. Record each removal once it is done."
+  "removeMany_other": "Access revoked for {{formattedCount}} accounts. Record each removal once it is done.",
+  "refusedAccount": "This account can no longer be decided. Close this to see what is on record.",
+  "refusedStep": "This step can no longer be recorded for this account. Close this to see what is on record.",
+  "refusedChanged": "This review changed in the meantime. Try again.",
+  "refusedAll": "None of these accounts can still be decided here. Close this to see what is on record.",
+  "refusedSome_one": "Nothing was saved. {{formattedCount}} account can no longer be decided here and left this list. Save again to decide the rest.",
+  "refusedSome_other": "Nothing was saved. {{formattedCount}} accounts can no longer be decided here and left this list. Save again to decide the rest."
 }

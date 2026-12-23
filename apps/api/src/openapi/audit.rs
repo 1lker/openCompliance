@@ -106,6 +106,7 @@ define_openapi! {
         vendors::public_signals::add_domain,
         vendors::public_signals::remove_domain,
         vendors::public_signals::read_again,
+        vendors::signal_changes::mark_seen,
         audit_engagement::handoff_history::list,
         handoff_package::routes::list,
         handoff_package::routes::rotate,

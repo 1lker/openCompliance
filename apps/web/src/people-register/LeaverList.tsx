@@ -23,6 +23,7 @@ import {
   RegisterTable,
   RowSummary,
 } from "../ui/layout";
+import { PersonTitle } from "../ui/layout/RowFacts";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -132,7 +133,7 @@ export default function LeaverList({
                 open(record.id);
               }}
             >
-              <bdi>{record.person.displayName}</bdi>
+              <PersonTitle name={record.person.displayName} />
             </Link>
           )}
           status={<OffboardingStatus entry={record} />}

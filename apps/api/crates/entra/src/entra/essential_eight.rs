@@ -518,9 +518,6 @@ fn add_gap(coverage: Coverage, observed: bool, error: SourceError, licensed: boo
                 coverage
             }
         }
-        SourceError::NoToken | SourceError::Unauthorized => {
-            coverage.and(observed, CoverageReason::SourceUnavailable)
-        }
         other => coverage.and(observed, other.reason()),
     }
 }
