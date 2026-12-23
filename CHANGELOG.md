@@ -211,8 +211,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   work, where its assignee can answer.
 - Records whose owner left, or cannot open them, no longer wait on nobody: vendors, vulnerabilities, processing
   activities, incident follow-ups and breach deadlines are in the program managers' My work, data subject requests
-  in that of the members who can assign them, and such assets count as assets without an owner. A corrective action leaves its owner's queue once they report it
-  completed, because only someone else may verify it.
+  in that of the members who can assign them, and such assets count as assets without an owner. A corrective
+  action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still
   worked then. Each stays open, and becomes overdue like any other access, until the account is revoked,
