@@ -204,10 +204,16 @@ reads its install values only once, on its first start.
   default, so the server never changes on its own.
 - After an update has started, it removes the Open Compliance images that earlier updates replaced, except
   the last one, so they do not fill the disk. A failed update removes nothing.
-- `sudo opencompliance update --verify` first checks, with `gh attestation verify`, that the image was
-  built by this repository's Image workflow, and changes nothing when it was not. It installs the GitHub
-  CLI from cli.github.com on first use. `OC_VERIFY_IMAGE='true'` in `deploy.env` checks every update,
-  the automatic ones too; `OC_VERIFY_REPOSITORY` names another `owner/repository` for your own images.
+- A server installed from these templates after 0.2.0 runs the published image only after a check, with
+  `gh attestation verify`, that this repository's Image workflow built it for that version: `0.2.0` from the
+  tag `v0.2.0`, `latest` from a release tag, `main` from the main branch. An update that fails the check
+  leaves the running server as it is. The check installs the GitHub CLI from cli.github.com on first use and
+  needs to reach that host, the registry and Sigstore (`*.sigstore.dev`).
+- An older server keeps the setting it has, so it checks nothing unless you turned it on. Add
+  `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to check every update, the automatic ones
+  too, or run `sudo opencompliance update --verify` for one. For images you build yourself,
+  `OC_VERIFY_REPOSITORY` names your `owner/repository`; without an Image workflow of your own, set
+  `OC_VERIFY_IMAGE='false'`.
 - The update replaces the server's copy of the repository. A file you edited there by hand is saved as
   a patch under `/var/lib/opencompliance/local-changes/`, named in the update's output, and put back as
   released. Keep your own settings in `settings.env` instead.

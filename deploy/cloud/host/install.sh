@@ -512,8 +512,12 @@ remove_replaced_images() {
         done
 }
 
+# The image the tag named before the last pull, so a refused one never starts at a later boot.
+IMAGE_BEFORE_PULL=""
+
 pull_image() {
     local attempt
+    IMAGE_BEFORE_PULL=$(docker image inspect --format '{{.Id}}' "$OC_IMAGE:$OC_VERSION" 2>/dev/null || true)
     for attempt in 1 2 3 4 5 6; do
         if docker pull -q "$OC_IMAGE:$OC_VERSION" >/dev/null; then return 0; fi
         log "could not pull $OC_IMAGE:$OC_VERSION (attempt $attempt)"
@@ -546,20 +550,63 @@ image_digest() {
         | grep -m 1 -E "^${OC_IMAGE//./\\.}@sha256:[0-9a-f]{64}$"
 }
 
+# The signer an image tag must have, as a pattern for the certificate's identity: the image workflow of
+# OC_VERIFY_REPOSITORY, run for the Git tag or branch that publishes that image tag.
+image_signer() {
+    local version=$1 ref number='[0-9]+'
+    if [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?)$ ]]; then
+        # The example image X.Y.Z-demo is built from the release's own tag.
+        ref="tags/v${version%-demo}"
+        ref=${ref//./\\.}
+    elif [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then
+        ref="tags/v${version//./\\.}\\.$number"
+    elif [ "$version" = latest ]; then
+        ref="tags/v$number\\.$number\\.$number"
+    elif [ "$version" = main ] || [[ "$version" =~ ^sha-[0-9a-f]+$ ]]; then
+        ref=heads/main
+    else
+        # The operator's own tag, for example of a fork's branch: any run of the workflow.
+        ref='.+'
+    fi
+    # GitHub compares owner and repository names without regard to case.
+    printf '^https://github\\.com/(?i:%s)/\\.github/workflows/image\\.yml@refs/%s$' "${OC_VERIFY_REPOSITORY//./\\.}" "$ref"
+}
+
+# Points the tag back at the image it named before the pull, or at none.
+withdraw_image() {
+    if [ -n "$IMAGE_BEFORE_PULL" ]; then
+        docker tag "$IMAGE_BEFORE_PULL" "$OC_IMAGE:$1"
+    else
+        docker image rm "$OC_IMAGE:$1" >/dev/null
+    fi || log "could not take back the tag $OC_IMAGE:$1; run: sudo docker image rm $OC_IMAGE:$1"
+}
+
+# How often a check is tried, and the wait in between: a server that just started may not reach GitHub's
+# package server, the registry or Sigstore yet. A wrong signer is refused at the last try like at the first.
+VERIFY_ATTEMPTS=4
+VERIFY_RETRY_SECONDS=15
+
 # Refuses a pulled image unless GitHub's build provenance shows OC_VERIFY_REPOSITORY's image workflow
-# built it. The attestation is read from the registry next to the image.
+# built it for the tag or branch its name stands for. The attestation is read from the registry next to
+# the image.
 verify_image() {
-    local version=$1 digest
-    install_gh
+    local version=$1 digest attempt line reason=""
+    (install_gh) || { withdraw_image "$version"; fail "the check needs the GitHub CLI; the new image was not started"; }
     digest=$(image_digest "$version") || fail "the image $OC_IMAGE:$version has no registry digest to verify"
     log "checking the build provenance of $digest"
     # The attestation comes from the registry, so no GitHub account is needed; gh still refuses to run
     # without a token, and reads none with --bundle-from-oci.
-    if ! GH_TOKEN=${GH_TOKEN:-unused} gh attestation verify "oci://$digest" --bundle-from-oci --repo "$OC_VERIFY_REPOSITORY" \
-        --signer-workflow "$OC_VERIFY_REPOSITORY/.github/workflows/image.yml" >/dev/null; then
-        fail "$OC_IMAGE:$version was not built by $OC_VERIFY_REPOSITORY's image workflow; nothing was changed"
-    fi
-    log "verified: $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow"
+    for ((attempt = 1; attempt <= VERIFY_ATTEMPTS; attempt++)); do
+        if reason=$(GH_TOKEN=${GH_TOKEN:-unused} gh attestation verify "oci://$digest" --bundle-from-oci --repo "$OC_VERIFY_REPOSITORY" \
+            --cert-identity-regex "$(image_signer "$version")" 2>&1 >/dev/null); then
+            log "verified: $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow"
+            return 0
+        fi
+        [ "$attempt" = "$VERIFY_ATTEMPTS" ] || { log "could not verify the image (attempt $attempt)"; sleep "$VERIFY_RETRY_SECONDS"; }
+    done
+    while IFS= read -r line; do [ -z "$line" ] || log "  $line"; done <<<"$reason"
+    withdraw_image "$version"
+    fail "could not show that $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow for that version; the new image was not started"
 }
 
 wants_verification() { [ "$OC_VERIFY_IMAGE" = true ] || [ "${OC_VERIFY_ONCE:-}" = 1 ]; }

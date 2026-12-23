@@ -99,6 +99,7 @@ Conditions:
   HasDomain: !Not [!Equals [!Ref DomainName, ""]]
   HasTrustDomain: !Not [!Equals [!Ref TrustCenterDomainName, ""]]
   HasZone: !Not [!Equals [!Ref HostedZoneId, ""]]
+  PublishedImage: !Equals [!Ref ContainerImage, ghcr.io/1lker/opencompliance]
   CreateAppRecord: !And [!Condition HasZone, !Condition HasDomain]
   CreateTrustRecord: !And [!Condition HasZone, !Condition HasTrustDomain]
 
@@ -299,6 +300,7 @@ Resources:
             OC_AUTO_UPDATE='${AutoUpdate}'
             OC_ACME_STAGING='${AcmeStaging}'
             OC_DEMO='${Demo}'
+            OC_VERIFY_IMAGE='${VerifyImage}'
             SETTINGS
             export DEBIAN_FRONTEND=noninteractive
             for attempt in $(seq 1 40); do
@@ -311,7 +313,9 @@ Resources:
               git clone --quiet --depth 1 --branch '${RepositoryRef}' '${Repository}' /opt/opencompliance/src
             fi
             exec /opt/opencompliance/src/deploy/cloud/host/install.sh
-          - Domain: !If
+          - # An image of your own carries no signature of this project.
+            VerifyImage: !If [PublishedImage, "true", "false"]
+            Domain: !If
               - HasDomain
               - !Ref DomainName
               - !Join ["", [!Join ["-", !Split [".", !Ref ElasticIp]], ".sslip.io"]]

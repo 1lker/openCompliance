@@ -247,15 +247,16 @@ check "the update names the edited file and the patch" names_edit
 
 # `update --verify` refuses an image whose provenance does not verify. gh and docker are stubbed.
 verify() {
-    OC_ATTESTED=$1 bash -c '
+    OC_ATTESTED=$1 OC_GH_CALL="$work/gh-call" bash -c '
         . "$1/deploy/cloud/host/install.sh"
         docker() { printf "example.org/oc@sha256:%064d\n" 0; }
-        gh() { printf "%s\n" "$*" >&2; [ "$OC_ATTESTED" = yes ]; }
+        gh() { printf "%s\n" "$*" >"$OC_GH_CALL"; [ "$OC_ATTESTED" = yes ]; }
+        VERIFY_RETRY_SECONDS=0
         OC_IMAGE=example.org/oc OC_VERIFY_REPOSITORY=owner/repo verify_image 1.2.3' _ "$repo" 2>&1
 }
-verified=$(verify yes) || verified="refused: $verified"
-check "a verified image passes, checked by its digest against the project's image workflow" \
-    grep -qF "oci://example.org/oc@sha256:$(printf '%064d' 0) --bundle-from-oci --repo owner/repo --signer-workflow owner/repo/.github/workflows/image.yml" <<<"$verified"
+verify yes >/dev/null || rm -f "$work/gh-call"
+check "a verified image passes, checked by its digest against the project's image workflow for its tag" \
+    grep -qF "oci://example.org/oc@sha256:$(printf '%064d' 0) --bundle-from-oci --repo owner/repo --cert-identity-regex ^https://github\\.com/(?i:owner/repo)/\\.github/workflows/image\\.yml@refs/tags/v1\\.2\\.3$" "$work/gh-call"
 refused_image() { ! verify no >/dev/null; }
 check "an image whose provenance does not verify is refused" refused_image
 check "a malformed verification repository is refused" refused "OC_DOMAIN='compliance.example.com'
