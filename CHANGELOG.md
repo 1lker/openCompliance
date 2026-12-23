@@ -7,11 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- Withdrawing a Trust Center document that stands behind a framework shown as "Compliant" now asks what visitors read
-  from then on: "In progress", only the framework's name, or still "Compliant". The list of frameworks marks each one
-  that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
-  withdrawal is refused with `framework_status_undecided`. A framework that is not active loses the status with its
-  document, so it doesn't read "Compliant" when it is activated again.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -213,6 +208,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Opening a page no longer works out the readiness of every framework only to decide whether the menu shows Privacy.
   `GET /api/framework-packs?readiness=false` answers without those figures. The job that opens tasks for failing tests
   asks the database for less too.
+- Evidence requests and accepted evidence show the size, fingerprint and download of a file made from an access review
+  only to people who may open that file, as the list of pinned documents already did.
+- Withdrawing a Trust Center document that stands behind a framework shown as "Compliant" now asks what visitors read
+  from then on: "In progress", only the framework's name, or still "Compliant". The list of frameworks marks each one
+  that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
+  withdrawal is refused with `framework_status_undecided`. A framework that is not active loses the status with its
+  document, so it doesn't read "Compliant" when it is activated again.
 
 ## 0.2.0 (2026-12-23)
 
