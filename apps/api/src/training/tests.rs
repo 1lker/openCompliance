@@ -345,6 +345,19 @@ async fn a_participant_completes_a_training_assigned_to_everyone_and_the_manager
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(refused["error"], "training_completion_date_invalid");
 
+    // A completion that lapsed before the assignment leaves the assignment's full 30 days.
+    let (status, lapsed) = fixture
+        .post(
+            &format!("/api/trainings/{id}/complete"),
+            &fixture.sam,
+            "sam",
+            json!({ "completedOn": days_ago(500) }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{lapsed}");
+    assert_eq!(lapsed["state"], "due", "{lapsed}");
+    assert!(lapsed["dueOn"].as_str().unwrap() > days_ago(0).as_str());
+
     let (status, done) = fixture
         .post(
             &format!("/api/trainings/{id}/complete"),
@@ -374,7 +387,7 @@ async fn a_participant_completes_a_training_assigned_to_everyone_and_the_manager
             .fetch_one(&fixture.pool)
             .await
             .unwrap();
-    assert_eq!(completions, 1);
+    assert_eq!(completions, 2);
 
     let (_, work) = fixture.get("/api/my-work", &fixture.sam).await;
     assert!(!work.to_string().contains("complete_training"), "{work}");
@@ -548,6 +561,45 @@ async fn a_group_training_reaches_only_its_group_and_follows_the_audience_when_i
     let (_, lee) = fixture.get("/api/trainings/mine", &fixture.lee).await;
     assert_eq!(lee["trainings"], json!([]));
 
+    // Each was told once, when the training became theirs: a save that changes nobody tells nobody, and
+    // a member added to a group is told of the training it has.
+    let (status, renamed) = save("Secure coding basics", &updated["training"]["updatedAt"]).await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    let (status, created) = fixture
+        .create(
+            "code-review",
+            json!({ "title": "Code review", "audience": { "groupIds": [engineering] } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let (status, added) = fixture
+        .post(
+            &format!("/api/program/policy-audience/groups/{engineering}/members"),
+            &fixture.priya,
+            "priya",
+            json!({ "requestId": "add-sam", "memberIds": ["sam"] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    let told: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT target_title, recipient_scope->'ids' FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'assignment' AND target_kind = 'training'
+         ORDER BY id",
+    )
+    .bind(&fixture.workspace)
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        told,
+        [
+            ("Secure coding".to_owned(), json!(["lee"])),
+            ("Secure coding".to_owned(), json!(["sam"])),
+            ("Code review".to_owned(), json!(["lee"])),
+            ("Code review".to_owned(), json!(["sam"])),
+        ]
+    );
+
     // Archived, it asks nobody any more.
     let (status, _) = fixture
         .post(
@@ -559,7 +611,9 @@ async fn a_group_training_reaches_only_its_group_and_follows_the_audience_when_i
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, sam_mine) = fixture.get("/api/trainings/mine", &fixture.sam).await;
-    assert_eq!(sam_mine["trainings"], json!([]));
+    let left = sam_mine["trainings"].as_array().unwrap();
+    assert_eq!(left.len(), 1, "{sam_mine}");
+    assert_eq!(left[0]["title"], "Code review");
     let (status, _) = fixture
         .get(&format!("{TRAININGS}/{id}"), &fixture.priya)
         .await;

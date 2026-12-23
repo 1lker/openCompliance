@@ -508,6 +508,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
 - When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
   before it reads the source again. It used to read it again every few minutes for as long as saving failed.
+- A person whose earlier certificate had already lapsed when a training was assigned gets the training's full time,
+  instead of being overdue the same day. A lapsed completion shows its date and can be withdrawn. Upgrade
+  applies migration `0624_training_due_from_assignment`.
+- Members are told when a training is assigned to them, by a change to its audience or because they joined a group that
+  has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
+  it. Each follows the member's own choice for **Assigned to me**. My work also lists open incidents whose owner left or
+  cannot open them for the members who manage the program. Upgrade applies migration `0625_member_notices`.
 
 ## 0.2.0 (2026-12-23)
 

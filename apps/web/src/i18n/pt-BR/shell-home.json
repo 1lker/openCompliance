@@ -604,7 +604,7 @@
     "setUpEmailOrAWebhook": "Primeiro, configure o e-mail ou um webhook no servidor.",
     "testQueueFailure": "Não foi possível colocar a mensagem de teste na fila. Tente novamente.",
     "assignedToMe": "Atribuído a mim",
-    "assignedHelp": "Solicitações de evidência, tarefas e políticas atribuídas a você e comentários que mencionam você.",
+    "assignedHelp": "Solicitações de evidência, tarefas, treinamentos e políticas atribuídos a você, comentários que mencionam você, respostas aos seus comentários e tarefas concluídas que você solicitou.",
     "approvals": "Aprovações",
     "approvalsHelp": "Quando alguém solicita sua aprovação ou registra uma decisão.",
     "remindersAboutWorkDueOrOverdue": "Lembretes de tarefas próximas do prazo ou em atraso, como confirmar ciência de uma política.",
@@ -793,7 +793,9 @@
     "auditRequestMessage": "Mensagem em solicitação de auditoria",
     "auditCompleted": "Auditoria concluída",
     "trustCenterProofExpiring": "Documento de apoio do Trust Center perto de vencer",
-    "trustCenterProofExpired": "Documento de apoio do Trust Center vencido"
+    "trustCenterProofExpired": "Documento de apoio do Trust Center vencido",
+    "commentReply": "Resposta a um comentário",
+    "requestedTaskFinished": "Tarefa solicitada concluída"
   },
   "inbox": {
     "accessEnded": "Você não tem mais acesso a este registro",
@@ -832,13 +834,18 @@
     "providerFailed_one": "{{value}} verificações falharam em {{provider}}",
     "providerFailed_other": "{{value}} verificações falharam em {{provider}}",
     "providerFailed_many": "{{value}} verificações falharam em {{provider}}",
-    "digest": "{{value}} itens com prazo próximo ou em atraso no seu espaço de trabalho.",
+    "digest_one": "{{value}} item com prazo próximo ou em atraso no seu espaço de trabalho.",
+    "digest_many": "{{value}} itens com prazo próximo ou em atraso no seu espaço de trabalho.",
+    "digest_other": "{{value}} itens com prazo próximo ou em atraso no seu espaço de trabalho.",
     "assigned": "{{value}} itens foram atribuídos a você",
     "vendorSignals": "Os sinais públicos de {{value}} fornecedores mudaram",
     "approvals": "Solicitaram sua aprovação para {{value}} itens",
     "updates_one": "{{value}} itens com prazo próximo ou em atraso e {{updates}} atualização no seu espaço de trabalho.",
     "updates_other": "{{value}} itens com prazo próximo ou em atraso e {{updates}} atualizações no seu espaço de trabalho.",
-    "updates_many": "{{value}} itens com prazo próximo ou em atraso e {{updates}} atualizações no seu espaço de trabalho."
+    "updates_many": "{{value}} itens com prazo próximo ou em atraso e {{updates}} atualizações no seu espaço de trabalho.",
+    "oneItemAndUpdates_one": "{{value}} item com prazo próximo ou em atraso e {{updates}} atualização no seu espaço de trabalho.",
+    "oneItemAndUpdates_many": "{{value}} item com prazo próximo ou em atraso e {{updates}} atualizações no seu espaço de trabalho.",
+    "oneItemAndUpdates_other": "{{value}} item com prazo próximo ou em atraso e {{updates}} atualizações no seu espaço de trabalho."
   },
   "states": {
     "showingDataFrom": "Exibindo dados de",
@@ -2004,7 +2011,8 @@
     "audit_request_message": "Há uma nova mensagem na solicitação de auditoria {{title}}",
     "audit_completed": "O auditor concluiu a auditoria {{title}}",
     "trust_center_proof_expiring": "{{title}} é válido até {{date}}. Depois disso, seu Trust Center mostra apenas o nome do referencial, sem “Conformidade declarada”.",
-    "trust_center_proof_expired": "{{title}} foi válido até {{date}}. Seu Trust Center agora mostra apenas o nome do referencial, sem “Conformidade declarada”."
+    "trust_center_proof_expired": "{{title}} foi válido até {{date}}. Seu Trust Center agora mostra apenas o nome do referencial, sem “Conformidade declarada”.",
+    "requested_task_finished": "A tarefa que você solicitou foi concluída: {{title}}"
   },
   "mention": {
     "control": "{{author}} mencionou você em um comentário sobre o controle {{title}}.",
@@ -2014,6 +2022,15 @@
     "vendor": "{{author}} mencionou você em um comentário sobre o fornecedor {{title}}.",
     "test": "{{author}} mencionou você em um comentário sobre o teste {{title}}.",
     "record": "{{author}} mencionou você em um comentário sobre o registro {{title}}."
+  },
+  "reply": {
+    "control": "{{author}} respondeu no seu tópico sobre o controle {{title}}.",
+    "evidence_request_for": "{{author}} respondeu no seu tópico sobre a solicitação de evidência de {{title}}.",
+    "policy": "{{author}} respondeu no seu tópico sobre a política {{title}}.",
+    "risk": "{{author}} respondeu no seu tópico sobre o risco {{title}}.",
+    "vendor": "{{author}} respondeu no seu tópico sobre o fornecedor {{title}}.",
+    "test": "{{author}} respondeu no seu tópico sobre o teste {{title}}.",
+    "record": "{{author}} respondeu no seu tópico sobre o registro {{title}}."
   },
   "destinations": {
     "searchDestinations": "Pesquisar destinos",
@@ -2055,7 +2072,7 @@
     "signedWebhook": "Webhook assinado",
     "endpoint": "URL do endpoint",
     "webhookHelp": "Um endpoint HTTPS seu. Cada solicitação é assinada com um segredo que você recebe ao adicionar o destino.",
-    "assignmentsHelp": "Solicitações de evidência, tarefas e políticas atribuídas a alguém.",
+    "assignmentsHelp": "Solicitações de evidência, tarefas, treinamentos e políticas atribuídos a alguém.",
     "approvalsHelp": "Solicitação de aprovação e respectiva decisão.",
     "dueHelp": "Trabalho com prazo próximo ou em atraso.",
     "accessHelp": "Quando alguém recebe acesso a uma auditoria.",
