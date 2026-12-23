@@ -20,7 +20,7 @@ const NON_PERSONAL: &[&str] = &[
     "actualAt", "addedAt", "addedReason", "affectedScopeId", "after", "agreementStatement",
     "aiAssistantTool", "algorithm", "alias", "aliasTarget", "annexACitations", "annexACode",
     "annexACodes", "annexATitle", "anonymisedAt", "answer", "answerLanguage", "answeredAt", "apiTokenName",
-    "apiTokenRefusal", "applicability", "applicabilityRationale", "applicabilityStatementId",
+    "apiTokenRefusal", "appMembership", "applicability", "applicabilityRationale", "applicabilityStatementId",
     "appliesFrom", "approvalConditions", "approvalNote", "approvedAt", "approvedByMemberId", "approvedOn",
     "approverMemberId", "archivedAt", "areasCovered", "art19NoticeStatus", "art19NotifiedOn",
     "art19RecipientsNote", "art33Checklist", "art34Checklist", "asOf", "asOfOn", "asked",
