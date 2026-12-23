@@ -145,6 +145,17 @@
   "event": "Etkinlik",
   "events": {
     "access_issued": "Erişim verildi",
+    "finding_template_created": "Mesaj şablonu oluşturuldu",
+    "finding_template_updated": "Mesaj şablonu güncellendi",
+    "finding_template_deleted": "Mesaj şablonu silindi",
+    "notification_email_updated": "Bildirim e-postası güncellendi",
+    "notification_email_removed": "Bildirim e-postası kaldırıldı",
+    "notification_destination_created": "Bildirim hedefi oluşturuldu",
+    "notification_destination_updated": "Bildirim hedefi güncellendi",
+    "notification_destination_removed": "Bildirim hedefi kaldırıldı",
+    "notification_destination_secret_rotated": "Bildirim hedefinin imza anahtarı yenilendi",
+    "notification_settings_updated": "Bildirim ayarları güncellendi",
+    "notification_delivery_retried": "Bildirim gönderimi yeniden denendi",
     "access_revoked": "Erişim iptal edildi",
     "ad_hoc_task_recorded": "Görev kaydedildi",
     "ai_answer_requested": "Güvenlik sorusu için yanıt önerisi istendi",
@@ -567,6 +578,7 @@
     "tenable_vm_collected": "Tenable VM doğrulaması çalıştırıldı",
     "tenable_vm_schedule_configured": "Tenable VM zamanlaması güncellendi",
     "test_setting_changed": "Test ayarı değiştirildi",
+    "test_ticket_requested": "Testten iş kaydı gönderildi",
     "trust_center_access_approved": "Güven Merkezi erişim talebi onaylandı",
     "trust_center_access_declined": "Güven Merkezi erişim talebi reddedildi",
     "trust_center_access_link_reissued": "Güven Merkezi erişim bağlantısı yeniden oluşturuldu",
@@ -617,7 +629,10 @@
     "audit_responsibilities_selected": "Sorumluluklar denetim ekibiyle paylaşıldı",
     "audit_responsibilities_removed": "Sorumlulukların denetim ekibiyle paylaşımı durduruldu",
     "audit_responsibilities_read": "Paylaşılan sorumluluklar görüntülendi",
-    "sign_in_providers_changed": "Giriş sağlayıcıları değiştirildi"
+    "sign_in_providers_changed": "Giriş sağlayıcıları değiştirildi",
+    "new_hire_dismissed": "Yeni çalışan listeden çıkarıldı",
+    "new_hire_step_confirmed": "İşe giriş adımı onaylandı",
+    "new_hire_step_withdrawn": "İşe giriş adımı onayı geri çekildi"
   },
   "evidenceClass": "Kanıt sınıfı",
   "evidenceRequest": "Kanıt talebi",
@@ -850,5 +865,7 @@
   "responsibilityTookOver": "{{responsibility}}: {{name}}, {{previous}} yerine devraldı",
   "responsibilityNamed": "{{responsibility}}: {{name}} sorumluluğu üstlendi",
   "responsibilityLeft": "{{responsibility}}: {{name}} artık sorumlu değil",
-  "responsibilityNoHolder": "{{responsibility}}: sorumlu yok"
+  "responsibilityNoHolder": "{{responsibility}}: sorumlu yok",
+  "newHire": "Yeni çalışan",
+  "openNewHire": "Yeni çalışanı aç"
 }

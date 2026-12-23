@@ -2123,5 +2123,21 @@
     "followUpsOpenLabel": "未完了",
     "followUpsOverdueLabel": "期限超過",
     "exerciseNeedsRecord": "演習の記録がありません"
+  },
+  "assetOpening": {
+    "retired": "この資産は廃止済みのため、レビューは不要です。",
+    "removed": "{{source}}の一覧に30日間この資産がありません。",
+    "notSeen": "この資産は{{date}}以降、確認されていません。",
+    "reviewLate": "この資産のレビュー期限は{{date}}でした。",
+    "noOwner": "この資産には責任者がいません。",
+    "noScope": "適用範囲の項目は登録されていません。",
+    "undecided": "この資産の適用範囲は未決定です。",
+    "outOfScope": "この資産は適用範囲外です。",
+    "listedOn": "{{source}}がこの資産を最後に掲載した日は{{date}}です。",
+    "nextReview": "次回のレビューは{{date}}です。",
+    "noReview": "レビューの予定がありません。",
+    "steps": "この資産の経過",
+    "stepNotSeen": "未確認として記録",
+    "reviewToday": "この資産のレビュー期限は本日です。"
   }
 }

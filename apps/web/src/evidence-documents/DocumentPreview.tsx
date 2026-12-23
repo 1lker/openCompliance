@@ -8,6 +8,7 @@ import { Actions, InlineFacts, PageFailure } from "../ui/layout";
 import { DateText } from "../ui/DateText";
 import { DownloadAnchor } from "../ui/layout/NavigationLink";
 import { InfoDialog } from "../ui/overlay/Dialogs";
+import { OutcomeSection } from "../ui/layout/OutcomePanel";
 import { PeekBand } from "../ui/overlay/ResultCard";
 import {
   FileIdentity,
@@ -108,7 +109,9 @@ function useSettled(key: string, delay: number): boolean {
  * before relying on it. `Full screen` in the stage's corner (shown on hover), or a click on the file, opens the
  * whole file.
  */
-export function DocumentPreviewBand({ access, documentId, version, onOpenFull }: {
+export function DocumentPreviewBand({ isPage = false, access, documentId, version, onOpenFull }: {
+  /** On the document's own page the file is a section under the page's title. */
+  isPage?: boolean;
   access: WorkspaceAccess;
   documentId: string;
   version: DocumentVersion;
@@ -118,8 +121,9 @@ export function DocumentPreviewBand({ access, documentId, version, onOpenFull }:
   const versionKey = `${documentId}:${version.version}`;
   const isSettled = useSettled(versionKey, AUTO_PREVIEW_DELAY_MS);
   const type = previewTypeLabel(version.contentType, version.fileName);
-  return (
-    <PeekBand title={t("evidence.preview.title")}>
+  const title = t("evidence.preview.title");
+  const file = (
+    <>
       <FileIdentity
         fileName={version.fileName}
         facts={[...(type ? [type] : []), t("evidence.version", { version: version.version })]}
@@ -136,8 +140,9 @@ export function DocumentPreviewBand({ access, documentId, version, onOpenFull }:
           accessibleLabel: t("evidence.preview.fullScreenOf", { fileName: version.fileName }),
         }}
       />
-    </PeekBand>
+    </>
   );
+  return isPage ? <OutcomeSection title={title}>{file}</OutcomeSection> : <PeekBand title={title}>{file}</PeekBand>;
 }
 
 /**

@@ -2168,5 +2168,21 @@
     "followUpsOpenLabel": "Aperti",
     "followUpsOverdueLabel": "Scaduti",
     "exerciseNeedsRecord": "L’esercitazione non ha un record"
+  },
+  "assetOpening": {
+    "retired": "Questa risorsa non richiede riesame, perché è dismessa.",
+    "removed": "{{source}} non elenca questa risorsa da 30 giorni.",
+    "notSeen": "Questa risorsa non è stata rilevata dal {{date}}.",
+    "reviewLate": "Il riesame di questa risorsa era previsto per il {{date}}.",
+    "noOwner": "Questa risorsa non ha un responsabile.",
+    "noScope": "Nessuna voce dell’ambito è registrata.",
+    "undecided": "L’ambito di questa risorsa non è ancora deciso.",
+    "outOfScope": "Questa risorsa è fuori ambito.",
+    "listedOn": "{{source}} ha elencato questa risorsa l’ultima volta il {{date}}.",
+    "nextReview": "Il prossimo riesame è il {{date}}.",
+    "noReview": "Nessun riesame è pianificato.",
+    "steps": "Fasi di questa risorsa",
+    "stepNotSeen": "Segnata come non rilevata",
+    "reviewToday": "Il riesame di questa risorsa è previsto per oggi."
   }
 }

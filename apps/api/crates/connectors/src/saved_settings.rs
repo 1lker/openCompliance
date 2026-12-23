@@ -847,6 +847,7 @@ fn configured_where(fields: &[Current], set: impl Fn(&Current) -> bool) -> bool 
 /// more (`connector_result_counts`). A connector that never had them all is left alone. With
 /// `removing`, a member removed the connection itself: what it read counts no more, also when the
 /// server's environment supplies the settings from now on.
+/// True when this save took them away: the connector has them no more.
 pub async fn record_removal(
     tx: &mut sqlx::PgConnection,
     scope: Scope<'_>,
@@ -855,7 +856,7 @@ pub async fn record_removal(
     member_id: &str,
     before: bool,
     removing: bool,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
     let provider = connection.provider.as_str();
     let after = is_configured(&mut *tx, scope, connection).await?;
     if after {
@@ -881,7 +882,7 @@ pub async fn record_removal(
         .execute(tx)
         .await?;
     }
-    Ok(())
+    Ok(before && !after)
 }
 
 /// Ends the removals of connectors that have their settings again without a save in the app: the

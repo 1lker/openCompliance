@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatInlineCount, translate } from "./labels";
+import { formatInlineCount, signalCount, translate } from "./labels";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
 import { InlineFacts } from "../ui/layout";
@@ -9,7 +9,7 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { scoreLevel, type RiskLevel, type RiskScore } from "../risk-register/transport";
 import { statusLabels, tierLabels } from "./transport";
-import type { Vendor, VendorRiskScores, VendorStatus } from "./transport";
+import type { Vendor, VendorRiskScores, VendorSignalSummary, VendorStatus } from "./transport";
 
 /** The `Person` input for a record that carries a member ID and, when known, a name. */
 export function person(id: string, name: string | null) {
@@ -117,4 +117,15 @@ export function CertificateFact({ vendor }: { vendor: Vendor }) {
     return <InlineFacts items={[fact, tVendor("noDocument")]} />;
   }
   return fact;
+}
+
+/** How many public signals hold, with when the oldest listed domain was read. */
+export function SignalFact({ summary }: { summary: VendorSignalSummary }) {
+  const { t: tVendor } = useTranslation("vendors");
+  return (
+    <>
+      {signalCount(summary)}
+      {summary.readAt && <>{tVendor("readDate")} <DateText value={summary.readAt} /></>}
+    </>
+  );
 }

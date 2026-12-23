@@ -317,6 +317,7 @@
   "engagementAccessRevoked": "監査案件へのアクセス権を取り消しました",
   "exportRestrictionsUpdated": "エクスポート制限を更新しました",
   "withdrawValue": "「{{value}}」を撤回しますか？",
+  "withdrawRequestNotice": "組織は回答できなくなり、依頼を再開することもできません。新しい依頼は作成できます。",
   "withdrawAccess": "アクセス権を撤回しますか？",
   "withdrawAccess2": "アクセス権を撤回",
   "explainWhyReviewerAccessIsBeingWithdrawn": "レビュー担当者のアクセス権を撤回する理由を説明してください",
@@ -1746,5 +1747,14 @@
     "openRequestsDetail": "監査チームがこの証跡を依頼しました。",
     "answeredWaits": "監査チームによる回答の受理を待っています。",
     "answeredCheck": "回答を確認し、受理するか差し戻してください。"
+  },
+  "opensOnboardingChecklist": "入社手続きのチェックリストを開きます",
+  "newHireGap": {
+    "not_from_source": "入社手続きのチェックリストなし：情報源ではなく手動で追加",
+    "before_source": "入社手続きのチェックリストなし：人物の情報源の接続前に入社",
+    "start_unknown": "入社手続きのチェックリストなし：情報源に入社日がありません",
+    "left": "入社手続きのチェックリストなし：作成前に退職",
+    "not_workforce": "入社手続きのチェックリストなし：従業員に含まれません",
+    "found_late": "入社手続きのチェックリストなし：入社から90日を過ぎて登録"
   }
 }

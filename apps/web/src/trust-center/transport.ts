@@ -188,7 +188,7 @@ async function requestJson(path: string, access: WorkspaceAccess, options: Reque
   const response = await fetch(path, { ...options, cache: "no-store", signal: withRequestTimeout(options.signal) });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ApiError(response.status, errorCodeFromPayload(payload));
+    throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
   }
   requireOperatorScope(payload, access);
   return payload;

@@ -257,7 +257,8 @@ pub fn link_path(kind: RecordKind, id: &str, control_id: Option<i64>) -> String 
         (RecordKind::Risk, _) => format!("/risk-register?risk={id}&tab=comments"),
         (RecordKind::Vendor, _) => format!("/vendors?vendor={id}&tab=comments"),
         (RecordKind::EvidenceRequest, Some(control)) => {
-            format!("/controls?control={control}&request={id}")
+            // My work opens the request with its comments, also for a member without the Controls page.
+            format!("/my-work?peek=evidence_request%3A{id}%3A{control}")
         }
         (RecordKind::EvidenceRequest, None) => "/my-work".to_owned(),
     }

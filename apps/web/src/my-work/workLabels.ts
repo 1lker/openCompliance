@@ -40,6 +40,14 @@ export function setupTitle(item: WorkItem): string {
   return key ? translate(`myWork.setup.title.${key}`) : item.title;
 }
 
+/** The names the server gives the onboarding steps it reads from its own records. */
+const NEW_HIRE_STEPS: Record<string, "policies" | "trainings" | "screening" | "device"> = {
+  "Policies acknowledged": "policies",
+  "Trainings completed": "trainings",
+  "Background screening": "screening",
+  "Device set up": "device",
+};
+
 /** Only translate known server-generated summaries. Leave record text and unknown formats intact. */
 export function generatedDetail(item: WorkItem, detail: string): string {
   if (item.kind === "remediation_task" && item.parentId?.startsWith("dsr:")) {
@@ -52,6 +60,15 @@ export function generatedDetail(item: WorkItem, detail: string): string {
       const key = item.kind === "offboarding_overdue" ? "myWork.overdueOffboardingItems" : "myWork.overdueAcknowledgements";
       return translate(key, { count, value: formatInlineCount(count) });
     }
+  }
+  if (item.kind === "new_hire_step") {
+    const steps = /^(\d+) steps$/.exec(detail);
+    if (steps) {
+      const count = Number(steps[1]);
+      return translate("myWork.newHireSteps", { count, value: formatInlineCount(count) });
+    }
+    const name = NEW_HIRE_STEPS[detail];
+    return name ? translate(`myWork.newHireStep.${name}`) : detail;
   }
   if (item.kind === "access_review") {
     if (detail === "Ready to sign off") return translate("myWork.accessReviewReady");
@@ -70,6 +87,11 @@ export function generatedDetail(item: WorkItem, detail: string): string {
     }
     const [prefix, key] = Object.entries(AUDIT_REQUEST_STATES).find(([known]) => detail.startsWith(known)) ?? [];
     return prefix && key ? translate(key, { engagement: detail.slice(prefix.length) }) : detail;
+  }
+  if (item.kind === "vulnerability_decision") {
+    return translate(item.primaryAction === "confirm_false_positive"
+      ? "myWork.vulnerabilityFalsePositive"
+      : "myWork.vulnerabilityAcceptance");
   }
   if (item.kind !== "setup_step") return detail;
   const key = setupKey(item);

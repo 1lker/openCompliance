@@ -1,3 +1,4 @@
+import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { BackLink } from "../ui/layout/BackLink";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
@@ -257,6 +258,7 @@ export default function AssignedPolicies({
   const [outstanding, setOutstanding] = useState<OutstandingAssignments | null>(null);
   const [readingOutstanding, setReadingOutstanding] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const incompletePdf = useIncompletePdf();
   /** What the last acknowledge-all skipped and why, until it is dismissed or acknowledge-all runs again. */
   const [skipped, setSkipped] = useState<SkippedItem[]>([]);
   const ackNotice = skippedNotice(
@@ -279,15 +281,17 @@ export default function AssignedPolicies({
     }
   }
 
-  async function downloadPdf(assignmentId: string) {
+  async function downloadPdf(assignmentId: string, allowMissingCharacters = false) {
     if (downloading) return;
     setDownloading(true);
     try {
-      const file = await downloadAssignedPolicyPdf(assignmentId, withRequestTimeout());
+      const file = await downloadAssignedPolicyPdf(assignmentId, withRequestTimeout(), allowMissingCharacters);
       saveBlob(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else toast.failed(t("ack.downloadFailed"), { retry: () => void downloadPdf(assignmentId) });
+      else if (!incompletePdf.offer(failure, () => void downloadPdf(assignmentId, true))) {
+        toast.failed(t("ack.downloadFailed"), { retry: () => void downloadPdf(assignmentId) });
+      }
     } finally {
       setDownloading(false);
     }
@@ -493,6 +497,7 @@ export default function AssignedPolicies({
           />
         )}
       </TightStack>
+      {incompletePdf.dialog}
     </Page>
   );
 }

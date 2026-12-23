@@ -24,4 +24,3 @@ open-compliance-connectors.workspace = true
 
 [dev-dependencies]
 open-compliance-google-workspace.workspace = true
-sha2.workspace = true

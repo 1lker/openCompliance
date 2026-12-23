@@ -1147,8 +1147,7 @@
     "remove": "Bağlantıyı kaldır",
     "confirmRemove": "{{label}} bağlantısı kaldırılsın mı?",
     "removeHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, testleri çalışmayı bırakır. Önceki tüm çalıştırmalar, doğrulamalar ve makbuzlar okunabilir ve dışa aktarılabilir kalır. Testlerini yeniden çalıştırmak için yeniden bağlayın.",
-    "removeSavedHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, onlarla alınan geçti sonuçları artık sayılmaz. {{label}} sunucu ortamında da ayarlı: bağlantısı kesilmediyse testleri o ayarlarla çalışmaya devam eder. Önceki tüm çalıştırmalar, doğrulamalar ve makbuzlar okunabilir ve dışa aktarılabilir kalır.",
-    "savedRemoved": "Kayıtlı {{label}} ayarları kaldırıldı. Sunucu ortamında hâlâ ayarlı.",
+    "removeAwsHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, testleri çalışmayı bırakır. Önceki tüm çalıştırmalar, doğrulamalar ve makbuzlar okunabilir ve dışa aktarılabilir kalır. Testlerini yeniden çalıştırmak için yeniden bağlayın. Yanına eklenen hesaplar da kaldırılır; onları yeniden okumak için bağlandıktan sonra tekrar ekleyin.",
     "removed": "{{label}} bağlantısı kaldırıldı.",
     "removeFailed": "{{label}} bağlantısı kaldırılamadı. Tekrar deneyin.",
     "removeServerSet": "{{label}} sunucunun ortam ayarlarında kurulmuş, buradan kaldırılamaz.",
@@ -1219,7 +1218,9 @@
     "domainSetFailed": "İzin verilen e-posta alan adı ayarlanamadı",
     "setMissingTests_one": "Bu test, değerler girilene kadar yetersiz kanıt kaydeder. Sayfasından girin:",
     "setMissingTests_other": "Bu {{count}} test, değerler girilene kadar yetersiz kanıt kaydeder. Her testin sayfasından girin:",
-    "clerkStaffOrganizations": "Personel organizasyonları"
+    "clerkStaffOrganizations": "Personel organizasyonları",
+    "removeSavedHint": "Kayıtlı anahtarlar ve hesap bilgileri bu sunucudan silinir, onlarla alınan geçti sonuçları artık sayılmaz. {{label}} sunucu ortamında da ayarlı: bağlantısı kesilmediyse testleri o ayarlarla çalışmaya devam eder. Önceki tüm çalıştırmalar, doğrulamalar ve makbuzlar okunabilir ve dışa aktarılabilir kalır.",
+    "savedRemoved": "Kayıtlı {{label}} ayarları kaldırıldı. Sunucu ortamında hâlâ ayarlı."
   },
   "lifecycle": {
     "scope": {
@@ -1383,6 +1384,14 @@
       "waiting": "İlk eşitleme bekleniyor",
       "in_sync": "Eşit",
       "conflict": "Eşitleme çakışması"
+    },
+    "test_ticket": {
+      "open": "Açık",
+      "closed": "Kapalı",
+      "removed": "İzleme aracında silindi",
+      "unfollowed": "Durumu artık okunmuyor",
+      "not_visible": "Kayıtlı anahtar bu kaydı göremiyor",
+      "unconfirmed": "İzleme aracında açılmış olabilir"
     }
   },
   "grants": {
@@ -1681,8 +1690,22 @@
       "mention": "Bahsetme",
       "ad_hoc_task": "Görev",
       "offboarding_overdue": "Geciken işten ayrılma",
+      "new_hire_step": "İşe giriş adımı",
       "access_review": "Erişim incelemesi",
-      "audit_request": "Denetim isteği"
+      "audit_request": "Denetim isteği",
+      "evidence_review": "İncelenecek kanıt",
+      "change_approval": "Değişiklik onayı",
+      "vulnerability_decision": "Güvenlik açığı kararı",
+      "risk_treatment_item": "Risk işleme",
+      "policy_review": "Politika gözden geçirmesi",
+      "policy_publication": "Yayımlanacak politika",
+      "policy_changes": "Politika değişiklikleri",
+      "document_signature": "İmza",
+      "ai_system_review": "Yapay zeka sistemi gözden geçirmesi",
+      "obligation_review": "Yükümlülük gözden geçirmesi",
+      "dpia_review": "Veri koruma etki değerlendirmesi gözden geçirmesi",
+      "transfer_assessment_review": "Aktarım etki değerlendirmesi gözden geçirmesi",
+      "management_review_action": "Yönetim gözden geçirmesi aksiyonu"
     },
     "scope": {
       "mine": "Benim",
@@ -1829,6 +1852,14 @@
     },
     "overdueOffboardingItems_one": "{{value}} gecikmiş işlem",
     "overdueOffboardingItems_other": "{{value}} gecikmiş işlem",
+    "newHireSteps_one": "{{value}} adım",
+    "newHireSteps_other": "{{value}} adım",
+    "newHireStep": {
+      "policies": "Politikalar onaylandı",
+      "trainings": "Eğitimler tamamlandı",
+      "screening": "Özgeçmiş taraması",
+      "device": "Cihaz hazır"
+    },
     "accessReviewLeft_one": "{{value}} hesap kaldı",
     "accessReviewLeft_other": "{{value}} hesap kaldı",
     "accessReviewReady": "Onaya hazır",
@@ -1854,7 +1885,9 @@
       "report": "1 bulgu raporunuzu bekliyor.",
       "latestReport": "Son rapor",
       "scope": "Kapsam: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Önerilen risk kabulü",
+    "vulnerabilityFalsePositive": "Önerilen yanlış pozitif"
   },
   "assistants": {
     "permission": {

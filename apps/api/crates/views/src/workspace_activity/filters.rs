@@ -195,7 +195,9 @@ impl ActivityRecordType {
             Self::Connector => {
                 "(a.github_repository_id IS NOT NULL OR a.kind LIKE 'connector_%' OR a.kind LIKE 'github_%' OR a.kind LIKE 'google_%' OR a.kind LIKE 'aws_%' OR a.kind LIKE 'azure_%' OR a.kind LIKE 'entra_%' OR a.kind LIKE 'okta_%' OR a.kind LIKE 'rippling_%' OR a.kind LIKE 'jumpcloud_%' OR a.kind LIKE 'supabase_%' OR a.kind LIKE 'vercel_%' OR a.kind LIKE 'cloudflare_%' OR a.kind LIKE 'netlify_%' OR a.kind LIKE 'heroku_%' OR a.kind LIKE 'render_%' OR a.kind LIKE 'digitalocean_%' OR a.kind LIKE 'mongodb_atlas_%' OR a.kind LIKE 'intune_%' OR a.kind LIKE 'jamf_pro_%' OR a.kind LIKE 'kandji_%' OR a.kind LIKE 'bitbucket_%' OR a.kind LIKE 'gitlab_%' OR a.kind LIKE 'email_domain_%' OR a.kind LIKE 'prowler_%' OR a.kind LIKE 'crowdstrike_falcon_%' OR a.kind LIKE 'microsoft_defender_endpoint_%' OR a.kind LIKE 'datadog_%' OR a.kind LIKE 'knowbe4_%' OR a.kind LIKE 'onepassword_%' OR a.kind LIKE 'pagerduty_%' OR a.kind LIKE 'bamboohr_%' OR a.kind LIKE 'deel_%' OR a.kind LIKE 'jira_%' OR a.kind LIKE 'linear_%' OR a.kind LIKE 'snyk_%' OR a.kind LIKE 'sophos_central_%' OR a.kind LIKE 'snowflake_%' OR a.kind LIKE 'people_joins_%' OR a.kind LIKE 'tenable_vm_%' OR a.kind LIKE 'qualys_vmdr_%' OR a.kind LIKE 'fleet_%' OR a.kind LIKE 'personio_%' OR a.kind LIKE 'auth0_%' OR a.kind LIKE 'anthropic_%' OR a.kind LIKE 'oci_%' OR a.kind LIKE 'openai_%' OR a.kind LIKE 'clerk_%' OR a.kind LIKE 'doppler_%' OR a.kind LIKE 'kubernetes_%' OR a.kind LIKE 'sentry_%' OR a.kind LIKE 'posthog_%' OR a.kind LIKE 'notion_%' OR a.kind LIKE 'confluence_%' OR a.kind LIKE 'zendesk_%' OR a.kind LIKE 'tailscale_%' OR a.kind LIKE 'sentinelone_%')"
             }
-            Self::Test => "(a.test_rule_id IS NOT NULL OR commented.record_kind = 'test')",
+            Self::Test => {
+                "(a.test_rule_id IS NOT NULL OR commented.record_kind = 'test' OR a.kind = 'test_ticket_requested')"
+            }
             Self::RestoreDrill => "a.restore_drill_id IS NOT NULL",
         }
     }
@@ -602,6 +604,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "resolved.risk_snapshot_title",
     "resolved.risk_treatment_item_title",
     "resolved.isms_objective_title",
+    "resolved.new_hire_name",
     "resolved.github_repository_name",
     "due_request.prompt",
     "a.sign_in_throttle_source",
@@ -627,6 +630,13 @@ fn push_search_contains(qb: &mut QueryBuilder<Postgres>, expr: &str) {
     qb.push(" OR strpos(lower(");
     qb.push(expr);
     qb.push("), search_term.q) > 0");
+}
+
+/// Inside a record ID predicate, also matches the tickets sent from the test or custom rule `id`.
+fn push_ticket_from(qb: &mut QueryBuilder<Postgres>, id: &str) {
+    qb.push(" OR (a.kind = 'test_ticket_requested' AND a.sync_record = ");
+    qb.push_bind(id.to_owned());
+    qb.push(")");
 }
 
 /// Closes a record ID predicate opened with ` AND (<column> = <id>`, also matching the comment
@@ -685,8 +695,10 @@ fn push_record_id_predicate(
             qb.push_bind(*v);
         }
         (ActivityRecordType::CustomRule, RecordIdFilter::Text(v)) => {
-            qb.push(" AND a.custom_rule_id = ");
+            qb.push(" AND (a.custom_rule_id = ");
             qb.push_bind(v);
+            push_ticket_from(qb, v);
+            qb.push(")");
         }
         (ActivityRecordType::RestoreDrill, RecordIdFilter::BigInt(v)) => {
             qb.push(" AND a.restore_drill_id = ");
@@ -736,6 +748,7 @@ fn push_record_id_predicate(
         (ActivityRecordType::Test, RecordIdFilter::Text(v)) => {
             qb.push(" AND (a.test_rule_id = ");
             qb.push_bind(v);
+            push_ticket_from(qb, v);
             push_commented_record(qb, "test", v.clone());
         }
         _ => {

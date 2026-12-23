@@ -1161,8 +1161,7 @@
     "remove": "Remover conexão",
     "confirmRemove": "Remover a conexão com {{label}}?",
     "removeHint": "As chaves e os dados da conta salvos são excluídos deste servidor e os testes param de ser executados. Execuções, verificações e recibos anteriores continuam legíveis e exportáveis. Para executar os testes de novo, conecte novamente.",
-    "removeSavedHint": "As chaves e os dados da conta salvos são excluídos deste servidor e os resultados aprovados obtidos com eles deixam de contar. {{label}} também está configurado no ambiente do servidor: a menos que esteja desconectado, os testes continuam sendo executados com essas configurações. Execuções, verificações e recibos anteriores continuam legíveis e exportáveis.",
-    "savedRemoved": "Configurações salvas de {{label}} removidas. Ele continua configurado no ambiente do servidor.",
+    "removeAwsHint": "As chaves e os dados da conta salvos são excluídos deste servidor e os testes param de ser executados. Execuções, verificações e recibos anteriores continuam legíveis e exportáveis. Para executar os testes de novo, conecte novamente. As contas adicionadas também são removidas. Para lê-las de novo, adicione-as depois de reconectar.",
     "removed": "Conexão com {{label}} removida.",
     "removeFailed": "Não foi possível remover a conexão com {{label}}. Tente novamente.",
     "removeServerSet": "{{label}} está configurado no ambiente do servidor e não pode ser removido aqui.",
@@ -1241,7 +1240,9 @@
     "domainSetFailed": "Não foi possível definir o domínio de e-mail permitido",
     "setMissingTests_one": "Este teste registra evidência insuficiente até que sejam definidos. Defina-os na página dele:",
     "setMissingTests_other": "Estes {{count}} testes registram evidência insuficiente até que sejam definidos. Defina-os na página de cada teste:",
-    "clerkStaffOrganizations": "Organizações da equipe"
+    "clerkStaffOrganizations": "Organizações da equipe",
+    "removeSavedHint": "As chaves e os dados da conta salvos são excluídos deste servidor e os resultados aprovados obtidos com eles deixam de contar. {{label}} também está configurado no ambiente do servidor: a menos que esteja desconectado, os testes continuam sendo executados com essas configurações. Execuções, verificações e recibos anteriores continuam legíveis e exportáveis.",
+    "savedRemoved": "Configurações salvas de {{label}} removidas. Ele continua configurado no ambiente do servidor."
   },
   "lifecycle": {
     "scope": {
@@ -1405,6 +1406,14 @@
       "waiting": "Aguardando a primeira sincronização",
       "in_sync": "Sincronizado",
       "conflict": "Conflito de sincronização"
+    },
+    "test_ticket": {
+      "open": "Aberto",
+      "closed": "Fechado",
+      "removed": "Excluído na ferramenta",
+      "unfollowed": "Status não é mais lido",
+      "not_visible": "Não visível para a chave salva",
+      "unconfirmed": "Pode existir na ferramenta"
     }
   },
   "grants": {
@@ -1714,8 +1723,22 @@
       "mention": "Menção",
       "ad_hoc_task": "Tarefa",
       "offboarding_overdue": "Desligamento atrasado",
+      "new_hire_step": "Etapa de integração",
       "access_review": "Análise de acesso",
-      "audit_request": "Solicitação de auditoria"
+      "audit_request": "Solicitação de auditoria",
+      "evidence_review": "Evidência para revisar",
+      "change_approval": "Aprovação de mudança",
+      "vulnerability_decision": "Decisão sobre vulnerabilidade",
+      "risk_treatment_item": "Tratamento de risco",
+      "policy_review": "Revisão de política",
+      "policy_publication": "Política a publicar",
+      "policy_changes": "Alterações na política",
+      "document_signature": "Assinatura",
+      "ai_system_review": "Revisão de sistema de IA",
+      "obligation_review": "Revisão de obrigação",
+      "dpia_review": "Revisão de DPIA",
+      "transfer_assessment_review": "Revisão de avaliação de transferência",
+      "management_review_action": "Ação da análise crítica pela direção"
     },
     "scope": {
       "mine": "Meus itens",
@@ -1865,6 +1888,15 @@
     },
     "overdueOffboardingItems_one": "{{value}} em atraso",
     "overdueOffboardingItems_other": "{{value}} em atraso",
+    "newHireSteps_one": "{{value}} etapa",
+    "newHireSteps_other": "{{value}} etapas",
+    "newHireSteps_many": "{{value}} etapas",
+    "newHireStep": {
+      "policies": "Políticas confirmadas",
+      "trainings": "Treinamentos concluídos",
+      "screening": "Verificação de antecedentes",
+      "device": "Dispositivo configurado"
+    },
     "overdueOffboardingItems_many": "{{value}} em atraso",
     "accessReviewLeft_one": "{{value}} conta restante",
     "accessReviewLeft_other": "{{value}} contas restantes",
@@ -1894,7 +1926,9 @@
       "report": "1 achado aguarda o seu relatório.",
       "latestReport": "Último relatório",
       "scope": "Escopo: {{text}}"
-    }
+    },
+    "vulnerabilityAcceptance": "Aceitação de risco proposta",
+    "vulnerabilityFalsePositive": "Falso positivo proposto"
   },
   "assistants": {
     "permission": {

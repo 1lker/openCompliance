@@ -4,7 +4,7 @@ import { lifecycleEntry, type LifecycleState } from "../ui/status/LifecycleText"
 import { StatusMark } from "../ui/status/StatusMark";
 
 type PeopleKind = "hr_person" | "directory_person" | "training" | "screening"
-  | "offboarding" | "offboarding_checklist" | "people_joins_roster";
+  | "offboarding" | "offboarding_checklist" | "new_hire" | "new_hire_step" | "people_joins_roster";
 
 /** Keep the shared lifecycle's visual treatment while translating the people-specific states. */
 export function PeopleStatus<K extends PeopleKind>({ kind, state, detail }: {

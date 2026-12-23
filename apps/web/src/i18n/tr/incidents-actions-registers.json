@@ -2123,5 +2123,21 @@
     "followUpsOpenLabel": "Açık",
     "followUpsOverdueLabel": "Gecikmiş",
     "exerciseNeedsRecord": "Tatbikatın kaydı yok"
+  },
+  "assetOpening": {
+    "retired": "Bu varlık kullanımdan kalktığı için gözden geçirme gerekmiyor.",
+    "removed": "{{source}} bu varlığı 30 gündür listelemiyor.",
+    "notSeen": "Bu varlık {{date}} tarihinden beri görülmedi.",
+    "reviewLate": "Bu varlığın gözden geçirmesi için son tarih {{date}} idi.",
+    "noOwner": "Bu varlığın sorumlusu yok.",
+    "noScope": "Kapsam kaydı yok.",
+    "undecided": "Bu varlığın kapsamına karar verilmedi.",
+    "outOfScope": "Bu varlık kapsam dışında.",
+    "listedOn": "{{source}} bu varlığı son olarak {{date}} tarihinde listeledi.",
+    "nextReview": "Sonraki gözden geçirme: {{date}}.",
+    "noReview": "Planlanmış bir gözden geçirme yok.",
+    "steps": "Bu varlığın adımları",
+    "stepNotSeen": "Görülmedi olarak işaretlendi",
+    "reviewToday": "Bu varlığın gözden geçirmesi bugün yapılmalı."
   }
 }

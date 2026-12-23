@@ -28,6 +28,5 @@ export const namedFrameworks = `${named.join(", ")} and ${facts.frameworks - nam
 // Runs the published image of the release, with the Compose files of the same release.
 export const installCommands = `git clone --depth 1 --branch v${release} https://github.com/1lker/openCompliance.git
 cd openCompliance
-export OPEN_COMPLIANCE_VERSION=${release}
-export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
-docker compose -f compose.yaml -f compose.image.yaml up -d`;
+scripts/setup.sh
+docker compose up -d --wait`;

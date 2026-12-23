@@ -2,7 +2,7 @@
 //! following at most [`MAX_REDIRECTS`] HTTPS redirects, each checked by the outbound guard, and
 //! read up to [`MAX_BYTES`].
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use open_compliance_core::net_guard::{self, HttpGuardPolicy};
 use reqwest::{StatusCode, header};
 
@@ -17,6 +17,9 @@ const MAX_BYTES: usize = 32 * 1024;
 /// Contacts kept from one file, each at most [`MAX_FIELD`] characters.
 const MAX_CONTACTS: usize = 5;
 const MAX_FIELD: usize = 300;
+
+/// The years of a date the database reads back.
+const STORABLE_YEARS: std::ops::RangeInclusive<i32> = 1..=9999;
 
 /// What a file says, as far as the signal needs it.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -60,7 +63,9 @@ pub fn parse(body: &str) -> Parsed {
             "expires" if parsed.expires.is_none() => {
                 parsed.expires = DateTime::parse_from_rfc3339(value)
                     .ok()
-                    .map(|at| at.with_timezone(&Utc));
+                    .map(|at| at.with_timezone(&Utc))
+                    // An offset can move the last year of the calendar past what is stored.
+                    .filter(|at| STORABLE_YEARS.contains(&at.year()));
             }
             _ => {}
         }
