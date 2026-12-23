@@ -681,6 +681,15 @@ fn event_summary(event: &ActivityEvent) -> String {
             change.ends_on
         ));
     }
+    if let Some(change) = &event.person_change {
+        for (field, previous, new) in change.corrections() {
+            parts.push(format!(
+                "{field}: {} -> {}",
+                previous.unwrap_or("none"),
+                new.unwrap_or("none")
+            ));
+        }
+    }
     if let Some(item) = &event.audit_feedback_item_title {
         parts.push(format!("Item: {item}"));
     }
@@ -952,6 +961,7 @@ mod tests {
             report_file_id: None,
             audit_engagement_title: None,
             audit_phase_change: None,
+            person_change: None,
             audit_feedback_item_title: None,
             reviewer: None,
             access_change_reason: None,

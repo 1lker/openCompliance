@@ -186,6 +186,24 @@
     "proofTitle": "Offboarding-Nachweis: {{person}}, {{item}}",
     "proofTooLarge": "Die Datei ist größer als {{size}}."
   },
+  "detailsDialog": {
+    "editDetails": "Angaben bearbeiten",
+    "name": "Name",
+    "workEmail": "Geschäftliche E-Mail-Adresse",
+    "department": "Abteilung",
+    "save": "Speichern",
+    "saved": "Angaben gespeichert.",
+    "nameRequired": "Geben Sie einen Namen ein.",
+    "nothingChanged": "Ändern Sie etwas, um zu speichern.",
+    "emailTaken": "Eine andere Person im Personenverzeichnis hat diese E-Mail-Adresse.",
+    "changed": "Jemand anderes hat diese Angaben geändert. Schließen Sie das Formular und öffnen Sie es erneut, um sie zu sehen.",
+    "managedElsewhere": "Diese Person stammt aus einer verbundenen Quelle oder einem Arbeitsbereichskonto. Korrigieren Sie sie dort.",
+    "unavailable": "Diese Person ist nicht mehr verfügbar. Aktualisieren Sie das Verzeichnis.",
+    "invalid": "Prüfen Sie den Namen und die E-Mail-Adresse.",
+    "couldNotSave": "Die Angaben konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+    "fromAccount": "Stammt aus dem Arbeitsbereichskonto.",
+    "fromSource": "Quelle: {{source}}. Korrigieren Sie es dort."
+  },
   "managerDialog": {
     "managerUpdated": "Führungskraft aktualisiert.",
     "managerRemoved": "Führungskraft entfernt.",

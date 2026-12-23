@@ -129,6 +129,7 @@ export type ActivityEvent = Omit<
   | "retentionDueAt"
   | "lifecycleEvent"
   | "restoreDrill"
+  | "personChange"
   | "responsibility"
   | "signInThrottle"
   | "disclosureAcknowledgement"
@@ -245,6 +246,8 @@ export type ActivityEvent = Omit<
   signInThrottle: SignInThrottleDetail | null;
   /** Restore drill details for `restore_drill_recorded`. */
   restoreDrill: RestoreDrillDetail | null;
+  /** What a correction changed about a person added by hand. */
+  personChange: components["schemas"]["PersonChange"] | null;
   /** The responsibility and its holders for `program_responsibility_holder_changed`. */
   responsibility: ResponsibilityChangeDetail | null;
   /** Explicit non-public disclosure acknowledgement for `trust_center_document_published` or version-switching `trust_center_document_updated`. */
@@ -646,6 +649,20 @@ function decodeResponsibility({ responsibility }: Record<string, unknown>): Resp
   return { name: responsibility.name, holder: person(responsibility.holder), previousHolder: person(responsibility.previousHolder) };
 }
 
+function isPersonDetails(value: unknown): value is components["schemas"]["PersonDetails"] {
+  return isRecord(value) && isNonBlankString(value.displayName)
+    && (value.email === null || isNonBlankString(value.email))
+    && (value.department === null || isNonBlankString(value.department));
+}
+
+function decodePersonChange(value: unknown): components["schemas"]["PersonChange"] | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value) || !isPositiveId(value.personId) || !isPersonDetails(value.previous) || !isPersonDetails(value.new)) {
+    throw new Error("Invalid activity person change");
+  }
+  return { personId: value.personId, previous: value.previous, new: value.new };
+}
+
 function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreDrillDetail | null {
   if (restoreDrill === undefined || restoreDrill === null) return null;
   if (!isRecord(restoreDrill)) throw new Error("Invalid activity restore drill");
@@ -880,6 +897,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     lifecycleEvent: decodeLifecycleEvent(value.lifecycleEvent),
     signInThrottle: decodeSignInThrottle(kind, value),
     restoreDrill: decodeRestoreDrill(value),
+    personChange: decodePersonChange(value.personChange),
     responsibility: decodeResponsibility(value),
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),

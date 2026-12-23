@@ -7,6 +7,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useState } from "react";
 import { Person } from "../ui/Person";
 import ManagerDialog from "./ManagerDialog";
+import PersonDetailsDialog from "./PersonDetailsDialog";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -392,7 +393,7 @@ function PersonPeek({
   trainingsHref: string;
 }) {
   const { t } = useTranslation("people");
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<"details" | "manager" | null>(null);
   return (
     <PeekPanel
       title={person?.displayName ?? t("peopleList.person")}
@@ -404,9 +405,19 @@ function PersonPeek({
       onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={person?.id}
-      headerEndContent={person?.active && (
+      headerEndContent={person && (person.active || person.source === "manual") && (
         <MoreMenu label={t("peopleList.personActions")} alignment="end"
-          items={[{ label: t("peopleList.changeManager"), onClick: () => setEditing(true) }]} />
+          items={[
+            {
+              label: t("detailsDialog.editDetails"),
+              isDisabled: person.source !== "manual",
+              description: person.source === "manual" ? undefined
+                : person.source === "member" ? t("detailsDialog.fromAccount")
+                  : t("detailsDialog.fromSource", { source: sourceLabels[person.source] }),
+              onClick: () => setEditing("details"),
+            },
+            ...(person.active ? [{ label: t("peopleList.changeManager"), onClick: () => setEditing("manager") }] : []),
+          ]} />
       )}
     >
       {loading ? (
@@ -442,9 +453,6 @@ function PersonPeek({
           {person.active && (
             <PeekBlock title={t("peopleList.manager")}>
               {person.manager ? <Person person={person.manager} secondary={person.manager.email} /> : <Text>{t("peopleList.unassigned")}</Text>}
-              <OverlayPresence value={editing}>
-                {() => <ManagerDialog access={access} person={person} onClose={() => setEditing(false)} onScopeError={onScopeError} />}
-              </OverlayPresence>
             </PeekBlock>
           )}
           {person.active && <PersonDevices access={access} personId={person.id} />}
@@ -464,6 +472,11 @@ function PersonPeek({
             </PeekBlock>
           )}
           <PersonTrainingRecords access={access} personId={person.id} hasEmail={person.email !== null} />
+          <OverlayPresence value={editing}>
+            {(form) => form === "manager"
+              ? <ManagerDialog access={access} person={person} onClose={() => setEditing(null)} onScopeError={onScopeError} />
+              : <PersonDetailsDialog access={access} person={person} onClose={() => setEditing(null)} onScopeError={onScopeError} />}
+          </OverlayPresence>
         </>
       )}
     </PeekPanel>

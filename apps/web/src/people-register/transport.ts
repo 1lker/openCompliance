@@ -343,6 +343,14 @@ export async function readPersonTrainingRecords(access: WorkspaceAccess, personI
   return { records, collections: collections as PersonTrainingRecords["collections"], sharedEmail };
 }
 
+export type PersonDetails = components["schemas"]["PersonDetails"];
+
+/** Saves corrected details; `previous` are those the form was opened with, so a later correction is not overwritten. */
+export async function correctPersonDetails(access: WorkspaceAccess, id: string, previous: PersonDetails,
+  details: PersonDetails, signal: AbortSignal) {
+  await send(`/api/program/people/${id}/details`, access, body(access, "PUT", { previous, details }, signal));
+}
+
 export async function setManager(access: WorkspaceAccess, id: string, managerId: string | null, signal: AbortSignal) {
   await send(`/api/program/people/${id}/manager`, access, body(access, "PUT", { managerId }, signal));
 }

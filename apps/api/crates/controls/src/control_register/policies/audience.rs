@@ -530,7 +530,7 @@ const EXCLUSION_SELECT: &str = concat!(
      WHERE e.workspace_id = $1"
 );
 
-fn validate_optional_email(raw: Option<&str>) -> Result<Option<String>, AppError> {
+pub(crate) fn validate_optional_email(raw: Option<&str>) -> Result<Option<String>, AppError> {
     match raw.map(str::trim) {
         None | Some("") => Ok(None),
         Some(value) => {
@@ -547,7 +547,7 @@ fn validate_optional_email(raw: Option<&str>) -> Result<Option<String>, AppError
     }
 }
 
-fn validate_optional_single_line(
+pub(crate) fn validate_optional_single_line(
     raw: Option<&str>,
     max: usize,
 ) -> Result<Option<String>, AppError> {
@@ -1253,7 +1253,7 @@ pub async fn list_people(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 409, description = "Duplicate external reference or requestId reused", body = ApiError),
+        (status = 409, description = "Duplicate external reference, requestId reused, or somebody else has this email (person_email_taken)", body = ApiError),
         (status = 500, description = "Person could not be saved", body = ApiError)
     )
 )]
@@ -1325,6 +1325,17 @@ pub async fn create_person(
             return Err(errors::conflict(ErrorCode::DuplicateExternalKey));
         }
     }
+
+    crate::access::lock_workspace(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    crate::people_register::details::require_free_email(
+        &mut tx,
+        &member.workspace_id,
+        None,
+        email.as_deref(),
+    )
+    .await?;
 
     let person_id: i64 = sqlx::query_scalar(
         "INSERT INTO policy_directory_people

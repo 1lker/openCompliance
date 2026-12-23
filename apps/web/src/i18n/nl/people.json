@@ -186,6 +186,24 @@
     "proofTitle": "Bewijs van uitdiensttreding: {{person}}, {{item}}",
     "proofTooLarge": "Het bestand is groter dan {{size}}."
   },
+  "detailsDialog": {
+    "editDetails": "Gegevens bewerken",
+    "name": "Naam",
+    "workEmail": "Zakelijk e-mailadres",
+    "department": "Afdeling",
+    "save": "Opslaan",
+    "saved": "Gegevens opgeslagen.",
+    "nameRequired": "Voer een naam in.",
+    "nothingChanged": "Wijzig iets om op te slaan.",
+    "emailTaken": "Iemand anders in het register heeft dit e-mailadres.",
+    "changed": "Iemand anders heeft deze gegevens gewijzigd. Sluit dit formulier en open het opnieuw om ze te zien.",
+    "managedElsewhere": "Deze persoon komt uit een gekoppelde bron of een werkruimteaccount. Corrigeer de gegevens daar.",
+    "unavailable": "Deze persoon is niet meer beschikbaar. Vernieuw het register.",
+    "invalid": "Controleer de naam en het e-mailadres.",
+    "couldNotSave": "De gegevens konden niet worden opgeslagen. Probeer het opnieuw.",
+    "fromAccount": "Komt uit het werkruimteaccount.",
+    "fromSource": "Bron: {{source}}. Corrigeer het daar."
+  },
   "managerDialog": {
     "managerUpdated": "Leidinggevende bijgewerkt.",
     "managerRemoved": "Leidinggevende verwijderd.",

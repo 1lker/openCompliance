@@ -8,6 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_audit::{audit_engagement::phases::AuditPhaseChange, trust_center::privacy};
+use open_compliance_controls::people_register::details::PersonDetails;
 use open_compliance_core::{
     ApiError, AppError, AppState,
     access::{self, Member, Role},
@@ -39,6 +40,38 @@ pub use labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, event_label, is_known_kind};
 
 use open_compliance_core::limits::PAGE_SIZE;
 const EXPORT_BATCH_SIZE: i64 = 1000;
+
+/// What a correction changed about a person added by hand.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PersonChange {
+    pub(crate) person_id: String,
+    pub(crate) previous: PersonDetails,
+    pub(crate) new: PersonDetails,
+}
+
+impl PersonChange {
+    /// Each detail that changed: its name, the value before and the value after.
+    fn corrections(&self) -> Vec<(&'static str, Option<&str>, Option<&str>)> {
+        let (previous, new) = (&self.previous, &self.new);
+        [
+            (
+                "Name",
+                Some(previous.display_name.as_str()),
+                Some(new.display_name.as_str()),
+            ),
+            ("Email", previous.email.as_deref(), new.email.as_deref()),
+            (
+                "Department",
+                previous.department.as_deref(),
+                new.department.as_deref(),
+            ),
+        ]
+        .into_iter()
+        .filter(|(_, previous, new)| previous != new)
+        .collect()
+    }
+}
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -107,6 +140,10 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) audit_phase_change: Option<AuditPhaseChange>,
+    /// The details of a person added by hand, before and after somebody corrected them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) person_change: Option<PersonChange>,
     /// Label of the reviewed item an audit feedback event is about, formatted the same way the
     /// engagement screens name it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -773,7 +810,7 @@ fn select_prefix() -> String {
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
-                engagement.title AS audit_engagement_title, a.audit_phase_change,
+                engagement.title AS audit_engagement_title, a.audit_phase_change, a.person_change,
                 resolved.audit_feedback_item_title,
                 COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,

@@ -191,6 +191,24 @@
     "proofTitle": "Preuve de départ : {{person}}, {{item}}",
     "proofTooLarge": "La taille du fichier dépasse {{size}}."
   },
+  "detailsDialog": {
+    "editDetails": "Modifier les informations",
+    "name": "Nom",
+    "workEmail": "E-mail professionnel",
+    "department": "Service",
+    "save": "Enregistrer",
+    "saved": "Informations enregistrées.",
+    "nameRequired": "Saisissez un nom.",
+    "nothingChanged": "Modifiez une information pour enregistrer.",
+    "emailTaken": "Une autre personne du registre utilise déjà cet e-mail.",
+    "changed": "Quelqu’un d’autre a modifié ces informations. Fermez ce formulaire et rouvrez-le pour les voir.",
+    "managedElsewhere": "Cette personne provient d’une source connectée ou d’un compte de l’espace de travail. Corrigez-la à cet endroit.",
+    "unavailable": "Cette personne n’est plus disponible. Actualisez le registre.",
+    "invalid": "Vérifiez le nom et l’adresse e-mail.",
+    "couldNotSave": "Impossible d’enregistrer les informations. Réessayez.",
+    "fromAccount": "Provient de son compte de l’espace de travail.",
+    "fromSource": "Source : {{source}}. Corrigez-la à cet endroit."
+  },
   "managerDialog": {
     "managerUpdated": "Supérieur hiérarchique mis à jour.",
     "managerRemoved": "Supérieur hiérarchique retiré.",

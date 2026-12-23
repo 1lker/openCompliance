@@ -24,6 +24,7 @@ import {
   numberedTargets,
   oidcPolicySummary,
   restoreDrillSummary,
+  personChangeLines,
   responsibilitySummary,
   riskDecisionRule,
   settingStateText,
@@ -635,6 +636,7 @@ export function ActivityRecordDetails({
   const oidcText = oidcPolicySummary(event);
   const drillText = restoreDrillSummary(event);
   const responsibilityText = responsibilitySummary(event);
+  const personLines = personChangeLines(event);
   const fallbackLink = named.length === 0 && ids.length === 0 && feedbackItemTitle === null ? registerFallbackLink(event) : null;
   const oktaRoster: TimedRosterFields = {
     administrator: event.oktaAdministrator,
@@ -657,6 +659,7 @@ export function ActivityRecordDetails({
     || drillText !== null
     || responsibilityText !== null
     || namesAffectedMember(event)
+    || personLines.length > 0
     || event.previousMemberId !== null
     || hasReviewer
     || event.githubRepositoryName !== null
@@ -720,6 +723,7 @@ export function ActivityRecordDetails({
     if (responsibilityText !== null) {
       primaryFacts.push({ key: "responsibility", content: <bdi>{responsibilityText}</bdi> });
     }
+    for (const line of personLines) primaryFacts.push({ key: `person-${line}`, content: <bdi>{line}</bdi> });
     const orderedNamed = event.lifecycleEvent !== null
       ? [
           ...named.filter((target) => !target.supporting),
@@ -931,6 +935,7 @@ export function ActivityRecordDetails({
       {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
       {responsibilityText !== null && <WrittenText><bdi>{responsibilityText}</bdi></WrittenText>}
+      {personLines.map((line) => <WrittenText key={line}><bdi>{line}</bdi></WrittenText>)}
       {fallbackLink && (
         <WrittenText>
           {fallbackLink.href === omitLinkHref

@@ -191,6 +191,24 @@
     "proofTitle": "Comprovante de desligamento: {{person}}, {{item}}",
     "proofTooLarge": "O arquivo excede {{size}}."
   },
+  "detailsDialog": {
+    "editDetails": "Editar dados",
+    "name": "Nome",
+    "workEmail": "E-mail profissional",
+    "department": "Departamento",
+    "save": "Salvar",
+    "saved": "Dados salvos.",
+    "nameRequired": "Informe um nome.",
+    "nothingChanged": "Altere algum dado para salvar.",
+    "emailTaken": "Outra pessoa no registro já tem este e-mail.",
+    "changed": "Outra pessoa alterou estes dados. Feche o formulário e abra-o de novo para vê-los.",
+    "managedElsewhere": "Esta pessoa vem de uma origem conectada ou de uma conta do espaço de trabalho. Corrija-a lá.",
+    "unavailable": "Esta pessoa não está mais disponível. Atualize o registro.",
+    "invalid": "Confira o nome e o e-mail.",
+    "couldNotSave": "Não foi possível salvar os dados. Tente novamente.",
+    "fromAccount": "Vem da conta da pessoa no espaço de trabalho.",
+    "fromSource": "Origem: {{source}}. Corrija lá."
+  },
   "managerDialog": {
     "managerUpdated": "Gerente atualizado.",
     "managerRemoved": "Gerente removido.",

@@ -9,6 +9,8 @@
 //! rounds of in-force policies; training counts from `training_person_status`; screening from the
 //! newest screening import (`people_joins`), which keeps a status and a date and never a report.
 
+pub mod details;
+
 use axum::{
     Json,
     extract::{

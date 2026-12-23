@@ -186,6 +186,24 @@
     "proofTitle": "退職手続きの証拠：{{person}}、{{item}}",
     "proofTooLarge": "ファイルが{{size}}を超えています。"
   },
+  "detailsDialog": {
+    "editDetails": "情報を編集",
+    "name": "名前",
+    "workEmail": "勤務先メールアドレス",
+    "department": "部署",
+    "save": "保存",
+    "saved": "情報を保存しました。",
+    "nameRequired": "名前を入力してください。",
+    "nothingChanged": "保存するには変更してください。",
+    "emailTaken": "このメールアドレスは別の人員が使用しています。",
+    "changed": "別のユーザーがこの情報を変更しました。フォームを閉じて開き直すと確認できます。",
+    "managedElsewhere": "この人員は接続された取得元またはワークスペースのアカウントから取得されています。そちらで修正してください。",
+    "unavailable": "この人員は利用できなくなりました。一覧を更新してください。",
+    "invalid": "名前とメールアドレスを確認してください。",
+    "couldNotSave": "情報を保存できませんでした。もう一度お試しください。",
+    "fromAccount": "ワークスペースのアカウントから取得されています。",
+    "fromSource": "取得元: {{source}}。そちらで修正してください。"
+  },
   "managerDialog": {
     "managerUpdated": "上司を更新しました。",
     "managerRemoved": "上司の設定を解除しました。",

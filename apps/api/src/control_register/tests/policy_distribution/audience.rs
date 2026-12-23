@@ -509,6 +509,87 @@ async fn audience_and_round_post_idempotency_pagination_and_uncapped_windows() {
     );
     let dana_id = p_first["person"]["id"].as_str().unwrap().to_owned();
 
+    // A person added by hand can be corrected: an email somebody else has and a form opened before
+    // the last save are refused, the event keeps both values, and a person from a directory is
+    // left to it.
+    let (status, taken) = call(
+        &f.app,
+        &format!("{AUDIENCE}/people"),
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "operator", "requestId": "same-email",
+            "displayName": "Dana Again", "email": "DANA@northwind.example",
+        })),
+    )
+    .await;
+    assert_eq!(
+        (status, taken["error"].as_str()),
+        (StatusCode::CONFLICT, Some("person_email_taken"))
+    );
+    let details =
+        |email: &str| json!({"displayName": "Dana Contractor", "email": email, "department": null});
+    let correct = async |id: &str, previous: Value, details: Value| {
+        call_method(
+            &f.app,
+            Method::PUT,
+            &format!("/api/program/people/{id}/details"),
+            Some(&f.operator),
+            Some(json!({
+                "workspaceId": f.workspace, "memberId": "operator",
+                "previous": previous, "details": details,
+            })),
+        )
+        .await
+    };
+    let (before, after) = (
+        details("dana@northwind.example"),
+        details("dana.c@northwind.example"),
+    );
+    let (status, saved) = correct(&dana_id, before.clone(), after.clone()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{saved}");
+    let (status, stale) =
+        correct(&dana_id, before.clone(), details("other@northwind.example")).await;
+    assert_eq!(
+        (status, stale["error"].as_str()),
+        (StatusCode::CONFLICT, Some("person_changed"))
+    );
+    let change: Value = sqlx::query_scalar(
+        "SELECT person_change FROM access_events
+         WHERE workspace_id = $1 AND kind = 'people_person_corrected'",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        change,
+        json!({"personId": dana_id, "previous": before, "new": after})
+    );
+    let from_directory: i64 = sqlx::query_scalar(
+        "INSERT INTO policy_directory_people (workspace_id, external_ref, display_name)
+         VALUES ($1, 'okta:00u1', 'Dana Contractor') RETURNING id",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let (status, managed) = correct(
+        &from_directory.to_string(),
+        details("a@northwind.example"),
+        after,
+    )
+    .await;
+    assert_eq!(
+        (status, managed["error"].as_str()),
+        (StatusCode::CONFLICT, Some("person_managed_elsewhere"))
+    );
+    sqlx::query("DELETE FROM policy_directory_people WHERE workspace_id = $1 AND id = $2")
+        .bind(&f.workspace)
+        .bind(from_directory)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+
     // 1b. create_group
     let group_body = json!({
         "workspaceId": f.workspace,

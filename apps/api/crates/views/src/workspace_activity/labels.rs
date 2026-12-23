@@ -87,6 +87,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("passkey_added", "Passkey added"),
     ("passkey_removed", "Passkey removed"),
     ("people_source_changed", "Source of people changed"),
+    ("people_person_corrected", "Person's details corrected"),
     (
         "people_source_decided",
         "Accounts in the source of people reviewed",

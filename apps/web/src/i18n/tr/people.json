@@ -186,6 +186,24 @@
     "proofRefused": "Bu dosya türü veya boyutu kabul edilmiyor. Başka bir dosya seçin.",
     "proofTitle": "İşten ayrılma kanıtı: {{person}}, {{item}}"
   },
+  "detailsDialog": {
+    "editDetails": "Bilgileri düzenle",
+    "name": "Ad",
+    "workEmail": "İş e-postası",
+    "department": "Departman",
+    "save": "Kaydet",
+    "saved": "Bilgiler kaydedildi.",
+    "nameRequired": "Bir ad girin.",
+    "nothingChanged": "Kaydetmek için bir şeyi değiştirin.",
+    "emailTaken": "Kişiler listesinde bu e-postayı kullanan başka biri var.",
+    "changed": "Bu bilgileri başka biri değiştirdi. Görmek için formu kapatıp yeniden açın.",
+    "managedElsewhere": "Bu kişi bağlı bir kaynaktan veya çalışma alanı hesabından geliyor. Orada düzeltin.",
+    "unavailable": "Bu kişiye artık ulaşılamıyor. Listeyi yenileyin.",
+    "invalid": "Adı ve e-posta adresini kontrol edin.",
+    "couldNotSave": "Bilgiler kaydedilemedi. Yeniden deneyin.",
+    "fromAccount": "Çalışma alanı hesabından alınır.",
+    "fromSource": "Kaynağı: {{source}}. Orada düzeltin."
+  },
   "managerDialog": {
     "managerUpdated": "Yönetici güncellendi.",
     "managerRemoved": "Yönetici kaldırıldı.",

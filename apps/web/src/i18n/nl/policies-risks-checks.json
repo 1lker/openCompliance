@@ -869,6 +869,7 @@
     "syncFailed": "Kan werkruimteleden en HR-lijst niet synchroniseren.",
     "exclusionRecorded": "Uitsluiting vastgelegd.",
     "duplicateGroup": "Er bestaat al een actieve doelgroep met deze naam.",
+    "personEmailTaken": "Iemand anders in het register heeft dit e-mailadres.",
     "duplicateExclusion": "Deze persoon heeft al een actieve uitsluiting voor het gekozen bereik.",
     "submissionConflict": "Dit verzoek conflicteert met een eerdere inzending. Controleer je invoer en probeer het opnieuw.",
     "saveDirectoryFailed": "Kan wijzigingen niet opslaan. Controleer de ingevoerde waarden en probeer het opnieuw.",

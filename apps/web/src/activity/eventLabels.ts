@@ -8,6 +8,7 @@ import {
   formatRetentionDays,
   SYSTEM_RETENTION_ACTOR,
 } from "../evidence-retention/types";
+import { peopleHref } from "../people-register/route";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
@@ -142,6 +143,7 @@ const labels = new Map<string, () => string>([
   ["passkey_added", () => translate("events.passkey_added")],
   ["passkey_removed", () => translate("events.passkey_removed")],
   ["people_source_changed", () => translate("events.people_source_changed")],
+  ["people_person_corrected", () => translate("events.people_person_corrected")],
   ["people_source_decided", () => translate("events.people_source_decided")],
   ["email_settings_saved", () => translate("events.email_settings_saved")],
   ["email_settings_removed", () => translate("events.email_settings_removed")],
@@ -763,10 +765,30 @@ export function responsibilitySummary(event: ActivityEvent): string | null {
     : translate("responsibilityNoHolder", { responsibility: change.name });
 }
 
+/** Each detail of a person somebody corrected, with the value before and after: `Email: old → new`. */
+export function personChangeLines(event: ActivityEvent): string[] {
+  const change = event.personChange;
+  if (!change) return [];
+  const fields = [
+    [translate("name"), change.previous.displayName, change.new.displayName],
+    [translate("personEmail"), change.previous.email, change.new.email],
+    [translate("personDepartment"), change.previous.department, change.new.department],
+  ] as const;
+  return fields.filter(([, previous, current]) => previous !== current)
+    .map(([label, previous, current]) => `${label}: ${translate("settingChange", {
+      before: previous ?? translate("personNoValue"), after: current ?? translate("personNoValue"),
+    })}`);
+}
+
 export function restoreDrillSummary(event: ActivityEvent): string | null {
   if (!event.restoreDrill) return null;
   const outcome = event.restoreDrill.verifyRecoveryPassed ? translate("recoveryVerified") : translate("recoveryCheckFailed");
   return translate("drillSummary", { outcome, duration: formatCount(event.restoreDrill.durationSeconds) });
+}
+
+/** The person's panel over People. The panel opens on the page of the list the person is on, so the name narrows it. */
+function personHref(id: string, name: string): string {
+  return peopleHref({ status: "all", q: name, peek: id });
 }
 
 export type NamedTarget = {
@@ -776,7 +798,7 @@ export type NamedTarget = {
   isKindSaid?: boolean;
   supporting?: boolean;
   machine?: boolean;
-  link?: ActivityRecordLink | null;
+  link?: Pick<ActivityRecordLink, "href"> | null;
 };
 
 const trustCenterChangedFieldLabels = {
@@ -955,6 +977,13 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       label: translate("statement"),
       value: event.statementTitle,
       link: recordLinkFor("statement", event.applicabilityStatementId, event),
+    });
+  }
+  if (event.personChange) {
+    named.push({
+      label: translate("person"),
+      value: event.personChange.new.displayName,
+      link: { href: personHref(event.personChange.personId, event.personChange.new.displayName) },
     });
   }
   if (event.scopeEntryName !== null) {
