@@ -221,7 +221,7 @@
     "gapConfirm": "Confirme la lista de administradores y revise las diferencias antes de volver a intentarlo.",
     "gapRoster": "Conecte un sistema de RR. HH. que proporcione la lista de personal y sincronícela.",
     "gapNotStated": "La conexión funciona, pero en la respuesta faltaba un dato que esta prueba necesita. El registro de la comprobación muestra qué faltaba.",
-    "gapNotInUse": "Si usa esta función, actívela en la fuente y vuelva a ejecutar la prueba.",
+    "gapNotInUse": "Si usa la función que lee esta prueba, actívela en la fuente y vuelva a ejecutar la prueba.",
     "gapNoActiveDomain": "Si usa Cloudflare para un dominio, compruebe que esté activo y no en pausa, y vuelva a ejecutar la prueba.",
     "gapTooEarly": "La conexión funciona, pero lo que espera esta prueba aún no puede haber ocurrido. Vuelva a ejecutar la prueba más tarde.",
     "gapContradictory": "La conexión funciona, pero algunos valores de la respuesta no pueden ser correctos a la vez. El registro de la comprobación muestra cuáles, para que los corrija en la fuente.",

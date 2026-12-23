@@ -221,7 +221,7 @@
     "gapConfirm": "Yeniden denemeden önce yönetici listesini doğrulayın ve farkları inceleyin.",
     "gapRoster": "Çalışan listesini sağlayan bir İK sistemini bağlayıp listeyi eşitleyin.",
     "gapNotStated": "Bağlantı çalışıyor, ancak gelen yanıtta bu testin ihtiyaç duyduğu bir bilgi yok. Doğrulama kaydı neyin eksik olduğunu gösterir.",
-    "gapNotInUse": "Bu özelliği kullanıyorsanız kaynakta açın, sonra testi yeniden çalıştırın.",
+    "gapNotInUse": "Bu testin okuduğu özelliği kullanıyorsanız kaynakta açın, sonra testi yeniden çalıştırın.",
     "gapNoActiveDomain": "Cloudflare’i bir alan adı için kullanıyorsanız alan adının etkin olduğunu ve duraklatılmadığını kontrol edin, sonra testi yeniden çalıştırın.",
     "gapTooEarly": "Bağlantı çalışıyor, ancak bu testin beklediği şey henüz gerçekleşmiş olamaz. Testi daha sonra yeniden çalıştırın.",
     "gapContradictory": "Bağlantı çalışıyor, ancak gelen yanıttaki bazı değerler birlikte doğru olamaz. Doğrulama kaydı hangileri olduğunu gösterir; bunları kaynakta düzeltebilirsiniz.",

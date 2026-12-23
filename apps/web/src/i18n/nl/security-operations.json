@@ -221,7 +221,7 @@
     "gapConfirm": "Bevestig de beheerderslijst en controleer de verschillen voordat u het opnieuw probeert.",
     "gapRoster": "Koppel een HR-systeem dat de personeelslijst levert en synchroniseer de lijst.",
     "gapNotStated": "De verbinding werkt, maar in het antwoord ontbrak iets wat deze test nodig heeft. Het controlerecord laat zien wat ontbrak.",
-    "gapNotInUse": "Gebruikt u deze functie, zet haar dan aan in de bron en voer de test opnieuw uit.",
+    "gapNotInUse": "Gebruikt u de functie die deze test leest, zet haar dan aan in de bron en voer de test opnieuw uit.",
     "gapNoActiveDomain": "Gebruikt u Cloudflare voor een domein, controleer dan of het actief is en niet is gepauzeerd en voer de test opnieuw uit.",
     "gapTooEarly": "De verbinding werkt, maar waar deze test op wacht kan nog niet gebeurd zijn. Voer de test later opnieuw uit.",
     "gapContradictory": "De verbinding werkt, maar sommige waarden in het antwoord kunnen niet samen kloppen. Het controlerecord laat zien welke, zodat u ze in de bron kunt corrigeren.",
