@@ -45,6 +45,8 @@ pub struct Spot {
     /// The column for a comment beside a chosen answer.
     pub comment_column: Option<u32>,
     pub comment_name: Option<String>,
+    /// Whether the answer cell holds text already.
+    pub is_filled: bool,
 }
 
 /// Why a file gave no questions.
@@ -276,6 +278,22 @@ fn without_brackets(cell: &str) -> &str {
     }
 }
 
+/// The fewest words of a hint that stands after a dash instead of in brackets.
+const HINT_WORDS_MIN: usize = 4;
+
+/// A header without its hints, also one after a dash or on a line of its own: "Answer - please be
+/// as detailed as you can".
+fn without_hint(cell: &str) -> &str {
+    let name = without_brackets(cell);
+    [" - ", " – ", " — ", "\n"]
+        .iter()
+        .filter_map(|mark| name.split_once(mark))
+        .filter(|(_, hint)| hint.split_whitespace().count() >= HINT_WORDS_MIN)
+        .map(|(name, _)| name)
+        .min_by_key(|name| name.len())
+        .unwrap_or(name)
+}
+
 /// The questions in `bytes`, an Excel workbook (a ZIP archive) or UTF-8 CSV text.
 pub fn parse(bytes: Vec<u8>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     parse_file(bytes, false)
@@ -376,6 +394,12 @@ pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
     for (preview, read) in previews.iter_mut().zip(read_by_default(&layouts)) {
         preview.read_by_default = read;
     }
+    let mut read: Vec<_> = previews
+        .iter_mut()
+        .filter(|preview| preview.read_by_default)
+        .map(|preview| &mut preview.found)
+        .collect();
+    leave_answered(&mut read);
     Ok(previews)
 }
 
@@ -529,6 +553,12 @@ fn each_sheet(
 /// neither suggests its first row with two filled cells as the header.
 fn layout(rows: &[(u32, Row)]) -> Layout {
     let words = &*WORDS;
+    // "Number of questions" and a table of the types of question may stand above the questions.
+    let surely = |row: &Row| {
+        let (_, answers, _) = named_columns(row);
+        !answers.is_empty() && row.values().any(|cell| is_plain_question(cell))
+    };
+    let first_sure = rows.iter().position(|(_, row)| surely(row));
     for (index, (number, row)) in rows.iter().enumerate() {
         // Of several question columns ("Question ID", "Question"), the one with the most text.
         let text_below = |column: u32| -> usize {
@@ -552,18 +582,32 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
         if is_title {
             continue;
         }
+        // Beside an answer, a long hint in brackets is no part of the name.
+        let (named, answers, _) = named_columns(row);
         let Some(question) = row
             .iter()
-            .filter(|(_, cell)| header_names(cell, &words.question, row.len() == 1))
+            .filter(|(column, cell)| {
+                header_names(cell, &words.question, row.len() == 1)
+                    || is_plain_question(cell)
+                    || !answers.is_empty() && named.contains(column)
+            })
             .map(|(column, _)| (text_below(*column), std::cmp::Reverse(*column)))
             .max()
             .map(|(_, std::cmp::Reverse(column))| column)
         else {
             continue;
         };
+        if first_sure.is_some_and(|sure| index < sure) && !heads_questions(row) {
+            continue;
+        }
         let end = next_header(&rows[index + 1..], row, question)
             .map_or(rows.len(), |next| index + 1 + next);
-        let (section, answer, comment) = columns_of(row, question, &rows[index + 1..end]);
+        let (section, answer, comment) = columns_of(
+            row,
+            question,
+            &rows[index + 1..end],
+            Groups::above(rows, index, question),
+        );
         return Layout {
             header_row: Some(*number),
             question_column: Some(question),
@@ -592,12 +636,66 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
     }
 }
 
+/// Whether a header cell is the plain word for a question, with or without a hint.
+fn is_plain_question(cell: &str) -> bool {
+    cell.len() <= 4 * TEXT_MAX && WORDS.question.contains(&fold(without_brackets(cell)))
+}
+
+/// Whether a row with the word for a question heads questions, and is no line about them such as
+/// "Number of questions, 8" or "Question type, Answer".
+fn heads_questions(row: &Row) -> bool {
+    let (questions, answers, _) = named_columns(row);
+    !questions.is_empty() && !answers.is_empty()
+}
+
+/// The names that stand over several columns right above a header, such as "Supplier" and "Bank".
+struct Groups<'a>(Option<&'a Row>, u32);
+
+impl<'a> Groups<'a> {
+    /// Those above the header at `index`.
+    fn above(rows: &'a [(u32, Row)], index: usize, question: u32) -> Self {
+        let row = index
+            .checked_sub(1)
+            .and_then(|above| rows.get(above))
+            .filter(|(number, _)| number + 1 == rows[index].0)
+            .map(|(_, row)| row)
+            // A question, or a line such as "Company:, Acme".
+            .filter(|row| {
+                !row.get(&question).is_some_and(|cell| !is_short(cell) || asks(cell))
+                    && !row.values().any(|cell| cell.trim_end().ends_with([':', '：']))
+            });
+        Self(row, question)
+    }
+
+    /// Whether the name over `column` leaves it open that the column is ours to fill.
+    fn allow(&self, column: u32) -> bool {
+        let Some(row) = self.0 else {
+            return true;
+        };
+        let names: Vec<(&u32, &String)> = row.range(self.1 + 1..).collect();
+        let is_ours = |name: &str| {
+            !is_theirs(name)
+                && fold(name)
+                    .split(|character: char| !character.is_alphanumeric())
+                    .any(|token| WORDS.ours.iter().any(|word| word == token))
+        };
+        let Some((_, over)) = names.iter().rev().find(|(at, _)| **at <= column) else {
+            return true;
+        };
+        match names.len() {
+            1 => !is_theirs(over),
+            _ => is_ours(over) && names.iter().filter(|(_, name)| is_ours(name)).count() == 1,
+        }
+    }
+}
+
 /// The section, answer and comment columns of a header `row` whose question column is known, with
 /// the rows it stands above.
 fn columns_of(
     row: &Row,
     question: u32,
     below: &[(u32, Row)],
+    groups: Groups<'_>,
 ) -> (Option<u32>, Option<u32>, Option<u32>) {
     let words = &*WORDS;
     let section = row
@@ -606,9 +704,9 @@ fn columns_of(
         .map(|(column, _)| *column);
     // Only a column that is surely the place to write is taken; the person can still choose
     // another. Any name with more in it than whose answer it is does not count ("Response type",
-    // "Previous response"), and of several that fit none is taken. Neither is a column with text
-    // beside a question, which may be guidance, unless its name says nothing but "Answer". A hint
-    // in brackets is no part of a name, but may say that the column is not ours.
+    // "Previous response"), and of several that fit none is taken. Neither is a column for
+    // comments with text beside a question, which may be guidance. A hint in brackets is no part
+    // of a name, but may say that the column is not ours, and so may a name over several columns.
     let has_text = |column: u32| {
         below
             .iter()
@@ -627,16 +725,19 @@ fn columns_of(
         })
     };
     let to_fill = |names: &[String], over_text: bool, columns: &[u32]| {
-        let fit: Vec<(u32, bool)> = columns
+        let fit: Vec<u32> = columns
             .iter()
-            .filter_map(|column| Some((*column, without_brackets(row.get(column)?))))
+            .filter_map(|column| Some((*column, without_hint(row.get(column)?))))
             .filter(|(column, name)| {
-                is_ours(name, names) && !is_theirs(&row[column]) && !is_split(*column)
+                is_ours(name, names)
+                    && !is_theirs(&row[column])
+                    && !is_split(*column)
+                    && groups.allow(*column)
             })
-            .map(|(column, name)| (column, names.contains(&fold(name))))
+            .map(|(column, _)| column)
             .collect();
         match fit.as_slice() {
-            [(column, is_plain)] if !has_text(*column) || (*is_plain && over_text) => Some(*column),
+            [column] if over_text || !has_text(*column) => Some(*column),
             _ => None,
         }
     };
@@ -644,7 +745,16 @@ fn columns_of(
         return (section, None, None);
     };
     near.retain(|column| Some(*column) != section);
-    let answer = to_fill(&words.answer, true, &near);
+    let answer = to_fill(&words.answer, true, &near).or_else(|| {
+        // "Response / Comments" is one column for both.
+        let both: Vec<String> = words.answer.iter().chain(&words.comment).cloned().collect();
+        let near: Vec<u32> = near
+            .iter()
+            .copied()
+            .filter(|column| header_names(without_hint(&row[column]), &words.answer, false))
+            .collect();
+        (near.len() == 1).then(|| to_fill(&both, true, &near))?
+    });
     near.retain(|column| Some(*column) != answer);
     let comment = answer.and_then(|_| to_fill(&words.comment, false, &near));
     (section, answer, comment)
@@ -918,6 +1028,10 @@ struct AnswerCells<'a> {
     above: Vec<Above>,
     /// The index of the first question with text in each column.
     starts: HashMap<u32, usize>,
+    /// The column that numbers the questions.
+    numbers: Option<u32>,
+    /// Whether most questions are whole ones, not names such as "MFA".
+    is_written_out: bool,
 }
 
 impl<'a> AnswerCells<'a> {
@@ -994,7 +1108,10 @@ impl<'a> AnswerCells<'a> {
                 }
             }
         }
+        let (numbers, is_written_out) = numbering(&rows[first..end], question, answer);
         Some(Self {
+            numbers,
+            is_written_out,
             formats,
             question,
             answer,
@@ -1024,6 +1141,35 @@ impl<'a> AnswerCells<'a> {
                 .names
                 .get(&column)
                 .is_some_and(|name| *name == fold(cell))
+    }
+
+    /// Whether the row has a number or a code where the questions have theirs.
+    fn is_numbered(&self, row: &Row) -> bool {
+        self.numbers
+            .and_then(|column| row.get(&column))
+            .is_some_and(|cell| is_reference(cell))
+    }
+
+    /// Whether the row at `index` stands apart from the questions, as a title, an example, a list
+    /// of terms or a block the customer fills in does: the questions are numbered and it is not, or
+    /// it is a name after a gap where they are written out.
+    fn is_apart(&self, rows: &[(u32, Row)], index: usize) -> bool {
+        let row = &rows[index].1;
+        let Some(asked) = row.get(&self.question) else {
+            return false;
+        };
+        if let Some(numbers) = self.numbers {
+            return match row.get(&numbers) {
+                Some(cell) => !is_reference(cell),
+                None => !asks(asked),
+            };
+        }
+        self.is_written_out
+            && !asks(asked)
+            && (is_short(asked) || row.contains_key(&self.answer))
+            && rows[self.first..=index]
+                .windows(2)
+                .any(|pair| pair[0].0 + 1 < pair[1].0 || !pair[0].1.contains_key(&self.question))
     }
 
     fn times(&self, cell: &str) -> usize {
@@ -1074,6 +1220,9 @@ impl<'a> AnswerCells<'a> {
             });
         if is_repeated {
             return true;
+        }
+        if self.is_numbered(row) && index > self.first && !is_after_gap(index) {
+            return false;
         }
         let Some(cell) = row.get(&self.answer) else {
             // The other table may have fewer columns. A title has one name, with a number or a code
@@ -1145,6 +1294,39 @@ impl<'a> AnswerCells<'a> {
     }
 }
 
+/// The fewest questions that are numbered before one without a number stands out.
+const NUMBERED_MIN: usize = 3;
+
+/// The column that numbers the questions in `rows`, and whether most of them are written out.
+fn numbering(rows: &[(u32, Row)], question: u32, answer: u32) -> (Option<u32>, bool) {
+    let (mut all, mut written) = (0, 0);
+    let mut counts: BTreeMap<u32, usize> = BTreeMap::new();
+    for (_, row) in rows {
+        let Some(asked) = row.get(&question) else {
+            continue;
+        };
+        all += 1;
+        written += usize::from(asks(asked) || !is_short(asked));
+        for (column, _) in row
+            .iter()
+            .filter(|(column, cell)| ![question, answer].contains(column) && is_reference(cell))
+        {
+            *counts.entry(*column).or_default() += 1;
+        }
+    }
+    let numbers = counts
+        .into_iter()
+        .find(|(_, count)| *count >= NUMBERED_MIN && 2 * count > all)
+        .map(|(column, _)| column);
+    (numbers, 2 * written > all)
+}
+
+/// Whether a cell holds the number of a question, such as "7", "A.12", "Q3" or "IAM-01".
+fn is_reference(cell: &str) -> bool {
+    let cell = cell.trim();
+    cell.contains(char::is_numeric) && !cell.contains(char::is_whitespace)
+}
+
 /// The most letters of a code such as "IAM" or "A&A" before the name of a section.
 const CODE_LETTERS_MAX: usize = 4;
 
@@ -1205,6 +1387,7 @@ fn doubt(
 ) -> Doubt {
     match doubt_by_name(rows, index, header, columns, cells) {
         Doubt::None if cells.may_be_header(rows, index) => Doubt::Below,
+        Doubt::None if cells.is_apart(rows, index) => Doubt::Row,
         doubt => doubt,
     }
 }
@@ -1494,6 +1677,7 @@ fn questions(
                         answer_name: answer_name.clone(),
                         comment_column: columns.comment_column,
                         comment_name: comment_name.clone(),
+                        is_filled: row.contains_key(&answer_column),
                     });
                 let is_filled = spot.is_some();
                 found.push(ParsedQuestion {
@@ -1548,7 +1732,12 @@ fn questions(
         let until = next_header(&rows[end + 1..], again, question_column)
             .map_or(rows.len(), |next| end + 1 + next);
         let (named, answer, comment) = if is_question {
-            columns_of(again, question_column, &rows[end + 1..until])
+            columns_of(
+                again,
+                question_column,
+                &rows[end + 1..until],
+                Groups::above(rows, end, question_column),
+            )
         } else {
             (None, None, None)
         };
@@ -1586,9 +1775,26 @@ fn questions(
     }
 }
 
+/// Takes the cells from the sheets that are answered throughout when another one has none answered:
+/// the customer's own list of answers, an example, or last year's.
+fn leave_answered(sheets: &mut [&mut Vec<ParsedQuestion>]) {
+    let has = |found: &[ParsedQuestion], filled: bool| {
+        let mut spots = found.iter().filter_map(|asked| asked.spot.as_ref()).peekable();
+        spots.peek().is_some() && spots.all(|spot| spot.is_filled == filled)
+    };
+    if sheets.iter().any(|found| has(found, false)) {
+        for found in sheets.iter_mut().filter(|found| has(found, true)) {
+            for asked in found.iter_mut() {
+                asked.spot = None;
+            }
+        }
+    }
+}
+
 /// The questions of the sheets read, in order; with more than one sheet, a question with no
 /// section takes its sheet's name.
-fn combine(read: Vec<(String, Vec<ParsedQuestion>)>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+fn combine(mut read: Vec<(String, Vec<ParsedQuestion>)>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+    leave_answered(&mut read.iter_mut().map(|(_, found)| found).collect::<Vec<_>>());
     let read: Vec<_> = read
         .into_iter()
         .filter(|(_, found)| !found.is_empty())
