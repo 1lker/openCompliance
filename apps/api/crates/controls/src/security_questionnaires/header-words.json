@@ -66,7 +66,7 @@
   },
   "other": {
     "de": ["fällig", "frist", "datum", "termin", "art", "typ", "format", "status", "optionen", "anwendbar", "verantwortlich", "nummer"],
-    "en": ["due", "date", "dates", "deadline", "type", "format", "status", "owner", "option", "options", "applicable", "required", "score", "id", "ids", "by", "number", "no", "nr", "ref", "reference", "code"],
+    "en": ["due", "date", "dates", "deadline", "type", "format", "status", "owner", "option", "options", "applicable", "required", "score", "id", "ids", "by", "number", "no", "nr", "ref", "reference", "code", "guidance", "help", "instructions", "category", "categories", "weight", "topic"],
     "es": ["fecha", "plazo", "límite", "tipo", "formato", "estado", "opciones", "aplicable", "aplica", "responsable", "número", "numéro"],
     "fr": ["date", "échéance", "délai", "limite", "type", "format", "statut", "état", "options", "applicable", "responsable", "número", "numéro"],
     "id": ["tanggal", "tenggat", "batas", "jenis", "tipe", "format", "status", "pilihan", "berlaku", "nomor"],

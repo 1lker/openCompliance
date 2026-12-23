@@ -255,7 +255,7 @@ pub fn parse_chosen(
         let rows = rows.ok_or(ParseFailure::UnknownChoice)?;
         read.push((
             name.to_owned(),
-            questions(name, rows, choice.layout, choice.layout == layout(rows))?,
+            questions(name, rows, choice.layout, layout(rows))?,
         ));
         Ok(())
     })?;
@@ -285,7 +285,7 @@ pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
         };
         let layout = layout(rows);
         let questions = if layout.question_column.is_some() {
-            questions(name, rows, layout, true).and_then(|found| {
+            questions(name, rows, layout, layout).and_then(|found| {
                 if found.is_empty() {
                     Err(ParseFailure::NoQuestions)
                 } else {
@@ -342,7 +342,7 @@ fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, Pars
         };
         let layout = layout(rows);
         let has_header = layout.header_row.is_some() && layout.question_column.is_some();
-        let mut found = questions(name, rows, layout, true);
+        let mut found = questions(name, rows, layout, layout);
         let count = found.as_ref().map_or(0, Vec::len);
         if has_header {
             headed += count;
@@ -448,7 +448,8 @@ fn each_sheet(
 fn layout(rows: &[(u32, Row)]) -> Layout {
     let words = &*WORDS;
     for (index, (number, row)) in rows.iter().enumerate() {
-        // Of several question columns ("Question ID", "Question"), the one with the most text.
+        // Of several question columns ("Question ID", "Question"), the one with the most text; one
+        // whose name says that it holds something else only when there is no other.
         let text_below = |column: u32| -> usize {
             rows.iter()
                 .filter(|(below, _)| below > number)
@@ -459,12 +460,19 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
         let Some(question) = row
             .iter()
             .filter(|(_, cell)| header_names(cell, &words.question, row.len() == 1))
-            .map(|(column, _)| (text_below(*column), std::cmp::Reverse(*column)))
+            .map(|(column, cell)| {
+                let is_other = !words.question.contains(&fold(cell))
+                    && header_names(cell, &words.other, false);
+                (!is_other, text_below(*column), std::cmp::Reverse(*column))
+            })
             .max()
-            .map(|(_, std::cmp::Reverse(column))| column)
+            .map(|(_, _, std::cmp::Reverse(column))| column)
         else {
             continue;
         };
+        if row.len() == 1 && is_title(&rows[index + 1..]) {
+            continue;
+        }
         let end = next_header(&rows[index + 1..], row, question)
             .map_or(rows.len(), |next| index + 1 + next);
         let (section, answer, comment) = columns_of(row, question, &rows[index + 1..end]);
@@ -494,6 +502,18 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
             .map(|(number, _)| *number),
         ..Layout::default()
     }
+}
+
+/// Whether the rows below a lone cell such as "Security questions" say that it was a title: a full
+/// header comes before anything that reads as a question.
+fn is_title(below: &[(u32, Row)]) -> bool {
+    below
+        .iter()
+        .take_while(|(_, row)| {
+            !row.values()
+                .any(|cell| cell.trim_end().ends_with(['?', '？']))
+        })
+        .any(|row| next_header(std::slice::from_ref(row), &Row::new(), 0).is_some())
 }
 
 /// The section, answer and comment columns of a header `row` whose question column is known, with
@@ -708,15 +728,15 @@ fn text(value: &str, maximum: usize) -> Result<Option<String>, ParseFailure> {
     Ok(Some(value.to_owned()))
 }
 
-/// The questions below the header row, in its question column. `is_found` when nobody chose other
-/// columns than the ones found.
+/// The questions below the header row, in its question column. `suggested` is the
+/// layout found without a person: a column that differs from it was chosen by hand.
 fn questions(
     sheet: &str,
     rows: &[(u32, Row)],
     layout: Layout,
-    is_found: bool,
+    suggested: Layout,
 ) -> Result<Vec<ParsedQuestion>, ParseFailure> {
-    let Some(question_column) = layout.question_column else {
+    let Some(mut question_column) = layout.question_column else {
         return Ok(Vec::new());
     };
     let first = layout.header_row.map_or(0, |header| {
@@ -765,6 +785,29 @@ fn questions(
         let title = header
             .and_then(|row| row.get(&question_column))
             .map(|cell| fold(cell));
+        // The questions may move to another column with the header.
+        let is_named = |column: u32| {
+            again
+                .get(&column)
+                .is_some_and(|cell| header_names(cell, &WORDS.question, false))
+        };
+        let mut moved = false;
+        if layout.question_column == suggested.question_column
+            && header.is_some()
+            && title.as_deref()
+                != again
+                    .get(&question_column)
+                    .map(|cell| fold(cell))
+                    .as_deref()
+            && !is_named(question_column)
+        {
+            let (questions, _, _) = named_columns(again);
+            let plain = questions.iter().find(|at| repeats(again, None, **at));
+            if let Some(column) = plain.or(questions.first()) {
+                question_column = *column;
+                moved = true;
+            }
+        }
         let is_header = repeats(again, title.as_deref(), question_column);
         if !is_header
             && let Some(question) = text(
@@ -788,10 +831,7 @@ fn questions(
                         == again.get(&column).map(|cell| fold(cell))
                 })
             };
-            let is_question = is_header
-                || again
-                    .get(&question_column)
-                    .is_some_and(|cell| header_names(cell, &WORDS.question, false));
+            let is_question = is_header || is_named(question_column);
             let until = next_header(&rows[end + 1..], again, question_column)
                 .map_or(rows.len(), |next| end + 1 + next);
             let (named, answer, comment) = if is_question {
@@ -799,19 +839,40 @@ fn questions(
             } else {
                 (None, None, None)
             };
-            let keeps = !is_found
-                && same(Some(question_column))
-                && same(columns.answer_column)
-                && same(columns.comment_column);
-            if !keeps {
+            let repeated = !moved && same(Some(question_column));
+            let keeps = |chosen: Option<u32>, suggested: Option<u32>, used: Option<u32>| {
+                repeated && chosen != suggested && same(used)
+            };
+            let used = columns;
+            if !keeps(
+                layout.answer_column,
+                suggested.answer_column,
+                used.answer_column,
+            ) {
                 columns.answer_column = answer;
+            }
+            if !keeps(
+                layout.comment_column,
+                suggested.comment_column,
+                used.comment_column,
+            ) {
                 columns.comment_column = comment;
             }
-            let section_column = if !is_found && same(columns.section_column) {
-                columns.section_column
-            } else {
-                named
-            };
+            let by_hand = keeps(
+                layout.section_column,
+                suggested.section_column,
+                used.section_column,
+            );
+            let section_column = if by_hand { used.section_column } else { named };
+            // A column chosen by hand may be one found for something else.
+            if section_column.is_some() && columns.answer_column == section_column {
+                columns.answer_column = None;
+            }
+            if columns.answer_column.is_none()
+                || [columns.answer_column, section_column].contains(&columns.comment_column)
+            {
+                columns.comment_column = None;
+            }
             if section_column != columns.section_column {
                 section = None;
             }
@@ -894,6 +955,10 @@ mod tests {
         assert_eq!(
             places("Question,Status,Follow-up question,Answer\nIs it encrypted?,,Which?,\n"),
             [(0, 0, None)]
+        );
+        assert_eq!(
+            places("Security questions\nNo.,Question,Answer\n1,A?,\nQuestion,Answer\nB?,\n"),
+            [(3, 1, Some(2)), (5, 0, Some(1))]
         );
         assert_eq!(
             places("Question,Response due,Not applicable\nA?,,\n\u{feff},,\n"),
@@ -1107,6 +1172,14 @@ mod tests {
             name: name.into(),
             layout,
         };
+        // Choosing the section by hand does not open the customer's text to an answer.
+        let again =
+            "Area,Question,Vendor response\nx,A?,\nArea,Question,Vendor response\ny,B?,Text\n";
+        let mut by_hand = preview(again.into()).unwrap()[0].layout;
+        by_hand.section_column = Some(0);
+        let by_hand = parse_chosen(again.into(), &[choose("", by_hand)]).unwrap();
+        assert_eq!(by_hand[1].section.as_deref(), Some("y"));
+        assert!(by_hand[0].spot.is_some() && by_hand[1].spot.is_none());
         assert_eq!(
             parse_chosen(
                 book.clone(),
