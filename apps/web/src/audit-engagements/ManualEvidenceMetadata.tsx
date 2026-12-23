@@ -10,7 +10,7 @@ import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, InlineFacts, TightStack } from "../ui/layout";
 import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 
-/** Selected manual evidence in an engagement. The stored file downloads only for who reaches the document library. */
+/** Selected manual evidence in an engagement. Its download link shows only to people who reach the document library. */
 export default function ManualEvidenceMetadata({ evidence, canDownload }: { evidence: ManualEvidence; canDownload: boolean }) {
   const { t: auditT } = useTranslation("audit-engagements");
   return (
