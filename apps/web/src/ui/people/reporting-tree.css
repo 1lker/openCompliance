@@ -100,6 +100,8 @@
   font-size: var(--text-supporting-size);
   max-inline-size: 100%;
 }
+/* The team colour names a department, so a card without one says so in the quiet ink. */
+.org-department[data-empty="true"] { color: var(--color-text-secondary); }
 
 .org-menu { position: absolute; inset-block-start: var(--spacing-1); inset-inline-end: var(--spacing-1); }
 .org-fold {
@@ -225,7 +227,7 @@
   padding: var(--spacing-4);
   margin-top: var(--spacing-4);
   background: var(--color-background-body);
-  border: var(--border-width) dashed var(--color-border-emphasized);
+  border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
 }
 .org-unassigned strong { color: var(--color-text-secondary); font-size: var(--text-supporting-size); }

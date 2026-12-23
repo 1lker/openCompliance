@@ -249,10 +249,10 @@ pub const CATALOG: [CatalogRule; 10] = [
         how_to_fix: "Verify DNS for custom domains, provision a Let's Encrypt or custom TLS certificate under Domain management > HTTPS, and enable Force HTTPS for each listed site.",
         versions: &[RuleVersion {
             version: SITE_HTTPS_ENFORCED.version,
-            checks: "Lists every site of the Netlify team and verifies that each active in-scope site has ssl enabled, force_ssl enabled, and an https:// ssl_url when reported.",
+            checks: "Lists every site of the Netlify team and verifies that each active in-scope site has ssl enabled, force_ssl enabled, and an https:// ssl_url.",
             passes_when: "The site list was read in full, at least one active site is in scope, and every active in-scope site reports ssl: true and force_ssl: true with an https:// ssl_url.",
             fails_when: "Any active in-scope site reports ssl: false, force_ssl: false, or a non-HTTPS ssl_url.",
-            insufficient_when: "The site list could not be read in full or an active in-scope site omits ssl or force_ssl.",
+            insufficient_when: "The site list could not be read in full or an active in-scope site omits ssl, force_ssl or ssl_url.",
             ..RuleVersion::BASE
         }],
     },
@@ -3083,21 +3083,25 @@ fn evaluate_site_https(workspace: &str, inputs: &Inputs, started_at: DateTime<Ut
         if !site.is_active() {
             continue;
         }
-        let ssl_url_ok = site
+        let https_url = site
             .ssl_url
             .as_deref()
             .map(str::trim)
             .filter(|url| !url.is_empty())
-            .is_none_or(|url| url.to_ascii_lowercase().starts_with("https://"));
+            .map(|url| url.to_ascii_lowercase().starts_with("https://"));
         let (status, reason) = match (site.ssl, site.force_ssl) {
             (Some(false), _) => (SiteHttpsStatus::Failed, "SSL/TLS is disabled (ssl: false)."),
             (_, Some(false)) => (
                 SiteHttpsStatus::Failed,
                 "Force HTTPS redirection is disabled (force_ssl: false).",
             ),
-            (Some(true), Some(true)) if !ssl_url_ok => {
+            (Some(true), Some(true)) if https_url == Some(false) => {
                 (SiteHttpsStatus::Failed, "ssl_url does not use https://.")
             }
+            (Some(true), Some(true)) if https_url.is_none() => (
+                SiteHttpsStatus::Undecided,
+                "Netlify omitted ssl_url for this site.",
+            ),
             (Some(true), Some(true)) => (
                 SiteHttpsStatus::Passed,
                 "HTTPS and Force HTTPS are enabled.",

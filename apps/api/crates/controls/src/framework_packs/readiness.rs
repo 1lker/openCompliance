@@ -74,7 +74,7 @@ use crate::{
             item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_schedule::{
-            Freshness, FreshnessState, OnDay, control_test_rules, current_tests_cte,
+            Freshness, FreshnessState, OnDay, already_said, control_test_rules, current_tests_cte,
             freshness_join_on, period_answer_on, recorded_test_results,
         },
         policies::links::{self as policy_links, PolicyStanding},
@@ -930,8 +930,10 @@ async fn finish_batch(
                               WHERE (linked.workspace_id, linked.control_id, linked.control_revision, linked.check_id)
                                   = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
                                 AND ($4::timestamptz IS NULL OR linked.linked_at < $4)
+                                AND {already_said}
                           )
                     ), '[]'::jsonb)",
+            already_said = already_said("own", "linked"),
             self_reported = self_reported_json("link.workspace_id", "link.check_id"),
             not_reported = check_not_reported(
                 "link.workspace_id",

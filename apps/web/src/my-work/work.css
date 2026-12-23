@@ -331,6 +331,11 @@
     grid-template-columns: minmax(0, 1fr) auto var(--size-element-md);
   }
 
+  /* "No owner" is words, not an avatar, so it takes the next line instead of the avatar's narrow column. */
+  .work-list .oc-list-row-head:has(.work-unassigned) {
+    grid-template-areas: "title title menu" "kind date date" "owner owner owner";
+  }
+
   .work-date {
     white-space: normal;
   }
@@ -386,6 +391,11 @@
   .work-unassigned {
     grid-area: owner;
     justify-self: center;
+  }
+
+  .work-unassigned {
+    justify-self: start;
+    padding-inline-start: calc(var(--spacing-7) + var(--spacing-3));
   }
 
   .work-list .oc-row-hover-actions {

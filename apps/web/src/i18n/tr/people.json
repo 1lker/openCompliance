@@ -33,6 +33,7 @@
     "couldNotLoadDevices": "Cihazlar yüklenemedi.",
     "clearFilters": "Filtreleri temizle",
     "noDevicesMatchTheFilters": "Filtrelerle eşleşen cihaz yok.",
+    "emptyTitle": "Henüz cihaz yok",
     "connectDevices": "<connection>Entegrasyonlar</connection> sayfasından Fleet, Intune, Jamf Pro, Kandji veya JumpCloud bağlantısını kurun. Her kişinin cihazları, cihaz yönetim sisteminin bildirdiği disk şifreleme durumuyla birlikte burada görünür.",
     "devices": "Cihazlar",
     "devicePages": "Cihaz sayfaları",
@@ -209,6 +210,7 @@
     "loading": "Yeni çalışanlar yükleniyor",
     "couldNotLoad": "Yeni çalışanlar yüklenemedi.",
     "noMatch": "Filtrelerle eşleşen yeni çalışan yok.",
+    "emptyTitle": "Henüz yeni çalışan yok",
     "empty": "Kişi kaynağınıza yeni biri katıldığında, işe giriş kontrol listesiyle birlikte burada görünür. Zaten çalışmakta olanlar listelenmez.",
     "pages": "Yeni çalışan sayfaları",
     "loadingOne": "Yeni çalışan yükleniyor",
@@ -708,6 +710,7 @@
     "loadingTrainings": "Eğitimler yükleniyor",
     "couldNotLoadTrainings": "Eğitimler yüklenemedi.",
     "newTraining": "Yeni eğitim",
+    "emptyTitle": "Henüz eğitim yok",
     "emptyTrainings": "Hazır bir eğitim seçin veya metin, bağlantı, video ya da dosya ekleyin ve eğitimi İşlerim bölümünde tamamlamaları için kişilere, gruplara veya herkese atayın.",
     "couldNotRefreshTrainings": "Eğitimler yenilenemedi.",
     "trainings": "Eğitimler"
