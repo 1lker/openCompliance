@@ -49658,7 +49658,8 @@ export interface components {
             addedBy: components["schemas"]["PersonRef"];
             /**
              * Format: date-time
-             * @description Since when reads are compared with the one before; null until the first.
+             * @description The read every signal known now has been compared with since; null while the last read is
+             *     the first of one of them.
              */
             comparedSince: string | null;
             domain: string;

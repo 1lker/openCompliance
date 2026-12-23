@@ -269,10 +269,43 @@ async fn the_schedule_tells_of_a_change_once() {
                 .all(|change| change["open"] == false),
             "{again}"
         );
+        a_first_read_is_not_a_comparison(&s).await;
         only_a_public_website_is_listed(&s).await;
         a_large_register_does_not_hold_up_another_workspace(&s, &vendor).await;
+
+        // A restored copy contacts nobody until someone confirms it.
+        sqlx::query(
+            "INSERT INTO installation_identity (id, mode, restored_from_backup_at)
+             VALUES (true, 'unconfirmed', now())",
+        )
+        .execute(&s.fx.pool)
+        .await
+        .unwrap();
+        let reads = s.reader.reads.load(Ordering::SeqCst);
+        s.scheduled(&vendor).await;
+        assert_eq!(s.reader.reads.load(Ordering::SeqCst), reads);
     })
     .await;
+}
+
+/// The vendor is not said to be unchanged for a time in which a signal had no earlier read.
+async fn a_first_read_is_not_a_comparison(s: &Signals) {
+    let vendor =
+        s.fx.create("signals-compared", "Proseware", "none", "none")
+            .await;
+    let find = |breaches| *s.reader.found.lock().unwrap() = Some((SignalState::Met, breaches));
+    find(None);
+    let (_, first) = s.add(&vendor, "proseware.example").await;
+    assert_eq!(first["domains"][0]["comparedSince"], Value::Null, "{first}");
+    let listed = Some(vec![notice("Old breach", "2026-02-01T00:00:00Z")]);
+    // The catalogue answers for the first time on the second of these reads.
+    for (breaches, is_compared) in [(None, true), (listed.clone(), false), (listed, true)] {
+        find(breaches);
+        assert_eq!(s.scheduled(&vendor).await.0, Vec::<Value>::new());
+        let (_, body) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
+        let since = &body["domains"][0]["comparedSince"];
+        assert_eq!(since.is_string(), is_compared, "{body}");
+    }
 }
 
 /// The name of a host inside somebody's network never leaves it, and a corrected website takes

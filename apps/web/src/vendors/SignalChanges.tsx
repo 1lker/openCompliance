@@ -30,9 +30,11 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
   const open = changes.filter((change) => change.open);
   const past = changes.filter((change) => !change.open);
   const shown = [...open, ...(showsAll ? past : past.slice(0, PAST_SHOWN))];
-  // The first read only sets what later ones are compared with, so nothing is said of the time before it.
+  // A signal's first read only sets what later ones are compared with, so nothing is said of the time before it, nor of
+  // the time after the last read.
   const since = domains.every((domain) => domain.comparedSince)
     ? domains.flatMap((domain) => domain.comparedSince ?? []).sort().at(-1) : undefined;
+  const lastRead = domains.flatMap((domain) => domain.signals?.readAt ?? []).sort().at(0);
   const headingId = useId();
   // The button that was pressed goes away, so its focus moves to the region's heading, once the heading row that is
   // drawn without the button stands.
@@ -48,6 +50,7 @@ export function SignalChanges({ changes, domains, isMarking, onSeen }: {
     return (
       <InlineFacts items={[
         since ? <>{t("signalChanges.noneSince")} <DateText value={since} /></> : t("signalChanges.notCompared"),
+        since && lastRead && <>{t("signalChanges.lastRead")} <DateText value={lastRead} /></>,
         isUnread && t("signalChanges.someUnread"),
       ]} />
     );

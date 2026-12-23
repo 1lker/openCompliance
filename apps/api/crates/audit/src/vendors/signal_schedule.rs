@@ -224,13 +224,27 @@ async fn claim(connection: &mut PgConnection) -> Result<Vec<Due>, sqlx::Error> {
     .await
 }
 
+/// Whether this is a restored or drill copy, which must contact nobody. Asked again right before
+/// each contact: the copy can be recognised as one after the domains were claimed.
+async fn is_paused(pool: &PgPool) -> Result<bool, AppError> {
+    installation_identity::is_paused(pool)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
 async fn read_one(
     pool: &PgPool,
     reader: &Arc<dyn PublicSignalReader>,
     schedule: SignalSchedule,
     due: &Due,
 ) -> Result<(), AppError> {
+    if is_paused(pool).await? {
+        return Ok(());
+    }
     let signals = reader.read(&due.domain).await;
+    if is_paused(pool).await? {
+        return Ok(());
+    }
     let pages = read_pages(reader, due, &signals).await;
 
     let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
@@ -319,6 +333,10 @@ async fn list_websites(
         .for_each_concurrent(
             READS_AT_ONCE,
             |(workspace, vendor_id, website)| async move {
+                // Looking the address up is a contact too; without an answer the copy counts as paused.
+                if is_paused(pool).await.unwrap_or(true) {
+                    return;
+                }
                 let Some(domain) = public_domain(reader, &website).await else {
                     return;
                 };

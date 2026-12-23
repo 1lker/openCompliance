@@ -84,7 +84,8 @@ pub struct VendorSignalDomain {
     /// When the schedule reads it next; null when it is not read on a schedule.
     #[schema(required = true)]
     next_read_at: Option<DateTime<Utc>>,
-    /// Since when reads are compared with the one before; null until the first.
+    /// The read every signal known now has been compared with since; null while the last read is
+    /// the first of one of them.
     #[schema(required = true)]
     compared_since: Option<DateTime<Utc>>,
 }
@@ -281,7 +282,7 @@ async fn domains(
 ) -> Result<Vec<VendorSignalDomain>, AppError> {
     let sql = format!(
         "SELECT d.domain, d.added_at, {added_by} AS added_by, d.signals, d.next_read_at,
-                d.compared_since
+                CASE WHEN d.compared_since < d.read_at THEN d.compared_since END AS compared_since
          FROM vendor_signal_domains d
          WHERE (d.workspace_id, d.vendor_id) = ($1, $2)
          ORDER BY d.added_at, d.domain",
@@ -472,21 +473,27 @@ pub(super) async fn store_read(
         return Ok(None);
     };
     let signals = &signals.storable();
+    let before = known.map(|known| known.0);
     let known = signal_changes::record(
         &mut *connection,
         workspace,
         vendor_id,
         domain,
-        known.map(|known| known.0),
+        before.clone(),
         signals,
         pages,
     )
     .await?;
     let is_loss_open = known.has_open_loss();
+    let is_baseline = known.has_more_than(&before.unwrap_or_default());
     sqlx::query(
         "UPDATE vendor_signal_domains
          SET read_at = $4, reader_version = $6, known_signals = $7,
-             compared_since = CASE WHEN $7::jsonb IS NOT NULL THEN COALESCE(compared_since, $4) END,
+             -- A signal read for the first time has nothing before it, so the comparison of them
+             -- all starts at this read.
+             compared_since = CASE WHEN $7::jsonb IS NULL THEN NULL
+                                   WHEN $10 OR compared_since IS NULL THEN $4
+                                   ELSE compared_since END,
              -- On the schedule, a loss is read again soon to confirm it, whoever's read found it.
              next_read_at = CASE WHEN $8 AND next_read_at IS NOT NULL THEN LEAST(next_read_at,
                  statement_timestamp() + make_interval(secs => $9)) ELSE next_read_at END,
@@ -509,6 +516,7 @@ pub(super) async fn store_read(
     .bind((!known.is_empty()).then_some(sqlx::types::Json(known)))
     .bind(is_loss_open)
     .bind(CONFIRM_SECONDS)
+    .bind(is_baseline)
     .execute(connection)
     .await
     .map_err(errors::database_input)?;

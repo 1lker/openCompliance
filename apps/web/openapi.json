@@ -221188,7 +221188,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Since when reads are compared with the one before; null until the first."
+            "description": "The read every signal known now has been compared with since; null while the last read is\nthe first of one of them."
           },
           "domain": {
             "type": "string"

@@ -202,6 +202,20 @@ impl Known {
             && self.pages.is_empty()
     }
 
+    /// Whether a signal is known that `before` did not know, so nothing was compared for it yet.
+    pub(super) fn has_more_than(&self, before: &Self) -> bool {
+        self.email
+            .keys()
+            .any(|test| !before.email.contains_key(test))
+            || self.tls.is_some() && before.tls.is_none()
+            || self.security_txt.is_some() && before.security_txt.is_none()
+            || self.breaches.is_some() && before.breaches.is_none()
+            || self
+                .pages
+                .keys()
+                .any(|page| !before.pages.contains_key(page))
+    }
+
     /// Whether a signal was found lost and waits for a later read to confirm it.
     pub(super) fn has_open_loss(&self) -> bool {
         [self.tls, self.security_txt]
