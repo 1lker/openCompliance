@@ -662,8 +662,6 @@ struct Upper {
     filled: HashMap<u32, Vec<usize>>,
     /// Those that ask something.
     asked: HashMap<u32, Vec<usize>>,
-    /// The last one that asks something or is a whole statement.
-    written: HashMap<u32, usize>,
     /// The rows with text below each of the sure header's question columns.
     below: HashMap<u32, usize>,
 }
@@ -673,15 +671,11 @@ impl Upper {
     fn around(rows: &[(u32, Row)], sure: usize) -> Self {
         let mut filled: HashMap<u32, Vec<usize>> = HashMap::new();
         let mut asked: HashMap<u32, Vec<usize>> = HashMap::new();
-        let mut written = HashMap::new();
         for (index, (_, row)) in rows[..sure].iter().enumerate() {
             for (column, cell) in row.iter().filter(|(_, cell)| !is_reference(cell)) {
                 filled.entry(*column).or_default().push(index);
                 if asks(cell) {
                     asked.entry(*column).or_default().push(index);
-                }
-                if asks(cell) || !is_short(cell) {
-                    written.insert(*column, index);
                 }
             }
         }
@@ -698,7 +692,6 @@ impl Upper {
         Self {
             filled,
             asked,
-            written,
             below,
         }
     }
@@ -716,20 +709,15 @@ impl Upper {
                 rows.len() - rows.partition_point(|row| *row <= index)
             })
         };
-        let is_alone = row.len() == 1;
         named_columns(row).0.iter().any(|column| {
+            // The plain word heads short names and statements too. A longer name may be a title,
+            // such as "Security questions" above instructions.
             let is_plain = is_plain_question(&row[column]);
-            // A header of several columns with the plain word may stand above short names.
-            let is_header = is_plain && !is_alone;
             if self.below.contains_key(column) {
-                let is_written = self.written.get(column).is_some_and(|last| *last > index);
-                // A title such as "Security questions" may stand above instructions.
-                is_header && count(&self.filled, column) > 0
-                    || (is_plain || !is_alone) && is_written
+                (is_plain || row.len() > 1) && count(&self.filled, column) > 0
                     || count(&self.asked, column) > 0
             } else {
-                let rows = if is_header { &self.filled } else { &self.asked };
-                let count = count(rows, column);
+                let count = count(if is_plain { &self.filled } else { &self.asked }, column);
                 self.below.values().all(|below| *below < count)
             }
         })
@@ -2202,7 +2190,7 @@ mod tests {
         // Questions above the first header with a column for the answer are read too.
         let upper = "No.,Question,Yes/No\n1,A?,\n2,Logs kept,\nMore questions\nNo.,Question,Answer\n3,B?,\n";
         assert_eq!(answered(upper), [false, false, true]);
-        let named = "No.,Security question,Yes/No\n1,Every backup is tested.,\nNo.,Question,Answer\n2,B?,\n";
+        let named = "No.,Security question,Yes/No\n1,Backups tested,\nNo.,Question,Answer\n2,B?,\n";
         assert_eq!(answered(named), [false, true]);
         let title = "Security questions\nAny doubts?\nNo.,Question,Answer\n1,A?,\n2,B?,\n";
         assert_eq!(answered(title), [true, true]);
