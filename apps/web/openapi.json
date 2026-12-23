@@ -165796,6 +165796,7 @@
           "deactivatedAt",
           "identityLinked",
           "codeExpiresAt",
+          "invitationIssued",
           "lastSignedInAt",
           "exampleRoster",
           "standing"
@@ -165837,6 +165838,10 @@
           },
           "identityLinked": {
             "type": "boolean"
+          },
+          "invitationIssued": {
+            "type": "boolean",
+            "description": "Whether an invitation or sign-in link was ever issued since the membership began. False for\na member a directory or an identity subject provisioned, whom nobody invited."
           },
           "lastSignedInAt": {
             "type": [

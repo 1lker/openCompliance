@@ -33634,6 +33634,11 @@ export interface components {
             /** @description A member of the example roster: role, sign-in code and membership cannot be changed. */
             exampleRoster: boolean;
             identityLinked: boolean;
+            /**
+             * @description Whether an invitation or sign-in link was ever issued since the membership began. False for
+             *     a member a directory or an identity subject provisioned, whom nobody invited.
+             */
+            invitationIssued: boolean;
             /** Format: date-time */
             lastSignedInAt: string | null;
             memberId: string;
