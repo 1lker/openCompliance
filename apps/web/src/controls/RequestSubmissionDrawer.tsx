@@ -11,7 +11,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import { awaitsSubmission, readEvidenceRequest, submissionIds, submitEvidenceRequest, type EvidenceChoice, type EvidenceRequest,
   type SubmissionIds } from "./evidenceRequestTransport";
-import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
+import { uploadFailureMessages } from "../evidence-documents/uploadText";
 
 type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; request: EvidenceRequest };
 

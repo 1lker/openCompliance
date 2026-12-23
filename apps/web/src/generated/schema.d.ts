@@ -42515,8 +42515,8 @@ export interface components {
         /** @enum {string} */
         ReportedVerdict: "pass" | "fail";
         /**
-         * @description What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer
-         *     reads the subscription or project.
+         * @description What keeps a repository out of scope: a member's decision. Without one, the subscription, project,
+         *     email domain or account is no longer read.
          */
         RepositoryOutOfScope: {
             decidedBy: components["schemas"]["PersonRef"] | null;
@@ -47698,7 +47698,8 @@ export interface components {
             /**
              * @description Present and true when the result no longer counts: it passed and is too old or its source was
              *     disconnected, turned off or set up again since, or, whatever it says, its repository was taken
-             *     out of scope or its subscription or project is no longer read. It counts under no result.
+             *     out of scope or its subscription, project, email domain or account is no
+             *     longer read. It counts under no result.
              */
             lapsed?: boolean;
             /**
@@ -83127,7 +83128,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out */
+            /** @description The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one whose result a check linked to the current revision already gives is left out */
             200: {
                 headers: {
                     [name: string]: unknown;
