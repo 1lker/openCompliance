@@ -186,6 +186,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A connector's page opens with one sentence and a bar: how many tests failed or have insufficient evidence, what the last
   run could not read, and when the next run is. The tests follow by result, those that need work first, and a failed
   test names what failed. The list of connectors opens with a bar that filters it.
+  GitHub's page counts each test once over all repositories, change approval included, and a repository's own results are
+  one press away.
+  On the pages of GitHub, Azure and Google Cloud a test no longer stands under Passed while a selected repository, a
+  configured subscription or a configured project has no result for it, so some tests can stop reading "Passed" there.
 - The Trust Center of a new workspace starts closed and opens when you choose **Publish Trust Center**. Migration
   `0605_trust_center_starts_closed` keeps the page of every workspace in use as it is, so the update closes no page that
   is public now.
@@ -215,10 +219,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
   withdrawal is refused with `framework_status_undecided`. A framework that is not active loses the status with its
   document, so it doesn't read "Compliant" when it is activated again.
-  GitHub's page counts each test once over all repositories, change approval included, and a repository's own results are
-  one press away.
-  On the pages of GitHub, Azure and Google Cloud a test no longer stands under Passed while a selected repository, a
-  configured subscription or a configured project has no result for it, so some tests can stop reading "Passed" there.
 - More people can open Home at the same time. The server opens up to 20 database connections instead of 5, and a
   request that still gets none after about 8 seconds answers `503 server_busy` instead of `500 access_unavailable`. In a
   large workspace that can still happen when many people open Home at the same moment. A database that admits fewer
@@ -230,6 +230,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   each of them. In the app, service accounts, members with a custom role, and accounts with a warning, with high access
   or with a role whose name reads like it are still decided on their own. For scripts:
   `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
+- Home and Frameworks load faster in a workspace whose controls share tests with many results.
 
 ## 0.2.0 (2026-12-23)
 
