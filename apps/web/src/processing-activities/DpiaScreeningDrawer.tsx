@@ -121,7 +121,7 @@ function validateScreening(
     if (!draft.singleOperator) {
       errors.approverMemberId = "processing.seekApproval";
     }
-  } else if (!singleOperatorWorkspace) {
+  } else if (!singleOperatorWorkspace && draft.outcome === "not_required") {
     const approverId = draft.approverMemberId.trim();
     if (approverId && approverId === selfMemberId) {
       errors.approverMemberId = processingActivityErrorKeys.independent_approver_required;
@@ -172,7 +172,7 @@ function DpiaScreeningDrawer({
   const detailReady = !needsDetail || detailQuery.detail !== undefined;
   const resolvedActivity = detailQuery.detail?.activity ?? activity;
   const resolvedScreening =
-    latestScreening !== undefined ? latestScreening : (detailQuery.detail?.latestScreening ?? null);
+    latestScreening !== undefined ? latestScreening : (detailQuery.detail?.waitingScreening ?? detailQuery.detail?.latestScreening ?? null);
 
   const formResetKey = isOpen && detailReady
     ? `${resolvedActivity.id}:${resolvedActivity.revision}:${resolvedScreening?.id ?? "none"}:${access.memberId}`
@@ -270,6 +270,8 @@ function DpiaScreeningDrawer({
 
   const requiresOverride = resolvedActivity.specialCategories && resolvedActivity.largeScale;
   const overrideNeededNow = requiresOverride && draft.outcome === "not_required";
+  // Nothing is skipped when a DPIA is required, so only the other outcome goes to an approver.
+  const sending = !singleOperatorWorkspace && draft.outcome === "not_required" && Boolean(draft.approverMemberId.trim());
   const soloOverride = overrideNeededNow && singleOperatorWorkspace;
   const selectedCriteriaCount = DPIA_SCREENING_QUESTION_KEYS.filter((key) => draft.answers[key]).length;
   const canOpenMembers = !lacksViewCapability(access, "members");
@@ -303,9 +305,9 @@ function DpiaScreeningDrawer({
       reason: draft.reason.trim() || null,
       approverMemberId: soloOverride
         ? access.memberId
-        : singleOperatorWorkspace
-          ? null
-          : (draft.approverMemberId.trim() || null),
+        : sending
+          ? draft.approverMemberId.trim()
+          : null,
       ...(soloOverride ? { singleOperator: true } : {}),
     };
 
@@ -326,7 +328,7 @@ function DpiaScreeningDrawer({
       });
       if (controller.signal.aborted) return;
       requestTracker.current = null;
-      toast.done(t("processing.screeningSaved"));
+      toast.done(t(result.screening.awaitingApproval ? "approval.sent" : "processing.screeningSaved"));
       onSaved?.(result.activity);
       onClose();
     } catch (failure) {
@@ -361,7 +363,7 @@ function DpiaScreeningDrawer({
       onClose={onClose}
       onSubmit={() => void submit()}
       cancelLabel={t("actions.cancel")}
-      submitLabel={t("processing.saveScreening")}
+      submitLabel={t(sending ? "approval.send" : "processing.saveScreening")}
       isSubmitting={busy}
       isSubmitDisabled={!detailReady}
       isDirty={dirty}
@@ -514,14 +516,12 @@ function DpiaScreeningDrawer({
                 }}
               />
             </ContentStack>
-          ) : !singleOperatorWorkspace ? (
+          ) : !singleOperatorWorkspace && draft.outcome === "not_required" ? (
             <DpiaApproverPicker
               approvers={approvers}
               label={t("processing.approver")}
               description={
-                overrideNeededNow
-                  ? t("processing.overrideApproverHint")
-                  : t("processing.screeningApproverHint")
+                t("approval.approverHint")
               }
               value={draft.approverMemberId}
               onChange={(memberId) => {

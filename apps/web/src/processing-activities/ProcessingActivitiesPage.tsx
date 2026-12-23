@@ -79,7 +79,6 @@ import {
   REVIEW_STATES,
   dpiaStatusKeys,
   legalBasisKeys,
-  matchingCurrentDpia,
   processingActivityErrorKey,
   processingActivityStatusKeys,
   processingRoleKeys,
@@ -91,6 +90,7 @@ import {
   type ProcessingActivitySummary,
   type ProcessingRole,
   type ReviewState,
+  editableDpia,
 } from "./types";
 
 type ActiveOverlay =
@@ -622,7 +622,7 @@ export default function ProcessingActivitiesPage({
           <DpiaScreeningDrawer
             access={access}
             activity={active.detail?.activity ?? active.activity}
-            latestScreening={active.detail ? active.detail.latestScreening : undefined}
+            latestScreening={active.detail ? active.detail.waitingScreening ?? active.detail.latestScreening : undefined}
             onClose={() => setOverlay(null)}
             onSaved={() => {
               setOverlay(null);
@@ -640,7 +640,7 @@ export default function ProcessingActivitiesPage({
             activity={active.detail?.activity ?? active.activity}
             latestDpia={
               active.detail
-                ? matchingCurrentDpia(active.detail.latestScreening, active.detail.latestDpia)
+                ? editableDpia(active.detail)
                 : undefined
             }
             onClose={() => setOverlay(null)}

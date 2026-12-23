@@ -29,6 +29,14 @@ pub(super) fn routes() -> ApiRoutes {
             )),
         )
         .route(
+            "/privacy-assessments/approval",
+            route_guard::post(
+                Members(processing_activities::DPIA_APPROVERS),
+                processing_activities::approvals::approve,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/privacy-assessments/options",
             route_guard::get(
                 Members(MANAGE_PROGRAM),

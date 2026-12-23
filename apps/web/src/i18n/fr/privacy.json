@@ -38,7 +38,7 @@
     "vendor": "Fournisseur importateur",
     "owner": "Responsable",
     "status": "État du flux de travail",
-    "statusHelp": "Enregistrez un brouillon au fil de votre travail. L’approbation consigne une décision interne.",
+    "statusHelp": "Enregistrez un brouillon au fil de votre travail. « En cours d’examen » avec un approbateur lui envoie l’analyse.",
     "parties": "Détails du transfert",
     "exporter": "Exportateur de données",
     "importer": "Importateur de données",
@@ -130,8 +130,30 @@
       "risksHigh_other": "{{value}} risques pour les personnes enregistrés, {{high}} de gravité élevée.",
       "risksNoneHigh_one": "{{value}} risque pour les personnes enregistré, sans gravité élevée.",
       "risksNoneHigh_many": "{{value}} risques pour les personnes enregistrés, aucun de gravité élevée.",
-      "risksNoneHigh_other": "{{value}} risques pour les personnes enregistrés, aucun de gravité élevée."
+      "risksNoneHigh_other": "{{value}} risques pour les personnes enregistrés, aucun de gravité élevée.",
+      "waits": "Cette analyse attend l’approbation de {{name}}.",
+      "proposedDecision": "Décision proposée",
+      "enteredForApprover": "{{name}} a saisi l’approbation au nom de l’approbateur."
     }
+  },
+  "approval": {
+    "approve": "Approuver",
+    "approved": "Approbation enregistrée",
+    "confirmTitle": "Approuver cette décision ?",
+    "confirmHint": "Votre approbation de « {{decision}} » sera enregistrée à votre nom, à la date d’aujourd’hui. En cas de désaccord, enregistrez plutôt une nouvelle version.",
+    "changed": "Cet enregistrement a changé depuis que vous l’avez ouvert. Rechargez la page et relisez-le avant d’approuver.",
+    "failed": "Impossible d’enregistrer votre approbation. Réessayez.",
+    "send": "Envoyer pour approbation",
+    "sent": "Envoyé pour approbation",
+    "sendHint": "Cette personne approuve depuis son propre compte. L’analyse doit être complète avant de lui être envoyée.",
+    "submittedBy": "Soumise par",
+    "screeningWaits": "Évaluation préalable à la DPIA en attente de {{name}}",
+    "dpiaWaits": "DPIA en attente de {{name}}",
+    "screeningSentEvent": "Évaluation préalable à la DPIA envoyée pour approbation · {{outcome}}",
+    "approverHint": "La personne approuve depuis son propre compte. D’ici là, l’enregistrement reste en attente.",
+    "notRequired": "L’activité a été réévaluée et ne nécessite plus de DPIA : il n’y a rien à approuver.",
+    "screeningChanged": "L’activité a été réévaluée après l’envoi de cette DPIA. Enregistrez une nouvelle DPIA et envoyez-la pour approbation.",
+    "vendorEnded": "La relation avec ce fournisseur a pris fin : cette évaluation ne peut plus être approuvée."
   },
   "aiDraft": {
     "action": "Rédiger une réponse",
@@ -369,7 +391,6 @@
     "approveAlone": "Approuver sans approbateur indépendant",
     "approveAloneHint": "La fiche DPIA indiquera qu’aucun approbateur indépendant n’est intervenu.",
     "approver": "Approbateur",
-    "approverHint": "Un autre opérateur actif valide cette décision de DPIA.",
     "outcomeHint": {
       "required": "Réalisez une analyse d’impact relative à la protection des données (GDPR art. 35).",
       "not_required": "Notez pourquoi ce traitement est peu susceptible de créer un risque élevé."
@@ -395,8 +416,6 @@
     "reasonHint": "Motif de la décision d’évaluation préalable.",
     "askAdminScreening": "La décision de ne pas réaliser de DPIA pour un traitement à grande échelle de données sensibles doit être approuvée. Demandez à un administrateur d’ajouter un autre opérateur pour une approbation indépendante ou confirmez ci-dessous.",
     "approveScreeningAloneHint": "La fiche d’évaluation préalable indique l’absence d’approbateur indépendant.",
-    "overrideApproverHint": "Autre opérateur actif confirmant qu’aucune DPIA n’est nécessaire.",
-    "screeningApproverHint": "Autre opérateur actif ayant examiné ou approuvé cette décision d’évaluation préalable.",
     "retiredSuccess": "Activité de traitement retirée.",
     "reactivatedSuccess": "Activité de traitement réactivée.",
     "retireFailed": "Impossible de retirer l’activité de traitement. Réessayez.",
@@ -858,6 +877,7 @@
       "stale": "L’évaluation préalable de la DPIA ne correspond plus à l’activité.",
       "unscreened": "L’évaluation préalable de la DPIA manque.",
       "dpiaRequired": "Une DPIA est requise et n’est pas encore approuvée.",
+      "dpiaWaits": "La décision de DPIA attend l’approbation de {{name}}.",
       "dpiaRejected": "La DPIA a été rejetée.",
       "dpiaConsult": "La DPIA demande de consulter l’autorité de contrôle.",
       "noLegalBasis": "Aucune base légale n’est enregistrée.",
