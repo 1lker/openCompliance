@@ -503,6 +503,18 @@ secret_files_problem() {
 
 compose() { (cd "$SRC" && docker compose "$@"); }
 
+# A tag such as main moves to the new image on every update and leaves the old one on the disk without a tag.
+# Called only once the new image runs, so a failed update removes nothing. The newest untagged image stays:
+# usually the version before, or after a failed update the one that never started. Any version can be pulled again.
+remove_replaced_images() {
+    local id
+    docker image ls -q --no-trunc --filter dangling=true \
+        --filter 'label=org.opencontainers.image.title=Open Compliance' | awk '!seen[$0]++' | tail -n +2 \
+        | while IFS= read -r id; do
+            docker image rm "$id" >/dev/null || log "could not remove the replaced image $id"
+        done
+}
+
 pull_image() {
     local attempt
     for attempt in 1 2 3 4 5 6; do
@@ -706,6 +718,7 @@ main() {
     [ "$OC_DEMO" = true ] || systemctl enable --quiet --now opencompliance-site.timer
     [ "$started" != unfinished ] || refuse_unfinished_restore
     [ "$started" = true ] || fail "Open Compliance did not start; see sudo opencompliance logs"
+    remove_replaced_images || log "could not list replaced images; see sudo docker system df"
     announce
 }
 
