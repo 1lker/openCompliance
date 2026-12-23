@@ -229,7 +229,14 @@ export default function UploadQuestionnaireDrawer({
     if (!isAsFound(sheet)) return undefined;
     if (sheet.preview.problem === "text_too_long") return t("questionnaires.fileTooLong");
     const count = sheet.preview.questionCount;
-    return count ? t("questionnaires.sheetQuestions", { count, value: formatInlineCount(count) }) : t("questionnaires.sheetEmpty");
+    if (!count) return t("questionnaires.sheetEmpty");
+    const without = sheet.preview.withoutCell;
+    // Counted for the columns as they were found; the record counts again for the ones chosen here.
+    const isCounted = !unfillable && without > 0 && sheet.answerColumn === (sheet.preview.answerColumn?.toString() ?? null);
+    return [
+      t("questionnaires.sheetQuestions", { count, value: formatInlineCount(count) }),
+      isCounted && t("questionnaires.sheetWithoutCell", { count: without, value: formatInlineCount(without) }),
+    ].filter(Boolean).join(" ");
   };
   const columnOptions = (preview: SheetPreview) => preview.columns.map(({ column, header, sample }) => ({
     value: column.toString(),

@@ -168,6 +168,7 @@ struct Rules {
     /// The columns that are not shown, from 0, both ends included.
     hidden_columns: Vec<(u32, u32)>,
     hidden_rows: HashSet<u32>,
+    is_protected: bool,
 }
 
 impl Rules {
@@ -219,6 +220,10 @@ impl Rules {
                             if let Some(row) = attribute(&element, "r") {
                                 rules.hidden_rows.insert(row.parse().ok()?);
                             }
+                        }
+                        "sheetProtection" => {
+                            rules.is_protected = attribute(&element, "sheet")
+                                .is_some_and(|sheet| matches!(sheet.as_str(), "1" | "true"));
                         }
                         "mergeCell" => {
                             ranges += 1;
@@ -573,9 +578,32 @@ pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Ve
             continue;
         };
         let question_rows: HashSet<u32> = spots.iter().map(|(_, spot)| spot.row).collect();
+        // In a protected sheet the customer leaves the cells to fill in open. Where every answer
+        // cell is closed, the protection says nothing about them.
+        let formats = lists
+            .book
+            .formats(&xml)
+            .filter(|_| rules.is_protected)
+            .filter(|formats| {
+                spots
+                    .iter()
+                    .any(|(_, spot)| !formats.is_locked(spot.row, spot.answer_column))
+            });
+        let is_closed = |row: u32, column: u32| {
+            formats
+                .as_ref()
+                .is_some_and(|formats| formats.is_locked(row, column))
+        };
+        let page = Page {
+            name: sheet,
+            rules: &rules,
+            texts: &texts,
+            question_rows: &question_rows,
+            is_closed: &is_closed,
+        };
         let mut found = Vec::new();
         for (index, spot) in spots {
-            let Some(asks) = ask(&mut lists, &rules, &texts, sheet, spot, &question_rows) else {
+            let Some(asks) = ask(&mut lists, &page, spot) else {
                 continue;
             };
             kept += asks.choices.iter().map(String::len).sum::<usize>();
@@ -619,16 +647,26 @@ fn can_fill_sheet<'a>(xml: &str, places: impl Iterator<Item = &'a AnswerPlace>) 
     fill_sheet(xml, &changes).is_some()
 }
 
-fn ask(
-    lists: &mut Lists<'_>,
-    rules: &Rules,
-    texts: &Cells,
-    sheet: &str,
-    spot: &Spot,
-    question_rows: &HashSet<u32>,
-) -> Option<Asked> {
+/// A sheet whose answer cells are looked for.
+struct Page<'a> {
+    name: &'a str,
+    rules: &'a Rules,
+    texts: &'a Cells,
+    question_rows: &'a HashSet<u32>,
+    /// Whether the customer closed the cell at a row and a column to changes.
+    is_closed: &'a dyn Fn(u32, u32) -> bool,
+}
+
+fn ask(lists: &mut Lists<'_>, page: &Page<'_>, spot: &Spot) -> Option<Asked> {
+    let Page {
+        name: sheet,
+        rules,
+        texts,
+        question_rows,
+        is_closed,
+    } = *page;
     let (row, column) = rules.shown_at(spot, spot.answer_column, question_rows)?;
-    if rules.has_formula(row, column) {
+    if rules.has_formula(row, column) || is_closed(row, column) {
         return None;
     }
     let mut choices = Vec::new();
@@ -663,6 +701,7 @@ fn ask(
             // A comment never replaces the customer's text; an answer says what it replaces.
             *at != (row, column)
                 && !rules.is_hidden(at.0, at.1)
+                && !is_closed(at.0, at.1)
                 && text(*at).is_none()
                 && !rules.has_formula(at.0, at.1)
                 && !rules.validations.iter().any(|validation| {

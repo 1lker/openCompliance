@@ -374,6 +374,8 @@ pub struct QuestionnaireSheetPreview {
     pub columns: Vec<QuestionnaireColumnPreview>,
     /// How many questions the found columns read.
     pub question_count: usize,
+    /// How many of them have no cell for their answer in the file, when it can be given back.
+    pub without_cell: usize,
     /// Why the sheet reads no questions.
     #[schema(required = true)]
     pub problem: Option<QuestionnaireSheetProblem>,
@@ -891,7 +893,29 @@ pub async fn preview(
     let keeps_files = state.evidence_store.is_some();
     let (sheets, file_problem) = tokio::task::spawn_blocking(move || {
         let problem = original::problem(&bytes, false, keeps_files);
-        parse::preview(bytes).map(|sheets| (sheets, problem))
+        let mut sheets = parse::preview(bytes.clone())?;
+        let found: Vec<_> = sheets
+            .iter_mut()
+            .flat_map(|sheet| std::mem::take(&mut sheet.found))
+            .collect();
+        let mut asked = if problem.is_none() {
+            workbook::locate(bytes, false, &found)
+        } else {
+            Vec::new()
+        }
+        .into_iter();
+        let sheets: Vec<_> = sheets
+            .into_iter()
+            .map(|sheet| {
+                let without_cell = asked
+                    .by_ref()
+                    .take(sheet.questions.unwrap_or(0))
+                    .filter(|asked| asked.place.is_none())
+                    .count();
+                (sheet, without_cell)
+            })
+            .collect();
+        Ok((sheets, problem))
     })
     .await
     .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?
@@ -901,7 +925,7 @@ pub async fn preview(
         file_problem,
         sheets: sheets
             .into_iter()
-            .map(|sheet| {
+            .map(|(sheet, without_cell)| {
                 let (question_count, problem) = match sheet.questions {
                     Ok(count) => (count, None),
                     Err(parse::ParseFailure::Unreadable) => {
@@ -930,6 +954,7 @@ pub async fn preview(
                         })
                         .collect(),
                     question_count,
+                    without_cell,
                     problem,
                     read_by_default: sheet.read_by_default,
                 }

@@ -69,6 +69,11 @@ function emptyTab(tab: QuestionTab, open: boolean): { title: string; description
   return { title: translate("questionnaires.noApproved"), description: translate("questionnaires.noApprovedHint") };
 }
 
+/** Whether the customer's file takes only the choice of an answer, as it has no cell for the text beside it. */
+function isTextLeftOut({ answerPlace, choice, answer }: SecurityQuestion): boolean {
+  return Boolean(answerPlace && !answerPlace.commentCell && choice && answer && choice !== answer);
+}
+
 /**
  * DESIGN.md pattern 1 (record detail) with pattern 11 (confirm): one questionnaire with the facts the person
  * answering needs (who sent it, when it is due, progress), its questions as list rows under To review, Unanswered
@@ -192,9 +197,10 @@ export default function QuestionnaireRecord({
   const hasFile = questionnaire.originalName !== null;
   /** Answers the customer's file gets, whole: approved, with a cell for the choice and for the text beside it. */
   const placed = questions.filter((question) => question.state === "approved" && question.answerPlace);
-  const written = placed.filter((question) => !question.choice || question.choice === question.answer || question.answerPlace?.commentCell).length;
+  const written = placed.filter((question) => !isTextLeftOut(question)).length;
   /** Questions whose answer has no sure cell in the customer's file. */
   const withoutCell = hasFile ? questions.filter((question) => !question.answerPlace).length : 0;
+  const withoutText = questions.filter(isTextLeftOut).length;
   const open = questionnaire.status === "open";
   const visitor = questionnaire.createdBy.id === TRUST_CENTER_ACTOR;
   const ready = questionnaire.questionCount > 0 && questionnaire.approvedCount === questionnaire.questionCount;
@@ -341,7 +347,7 @@ export default function QuestionnaireRecord({
     header: t("questionnaires.question"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (question) => {
-      const facts = [hasFile && !question.answerPlace && t("questionnaires.onlyCsv"),
+      const facts = [hasFile && !question.answerPlace && t("questionnaires.onlyCsv"), isTextLeftOut(question) && t("questionnaires.textOnlyCsv"),
       question.answerLanguage && question.state !== "approved"
         && t("questionnaires.answerLanguage", { language: languageName(question.answerLanguage) }),
       question.choice !== question.answer && question.choice && <bdi key="choice">{question.choice}</bdi>,
@@ -445,6 +451,7 @@ export default function QuestionnaireRecord({
                 <InlineFacts tone="body" items={[
                   <bdi key="name">{questionnaire.originalName}</bdi>,
                   withoutCell > 0 && t("questionnaires.onlyCsvCount", { count: withoutCell, value: formatInlineCount(withoutCell) }),
+                  withoutText > 0 && t("questionnaires.textOnlyCsvCount", { count: withoutText, value: formatInlineCount(withoutText) }),
                 ]} />
               )}
             </MetadataListItem>

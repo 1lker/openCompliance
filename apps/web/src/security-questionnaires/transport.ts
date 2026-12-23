@@ -122,7 +122,7 @@ function isSheetPreview(value: unknown): value is SheetPreview {
     && (value.commentColumn === null || isColumn(value.commentColumn))
     && Array.isArray(value.columns) && value.columns.every((column) => isRecord(column) && isColumn(column.column)
       && (column.header === null || isCustomerText(column.header)) && (column.sample === null || isCustomerText(column.sample)))
-    && isNonNegativeSafeInteger(value.questionCount)
+    && isNonNegativeSafeInteger(value.questionCount) && isNonNegativeSafeInteger(value.withoutCell) && value.withoutCell <= value.questionCount
     && (value.problem === null || isOneOf(SHEET_PROBLEMS, value.problem))
     && typeof value.readByDefault === "boolean";
 }

@@ -1,11 +1,11 @@
 //! Reads cell text from an Excel workbook (Office Open XML): sheet names, shared strings and
 //! the cells of a sheet. Formulas are not evaluated; a cell reads as its stored value.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::xml::{attribute, reference};
 use quick_xml::Reader;
-use quick_xml::events::Event;
+use quick_xml::events::{BytesStart, Event};
 
 use super::archive::Archive;
 
@@ -31,6 +31,8 @@ pub(crate) struct Workbook {
     shared: Vec<String>,
     visitor: bool,
     dates: Option<Dates>,
+    /// The formats of the cell styles, once they were looked for.
+    formats: Option<Option<Vec<Format>>>,
     is_cut: bool,
 }
 
@@ -125,6 +127,176 @@ fn date_styles(text: &str) -> Option<Vec<bool>> {
     }
 }
 
+/// What a cell style says about its cells.
+#[derive(Clone, Copy)]
+struct Format {
+    /// The same number for every style with one font and fill.
+    look: u32,
+    /// Whether a person can change the cell once the sheet is protected.
+    is_locked: bool,
+}
+
+/// How the cells of a sheet are formatted.
+pub(crate) struct Formats {
+    styles: Vec<Format>,
+    cells: HashMap<(u32, u32), usize>,
+    rows: HashMap<u32, usize>,
+    /// The first and last column, from 0, with their style.
+    columns: Vec<(u32, u32, usize)>,
+}
+
+impl Formats {
+    fn of(&self, row: u32, column: u32) -> Option<Format> {
+        let style = self
+            .cells
+            .get(&(row, column))
+            .or_else(|| self.rows.get(&row))
+            .copied()
+            .or_else(|| {
+                self.columns
+                    .iter()
+                    .find(|(from, to, _)| (*from..=*to).contains(&column))
+                    .map(|(_, _, style)| *style)
+            });
+        self.styles.get(style.unwrap_or(0)).copied()
+    }
+
+    /// The font and fill of a cell, as a number that cells looking the same share.
+    pub(crate) fn look(&self, row: u32, column: u32) -> Option<u32> {
+        self.of(row, column).map(|format| format.look)
+    }
+
+    /// Whether the cell stays closed once its sheet is protected, as every cell does by default.
+    pub(crate) fn is_locked(&self, row: u32, column: u32) -> bool {
+        self.of(row, column).is_none_or(|format| format.is_locked)
+    }
+
+    fn read(sheet: &str, styles: Vec<Format>) -> Option<Self> {
+        let mut reader = Reader::from_str(sheet);
+        let mut formats = Self {
+            styles,
+            cells: HashMap::new(),
+            rows: HashMap::new(),
+            columns: Vec::new(),
+        };
+        let style = |element: &BytesStart<'_>, name: &str| {
+            attribute(element, name).and_then(|style| style.parse::<usize>().ok())
+        };
+        loop {
+            match reader.read_event().ok()? {
+                Event::Start(element) | Event::Empty(element) => {
+                    match element.local_name().as_ref() {
+                        "c" => {
+                            let (column, row) = cell_position(&attribute(&element, "r")?)?;
+                            if row <= ROWS_MAX && column < COLUMNS_MAX {
+                                let style = style(&element, "s").unwrap_or(0);
+                                formats.cells.insert((row, column), style);
+                            }
+                        }
+                        "row" => {
+                            let row = attribute(&element, "r").and_then(|row| row.parse().ok());
+                            let is_own = attribute(&element, "customFormat")
+                                .is_some_and(|own| matches!(own.as_str(), "1" | "true"));
+                            if let (Some(row), Some(style), true) =
+                                (row, style(&element, "s"), is_own)
+                                && row <= ROWS_MAX
+                            {
+                                formats.rows.insert(row, style);
+                            }
+                        }
+                        "col" if formats.columns.len() < COLUMNS_MAX as usize => {
+                            let end = |name| attribute(&element, name)?.parse::<u32>().ok();
+                            if let (Some(from), Some(to), Some(style)) =
+                                (end("min"), end("max"), style(&element, "style"))
+                            {
+                                formats.columns.push((
+                                    from.checked_sub(1)?,
+                                    to.checked_sub(1)?,
+                                    style,
+                                ));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Event::Eof => return Some(formats),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The formats of the cell styles in a workbook's styles part, in order.
+fn cell_formats(text: &str) -> Option<Vec<Format>> {
+    let mut reader = Reader::from_str(text);
+    // Each font and fill as a number, the same for two that are written the same.
+    let mut known: HashMap<&str, usize> = HashMap::new();
+    let (mut fonts, mut fills): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
+    let mut looks: HashMap<(Option<usize>, Option<usize>), u32> = HashMap::new();
+    let mut formats: Vec<Format> = Vec::new();
+    // The list being read, and where the font or fill in it starts.
+    let mut list = String::new();
+    let mut from = 0;
+    loop {
+        let start = usize::try_from(reader.buffer_position()).ok()?;
+        let event = reader.read_event().ok()?;
+        let end = usize::try_from(reader.buffer_position()).ok()?;
+        let is_empty = matches!(event, Event::Empty(_));
+        let mut closed = None;
+        match event {
+            Event::Start(element) | Event::Empty(element) => {
+                let name = element.local_name();
+                let name: &str = name.as_ref();
+                match (list.as_str(), name) {
+                    ("", "fonts" | "fills" | "cellXfs") if !is_empty => name.clone_into(&mut list),
+                    ("fonts", "font") | ("fills", "fill") => {
+                        from = start;
+                        closed = is_empty.then_some(end);
+                    }
+                    ("cellXfs", "xf") => {
+                        let part = |list: &[usize], name| {
+                            let id: usize = attribute(&element, name)?.parse().ok()?;
+                            list.get(id).copied()
+                        };
+                        let next = u32::try_from(looks.len()).ok()?;
+                        let look = *looks
+                            .entry((part(&fonts, "fontId"), part(&fills, "fillId")))
+                            .or_insert(next);
+                        formats.push(Format {
+                            look,
+                            is_locked: true,
+                        });
+                    }
+                    ("cellXfs", "protection") => {
+                        formats.last_mut()?.is_locked = attribute(&element, "locked")
+                            .is_none_or(|locked| !matches!(locked.as_str(), "0" | "false"));
+                    }
+                    _ => {}
+                }
+            }
+            Event::End(element) => {
+                let name = element.local_name();
+                match (list.as_str(), name.as_ref()) {
+                    ("fonts", "font") | ("fills", "fill") => closed = Some(end),
+                    (open, name) if open == name => list.clear(),
+                    _ => {}
+                }
+            }
+            Event::Eof => return Some(formats),
+            _ => {}
+        }
+        if let Some(end) = closed {
+            let next = known.len();
+            let number = *known.entry(text.get(from..end)?).or_insert(next);
+            if list == "fonts" {
+                fonts.push(number);
+            } else {
+                fills.push(number);
+            }
+        }
+    }
+}
+
 impl Workbook {
     pub(crate) fn open(bytes: Vec<u8>) -> Option<Self> {
         Self::read(Archive::open(bytes)?, false)
@@ -194,6 +366,7 @@ impl Workbook {
             shared,
             visitor,
             dates: None,
+            formats: None,
             is_cut: false,
         })
     }
@@ -261,6 +434,29 @@ impl Workbook {
             self.dates.as_ref(),
             &mut self.is_cut,
         )
+    }
+
+    /// The cells of the sheet named `name`, as `cells` reads them, and how they are formatted when
+    /// that can be told.
+    pub(crate) fn formatted_cells(&mut self, name: &str) -> Option<(Cells, Option<Formats>)> {
+        let (_, text) = self.sheet_part(name)?;
+        let cells = sheet_cells(
+            &text,
+            &self.shared,
+            self.visitor,
+            self.dates.as_ref(),
+            &mut self.is_cut,
+        )?;
+        Some((cells, self.formats(&text)))
+    }
+
+    /// How the cells of a sheet, given as its XML, are formatted.
+    pub(crate) fn formats(&mut self, sheet: &str) -> Option<Formats> {
+        if self.formats.is_none() {
+            let styles = self.archive.text("xl/styles.xml");
+            self.formats = Some(styles.and_then(|styles| cell_formats(&styles)));
+        }
+        Formats::read(sheet, self.formats.clone()??)
     }
 
     /// Whether a sheet read so far has cells past the last row or column that is read.
