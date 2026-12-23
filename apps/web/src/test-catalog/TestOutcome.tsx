@@ -46,8 +46,6 @@ const BAR = [
   ["not_applicable", "neutral"],
 ] as const satisfies readonly (readonly [CheckResult, string])[];
 
-const newest = (dates: readonly string[]) => [...dates].sort().at(-1);
-
 type Opening = {
   lead: string;
   rest?: string;
@@ -67,7 +65,10 @@ function useOpening(props: Parameters<typeof useRunOpening>[0]): Opening {
   return { ...opening, rest: [opening.rest, t("tests.say.notNeeded")].filter(Boolean).join(" ") };
 }
 
-/** What the test's last run says, or why there is none, then what follows from it. */
+/**
+ * What the test's last run says, or why there is none, then what follows from it. The result's own line has its day,
+ * so the sentence names one only while the source is not connected and that line is left out.
+ */
 function useRunOpening({ access, entry, reviewer, hasRuns }: {
   access: WorkspaceAccess; entry: TestCatalogEntry; reviewer: boolean; hasRuns: boolean;
 }): Opening {
@@ -81,10 +82,6 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
 
   const inTargets = (key: string, wanted: CheckResult) => say(`${key}In${TARGETS[entry.provider] ?? "Targets"}`,
     { value: formatCount(count(wanted)), total: formatCount(entry.scopes.length) });
-  const dateOf = (wanted: CheckResult) => {
-    const date = newest(counted.filter((scope) => scope.result === wanted).flatMap((scope) => readDate(scope) ?? []));
-    return { date: date ? formatDate(date) : "" };
-  };
   // A target whose result no longer counts stays in the total, so a pass never speaks for it.
   const several = entry.scopes.length > 1;
   // An auditor reads only what is shared with them, so a count of theirs is never the whole test.
@@ -98,7 +95,7 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
     // One target's result is the test's own only when the test read no other.
     const last = entry.scopes.length === 1 ? entry.scopes[0] : undefined;
     if (reviewer && result === "failed" && count("failed") > 0) {
-      return { lead: asSentence(disabledReason(entry)), rest: joined(several ? inTargets("failed", "failed") : say("failedOn", dateOf("failed")), shared) };
+      return { lead: asSentence(disabledReason(entry)), rest: joined(several ? inTargets("failed", "failed") : say("failed"), shared) };
     }
     const lead = asSentence(disabledReason(entry));
     if (reviewer) return { lead };
@@ -134,8 +131,8 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
     const finding = check.data && leadFinding(check.data);
     if (several) return { lead: inTargets("failed", "failed"), rest: joined(finding && asSentence(finding), shared), isLeadSaid: Boolean(finding) };
     return finding
-      ? { lead: asSentence(finding), rest: joined(say("failedFinding", dateOf("failed")), shared), isLeadSaid: true }
-      : { lead: say("failedOn", dateOf("failed")), rest: shared };
+      ? { lead: asSentence(finding), rest: shared, isLeadSaid: true }
+      : { lead: say("failed"), rest: shared };
   }
   if (result === "insufficient_evidence") {
     if (heldBackByUnsharedAccounts(entry)) return { lead: say("unshared") };
@@ -143,18 +140,18 @@ function useRunOpening({ access, entry, reviewer, hasRuns }: {
     const isStepsSaid = steps.length > 0 && steps.length <= STEPS_IN_SENTENCE;
     const reason = resultReason(entry);
     return {
-      lead: several ? inTargets("undecided", "insufficient_evidence") : reason ? asSentence(reason) : say("undecidedOn", dateOf("insufficient_evidence")),
+      lead: several ? inTargets("undecided", "insufficient_evidence") : reason ? asSentence(reason) : say("undecided"),
       rest: isStepsSaid ? steps.map((key) => t(key, { provider: providerDisplay[entry.provider].label })).join(" ") : shared,
       isStepsSaid,
       isReasonSaid: !several && Boolean(reason),
     };
   }
   if (result === "not_applicable") {
-    return { lead: several ? inTargets("notApplicable", "not_applicable") : say("notApplicableOn", dateOf("not_applicable")), rest: shared };
+    return { lead: several ? inTargets("notApplicable", "not_applicable") : say("notApplicable"), rest: shared };
   }
   const entered = resultReason(entry);
   return {
-    lead: several ? inTargets("passed", "passed") : say("passedOn", dateOf("passed")),
+    lead: several ? inTargets("passed", "passed") : say("passed"),
     rest: joined(entered && asSentence(entered), shared),
     isReasonSaid: !several && Boolean(entered),
   };
