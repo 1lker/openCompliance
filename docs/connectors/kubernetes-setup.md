@@ -1,6 +1,6 @@
 # Kubernetes setup
 
-Connect one cluster to a private workspace using shared OIDC. The connector sends only HTTPS GET requests. It reads cluster-wide lists, so use it only where the workspace is permitted to see all namespaces. Pod lists can include environment values. The collector discards raw objects and keeps only names and policy facts. It never requests Secrets or pod logs.
+Connect one cluster to a private workspace. The connector sends only HTTPS GET requests. It reads cluster-wide lists, so use it only where the workspace is permitted to see all namespaces. Pod lists can include environment values. The collector discards raw objects and keeps only names and policy facts. It never requests Secrets or pod logs.
 
 ## Connect Kubernetes step by step
 

@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { testTitle } from "../i18n/testTitles";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { EmptyState, InlineFacts, PageFailure, RecordPages, Region } from "../ui/layout";
+import { EmptyState, InlineFacts, PageFailure, RecordPages, Region, TightStack } from "../ui/layout";
 import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { checkReading } from "./useControlProof";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -13,6 +14,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
 import { CheckLinkDrawer } from "./CheckLinkDrawer";
 import type { CheckSummary } from "./evidenceTransport";
+import { newerResultFact } from "./NewerResult";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
@@ -44,6 +46,7 @@ export default function ControlEvidence({
   const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
+  const narrow = useIsNarrow();
   const vm = useControlEvidence(access, control, onAccessError, onReloadControl, onEvidenceChange, refreshToken);
   const receipt = usePinnedEvidenceReceipt(access, control.id, onAccessError);
   const canChange = !control.retirement && changesControl(access, control);
@@ -82,11 +85,13 @@ export default function ControlEvidence({
           loading={vm.busy}
           error={vm.error || undefined}
           onSelectCheck={(checkId) => void vm.inspect(checkId)}
-          onLoadOlder={(cursor) => void vm.choose(cursor)}
-          onRetryChoices={() => void vm.choose()}
+          search={vm.search}
+          onSearch={vm.searchChecks}
+          onLoadOlder={(cursor) => void vm.choose(cursor, vm.search)}
+          onRetryChoices={() => void vm.choose(null, vm.search)}
           onBack={vm.back}
           onConfirm={() => void vm.attach()}
-          onChooseAgain={() => void vm.choose()}
+          onChooseAgain={() => void vm.choose(null, vm.search)}
           onReloadControl={() => void vm.reloadControl()}
           onClose={vm.close}
         />
@@ -129,10 +134,14 @@ export default function ControlEvidence({
       )}
       {vm.page?.links.length ? (
         <ProofList label={t("evidenceLinkedToThisControl")}>
-          {vm.page.links.map((link) => (
-            <ProofRow
+          {vm.page.links.map((link) => {
+            const reading = checkReading(link.result);
+            const newer = newerResultFact(link.result, link.newerResult);
+            return <ProofRow
               key={link.id}
-              {...checkReading(link.result)}
+              tone={reading.tone}
+              // On a phone the state stands under the facts, so the later result follows it there.
+              state={narrow && newer ? <TightStack>{reading.state}{newer}</TightStack> : reading.state}
               title={testTitle(link.checkTitle)}
               detail={(
                 <InlineFacts
@@ -141,13 +150,14 @@ export default function ControlEvidence({
                     link.controlRevision < latestControlRevision
                       && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
                     link.selfReported && t("selfReported"),
+                    !narrow && newer,
                   ]}
                 />
               )}
               openHint={t("inspectReceipt")}
               onOpen={() => void receipt.openReceipt(link)}
-            />
-          ))}
+            />;
+          })}
         </ProofList>
       ) : vm.page && (
         <EmptyState

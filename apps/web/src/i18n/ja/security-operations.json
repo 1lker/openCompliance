@@ -1940,6 +1940,7 @@
       "setup": "Prowler インポートを設定",
       "setAccountTitle": "スキャンをインポートするには AWS アカウントを設定してください",
       "setAccountHint": "JSON-OCSF レポートをインポートするには、12桁の AWS アカウント ID を保存するか AWS を接続してください。",
+      "storageNeeded": "非公開ストレージを設定すると、スキャンレポートをインポートできます。",
       "setAccount": "AWS アカウントを設定",
       "openConnector": "AWS コネクタを開く",
       "imported": "インポート済みスキャン",

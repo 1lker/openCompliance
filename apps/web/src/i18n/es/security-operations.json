@@ -1986,6 +1986,7 @@
       "setup": "Configurar importaciones de Prowler",
       "setAccountTitle": "Configure una cuenta de AWS para importar análisis",
       "setAccountHint": "Guarde su ID de cuenta de AWS de 12 dígitos o conecte AWS para importar informes JSON-OCSF.",
+      "storageNeeded": "Los informes de análisis se podrán importar cuando se configure el almacenamiento privado.",
       "setAccount": "Configurar cuenta de AWS",
       "openConnector": "Abrir conector de AWS",
       "imported": "Análisis importados",
