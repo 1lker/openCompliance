@@ -670,6 +670,14 @@
         "margin": "Header or footer"
       },
       "source": "{{place}}: “{{quote}}”"
+    },
+    "say": {
+      "failedOn": "This check failed on {{date}}.",
+      "undecidedOn": "There was not enough evidence to decide this check on {{date}}.",
+      "passedOn": "This check passed on {{date}}.",
+      "notApplicableOn": "This check did not apply on {{date}}.",
+      "undecidedDate": "Checked on {{date}}.",
+      "failedDate": "Failed on {{date}}."
     }
   },
   "connectors": {

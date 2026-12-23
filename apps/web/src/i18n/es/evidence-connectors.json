@@ -685,6 +685,14 @@
         "margin": "Encabezado o pie de página"
       },
       "source": "{{place}}: «{{quote}}»"
+    },
+    "say": {
+      "failedOn": "Esta comprobación falló el {{date}}.",
+      "undecidedOn": "El {{date}} no había evidencias suficientes para decidir esta comprobación.",
+      "passedOn": "Esta comprobación se superó el {{date}}.",
+      "notApplicableOn": "Esta comprobación no era aplicable el {{date}}.",
+      "undecidedDate": "Comprobado el {{date}}.",
+      "failedDate": "Falló el {{date}}."
     }
   },
   "connectors": {

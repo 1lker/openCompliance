@@ -35,6 +35,15 @@
   line-height: 1.875rem;
 }
 
+.oc-outcome-details {
+  margin-block-start: 1.375rem;
+}
+
+/* A reader who can do nothing here gets no empty room. */
+.oc-outcome-details:not(:has(a, button, p, span)) {
+  display: none;
+}
+
 .oc-outcome-steps {
   --oc-step-dot: 0.8125rem;
   display: grid;
@@ -268,6 +277,13 @@
 
 /* A region that keeps its own table or form takes the heading size of the groups around it. */
 .oc-outcome-body > section > .oc-region-title-row :is(h2, .oc-region-title-group > h2) {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: var(--font-weight-semibold);
+}
+
+/* A workflow that draws its own heading row is a section like the ones around it. */
+.oc-outcome-body > section:not(.oc-region) > :not(section) h2.astryx-heading {
   font-size: 1.0625rem;
   line-height: 1.5rem;
   font-weight: var(--font-weight-semibold);

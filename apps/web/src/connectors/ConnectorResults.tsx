@@ -13,7 +13,7 @@ import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS, type CheckResult } from "../ui/status/CheckResultBadge";
 import { COVERAGE_FORMS, coverageBesideResult } from "../ui/status/CoverageText";
 import type { ConnectorTestRow } from "./connectorTestRow";
-import { connectorText } from "./connectorText";
+import { asSentence, connectorText } from "./connectorText";
 import { CountedRows, useCountedRow } from "./countedRows";
 import { findingText, useRowFindings } from "./rowFindings";
 
@@ -59,9 +59,6 @@ export type ConnectorPageResults = {
   /** The page's rows come from the test catalogue, which already says what counts. */
   isCounted?: boolean;
 };
-
-/** Two sentences on one line need the first to end. */
-const asSentence = (text: string) => (/[.!?\u3002]$/.test(text) ? text : connectorText("connectors.say.sentence", { text }));
 
 /** Tests without a result have never run, unless the result of one no longer counts. */
 const notRunLabel = (rows: readonly ConnectorTestRow[]) => (rows.some((row) => row.isLapsed)

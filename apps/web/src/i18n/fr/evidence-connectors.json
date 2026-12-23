@@ -685,6 +685,14 @@
         "margin": "En-tête ou pied de page"
       },
       "source": "{{place}} : « {{quote}} »"
+    },
+    "say": {
+      "failedOn": "Cette vérification a échoué le {{date}}.",
+      "undecidedOn": "Le {{date}}, les preuves ne suffisaient pas pour trancher cette vérification.",
+      "passedOn": "Cette vérification a réussi le {{date}}.",
+      "notApplicableOn": "Cette vérification ne s'appliquait pas le {{date}}.",
+      "undecidedDate": "Vérifié le {{date}}.",
+      "failedDate": "Échec le {{date}}."
     }
   },
   "connectors": {

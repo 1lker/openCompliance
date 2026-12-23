@@ -670,6 +670,14 @@
         "margin": "ヘッダーまたはフッター"
       },
       "source": "{{place}}:「{{quote}}」"
+    },
+    "say": {
+      "failedOn": "このチェックは{{date}}に不合格でした。",
+      "undecidedOn": "{{date}}の時点では、このチェックを判定するための証拠が不足していました。",
+      "passedOn": "このチェックは{{date}}に合格しました。",
+      "notApplicableOn": "このチェックは{{date}}の時点では対象外でした。",
+      "undecidedDate": "{{date}}に確認しました。",
+      "failedDate": "{{date}}に不合格。"
     }
   },
   "connectors": {
