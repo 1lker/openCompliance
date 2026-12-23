@@ -195,17 +195,23 @@ pub(crate) async fn connect(
         sealed_token,
     });
     // As for every other connector (`connector_inventory::store::set_connected`): what was read
-    // before the disconnect counts no more.
+    // before the disconnect counts no more. Neither does what was read from another team.
     sqlx::query(
         "INSERT INTO connector_settings_removals
              (workspace_id, provider, removed_at, removed_by_member_id, restored_at)
          SELECT $1, 'slack', stopped_at, $2, statement_timestamp()
-         FROM connector_disconnected_at($1, 'slack') AS stopped(stopped_at)
+         FROM (SELECT COALESCE(connector_disconnected_at($1, 'slack'),
+                               CASE WHEN $3 THEN statement_timestamp() END) AS stopped_at) stopped
          WHERE stopped_at IS NOT NULL
          ON CONFLICT (workspace_id, provider, removed_at) DO NOTHING",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
+    .bind(
+        replaced
+            .as_ref()
+            .is_some_and(|replaced| replaced.team_id != new.team_id),
+    )
     .execute(&mut *connection)
     .await?;
     sqlx::query(

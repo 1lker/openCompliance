@@ -572,6 +572,7 @@
     "noCurrentResult": "Sem resultado atual",
     "resultNoLongerCounts": "{{provider}} não está conectado, então o último resultado não conta mais.",
     "resultLapsed": "O último resultado é antigo demais ou foi obtido antes de {{provider}} ser configurado novamente, então não conta mais.",
+    "repositoryResultLapsed": "O último resultado é antigo demais, o repositório foi retirado do escopo ou foi obtido antes de {{provider}} ser configurado novamente, então não conta mais.",
     "sharedEvidence": "Evidência compartilhada",
     "openSettings": "Abrir configurações de teste",
     "openCheck": "Abrir verificação",

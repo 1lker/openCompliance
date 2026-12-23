@@ -79,10 +79,11 @@ export function SendBackFixDialog({
         label={t("common.reason")}
         value={reason}
         onChange={setReason}
-        onBlur={() => setTouched(true)}
+        hasAutoFocus
+        // Focus can leave while the dialog opens; an empty field is only wrong once something was typed or sent.
+        onBlur={() => setTouched((before) => before || reason !== "")}
         maxLength={TEXT_MAX}
         rows={4}
-        hasAutoFocus
         isDisabled={busy}
         status={touched && reasonError ? { type: "error", message: reasonError } : undefined}
       />

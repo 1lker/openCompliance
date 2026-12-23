@@ -278,6 +278,7 @@ async fn describe(
     let counts = result_counts(
         "record.workspace_id",
         "record.provider",
+        "record.target_id",
         "checks.status::text",
         "checks.checked_at",
     );
