@@ -1,4 +1,4 @@
-//! Reads a policy's Markdown into the blocks a PDF page lays out: headings, paragraphs, list items,
+//! Reads the Markdown of a policy, or of another written document, into the blocks a file lays out: headings, paragraphs, list items,
 //! tables, code and rules, each with its runs of plain, bold and italic text. A link keeps its text
 //! and, when the address says more than the text, the address after it in brackets, so a printed
 //! copy loses nothing. Raw HTML stays as the text it is.
@@ -44,15 +44,15 @@ impl Style {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Span {
-    pub(super) style: Style,
-    pub(super) text: String,
+pub(crate) struct Span {
+    pub(crate) style: Style,
+    pub(crate) text: String,
 }
 
-pub(super) type Cell = Vec<Span>;
+pub(crate) type Cell = Vec<Span>;
 
 #[derive(Debug, PartialEq)]
-pub(super) enum Block {
+pub(crate) enum Block {
     Heading {
         level: u8,
         spans: Vec<Span>,
@@ -242,7 +242,7 @@ fn with_numbered_titles(markdown: &str) -> String {
         .join("\n")
 }
 
-pub(super) fn blocks(markdown: &str) -> Vec<Block> {
+pub(crate) fn blocks(markdown: &str) -> Vec<Block> {
     let mut builder = Builder::default();
     let markdown = with_numbered_titles(markdown);
     for event in Parser::new_ext(&markdown, Options::ENABLE_TABLES) {

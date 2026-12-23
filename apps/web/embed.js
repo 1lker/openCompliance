@@ -33,6 +33,34 @@
     setTimeout(scan, 1500);
   }
 
+  // A choice the server could not take now is kept and sent again, on this page and on later ones:
+  // a consent record must not get lost to a limit or a bad connection.
+  let retryDelay = 60000;
+  let chosen;
+  const newest = () => {
+    try { return JSON.parse(localStorage.getItem(key)) ?? chosen; } catch { return chosen; }
+  };
+  async function report(choice) {
+    chosen = choice;
+    let status = 0;
+    try {
+      const { visitor, language, accepted } = choice;
+      status = (await send({ kind: "choice", visitor, language, accepted })).status;
+    } catch { /* Offline or blocked: sent again below. */ }
+    const current = newest();
+    // A newer choice, here or in another tab, sends itself.
+    if (current.at !== choice.at || current.version !== version) return;
+    if (status && status !== 429 && status < 500) {
+      try { localStorage.setItem(key, JSON.stringify({ ...current, unsent: undefined })); } catch { /* Session only. */ }
+      return;
+    }
+    setTimeout(() => {
+      const latest = newest();
+      if (latest.unsent && latest.at === choice.at) void report(choice);
+    }, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 3600000);
+  }
+
   let saved;
   try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* Storage is optional. */ }
   const visitor = /^[a-f0-9]{32}$/.test(saved?.visitor) ? saved.visitor :
@@ -97,13 +125,13 @@
       const selected = settings.categories.filter(name =>
         action === "accept" || (action === "save" && inputs.get(name).checked));
       // A slow or refused report must never prevent a visitor from changing their choice.
-      try { localStorage.setItem(key, JSON.stringify({ visitor, version, accepted: selected })); } catch { /* Session only. */ }
+      const choice = { visitor, version, language: text.language, accepted: selected, at: Date.now(), unsent: true };
+      try { localStorage.setItem(key, JSON.stringify(choice)); } catch { /* Session only. */ }
       for (const name of settings.categories) inputs.get(name).checked = selected.includes(name);
       display(false);
       reopen.focus();
       announce(selected);
-      void send({ kind: "choice", visitor, language: text.language, accepted: selected })
-        .catch(() => { /* The local choice still applies. */ });
+      void report(choice);
     };
   }
   display(!accepted);
@@ -111,4 +139,5 @@
   scan();
   window.addEventListener("cookie-scan", scan);
   if (accepted) announce(accepted);
+  if (accepted && saved.unsent) void report({ ...saved, visitor, accepted });
 })(VISITOR_LABELS).catch(() => { /* Leave optional services off if the notice is unavailable. */ });

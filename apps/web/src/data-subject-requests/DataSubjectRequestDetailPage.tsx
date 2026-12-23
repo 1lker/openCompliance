@@ -1,6 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -56,6 +55,7 @@ import {
   openSystemTaskCount,
 } from "./format";
 import { useDsrOwnerSave } from "./ownerSave";
+import { RequestOutcome } from "./RequestOutcome";
 import type {
   DataSubjectRequestDetail,
   DataSubjectRequestDetailResponse,
@@ -185,7 +185,7 @@ export function DataSubjectRequestDetailPage({
             areaBreadcrumbs={host?.areaBreadcrumbs}
             screenBreadcrumbs={crumbs(t("dsr.loading"))}
           />
-          <PageSkeleton kind="record" label={t("dsr.loadingRequest")} />
+          <PageSkeleton kind="record" label={t("dsr.loadingRequest")} hasSummary hasOutcome />
         </ContentStack>
       </Page>
     );
@@ -400,23 +400,23 @@ export function DataSubjectRequestDetailPage({
       ) : undefined}
       facts={(
         <Facts placement="page" aria-label={t("dsr.summaryFacts")}>
-          <MetadataListItem label={t("dsr.status")} icon={<Icon icon="oc:active" size="sm" color="secondary" />}>
+          <MetadataListItem label={t("dsr.status")}>
             <DsrQueueStateText state={request.queueState} clockPaused={request.clockPaused} />
           </MetadataListItem>
-          <MetadataListItem label={t("dsr.requestType")} icon={<Icon icon="oc:tasks" size="sm" color="secondary" />}>
+          <MetadataListItem label={t("dsr.requestType")}>
             <Text>{formatRightTypes(request.requestTypes)}</Text>
           </MetadataListItem>
-          <MetadataListItem label={t("dsr.statutoryDeadline")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
+          <MetadataListItem label={t("dsr.statutoryDeadline")}>
             <DsrDeadlineText request={request} />
           </MetadataListItem>
-          <MetadataListItem label={t("dsr.identityVerification")} icon={<Icon icon="oc:markDirectory" size="sm" color="secondary" />}>
+          <MetadataListItem label={t("dsr.identityVerification")}>
             <DsrVerificationText
               status={request.identityVerificationStatus}
               closed={closed}
               detail={request.identityVerifiedOn ? <DateText value={request.identityVerifiedOn} /> : undefined}
             />
           </MetadataListItem>
-          <MetadataListItem label={t("dsr.owner")} icon={<Icon icon="oc:factOwner" size="sm" color="secondary" />}>
+          <MetadataListItem label={t("dsr.owner")}>
             <OwnerField
               access={access}
               owner={request.owner}
@@ -428,8 +428,12 @@ export function DataSubjectRequestDetailPage({
           </MetadataListItem>
         </Facts>
       )}
+      plainFacts
+      leadFacts={[t("dsr.status"), t("dsr.owner")]}
       overlays={overlays}
     >
+      <RequestOutcome request={request} />
+
       <DsrDetailDeadlineSection request={request} />
 
       <DsrDetailRequesterSection

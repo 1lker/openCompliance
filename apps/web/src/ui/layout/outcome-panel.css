@@ -271,3 +271,10 @@
   line-height: 1.5rem;
   font-weight: var(--font-weight-semibold);
 }
+
+/* A plain section a step goes to stops under the phone's fixed top bar as well. */
+@media (width < 40rem) {
+  .oc-region-title-row [id][tabindex="-1"] {
+    scroll-margin-block-start: calc(var(--oc-inset-header-size) + var(--spacing-4));
+  }
+}

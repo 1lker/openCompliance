@@ -13,7 +13,7 @@ import {
 } from "@astryxdesign/core/DropdownMenu";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Bell, ChevronsUpDown, Contrast, LogOut } from "lucide-react";
+import { Bell, ChevronsUpDown, Contrast, LogOut, MessageSquare } from "lucide-react";
 import { use, useState, type FocusEvent, type ReactNode, type SVGProps } from "react";
 import { APPEARANCE_MENU_MAX_HEIGHT } from "./AppearanceAccentGrid";
 import { SubMenu } from "./overlay/SubMenu";
@@ -55,6 +55,8 @@ export type AccountMenuProps = {
   appearanceContent: ReactNode;
   /** Opens the About dialog. */
   onAbout: () => void;
+  /** `Send feedback`: opens the dialog, or the address this server's operator named; leave out where it is off. */
+  feedback?: { onOpen: () => void } | { address: string };
   /** Signs out the current workspace session. */
   onSignOut: () => void;
   /** Opens the signed-in member's notification choices; leave out where the member has none to make. */
@@ -69,6 +71,10 @@ function AppearanceIcon(props: SVGProps<SVGSVGElement>) {
 
 function NotificationsIcon(props: SVGProps<SVGSVGElement>) {
   return <Bell size="1em" aria-hidden="true" {...props} />;
+}
+
+function FeedbackIcon(props: SVGProps<SVGSVGElement>) {
+  return <MessageSquare size="1em" aria-hidden="true" {...props} />;
 }
 
 function SignOutIcon(props: SVGProps<SVGSVGElement>) {
@@ -110,7 +116,7 @@ const menuPlacements = {
 /**
  * One account menu for the rail dock, collapsed rail and top bar (DESIGN.md 5.1).
  * Opens from the signed-in person row and holds Switch role (example workspace only),
- * Notifications, Appearance, About and Sign out.
+ * Notifications, Appearance, Send feedback, About and Sign out.
  */
 export function AccountMenu({
   person,
@@ -123,6 +129,7 @@ export function AccountMenu({
   switchRole,
   appearanceContent,
   onAbout,
+  feedback,
   onSignOut,
   onNotifications,
   signOutBusy = false,
@@ -247,6 +254,15 @@ export function AccountMenu({
       >
         {appearanceContent}
       </SubMenu>
+      {feedback && (
+        <DropdownMenuItem
+          icon={FeedbackIcon}
+          label={t("feedback.title")}
+          {...("address" in feedback
+            ? { href: feedback.address, target: feedback.address.startsWith("mailto:") ? undefined : "_blank" as const }
+            : { onClick: feedback.onOpen })}
+        />
+      )}
       <DropdownMenuItem
         icon="info"
         label={t("shell.about")}

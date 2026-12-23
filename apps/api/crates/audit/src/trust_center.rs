@@ -5,13 +5,16 @@
 //! from the vendor register (`vendor_current`). Anonymous visitors read only currently published
 //! documents and, when enabled, only the public subprocessor fields named by IAN-311.
 
+use std::net::IpAddr;
+
 use axum::{
     Extension, Json,
-    extract::{Path, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    extract::{FromRequestParts, Path, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode, request::Parts},
     response::Response,
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::signin_throttle::{FormShare, PeerAddr, SignInThrottle};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
@@ -647,12 +650,83 @@ async fn public_intake(
     Ok(tx)
 }
 
-/// Serialize each public form's writes and cap them independently per workspace.
+/// A public form of the Trust Center, counted on its own.
+#[derive(Clone, Copy, Debug)]
+enum IntakeForm {
+    AccessRequest,
+    Questionnaire,
+    Privacy,
+    Subscription,
+}
+
+impl IntakeForm {
+    /// The form's name in `trust_center_intake_limits.kind`.
+    const fn kind(self) -> &'static str {
+        match self {
+            Self::AccessRequest => "access_request",
+            Self::Questionnaire => "questionnaire",
+            Self::Privacy => "privacy",
+            Self::Subscription => "subscription",
+        }
+    }
+
+    /// Most submissions a workspace accepts in one hour, from everyone together.
+    const fn per_hour(self) -> i32 {
+        match self {
+            Self::AccessRequest | Self::Questionnaire => access_requests::MAX_REQUESTS_PER_HOUR,
+            Self::Privacy | Self::Subscription => 100,
+        }
+    }
+
+    /// What one address may send of it. At most half the workspace's hour, so one visitor never
+    /// closes the form for everyone, and far more than the people behind one office address
+    /// send to one company. The day keeps one address from filling a queue someone must clear by
+    /// hand; it is a fifth of `MAX_PENDING_REQUESTS`.
+    const fn share(self) -> FormShare {
+        match self {
+            Self::AccessRequest | Self::Questionnaire | Self::Privacy => FormShare {
+                per_hour: 15,
+                per_day: 40,
+            },
+            Self::Subscription => FormShare {
+                per_hour: 50,
+                per_day: 200,
+            },
+        }
+    }
+}
+
+/// Who sends a public form: the address their share is counted under, when it can be told.
+pub struct Visitor {
+    throttle: Option<SignInThrottle>,
+    source: Option<IpAddr>,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Visitor {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let peer = PeerAddr::from_request_parts(parts, state).await?;
+        let throttle = parts.extensions.get::<SignInThrottle>().cloned();
+        let source = throttle
+            .as_ref()
+            .and_then(|throttle| throttle.visitor_source(peer, &parts.headers));
+        Ok(Self { throttle, source })
+    }
+}
+
+/// Serialize each public form's writes and cap them independently per workspace. The visitor's
+/// own share comes first, so what is refused there uses up nothing of the workspace's. Call it
+/// once the workspace is known to exist: the share is kept per workspace.
 async fn limit_intake(
     connection: &mut PgConnection,
     slug: &str,
-    kind: &str,
+    form: IntakeForm,
+    visitor: &Visitor,
 ) -> Result<(), AppError> {
+    if let (Some(throttle), Some(source)) = (&visitor.throttle, visitor.source) {
+        throttle.admit_public_form(source, slug, form.kind(), form.share())?;
+    }
     let count: i32 = sqlx::query_scalar(
         "INSERT INTO trust_center_intake_limits AS l (workspace_id, kind) VALUES ($1, $2)
          ON CONFLICT (workspace_id, kind) DO UPDATE SET
@@ -663,16 +737,11 @@ async fn limit_intake(
          RETURNING submissions",
     )
     .bind(slug)
-    .bind(kind)
+    .bind(form.kind())
     .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let maximum = if kind == "questionnaire" {
-        access_requests::MAX_REQUESTS_PER_HOUR
-    } else {
-        100
-    };
-    if i64::from(count) > maximum {
+    if count > form.per_hour() {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
     Ok(())
