@@ -790,8 +790,11 @@ impl Content {
     }
 }
 
-/// Every field's values, by name, with the states of its buttons.
-fn values(fields: &[Field]) -> BTreeMap<String, Vec<(Option<String>, Vec<Vec<u8>>)>> {
+/// A field's value, with the state each of its buttons shows.
+type Held = (Option<String>, Vec<Vec<u8>>);
+
+/// What every field holds, by its name.
+fn values(fields: &[Field]) -> BTreeMap<String, Vec<Held>> {
     let mut values: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for field in fields {
         let states = field
