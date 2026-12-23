@@ -21,12 +21,12 @@
     "vendorAgreementRenewal": "ベンダー契約の更新"
   },
   "impact": {
-    "title": "移転影響評価",
+    "title": "移転に関する決定の履歴",
     "new": "TIAを作成",
     "form": "移転影響評価を作成",
     "save": "判断を記録",
     "saved": "移転影響評価を記録しました。",
-    "empty": "EEA域外への移転はまだ評価されていません。",
+    "empty": "EEA域外への移転に関する決定はまだ記録されていません。",
     "destination": "EEA域外の移転先",
     "choose": "移転先を選択",
     "description": "データと利用目的",
@@ -223,7 +223,7 @@
     "engagements": "サインインして監査案件を表示",
     "findings": "サインインして外部の指摘事項を表示",
     "internal-audits": "サインインして内部監査を表示",
-    "access-reviews": "サインインしてアクセスレビューを表示",
+    "access-reviews": "サインインしてアクセス権レビューを表示",
     "questionnaires": "サインインしてセキュリティ質問票を表示",
     "trends": "サインインして推移を表示",
     "soc2-documents": "サインインして SOC 2 文書を表示",

@@ -866,7 +866,7 @@ pub fn result(
             .hosts
             .iter()
             .filter(|h| h.standing.is_failing())
-            .map(|h| ("host", h.device_id.as_str())),
+            .map(|h| (("host", h.device_id.as_str()), h.hostname.as_deref())),
     )
 }
 

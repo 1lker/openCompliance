@@ -144,5 +144,8 @@ ENV OPEN_COMPLIANCE_RELEASE=$OPEN_COMPLIANCE_RELEASE
 RUN install -d -m 0700 -o 10001 -g 10001 /var/lib/open-compliance/evidence
 USER 10001:10001
 EXPOSE 3000
-HEALTHCHECK CMD ["open-compliance-api", "healthcheck"]
+# The server answers only after its migrations, which can take minutes on a large database: until the
+# start period ends the container stays "starting", not "unhealthy". It turns healthy with the first
+# good answer, and unhealthy at once when the process exits. compose.yaml inherits both periods.
+HEALTHCHECK --start-period=30m --start-interval=5s CMD ["open-compliance-api", "healthcheck"]
 ENTRYPOINT ["open-compliance-api"]
