@@ -48,6 +48,7 @@ async fn package(key: &ActiveKey, secret: &SigningSecret, handoff: &[u8]) -> Vec
             populations: false,
             requests: false,
             withheld_feedback_attachments: 0,
+            not_included_note: None,
         },
         handoff.to_vec(),
         Vec::new(),
@@ -399,6 +400,7 @@ async fn exported_with_document() -> (Vec<u8>, String) {
             populations: false,
             requests: false,
             withheld_feedback_attachments: 0,
+            not_included_note: None,
         },
         br#"{"formatVersion":1,"checks":["genuine"]}"#.to_vec(),
         Vec::new(),
@@ -648,6 +650,7 @@ async fn a_manifest_title_with_control_characters_is_printed_escaped() {
             populations: false,
             requests: false,
             withheld_feedback_attachments: 0,
+            not_included_note: None,
         },
         b"{}".to_vec(),
         Vec::new(),
@@ -739,6 +742,7 @@ async fn policy_and_roster_artifacts_verify_offline_and_detect_tampering() {
             populations: false,
             requests: false,
             withheld_feedback_attachments: 0,
+            not_included_note: None,
         },
         br#"{"formatVersion":1}"#.to_vec(),
         vec![
@@ -832,6 +836,7 @@ fn duplicate_or_reserved_artifact_paths_are_refused() {
         populations: false,
         requests: false,
         withheld_feedback_attachments: 0,
+        not_included_note: None,
     };
     assert!(matches!(
         package::sign(
@@ -1042,6 +1047,7 @@ async fn signed_redacted_package() -> (Vec<u8>, String, ActiveKey, SigningSecret
             populations: false,
             requests: false,
             withheld_feedback_attachments: 0,
+            not_included_note: None,
         },
         serde_json::to_vec(&handoff).unwrap(),
         Vec::new(),
@@ -2124,6 +2130,7 @@ async fn population_files_verify_offline_and_the_digest_must_match() {
                 populations,
                 requests: false,
                 withheld_feedback_attachments: 0,
+                not_included_note: None,
             },
             serde_json::to_vec(handoff).unwrap(),
             vec![

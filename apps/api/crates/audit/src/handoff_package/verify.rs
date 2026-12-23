@@ -502,7 +502,11 @@ fn check_sections(manifest: &Manifest, report: &mut Report) {
         .push("the manifest accounts for every section of its format".to_owned());
     for section in &manifest.sections {
         match section.status {
-            SectionStatus::Included => {}
+            SectionStatus::Included => {
+                if let Some(note) = &section.note {
+                    report.notes.push(format!("{}: {note}", section.name));
+                }
+            }
             SectionStatus::NotSelected => report.notes.push(format!(
                 "{}: not selected for this engagement",
                 section.name

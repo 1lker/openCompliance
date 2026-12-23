@@ -59,6 +59,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Controls, scope and ISO 27001 traceability no longer count a control as evidenced while its own connector test
   fails, or while a required evidence item is missing, out of date or its document was deleted.
 - Manual evidence for a period that ends in the future is refused.
+- The audit handoff package names the selected records it does not carry, such as vendors and incidents, in the export
+  panel, in `handoff.json` and in the signed manifest. The package format is unchanged.
+- A finding whose retest finds the problem still open after a verified fix asks for remediation again.
+- A control review recorded shortly before its due day no longer keeps that day as the next review: it asks for the
+  next date, or for **No next review**.
+- An auditor's open audit closes within 15 seconds when their access to it ends. A refused form brings its message into
+  view. An AI assistant can list the tests again, also for one connector.
 - In an audit, the time after a member disconnected GitHub reads as not connected, in the continuity of its checks and
   in the gaps of a change population.
 - A connector that a member disconnected no longer asks to be repaired.
