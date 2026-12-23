@@ -563,6 +563,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Home, My work and the setup checklist answer faster in a workspace with many test results. Home reads only what its
   test counts need instead of the whole list of tests, and My work reads the details of a row only for the rows it
   shows.
+- Erasing a former member, for a privacy request or when a retention period ends, also clears the name, email and
+  department in their **People** entry. The entry stays under the member ID, because policy rounds and trainings refer
+  to it, and the next read of an HR system or directory does not fill it again. The update finishes earlier erasures:
+  migration `0630_erased_members_in_people` clears the entries of members whose details were erased before, which cannot
+  be undone. It leaves alone anyone who works here again, an entry that the last read of an HR system or directory still
+  lists as working here, and an entry under an open legal hold on people records. Such an entry keeps its details, and
+  that member cannot be erased a second time.
+  [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
 
 ## 0.2.0 (2026-12-23)
 
