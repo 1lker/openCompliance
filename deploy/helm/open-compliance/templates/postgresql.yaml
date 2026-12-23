@@ -62,6 +62,23 @@ spec:
           image: {{ .Values.postgresql.image | quote }}
           securityContext:
             {{- include "oc.security" . | nindent 12 }}
+          # A new, empty database gets an app role that owns the app's database and is no superuser. The
+          # superuser, postgres, has no password, so it signs in only inside this pod. An existing
+          # database keeps its roles.
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              if [ ! -s "$PGDATA/PG_VERSION" ]; then
+                export POSTGRES_USER=postgres
+                cat >/docker-entrypoint-initdb.d/00-app-role.sql <<'SQL'
+              SELECT format('CREATE ROLE portable LOGIN CREATEDB PASSWORD %L', rolpassword)
+                FROM pg_authid WHERE rolname = 'postgres' \gexec
+              ALTER ROLE postgres PASSWORD NULL;
+              ALTER DATABASE portable OWNER TO portable;
+              SQL
+              fi
+              exec docker-entrypoint.sh postgres
           env:
             - name: POSTGRES_DB
               value: portable
@@ -93,10 +110,14 @@ spec:
               mountPath: /var/lib/postgresql/data
             - name: run
               mountPath: /var/run/postgresql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
             - name: tmp
               mountPath: /tmp
       volumes:
         - name: run
+          emptyDir: {}
+        - name: init
           emptyDir: {}
         - name: tmp
           emptyDir: {}

@@ -353,6 +353,7 @@ services:
     tmpfs:
       - /var/run/postgresql:rw,noexec,nosuid,nodev,uid=70,gid=70,mode=0775
       - /tmp:rw,noexec,nosuid,nodev
+      - /docker-entrypoint-initdb.d:rw,noexec,nosuid,nodev,uid=70,gid=70,mode=0700,size=64k
     entrypoint:
       - /bin/sh
       - -ec
@@ -360,6 +361,18 @@ services:
         if [ -z "$${POSTGRES_PASSWORD:-}" ] && [ -z "$${POSTGRES_PASSWORD_FILE:-}" ]; then
           printf '%s\n' 'Set OPEN_COMPLIANCE_POSTGRES_PASSWORD (or mount POSTGRES_PASSWORD_FILE) before starting the bundled PostgreSQL service.' >&2
           exit 1
+        fi
+        # A new, empty database gets an app role that owns the app's database and is no superuser. The
+        # superuser, postgres, has no password, so it signs in only inside this container. An existing
+        # database keeps its roles (scripts/restrict-database-role.sh changes them on request).
+        if [ "$${POSTGRES_USER:-}" = portable ] && [ ! -s "$$PGDATA/PG_VERSION" ]; then
+          export POSTGRES_USER=postgres
+          cat >/docker-entrypoint-initdb.d/00-app-role.sql <<'SQL'
+        SELECT format('CREATE ROLE portable LOGIN CREATEDB PASSWORD %L', rolpassword)
+          FROM pg_authid WHERE rolname = 'postgres' \gexec
+        ALTER ROLE postgres PASSWORD NULL;
+        ALTER DATABASE portable OWNER TO portable;
+        SQL
         fi
         exec docker-entrypoint.sh "$$@"
       - --

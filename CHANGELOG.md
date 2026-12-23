@@ -501,6 +501,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
   it. Each follows the member's own choice for **Assigned to me**. My work also lists open incidents whose owner left or
   cannot open them for the members who manage the program. Upgrade applies migration `0625_member_notices`.
+- On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
+  works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
+  ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
 
 ## 0.2.0 (2026-12-23)
 
