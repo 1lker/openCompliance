@@ -769,6 +769,9 @@ export default function EngagementRequests({ access, engagement, controls, locke
     setFilter(value === "answered" || value === "closed" || value === "all" ? value : "open");
   const overdue = requests.filter((request) => request.dueState === "overdue"
     || (operator && request.internalDueState === "overdue")).length;
+  const overdueCount = overdue > 0 && (
+    <Text color="secondary" hasTabularNumbers>{translate("counts.overdueRequest", { count: overdue, value: formatCount(overdue) })}</Text>
+  );
   const shown = filter === "all" ? requests : requests.filter((request) => filterOf(request) === filter);
   const open = requests.find((request) => request.id === openId);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: listKey });
@@ -787,11 +790,11 @@ export default function EngagementRequests({ access, engagement, controls, locke
         ? auditT("whatTheAuditTeamAskedForAssignEachRequest")
         : auditT("whatYouAskedTheOrganizationForAcceptAnAnswer")}
       actions={!locked ? (
-        <InlineRow>
+        <>
           {operator && <Button label={auditT("addFromStarterList")} variant="secondary" onClick={() => setDrawer("starter")} />}
           {operator && <Button label={auditT("importList")} variant="secondary" onClick={() => setDrawer("import")} />}
           <Button label={operator ? auditT("recordRequest") : auditT("askForSomething")} variant="secondary" onClick={() => setDrawer("new")} />
-        </InlineRow>
+        </>
       ) : undefined}
     >
       {list.isPending && <RegionSkeleton label={auditT("loadingRequests")} rows={3} />}
@@ -807,19 +810,23 @@ export default function EngagementRequests({ access, engagement, controls, locke
         />
       ) : (
         <ContentStack>
-          <InlineRow vAlign={narrow ? "end" : "center"}>
-            {/* Four counted choices do not fit side by side on a phone, so they become a dropdown there. */}
-            {narrow ? (
+          {/* Four counted choices do not fit side by side on a phone, so they become a dropdown there, with the overdue
+              count under it: beside a labelled dropdown it has no line to sit on. */}
+          {narrow ? (
+            <TightStack>
               <Selector label={auditT("showRequests")} options={filterOptions} value={filter} onChange={chooseFilter} />
-            ) : (
+              {overdueCount}
+            </TightStack>
+          ) : (
+            <InlineRow>
               <SegmentedControl label={auditT("showRequests")} value={filter} onChange={chooseFilter}>
                 {filterOptions.map((option) => (
                   <SegmentedControlItem key={option.value} value={option.value} label={option.label} />
                 ))}
               </SegmentedControl>
-            )}
-            {overdue > 0 && <Text color="secondary" hasTabularNumbers>{translate("counts.overdueRequest", { count: overdue, value: formatCount(overdue) })}</Text>}
-          </InlineRow>
+              {overdueCount}
+            </InlineRow>
+          )}
           {shown.length === 0 ? (
             <Text color="secondary">{auditT("noRequestsHere")}</Text>
           ) : (
