@@ -15,7 +15,7 @@ const program = [
   ["Policies", `${facts.policyTemplates} templates, versioned revisions, and a signature list for each person.`],
   ["Risks", `A register with ${facts.starterRisks} starter risks, treatment plans and review dates.`],
   ["Vendors", "Security reviews, documents and renewal dates for each supplier."],
-  ["Access reviews", "Who has access to what, confirmed or removed on a schedule."],
+  ["Access reviews", "Who has access to what, with each decision to keep or remove it on record. You make the change in the source system."],
   ["Incidents and changes", "A record of what happened, who approved it and what was fixed."],
   ["Audits", "Your auditor signs in to a scoped view, asks for evidence and leaves findings."],
   ["Trust Center", "A public security page for customers, on your own domain."],
@@ -157,8 +157,8 @@ export default {
 <section class="product" aria-labelledby="product-title">
   <div class="wrap">
     <div class="product-head">
-      <h2 id="product-title">Everyone sees what needs them next</h2>
-      <p>The next audit, failed tests and overdue work on one screen.</p>
+      <h2 id="product-title">See what needs you next</h2>
+      <p>For whoever runs the program: the next audit, failed tests and overdue work on one screen.</p>
     </div>
     <div class="product-shot">${homeScreen("The Open Compliance home screen: the next audit, failed tests and audit requests, then what needs attention and each active framework's progress")}</div>
   </div>
@@ -181,7 +181,7 @@ export default {
   <div class="wrap columns-even">
     <div>
       <h2 id="install-title">Four commands to a running copy</h2>
-      <p>A Linux server with Docker Engine 28 or newer is enough. One-step installs exist for <a href="${site.repo}/blob/main/deploy/cloud/README.md">Google Cloud, AWS and Oracle Cloud</a>.</p>
+      <p>You need a Linux server with Docker Engine 28 or newer and Docker Compose. One-step installs exist for <a href="${site.repo}/blob/main/deploy/cloud/README.md">Google Cloud, AWS and Oracle Cloud</a>.</p>
     </div>
     <div class="install-code">
       <pre id="install-code" tabindex="0" role="region" aria-label="Install commands"><code>${installCommands}</code></pre>
