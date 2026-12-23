@@ -3,6 +3,7 @@ import { loadSession, type WorkspaceAccess } from "../api";
 import { sameAccess } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
+import { deferFormAuthFailure } from "../ui/overlay/formAuthGuard";
 import { accessFailure } from "./selectors";
 import type { WorkspaceState } from "./types";
 
@@ -103,6 +104,13 @@ export function useSessionViewAccess({
         }
         const failure = accessFailure(error);
         if (failure.kind === "sign_in" || failure.kind === "denied") {
+          // A session that ended waits for a form that is saving or holds typed input, hidden until the member is back.
+          if (failure.kind === "sign_in" && deferFormAuthFailure(401, {
+            onDismiss: () => {
+              if (revision === scopeRevision.current) discardScope(failure);
+            },
+            signInSince: requestSeq,
+          })) return;
           discardScope(failure);
         } else if (requestSeq >= latestSession200SeqRef.current) {
           setSessionResolved(true);

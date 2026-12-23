@@ -409,7 +409,8 @@ export default function RecordComments({
   const unsaved = useUnsavedText(
     // The composer empties itself as it submits, so a comment on its way counts too.
     sending || [draft, replyDraft, ...unsent.map((entry) => entry.value)].some((text) => text.trim() !== "")
-      || (editing !== null && editing.value !== "" && editing.value !== editing.saved),
+      // An edit that failed to save waits in `fill` until the composer has taken it back.
+      || (editing !== null && (editing.fill ?? editing.value) !== "" && (editing.fill ?? editing.value) !== editing.saved),
     t("recordComments.comments"),
     { isSaving: sending },
   );
