@@ -26674,8 +26674,6 @@ export interface components {
         };
         EngagementReviewer: {
             displayName: string | null;
-            /** @description Whether the reviewer signs in through the identity provider, and so needs no sign-in link. */
-            identityLinked: boolean;
             /** Format: date-time */
             invitedAt: string;
             invitedByDisplayName: string | null;
@@ -26688,6 +26686,11 @@ export interface components {
             removedByDisplayName: string | null;
             /** @description Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then. */
             signedIn: boolean;
+            /**
+             * @description Whether the reviewer signs in through the identity provider, and so cannot get a sign-in link. Only in the
+             *     engagement that an operator reads.
+             */
+            signsInWithProvider?: boolean | null;
         };
         EngagementRiskSnapshotResponse: {
             access: components["schemas"]["Member"];

@@ -107,8 +107,11 @@ pub struct EngagementReviewer {
     removed_by_display_name: Option<String>,
     /// Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then.
     signed_in: bool,
-    /// Whether the reviewer signs in through the identity provider, and so needs no sign-in link.
-    identity_linked: bool,
+    /// Whether the reviewer signs in through the identity provider, and so cannot get a sign-in link. Only in the
+    /// engagement that an operator reads.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signs_in_with_provider: Option<bool>,
 }
 
 /// Whether the domain of a validated address has an ending, as every public mailbox does:
@@ -405,11 +408,7 @@ const REVIEWER_FIELDS: &str = concat!(
     " AS removed_by_display_name,
     ",
     has_signed_in_sql!("r"),
-    " AS signed_in,
-    EXISTS (
-        SELECT 1 FROM oidc_identities identity
-        WHERE identity.workspace_id = r.workspace_id AND identity.member_id = r.member_id
-    ) AS identity_linked
+    " AS signed_in
     FROM audit_engagement_reviewers r
     LEFT JOIN workspace_member_profiles person
       ON (person.workspace_id, person.member_id) = (r.workspace_id, r.member_id)
@@ -438,6 +437,32 @@ pub(crate) async fn reviewers(
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)
+}
+
+/// Says of each reviewer whether they sign in through the identity provider, for the operator who may send links.
+pub(super) async fn mark_provider_sign_ins(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider_in_use: bool,
+    reviewers: &mut [EngagementReviewer],
+) -> Result<(), AppError> {
+    let linked: Vec<String> = if provider_in_use {
+        let ids: Vec<&str> = reviewers.iter().map(|row| row.member_id.as_str()).collect();
+        sqlx::query_scalar(
+            "SELECT DISTINCT member_id FROM oidc_identities WHERE workspace_id = $1 AND member_id = ANY($2)",
+        )
+        .bind(workspace)
+        .bind(ids)
+        .fetch_all(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+    } else {
+        Vec::new()
+    };
+    for reviewer in reviewers {
+        reviewer.signs_in_with_provider = Some(linked.contains(&reviewer.member_id));
+    }
+    Ok(())
 }
 
 async fn reviewer(

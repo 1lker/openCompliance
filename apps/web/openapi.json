@@ -140851,8 +140851,7 @@
           "invitedByDisplayName",
           "removedAt",
           "removedByDisplayName",
-          "signedIn",
-          "identityLinked"
+          "signedIn"
         ],
         "properties": {
           "displayName": {
@@ -140860,10 +140859,6 @@
               "string",
               "null"
             ]
-          },
-          "identityLinked": {
-            "type": "boolean",
-            "description": "Whether the reviewer signs in through the identity provider, and so needs no sign-in link."
           },
           "invitedAt": {
             "type": "string",
@@ -140904,6 +140899,13 @@
           "signedIn": {
             "type": "boolean",
             "description": "Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then."
+          },
+          "signsInWithProvider": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the reviewer signs in through the identity provider, and so cannot get a sign-in link. Only in the\nengagement that an operator reads."
           }
         }
       },
