@@ -1,9 +1,10 @@
 -- Whether a connector's recorded result counts now is decided in one place, for every screen, total
 -- and export: connector_result_counts.
 
--- When a member removed the settings a connector needs, and since when it has them again. Nothing
--- read before it had them again counts as a pass: nothing can confirm it, and the new settings may
--- name another account.
+-- When a member removed the settings a connector needs, and since when it has them again. A
+-- connector that was disconnected or turned off gets a row when it is connected or turned on
+-- again. Nothing read before that counts as a pass: nothing can confirm it, and the connection may
+-- now read another account.
 CREATE TABLE connector_settings_removals (
     workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     provider text NOT NULL,
@@ -29,16 +30,30 @@ RETURNS timestamptz LANGUAGE sql STABLE AS $$
 $$;
 
 -- Whether, at a moment, the connection a result was read from is gone: its provider is stopped, or
--- lost its settings since. False without a provider, as for a rule a script reports.
+-- was stopped since and connected again. False without a provider, as for a rule a script reports.
+-- It reads the tables itself instead of calling connector_stopped_at, because lists and totals ask
+-- it for every result.
 CREATE FUNCTION connector_source_gone(
     workspace text, provider_name text, read_at timestamptz, at_time timestamptz
 ) RETURNS boolean LANGUAGE sql STABLE AS $$
-    SELECT COALESCE(connector_stopped_at(workspace, provider_name) <= at_time, FALSE)
+    SELECT CASE WHEN provider_name = 'slack'
+            THEN COALESCE(connector_disconnected_at(workspace, 'slack') <= at_time, FALSE)
+            ELSE EXISTS (
+                SELECT 1 FROM connector_inventory inventory
+                WHERE inventory.workspace_id = workspace AND inventory.provider = provider_name
+                  AND inventory.disconnected_at <= at_time
+            ) END
+        OR EXISTS (
+            SELECT 1 FROM connector_switches off
+            WHERE off.provider = provider_name
+              AND (off.workspace_id IS NULL OR off.workspace_id = workspace)
+              AND off.updated_at <= at_time
+        )
         OR EXISTS (
             SELECT 1 FROM connector_settings_removals removal
             WHERE removal.workspace_id = workspace AND removal.provider = provider_name
               AND removal.removed_at <= at_time
-              AND read_at <= COALESCE(removal.restored_at, 'infinity')
+              AND (removal.restored_at IS NULL OR read_at <= removal.restored_at)
         )
 $$;
 

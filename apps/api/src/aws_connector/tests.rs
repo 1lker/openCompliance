@@ -6,7 +6,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use axum::{
     Extension, Json,
-    extract::State,
+    extract::{Path, State},
     http::{HeaderMap, Method, StatusCode, header},
 };
 use serde_json::{Value, json};
@@ -14,7 +14,7 @@ use sqlx::PgPool;
 
 use super::{
     Config,
-    routes::{read, run_now, verify},
+    routes::{read, remove_account, run_now, verify},
 };
 use crate::{
     AppState,
@@ -228,14 +228,16 @@ async fn another_workspace_reads_as_not_configured() {
     assert_eq!(connection["accountId"], Value::Null);
     assert_eq!(connection["latestRun"], Value::Null);
 
-    let request = || {
-        Ok(Json(
-            serde_json::from_value(json!({ "workspaceId": other, "memberId": "sam" })).unwrap(),
-        ))
-    };
+    fn request<T: serde::de::DeserializeOwned>(workspace: &str, member: &str) -> Json<T> {
+        Json(
+            serde_json::from_value(json!({ "workspaceId": workspace, "memberId": member }))
+                .unwrap(),
+        )
+    }
     let missing = |with: Option<Arc<Config>>| {
         let state = state.clone();
         let foreign = foreign.clone();
+        let other = other.clone();
         async move {
             let verified = serving(
                 &state.access,
@@ -245,7 +247,7 @@ async fn another_workspace_reads_as_not_configured() {
                     State(state.clone()),
                     with.clone().map(Extension),
                     foreign.clone(),
-                    request(),
+                    Ok(request(&other, "sam")),
                 ),
             )
             .await
@@ -259,7 +261,7 @@ async fn another_workspace_reads_as_not_configured() {
                     State(state.clone()),
                     with.map(Extension),
                     foreign.clone(),
-                    request(),
+                    Ok(request(&other, "sam")),
                 ),
             )
             .await
@@ -284,5 +286,57 @@ async fn another_workspace_reads_as_not_configured() {
         )
         .await,
         0
+    );
+
+    // An added account is named and unread until a run reads it. Another workspace cannot remove
+    // it, and removing it clears its external ID and stops its results counting.
+    let operator = session(&pool, &workspace, "priya", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO aws_accounts
+             (workspace_id, account_id, name, role_arn, external_id, added_by_member_id)
+         VALUES ($1, '444455556666', 'Production',
+                 'arn:aws:iam::444455556666:role/OpenComplianceRead', 'synthetic-id', 'priya')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let connection = shown(&state, &config, &operator).await;
+    assert_eq!(connection["accounts"][1]["name"], "Production");
+    assert_eq!(connection["accounts"][1]["latestRun"], Value::Null);
+    assert!(!connection.to_string().contains("synthetic-id"));
+    let remove = |headers: HeaderMap, workspace: String, member: &'static str| {
+        let (state, config) = (state.clone(), config.clone());
+        async move {
+            serving(
+                &state.access,
+                Method::POST,
+                "/connectors/aws/accounts/{accountId}/remove",
+                remove_account(
+                    State(state.clone()),
+                    Some(Extension(config)),
+                    headers,
+                    Ok(Path("444455556666".to_owned())),
+                    Ok(request(&workspace, member)),
+                ),
+            )
+            .await
+            .map(|Json(connection)| body(connection))
+            .map_err(refusal)
+        }
+    };
+    let refused = remove(foreign, other, "sam").await.unwrap_err();
+    assert_eq!(refused.0, StatusCode::NOT_FOUND);
+    let connection = remove(operator, workspace.clone(), "priya").await.unwrap();
+    assert_eq!(connection["accounts"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM aws_accounts
+             WHERE workspace_id = $1 AND removed_at IS NOT NULL AND external_id IS NULL",
+            &workspace,
+        )
+        .await,
+        1
     );
 }

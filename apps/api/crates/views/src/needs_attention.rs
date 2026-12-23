@@ -261,7 +261,8 @@ pub(crate) fn open_remediations(org_rules_param: &str, installation_param: &str)
 /// fails (no later complete passing run of a connector check) and that have no verified retest or
 /// later approved exception of the same subject (a renewal may be proposed on a later run), with
 /// the evidence title as their human name. A connector test the workspace does not follow
-/// (`test_rule_needed`) asks for no work. GitHub organization results count only when read
+/// (`test_rule_needed`) and a result of a removed AWS account ask for no work. GitHub organization
+/// results count only when read
 /// through the current installation (`org_rules_param`, `installation_param`).
 pub(crate) fn expired_exceptions(org_rules_param: &str, installation_param: &str) -> String {
     format!(
@@ -283,6 +284,7 @@ pub(crate) fn expired_exceptions(org_rules_param: &str, installation_param: &str
        AND (record.check_id IS NULL OR test_rule_needed($1,record.provider,record.rule_id))
        AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
        AND connector_check_fixed_by($1,proposal.check_id) IS NULL
+       AND NOT COALESCE({left},FALSE)
        AND {current_org}
        AND NOT EXISTS (
            SELECT 1 FROM check_exception_retests retest
@@ -297,6 +299,12 @@ pub(crate) fn expired_exceptions(org_rules_param: &str, installation_param: &str
                   OR check_exception_subject($1,later.check_id)=check_exception_subject($1,proposal.check_id))
              AND later.id>proposal.id AND later_decision.decision='approved'
        )",
+        left = crate::checks::left_by_aws_account(
+            "record.workspace_id",
+            "record.provider",
+            "record.target_id",
+            "recorded.checked_at",
+        ),
         current_org = github_inventory::current_organization_check(
             "proposal.workspace_id",
             "proposal.check_id",

@@ -556,6 +556,7 @@
     "codeScanningOff": "Kod taraması kapalı",
     "secretScanningOff": "Gizli bilgi taraması kapalı",
     "incompleteCoverage": "Kapsam eksik",
+    "unsharedAwsAccounts": "Sizinle paylaşılmayan AWS hesapları",
     "disconnected": "{{provider}} bağlı değil",
     "disconnectedSince": "<date/> tarihinden beri",
     "noCurrentResult": "Güncel sonuç yok",

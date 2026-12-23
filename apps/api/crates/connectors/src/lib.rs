@@ -38,7 +38,11 @@ use open_compliance_github_client::{github_approval, github_transport};
 pub struct ReviewIdentity {
     /// Provider subject used only to match workspace identities, never exported.
     pub subject: Option<String>,
+    /// What the review calls the account.
     pub account: String,
+    /// The provider's own user name when `account` says more than that. Used only to match
+    /// workspace members, never exported.
+    pub user_name: Option<String>,
     pub display_name: Option<String>,
     pub email: Option<String>,
     pub roles: Vec<String>,

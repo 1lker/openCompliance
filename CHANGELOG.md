@@ -7,6 +7,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
+  connected account was read and passed, an account that could not be read is named, and each check says which
+  account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
+  working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
+  Upgrade applies migration `0588_aws_accounts`.
+- A passed result stops counting on every page, total and export once its source is disconnected, turned off or
+  loses its settings, and connecting it again does not bring the old pass back. A pass older than eight days also
+  leaves Home, as it already left controls. The Tests page shows such a test as "No current result" and says why;
+  the next run gives it a result again. Failures and insufficient evidence keep counting, so after the update the
+  number of passed tests can go down where a source is disconnected. Settings removed before the update left no
+  record, so their passes count for up to eight more days. Upgrade applies migration
+  `0596_connector_settings_removals`.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.
@@ -55,6 +67,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - In an audit, the time after a member disconnected GitHub reads as not connected, in the continuity of its checks and
   in the gaps of a change population.
 - A connector that a member disconnected no longer asks to be repaired.
+- A vendor's approval or end, an implemented change, a received data subject request, a completed internal audit or
+  management review and an effectiveness check can no longer be dated in the future. The API answers `400` for such a
+  date, and an import marks the row as invalid. One already saved stays as it is: if it moved the next internal audit
+  or management review too far ahead, correct that date under **Set review cadences**.
+- Removing a connector's settings removes all of them, so it no longer stays under **Needs attention**. What an earlier
+  removal left behind is cleaned up when the server starts.
+- Connector runs that a stopped server left unfinished start again after a restart instead of waiting for their next
+  scheduled time.
+- A failing test's task goes to its control's owner when the chosen owner has left or can no longer own it.
+- **Needs attention** opens in under a second in a workspace with thousands of records. It could take fifteen.
+- With `compose.https.yaml`, sign-in limits now count each visitor on their own instead of everyone together.
+- One public address may start 300 sign-ins at an identity provider in 15 minutes. A private address is not limited,
+  because it may be a proxy or an office network everybody comes through.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.

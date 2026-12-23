@@ -556,6 +556,7 @@
     "codeScanningOff": "Análise de código desativada",
     "secretScanningOff": "Verificação de segredos desativada",
     "incompleteCoverage": "Cobertura incompleta",
+    "unsharedAwsAccounts": "Contas da AWS não compartilhadas com você",
     "disconnected": "{{provider}} não conectado",
     "disconnectedSince": "Desde <date/>",
     "noCurrentResult": "Sem resultado atual",

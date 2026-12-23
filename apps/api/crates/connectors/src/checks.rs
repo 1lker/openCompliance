@@ -614,6 +614,38 @@ async fn read_scoped(
     .await
 }
 
+/// SQL condition: the result recorded for `target` at `checked_at` is one an AWS account left
+/// behind: a member stopped reading the account, or connected it again after the result. Such a
+/// result stays readable and no longer says anything about the workspace today.
+pub fn left_by_aws_account(
+    workspace: &str,
+    provider: &str,
+    target: &str,
+    checked_at: &str,
+) -> String {
+    format!(
+        "({provider} = 'aws' AND EXISTS (
+            SELECT 1 FROM aws_accounts account
+            WHERE (account.workspace_id, account.account_id) = ({workspace}, {target})
+              AND (account.removed_at IS NOT NULL OR {checked_at} < account.added_at)))"
+    )
+}
+
+/// SQL condition: an AWS account is connected that no run of `rule` has read since it was added.
+/// The rule's result on the other accounts does not speak for it.
+pub fn aws_account_unread(workspace: &str, provider: &str, rule: &str) -> String {
+    format!(
+        "({provider} = 'aws' AND EXISTS (
+            SELECT 1 FROM aws_accounts account
+            WHERE account.workspace_id = {workspace} AND account.removed_at IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM live_connector_heads read
+                  WHERE (read.workspace_id, read.provider, read.rule_id, read.target_id)
+                      = ({workspace}, 'aws', {rule}, account.account_id)
+                    AND read.checked_at >= account.added_at)))"
+    )
+}
+
 /// My work distinguishes GitHub pull requests within a target. Home and
 /// Evidence count the latest live result across those scopes. Retention
 /// maintains these pointers independently of the webhook watermark. A test the

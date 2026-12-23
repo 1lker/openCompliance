@@ -691,15 +691,16 @@ pub async fn start(
     }
     state.access.require_origin(&headers)?;
     // Counted before anything is read: starting a sign-in proves nothing and keeps a row.
-    if let Some(Extension(throttle)) = throttle.as_ref() {
-        throttle.admit_provider_start(throttle.source_ip(peer, &headers))?;
+    let source = throttle
+        .as_ref()
+        .and_then(|Extension(throttle)| throttle.provider_start_source(peer, &headers));
+    if let Some((Extension(throttle), source)) = throttle.as_ref().zip(source) {
+        throttle.admit_provider_start(source)?;
     }
     let attempt = Attempt::new(throttle, peer, &headers);
     attempt.admit_source()?;
     let Json(input) = input.map_err(|_| errors::invalid())?;
-    let source = attempt
-        .source
-        .map(|source| signin_throttle::counted_source(source).to_string());
+    let source = source.map(|source| signin_throttle::counted_source(source).to_string());
     let connection = only_connection(&state.pool, input.kind.as_str())
         .await?
         .ok_or_else(errors::not_found)?;

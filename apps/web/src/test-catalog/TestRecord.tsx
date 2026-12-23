@@ -70,6 +70,7 @@ import {
   testEntryResult,
   versionLabel,
   whyItMatters,
+  heldBackByUnsharedAccounts,
 } from "./display";
 import { ConnectionFact } from "./ConnectionFact";
 import { GapGuidance } from "./PeekGuidance";
@@ -798,7 +799,7 @@ export default function TestRecord({
             access={access}
             entry={entry}
             reviewer={reviewer}
-            guidance={showGap && <GapGuidance entry={entry} />}
+            guidance={showGap && !heldBackByUnsharedAccounts(entry) && <GapGuidance entry={entry} />}
             primary={!connectorAction}
             settingsHref={settingsHref}
             fix={connects && setup.href && !connectorAction ? {

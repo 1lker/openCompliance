@@ -3368,10 +3368,14 @@ mod lease {
     use crate::{
         access,
         aws_connector::{
-            Claim, Collected, Config, PasswordStandard, Reading, RunError, Trigger, claim_due,
-            collect, record_claimed, release,
+            AccountReading, Claim, Collected, Config, Failure, PasswordStandard, Reading, RunError,
+            Trigger, accounts, claim_due, collect, record_claimed, release, run_health,
+            source::CallError,
         },
-        connector_contract::health::{HealthChange, HealthState},
+        connector_contract::{
+            Provider,
+            health::{self, HealthChange, HealthState},
+        },
     };
 
     const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
@@ -3390,10 +3394,21 @@ mod lease {
             .unwrap()
     }
 
-    /// What a run read on the healthy account, ready to store.
-    async fn collected() -> Collected {
+    /// What a run read of the healthy account behind the connection, ready to store.
+    async fn collected(config: &Config) -> Collected {
+        let started_at = healthy().now_utc;
+        Collected {
+            started_at,
+            accounts: vec![healthy_account(config.clone(), None, started_at).await],
+        }
+    }
+
+    async fn healthy_account(
+        config: Config,
+        added_at: Option<DateTime<Utc>>,
+        started_at: DateTime<Utc>,
+    ) -> AccountReading {
         let fake = healthy();
-        let started_at = fake.now_utc;
         let regions = regions();
         let (evaluations, finished_at) = collect::run_all(
             &fake,
@@ -3406,8 +3421,9 @@ mod lease {
             lease(),
         )
         .await;
-        Collected {
-            started_at,
+        AccountReading {
+            config,
+            added_at,
             finished_at,
             reading: Reading {
                 inventory: Vec::new(),
@@ -3418,6 +3434,35 @@ mod lease {
                     state: HealthState::Verified,
                     reason: None,
                 },
+            },
+        }
+    }
+
+    /// What a run records of an account whose role it could not assume.
+    fn refused_account(
+        config: Config,
+        added_at: Option<DateTime<Utc>>,
+        started_at: DateTime<Utc>,
+    ) -> AccountReading {
+        let evaluations = collect::not_read(
+            CallError::Denied,
+            "STS AssumeRole",
+            &super::essential_eight::healthy_settings(),
+            &super::identity_center::healthy_settings(),
+        );
+        AccountReading {
+            config,
+            added_at,
+            finished_at: started_at,
+            reading: Reading {
+                inventory: Vec::new(),
+                regions: Vec::new(),
+                health: run_health(
+                    Some((Failure::AssumeRoleFailed, CallError::Denied)),
+                    &evaluations,
+                ),
+                evaluations,
+                failure: Some(Failure::AssumeRoleFailed),
             },
         }
     }
@@ -3505,7 +3550,7 @@ mod lease {
             &first,
             Trigger::Scheduled,
             None,
-            collected().await,
+            collected(&config).await,
         )
         .await;
         assert!(matches!(late, Err(RunError::Superseded)));
@@ -3522,7 +3567,7 @@ mod lease {
             &second,
             Trigger::Scheduled,
             None,
-            collected().await,
+            collected(&config).await,
         )
         .await
         .unwrap();
@@ -3531,6 +3576,73 @@ mod lease {
         assert_eq!(
             count(&pool, "connector_check_records", &workspace).await,
             i64::try_from(crate::aws_connector::rules::ALL.len()).unwrap()
+        );
+
+        // An account added beside the first is read at once, not at the next due time, and one it
+        // cannot read neither hides behind the first nor stops the first from being recorded.
+        sqlx::query(
+            "INSERT INTO aws_accounts
+                 (workspace_id, account_id, name, role_arn, external_id, added_by_member_id)
+             VALUES ($1, '444455556666', 'Production',
+                     'arn:aws:iam::444455556666:role/OpenComplianceRead', 'synthetic-id', 'priya')",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let third = claim_due(&pool, &workspace).await.unwrap().unwrap();
+        let mut connection = pool.acquire().await.unwrap();
+        let mut configs = accounts::configs(&mut connection, &config).await.unwrap();
+        let (production, added_at) = configs.pop().unwrap();
+        assert_eq!(production.account_id(), "444455556666");
+        let started_at = Utc::now();
+        let both = Collected {
+            started_at,
+            accounts: vec![
+                healthy_account(config.as_ref().clone(), None, started_at).await,
+                refused_account(production, added_at, started_at),
+            ],
+        };
+        record_claimed(&pool, &config, &third, Trigger::Scheduled, None, both)
+            .await
+            .unwrap();
+        assert!(claim_due(&pool, &workspace).await.unwrap().is_none());
+        let runs: Vec<(String, bool, Option<bool>)> = sqlx::query_as(
+            "SELECT account_id, complete, collection_complete FROM aws_runs
+             WHERE workspace_id = $1 ORDER BY id DESC LIMIT 2",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            runs.iter()
+                .map(|(account, _, all)| (account.as_str(), *all))
+                .collect::<Vec<_>>(),
+            [("444455556666", Some(false)), (ACCOUNT, Some(false))]
+        );
+        assert_eq!(
+            health::current(&mut connection, &workspace, Provider::Aws)
+                .await
+                .unwrap(),
+            HealthState::Degraded
+        );
+        let production_results: Vec<(String, String)> = sqlx::query_as(
+            "SELECT DISTINCT record.target_name, checks.status::text
+             FROM connector_check_records record
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE record.workspace_id = $1 AND record.target_id = '444455556666'",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            production_results,
+            [(
+                "Production (AWS account 444455556666)".to_owned(),
+                "insufficient_evidence".to_owned()
+            )]
         );
     }
 

@@ -9,6 +9,12 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
+use open_compliance_connectors::{
+    connector_contract::Provider,
+    connector_inventory::store::set_connected,
+    saved_settings::{Scope, switch},
+};
+
 use super::seed_demo;
 use crate::{
     AppState,
@@ -469,6 +475,48 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                 .execute(&pool)
                 .await
                 .unwrap();
+        }
+
+        // Connecting or turning on again does not bring old passes back: it may be another account.
+        let before = counted_everywhere(&app, &operator, &ungranted).await;
+        let (scope, aws) = (Scope::Workspace(&workspace), Provider::Aws);
+        for reconnects in [true, false] {
+            if reconnects {
+                sqlx::query(
+                    "INSERT INTO connector_inventory (workspace_id, provider, resources,
+                         updated_by_member_id, disconnected_by_member_id, disconnected_at)
+                     VALUES ($1, 'aws', '{account}', 'operator', 'operator', now())",
+                )
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+                let mut tx = pool.begin().await.unwrap();
+                set_connected(&mut tx, &workspace, aws, true, "operator")
+                    .await
+                    .unwrap();
+                tx.commit().await.unwrap();
+            } else {
+                for on in [false, true] {
+                    let mut tx = pool.begin().await.unwrap();
+                    assert!(switch(&mut tx, scope, aws, on, "operator").await.unwrap());
+                    tx.commit().await.unwrap();
+                }
+            }
+            let after = counted_everywhere(&app, &operator, &ungranted).await;
+            let lost = i64::from(winner == "run-b");
+            for ((reader, count), (_, left)) in before.iter().zip(&after) {
+                assert_eq!(*left, count - lost, "{reader}, reconnects: {reconnects}");
+            }
+            for table in ["connector_settings_removals", "connector_inventory"] {
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "DELETE FROM {table} WHERE workspace_id = $1"
+                )))
+                .bind(&workspace)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
         }
     }
 
