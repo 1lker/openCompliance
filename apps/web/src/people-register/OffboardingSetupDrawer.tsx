@@ -17,7 +17,7 @@ import { personFact } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { InlineFacts, Rows, RowSummary } from "../ui/layout";
+import { InlineFacts, ListRow, Rows } from "../ui/layout";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
@@ -168,7 +168,7 @@ export default function OffboardingSetupDrawer({
           ) : (
             <Rows aria-label={t("offboardingSetupDrawer.connectedSystems")}>
               {connectors.map((connector) => (
-                <RowSummary
+                <ListRow
                   key={connector.key}
                   title={<Text><bdi>{connector.name} · {connector.targetName}</bdi></Text>}
                   meta={<InlineFacts items={[<Fragment key="run">{t("offboardingSetupDrawer.lastLeaverCheck")} <DateText value={connector.lastRunAt} withTime /></Fragment>]} />}
@@ -193,7 +193,7 @@ export default function OffboardingSetupDrawer({
           ) : (
             <Rows aria-label={hasChecklist ? t("offboardingSetupDrawer.trackedByHand") : t("offboardingSetupDrawer.systemsTrackedByHand")}>
               {active.map((system) => (
-                <RowSummary
+                <ListRow
                   key={system.id}
                   title={<Text><bdi>{system.name}</bdi></Text>}
                   meta={<InlineFacts items={system.kind === "checklist"
