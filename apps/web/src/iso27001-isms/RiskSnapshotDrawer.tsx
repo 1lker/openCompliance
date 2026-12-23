@@ -1,6 +1,7 @@
 import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -65,11 +66,13 @@ export default function RiskSnapshotDrawer({
       subtitle={snapshot ? t("frozenOnImmutableRecord", { value: formatDate(snapshot.capturedOn) }) : undefined}
       footer={snapshot ? (
         <>
-          <Button label={t("exportJSON")} variant="secondary" isDisabled={exporting} onClick={() => onExport(snapshot.id, "json")} />
-          <Button label={t("downloadFormat", { name: t("docx") })} variant="secondary" isDisabled={exporting}
-            onClick={() => onExport(snapshot.id, "docx")} />
           <Button label={t("downloadFormat", { name: t("pdf") })} variant="secondary" isLoading={exporting}
             onClick={() => onExport(snapshot.id, "pdf")} />
+          <MoreMenu label={t("actionsFor", { title: snapshot.title })} alignment="end" placement="above" isDisabled={exporting}
+            items={[
+              { label: t("downloadFormat", { name: t("docx") }), onClick: () => onExport(snapshot.id, "docx") },
+              { label: t("exportJSON"), onClick: () => onExport(snapshot.id, "json") },
+            ]} />
         </>
       ) : undefined}
     >

@@ -1772,8 +1772,6 @@
       "acceptanceRejected": "受容は却下されました。",
       "acceptanceLapsed": "受容の提案は、判断されないまま見直し日を過ぎました。",
       "acceptanceMissing": "受容はまだ提案されていません。",
-      "reviewToday": "今日がレビューの期限です。",
-      "reviewOverdue": "レビューの期限は{{date}}でした。",
       "ownerAcceptedOnly": "リスク所有者は受容しました。承認者の判断はまだありません。",
       "noTreatment": "対応が選択されていません。",
       "nothingTreats": "このリスクに対応する管理策や計画項目はまだありません。",

@@ -1846,8 +1846,6 @@
       "acceptanceRejected": "A aceitação foi rejeitada.",
       "acceptanceLapsed": "A data de revisão da proposta de aceitação passou sem uma decisão.",
       "acceptanceMissing": "Ninguém propôs aceitá-lo ainda.",
-      "reviewToday": "A análise vence hoje.",
-      "reviewOverdue": "A análise venceu em {{date}}.",
       "ownerAcceptedOnly": "O responsável pelo risco o aceitou. Nenhum aprovador decidiu.",
       "noTreatment": "Nenhum tratamento foi escolhido.",
       "nothingTreats": "Nenhum controle ou item do plano o trata ainda.",

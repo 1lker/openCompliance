@@ -126,7 +126,7 @@ fn residual_text(risk: &FrozenRiskEntry) -> String {
 
 const fn strategy(strategy: RiskTreatmentStrategy) -> &'static str {
     match strategy {
-        RiskTreatmentStrategy::Mitigate => "Mitigate",
+        RiskTreatmentStrategy::Mitigate => "Reduce (Mitigate)",
         RiskTreatmentStrategy::Accept => "Accept",
         RiskTreatmentStrategy::Avoid => "Avoid",
         RiskTreatmentStrategy::Transfer => "Transfer",
@@ -134,7 +134,7 @@ const fn strategy(strategy: RiskTreatmentStrategy) -> &'static str {
 }
 
 fn treatment(treatment: Option<&RiskTreatment>) -> &'static str {
-    treatment.map_or("Not decided", |plan| strategy(plan.strategy))
+    treatment.map_or("No treatment recorded", |plan| strategy(plan.strategy))
 }
 
 /// The next review the snapshot holds. One frozen before risks had their own review dates holds
@@ -191,7 +191,7 @@ fn summary(risks: &[FrozenRiskEntry], captured_on: NaiveDate) -> Vec<Block> {
     let overdue = actions().filter(|item| item.overdue_as_of_capture).count();
     vec![
         table(
-            &["Rating", "Before treatment", "After treatment"],
+            &["Rating", "Inherent rating", "Residual rating"],
             rows.to_vec(),
         ),
         field(
@@ -218,9 +218,9 @@ fn register_table(risks: &[FrozenRiskEntry], captured_on: NaiveDate) -> Block {
         &[
             "Risk",
             "Owner",
-            "Before treatment",
+            "Inherent rating",
             "Treatment",
-            "After treatment",
+            "Residual rating",
             "Next review",
         ],
         risks
@@ -271,7 +271,7 @@ fn risk_blocks(risk: &FrozenRiskEntry, captured_on: NaiveDate) -> Vec<Block> {
         Block::Subheading(risk.title.clone()),
         Block::Paragraph(risk.risk_statement.clone()),
         field("Owner", person_name(&risk.owner)),
-        field("Before treatment", inherent_text(risk)),
+        field("Inherent rating", inherent_text(risk)),
         field(
             "Treatment",
             match &risk.treatment {
@@ -279,7 +279,7 @@ fn risk_blocks(risk: &FrozenRiskEntry, captured_on: NaiveDate) -> Vec<Block> {
                 None => treatment(None).to_owned(),
             },
         ),
-        field("After treatment", residual_text(risk)),
+        field("Residual rating", residual_text(risk)),
         field("Next review", review(risk, captured_on)),
     ];
     if let Some(acceptance) = &risk.acceptance {

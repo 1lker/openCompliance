@@ -1772,8 +1772,6 @@
       "acceptanceRejected": "Kabulü reddedildi.",
       "acceptanceLapsed": "Kabul önerisinin gözden geçirme tarihi karar verilmeden geçti.",
       "acceptanceMissing": "Henüz kimse kabul edilmesini önermedi.",
-      "reviewToday": "Bugün incelenmesi gerekiyor.",
-      "reviewOverdue": "{{date}} tarihinde incelenmesi gerekiyordu.",
       "ownerAcceptedOnly": "Risk sorumlusu kabul etti. Henüz bir onaylayan karar vermedi.",
       "noTreatment": "Bir işleme yöntemi seçilmemiş.",
       "nothingTreats": "Henüz hiçbir kontrol veya plan öğesi bu riski ele almıyor.",

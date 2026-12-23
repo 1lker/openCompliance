@@ -1772,8 +1772,6 @@
       "acceptanceRejected": "De acceptatie is afgewezen.",
       "acceptanceLapsed": "De beoordelingsdatum van het acceptatievoorstel is zonder besluit verstreken.",
       "acceptanceMissing": "Niemand heeft nog voorgesteld dit te accepteren.",
-      "reviewToday": "De beoordeling moet vandaag gebeuren.",
-      "reviewOverdue": "De beoordeling had op {{date}} moeten gebeuren.",
       "ownerAcceptedOnly": "De risico-eigenaar heeft het geaccepteerd. Er is nog geen besluit van een goedkeurder.",
       "noTreatment": "Er is geen behandeling gekozen.",
       "nothingTreats": "Nog geen maatregel of planonderdeel behandelt dit risico.",

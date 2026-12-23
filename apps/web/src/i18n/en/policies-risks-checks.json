@@ -1772,8 +1772,6 @@
       "acceptanceRejected": "Its acceptance was rejected.",
       "acceptanceLapsed": "Its acceptance proposal passed its review date without a decision.",
       "acceptanceMissing": "Nobody has proposed to accept it yet.",
-      "reviewToday": "Its review is due today.",
-      "reviewOverdue": "Its review was due on {{date}}.",
       "ownerAcceptedOnly": "The risk owner has accepted it. No approver has decided.",
       "noTreatment": "No treatment is chosen.",
       "nothingTreats": "No control or plan item treats it yet.",

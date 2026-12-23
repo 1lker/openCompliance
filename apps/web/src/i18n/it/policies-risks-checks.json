@@ -1846,8 +1846,6 @@
       "acceptanceRejected": "La sua accettazione è stata rifiutata.",
       "acceptanceLapsed": "La data di revisione della proposta di accettazione è passata senza una decisione.",
       "acceptanceMissing": "Nessuno ha ancora proposto di accettarlo.",
-      "reviewToday": "Il suo riesame scade oggi.",
-      "reviewOverdue": "Il suo riesame era previsto per il {{date}}.",
       "ownerAcceptedOnly": "Il responsabile del rischio lo ha accettato. Nessun approvatore ha deciso.",
       "noTreatment": "Nessun trattamento è stato scelto.",
       "nothingTreats": "Nessun controllo o voce del piano lo tratta ancora.",
