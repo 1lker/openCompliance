@@ -33,14 +33,14 @@ Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKi
 
 ## When somebody leaves
 
-**Mark left**, under **People > Groups & exclusions**, records a departure and asks, already ticked, whether the person's app membership ends too. The form names the account it closes. Closing it ends their sessions and takes them off audits, assigned reviews, risks and remediation tasks, like removing them under **Settings > Members**. Leaving the box unticked keeps the account open, and Activity shows who decided that. Four cases differ:
+**Mark left**, on the person's page and under **People > Groups & exclusions**, records a departure and asks, already ticked, whether the person's app membership ends too. The form names the account it closes. Closing it ends their sessions and takes them off audits, assigned reviews, risks and remediation tasks, like removing them under **Settings > Members**. Leaving the box unticked keeps the account open, and Activity shows who decided that. Four cases differ:
 
 - Only an administrator can close a membership. When somebody else records the departure, or a connected directory reports it, the administrators find it in **My work**.
 - The last administrator, the SAML recovery account and the person recording the departure are never closed this way.
 - When several accounts share the person's email, the form closes none of them. End the right one under **Settings > Members**.
 - A departure recorded before the app could close memberships reaches **My work** only when the person is linked to a member.
 
-**Undo departure**, in the person's menu under **People > Groups & exclusions** and on their offboarding record, puts back somebody who was marked by mistake. Their open policies return with the due date they had, and the membership that closed with the departure opens again with its old role, risks and remediation tasks. A role that came from directory groups follows what those groups give now. API tokens and assistant connections that have not expired work again; audit places, assigned reviews and notification choices do not come back, and the person needs a new sign-in link.
+**Undo departure**, on the person's page, in their menu under **People > Groups & exclusions** and on their offboarding record, puts back somebody who was marked by mistake. Their open policies return with the due date they had, and the membership that closed with the departure opens again with its old role, risks and remediation tasks. A role that came from directory groups follows what those groups give now. API tokens and assistant connections that have not expired work again; audit places, assigned reviews and notification choices do not come back, and the person needs a new sign-in link.
 
 The membership stays closed when it was ended separately under **Settings > Members** or by the directory, or when its custom role no longer exists. When the departure closed no membership, undoing it changes none. The membership also stays closed when a person returns through **Still works here** in the source of people: whoever answers there may not manage members, so an administrator adds the account again.
 

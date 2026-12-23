@@ -190,6 +190,11 @@ function PublishedDocumentPeekBody({
                   <InlineFact>{formatBytes(activeDocument.sizeBytes)}</InlineFact>
                 </InlineFacts>
               </MetadataListItem>
+              {activeDocument.unstamped && (
+                <MetadataListItem label={t("document.requester")}>
+                  <Text>{t("document.unstamped")}</Text>
+                </MetadataListItem>
+              )}
               <MetadataListItem label={t("document.publisher")}>
                 <Person
                   person={activeDocument.publishedBy}

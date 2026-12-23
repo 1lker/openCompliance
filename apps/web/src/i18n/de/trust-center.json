@@ -28,6 +28,9 @@
   "done": "Fertig",
   "requests": {
     "titles": "Angefordert: {{titles}}",
+    "unstamped": "Downloads nennen die anfragende Person nicht, weil die PDF-Datei verschlüsselt ist: {{titles}}",
+    "unstampedOne": "Downloads nennen die anfragende Person nicht, weil die PDF-Datei verschlüsselt ist.",
+    "unstampedAll": "Downloads nennen die anfragende Person nicht, weil die PDF-Dateien verschlüsselt sind.",
     "automatic": "Bei Eingang automatisch genehmigt für <value/>",
     "exempt": "Vereinbarung für <value/> übersprungen",
     "accepted": "Vereinbarung akzeptiert",
@@ -215,6 +218,8 @@
     "withdraw": "Dokument zurückziehen",
     "missing": "Diese Veröffentlichung im Trust Center wurde in diesem Arbeitsbereich nicht gefunden.",
     "file": "Datei",
+    "requester": "Name der anfragenden Person",
+    "unstamped": "Nicht in Downloads enthalten. Die PDF-Datei ist verschlüsselt und wird unverändert weitergegeben.",
     "publisher": "Veröffentlicht von",
     "editor": "Aktualisiert von",
     "remover": "Zurückgezogen von",
@@ -316,6 +321,11 @@
       "action": "Auf Anfrage veröffentlichen",
       "renamed": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft und wird als „{{publicTitle}}“ veröffentlicht. Das Trust Center führt es auf, und nur Personen mit genehmigter Anfrage können es herunterladen. Sie können es später zurückziehen.",
       "disclosure": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft. Das Trust Center führt es auf, und nur Personen mit genehmigter Anfrage können es herunterladen. Sie können es später zurückziehen."
+    },
+    "unstamped": {
+      "confirm": "Diese PDF-Datei ohne Namen der anfragenden Person freigeben?",
+      "description": "Diese PDF-Datei ist verschlüsselt. Downloads können daher die Zeile mit dem Namen der anfragenden Person nicht enthalten. Personen mit genehmigtem Zugriff erhalten die Datei genau so, wie Sie sie hochgeladen haben. Ihre Downloads werden weiterhin in der Zugriffsanfrage angezeigt.",
+      "action": "Unverändert freigeben"
     }
   },
   "filter": {
@@ -472,7 +482,7 @@
     "gone": "Diese Anfrage existiert nicht mehr.",
     "days": "Prüfen Sie die Anzahl der Tage und versuchen Sie es erneut.",
     "decision": "Entscheidung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
-    "encrypted": "Diese PDF-Datei ist verschlüsselt. Die Zeile mit dem Namen der anfragenden Person kann daher nicht eingefügt werden. Laden Sie zur Freigabe auf Anfrage eine unverschlüsselte Kopie hoch.",
+    "encrypted": "Diese PDF-Datei ist verschlüsselt. Die Zeile mit dem Namen der anfragenden Person kann daher nicht eingefügt werden. Versuchen Sie es erneut und wählen Sie „Unverändert freigeben“, oder laden Sie eine unverschlüsselte Kopie hoch.",
     "unreadable": "Die PDF-Datei konnte zum Einfügen der Zeile mit dem Namen der anfragenden Person nicht gelesen werden. Speichern Sie sie erneut als PDF, laden Sie sie als neue Version hoch und versuchen Sie es erneut.",
     "large": "Die PDF-Datei ist zu groß, um die Zeile mit dem Namen der anfragenden Person einzufügen. Laden Sie zur Freigabe auf Anfrage eine kleinere Kopie hoch.",
     "disclosure": "Bestätigen Sie vor der Veröffentlichung die öffentliche Freigabe dieses nicht öffentlichen Nachweisdokuments.",

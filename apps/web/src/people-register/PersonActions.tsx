@@ -9,7 +9,10 @@ import type { RegisterPerson } from "./transport";
 
 export type PersonAction = "details" | "manager";
 
-/** What can be done with a person, the same in their side panel and on their own page. Someone who left has no manager to change. */
+/**
+ * What can be corrected about a person, the same in their side panel and on their own page, which adds their departure.
+ * Someone who left has no manager to change.
+ */
 export function personActionItems(person: RegisterPerson, start: (action: PersonAction) => void): MoreMenuProps["items"] & object[] {
   const isManual = person.source === "manual";
   if (!person.active && !isManual) return [];

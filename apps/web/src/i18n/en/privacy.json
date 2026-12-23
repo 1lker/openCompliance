@@ -1684,6 +1684,8 @@
     "ratingSaved": "Rating saved",
     "saveRatingFailed": "The rating could not be saved. Try again.",
     "added": "Risk added to the register",
+    "alreadyAdded": "Rating saved. This threat already has a risk in the register.",
+    "alreadyLinked": "Someone else linked a risk to this threat first. Your risk is in the register too, without a link to the threat.",
     "addFailed": "The risk could not be added. Try again.",
     "saveRating": "Save rating",
     "saveRisk": "Save to risk register",

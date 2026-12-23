@@ -44,6 +44,7 @@ const publishedDoc: TrustCenterDocument = {
   access: "public",
   validUntil: null,
   expired: false,
+  unstamped: false,
   downloadCount: 0,
 };
 
@@ -158,7 +159,10 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   );
   await page.route("**/api/trust-center/documents", (route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    publishRequests.push(route.request().postDataJSON());
+    const sent = route.request().postDataJSON() as { allowUnstamped?: boolean };
+    publishRequests.push(sent);
+    // The auditor locked this PDF, so it cannot carry the line that names its requester.
+    if (!sent.allowUnstamped) return route.fulfill({ status: 422, json: { error: "pdf_encrypted" } });
     overview = makeOverview({ documents: [publishedDoc] });
     return route.fulfill({ status: 201, json: { access: operator, document: publishedDoc } });
   });
@@ -202,14 +206,25 @@ test("publishes an existing evidence document via FormDrawer and opens its peek 
   await expect(drawer).toBeVisible();
   expect(publishRequests).toHaveLength(0);
 
-  // Confirming disclosure sends confirmNonPublicDisclosure: true and publishes.
+  // Confirming disclosure sends confirmNonPublicDisclosure: true. A locked PDF is shared as uploaded only after a
+  // second question; declining it keeps the drawer, which says why nothing was published.
   await submitButton.click();
   await disclosureConfirm.getByRole("button", { name: "Publish on request", exact: true }).click();
+  const unstamped = page.getByRole("alertdialog", { name: "Share this PDF without the requester's name?" });
+  await unstamped.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(unstamped).toBeHidden();
+  await expect(drawer.getByRole("alert").filter({ hasText: "This PDF is encrypted" })).toBeVisible();
+  expect(publishRequests).toHaveLength(1);
+  await submitButton.click();
+  await disclosureConfirm.getByRole("button", { name: "Publish on request", exact: true }).click();
+  await unstamped.getByRole("button", { name: "Share as uploaded", exact: true }).click();
   await expect(drawer).toBeHidden();
   await expect(notifications(page)).toContainText("Document published");
 
-  expect(publishRequests).toHaveLength(1);
-  expect(publishRequests[0]).toMatchObject({
+  expect(publishRequests).toHaveLength(3);
+  expect(publishRequests[1]).not.toHaveProperty("allowUnstamped");
+  expect(publishRequests[2]).toMatchObject({
+    allowUnstamped: true,
     workspaceId: "northwind",
     memberId: "priya-shah",
     documentId: "42",

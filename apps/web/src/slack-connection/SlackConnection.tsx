@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 import { intervalText } from "../connectors/ScheduleDialog";
+import { slackSummaryText } from "../connectors/serverText";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
@@ -216,7 +217,7 @@ function slackTestRows(results: readonly SlackTestResult[], finishedAt: string |
     result: (result?.outcome ?? "not_run") as CheckResult,
     checkedAt: result ? finishedAt : null,
     checkId: result?.checkId ?? null,
-    summary: result?.description,
+    summary: result ? slackSummaryText(result.description) : undefined,
   }));
 }
 

@@ -87,6 +87,8 @@ export interface PublishDocumentInput {
   publicTitle?: string;
   publicSummary?: string | null;
   confirmNonPublicDisclosure?: boolean;
+  /** Accepts that an encrypted PDF shared on request is sent as uploaded, without the line that names its requester. */
+  allowUnstamped?: true;
   access?: TrustCenterDocumentAccess;
   /** The last day the document is valid (`YYYY-MM-DD`). */
   validUntil?: string;
@@ -99,6 +101,8 @@ export interface UpdatePublishedDocumentInput {
   publicTitle?: string;
   publicSummary?: string | null;
   confirmNonPublicDisclosure?: boolean;
+  /** Accepts that an encrypted PDF shared on request is sent as uploaded, without the line that names its requester. */
+  allowUnstamped?: true;
   access?: TrustCenterDocumentAccess;
   /** The last day the document is valid; null clears it, omitted keeps it. */
   validUntil?: string | null;

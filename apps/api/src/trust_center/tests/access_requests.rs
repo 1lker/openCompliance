@@ -1053,7 +1053,7 @@ async fn a_granted_pdf_names_its_requester_and_a_public_one_is_served_as_stored(
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_pdf_that_cannot_carry_the_line_is_never_shared_on_request() {
+async fn a_pdf_that_cannot_carry_the_line_is_shared_on_request_only_when_accepted() {
     let fx = fixture().await;
     let actor = UploadActor {
         app: &fx.app,
@@ -1144,6 +1144,153 @@ async fn a_pdf_that_cannot_carry_the_line_is_never_shared_on_request() {
         .find(|request| request["id"] == id.as_str())
         .unwrap();
     assert_eq!(request["downloadCount"], 0);
+
+    // An encrypted one goes out only where the operator accepts that it is sent as stored.
+    let locked = locked_pdf();
+    let uploaded = upload_pdf(&actor, "up-locked", "Locked report", "locked.pdf", &locked).await;
+    let document = uploaded["document"]["id"].as_str().unwrap();
+    let publish = |request_id: &'static str, access: &'static str, allow: bool| {
+        call_json(
+            &fx.app,
+            Method::POST,
+            "/api/trust-center/documents",
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace, "memberId": "priya", "requestId": request_id,
+                "documentId": document, "confirmNonPublicDisclosure": true, "access": access,
+                "allowUnstamped": allow,
+            })),
+        )
+    };
+    let (status, body) = publish("pub-locked", "on_request", false).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("pdf_encrypted"))
+    );
+    let (status, body) = publish("pub-locked", "on_request", true).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["document"]["unstamped"], true);
+    let published = body["document"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = publish("pub-locked", "on_request", true).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = publish("pub-locked", "on_request", false).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("request_id_reused"))
+    );
+
+    let email = "buyer@locked.example";
+    assert_eq!(
+        ask(&fx, &slug, email, &[&published]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let id = pending_id(&fx, email).await;
+    let (status, decision) = decide(&fx, &id, "approve", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{decision}");
+    assert_eq!(decision["request"]["documents"][0]["unstamped"], true);
+    let token = token_of(decision["accessUrl"].as_str().unwrap());
+
+    // Accepting it covers that file: another version is checked again, and is stamped if it can be.
+    // The approved request keeps the file it pinned, and what was accepted for it.
+    let update = |change: Value| {
+        let mut body = json!({
+            "workspaceId": fx.workspace, "memberId": "priya", "confirmNonPublicDisclosure": true,
+        });
+        body.as_object_mut()
+            .unwrap()
+            .extend(change.as_object().unwrap().clone());
+        let path = format!("/api/trust-center/documents/{published}");
+        let (app, operator) = (&fx.app, &fx.operator);
+        async move { call_json(app, Method::PUT, &path, Some(operator), Some(body)).await }
+    };
+    let read = changed_at(&fx, &published).await;
+    let (status, body) =
+        update(json!({ "publicTitle": "Report", "expectedUpdatedAt": read })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["document"]["unstamped"], true);
+    upload_pdf_version(
+        &actor,
+        document,
+        "up-open",
+        "open.pdf",
+        &one_page_pdf("open"),
+    )
+    .await;
+    let read = changed_at(&fx, &published).await;
+    let (status, body) = update(json!({
+        "version": 2, "allowUnstamped": true, "expectedUpdatedAt": read,
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["document"]["unstamped"], false);
+    // The publication no longer says who accepted the first file; Activity does.
+    let accepted: Vec<(String, i32)> = sqlx::query_as(
+        "SELECT member_id, document_version FROM access_events
+         WHERE workspace_id = $1 AND trust_center_unstamped",
+    )
+    .bind(&fx.workspace)
+    .fetch_all(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(accepted, [("priya".to_owned(), 1)]);
+
+    let download =
+        format!("/api/public/trust-center/{slug}/access/{token}/documents/{published}/download");
+    let (status, _, sent) = send_raw(&fx.app, Method::GET, &download, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sent, locked);
+    let list = requests(&fx).await;
+    let request = list["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|request| request["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(request["downloadCount"], 1);
+    assert_eq!(request["documents"][0]["unstamped"], true);
+}
+
+/// A synthetic PDF its author locked: it opens without a password, and is encrypted.
+fn locked_pdf() -> Vec<u8> {
+    let mut document = lopdf::Document::load_mem(&one_page_pdf("locked")).unwrap();
+    let id = lopdf::Object::string_literal("synthetic file id");
+    document
+        .trailer
+        .set("ID", lopdf::Object::Array(vec![id.clone(), id]));
+    let state = lopdf::EncryptionState::try_from(lopdf::EncryptionVersion::V2 {
+        document: &document,
+        owner_password: "owner",
+        user_password: "",
+        key_length: 128,
+        permissions: lopdf::Permissions::PRINTABLE,
+    })
+    .unwrap();
+    document.encrypt(&state).unwrap();
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+/// When the publication last changed, as the operator reads it.
+async fn changed_at(fx: &Fixture, id: &str) -> Value {
+    let (status, overview) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/trust-center",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    let documents = overview["documents"].as_array().unwrap();
+    let found = documents
+        .iter()
+        .find(|document| document["id"] == id)
+        .unwrap();
+    match &found["updatedAt"] {
+        Value::Null => found["publishedAt"].clone(),
+        updated_at => updated_at.clone(),
+    }
 }
 
 #[tokio::test]

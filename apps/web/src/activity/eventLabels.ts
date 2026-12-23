@@ -1,6 +1,7 @@
 import { phaseName } from "../audit-engagements/EngagementPlan";
 import { formatCount } from "../ui/format";
 import { translate } from "../i18n/activity-tokens";
+import { testTitle } from "../i18n/testTitles";
 import { i18n } from "../i18n";
 import { translate as controlText } from "../i18n/controlsFrameworks";
 import { isRestrictedExportClass, restrictedExportClassLabel } from "../audit-engagements/helpers";
@@ -983,7 +984,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.checkTitle !== null && event.customRuleTitle === null) {
     named.push({
       label: translate("check"),
-      value: event.checkTitle,
+      value: testTitle(event.checkTitle),
       link: recordLinkFor("check", event.checkId, event),
     });
   }
@@ -1097,6 +1098,9 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       supporting: true,
     });
   }
+  if (event.trustCenterUnstamped) {
+    named.push({ label: translate("requesterName"), value: translate("requesterNotNamed"), supporting: true });
+  }
   if (event.statementTitle !== null) {
     named.push({
       label: translate("statement"),
@@ -1138,7 +1142,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   }
   // A setting change names its test beside the setting and its values.
   if (event.testTitle !== null && event.testSettingBefore === null) {
-    named.push({ label: translate("test"), value: event.testTitle, link: recordLinkFor("test", event.testRuleId, event) });
+    named.push({ label: translate("test"), value: testTitle(event.testTitle), link: recordLinkFor("test", event.testRuleId, event) });
   }
   if (event.iso27001SoaTitle !== null) named.push({ label: translate("iso27001SoA"), value: event.iso27001SoaTitle });
   if (event.riskSnapshotTitle !== null) named.push({ label: translate("riskSnapshot"), value: event.riskSnapshotTitle });
@@ -1201,7 +1205,7 @@ function lifecycleHumanTitle(
     ?? nonEmptyMetadataText(metadata, "checkTitle")
     ?? nonEmptyMetadataText(metadata, "reportTitle");
   if (fromMetadata) return fromMetadata;
-  if (targetKind === "check_receipt" && event.checkTitle) return event.checkTitle;
+  if (targetKind === "check_receipt" && event.checkTitle) return testTitle(event.checkTitle);
   if (targetKind === "document_version" && event.documentTitle) {
     return withNumber(event.documentTitle, translate("versionLower"), event.documentVersion);
   }
