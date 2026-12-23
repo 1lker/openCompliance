@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { ApiError } from "./apiError";
 
 /** One field a form shows, and how its value reads in the notice of a refused save. */
 export type SavedField<T> = {
@@ -63,6 +62,11 @@ export class RecordChangedError<T = unknown> extends Error {
   }
 }
 
+/** Whether the server refused a save because the record changed; some features have an error class of their own. */
+function isRevisionChanged(failure: unknown): boolean {
+  return failure instanceof Error && "code" in failure && failure.code === "revision_changed";
+}
+
 /** How often a save is sent when each refusal turns out to be about something the form does not show. */
 const SAVE_ATTEMPTS = 3;
 
@@ -82,8 +86,7 @@ export async function saveOverRead<T, R>({ opened, save, reload, changesForm }: 
     try {
       return await save(read);
     } catch (failure: unknown) {
-      const isStale = failure instanceof ApiError && failure.code === "revision_changed";
-      if (!isStale || attempt === SAVE_ATTEMPTS) throw failure;
+      if (!isRevisionChanged(failure) || attempt === SAVE_ATTEMPTS) throw failure;
       const saved = await reload();
       if (changesForm(saved)) throw new RecordChangedError(saved);
       read = saved;

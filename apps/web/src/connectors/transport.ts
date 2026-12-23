@@ -71,7 +71,7 @@ const collectionStates: Record<ConnectorCollectionState, true> = {
 const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
 const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
 const healthReasons: readonly HealthReason[] = [
-  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable",
+  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "credential_refused",
   "out_of_licence", "unconfirmed_roster", "setting_not_set", "overlapping_settings", "no_people_roster",
   "not_stated",
   "not_in_use",

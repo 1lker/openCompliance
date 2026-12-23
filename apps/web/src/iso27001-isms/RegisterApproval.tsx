@@ -274,7 +274,7 @@ function ApproveDialog({ access, kind, state: current, onClose, onAccessChange }
       if (failure instanceof IndependentApproverRequiredError) {
         request.current = createRequestId("isms-register-approve");
         setNeedsSingleOperator(true);
-        setError(t("youMadeTheLatestEditToA"));
+        setError(t("youWroteOrEditedARecordOfThis"));
         return;
       }
       if (isAuthError(failure)) {

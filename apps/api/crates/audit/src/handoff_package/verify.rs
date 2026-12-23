@@ -21,7 +21,7 @@ use super::{
     format::{
         ALGORITHM, CONTROLS_FOLDER, DOCUMENTS_FOLDER, FORMAT, FORMAT_VERSION, HANDOFF_FILE,
         MANIFEST_FILE, ML_ALGORITHM, ML_SIGNATURE_FILE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER,
-        POPULATIONS_FOLDER, SIGNATURE_FILE,
+        POPULATIONS_FOLDER, RECORDS_FOLDER, SIGNATURE_FILE,
     },
     manifest::{
         Manifest, SectionStatus, complete_sections, fingerprint, normalized_fingerprint,
@@ -1397,43 +1397,52 @@ fn check_artifact_links(
         }
     }
 
-    if let Some(controls) = handoff.get("controls").and_then(Value::as_array) {
-        let controls_prefix = format!("{CONTROLS_FOLDER}/");
-        for (idx, control) in controls.iter().enumerate() {
-            let Some(path) = control
+    for (list, folder, digest_field, what) in [
+        (
+            "controls",
+            CONTROLS_FOLDER,
+            "revisionDigest",
+            "pinned control revision",
+        ),
+        ("records", RECORDS_FOLDER, "digest", "selected record"),
+    ] {
+        let Some(items) = handoff.get(list).and_then(Value::as_array) else {
+            continue;
+        };
+        let prefix = format!("{folder}/");
+        for (idx, item) in items.iter().enumerate() {
+            let Some(path) = item
                 .get("file")
                 .and_then(Value::as_str)
                 .filter(|path| !path.is_empty())
             else {
                 report.problem(format!(
-                    "controls[{idx}]: missing package file path for pinned control revision"
+                    "{list}[{idx}]: missing package file path for {what}"
                 ));
                 continue;
             };
-            if !valid_path(path) || !path.starts_with(&controls_prefix) {
+            if !valid_path(path) || !path.starts_with(&prefix) {
                 report.problem(format!(
-                    "controls[{idx}]: file path \"{path}\" must be under {controls_prefix}"
+                    "{list}[{idx}]: file path \"{path}\" must be under {prefix}"
                 ));
                 continue;
             }
             let Some(manifest_sha) = manifest_files.get(path) else {
                 report.problem(format!(
-                    "controls[{idx}]: file \"{path}\" is not listed in {MANIFEST_FILE}"
+                    "{list}[{idx}]: file \"{path}\" is not listed in {MANIFEST_FILE}"
                 ));
                 continue;
             };
             if !verified_files.contains(path) {
                 report.problem(format!(
-                    "controls[{idx}]: file \"{path}\" did not pass archive integrity verification"
+                    "{list}[{idx}]: file \"{path}\" did not pass archive integrity verification"
                 ));
                 continue;
             }
             let expected_digest = format!("sha256:{manifest_sha}");
-            if control.get("revisionDigest").and_then(Value::as_str)
-                != Some(expected_digest.as_str())
-            {
+            if item.get(digest_field).and_then(Value::as_str) != Some(expected_digest.as_str()) {
                 report.problem(format!(
-                    "controls[{idx}]: revisionDigest in {HANDOFF_FILE} does not match manifest SHA-256 of \"{path}\""
+                    "{list}[{idx}]: {digest_field} in {HANDOFF_FILE} does not match manifest SHA-256 of \"{path}\""
                 ));
             }
         }

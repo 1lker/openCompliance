@@ -8,10 +8,11 @@ import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { workspaceHref } from "../routes/paths";
 import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
+import { mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
@@ -33,6 +34,7 @@ import {
   type FactItem,
   type TimelineChange,
 } from "../ui/layout";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { OwnerField } from "../ui/people/OwnerField";
 import { RecordNotFound } from "../ui/states";
@@ -57,7 +59,7 @@ import {
   sourceLabel,
   stateLabels,
   tagProblem,
-  updateAsset,
+  saveAssetChange,
   type Asset,
   type AssetDetail,
   type AssetEvent,
@@ -247,8 +249,25 @@ function Details({ access, asset, history }: { access: WorkspaceAccess; asset: A
   );
 }
 
+/** The facts a `TaskDialog` changes, as its fields hold them. */
+interface TaskDraft {
+  scopeEntryId: string | null;
+  tags: string[];
+  description: string;
+  reviewDueOn: string | null;
+}
+
+function taskDraft(asset: Asset): TaskDraft {
+  return {
+    scopeEntryId: asset.scopeEntry?.id ?? null,
+    tags: asset.classification,
+    description: asset.description ?? "",
+    reviewDueOn: asset.reviewDueOn ?? null,
+  };
+}
+
 /** One fact changed in a `FormDialog` (DESIGN.md 1.8): the scope entry, the tags, the description or the review date. */
-function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessChange }: {
+function TaskDialog({ task, asset: current, access, onClose, onSaved, onStale, onAccessChange }: {
   task: Exclude<Task, "retire">;
   asset: Asset;
   access: WorkspaceAccess;
@@ -258,11 +277,13 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
-  const write = useAssetWrite(onAccessChange, { onStale });
-  const [scopeEntryId, setScopeEntryId] = useState(asset.scopeEntry?.id ?? null);
-  const [tags, setTags] = useState<string[]>(asset.classification);
-  const [description, setDescription] = useState(asset.description ?? "");
-  const [reviewDueOn, setReviewDueOn] = useState<string | null>(asset.reviewDueOn ?? null);
+  // The asset as the dialog opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [asset, setAsset] = useState(current);
+  const [draft, setDraft] = useState(() => taskDraft(current));
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
+  const { scopeEntryId, tags, description, reviewDueOn } = draft;
+  const write = useAssetWrite(onAccessChange, { onStale, onRecordChanged: showSavedChange });
+  const edit = (change: Partial<TaskDraft>) => setDraft((previous) => ({ ...previous, ...change }));
 
   const titles: Record<typeof task, string> = {
     scope: t("changeScopeEntry"),
@@ -279,13 +300,37 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
       ? t("keepTheDescriptionToCharacters", { limit: formatCount(ASSET_DESCRIPTION_MAX) })
       : task === "review" && !reviewDueOn ? t("chooseWhenItIsReviewedNext") : null;
 
+  /** Brings the dialog up to date after a refused save: what the person entered stays beside what is saved now. */
+  function showSavedChange(saved: Asset) {
+    const fields: Record<typeof task, SavedField<TaskDraft>> = {
+      scope: {
+        key: "scopeEntryId",
+        label: t("programScopeEntry"),
+        show: (values) => (values.scopeEntryId === null ? t("notInScope")
+          : values.scopeEntryId === saved.scopeEntry?.id ? saved.scopeEntry.name : null),
+      },
+      classification: { key: "tags", label: t("classification"), show: (values) => <Classification tags={values.tags} /> },
+      description: { key: "description", label: t("description"), show: (values) => values.description || t("noDescription") },
+      review: {
+        key: "reviewDueOn",
+        label: t("nextReview"),
+        show: (values) => (values.reviewDueOn ? <DateText value={values.reviewDueOn} /> : t("noDate")),
+      },
+    };
+    const merged = mergeSavedChanges(taskDraft(asset), taskDraft(saved), draft, [fields[task]]);
+    setAsset(saved);
+    setDraft(merged.draft);
+    setSavedChanges(merged.changes);
+  }
+
   function submit() {
     if (problem || !dirty) return;
+    setSavedChanges([]);
     const change = task === "scope" ? { scopeEntryId }
       : task === "classification" ? { classification: tags }
         : task === "description" ? { description: description.trim() || null }
           : { reviewDueOn };
-    void write.run((_requestId, signal) => updateAsset(access, asset, change, signal), (detail) => {
+    void write.run((_requestId, signal) => saveAssetChange(access, asset, change, signal), (detail) => {
       const messages: Record<typeof task, string> = {
         scope: t("scopeEntryChanged"),
         classification: t("classificationChanged"),
@@ -310,17 +355,18 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
       disabledReason={problem ?? (dirty ? undefined : t("makeAChangeToSave"))}
       error={write.error || undefined}
     >
+      {savedChanges.length > 0 && <SavedChangesNotice changes={savedChanges} />}
       {task === "scope" && (
-        <ScopeEntryField access={access} value={scopeEntryId} onChange={setScopeEntryId} isDisabled={write.busy}
+        <ScopeEntryField access={access} value={scopeEntryId} onChange={(next) => edit({ scopeEntryId: next })} isDisabled={write.busy}
           onAccessChange={onAccessChange} />
       )}
-      {task === "classification" && <ClassificationField value={tags} onChange={setTags} isDisabled={write.busy} />}
+      {task === "classification" && <ClassificationField value={tags} onChange={(next) => edit({ tags: next })} isDisabled={write.busy} />}
       {task === "description" && (
-        <TextArea label={t("description")} isOptional rows={4} value={description} onChange={setDescription} isDisabled={write.busy} />
+        <TextArea label={t("description")} isOptional rows={4} value={description} onChange={(next) => edit({ description: next })} isDisabled={write.busy} />
       )}
       {task === "review" && (
         <DateField label={t("nextReview")} value={toDateValue(reviewDueOn ?? "")}
-          onChange={(value) => setReviewDueOn(value ?? null)} isDisabled={write.busy} isRequired />
+          onChange={(value) => edit({ reviewDueOn: value ?? null })} isDisabled={write.busy} isRequired />
       )}
     </FormDialog>
   );
@@ -448,7 +494,11 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
               emptyLabel={translate("noOwner")}
               onSave={async (ownerMemberId) => {
                 // OwnerField confirms the change itself.
-                saved(await updateAsset(access, asset, { ownerMemberId }, withRequestTimeout(new AbortController().signal)));
+                const signal = withRequestTimeout(new AbortController().signal);
+                saved(await saveAssetChange(access, asset, { ownerMemberId }, signal).catch((failure: unknown) => {
+                  // OwnerField offers a reload when a colleague named another owner meanwhile.
+                  throw failure instanceof RecordChangedError ? new ApiError(409, "revision_changed") : failure;
+                }));
               }}
               onReload={detail.retry}
               onAuthFailure={onAccessChange}

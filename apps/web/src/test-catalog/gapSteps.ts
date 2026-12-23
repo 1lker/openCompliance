@@ -5,6 +5,7 @@ export const gapSteps: Record<CoverageReason, string> = {
   rate_limit: "tests.gapWait",
   missing_permission: "tests.gapGrant",
   source_unavailable: "tests.gapRetry",
+  credential_refused: "tests.gapReconnect",
   pagination_gap: "tests.gapPages",
   setting_not_set: "tests.gapSetting",
   overlapping_settings: "tests.gapOverlap",

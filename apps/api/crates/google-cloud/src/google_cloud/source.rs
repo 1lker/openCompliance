@@ -143,8 +143,8 @@ impl SourceError {
             Self::PermissionDenied => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::Unauthenticated
-            | Self::ApiDisabled
+            Self::Unauthenticated => CoverageReason::CredentialRefused,
+            Self::ApiDisabled
             | Self::NotFound
             | Self::PartialListing
             | Self::Unavailable

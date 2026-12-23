@@ -73,8 +73,10 @@
 
 /* With a decision to make, the last column holds its buttons. */
 .oc-decision-row:has(> .oc-decision-end) {
-  grid-template-columns: 1.75rem minmax(0, 5fr) minmax(0, 4fr) minmax(0, 4fr) minmax(16rem, max-content);
+  grid-template-columns: 1.75rem minmax(0, 8fr) minmax(0, 7fr) minmax(0, 9fr) minmax(15rem, max-content);
   align-items: center;
+  min-block-size: 3.75rem;
+  padding-block: var(--spacing-2);
 }
 
 .oc-decision-row:hover {
@@ -116,13 +118,14 @@
   font-weight: var(--font-weight-medium);
 }
 
+/* The name opens the decision, but the row's flags and buttons lead: it keeps the ink of a name. */
+.oc-decision-title a {
+  color: inherit;
+}
+
 .oc-decision-holds {
   gap: 0.125rem;
   color: var(--color-text-primary);
-}
-
-.oc-decision-aside {
-  margin-inline-start: var(--spacing-1);
 }
 
 .oc-decision-aside,
@@ -156,6 +159,25 @@
 
 .oc-decision-done > .oc-decision-detail {
   grid-column: 2;
+}
+
+/* Beside its buttons a row has little room on a tablet, so what stands out goes under what the account holds. */
+@container oc-decision-group (40rem <= width < 46rem) {
+  .oc-decision-row:has(> .oc-decision-end) {
+    grid-template-columns: 1.75rem minmax(0, 1fr) minmax(0, 1fr) minmax(16rem, max-content);
+  }
+
+  .oc-decision-row:has(> .oc-decision-end) > :is(.oc-decision-mark, .oc-decision-who, .oc-decision-end) {
+    grid-row: 1 / span 2;
+  }
+
+  .oc-decision-row:has(> .oc-decision-end) > :is(.oc-decision-holds, .oc-decision-note) {
+    grid-column: 3;
+  }
+
+  .oc-decision-row:has(> .oc-decision-end) > .oc-decision-end {
+    grid-column: 4;
+  }
 }
 
 /* The row's other facts are one press away, in the same place on every row. */
@@ -198,6 +220,15 @@
   padding-block-start: var(--spacing-2);
 }
 
+/* Beside the row's buttons the arrow keeps the last place of their column. */
+.oc-decision-row:has(> .oc-decision-end) > .oc-decision-toggle {
+  justify-self: end;
+}
+
+.oc-decision-row:has(> .oc-decision-toggle) > .oc-decision-end {
+  padding-inline-end: 2.5rem;
+}
+
 @media (pointer: coarse) {
   .oc-decision-toggle {
     inline-size: 2.75rem;
@@ -217,6 +248,17 @@
   justify-content: end;
   gap: var(--spacing-2);
   color: var(--color-text-secondary);
+}
+
+.oc-decision-end[data-choices="even"] button,
+.oc-decision-end[data-choices="last"] button:not(:last-child) {
+  border-color: transparent;
+  background-color: var(--color-background-muted);
+  box-shadow: none;
+}
+
+.oc-decision-end[data-choices] button:not([aria-disabled="true"], :disabled):hover {
+  background-color: color-mix(in srgb, var(--color-background-muted), var(--color-text-primary) 6%);
 }
 
 @container oc-decision-group (width < 40rem) {

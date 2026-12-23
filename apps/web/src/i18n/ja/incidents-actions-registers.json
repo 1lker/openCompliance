@@ -328,12 +328,14 @@
   "itRecordsWhatTheAuditTeamWas": "監査チームに提示した内容の記録です。認証の判断や監査意見は含まれません。",
   "selectedNotInPackage": "選択済み・パッケージ対象外",
   "selectedNotInPackageHelp": "このパッケージには次の種類の記録は含まれません。",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "ベンダー",
-    "dataSubjectRequests": "データ主体からの請求",
     "incidents": "インシデント",
     "changes": "変更記録",
-    "vulnerabilities": "脆弱性",
+    "vulnerabilities": "脆弱性"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "データ主体からの請求",
     "processingRecords": "処理活動の記録",
     "impactAssessments": "データ保護影響評価",
     "transferAssessments": "移転影響評価",
@@ -1266,7 +1268,7 @@
   "addedStatus": "追加済み",
   "edited": "編集済み · {{value}}",
   "registerApproved": "台帳を承認しました",
-  "youMadeTheLatestEditToA": "この台帳の記録を最後に編集したのはご自身です。別の承認者に依頼するか、以下で単独の運用担当者による承認を確認してください。",
+  "youWroteOrEditedARecordOfThis": "この台帳の記録を作成または編集したのはご自身です。別の承認者に依頼してください。ほかに承認できる人がいない場合は、以下で単独の運用担当者による承認を確認してください。",
   "addARecordBeforeApprovingTheRegister": "台帳を承認する前に記録を追加してください。",
   "couldNotApproveTheRegisterTryAgain": "台帳を承認できませんでした。もう一度お試しください。",
   "recordCount_one": "記録{{recordCount}}件",
@@ -1278,7 +1280,7 @@
   "approvalNote": "承認メモ",
   "keepTheNoteWithinCharacters": "メモは{{limit}}文字以内にしてください。",
   "approveWithoutAnIndependentApprover": "独立した承認者なしで承認",
-  "recordASingleOperatorApprovalBecauseYou": "この台帳の記録を最後に編集したのはご自身のため、単独の運用担当者による承認を記録します。",
+  "recordASingleOperatorApprovalBecauseYou": "この台帳の記録を作成または編集したのはご自身のため、単独の運用担当者による承認を記録します。",
   "maxCharacters": "{{max}}文字以内にしてください。",
   "completeThisField": "この項目を入力してください。",
   "reviewRecord": "{{noun}}をレビュー",

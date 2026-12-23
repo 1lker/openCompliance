@@ -5,9 +5,12 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import { saveOverRead } from "../shared/savedChanges";
+import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { vulnerabilityErrorMessage } from "./labels";
 import { vulnerabilityKeys } from "./queries";
+import { getVulnerability } from "./transport";
 import type {
   UpdateVulnerabilityInput,
   Vulnerability,
@@ -155,17 +158,21 @@ export function useVulnerabilityStatusToggle(
     setTogglingIds(new Set(inFlightRef.current));
 
     const requestId = retryRequestId ?? createRequestId();
-    const input: UpdateVulnerabilityInput = {
-      ...editablePayloadFrom(latest),
-      status: nextStatus,
-    };
 
     try {
-      const result = await mutateAsync({
-        id: latest.id,
-        input,
-        requestId,
-        suppressToast: true,
+      // Only the status is this person's choice: on a newer version it goes out again with that version's other fields.
+      const result = await saveOverRead({
+        opened: latest,
+        save: (read) => mutateAsync({
+          read,
+          input: { ...editablePayloadFrom(read), status: nextStatus },
+          requestId,
+          suppressToast: true,
+        }),
+        reload: async () => (
+          await getVulnerability(access, latest.id, withRequestTimeout(new AbortController().signal))
+        ).vulnerability,
+        changesForm: () => false,
       });
       if (!mountedRef.current) return;
       onUpdatedRef.current?.(result.vulnerability);

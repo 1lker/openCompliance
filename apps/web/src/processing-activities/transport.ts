@@ -708,6 +708,8 @@ export async function listDpiaRecords(
 export async function createDpiaRecord(
   access: WorkspaceAccess,
   activityId: string,
+  /** The latest version this one was written on, or 0 for the first. */
+  expectedVersion: number,
   input: CreateDpiaRecordInput,
   requestId: string,
   signal: AbortSignal,
@@ -722,6 +724,7 @@ export async function createDpiaRecord(
         workspaceId: access.workspaceId,
         memberId: access.memberId,
         requestId,
+        expectedVersion,
         ...input,
       }),
     },

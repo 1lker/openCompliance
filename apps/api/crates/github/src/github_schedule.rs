@@ -404,7 +404,8 @@ pub async fn run_once(state: &AppState, settings: &CatchUpSettings) -> Result<bo
         let mut database = state.pool.acquire().await?;
         let settings =
             github_tests::run::RunSettings::resolve(&mut database, &job.workspace).await?;
-        let roster = crate::hr_roster::latest(&mut database, &job.workspace).await?;
+        let roster =
+            crate::hr_roster::latest_for_checks(&mut database, &job.workspace, Utc::now()).await?;
         (settings, roster)
     };
     let results =

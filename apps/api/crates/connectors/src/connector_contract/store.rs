@@ -533,7 +533,12 @@ pub async fn emit_check_failed_if_eligible(
         ),
         RecipientScope::Workspace,
     )
-    .with_batch_key(batch_key)
+    // A run's failed checks and the ones it could not decide are two notices, so neither reads as the other.
+    .with_batch_key(if outcome == Outcome::Failed {
+        batch_key.to_owned()
+    } else {
+        format!("{batch_key}:{status}")
+    })
     .with_payload(payload);
     let inserted = emit_in_connection(connection, event).await?;
     Ok(inserted.is_some())

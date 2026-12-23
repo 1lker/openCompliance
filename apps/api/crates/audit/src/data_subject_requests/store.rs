@@ -703,19 +703,29 @@ struct RawRequesterRow {
     updated_at: DateTime<Utc>,
 }
 
+/// Events that name the audit engagement a request was selected for or taken from. An audit team
+/// does not read them.
+const SELECTION_EVENTS: [&str; 2] = [
+    DsrEventKind::EngagementSelected.as_str(),
+    DsrEventKind::EngagementRemoved.as_str(),
+];
+
 async fn load_event_page(
     connection: &mut PgConnection,
     workspace_id: &str,
+    reader: Reader,
     dsr_id: i64,
     before: Option<i64>,
 ) -> Result<(Vec<DsrAuditEvent>, i64, Option<String>), AppError> {
     let total: i64 = sqlx::query_scalar(
         "SELECT COUNT(*)::bigint
          FROM dsr_events
-         WHERE workspace_id = $1 AND dsr_id = $2",
+         WHERE workspace_id = $1 AND dsr_id = $2 AND ($3 OR kind <> ALL($4))",
     )
     .bind(workspace_id)
     .bind(dsr_id)
+    .bind(reader == Reader::Operator)
+    .bind(SELECTION_EVENTS)
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -725,6 +735,7 @@ async fn load_event_page(
          FROM dsr_events e
          WHERE e.workspace_id = $1 AND e.dsr_id = $2
            AND ($3::bigint IS NULL OR e.id < $3)
+           AND ($5 OR e.kind <> ALL($6))
          ORDER BY e.id DESC
          LIMIT $4",
         actor = person_json("e.workspace_id", "e.actor_member_id"),
@@ -733,6 +744,8 @@ async fn load_event_page(
     .bind(dsr_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(reader == Reader::Operator)
+    .bind(SELECTION_EVENTS)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -786,7 +799,7 @@ pub async fn list_events(
         return Err(not_found());
     }
     let (mut events, total, next_before) =
-        load_event_page(connection, &member.workspace_id, dsr_id, before).await?;
+        load_event_page(connection, &member.workspace_id, reader, dsr_id, before).await?;
     people::as_seen_by(member.role, &mut events);
     Ok((events, total, next_before))
 }
@@ -974,7 +987,7 @@ pub async fn load_detail(
     };
 
     let (events, events_total, events_next_before) =
-        load_event_page(connection, &member.workspace_id, dsr_id, None).await?;
+        load_event_page(connection, &member.workspace_id, reader, dsr_id, None).await?;
 
     // CRITICAL PRIVACY BOUNDARY: Only query the restricted requester table when the caller holds
     // `privacy:workspace`. Non-privacy operators and external reviewers never touch it.

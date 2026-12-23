@@ -160,6 +160,10 @@ pub struct Recorded {
     /// single-MDM receipts (where `!roster.complete` implies `[provider]`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub incomplete_providers: Vec<Provider>,
+    /// Whether the roster was read in full but too long ago for a test to rely on
+    /// ([`latest_for_checks`]). `incomplete_providers` then names the sources read too long ago.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outdated: bool,
     pub roster: Roster,
 }
 
@@ -170,7 +174,29 @@ impl Recorded {
             provider,
             providers: Vec::new(),
             incomplete_providers: Vec::new(),
+            outdated: false,
             roster,
+        }
+    }
+
+    /// Why this roster decides nothing, as the start of a sentence the connector finishes with
+    /// what it could not judge.
+    pub fn shortfall(&self) -> String {
+        let all = self.source_label();
+        let missing = self
+            .incomplete_source_label()
+            .unwrap_or_else(|| all.clone());
+        let state = if self.outdated {
+            format!("is more than {} days old", crate::roster_age::MAX_AGE_DAYS)
+        } else {
+            "is incomplete".to_owned()
+        };
+        if missing == all {
+            format!("The latest device roster from {missing} {state}")
+        } else {
+            format!(
+                "The latest device roster from {missing} {state} (active device connectors: {all})"
+            )
         }
     }
 
@@ -684,6 +710,7 @@ pub(crate) fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Option<Recorde
             provider: primary,
             providers,
             incomplete_providers,
+            outdated: false,
             roster: Roster {
                 as_of,
                 complete: false,
@@ -864,6 +891,7 @@ pub(crate) fn compose(mut rows: Vec<(Provider, bool, Roster)>) -> Option<Recorde
         provider: primary,
         providers,
         incomplete_providers: Vec::new(),
+        outdated: false,
         roster: Roster {
             as_of,
             complete: true,
@@ -879,6 +907,43 @@ pub async fn latest(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Recorded>, sqlx::Error> {
+    Ok(compose(active_rows(connection, workspace).await?))
+}
+
+/// [`latest`] as a test reads it at `now`: once one source was last read in full more than
+/// [`crate::roster_age::MAX_AGE_DAYS`] days ago, the roster decides nothing, because a device
+/// enrolled since is missing from it.
+pub async fn latest_for_checks(
+    connection: &mut PgConnection,
+    workspace: &str,
+    now: DateTime<Utc>,
+) -> Result<Option<Recorded>, sqlx::Error> {
+    let rows = active_rows(connection, workspace).await?;
+    let outdated: BTreeSet<&'static str> = rows
+        .iter()
+        .filter(|(_, _, roster)| crate::roster_age::outdated(roster.as_of, now))
+        .map(|(provider, _, _)| provider.as_str())
+        .collect();
+    let Some(mut recorded) = compose(rows) else {
+        return Ok(None);
+    };
+    if recorded.roster.complete && !outdated.is_empty() {
+        recorded.incomplete_providers = recorded
+            .providers()
+            .into_iter()
+            .filter(|provider| outdated.contains(provider.as_str()))
+            .collect();
+        recorded.outdated = true;
+        recorded.roster.complete = false;
+        recorded.roster.devices.clear();
+    }
+    Ok(Some(recorded))
+}
+
+async fn active_rows(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<(Provider, bool, Roster)>, sqlx::Error> {
     let rows = sqlx::query_as::<_, (String, bool, Json<Roster>)>(
         "SELECT dr.provider, dr.complete, dr.roster
          FROM device_rosters dr
@@ -891,15 +956,13 @@ pub async fn latest(
     .bind(workspace)
     .fetch_all(connection)
     .await?;
-    let parsed = rows
-        .into_iter()
+    rows.into_iter()
         .map(|(provider, complete, Json(roster))| {
             Provider::parse(&provider)
                 .map(|provider| (provider, complete, roster))
                 .ok_or_else(|| sqlx::Error::Decode("unknown device roster provider".into()))
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(compose(parsed))
+        .collect()
 }
 
 #[cfg(test)]

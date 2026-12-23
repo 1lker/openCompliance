@@ -258,13 +258,16 @@ export async function loadTrustCenter(access: WorkspaceAccess, signal: AbortSign
 /** Updates Trust Center settings, such as turning the public subprocessor list on or off. */
 export async function updateTrustCenterSettings(
   access: WorkspaceAccess,
+  /** The settings the change was made on; the server refuses it if they changed since. */
+  read: TrustCenterSettings,
   input: UpdateSettingsInput,
   signal: AbortSignal,
 ): Promise<TrustCenterSettings> {
   const body: UpdateTrustCenterSettingsBody = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
-    subprocessorsEnabled: input.subprocessorsEnabled,
+    expectedUpdatedAt: read.updatedAt,
+    subprocessorsEnabled: input.subprocessorsEnabled ?? read.subprocessorsEnabled,
     publicVisible: input.publicVisible,
     indexingEnabled: input.indexingEnabled,
     questionnaireUploadsEnabled: input.questionnaireUploadsEnabled,

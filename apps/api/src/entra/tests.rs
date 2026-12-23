@@ -37,6 +37,7 @@ const DATABASE: &str = "OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL";
 const ORIGIN: &str = "http://localhost:3000";
 const TENANT: &str = "2b7e9c41-5d3a-4f68-b0c2-71a9e8d4f356";
 const PRIYA: &str = "0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c01";
+const ADMIN_GROUP: &str = "0a1b2c3d-1111-4a5b-8c9d-0e1f2a3b4c02";
 const GLOBAL_ADMIN: &str = "62e90394-69f5-4237-9190-012177145e10";
 const SECRET_FILE: &str = "/nonexistent/open-compliance-entra-secret";
 const CLIENT: &str = "4c8e2f17-9a3b-4d61-8e05-b7f2a1c9d340";
@@ -123,6 +124,7 @@ fn compliant() -> Snapshot {
         }]),
         eligible: observed(Vec::new()),
         via_groups: observed(Vec::new()),
+        eligible_via_groups: observed(Vec::new()),
         unfinished: Vec::new(),
         users: BTreeMap::from([(
             PRIYA.to_owned(),
@@ -369,7 +371,7 @@ mod microsoft {
     use tokio_rustls::TlsAcceptor;
     use tracing_subscriber::fmt::MakeWriter;
 
-    use super::{GLOBAL_ADMIN, PRIYA, TENANT};
+    use super::{ADMIN_GROUP, GLOBAL_ADMIN, PRIYA, TENANT};
 
     pub(super) const BEARER: &str = "synthetic-graph-bearer-token-for-test-only";
     const AUDIT_QUERY_ID: &str = "11111111-2222-4333-8444-555555555555";
@@ -472,12 +474,19 @@ mod microsoft {
             json!({ "value": [{ "id": GLOBAL_ADMIN, "displayName": "Global Administrator",
                                 "templateId": GLOBAL_ADMIN }] })
         } else if path == graph("roleManagement/directory/roleAssignments") {
-            json!({ "value": [{ "principalId": PRIYA, "roleDefinitionId": GLOBAL_ADMIN,
+            json!({ "value": [{ "principalId": ADMIN_GROUP, "roleDefinitionId": GLOBAL_ADMIN,
                 "directoryScopeId": "/",
+                "principal": { "@odata.type": "#microsoft.graph.group", "id": ADMIN_GROUP,
+                               "displayName": "Administrators" } }] })
+        } else if path
+            == graph("identityGovernance/privilegedAccess/group/eligibilityScheduleInstances")
+        {
+            json!({ "value": [{ "groupId": ADMIN_GROUP, "principalId": PRIYA, "accessId": "member",
                 "principal": { "@odata.type": "#microsoft.graph.user", "id": PRIYA,
                                "displayName": "Priya Shah" } }] })
         } else if path == graph("roleManagement/directory/roleEligibilityScheduleInstances")
             || path == graph("identity/conditionalAccess/policies")
+            || path == graph(&format!("groups/{ADMIN_GROUP}/transitiveMembers"))
         {
             json!({ "value": [] })
         } else if path == graph(&format!("users/{PRIYA}")) {
@@ -791,6 +800,11 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         assert_eq!(
             view["result"]["evidence"]["accounts"][0]["capability"],
             "capable"
+        );
+        // Priya holds the role only as an eligible member of the group it is assigned to.
+        assert_eq!(
+            view["result"]["evidence"]["accounts"][0]["roles"][0]["held"], "group",
+            "{view}"
         );
         assert_eq!(view["health"], "degraded");
     }

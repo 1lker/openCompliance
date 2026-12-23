@@ -1416,7 +1416,7 @@ pub async fn run(
         let checkpoints = store::pr_checkpoints(&mut conn, &claim.workspace_id).await?;
         let open_emergency = store::open_emergency_prs(&mut conn, &claim.workspace_id).await?;
         let settings = RunSettings::resolve(&mut conn, &claim.workspace_id).await?;
-        let hr = hr_roster::latest(&mut conn, &claim.workspace_id).await?;
+        let hr = hr_roster::latest_for_checks(&mut conn, &claim.workspace_id, Utc::now()).await?;
         (
             stored,
             repos,

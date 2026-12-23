@@ -1071,7 +1071,8 @@ pub(crate) async fn run_scheduled(
             let Some(stored) = store::connection(&mut connection, workspace, false).await? else {
                 return Err(RunError::NotConnected);
             };
-            let roster = hr_roster::latest(&mut connection, workspace).await?;
+            let roster =
+                hr_roster::latest_for_checks(&mut connection, workspace, Utc::now()).await?;
             (stored, roster)
         };
 

@@ -435,6 +435,7 @@ fn unread_snapshot_with_source_error(
         active: failed_read(error, now),
         eligible: failed_read(error, now),
         via_groups: failed_read(error, now),
+        eligible_via_groups: failed_read(error, now),
         unfinished: Vec::new(),
         users: expected
             .iter()
