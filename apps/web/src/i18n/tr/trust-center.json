@@ -170,7 +170,8 @@
     "actions": "{{question}} sorusu için işlemler",
     "up": "Yukarı taşı",
     "down": "Aşağı taşı",
-    "empty": "Henüz soru yok. Alıcıların en sık sorduğu soruları yanıtlayın, böylece size yazmadan önce yanıtları bulabilirler."
+    "empty": "Henüz soru yok",
+    "emptyHint": "Alıcıların en sık sorduğu soruları yanıtlayın, böylece size yazmadan önce yanıtları bulabilirler."
   },
   "framework": {
     "unset": "Belirtilmedi",
@@ -606,7 +607,8 @@
     "missingDescription": "Bir açıklama girin.",
     "editItem": "{{title}} öğesini düzenle",
     "actions": "{{title}} için işlemler",
-    "empty": "Henüz taahhüt yok. Verileri nasıl koruduğunuzu birkaç kısa kartla anlatın; ziyaretçiler belge açmadan önce okusun.",
+    "empty": "Henüz taahhüt yok",
+    "emptyHint": "Verileri nasıl koruduğunuzu birkaç kısa kartla anlatın; ziyaretçiler belge açmadan önce okusun.",
     "remove": "Bu taahhüt kaldırılsın mı?",
     "removeHint": "“{{title}}” herkese açık sayfadan kalkar.",
     "removeAction": "Taahhüdü kaldır",

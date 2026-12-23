@@ -80,7 +80,7 @@ function GroupedChart({ access, route, onNavigate, onScopeError, switcher }: Cha
           <Button label={t("orgChart.firstPage")} variant="secondary" onClick={() => onNavigate({ page: 1 })} />
         )}>{t("orgChart.noPeopleOnThisPage")}</EmptyState>
       ) : !data.count && !route.q ? (
-        <EmptyState variant="first-use">
+        <EmptyState variant="first-use" hint={t("orgChart.emptyDirectoryHint")}>
           {t("orgChart.emptyDirectory")}
         </EmptyState>
       ) : !data.count ? (

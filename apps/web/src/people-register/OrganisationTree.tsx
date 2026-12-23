@@ -89,7 +89,7 @@ export default function OrganisationTree({ access, route, onNavigate, onScopeErr
       )}
       {query.isPending ? <RegionSkeleton label={t("orgChart.loadingOrganisationChart")} rows={6} />
         : !data ? null : !data.length ? (
-          <EmptyState variant="first-use">{t("orgChart.emptyDirectory")}</EmptyState>
+          <EmptyState variant="first-use" hint={t("orgChart.emptyDirectoryHint")}>{t("orgChart.emptyDirectory")}</EmptyState>
         ) : (
           <ReportingTree {...tree} filters={filters}
             selected={matches[current]?.id}

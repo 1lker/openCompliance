@@ -1578,7 +1578,7 @@ export default function TrustCenterView({
                   />
                 ))}
               </Rows>
-            ) : <EmptyState variant="first-use">{tc("faq.empty")}</EmptyState>}
+            ) : <EmptyState variant="first-use" hint={tc("faq.emptyHint")}>{tc("faq.empty")}</EmptyState>}
           </Region>
         </>
       )}

@@ -173,7 +173,8 @@
     "actions": "Acciones para {{question}}",
     "up": "Subir",
     "down": "Bajar",
-    "empty": "Aún no hay preguntas. Responda a las más frecuentes para que los compradores encuentren la información antes de escribirle."
+    "empty": "Aún no hay preguntas",
+    "emptyHint": "Responda a las más frecuentes para que los compradores encuentren la información antes de escribirle."
   },
   "framework": {
     "unset": "Sin declarar",
@@ -613,7 +614,8 @@
     "missingDescription": "Introduzca una descripción.",
     "editItem": "Editar {{title}}",
     "actions": "Acciones para {{title}}",
-    "empty": "Aún no hay compromisos. Explique en unas pocas tarjetas breves cómo protege los datos, para que los visitantes lo lean antes de abrir un documento.",
+    "empty": "Aún no hay compromisos",
+    "emptyHint": "Explique en unas pocas tarjetas breves cómo protege los datos, para que los visitantes lo lean antes de abrir un documento.",
     "remove": "¿Quitar este compromiso?",
     "removeHint": "«{{title}}» dejará de mostrarse en la página pública.",
     "removeAction": "Quitar compromiso",

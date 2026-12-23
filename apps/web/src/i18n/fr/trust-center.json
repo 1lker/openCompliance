@@ -173,7 +173,8 @@
     "actions": "Actions pour {{question}}",
     "up": "Monter",
     "down": "Descendre",
-    "empty": "Aucune question pour le moment. Répondez aux questions fréquentes des acheteurs pour qu’ils trouvent les réponses avant de vous écrire."
+    "empty": "Aucune question pour le moment",
+    "emptyHint": "Répondez aux questions fréquentes des acheteurs pour qu’ils trouvent les réponses avant de vous écrire."
   },
   "framework": {
     "unset": "Non précisé",
@@ -613,7 +614,8 @@
     "missingDescription": "Saisissez une description.",
     "editItem": "Modifier {{title}}",
     "actions": "Actions pour {{title}}",
-    "empty": "Aucun engagement pour le moment. Expliquez en quelques cartes courtes comment vous protégez les données, afin que les visiteurs le lisent avant d’ouvrir un document.",
+    "empty": "Aucun engagement pour le moment",
+    "emptyHint": "Expliquez en quelques cartes courtes comment vous protégez les données, afin que les visiteurs le lisent avant d’ouvrir un document.",
     "remove": "Retirer cet engagement ?",
     "removeHint": "« {{title}} » disparaît de la page publique.",
     "removeAction": "Retirer l’engagement",

@@ -170,7 +170,8 @@
     "actions": "Acties voor {{question}}",
     "up": "Omhoog",
     "down": "Omlaag",
-    "empty": "Nog geen vragen. Beantwoord veelgestelde vragen van kopers zodat ze het antwoord vinden voordat ze contact opnemen."
+    "empty": "Nog geen vragen",
+    "emptyHint": "Beantwoord veelgestelde vragen van kopers zodat ze het antwoord vinden voordat ze contact opnemen."
   },
   "framework": {
     "unset": "Niet vermeld",
@@ -606,7 +607,8 @@
     "missingDescription": "Voer een beschrijving in.",
     "editItem": "{{title}} bewerken",
     "actions": "Acties voor {{title}}",
-    "empty": "Nog geen toezeggingen. Leg in een paar korte kaarten uit hoe je gegevens beschermt, zodat bezoekers dat lezen voordat ze een document openen.",
+    "empty": "Nog geen toezeggingen",
+    "emptyHint": "Leg in een paar korte kaarten uit hoe je gegevens beschermt, zodat bezoekers dat lezen voordat ze een document openen.",
     "remove": "Deze toezegging verwijderen?",
     "removeHint": "‘{{title}}’ verdwijnt van de openbare pagina.",
     "removeAction": "Toezegging verwijderen",
