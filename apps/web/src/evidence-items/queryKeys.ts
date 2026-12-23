@@ -6,6 +6,8 @@ export const evidenceItemKeys = {
   all: (access: WorkspaceAccess) => ["evidence-items", ...sessionScopeKey(access)] as const,
   control: (access: WorkspaceAccess, controlId: string) =>
     [...evidenceItemKeys.all(access), "control", controlId] as const,
+  tests: (access: WorkspaceAccess, controlId: string) =>
+    [...evidenceItemKeys.all(access), "tests", controlId] as const,
   libraryChanges: (access: WorkspaceAccess, controlId: string) =>
     [...evidenceItemKeys.all(access), "library-changes", controlId] as const,
   /** The revisions of one item, or without an item ID of every item of the control. */

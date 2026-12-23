@@ -264,3 +264,10 @@
     padding-block-start: var(--spacing-4);
   }
 }
+
+/* A region that keeps its own table or form takes the heading size of the groups around it. */
+.oc-outcome-body > section > .oc-region-title-row :is(h2, .oc-region-title-group > h2) {
+  font-size: 1.0625rem;
+  line-height: 1.5rem;
+  font-weight: var(--font-weight-semibold);
+}

@@ -1,4 +1,6 @@
-import { RowTile } from "../ui/layout/RowFacts";
+import { DecisionGroup } from "../ui/layout/DecisionRows";
+import type { GroupTone } from "../ui/layout/GroupMark";
+import { ProofRow } from "../ui/layout/ProofRows";
 import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
@@ -12,7 +14,7 @@ import { flushSync } from "react-dom";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
-import { useControlSectionLevel, useControlSubsectionLevel } from "../controls/outline";
+import type { ControlProof } from "../controls/useControlProof";
 import type { EvidenceInterval } from "../controls/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
@@ -24,14 +26,11 @@ import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { EmptyState, InlineFacts, ListRow, PageFailure, RecordPages, Region, Rows } from "../ui/layout";
+import { InlineFacts, PageFailure, RecordPages } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import type { OcIconName } from "../ui/icons";
-import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
-import { StatusMark } from "../ui/status/StatusMark";
 import { EvidenceItemFormDrawer, NotApplicableDialog } from "./EvidenceItemForm";
 import { ItemCheckLinkDrawer } from "./ItemCheckLinkDrawer";
 import { ItemHistoryDrawer } from "./ItemHistoryDrawer";
@@ -57,13 +56,8 @@ const failureMessages: Record<string, string> = {
  * Why a link was refused, as one sentence. A file the drawer uploaded stays there, so the message never sends the
  * member away from it: Retry links the same file, as Pin document does.
  */
-/** The mark of each kind of evidence item; its name stands on the row's second line. */
-const ITEM_TYPE_ICONS: Record<EvidenceItem["type"], OcIconName> = {
-  document: "oc:document",
-  record: "oc:tasks",
-  recurring: "oc:factDate",
-  automated: "oc:tests",
-};
+/** How many rows of what stands show before the rest is one press away. */
+const PROOF_PREVIEW = 6;
 
 function linkFailureMessage(failure: unknown, afterUpload: boolean): string {
   const code = apiErrorCode(failure);
@@ -136,45 +130,36 @@ function offerText(changes: EvidenceItemLibraryChange[]) {
     : translate("updatedLibraryItems", { count, value: formatCount(count) });
 }
 
-function ItemHealthState({ item }: { item: EvidenceItem }) {
-  const { t } = useTranslation("controls-frameworks");
+/** What an item's row says: where it belongs on the page, its mark, and its state in words with the day it rests on. */
+function itemReading(item: EvidenceItem): {
+  group: "needs" | "proof" | "idle"; tone: GroupTone; state: string; date?: string | null; checks?: number; isTimed?: boolean;
+} {
+  if (item.status === "not_applicable") return { group: "idle", tone: "idle", state: translate("notApplicableText") };
   const check = shownCheck(item);
   if (item.status === "active" && check) {
-    const checkDate = check.checkedAt.slice(0, 10);
-    const docDate = item.latestDocument?.evidenceOn ?? null;
-    const checkIsLatest = !docDate || checkDate >= docDate;
-    const failedCount = item.failedCheckCount ?? 0;
-    const insufficientCount = item.insufficientCheckCount ?? 0;
-    if (failedCount > 0 || (checkIsLatest && check.result === "failed")) {
-      const failedAt = item.latestFailedCheckAt
-        ?? (check.result === "failed" ? check.checkedAt : null);
-      const detail = failedCount > 1
-        ? t("recordChecks", { value: failedCount })
-        : failedAt
-          ? <DateText value={failedAt} />
-          : undefined;
-      return <StatusMark form="failure" label={t("checkFailed")} detail={detail} />;
+    const checkIsLatest = !item.latestDocument || check.checkedAt.slice(0, 10) >= item.latestDocument.evidenceOn;
+    const failed = item.failedCheckCount ?? 0;
+    const insufficient = item.insufficientCheckCount ?? 0;
+    if (failed > 0 || (checkIsLatest && check.result === "failed")) {
+      return {
+        group: "needs", tone: "danger", state: translate("checkFailed"), checks: failed,
+        date: item.latestFailedCheckAt ?? (check.result === "failed" ? check.checkedAt : null),
+      };
     }
-    if (insufficientCount > 0 || (checkIsLatest && check.result === "insufficient_evidence")) {
-      const insufficientAt = check.result === "insufficient_evidence"
-        ? check.checkedAt
-        : null;
-      const detail = insufficientCount > 1
-        ? t("recordChecks", { value: insufficientCount })
-        : insufficientAt
-          ? <DateText value={insufficientAt} />
-          : undefined;
-      return <StatusMark form="attention" label={t("checkInsufficient")} detail={detail} />;
+    if (insufficient > 0 || (checkIsLatest && check.result === "insufficient_evidence")) {
+      return {
+        group: "needs", tone: "gap", state: translate("insufficientEvidence"), checks: insufficient,
+        date: check.result === "insufficient_evidence" ? check.checkedAt : null,
+      };
     }
   }
-  return (
-    <EvidenceItemStateText
-      state={item.state}
-      required={item.need === "required"}
-      evidenceOn={newestEvidenceOn(item)}
-      dueOn={item.dueOn}
-    />
-  );
+  switch (item.state) {
+    case "missing": return { group: "needs", tone: item.need === "required" ? "attention" : "idle", state: translate("missing") };
+    case "stale": return { group: "needs", tone: "attention", state: translate("stale"), date: newestEvidenceOn(item) };
+    case "due_soon": return { group: "proof", tone: "attention", isTimed: true, state: translate("dueSoon"), date: item.dueOn };
+    case "current": return { group: "proof", tone: "good", state: translate("current"), date: newestEvidenceOn(item) };
+    default: return { group: "needs", tone: "idle", state: translate("notAvailable") };
+  }
 }
 
 /** A required item with nothing behind it: the one that keeps the control from being evidenced, so it leads the list. */
@@ -244,7 +229,7 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPoli
 }) {
   const { t } = useTranslation("controls-frameworks");
   const applicable = item.status === "active";
-  const captionId = `evidence-item-${item.id}`;
+  const reading = itemReading(item);
   const isAutomated = item.type === "automated";
   const baseFacts = [
     ITEM_TYPE_LABELS[item.type],
@@ -254,8 +239,11 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPoli
       item.need === "required" && ITEM_NEED_LABELS.required,
     ] : []),
   ];
-  const metaParts = [...baseFacts, ...proofFacts(item, linkedPolicies)];
-  const metaText = baseFacts.filter(Boolean).join(", ");
+  const metaParts = [
+    ...baseFacts,
+    (reading.checks ?? 0) > 1 && t("recordChecks", { value: formatCount(reading.checks!) }),
+    ...proofFacts(item, linkedPolicies),
+  ];
 
   const primaryTask: Task = canChange && applicable
     ? { kind: isAutomated ? "link_check" : "link", item }
@@ -286,14 +274,18 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, linkedPoli
   ] : [];
 
   return (
-    <ListRow
-      leading={<RowTile icon={ITEM_TYPE_ICONS[item.type]} />}
-      title={<Text id={captionId} as="span" dir="auto">{item.name}</Text>}
-      status={isRetired ? undefined : <ItemHealthState item={item} />}
-      meta={<InlineFacts items={metaParts} />}
-      metaTitle={metaText}
-      onActivate={busy ? undefined : () => onTask(primaryTask)}
-      activateHint={primaryHint}
+    <ProofRow
+      tone={isRetired ? "idle" : reading.tone}
+      isTimed={!isRetired && reading.isTimed}
+      title={item.name}
+      detail={<InlineFacts items={metaParts} />}
+      state={isRetired ? undefined : reading.state}
+      date={isRetired ? undefined : reading.date}
+      onOpen={busy ? undefined : () => onTask(primaryTask)}
+      openHint={primaryHint}
+      action={canChange && applicable && item.state === "missing" && reading.group === "needs"
+        ? { label: t("add"), isDisabled: busy, onClick: () => onTask(primaryTask) }
+        : undefined}
       menu={menuItems.length > 0 ? (
         <MoreMenu
           label={t("moreActionsFor1", { value: item.name })}
@@ -316,6 +308,8 @@ export default function ControlEvidenceItems({
   controlInterval,
   canChange,
   isRetired = false,
+  isOutOfScope = false,
+  others,
   hideAddMenu = false,
   openAddItemSignal = 0,
   extraAddActions,
@@ -327,6 +321,10 @@ export default function ControlEvidenceItems({
   controlInterval?: EvidenceInterval | null;
   canChange: boolean;
   isRetired?: boolean;
+  /** The control is excluded, so nothing on it waits for work: its records stand in one group. */
+  isOutOfScope?: boolean;
+  /** The rows the control's tests and review add to the items' own. */
+  others: ControlProof;
   hideAddMenu?: boolean;
   openAddItemSignal?: number;
   extraAddActions?: readonly { label: string; onClick: () => void }[];
@@ -334,8 +332,6 @@ export default function ControlEvidenceItems({
   onEvidenceChange?: (source: "document" | "check") => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
-  const sectionLevel = useControlSectionLevel();
-  const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = evidenceItemKeys.control(access, controlId);
@@ -507,13 +503,31 @@ export default function ControlEvidenceItems({
     </>
   ) : undefined;
 
+  const row = (item: EvidenceItem) => (
+    <ItemRow
+      key={`item:${item.id}`}
+      item={item}
+      controlInterval={controlInterval}
+      busy={busy}
+      canChange={canChange}
+      isRetired={isRetired}
+      linkedPolicies={item.id === primaryPolicyItemId ? inForcePolicies : []}
+      onTask={open}
+    />
+  );
+  const isOneGroup = isRetired || isOutOfScope;
+  const itemRows = (group: "needs" | "proof" | "idle") => items.filter((item) => itemReading(item).group === group).map(row);
+  const needs = isOneGroup ? [] : [...others.needs, ...itemRows("needs")];
+  const proof = isOneGroup ? [...items.map(row), ...others.needs, ...others.proof] : [...itemRows("proof"), ...others.proof];
+  const idle = isOneGroup ? [] : itemRows("idle");
+  // One page of a longer list cannot say how many there are.
+  const isPaged = list.hasNext || list.pageNumber > 1;
+  const sized = (rows: readonly unknown[]) => (isPaged ? undefined : rows.length);
+  const isLoading = (list.status === "loading" && !list.page) || others.status === "loading";
+
   return (
-    <Region isDescriptionShown title={t("evidenceItemsText")} level={sectionLevel} headingId="control-evidence-items-heading"
-      description={canChange && hasLibraryOffer && offered.data ? offerText(offered.data.changes) : undefined}
-      actions={regionActions}>
-      {list.status === "loading" && !list.page && (
-        <RegionSkeleton label={t("loadingEvidenceItems")} rows={3} />
-      )}
+    <>
+      {isLoading && <RegionSkeleton label={t("loadingEvidenceItems")} rows={3} />}
       {list.status === "error" && (
         <PageFailure
           kind="load"
@@ -521,33 +535,22 @@ export default function ControlEvidenceItems({
           onRetry={() => list.load()}
         />
       )}
-      {list.page && items.length === 0 && (
-        <EmptyState
-          headingLevel={subsectionLevel}
-          variant="first-use"
-          placement="region"
-          hint={canChange
-            ? t("addAnItemOrAttachADocumentCheck")
-            : t("noEvidenceItemsAreListedForThisControl")}
-        >
-          {t("noEvidenceItemsYet")}
-        </EmptyState>
+      {others.status === "error" && (
+        <PageFailure kind="load" title={t("couldNotLoadControlTests")} onRetry={others.retry} />
       )}
-      {items.length > 0 && (
-        <Rows aria-label={t("evidenceItemsText")}>
-          {items.map((item) => (
-            <ItemRow
-              key={item.id}
-              item={item}
-              controlInterval={controlInterval}
-              busy={busy}
-              canChange={canChange}
-              isRetired={isRetired}
-              linkedPolicies={item.id === primaryPolicyItemId ? inForcePolicies : []}
-              onTask={open}
-            />
-          ))}
-        </Rows>
+      {!isLoading && needs.length > 0 && (
+        <DecisionGroup title={t("needsWork")} count={sized(needs)}>{needs}</DecisionGroup>
+      )}
+      {!isLoading && list.page && (
+        <DecisionGroup title={isOneGroup ? t("evidence") : t("inPlace")} count={sized(proof)} preview={PROOF_PREVIEW} action={regionActions}
+          note={canChange && hasLibraryOffer && offered.data ? offerText(offered.data.changes) : undefined}
+          empty={others.status === "error" ? t("couldNotLoadControlTests")
+            : [t("nothingInPlace"), items.length === 0 && canChange && t("addAnItemOrAttachADocumentCheck")].filter(Boolean).join(" ")}>
+          {proof}
+        </DecisionGroup>
+      )}
+      {!isLoading && idle.length > 0 && (
+        <DecisionGroup title={t("notApplicableText")} count={sized(idle)}>{idle}</DecisionGroup>
       )}
       <RecordPages label={t("evidenceItemPages")} page={list.pageNumber} hasMore={list.hasNext}
         pageSize={REGISTER_PAGE_SIZE} itemCount={items.length}
@@ -695,6 +698,6 @@ export default function ControlEvidenceItems({
           />
         )}
       </OverlayPresence>
-    </Region>
+    </>
   );
 }

@@ -464,6 +464,7 @@ pub mod health;
 pub mod isms_objectives;
 pub mod iso27001_soa;
 pub mod manual_evidence;
+pub mod own_tests;
 pub mod policies;
 pub mod policy_templates;
 pub mod program_profile;

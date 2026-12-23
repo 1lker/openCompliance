@@ -1,27 +1,22 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useNumberedPages } from "../data/useNumberedPages";
 import { ThroughApiToken } from "../evidence-documents/ThroughApiToken";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
   EmptyState,
   Facts,
   InlineFacts,
-  InlineRow,
-  ListRow,
   PageFailure,
   RecordPages,
   Region,
-  Rows,
 } from "../ui/layout";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -173,37 +168,29 @@ export default function ControlDocumentPins({
         />
       )}
       {page?.pins.length ? (
-        <Rows aria-label={t("pinnedDocumentVersions")}>
-          {page.pins.map((item) => {
-            const metaText = t("version12EvidenceDate3", { value: item.version, second: item.fileName, third: formatDate(item.evidenceOn) });
-            return (
-              <ListRow
-                key={item.id}
-                title={<Text as="span">{item.documentTitle}</Text>}
-                meta={(
-                  <InlineFacts
-                    items={[
-                      t("versionNumber", { value: item.version }),
-                      item.fileName,
-                      <>{t("evidenceDate")} <DateText value={item.evidenceOn} /></>,
-                    ]}
-                  />
-                )}
-                metaTitle={metaText}
-                activateHint={t("inspectDetails")}
-                onActivate={() => setInspected(item)}
-                body={item.newerVersionExists ? (
-                  <InlineRow wrap="nowrap" fill="end">
-                    <Icon icon="info" size="sm" color="secondary" />
-                    <Text type="supporting" color="secondary">
-                      {t("pinNewer", { latest: item.latestVersion, pinned: item.version })}
-                    </Text>
-                  </InlineRow>
-                ) : undefined}
-              />
-            );
-          })}
-        </Rows>
+        <ProofList label={t("pinnedDocumentVersions")}>
+          {page.pins.map((item) => (
+            <ProofRow
+              key={item.id}
+              tone="idle"
+              isFile
+              title={item.documentTitle}
+              detail={(
+                <InlineFacts
+                  items={[
+                    item.fileName,
+                    t("versionNumber", { value: item.version }),
+                    item.newerVersionExists && t("pinNewer", { latest: item.latestVersion, pinned: item.version }),
+                  ]}
+                />
+              )}
+              state={t("evidenceDate")}
+              date={item.evidenceOn}
+              openHint={t("inspectDetails")}
+              onOpen={() => setInspected(item)}
+            />
+          ))}
+        </ProofList>
       ) : page && (
         <EmptyState
           headingLevel={subsectionLevel}

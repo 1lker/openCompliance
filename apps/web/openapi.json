@@ -38279,6 +38279,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/controls/{id}/tests": {
+      "get": {
+        "tags": [
+          "control_register::own_tests"
+        ],
+        "operationId": "listControlTests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The control's own tests with today's result. A test with no result to count, and one already linked to the current revision as a check, is left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlTests"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Tests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/cookie-banner": {
       "get": {
         "tags": [
@@ -121087,6 +121169,56 @@
           }
         }
       },
+      "ControlTest": {
+        "type": "object",
+        "description": "One of the control's own tests with its current result: the worst across the newest run on\neach of its targets, as the Tests page reads it.",
+        "required": [
+          "ruleId",
+          "provider",
+          "title",
+          "result",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string",
+            "description": "The connector the test reads."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "ruleId": {
+            "type": "string",
+            "description": "The test's rule without its version, as the Tests page addresses it."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ControlTests": {
+        "type": "object",
+        "required": [
+          "access",
+          "tests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlTest"
+            },
+            "description": "Failed tests first, then those with insufficient evidence, then the passing ones. The\ncontrol's health counts exactly these beside the checks linked to its current revision."
+          }
+        }
+      },
       "ControlWriteInput": {
         "allOf": [
           {
@@ -170414,7 +170546,7 @@
       },
       "PageDesign": {
         "type": "string",
-        "description": "How the public page is laid out. Every design shows the same sections; only where the links to\nthem stand and how the sections are framed differ.",
+        "description": "How the public page is laid out. Every design shows the same sections in the same\norder; only the layout and the look differ.",
         "enum": [
           "classic",
           "sidebar",

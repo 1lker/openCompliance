@@ -1,4 +1,3 @@
-import { Icon } from "@astryxdesign/core/Icon";
 import { useTranslation } from "react-i18next";
 import { CommentCount } from "../comments/CommentCount";
 import { TabCount } from "../ui/layout/TabCount";
@@ -14,10 +13,14 @@ import ControlEvidenceItems from "../evidence-items/ControlEvidenceItems";
 import { evidenceItemKeys } from "../evidence-items/queryKeys";
 import { MemberPerson } from "../people/useMemberPeople";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
-import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { ContentStack, Facts, InlineFacts, MachineText, Region, TabPanel, TightStack, useTabPanelIds } from "../ui/layout";
+import { OutcomeBody, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
+import { CodeTags, FactLines, LateFact } from "../ui/layout/RowFacts";
+import { formatCount, formatLateness } from "../ui/format";
+import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
+import { translate } from "../i18n/controlsFrameworks";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import RecordComments from "../comments/RecordComments";
@@ -27,19 +30,21 @@ import ControlDocumentPins from "./ControlDocumentPins";
 import ControlEvidence from "./ControlEvidence";
 import ControlEvidencePeriods from "./ControlEvidencePeriods";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
-import { applicabilityLabel, NextReview } from "./ControlFields";
+import { applicabilityLabel, formatReviewInterval, nextReviewDate } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
-import { ControlHealthMark } from "./ControlHealthMark";
+import { totalChecks } from "./ControlHealthMark";
+import { controlSentence } from "./controlSentence";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
 import ControlPolicies from "./ControlPolicies";
 import ControlProwlerEvidence from "./ControlProwlerEvidence";
 import { ManualEvidenceCompactContext } from "./ManualEvidenceDetails";
-import { evidenceLabelParts, evidenceTypeLabel } from "./evidenceType";
+import { evidenceLabelParts } from "./evidenceType";
 import { invalidateRequestsCoveredByEvidence } from "./invalidateCoveredRequests";
 import { sectionCount, CONTROL_TAB_LABELS, CONTROL_TABS, isControlTab, type ControlTab } from "./links";
 import { useControlSectionLevel } from "./outline";
-import type { Control } from "./transport";
+import type { Control, ControlHealth } from "./transport";
+import { useControlProof } from "./useControlProof";
 
 export type StaleControlPins = {
   manual: Set<string>;
@@ -75,64 +80,72 @@ export function useStaleControlPins(): StaleControlPins {
   return { manual, prowler, requests, framework, scope, markManual, markProwler, markRequests, markFramework, markScope };
 }
 
+/** How many requirement codes the facts name before they count the rest; the Mappings tab has them all. */
+const FACT_CODES = 6;
+
 export type EvidenceAddKind = "add_item" | "pin_doc" | "link_check" | "record_manual";
 
+/** Who owns the control, when it is reviewed, what it is mapped to and which revision this is, beside every tab. */
 export function ControlFactsStrip({ control }: { control: Control }) {
   const { t } = useTranslation("controls-frameworks");
-  // Below 640 the strip is one column, so each value keeps to one line to leave the tab content on the first screen.
-  const narrow = useIsNarrow();
+  const date = nextReviewDate(control);
+  const late = date && control.reviewState === "overdue" ? formatLateness(date, new Date().toISOString()) ?? t("overdue") : null;
+  const codes = control.requirementRefs ?? [];
   return (
-    <Facts aria-label={t("controlFacts")}>
-      <MetadataListItem label={t("owner")} icon={<Icon icon="oc:factOwner" size="sm" color="secondary" />}>
+    <Facts placement="page" aria-label={t("controlFacts")}>
+      <MetadataListItem label={t("owner")}>
         <MemberPerson person={control.owner} operator={control.ownerActive} />
       </MetadataListItem>
-      {control.applicability === "excluded" && control.health?.state !== "excluded" && (
-        <MetadataListItem label={t("applicability")}>
-          {applicabilityLabel(control)}
-        </MetadataListItem>
-      )}
       {!control.retirement && (
-        <MetadataListItem label={t("evidenceHealth")} icon={<Icon icon="oc:factHealth" size="sm" color="secondary" />}>
-          {control.health || control.freshness ? (
-            <ControlHealthMark control={control} stacked={!narrow} />
-          ) : (
-            <Text as="span" color={control.evidenceCadence ? undefined : "secondary"}>
-              {evidenceTypeLabel(control.evidenceCadence)}
-            </Text>
-          )}
+        <MetadataListItem label={t("reviewDue")}>
+          <FactLines lines={[
+            date ? <DateText value={date} /> : t("noReviewDate"),
+            late && <LateFact>{late}</LateFact>,
+            formatReviewInterval(control.reviewIntervalMonths),
+          ]} />
         </MetadataListItem>
       )}
-      {!control.retirement && (
-        <MetadataListItem label={t("nextReview")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
-          <NextReview control={control} showInterval stacked={!narrow} />
-        </MetadataListItem>
-      )}
-      <MetadataListItem label={t("revision")} icon={<Icon icon="oc:factRevision" size="sm" color="secondary" />}>
-        {narrow ? (
-          <InlineFacts tone="body" items={[t("revisionNumber", { value: control.revision }), <DateText value={control.revisedAt} />]} />
-        ) : (
-          <TightStack>
-            <Text as="span" hasTabularNumbers>{t("revisionNumber", { value: control.revision })}</Text>
-            <Text type="supporting" color="secondary"><DateText value={control.revisedAt} /></Text>
-          </TightStack>
-        )}
+      <MetadataListItem label={t("requirements")}>
+        {codes.length > 0 ? <CodeTags codes={codes} max={FACT_CODES} isWrapping /> : t("noRequirementsMapped")}
+      </MetadataListItem>
+      <MetadataListItem label={t("revision")}>
+        <FactLines lines={[formatCount(control.revision), <DateText value={control.revisedAt} />]} />
       </MetadataListItem>
     </Facts>
   );
 }
 
-function ControlDefinitionDetails({ control, hideObjective = false }: { control: Control; hideObjective?: boolean }) {
+/** Whether a control's checks are drawn as a bar: each part of the total its health counts, failures first. */
+function checkSegments(health: ControlHealth): BarSegment[] {
+  return [
+    { label: translate("failed"), count: health.failedChecks, variant: "error" as const },
+    { label: translate("insufficientEvidence"), count: health.insufficientChecks, variant: "info" as const },
+    { label: translate("checkNotReported"), count: health.notReportedChecks, variant: "neutral" as const },
+    { label: translate("passed"), count: health.passedChecks, variant: "success" as const },
+  ].filter((segment) => segment.count > 0);
+}
+
+/** Where the control stands, first on its page: the sentence and, when checks run, their results as one bar. */
+function ControlPanel({ control }: { control: Control }) {
+  const { health } = control;
+  const isCounted = health && !control.retirement && control.applicability !== "excluded" && totalChecks(health) > 0;
+  return (
+    <OutcomePanel isSlim {...controlSentence(control)}>
+      {isCounted && <SegmentedBar isLead tone="solid" total={totalChecks(health)} segments={checkSegments(health)} />}
+    </OutcomePanel>
+  );
+}
+
+function ControlDefinitionDetails({ control }: { control: Control }) {
   const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const showApplicability = control.applicability === "excluded" || Boolean(control.applicabilityRationale);
   return (
     <Region title={t("definition")} level={sectionLevel} headingId="control-definition-heading">
       <Facts aria-label={t("definition")}>
-        {!hideObjective && (
-          <MetadataListItem label={t("objective")}>
-            <WrittenText>{control.objective}</WrittenText>
-          </MetadataListItem>
-        )}
+        <MetadataListItem label={t("objective")}>
+          <WrittenText>{control.objective}</WrittenText>
+        </MetadataListItem>
         <MetadataListItem label={t("scope")}>
           <WrittenText>{control.scope}</WrittenText>
         </MetadataListItem>
@@ -174,6 +187,7 @@ export default function ControlDetailSection({
   onTabChange,
   pendingReviewOpen = false,
   onReviewOpenHandled,
+  onRecordReview,
   pendingIntervalOpen = false,
   onIntervalOpenHandled,
   reviewInHeader = false,
@@ -199,6 +213,8 @@ export default function ControlDetailSection({
   onTabChange?: (tab: ControlTab) => void;
   pendingReviewOpen?: boolean;
   onReviewOpenHandled?: () => void;
+  /** Opens the review drawer from the row of a late review. */
+  onRecordReview?: () => void;
   pendingIntervalOpen?: boolean;
   onIntervalOpenHandled?: () => void;
   reviewInHeader?: boolean;
@@ -248,8 +264,18 @@ export default function ControlDetailSection({
   const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
   const refreshEvidence = useCallback(() => {
     setEvidenceGeneration((n) => n + 1);
+    // A check linked or unlinked moves between the control's own tests and its linked checks.
+    void queryClient.invalidateQueries({ queryKey: evidenceItemKeys.tests(access, control.id), exact: true });
     onRefreshControl?.();
-  }, [onRefreshControl]);
+  }, [access, control.id, onRefreshControl, queryClient]);
+  const proof = useControlProof({
+    access,
+    control,
+    isEnabled: tab === "evidence",
+    onAccessError,
+    onRecordReview: canChange ? onRecordReview : undefined,
+    onOpenReviews: () => selectTab("details"),
+  });
   // Evidence added or linked from any region can cover the period an open request asks for, which closes the request:
   // the Evidence requests region reads its list again, and so does everything else that shows the request. The region's
   // own changes already update its list.
@@ -282,6 +308,13 @@ export default function ControlDetailSection({
     <>
       {tab === "evidence" && (
         <>
+          <ControlPanel control={control} />
+          <OutcomeBody>
+          {control.applicability === "excluded" && !control.retirement && control.applicabilityRationale && (
+            <OutcomeSection title={t("applicabilityRationale")}>
+              <WrittenText>{control.applicabilityRationale}</WrittenText>
+            </OutcomeSection>
+          )}
           <ControlEvidenceItems
             key={`evidence-items:${control.id}`}
             access={access}
@@ -289,6 +322,8 @@ export default function ControlDetailSection({
             controlInterval={control.evidenceInterval}
             canChange={canChange}
             isRetired={Boolean(control.retirement)}
+            isOutOfScope={control.applicability === "excluded"}
+            others={proof}
             hideAddMenu={evidenceAddInHeader}
             openAddItemSignal={addItemSignal}
             extraAddActions={extraAddActions}
@@ -361,11 +396,15 @@ export default function ControlDetailSection({
             onReloadControl={onReloadControl}
             onStaleControl={markProwlerStale}
           />
+          <OutcomeSection title={t("whatThisControlDoes")}>
+            <WrittenText>{control.objective}</WrittenText>
+          </OutcomeSection>
+          </OutcomeBody>
         </>
       )}
       {tab === "details" && (
         <>
-          <ControlDefinitionDetails control={control} hideObjective={titleInPageHeader} />
+          <ControlDefinitionDetails control={control} />
           {control.automatedRule && (
             <ControlAutomatedRule
               key={control.automatedRule}

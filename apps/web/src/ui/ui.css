@@ -3282,6 +3282,11 @@ a:has(.oc-break-at-separators) {
   background-color: var(--oc-gray-6);
 }
 
+/* What is in order needs no strong colour either: the success ink, softened. */
+.oc-segmented-bar[data-lead][data-tone="solid"] :is(.oc-segment, .oc-segment-swatch)[data-variant="success"] {
+  background-color: color-mix(in oklab, var(--color-success) 58%, var(--color-background-surface));
+}
+
 /* A second, lighter step of the accent, for two outcomes of the same kind (removed, then changed). */
 .oc-segment[data-variant="accent-soft"],
 .oc-segment-swatch[data-variant="accent-soft"] {

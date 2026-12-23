@@ -513,10 +513,10 @@ export default function FocusedControl({
           id={tabId(item)}
           panelId={panelId(item)}
           value={item}
-          label={CONTROL_TAB_LABELS[item]}
+          label={item === "evidence" ? t("overview") : CONTROL_TAB_LABELS[item]}
           endContent={item === "comments"
             ? <CommentCount access={access} kind="control" recordId={control.id} />
-            : <TabCount value={sectionCount(control, item)} />}
+            : item !== "evidence" && <TabCount value={sectionCount(control, item)} />}
         />
       ))}
     </TabList>
@@ -620,7 +620,6 @@ export default function FocusedControl({
       type="record"
       breadcrumbs={crumbs}
       title={control.title}
-      summary={control.objective}
       headingRef={detailHeading}
       status={!canChange && <StatusMark form="plain" label={control.retirement ? t("retired") : applicabilityLabel(control)} />}
       primaryAction={(
@@ -647,6 +646,8 @@ export default function FocusedControl({
       ) : undefined}
       tabs={tabs}
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
+      plainFacts
+      leadFacts={[t("owner"), t("reviewDue")]}
       facts={<ControlFactsStrip control={control} />}
       notice={notice}
       overlays={(
@@ -702,6 +703,7 @@ export default function FocusedControl({
           onTabChange={selectTab}
           pendingReviewOpen={pendingReviewOpen}
           onReviewOpenHandled={handleReviewOpenHandled}
+          onRecordReview={openRecordReview}
           pendingIntervalOpen={pendingIntervalOpen}
           onIntervalOpenHandled={handleIntervalOpenHandled}
           reviewInHeader={reviewInHeader}

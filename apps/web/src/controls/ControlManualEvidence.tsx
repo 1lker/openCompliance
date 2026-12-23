@@ -2,27 +2,24 @@ import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { formatDate } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
   EmptyState,
   Facts,
   InlineFacts,
-  ListRow,
   MachineText,
   PageFailure,
   RecordPages,
   Region,
-  Rows,
   TightStack,
 } from "../ui/layout";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -198,26 +195,19 @@ export default function ControlManualEvidence({
         />
       )}
       {vm.page?.evidence.length ? (
-        <Rows aria-label={t("manualEvidenceRecords")}>
+        <ProofList label={t("manualEvidenceRecords")}>
           {vm.page.evidence.map((item) => {
             const submitterName = item.submittedBy?.displayName ?? t("unknownMember");
-            const metaText = [
-              submitterName,
-              t("evidenceDate1", { value: formatDate(item.evidenceOn) }),
-              ...(item.coversFrom && item.coversTo
-                ? [t("covers12", { value: formatDate(item.coversFrom), second: formatDate(item.coversTo) })]
-                : []),
-              ...(item.validUntil ? [t("validUntil1", { value: formatDate(item.validUntil) })] : []),
-            ].join(", ");
             return (
-              <ListRow
+              <ProofRow
                 key={item.id}
-                title={<Text as="span">{item.title}</Text>}
-                meta={(
+                tone="idle"
+                isFile
+                title={item.title}
+                detail={(
                   <InlineFacts
                     items={[
                       submitterName,
-                      <>{t("evidenceDate")} <DateText value={item.evidenceOn} /></>,
                       item.coversFrom && item.coversTo && (
                         <>{t("covers")} <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
                       ),
@@ -225,9 +215,10 @@ export default function ControlManualEvidence({
                     ]}
                   />
                 )}
-                metaTitle={metaText}
-                activateHint={t("inspectDetails")}
-                onActivate={() => setInspected(item)}
+                state={t("evidenceDate")}
+                date={item.evidenceOn}
+                openHint={t("inspectDetails")}
+                onOpen={() => setInspected(item)}
                 body={(
                   <TightStack>
                     <EvidenceFile file={item.document} canDownload />
@@ -237,7 +228,7 @@ export default function ControlManualEvidence({
               />
             );
           })}
-        </Rows>
+        </ProofList>
       ) : vm.page && (
         <EmptyState
           headingLevel={subsectionLevel}

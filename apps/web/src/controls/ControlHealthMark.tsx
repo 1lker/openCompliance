@@ -22,7 +22,7 @@ function providerInfo(provider: string | null) {
   return providerDisplay[provider as keyof typeof providerDisplay];
 }
 
-function sourceLabel(provider: string | null): string {
+export function controlSourceName(provider: string | null): string {
   return providerInfo(provider)?.label ?? translate("source");
 }
 
@@ -89,7 +89,7 @@ function FreshnessStateMark({ state, size }: { state: ControlFreshness["state"];
 }
 
 /** Every pinned check the server counted for the control, whatever its result. */
-function totalChecks(health: ControlHealth): number {
+export function totalChecks(health: ControlHealth): number {
   return health.failedChecks + health.insufficientChecks + health.notReportedChecks + health.passedChecks;
 }
 
@@ -153,7 +153,7 @@ export function HealthStateMark({
       return renderMark((d) => <StatusMark form="attention" label={t("needsWork")} detail={d} size={size} />, detail);
     }
     case "source_disconnected": {
-      const name = sourceLabel(health.sourceProvider);
+      const name = controlSourceName(health.sourceProvider);
       const label = health.sourceExplicitlyDisconnected ? t("recordDisconnected", { value: name }) : t("recordNotConnected", { value: name });
       const detail = health.evidenceDate ? <DateText value={health.evidenceDate} /> : undefined;
       return renderMark((d) => <StatusMark form="attention" label={label} detail={d} size={size} />, detail);
@@ -183,6 +183,11 @@ export function HealthStateMark({
         health.evidenceDate ? <DateText value={health.evidenceDate} /> : undefined,
       );
   }
+}
+
+/** Where the connector behind the control's automated test is set up, for a member who may open that. */
+export function controlSourceSetup(access: WorkspaceAccess, provider: string | null): string | undefined {
+  return canOpenProviderSetup(access, provider) ? (providerInfo(provider)?.setup.href ?? undefined) : undefined;
 }
 
 /**

@@ -128,6 +128,27 @@ pub(crate) fn rule_provider_sql(rule_expr: &str) -> String {
     format!("CASE split_part(COALESCE({rule_expr}, ''), '.', 1) {cases} ELSE NULL END")
 }
 
+/// SQL: today's results of the control's own tests ([`control_test_results`], whose columns it
+/// keeps) that are not already pinned to `revision` as a linked check, so no result counts twice.
+pub(crate) fn own_tests_not_pinned(workspace: &str, control: &str, revision: &str) -> String {
+    let own_results = control_test_results(workspace, control);
+    format!(
+        "SELECT own.* FROM ({own_results}) own
+         WHERE NOT EXISTS (
+             SELECT 1 FROM control_evidence_links pinned
+             WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision, pinned.check_id)
+                 = ({workspace}, {control}, {revision}, own.check_id)
+               AND pinned.result <> 'not_applicable'
+               AND NOT EXISTS (
+                   SELECT 1 FROM review_evidence_receipts r_t
+                   WHERE (r_t.workspace_id, r_t.check_id, r_t.evidence_revision_digest)
+                       = (pinned.workspace_id, pinned.check_id, pinned.evidence_revision_digest)
+                     AND r_t.tombstoned_at IS NOT NULL
+               )
+         )"
+    )
+}
+
 /// SQL: a `LEFT JOIN LATERAL` yielding `health` (a JSONB [`ControlHealth`] object) for the
 /// current revision of control `control` in `workspace`, reading freshness from `freshness_state`
 /// and `freshness_on` (already computed by `evidence_schedule::freshness_join`).
@@ -150,7 +171,7 @@ pub(crate) fn health_join(
     let latest_item_on =
         latest_covering_evidence_on_sql("i", "latest_item.definition", revision, None);
     let provider_sql = rule_provider_sql(&format!("{definition}->>'automatedRule'"));
-    let own_results = control_test_results(workspace, control);
+    let own_results = own_tests_not_pinned(workspace, control, revision);
     format!(
         "LEFT JOIN LATERAL (
             SELECT jsonb_build_object(
@@ -191,18 +212,6 @@ pub(crate) fn health_join(
                            'result', own.result, 'checked_at', own.checked_at
                        )), '[]'::jsonb) AS results
                 FROM ({own_results}) own
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM control_evidence_links pinned
-                    WHERE (pinned.workspace_id, pinned.control_id, pinned.control_revision, pinned.check_id)
-                        = ({workspace}, {control}, {revision}, own.check_id)
-                      AND pinned.result <> 'not_applicable'
-                      AND NOT EXISTS (
-                          SELECT 1 FROM review_evidence_receipts r_t
-                          WHERE (r_t.workspace_id, r_t.check_id, r_t.evidence_revision_digest)
-                              = (pinned.workspace_id, pinned.check_id, pinned.evidence_revision_digest)
-                            AND r_t.tombstoned_at IS NOT NULL
-                      )
-                )
             ) own_tests
             CROSS JOIN LATERAL (
                 SELECT count(*) FILTER (WHERE per_check.result = 'failed')::bigint AS failed_checks,

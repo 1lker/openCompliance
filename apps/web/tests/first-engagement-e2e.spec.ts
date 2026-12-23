@@ -581,7 +581,7 @@ test(
       await navigateTo(page, "Controls", /\/controls$/);
       await openRecord(page, controlTitle);
       await page
-        .getByRole("region", { name: "Evidence items", exact: true })
+        .getByRole("region", { name: "Needs work", exact: true })
         .getByRole("listitem")
         .filter({ hasText: evidenceItemName })
         .getByRole("button", { name: new RegExp(`^${evidenceItemName}`) })

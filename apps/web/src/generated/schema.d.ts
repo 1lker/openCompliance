@@ -6482,6 +6482,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlTests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cookie-banner": {
         parameters: {
             query?: never;
@@ -21578,6 +21594,28 @@ export interface components {
              */
             scopeEntries: number;
         };
+        /**
+         * @description One of the control's own tests with its current result: the worst across the newest run on
+         *     each of its targets, as the Tests page reads it.
+         */
+        ControlTest: {
+            /** Format: date-time */
+            checkedAt: string;
+            /** @description The connector the test reads. */
+            provider: string;
+            result: components["schemas"]["CheckStatus"];
+            /** @description The test's rule without its version, as the Tests page addresses it. */
+            ruleId: string;
+            title: string;
+        };
+        ControlTests: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description Failed tests first, then those with insufficient evidence, then the passing ones. The
+             *     control's health counts exactly these beside the checks linked to its current revision.
+             */
+            tests: components["schemas"]["ControlTest"][];
+        };
         ControlWriteInput: components["schemas"]["ControlDefinition"] & {
             memberId: string;
             requestId: string;
@@ -35384,8 +35422,8 @@ export interface components {
             superseded?: boolean;
         };
         /**
-         * @description How the public page is laid out. Every design shows the same sections; only where the links to
-         *     them stand and how the sections are framed differ.
+         * @description How the public page is laid out. Every design shows the same sections in the same
+         *     order; only the layout and the look differ.
          * @enum {string}
          */
         PageDesign: "classic" | "sidebar" | "grid";
@@ -80173,6 +80211,74 @@ export interface operations {
                 };
             };
             /** @description The scope assignment could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlTests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The control's own tests with today's result. A test with no result to count, and one already linked to the current revision as a check, is left out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlTests"];
+                };
+            };
+            /** @description Invalid control ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Tests could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
