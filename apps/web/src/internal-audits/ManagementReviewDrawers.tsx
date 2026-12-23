@@ -1,4 +1,5 @@
 import { formatCount } from "../ui/format";
+import { i18n } from "../i18n";
 import { auditText } from "../i18n/audit-review";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -13,12 +14,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import type { SavedField } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { Actions, ContentStack, FormRow, TightStack } from "../ui/layout";
 import { formatMultiFilterValue } from "../ui/layout/FilterBar";
 import { FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
@@ -37,6 +42,7 @@ import {
   createManagementReview,
   listInternalAudits,
   listNonconformities,
+  readManagementReview,
   reviseManagementReview,
 } from "./transport";
 import {
@@ -121,6 +127,29 @@ function serializeReviewSnapshot(snapshot: {
   });
 }
 
+/** The form's fields as the review has them, or as a new review starts. */
+function reviewValues(existing: ManagementReviewDetail | null) {
+  const review = existing?.review;
+  return {
+    title: review?.title ?? "",
+    reviewDate: review?.reviewDate ?? todayUtcDate(),
+    summary: review?.summary ?? "",
+    attendees: initialAttendees(existing),
+    inputs: initialInputs(existing),
+    decisions: existing?.review.decisions.length ? existing.review.decisions.map((d) => ({ ...d })) : [],
+    internalAuditIds: existing?.linkedAudits.map((audit) => audit.id) ?? [],
+    nonconformityIds: existing?.linkedNonconformities.map((nc) => nc.id) ?? [],
+  };
+}
+type ReviewValues = ReturnType<typeof reviewValues>;
+/** The review with each topic as a field of its own, so two people who worked on different topics both keep theirs. */
+type ReviewFields = Omit<ReviewValues, "inputs"> & Record<ManagementReviewInputKey, ManagementReviewInputItem>;
+
+function reviewFields({ inputs, ...values }: ReviewValues): ReviewFields {
+  const topics = Object.fromEntries(inputs.map((item) => [item.key, item])) as Record<ManagementReviewInputKey, ManagementReviewInputItem>;
+  return { ...values, ...topics };
+}
+
 /**
  * Create or revise a management review draft (DESIGN.md pattern 2).
  * Captures meeting date, attendees, all 8 ISO/IEC 27001 clause 9.3.2 agenda inputs,
@@ -128,7 +157,7 @@ function serializeReviewSnapshot(snapshot: {
  */
 export function ManagementReviewFormDrawer({
   access,
-  existing,
+  existing: opened,
   onSaved,
   onRefresh,
   onClose,
@@ -142,27 +171,18 @@ export function ManagementReviewFormDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("audit-review");
-  const initialReview = existing?.review;
-  const initialStateRef = useRef({
-    title: initialReview?.title ?? "",
-    reviewDate: initialReview?.reviewDate ?? todayUtcDate(),
-    summary: initialReview?.summary ?? "",
-    attendees: initialAttendees(existing),
-    inputs: initialInputs(existing),
-    decisions: existing?.review.decisions.length ? existing.review.decisions.map((d) => ({ ...d })) : [],
-    internalAuditIds: existing?.linkedAudits.map((audit) => audit.id) ?? [],
-    nonconformityIds: existing?.linkedNonconformities.map((nc) => nc.id) ?? [],
-  });
-  const initialSerializedRef = useRef(serializeReviewSnapshot(initialStateRef.current));
+  // The record as the form opened it: a background refresh must not move the revision a save is made on.
+  const [existing, setExisting] = useState(opened);
+  const initial = reviewValues(existing);
 
-  const [title, setTitle] = useState(initialStateRef.current.title);
-  const [reviewDate, setReviewDate] = useState(initialStateRef.current.reviewDate);
-  const [summary, setSummary] = useState(initialStateRef.current.summary);
-  const [attendees, setAttendees] = useState<ManagementReviewAttendee[]>(initialStateRef.current.attendees);
-  const [inputs, setInputs] = useState<ManagementReviewInputItem[]>(initialStateRef.current.inputs);
-  const [decisions, setDecisions] = useState<ManagementReviewDecision[]>(initialStateRef.current.decisions);
-  const [internalAuditIds, setInternalAuditIds] = useState<string[]>(initialStateRef.current.internalAuditIds);
-  const [nonconformityIds, setNonconformityIds] = useState<string[]>(initialStateRef.current.nonconformityIds);
+  const [title, setTitle] = useState(initial.title);
+  const [reviewDate, setReviewDate] = useState(initial.reviewDate);
+  const [summary, setSummary] = useState(initial.summary);
+  const [attendees, setAttendees] = useState<ManagementReviewAttendee[]>(initial.attendees);
+  const [inputs, setInputs] = useState<ManagementReviewInputItem[]>(initial.inputs);
+  const [decisions, setDecisions] = useState<ManagementReviewDecision[]>(initial.decisions);
+  const [internalAuditIds, setInternalAuditIds] = useState<string[]>(initial.internalAuditIds);
+  const [nonconformityIds, setNonconformityIds] = useState<string[]>(initial.nonconformityIds);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -289,12 +309,13 @@ export function ManagementReviewFormDrawer({
     decisions,
     internalAuditIds,
     nonconformityIds,
-  }) !== initialSerializedRef.current;
+  }) !== serializeReviewSnapshot(initial);
 
   async function submit() {
     if (missing || busy) return;
     const controller = new AbortController();
     controllerRef.current = controller;
+    newer.onSave();
     setBusy(true);
     setError("");
     const input: SaveManagementReviewInput = {
@@ -330,9 +351,12 @@ export function ManagementReviewFormDrawer({
         return;
       }
       if (failure instanceof GovernanceApiError) {
-        if (failure.code === "stale_revision") {
-          setError(t("thisManagementReviewChangedSinceYouOpenedIt"));
+        if (failure.code === "stale_revision" && existing) {
           onRefresh?.();
+          const latest = await readManagementReview(access, existing.review.id, withRequestTimeout(controller.signal)).catch(() => undefined);
+          if (controller.signal.aborted) return;
+          if (latest && latest.review.revision > existing.review.revision) setExisting(latest);
+          else setError(t("couldNotSaveTheManagementReviewTryAgain"));
           return;
         }
         if (failure.code === "management_review_completed") {
@@ -346,6 +370,45 @@ export function ManagementReviewFormDrawer({
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+
+  const list = (items: readonly string[]) => (items.length > 0 ? new Intl.ListFormat(i18n.language).format(items) : t("notSet"));
+  const names = (ids: readonly string[], options: readonly { value: string; label: string }[]) =>
+    list(ids.map((id) => options.find((option) => option.value === id)?.label ?? id));
+  const changedFields: SavedField<ReviewFields>[] = [
+    { key: "title", label: t("reviewTitle"), show: (shown) => shown.title },
+    { key: "reviewDate", label: t("meetingDateUTC"), show: (shown) => (shown.reviewDate ? <DateText value={shown.reviewDate} /> : t("notSet")) },
+    { key: "summary", label: t("meetingSummary"), show: (shown) => shown.summary || t("notSet") },
+    { key: "attendees", label: t("attendees"), show: (shown) => list(shown.attendees.map((attendee) => attendee.name).filter(Boolean)) },
+    ...MANAGEMENT_REVIEW_INPUTS.map(({ key, topic }): SavedField<ReviewFields> => ({
+      key, label: topic,
+      show: ({ [key]: item }) => [
+        REVIEW_INPUT_STATUS_LABELS[item.status],
+        item.status === "addressed" ? item.summary : item.status === "not_applicable" ? item.notApplicableReason : "",
+      ].filter(Boolean).join(" · "),
+    })),
+    { key: "decisions", label: t("decisions"), show: (shown) => list(shown.decisions.map((decision) => decision.summary)) },
+    { key: "internalAuditIds", label: t("internalAuditsReviewed"), show: (shown) => names(shown.internalAuditIds, auditOptions) },
+    { key: "nonconformityIds", label: t("correctiveActionsReviewed"), show: (shown) => names(shown.nonconformityIds, nonconformityOptions) },
+  ];
+  const newer = useNewerRecord<ReviewFields>({
+    record: existing?.review,
+    valuesOf: () => reviewFields(initial),
+    draft: reviewFields({ title, reviewDate, summary, attendees, inputs, decisions, internalAuditIds, nonconformityIds }),
+    fields: changedFields,
+    apply: (merged) => {
+      setTitle(merged.title);
+      setReviewDate(merged.reviewDate);
+      setSummary(merged.summary);
+      setAttendees(merged.attendees);
+      setInputs(MANAGEMENT_REVIEW_INPUTS.map(({ key }) => merged[key]));
+      setDecisions(merged.decisions);
+      setInternalAuditIds(merged.internalAuditIds);
+      setNonconformityIds(merged.nonconformityIds);
+    },
+    isBusy: busy,
+    hasError: error !== "",
+    resend: () => void submit(),
+  });
 
   const { showMissing, missingStatus } = useMissingInput(attendeesTooMany || decisionsTooMany ? null : missing);
   return (
@@ -364,6 +427,7 @@ export function ManagementReviewFormDrawer({
       onMissing={showMissing} disabledReason={attendeesTooMany ? t("attendeeLimit", { limit: GOVERNANCE_MAX_SELECTIONS }) : decisionsTooMany ? t("decisionLimit", { limit: GOVERNANCE_MAX_SELECTIONS }) : undefined}
       error={error || undefined}
     >
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <FormSection title={t("basics")} description={existing ? undefined : t("recordMeetingDetailsAndAttendeesAddTopicsAnd")}>
         <TextInput
           label={t("reviewTitle")}

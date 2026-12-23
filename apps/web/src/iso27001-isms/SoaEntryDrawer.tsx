@@ -10,11 +10,14 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
+import { i18n } from "../i18n";
 import { controlHref } from "../controls/links";
 import { lacksViewCapability } from "../workspace-session/capabilities";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, SHORT_REASON_MAX } from "../shared/limits";
+import type { SavedField } from "../shared/savedChanges";
+import { withRequestTimeout } from "../shared/timeouts";
 import {
   Actions,
   DividerRows,
@@ -23,6 +26,8 @@ import {
   RequirementCode,
 } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -35,13 +40,13 @@ import {
 } from "./labels";
 import { workspaceControlsCatalogQuery } from "./queries";
 import {
+  readIso27001SoaVersion,
   updateIso27001SoaDraft,
   type ImplementationStatus,
   type Iso27001SoaDetail,
   type Iso27001SoaEntry,
   type Iso27001SoaHeader,
 } from "./transport";
-import { Notice } from "../ui/states";
 import { TextLink } from "../ui/layout/TextLink";
 
 const APPLICABILITY_OPTIONS = [
@@ -69,7 +74,6 @@ export default function SoaEntryDrawer({
   canManage,
   returnFocusFallbackRef,
   onSaved,
-  onReload,
   onClose,
   onAccessChange,
 }: {
@@ -79,7 +83,6 @@ export default function SoaEntryDrawer({
   canManage: boolean;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onSaved: (detail: Iso27001SoaDetail, message: string) => void;
-  onReload: () => void;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -150,12 +153,22 @@ export default function SoaEntryDrawer({
       entry={entry}
       returnFocusFallbackRef={returnFocusFallbackRef}
       onSaved={onSaved}
-      onReload={onReload}
       onClose={onClose}
       onAccessChange={onAccessChange}
     />
   );
 }
+
+/** The form's fields as the entry has them. */
+function entryValues(entry: Iso27001SoaEntry) {
+  return {
+    applicable: entry.applicable,
+    justification: entry.justification ?? "",
+    implementationStatus: (entry.implementationStatus ?? "") as ImplementationStatus | "",
+    linkedControlIds: entry.linkedControls.map((ctrl) => ctrl.controlId),
+  };
+}
+type EntryValues = ReturnType<typeof entryValues>;
 
 function DraftEntryFormDrawer({
   access,
@@ -163,7 +176,6 @@ function DraftEntryFormDrawer({
   entry,
   returnFocusFallbackRef,
   onSaved,
-  onReload,
   onClose,
   onAccessChange,
 }: {
@@ -172,7 +184,6 @@ function DraftEntryFormDrawer({
   entry: Iso27001SoaEntry;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   onSaved: (detail: Iso27001SoaDetail, message: string) => void;
-  onReload: () => void;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -180,30 +191,22 @@ function DraftEntryFormDrawer({
   // Pin the opened draft version and entry on mount so TanStack Query background/focus refetches
   // never bump expectedRevision behind the operator's back or overwrite what they are typing,
   // while keeping SoaEntryDrawer's key free of revision so onSaved's unwindPeek never remounts.
-  const [opened] = useState(() => ({ version, entry }));
+  const [opened, setOpened] = useState(() => ({ version, entry }));
   const openedVersion = opened.version;
   const openedEntry = opened.entry;
+  const initial = entryValues(openedEntry);
 
-  const initialRef = useRef({
-    applicable: openedEntry.applicable,
-    justification: openedEntry.justification ?? "",
-    implementationStatus: (openedEntry.implementationStatus ?? "") as ImplementationStatus | "",
-    linkedControlIds: openedEntry.linkedControls.map((ctrl) => ctrl.controlId),
-    clearSuggestedExclusion: false,
-  });
-
-  const [applicable, setApplicable] = useState(initialRef.current.applicable);
-  const [justification, setJustification] = useState(initialRef.current.justification);
+  const [applicable, setApplicable] = useState(initial.applicable);
+  const [justification, setJustification] = useState(initial.justification);
   const [implementationStatus, setImplementationStatus] = useState<ImplementationStatus | "">(
-    initialRef.current.implementationStatus,
+    initial.implementationStatus,
   );
-  const [linkedControlIds, setLinkedControlIds] = useState<string[]>(initialRef.current.linkedControlIds);
+  const [linkedControlIds, setLinkedControlIds] = useState<string[]>(initial.linkedControlIds);
   const [clearSuggestedExclusion, setClearSuggestedExclusion] = useState(false);
   const [pendingFocus, setPendingFocus] = useState<"justification" | "applicability" | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [revisionConflict, setRevisionConflict] = useState(false);
   const formRef = useRef<HTMLFormElement | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const scopeKey = `${access.workspaceId}:${access.memberId}`;
@@ -243,18 +246,17 @@ function DraftEntryFormDrawer({
   const justificationTooLong = codePointLength(trimmedJustification) > SHORT_REASON_MAX;
   const tooManyControls = linkedControlIds.length > LINKED_ITEMS_MAX;
 
-  const isDirty = applicable !== initialRef.current.applicable
-    || justification !== initialRef.current.justification
-    || implementationStatus !== initialRef.current.implementationStatus
-    || clearSuggestedExclusion !== initialRef.current.clearSuggestedExclusion
-    || !sameIdSet(linkedControlIds, initialRef.current.linkedControlIds);
+  const isDirty = applicable !== initial.applicable
+    || justification !== initial.justification
+    || implementationStatus !== initial.implementationStatus
+    || clearSuggestedExclusion
+    || !sameIdSet(linkedControlIds, initial.linkedControlIds);
 
   function handleConfirmSuggestedExclusion() {
     if (!openedEntry.suggestedExclusion) return;
     setApplicable(false);
     setClearSuggestedExclusion(true);
     setError("");
-    setRevisionConflict(false);
     setPendingFocus("justification");
   }
 
@@ -262,9 +264,38 @@ function DraftEntryFormDrawer({
     setApplicable(true);
     setClearSuggestedExclusion(true);
     setError("");
-    setRevisionConflict(false);
     setPendingFocus("applicability");
   }
+
+  const changedFields: SavedField<EntryValues>[] = [
+    { key: "applicable", label: t("applicability"), show: (shown) => (shown.applicable ? t("applicableStatus") : t("excludedStatus")) },
+    { key: "justification", label: t("justification"), show: (shown) => shown.justification || t("notSet") },
+    {
+      key: "implementationStatus", label: t("implementationStatus"),
+      show: (shown) => (shown.implementationStatus ? IMPLEMENTATION_STATUS_LABELS[shown.implementationStatus] : t("notSet")),
+    },
+    {
+      key: "linkedControlIds", label: t("linkedWorkspaceControls"),
+      show: (shown) => (shown.linkedControlIds.length > 0
+        ? new Intl.ListFormat(i18n.language).format(shown.linkedControlIds.map((id) => controlOptions.find((option) => option.value === id)?.label ?? id))
+        : t("notSet")),
+    },
+  ];
+  const newer = useNewerRecord<EntryValues>({
+    record: openedVersion,
+    valuesOf: () => initial,
+    draft: { applicable, justification, implementationStatus, linkedControlIds },
+    fields: changedFields,
+    apply: (merged) => {
+      setApplicable(merged.applicable);
+      setJustification(merged.justification);
+      setImplementationStatus(merged.implementationStatus);
+      setLinkedControlIds(merged.linkedControlIds);
+    },
+    isBusy: busy,
+    hasError: error !== "",
+    resend: () => void handleSubmit(),
+  });
 
   async function handleSubmit() {
     setSubmitted(true);
@@ -272,9 +303,9 @@ function DraftEntryFormDrawer({
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
+    newer.onSave();
     setBusy(true);
     setError("");
-    setRevisionConflict(false);
     try {
       const updated = await updateIso27001SoaDraft(
         access,
@@ -304,8 +335,13 @@ function DraftEntryFormDrawer({
       }
       const code = apiErrorCode(failure);
       if (code === "revision_changed") {
-        setRevisionConflict(true);
-        setError(t("thisStatementOfApplicabilityDraftChangedSince"));
+        // The whole draft has one revision, so a colleague's change to another control also ends up here.
+        const latest = await readIso27001SoaVersion(access, openedVersion.id, withRequestTimeout(controller.signal)).catch(() => undefined);
+        if (controller.signal.aborted) return;
+        const latestEntry = latest?.entries.find((candidate) => candidate.annexACode === openedEntry.annexACode);
+        if (latest && latest.version.status !== "draft") setError(t("thisStatementOfApplicabilityVersionHasAlready"));
+        else if (latest && latestEntry && latest.version.revision > openedVersion.revision) setOpened({ version: latest.version, entry: latestEntry });
+        else setError(t("couldNotSaveThisStatementOfApplicability"));
         return;
       }
       if (code === "iso27001_soa_not_draft") {
@@ -337,25 +373,9 @@ function DraftEntryFormDrawer({
       isDirty={isDirty}
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
-      error={revisionConflict ? undefined : error || undefined}
+      error={error || undefined}
     >
-      {revisionConflict && (
-        <Notice
-          status="error"
-          title={t("draftChangedSinceYouOpenedIt")}
-          description={error}
-          action={(
-            <Button
-              label={t("reloadDraft")}
-              variant="secondary"
-              onClick={() => {
-                onReload();
-                onClose();
-              }}
-            />
-          )}
-        />
-      )}
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
 
       <FormSection title={t("controlLabel")}>
         <Facts placement="stack">

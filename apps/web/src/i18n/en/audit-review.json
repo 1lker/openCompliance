@@ -472,7 +472,6 @@
   "internalAuditRevised": "Internal audit revised.",
   "internalAuditPlanned": "Internal audit planned.",
   "theSelectedAuditorOwnsOneOrMoreAudited": "The selected auditor owns one or more audited controls. Record a reason to acknowledge this independence warning.",
-  "thisAuditChangedSinceYouOpenedItClose": "This audit changed since you opened it. Close this panel and refresh.",
   "thisInternalAuditIsAlreadyCompletedAndCannot": "This internal audit is already completed and cannot be revised.",
   "couldNotSaveTheInternalAuditTryAgain": "Could not save the internal audit. Try again.",
   "reviseInternalAudit": "Revise internal audit",

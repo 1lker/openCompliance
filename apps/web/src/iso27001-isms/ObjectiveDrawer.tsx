@@ -1,6 +1,5 @@
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
-import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -8,25 +7,33 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
+import { findInPages } from "../data/findInPages";
+import { i18n } from "../i18n";
 import { apiErrorCode, isAuthError, type ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import type { SavedField } from "../shared/savedChanges";
+import { withRequestTimeout } from "../shared/timeouts";
 import { todayUtcDate } from "../shared/utcDate";
 import { DateField, toDateValue } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Person } from "../ui/Person";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { OBJECTIVE_STATUS_LABELS, sameIdSet } from "./labels";
 import { workspaceControlsCatalogQuery } from "./queries";
 import {
   createIsmsObjective,
+  listIsmsObjectives,
   updateIsmsObjective,
   type IsmsObjective,
   type IsmsObjectiveStatus,
 } from "./transport";
-import { Notice } from "../ui/states";
 
 const STATUS_OPTIONS: { value: IsmsObjectiveStatus; label: string }[] = [
   { value: "active", get label() { return OBJECTIVE_STATUS_LABELS.active; } },
@@ -34,45 +41,50 @@ const STATUS_OPTIONS: { value: IsmsObjectiveStatus; label: string }[] = [
   { value: "retired", get label() { return OBJECTIVE_STATUS_LABELS.retired; } },
 ];
 
+/** The form's fields as the objective has them, or as a new objective starts. */
+function objectiveValues(objective: IsmsObjective | null, access: WorkspaceAccess) {
+  return {
+    title: objective?.title ?? "",
+    description: objective?.description ?? "",
+    measurementMethod: objective?.measurementMethod ?? "",
+    targetOn: objective?.targetOn ?? "",
+    ownerMemberId: objective?.ownerMemberId ?? access.memberId,
+    status: (objective?.status ?? "active") as IsmsObjectiveStatus,
+    linkedControlIds: objective?.linkedControlIds ?? [],
+  };
+}
+type ObjectiveValues = ReturnType<typeof objectiveValues>;
+
 export default function ObjectiveDrawer({
   access,
-  existing,
+  existing: opened,
   onSaved,
-  onReload,
   onClose,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   existing: IsmsObjective | null;
   onSaved: (objective: IsmsObjective, message: string) => void;
-  onReload: () => void;
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
-  const initialRef = useRef({
-    title: existing?.title ?? "",
-    description: existing?.description ?? "",
-    measurementMethod: existing?.measurementMethod ?? "",
-    targetOn: existing?.targetOn ?? "",
-    ownerMemberId: existing?.ownerMemberId ?? access.memberId,
-    status: (existing?.status ?? "active") as IsmsObjectiveStatus,
-    linkedControlIds: existing?.linkedControlIds ?? [],
-  });
+  // The record as the form opened it: a background refresh must not move the revision a save is made on.
+  const [existing, setExisting] = useState(opened);
+  const initial = objectiveValues(existing, access);
 
-  const [title, setTitle] = useState(initialRef.current.title);
-  const [description, setDescription] = useState(initialRef.current.description);
-  const [measurementMethod, setMeasurementMethod] = useState(initialRef.current.measurementMethod);
-  const [targetOn, setTargetOn] = useState(initialRef.current.targetOn);
-  const [ownerMemberId, setOwnerMemberId] = useState(initialRef.current.ownerMemberId);
-  const [status, setStatus] = useState<IsmsObjectiveStatus>(initialRef.current.status);
+  const [title, setTitle] = useState(initial.title);
+  const [description, setDescription] = useState(initial.description);
+  const [measurementMethod, setMeasurementMethod] = useState(initial.measurementMethod);
+  const [targetOn, setTargetOn] = useState(initial.targetOn);
+  const [ownerMemberId, setOwnerMemberId] = useState(initial.ownerMemberId);
+  const [status, setStatus] = useState<IsmsObjectiveStatus>(initial.status);
   const [selectedControls, setSelectedControls] = useState<NamedControl[]>(() =>
-    initialRef.current.linkedControlIds.map((id) => ({ id, title: t("controlById", { id }) })),
+    initial.linkedControlIds.map((id) => ({ id, title: t("controlById", { id }) })),
   );
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [revisionConflict, setRevisionConflict] = useState(false);
   const requestIdRef = useRef(createRequestId("isms-obj"));
   const controllerRef = useRef<AbortController | null>(null);
   const scopeKey = `${access.workspaceId}:${access.memberId}`;
@@ -85,7 +97,7 @@ export default function ObjectiveDrawer({
     };
   }, [scopeKey]);
 
-  const controlsQuery = useQuery(workspaceControlsCatalogQuery(access, initialRef.current.linkedControlIds.length > 0));
+  const controlsQuery = useQuery(workspaceControlsCatalogQuery(access, initial.linkedControlIds.length > 0));
 
   useEffect(() => {
     if (!controlsQuery.data || controlsQuery.data.length === 0) return;
@@ -111,13 +123,13 @@ export default function ObjectiveDrawer({
     [existing?.owner],
   );
 
-  const isDirty = title !== initialRef.current.title
-    || description !== initialRef.current.description
-    || measurementMethod !== initialRef.current.measurementMethod
-    || targetOn !== initialRef.current.targetOn
-    || ownerMemberId !== initialRef.current.ownerMemberId
-    || status !== initialRef.current.status
-    || !sameIdSet(linkedControlIds, initialRef.current.linkedControlIds);
+  const isDirty = title !== initial.title
+    || description !== initial.description
+    || measurementMethod !== initial.measurementMethod
+    || targetOn !== initial.targetOn
+    || ownerMemberId !== initial.ownerMemberId
+    || status !== initial.status
+    || !sameIdSet(linkedControlIds, initial.linkedControlIds);
 
   const trimmedTitle = trimProgramText(title);
   const trimmedDescription = trimProgramText(description);
@@ -143,15 +155,53 @@ export default function ObjectiveDrawer({
     if (!existing) requestIdRef.current = createRequestId("isms-obj");
   }
 
+  const controlTitle = (id: string) => controlsQuery.data?.find((control) => control.id === id)?.title
+    ?? selectedControls.find((control) => control.id === id)?.title ?? t("controlById", { id });
+  const changedFields: SavedField<ObjectiveValues>[] = [
+    { key: "title", label: t("objectiveTitle"), show: (shown) => shown.title },
+    { key: "description", label: t("description"), show: (shown) => shown.description },
+    { key: "measurementMethod", label: t("measurementMethod"), show: (shown) => shown.measurementMethod },
+    {
+      key: "ownerMemberId", label: t("owner"),
+      show: (shown) => (existing?.owner?.id === shown.ownerMemberId ? <Person person={existing.owner} inline /> : null),
+    },
+    { key: "targetOn", label: t("targetDate"), show: (shown) => (shown.targetOn ? <DateText value={shown.targetOn} /> : t("notSet")) },
+    { key: "status", label: t("status"), show: (shown) => OBJECTIVE_STATUS_LABELS[shown.status] },
+    {
+      key: "linkedControlIds", label: t("linkedControls"),
+      show: (shown) => (shown.linkedControlIds.length > 0
+        ? new Intl.ListFormat(i18n.language).format(shown.linkedControlIds.map(controlTitle))
+        : t("notSet")),
+    },
+  ];
+  const newer = useNewerRecord<ObjectiveValues>({
+    record: existing ?? undefined,
+    valuesOf: () => initial,
+    draft: { title, description, measurementMethod, targetOn, ownerMemberId, status, linkedControlIds },
+    fields: changedFields,
+    apply: (merged) => {
+      setTitle(merged.title);
+      setDescription(merged.description);
+      setMeasurementMethod(merged.measurementMethod);
+      setTargetOn(merged.targetOn);
+      setOwnerMemberId(merged.ownerMemberId);
+      setStatus(merged.status);
+      setSelectedControls(merged.linkedControlIds.map((id) => ({ id, title: controlTitle(id) })));
+    },
+    isBusy: busy,
+    hasError: error !== "",
+    resend: () => void handleSubmit(),
+  });
+
   async function handleSubmit() {
     setSubmitted(true);
     if (missingReason || busy) return;
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
+    newer.onSave();
     setBusy(true);
     setError("");
-    setRevisionConflict(false);
     try {
       const response = existing
         ? await updateIsmsObjective(
@@ -193,9 +243,14 @@ export default function ObjectiveDrawer({
         return;
       }
       const code = apiErrorCode(failure);
-      if (code === "revision_changed") {
-        setRevisionConflict(true);
-        setError(t("thisISMSObjectiveChangedSinceYouOpened"));
+      if (code === "revision_changed" && existing) {
+        const latest = await findInPages(async (before) => {
+          const page = await listIsmsObjectives(access, before, withRequestTimeout(controller.signal));
+          return { items: page.objectives, nextBefore: page.nextBefore };
+        }, (objective) => objective.id === existing.id).catch(() => undefined);
+        if (controller.signal.aborted) return;
+        if (latest && latest.revision > existing.revision) setExisting(latest);
+        else setError(t("couldNotSaveTheISMSObjectiveTry"));
         return;
       }
       if (code === "request_id_reused") {
@@ -222,25 +277,9 @@ export default function ObjectiveDrawer({
       submitLabel={existing ? t("saveObjective") : t("addObjective")}
       isSubmitting={busy}
       isDirty={isDirty}
-      error={revisionConflict ? undefined : error || undefined}
+      error={error || undefined}
     >
-      {revisionConflict && (
-        <Notice
-          status="error"
-          title={t("objectiveChangedSinceYouOpenedIt")}
-          description={error}
-          action={(
-            <Button
-              label={t("reloadObjectives")}
-              variant="secondary"
-              onClick={() => {
-                onReload();
-                onClose();
-              }}
-            />
-          )}
-        />
-      )}
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
 
       <FormSection title={t("basics")}>
         <TextInput

@@ -13,11 +13,14 @@ import type { WorkspaceAccess } from "../api";
 import { listControls } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import type { SavedField } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { Facts } from "../ui/layout";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, type PersonRecord } from "../ui/Person";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -32,7 +35,7 @@ import {
   todayUtcDate,
 } from "./constants";
 import { governanceKeys, useEveryGovernanceRecord } from "./queries";
-import { createNonconformity, recordEffectivenessReview, reviseNonconformity } from "./transport";
+import { createNonconformity, readNonconformity, recordEffectivenessReview, reviseNonconformity } from "./transport";
 import {
   GovernanceApiError,
   type EffectivenessOutcome,
@@ -88,6 +91,29 @@ export function seedFromAuditFinding(audit: InternalAuditDetail, finding: Intern
   };
 }
 
+/** The form's fields as the corrective action has them, or as a new one starts. */
+function nonconformityValues(nc: NonconformityDetail["nonconformity"] | undefined, seed: NonconformitySeed | null | undefined) {
+  const discovered = nc?.discoveredOn ?? todayUtcDate();
+  const initialSev: Severity = nc?.severity ?? "medium";
+  const defaultDue = nc?.defaultDueOn || defaultDueDateForSeverity(discovered, initialSev);
+  return {
+    sourceKind: (nc?.sourceKind ?? seed?.sourceKind ?? "internal_audit") as NonconformitySourceKind,
+    title: nc?.title ?? seed?.title ?? "",
+    description: nc?.description ?? seed?.description ?? "",
+    severity: initialSev,
+    discoveredOn: discovered,
+    ownerMemberId: nc?.ownerMemberId ?? "",
+    dueOn: nc?.dueOn ?? defaultDue,
+    dueReason: nc?.dueReason ?? "",
+    status: (nc?.status === "action_completed" ? "action_completed" : "open") as "open" | "action_completed",
+    controlId: nc?.controlId ?? seed?.controlId ?? "",
+    correction: nc?.correction ?? "",
+    rootCause: nc?.rootCause ?? "",
+    correctiveAction: nc?.correctiveAction ?? "",
+  };
+}
+type NonconformityValues = ReturnType<typeof nonconformityValues>;
+
 /**
  * Create or revise a nonconformity and corrective action (DESIGN.md pattern 2).
  * Uses product remediation defaults (30/30/90/180 days by severity) for due dates;
@@ -95,7 +121,7 @@ export function seedFromAuditFinding(audit: InternalAuditDetail, finding: Intern
  */
 export function NonconformityFormDrawer({
   access,
-  existing,
+  existing: opened,
   nextStatus,
   seed,
   canManageProgram = true,
@@ -113,27 +139,10 @@ export function NonconformityFormDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
+  // The record as the form opened it: a background refresh must not move the revision a save is made on.
+  const [existing, setExisting] = useState(opened);
   const nc = existing?.nonconformity;
-  const [initial] = useState(() => {
-    const discovered = nc?.discoveredOn ?? todayUtcDate();
-    const initialSev: Severity = nc?.severity ?? "medium";
-    const defaultDue = nc?.defaultDueOn || defaultDueDateForSeverity(discovered, initialSev);
-    return {
-      sourceKind: (nc?.sourceKind ?? seed?.sourceKind ?? "internal_audit") as NonconformitySourceKind,
-      title: nc?.title ?? seed?.title ?? "",
-      description: nc?.description ?? seed?.description ?? "",
-      severity: initialSev,
-      discoveredOn: discovered,
-      ownerMemberId: nc?.ownerMemberId ?? "",
-      dueOn: nc?.dueOn ?? defaultDue,
-      dueReason: nc?.dueReason ?? "",
-      status: (nc?.status === "action_completed" ? "action_completed" : "open") as "open" | "action_completed",
-      controlId: nc?.controlId ?? seed?.controlId ?? "",
-      correction: nc?.correction ?? "",
-      rootCause: nc?.rootCause ?? "",
-      correctiveAction: nc?.correctiveAction ?? "",
-    };
-  });
+  const initial = nonconformityValues(nc, seed);
 
   const [sourceKind, setSourceKind] = useState<NonconformitySourceKind>(initial.sourceKind);
   const [title, setTitle] = useState(initial.title);
@@ -233,6 +242,7 @@ export function NonconformityFormDrawer({
     if (missing || busy) return;
     const controller = new AbortController();
     controllerRef.current = controller;
+    newer.onSave();
     setBusy(true);
     setError("");
     const signal = withRequestTimeout(controller.signal);
@@ -293,8 +303,11 @@ export function NonconformityFormDrawer({
           setError(t("enterAReasonForOverridingTheDefault"));
           return;
         }
-        if (failure.code === "stale_revision") {
-          setError(t("thisCorrectiveActionChangedSinceYouOpened"));
+        if (failure.code === "stale_revision" && nc) {
+          const latest = await readNonconformity(access, nc.id, signal).catch(() => undefined);
+          if (controller.signal.aborted) return;
+          if (latest && latest.nonconformity.revision > nc.revision) setExisting(latest);
+          else setError(t("couldNotSaveTheCorrectiveActionTry"));
           return;
         }
         if (failure.code === "effectiveness_review_required") {
@@ -307,6 +320,53 @@ export function NonconformityFormDrawer({
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+
+  const notSet = (value: string) => value || t("notSet");
+  const day = (value: string) => (value ? <DateText value={value} /> : t("notSet"));
+  const changedFields: SavedField<NonconformityValues>[] = [
+    { key: "title", label: t("title"), show: (shown) => shown.title },
+    { key: "description", label: t("description"), show: (shown) => shown.description },
+    { key: "status", label: t("status"), show: (shown) => NONCONFORMITY_STATUS_LABELS[shown.status] },
+    { key: "severity", label: t("severity"), show: (shown) => SEVERITY_LABELS[shown.severity] },
+    {
+      key: "ownerMemberId", label: t("owner"),
+      show: (shown) => (nc?.owner?.id === shown.ownerMemberId ? <Person person={nc.owner} inline /> : null),
+    },
+    { key: "dueOn", label: t("dueDateUTC"), show: (shown) => day(shown.dueOn) },
+    { key: "dueReason", label: t("reasonForDueDateOverride"), show: (shown) => notSet(shown.dueReason) },
+    {
+      key: "controlId", label: t("relatedControl"),
+      show: (shown) => controlOptions.find((option) => option.value === shown.controlId)?.label ?? null,
+    },
+    { key: "correction", label: t("immediateCorrectionContainment"), show: (shown) => notSet(shown.correction) },
+    { key: "rootCause", label: t("rootCauseAnalysis"), show: (shown) => notSet(shown.rootCause) },
+    { key: "correctiveAction", label: t("correctiveActionPlan"), show: (shown) => notSet(shown.correctiveAction) },
+  ];
+  const newer = useNewerRecord<NonconformityValues>({
+    record: nc,
+    valuesOf: () => initial,
+    draft: {
+      sourceKind, title, description, severity, discoveredOn, ownerMemberId, dueOn, dueReason, status, controlId,
+      correction, rootCause, correctiveAction,
+    },
+    fields: changedFields,
+    apply: (merged) => {
+      setTitle(merged.title);
+      setDescription(merged.description);
+      setSeverity(merged.severity);
+      setOwnerMemberId(merged.ownerMemberId);
+      setDueOn(merged.dueOn);
+      setDueReason(merged.dueReason);
+      setStatus(merged.status);
+      setControlId(merged.controlId);
+      setCorrection(merged.correction);
+      setRootCause(merged.rootCause);
+      setCorrectiveAction(merged.correctiveAction);
+    },
+    isBusy: busy,
+    hasError: error !== "",
+    resend: () => void submit(),
+  });
 
   const { showMissing, missingStatus } = useMissingInput(missing);
   return (
@@ -324,6 +384,7 @@ export function NonconformityFormDrawer({
       onMissing={showMissing}
       error={error || undefined}
     >
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <FormSection title={t("basics")} description={existing || seed?.sourceLabel ? undefined : t("recordTheIssueContainmentRootCauseAnd")}>
         {!existing && (
           <Selector
