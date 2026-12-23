@@ -397,6 +397,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   cannot be saved says which values it takes, and an empty list can be confirmed in its dialog. An Okta address
   copied from the Admin Console is saved without its "-admin" part, the form that replaces a key says how to change
   the account, and turning a connector back on waits until its connection is loaded.
+- Deactivating a member names what else they still own and a handover does not move: vendors, processing activities,
+  data subject requests, incidents, vulnerabilities, risk treatment actions, audit requests, tasks and assets.
 
 ## 0.2.0 (2026-12-23)
 
