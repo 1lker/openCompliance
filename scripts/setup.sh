@@ -173,11 +173,31 @@ elif [ "$has_database" = true ]; then
             compose.image.yaml) new_files="compose.yaml:compose.image.yaml" ;;
             *) fail "The project \"$project\" runs with ${file##*/} too. Put your copy of .env back if you have one. $by_hand" ;;
         esac
-    done <<<"${app_files//,/$'\n'}"
+    done < <(tr ',' '\n' <<<"$app_files")
     new_files="$new_files:compose.evidence-store.yaml:compose.encryption-secret.yaml"
     for name in OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE OPEN_COMPLIANCE_ENCRYPTION_SOURCE OPEN_COMPLIANCE_EVIDENCE_DIRECTORY; do
         [ -z "$(container_setting "$app" "$name")" ] || fail "The running server sets $name already. $by_hand"
     done
+    # Settings that were only exported in the terminal of the first start would be gone in the next one.
+    exported=()
+    while IFS= read -r name; do exported+=(-u "$name"); done < <(compgen -e | grep -E '^(OPEN|PORTABLE)_COMPLIANCE_' || true)
+    next=$(env ${exported[@]+"${exported[@]}"} OPEN_COMPLIANCE_POSTGRES_PASSWORD=unused COMPOSE_FILE="${new_files%:compose.evidence-store.yaml*}" \
+        docker compose config app 2>/dev/null) || fail "Docker Compose cannot read the settings in .env."
+    unsaved=""
+    while IFS='=' read -r name current; do
+        [ -n "$current" ] || continue
+        case "$name" in
+            APP_ORIGIN)
+                grep -qxF "      APP_ORIGIN: $current" <<<"$next" || unsaved="$unsaved OPEN_COMPLIANCE_PORT or OPEN_COMPLIANCE_ORIGIN (now $current)," ;;
+            OPEN_COMPLIANCE_*)
+                if grep -qxE "      $name: (null|\"\")" <<<"$next"; then unsaved="$unsaved $name,"; fi ;;
+        esac
+    done < <(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$app")
+    if [[ $new_files == *:compose.image.yaml:* ]]; then
+        image_now=$(docker inspect -f '{{.Config.Image}}' "$app")
+        grep -qF "    image: ${image_now%:*}:" <<<"$next" || unsaved="$unsaved OPEN_COMPLIANCE_IMAGE (now ${image_now%:*}),"
+    fi
+    [ -z "$unsaved" ] || fail "The running server has settings that .env does not, and the next start from another terminal would lose them:${unsaved%,}. Add them to .env, one NAME='value' on each line, then run this again."
     if [ -z "$version" ] && [ -z "$tag" ] && [[ $new_files == *:compose.image.yaml:* ]]; then
         # A checkout that is no release says nothing about the image: keep the one that runs.
         version_now=$(docker inspect -f '{{.Config.Image}}' "$app")

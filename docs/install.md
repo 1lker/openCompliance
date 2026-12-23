@@ -61,7 +61,7 @@ A server started without `scripts/setup.sh`, for example by the quick start of 0
    docker compose up -d --wait
    ```
 
-   It takes the password from the running database, checks that it works, and saves it in `.env`. Your records stay where they are.
+   It takes the password from the running database, checks that it works, and saves it in `.env`. If the server has other settings that were only exported in a terminal, such as its port, the script names them and stops until you add them to `.env`. Your records stay where they are.
 
 The script stops, and changes nothing, when it finds an earlier install it does not know how to complete: a server started with `-p` and a name of its own, with more Compose files than `compose.yaml` and `compose.image.yaml`, with your own PostgreSQL, or with one of the two settings already. Do not remove the server's containers then: they may hold the only copy of its password. Add what is missing by hand:
 
@@ -72,11 +72,12 @@ The script stops, and changes nothing, when it finds an earlier install it does 
    openssl rand -base64 32 | sudo install -o 10001 -g 10001 -m 0400 /dev/stdin /etc/open-compliance/encryption-secret
    ```
 
-2. Put the settings in `.env`, which only you should be able to read (`chmod 600 .env`). `docker compose ls -a` shows the server's name and files. `COMPOSE_PROJECT_NAME` is that name; without it Compose would start a second, empty server. `COMPOSE_FILE` names the files your server uses today, in the same order, and the two new ones at the end. The password is the one it was installed with: `docker exec NAME-db-1 printenv POSTGRES_PASSWORD` prints it, with the server's name for `NAME`. Write it in single quotes. This example is a server behind the HTTPS proxy, whose own settings go in the file too:
+2. Put the settings in `.env`, which only you should be able to read (`chmod 600 .env`). `docker compose ls -a` shows the server's name and files. `COMPOSE_PROJECT_NAME` is that name; without it Compose would start a second, empty server. `COMPOSE_FILE` names the files your server uses today, in the same order, and the two new ones at the end. The password is the one it was installed with: `docker exec NAME-db-1 printenv POSTGRES_PASSWORD` prints it, with the server's name for `NAME`. Write it in single quotes. `OPEN_COMPLIANCE_VERSION` is the release of your checkout; without it the server follows the newest one. This example is a server behind the HTTPS proxy, whose own settings, like every other one you exported before, go in the file too:
 
    ```sh
    COMPOSE_PROJECT_NAME=open-compliance-shared
    OPEN_COMPLIANCE_POSTGRES_PASSWORD='...'
+   OPEN_COMPLIANCE_VERSION=0.2.0
    OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/etc/open-compliance/encryption-secret
    COMPOSE_FILE=compose.yaml:compose.image.yaml:compose.https.yaml:compose.evidence-store.yaml:compose.encryption-secret.yaml
    ```
