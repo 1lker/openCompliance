@@ -440,6 +440,14 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
   },
 };
 
+/**
+ * Whether the provider's tests read subscriptions or projects named by its settings or its
+ * organization, where a source leaves without a member's decision on it.
+ */
+export function readsCloudTargets(provider: ConnectorProvider): boolean {
+  return provider === "azure" || provider === "google_cloud";
+}
+
 /** Whether the signed-in member has capability to open this connector's setup screen. */
 export function canOpenProviderSetup(access: WorkspaceAccess, provider: string | null | undefined): boolean {
   if (access.role !== "operator" || !provider || !Object.hasOwn(providerDisplay, provider)) return false;

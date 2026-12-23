@@ -89,6 +89,7 @@ async fn pending_id(fx: &Fixture, email: &str) -> String {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn request_approve_accept_terms_download_reissue_and_revoke() {
+    a_paused_copy_approves_nothing_by_domain().await;
     let fx = fixture().await;
     let actor = UploadActor {
         app: &fx.app,
@@ -1248,4 +1249,89 @@ async fn a_pdf_shared_on_request_is_checked_with_no_transaction_open() {
     let (status, body) = publish_call("pub-again").await.unwrap();
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(body["document"]["documentVersion"], 2);
+}
+
+/// Counts what would be mailed and sends nothing.
+#[derive(Default)]
+struct Outbox(std::sync::Mutex<Vec<String>>);
+
+impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
+    fn send<'a>(
+        &'a self,
+        to: &'a str,
+        _subject: String,
+        _body: String,
+        _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
+    ) -> open_compliance_core::outbound_mail::MailFuture<'a> {
+        self.0.lock().unwrap().push(to.to_owned());
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// The identity of the installation is one row for the whole database, so this has its own.
+async fn a_paused_copy_approves_nothing_by_domain() {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run_scratch_pool(
+        &url,
+        "trust_paused",
+        5,
+        |scratch| async move {
+            let pool = scratch.pool();
+            open_compliance_migrations::MIGRATOR
+                .run(pool)
+                .await
+                .unwrap();
+            let mut fx = fixture_on(pool.clone()).await;
+            let outbox = std::sync::Arc::new(Outbox::default());
+            let mailer: open_compliance_core::outbound_mail::Mailer = outbox.clone();
+            fx.app = fx.app.clone().layer(axum::Extension(mailer));
+            let actor = UploadActor {
+                app: &fx.app,
+                workspace: &fx.workspace,
+                member: "priya",
+                cookie: &fx.operator,
+            };
+            let report = upload_pdf(
+                &actor,
+                "up-paused",
+                "SOC 2 report",
+                "soc2.pdf",
+                &one_page_pdf("SOC 2 report"),
+            )
+            .await;
+            let document = report["document"]["id"].as_str().unwrap();
+            let shared = publish(&fx, "pub-paused", document, "on_request").await;
+            for statement in [
+                "INSERT INTO trust_center_settings
+                     (workspace_id, title, updated_by_member_id, public_visible, auto_approve_domains)
+                 VALUES ($1, 'Northwind', 'priya', true, '{buyer.example}')
+                 ON CONFLICT (workspace_id) DO UPDATE
+                     SET public_visible = true, auto_approve_domains = '{buyer.example}'",
+                "INSERT INTO installation_identity (id, mode, restored_from_backup_at)
+                 SELECT true, 'unconfirmed', now() WHERE $1 <> ''",
+            ] {
+                sqlx::query(statement)
+                    .bind(&fx.workspace)
+                    .execute(pool)
+                    .await
+                    .unwrap();
+            }
+            for email in ["ana@buyer.example", "bo@buyer.example"] {
+                let (status, body) = ask(&fx, &fx.workspace, email, &[&shared]).await;
+                assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+                pending_id(&fx, email).await;
+            }
+            assert!(outbox.0.lock().unwrap().is_empty());
+            sqlx::query("DELETE FROM installation_identity")
+                .execute(pool)
+                .await
+                .unwrap();
+            for email in ["cy@buyer.example", "di@elsewhere.example"] {
+                let (status, body) = ask(&fx, &fx.workspace, email, &[&shared]).await;
+                assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+            }
+            assert_eq!(*outbox.0.lock().unwrap(), ["cy@buyer.example"]);
+        },
+    )
+    .await;
 }
