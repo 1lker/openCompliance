@@ -59351,6 +59351,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "This address started too many sign-ins; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "public"
