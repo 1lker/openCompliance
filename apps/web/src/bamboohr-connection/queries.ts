@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
+import { isWaitingForSignIn } from "../data/queryClient";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { testCatalogKey } from "../test-catalog/queries";
@@ -38,7 +39,7 @@ export function bamboohrTestsQuery(access: WorkspaceAccess, enabled: boolean) {
     queryKey: bamboohrConnectionKeys.tests(access),
     queryFn: ({ signal }) => readCatalog(access, withRequestTimeout(signal)),
     enabled: enabled && canReadCatalog,
-    retry: false,
+    retry: (_count, error) => isWaitingForSignIn(error),
   });
 }
 

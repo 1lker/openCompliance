@@ -1,5 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { isSessionLocked } from "./formAuthGuard";
 
 /** The close request of each open form drawer and form dialog, the topmost last. */
 const openFormCloseRequests: (() => void)[] = [];
@@ -7,12 +8,24 @@ const openFormCloseRequests: (() => void)[] = [];
 /**
  * Asks the topmost open form drawer or dialog to close, as its `Cancel` does: with typed input it asks before
  * discarding it. For a drawer whose address a screen keeps (the policy editor), when Back leaves that address. False
- * when no form is open.
+ * when no form is open. While the page is hidden for an ended session it only holds the page: a question would open
+ * above the lock, unseen, and take its buttons away.
  */
 export function requestOpenFormClose(): boolean {
+  if (isSessionLocked()) return true;
   const request = openFormCloseRequests[openFormCloseRequests.length - 1];
   request?.();
   return request !== undefined;
+}
+
+let isLeavingSite = false;
+
+/** Leaves for a provider's page as the result of a save: what the open form holds was sent, so nothing asks about it. */
+export function leaveSite(go: () => void): void {
+  isLeavingSite = true;
+  // The browser can bring this page back as it was, with the form still open.
+  window.addEventListener("pageshow", () => { isLeavingSite = false; }, { once: true });
+  go();
 }
 
 /**
@@ -39,7 +52,7 @@ export function useHoldBack({ isOpen, isDirty, requestClose }: { isOpen: boolean
   useEffect(() => {
     if (!router || !isOpen || !isDirty) return;
     return router.history.block({
-      enableBeforeUnload: true,
+      enableBeforeUnload: () => !isLeavingSite,
       blockerFn: ({ action }) => {
         if (action === "PUSH" || action === "REPLACE") return false;
         return requestOpenFormClose();

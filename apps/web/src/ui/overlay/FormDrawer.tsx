@@ -96,7 +96,7 @@ export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
  */
 export function FormDrawer({
   title, subtitle, size = "default", isFrameless, isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = i18n.t("shell-home:dialog.cancel"), cancelIsBack, isSubmitting,
-  isSecondarySubmitting = false, isDirty, error, disabledReason, onMissing, isSubmitDisabled = false, inlineFooterActions, secondaryActions, controlSize, onFormChange, formRef,
+  isSecondarySubmitting = false, isDirty, isParentDirty = false, error, disabledReason, onMissing, isSubmitDisabled = false, inlineFooterActions, secondaryActions, controlSize, onFormChange, formRef,
   returnFocusFallbackRef, stepKey, onBack, backLabel = commonText("dialog.back"), isBackDisabled = false, children,
 }: {
   title: string;
@@ -118,6 +118,11 @@ export function FormDrawer({
   isSecondarySubmitting?: boolean;
   /** True once the input differs from what the drawer opened with: closing then asks to discard it. */
   isDirty: boolean;
+  /**
+   * For a nested step (`cancelIsBack`): the form it came from holds input. Going back to that form loses none of it, so
+   * nothing is asked then, but it is kept when the browser goes back or reloads, or the session ends.
+   */
+  isParentDirty?: boolean;
   /** A failure that belongs to no field. */
   error?: string;
   /**
@@ -168,6 +173,9 @@ export function FormDrawer({
   const awaitingErrorsRef = useRef(0);
   const isDirtyRef = useRef(isDirty);
   isDirtyRef.current = isDirty;
+  const holdsInput = isDirty || isParentDirty;
+  const holdsInputRef = useRef(holdsInput);
+  holdsInputRef.current = holdsInput;
   /** The click count of the last click in the form, and the step it began on: see `submit`. */
   const clickCountRef = useRef(1);
   const gestureStepRef = useRef(stepKey);
@@ -177,7 +185,7 @@ export function FormDrawer({
   const isClosing = useDrawerClosingState(effectiveOpen, dialogElRef);
   const setScrollEdgesEl = useScrollEdges(effectiveOpen || isClosing);
   useRestoreOverlayFocus(effectiveOpen, returnFocusFallbackRef, dialogElRef);
-  useTrackUnsavedChanges(effectiveOpen && isDirty, title);
+  useTrackUnsavedChanges(effectiveOpen && holdsInput, title);
   const setFormNode = useCallback((node: HTMLElement | null) => {
     const form = node instanceof HTMLFormElement ? node : null;
     formNodeRef.current = form;
@@ -189,7 +197,7 @@ export function FormDrawer({
 
   const refused = useRefusedSave({
     isOpen: effectiveOpen,
-    isDirty: () => isDirtyRef.current,
+    isDirty: () => holdsInputRef.current,
     isSubmitting,
     isSecondarySubmitting,
     isSubmitDisabled,
@@ -384,7 +392,7 @@ export function FormDrawer({
 
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
-  useHoldBack({ isOpen: effectiveOpen, isDirty: isDirty && !isClosing, requestClose });
+  useHoldBack({ isOpen: effectiveOpen, isDirty: holdsInput && !isClosing, requestClose });
 
   // Safety net if focus falls outside this modal FormDrawer (e.g. to document.body after a child
   // field swaps on open): Escape still requests close unless another active modal or popup is open.
@@ -530,7 +538,7 @@ export function FormDrawer({
   return (
     <RefusalHeld.Provider value={refusalHeld}>
       {portalTarget ? createPortal(drawerNode, portalTarget) : drawerNode}
-      {refused.isSessionEnded && <SessionLock onDiscard={discardChanges} />}
+      {refused.isSessionEnded && <SessionLock onDiscard={() => { discardChanges(); refused.abandon(); }} />}
     </RefusalHeld.Provider>
   );
 }

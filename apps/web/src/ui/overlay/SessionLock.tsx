@@ -7,10 +7,8 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { concealDocumentTitle } from "../documentTitle";
 import { clearToasts } from "../feedback";
+import { SESSION_LOCKED_ATTR } from "./formAuthGuard";
 import { getOverlayPortalContainer } from "./OverlayPresence";
-
-/** On the document while the lock is up: `panel.css` hides everything but the lock. */
-const LOCKED_ATTR = "data-oc-session-locked";
 
 /**
  * Covers the whole page when the session ended while a form held typed input. What was typed stays in the open page's
@@ -28,7 +26,7 @@ export function SessionLock({ onDiscard }: { onDiscard: () => void }) {
     if (!dialog) return;
     const showTitle = concealDocumentTitle();
     clearToasts();
-    document.documentElement.setAttribute(LOCKED_ATTR, "");
+    document.documentElement.setAttribute(SESSION_LOCKED_ATTR, "");
     const lock = () => {
       if (!dialog.open && dialog.isConnected) dialog.showModal();
     };
@@ -37,7 +35,7 @@ export function SessionLock({ onDiscard }: { onDiscard: () => void }) {
     dialog.addEventListener("close", lock);
     return () => {
       dialog.removeEventListener("close", lock);
-      document.documentElement.removeAttribute(LOCKED_ATTR);
+      document.documentElement.removeAttribute(SESSION_LOCKED_ATTR);
       dialog.close();
       showTitle();
     };

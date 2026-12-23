@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
+import { isWaitingForSignIn } from "../data/queryClient";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 import { readCatalog } from "../test-catalog/transport";
@@ -24,6 +25,6 @@ export function entraTestsQuery(access: WorkspaceAccess, enabled: boolean) {
     queryKey: entraConnectionKeys.tests(access),
     queryFn: ({ signal }) => readCatalog(access, withRequestTimeout(signal)),
     enabled,
-    retry: false,
+    retry: (_count, error) => isWaitingForSignIn(error),
   });
 }

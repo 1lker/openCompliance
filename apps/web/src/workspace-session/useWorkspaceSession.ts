@@ -485,7 +485,7 @@ export function useWorkspaceSession() {
             } else {
               pendingAction = applyExpiry;
               deferred.signInSince = authClock.current;
-              updateDeferredFormAuthFailure(401, deferred);
+              if (!updateDeferredFormAuthFailure(401, deferred)) applyExpiry();
             }
           }
         });

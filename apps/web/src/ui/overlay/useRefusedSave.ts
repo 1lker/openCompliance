@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { registerFormAuthGuard, type FormAuthDeferred, type FormAuthErrorKind } from "./formAuthGuard";
 
-/** Fields that take a password, a token, a key or a sign-in code: a form that held one is never kept past its session. */
-const SECRET_FIELD = 'input[type="password"], input[autocomplete$="-password"], input[autocomplete="one-time-code"]';
+/**
+ * Fields that take a password, a token, a key or a sign-in code: a form that held one is never kept past its session.
+ * A field the browser cannot tell apart, such as a pasted key file, says so with `data-oc-secret`.
+ */
+const SECRET_FIELD = 'input[type="password"], input[autocomplete$="-password"], input[autocomplete="one-time-code"], [data-oc-secret]';
 
 type RefusedSaveOptions = {
   isOpen: boolean;
@@ -120,6 +123,10 @@ export function useRefusedSave({
   }, [isOpen, rootRef]);
 
   useEffect(() => {
+    /** A secret typed earlier, or one a file or the browser filled in without typing. */
+    const holdsSecret = () => heldSecretRef.current
+      || [...rootRef.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(SECRET_FIELD) ?? []]
+        .some((field) => field.value !== "");
     const inFlight = () => isSubmittingRef.current || isSecondarySubmittingRef.current;
     const saving = () => inFlight() || saveActionActiveRef.current;
     const showAuthError = (kind: FormAuthErrorKind | null) => {
@@ -131,7 +138,7 @@ export function useRefusedSave({
         isOpenRef.current
         && (saving() || authErrorRef.current !== null || deferredAuthRef.current !== null),
       isGuardingSessionEnd: () =>
-        isOpenRef.current && !heldSecretRef.current && (saving() || isDirtyRef.current()),
+        isOpenRef.current && (saving() || isDirtyRef.current() || authErrorRef.current === 401) && !holdsSecret(),
       isGuardingDraft: () =>
         isOpenRef.current
         && (isDirtyRef.current() || saving() || authErrorRef.current !== null || deferredAuthRef.current !== null),
@@ -169,7 +176,7 @@ export function useRefusedSave({
         showAuthError(null);
       },
     });
-  }, []);
+  }, [rootRef]);
 
   useEffect(() => () => {
     settleDeferredAuth();
@@ -213,6 +220,12 @@ export function useRefusedSave({
     explicitDismissRef.current = true;
   }, []);
 
+  /** Leaves an ended session's form for the sign-in, also from a nested step, whose own close only goes back. */
+  const abandon = useCallback(() => {
+    explicitDismissRef.current = true;
+    settleDeferredAuth();
+  }, [settleDeferredAuth]);
+
   /** Settles a refusal when a stepped drawer moves to another step. */
   const leaveStep = useCallback(() => {
     // Pressing Continue is not a save: left set, a step whose primary starts disabled would hold the drawer as saving.
@@ -241,6 +254,7 @@ export function useRefusedSave({
     isHeld: isOpen && (authError !== null || (retryFailed && !isSubmitting && !isSecondarySubmitting)),
     beginSave,
     dismiss,
+    abandon,
     leaveStep,
   };
 }

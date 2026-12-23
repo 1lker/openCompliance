@@ -2,6 +2,8 @@ import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ApiError, isExampleReadOnlyError, isRecordLevelForbiddenError, isServerBusyError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { isSessionEndHeld } from "../ui/overlay/formAuthGuard";
 
 export { sessionScopeKey };
 
@@ -12,6 +14,22 @@ const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
 export function isTransientFailure(error: unknown): boolean {
   return error instanceof TypeError || (error instanceof ApiError && TRANSIENT_STATUSES.has(error.status));
 }
+
+/**
+ * Whether a read waits for the sign-in: the session ended while an open form held typed input, so the page is hidden
+ * until the same member is back. A read that failed instead would let its screen take the form away.
+ */
+export function isWaitingForSignIn(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401 && isSessionEndHeld();
+}
+
+/** The library's own delay before another try: a second, doubled each time, up to half a minute. */
+const FIRST_RETRY_DELAY_MS = 1_000;
+const MAX_RETRY_DELAY_MS = 30_000;
+
+/** A read that waits for the sign-in asks again as often as the session is read. */
+const retryDelay = (failureCount: number, error: unknown) =>
+  isWaitingForSignIn(error) ? REVALIDATE_INTERVAL_MS : Math.min(FIRST_RETRY_DELAY_MS * 2 ** failureCount, MAX_RETRY_DELAY_MS);
 
 /**
  * Whether a write that failed may still have been saved: its answer never arrived (a network failure, a time limit, a
@@ -34,11 +52,16 @@ export function isOutcomeStillUnknown(error: unknown, before: boolean): boolean 
 /**
  * The workspace's one QueryClient. A read that failed on the way (a network error, or 502, 503 or 504) is read
  * once more, after the library's default delay; any other failure, a 4xx or a 500, shows the screen's failure
- * banner at once, and its Retry reads again (DESIGN.md 4.5). Writes are never repeated on their own.
+ * banner at once, and its Retry reads again (DESIGN.md 4.5). A 401 waits while a form is kept for the sign-in. Writes are never repeated on their own.
  */
 export function createWorkspaceQueryClient() {
   return new QueryClient({
-    defaultOptions: { queries: { retry: (failureCount, error) => failureCount < 1 && isTransientFailure(error) } },
+    defaultOptions: {
+      queries: {
+        retry: (failureCount, error) => isWaitingForSignIn(error) || (failureCount < 1 && isTransientFailure(error)),
+        retryDelay,
+      },
+    },
   });
 }
 
@@ -72,7 +95,9 @@ export function useQuerySessionScope(sessionKey: string | undefined, onAccessCha
       }
     };
     const stopQueries = queryClient.getQueryCache().subscribe((event) => {
-      if (event.type === "updated" && event.action.type === "error") {
+      // A read that waits for the sign-in only reports a failed try, and the session still has to learn of it.
+      if (event.type === "updated" && (event.action.type === "error"
+        || (event.action.type === "failed" && isWaitingForSignIn(event.action.error)))) {
         const isBackgroundOnly = event.query.observers.length > 0
           ? event.query.observers.every((observer) => observer.options.meta?.shellBackground === true)
           : event.query.meta?.shellBackground === true;

@@ -368,7 +368,7 @@ export function FormDialog({
           />
         </OverlayPresenceReset>
       ) : null}
-      {refused.isSessionEnded && <SessionLock onDiscard={discardChanges} />}
+      {refused.isSessionEnded && <SessionLock onDiscard={() => { discardChanges(); refused.abandon(); }} />}
     </>
   );
 }
