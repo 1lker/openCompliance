@@ -563,6 +563,13 @@ export default function ControlRegister({
     void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
   }
 
+  /** A bulk change closed without its answer: the controls it named are read again, because it may have been saved. */
+  function readAfterUnconfirmed(targets: readonly BulkTarget[] | null) {
+    refreshAfterBulk((targets ?? []).map((target) => target.id));
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+    void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
+  }
+
   function handleBulkEvidenceSuccess(created: EvidenceRequest[]) {
     pendingFocus.current = "table";
     bulkSelection.clear();
@@ -1076,6 +1083,7 @@ export default function ControlRegister({
             selectedIds={activeTargetIds}
             onClose={() => setBulkTargets(null)}
             onSuccess={handleBulkReassignSuccess}
+            onUnconfirmed={() => readAfterUnconfirmed(bulkTargets)}
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={controlsTableRef}
           />
@@ -1088,6 +1096,7 @@ export default function ControlRegister({
             selectedIds={activeEvidenceIds}
             onClose={() => setBulkEvidenceTargets(null)}
             onSuccess={handleBulkEvidenceSuccess}
+            onUnconfirmed={() => readAfterUnconfirmed(bulkEvidenceTargets)}
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={controlsTableRef}
           />

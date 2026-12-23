@@ -918,6 +918,7 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
             selectedIds={activeTargetIds}
             onClose={() => setBulkTargets(null)}
             onSuccess={handleBulkReassignSuccess}
+            onUnconfirmed={() => vm.refreshAfterBulk(activeTargetIds)}
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={risksTableRef}
           />
