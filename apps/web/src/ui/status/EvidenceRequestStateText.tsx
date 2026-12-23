@@ -1,5 +1,8 @@
 import { evidenceText } from "../../evidence/messages";
 import { useTranslation } from "react-i18next";
+import type { components } from "../../generated/schema";
+import { DISPOSITION_FORMS } from "./DispositionText";
+import { lifecycleEntry } from "./LifecycleText";
 import { StatusMark } from "./StatusMark";
 
 /** Where an evidence request stands in the register; the server computes it with the evidence-freshness rule. */
@@ -34,4 +37,15 @@ export function EvidenceRequestStateText({ state }: { state: EvidenceRequestStat
     default:
       return <StatusMark form="plain" label={t("evidence.notAvailable")} />;
   }
+}
+
+/**
+ * Where the last submission stands with its reviewer (null while it waits for one), as words on a second line under the
+ * request's own state.
+ */
+export function EvidenceReviewStageText({ decision }: { decision: components["schemas"]["ReviewDecision"] | null }) {
+  const { label } = decision === "accepted" || decision === "follow_up_requested"
+    ? DISPOSITION_FORMS[decision]
+    : lifecycleEntry("evidence_request", decision ?? "awaiting_review");
+  return <StatusMark form="plain" appearance="plain" label={label} size="supporting" />;
 }

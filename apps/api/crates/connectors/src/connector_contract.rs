@@ -602,6 +602,9 @@ pub fn format_when(value: Option<DateTime<Utc>>, absent: &str) -> String {
 /// exception can only accept its whole rule and target.
 pub const FAILING_RESOURCES_MAX: usize = 100;
 
+/// The longest ID or name of a failing resource, in characters.
+const FAILING_RESOURCE_TEXT_MAX: usize = 256;
+
 /// One resource a failed run failed on (a bucket, a function, a user), named so an exception can
 /// accept that resource alone.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
@@ -621,9 +624,22 @@ impl FailingResource {
         }
     }
 
+    /// Named by what people call it, or by `fallback` (its ID at the source) when the source gave
+    /// no name a result can show.
+    pub fn named_or_id(id: impl Into<String>, name: Option<&str>, fallback: &str) -> Self {
+        let name = name
+            .map(str::trim)
+            .filter(|name| Self::fits(name) && !name.chars().any(char::is_control))
+            .unwrap_or(fallback);
+        Self::new(id, name)
+    }
+
+    fn fits(text: &str) -> bool {
+        !text.trim().is_empty() && text.chars().count() <= FAILING_RESOURCE_TEXT_MAX
+    }
+
     fn valid(&self) -> bool {
-        let fits = |text: &str| !text.trim().is_empty() && text.chars().count() <= 256;
-        fits(&self.id) && fits(&self.name)
+        Self::fits(&self.id) && Self::fits(&self.name)
     }
 }
 
