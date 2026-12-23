@@ -312,6 +312,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   screens, in the list.
 - An active information security objective whose target date has passed shows as overdue, and the form says so when
   such a date is chosen.
+- The Vulnerabilities list keeps its named columns on a wide screen for people who can change an owner. The owner
+  selector was wider than its column, so the whole list fell back to two-line rows without column names. An overdue
+  deadline now puts its date under the "Overdue" chip, and a long source wraps in its column.
 
 ## 0.2.0 (2026-12-23)
 
