@@ -212,7 +212,7 @@ export default function VulnerabilitiesView({
   // Selecting rows is for an operator who manages the program, on the wide list only (as Controls); the narrow
   // list keeps its one-tap row actions.
   const canBulk = reachesSection(access, "reassignVulnerabilityOwners") && reachesSection(access, "changeVulnerabilityStatuses");
-  const { bulkChangeOwner } = useVulnerabilityMutations(access);
+  const { bulkChangeOwner, readAfterUnconfirmed } = useVulnerabilityMutations(access);
   const changeOwners = bulkChangeOwner.mutateAsync;
   const [bulkOwnerTargets, setBulkOwnerTargets] = useState<BulkTarget[] | null>(null);
   const [bulkStatusTargets, setBulkStatusTargets] = useState<BulkTarget[] | null>(null);
@@ -871,6 +871,7 @@ export default function VulnerabilitiesView({
             register={ownerBatch}
             onClose={() => setBulkOwnerTargets(null)}
             onSuccess={(result) => finishBulk(result, bulkOwnerTargets ?? [], OWNER_CHANGE, "reassigned")}
+            onUnconfirmed={() => readAfterUnconfirmed(activeTargetIds)}
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={tableRef}
           />
@@ -884,6 +885,7 @@ export default function VulnerabilitiesView({
             selectedIds={activeTargetIds}
             onClose={() => setBulkStatusTargets(null)}
             onSuccess={(result, status) => finishBulk(result, bulkStatusTargets ?? [], STATUS_CHANGE, status)}
+            onUnconfirmed={() => readAfterUnconfirmed(activeTargetIds)}
             onAccessChange={onAccessChange}
             returnFocusFallbackRef={tableRef}
           />

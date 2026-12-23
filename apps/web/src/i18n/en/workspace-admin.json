@@ -1862,6 +1862,7 @@
     "accessReviewLeft_other": "{{value}} accounts left",
     "accessReviewReady": "Ready to sign off",
     "accessReviewNoSigner": "Needs another manager to sign off",
+    "accessReviewSoleDecider": "Needs somebody else to decide an account",
     "overdueAcknowledgements": "{{value}} overdue",
     "auditRequestsUnassigned_one": "{{value}} request to assign",
     "auditRequestsUnassigned_other": "{{value}} requests to assign",

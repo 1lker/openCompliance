@@ -442,6 +442,8 @@ export default function QuestionnaireRecord({
           action={<Button label={t("questionnaires.draftStop")} variant="secondary" onClick={bulk.stop} />}
         />
       ) : undefined}
+      plainFacts
+      leadFacts={[t("questionnaires.due"), t("questionnaires.progress")]}
       facts={(
         <Facts placement="page">
           <MetadataListItem label={t("questionnaires.sender")}><bdi>{visitor && !questionnaire.requesterEmail ? t("questionnaires.removed") : questionnaire.requester}</bdi></MetadataListItem>

@@ -29,6 +29,7 @@ import {
   SelectAllRow,
   type SelectAllState,
 } from "../ui/layout";
+import type { PersonOption } from "../ui/people/personOption";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { policyRecordHref } from "./policyRoute";
@@ -41,8 +42,6 @@ import type { Policy, PolicyReviewFilter, PolicyState } from "./transport";
 const SECTION_TONES: Record<PolicySectionKey, GroupTone> = {
   needs_decision: "attention", review_overdue: "danger", drafts: "idle", in_force: "good", retired: "idle",
 };
-
-export type PolicyOwnerOption = { value: string; label: string };
 
 /** One group of the library as the register draws it: the rows it shows now, out of `count`. */
 export type PolicySectionView = {
@@ -455,7 +454,7 @@ export function PolicyFilterBar({
   stateFilter: readonly PolicyState[];
   ownerFilter: readonly string[];
   reviewFilter: readonly PolicyReviewFilter[];
-  ownerOptions: readonly PolicyOwnerOption[];
+  ownerOptions: readonly PersonOption[];
   count?: ReactNode;
   onQueryChange: (next: string) => void;
   onQueryKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
