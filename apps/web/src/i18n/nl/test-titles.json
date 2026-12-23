@@ -124,7 +124,7 @@
   "aws-root-no-access-keys": "Geen roottoegangssleutels",
   "aws-iam-password-policy": "IAM-wachtwoordbeleid",
   "aws-guardduty-enabled": "GuardDuty in elke geselecteerde regio",
-  "aws-ec2-ebs-default-encryption": "standaard EBS-versleuteling",
+  "aws-ec2-ebs-default-encryption": "Standaard EBS-versleuteling",
   "aws-access-analyzer-enabled": "IAM Access Analyzer in elke geselecteerde regio",
   "aws-config-recorder-enabled": "AWS Config-recorder in elke geselecteerde regio",
   "aws-securityhub-enabled": "Security Hub in elke geselecteerde regio",

@@ -124,7 +124,7 @@
   "aws-root-no-access-keys": "Sin claves de acceso raíz",
   "aws-iam-password-policy": "Política de contraseñas de IAM",
   "aws-guardduty-enabled": "GuardDuty en todas las regiones seleccionadas",
-  "aws-ec2-ebs-default-encryption": "cifrado predeterminado de EBS",
+  "aws-ec2-ebs-default-encryption": "Cifrado predeterminado de EBS",
   "aws-access-analyzer-enabled": "IAM Access Analyzer en todas las regiones seleccionadas",
   "aws-config-recorder-enabled": "Grabador de AWS Config en todas las regiones seleccionadas",
   "aws-securityhub-enabled": "Security Hub en todas las regiones seleccionadas",
