@@ -830,7 +830,9 @@ pub async fn export(
             None,
         ),
     };
-    let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
+    let mut tx = open_compliance_core::connection_wait::begin(&state.pool)
+        .await
+        .map_err(database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     record_event(&mut tx, &member, "isms_register_exported", &item).await?;
     tx.commit().await.map_err(database_unavailable)?;

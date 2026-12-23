@@ -40,7 +40,9 @@ pub use filters::{
 pub use labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, event_label, is_known_kind};
 
 use open_compliance_core::limits::PAGE_SIZE;
-const EXPORT_BATCH_SIZE: i64 = 1000;
+/// How many events an export reads at a time: PostgreSQL plans the long event query again for each
+/// batch, and the server holds one batch in memory.
+const EXPORT_BATCH_SIZE: i64 = 5000;
 
 /// The framework an event is about, named as it was then, or the person, by the name they have now.
 /// The three names can be people's names, which AI assistants never receive. A person has none for a

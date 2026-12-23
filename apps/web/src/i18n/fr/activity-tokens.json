@@ -644,6 +644,7 @@
     "people_person_added": "Personne ajoutée",
     "people_person_left": "Départ d’une personne enregistré",
     "people_departure_undone": "Départ annulé",
+    "people_membership_kept": "Accès à l’application conservé après un départ",
     "people_manager_changed": "Supérieur hiérarchique modifié",
     "scope_entry_added": "Entrée ajoutée au périmètre",
     "scope_entry_revised": "Entrée du périmètre modifiée",
@@ -651,6 +652,7 @@
     "scope_entry_reentered": "Entrée de nouveau dans le périmètre",
     "access_review_started": "Revue des accès lancée",
     "access_review_signed_off": "Revue des accès validée",
+    "access_review_signed_off_by_participant": "Revue des accès validée par une personne y ayant participé",
     "access_review_repeat_started": "Répétition de la revue des accès activée",
     "access_review_repeat_stopped": "Répétition de la revue des accès arrêtée"
   },
