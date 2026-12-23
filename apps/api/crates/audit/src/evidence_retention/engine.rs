@@ -2138,6 +2138,18 @@ pub async fn delete_record_to_tombstone(
                          AND e.completed_at IS NULL
                          AND e.revoked_at IS NULL
                    )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM audit_engagement_request_answers a
+                       JOIN audit_engagement_requests q
+                         ON (q.workspace_id, q.id) = (a.workspace_id, a.request_id)
+                       JOIN audit_engagements e
+                         ON (e.workspace_id, e.id) = (q.workspace_id, q.engagement_id)
+                       WHERE (a.workspace_id, a.attachment_document_id, a.attachment_document_version)
+                           = (r.workspace_id, r.document_id, r.document_version)
+                         AND a.discarded_at IS NULL
+                         AND e.completed_at IS NULL
+                         AND e.revoked_at IS NULL
+                   )
                  RETURNING r.redacted_content_digest",
             )
             .bind(params.workspace_id)

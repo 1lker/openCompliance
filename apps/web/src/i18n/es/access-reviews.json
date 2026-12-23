@@ -313,5 +313,17 @@
   "noMember": "Ningún miembro del espacio de trabajo coincide",
   "decidedByPerson": "Decidido por {{person}}",
   "highAccess": "Acceso elevado",
-  "usualAccessHint": "Sin alertas, sin acceso elevado y sin datos que falten. Google Workspace solo indica los superadministradores, así que otro rol de administrador no aparece."
+  "usualAccessHint": "Sin alertas, sin acceso elevado y sin datos que falten. Google Workspace solo indica los superadministradores, así que otro rol de administrador no aparece.",
+  "gapMfa_one": "{{systems}} no informó si una cuenta usa MFA.",
+  "gapMfa_other": "{{systems}} no informaron si una cuenta usa MFA.",
+  "gapMfa_many": "{{systems}} no informaron si una cuenta usa MFA.",
+  "gapActivity_one": "{{systems}} no informó cuándo se usó una cuenta por última vez.",
+  "gapActivity_other": "{{systems}} no informaron cuándo se usó una cuenta por última vez.",
+  "gapActivity_many": "{{systems}} no informaron cuándo se usó una cuenta por última vez.",
+  "gapRole_one": "{{systems}} no informó el rol de las cuentas.",
+  "gapRole_other": "{{systems}} no informaron el rol de las cuentas.",
+  "gapRole_many": "{{systems}} no informaron el rol de las cuentas.",
+  "gapReach_one": "{{systems}} no informó qué permiten los roles o grupos.",
+  "gapReach_other": "{{systems}} no informaron qué permiten los roles o grupos.",
+  "gapReach_many": "{{systems}} no informaron qué permiten los roles o grupos."
 }

@@ -973,6 +973,7 @@
   "enterAWrittenReasonForThisChange": "Indique uma razão escrita para esta alteração.",
   "awarenessRequired": "Informe quando tomou ciência da violação antes de registrar a notificação à autoridade supervisora.",
   "notificationTimeCannotBeEarlierThanAwareness": "A notificação não pode ser anterior à ciência da violação.",
+  "notificationTimeCannotBeInTheFuture": "O horário da notificação não pode estar no futuro (UTC).",
   "whetherARecordIsAnExerciseCannot": "Após a criação, não é possível alterar a classificação do registro como exercício.",
   "thisFollowUpItemIsAlreadyCompleted": "Este item de acompanhamento já foi concluído.",
   "theRequestConflictedWithAnEarlierSave": "A solicitação entrou em conflito com um registro anterior. Examine suas alterações e tente novamente.",

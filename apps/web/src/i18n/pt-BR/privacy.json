@@ -1276,6 +1276,7 @@
     "invalidMonths": "É possível prorrogar por um ou dois meses civis.",
     "alreadyExtended": "Já foi registrada uma prorrogação para esta solicitação.",
     "responseBeforeReceipt": "A resposta não pode ser anterior ao recebimento.",
+    "dateAfterToday": "A data não pode ser posterior a hoje (UTC).",
     "resumeFirst": "Retome a contagem suspensa para verificação de identidade antes de continuar.",
     "alreadyClosed": "Esta solicitação já está encerrada.",
     "onlyClosed": "Só é possível anonimizar solicitações encerradas.",

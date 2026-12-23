@@ -256,6 +256,11 @@ function refusalChecks(refusal: Refusal | null, target: BreachStep): StepCheck {
   };
 }
 
+/** Whether a notification is dated after now: nobody has been told yet. */
+function isInFuture(iso: string): boolean {
+  return Date.parse(iso) > Date.now();
+}
+
 /** The refusal of a failed save, or null when it names no field the drawer shows. */
 function refusalOf(failure: unknown, draft: BreachDraft, delayReasonShown: boolean): Refusal | null {
   if (!(failure instanceof ApiError)) return null;
@@ -566,6 +571,8 @@ function BreachAssessmentDrawerBody({
     };
   }
 
+  const futureProblem = () => ({ part: "time" as const, message: t("notificationTimeCannotBeInTheFuture") });
+
   /** The first field problem and every date problem of one step. */
   function checkStep(target: BreachStep): StepCheck {
     const { aware, controllerInformed, authorityNotified, subjectsNotified } = parsedDates();
@@ -600,6 +607,8 @@ function BreachAssessmentDrawerBody({
             part: "time",
             message: t("authorityNotificationTimeCannotBeEarlierThan"),
           };
+        } else if (isInFuture(authorityNotified.iso)) {
+          dates.authorityNotifiedAt = futureProblem();
         }
       }
       return {
@@ -616,6 +625,8 @@ function BreachAssessmentDrawerBody({
     }
     if (subjectsNotified.kind === "invalid") {
       dates.dataSubjectsNotifiedAt = { part: subjectsNotified.part, message: subjectsNotified.message };
+    } else if (subjectsNotified.kind === "valid" && isInFuture(subjectsNotified.iso)) {
+      dates.dataSubjectsNotifiedAt = futureProblem();
     }
     return { dates, problem: validateDataSubjectsReasoning() };
   }

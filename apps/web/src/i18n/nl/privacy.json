@@ -1263,6 +1263,7 @@
     "invalidMonths": "Je kunt de termijn met 1 of 2 kalendermaanden verlengen.",
     "alreadyExtended": "Voor dit verzoek is al een verlenging vastgelegd.",
     "responseBeforeReceipt": "De antwoorddatum mag niet vóór de ontvangstdatum liggen.",
+    "dateAfterToday": "De datum mag niet na vandaag liggen (UTC).",
     "resumeFirst": "Hervat de termijn na de identiteitsverificatie voordat je doorgaat.",
     "alreadyClosed": "Dit verzoek is al gesloten.",
     "onlyClosed": "Je kunt alleen gesloten verzoeken anonimiseren.",
