@@ -158,7 +158,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   manage the program is no longer told about failed checks, which they cannot open. An auditor invited before their
   access starts is told the date it opens, without the audit's name.
   Upgrade applies migration `0588_notification_no_access`.
-  notice. Settings already listed these notices, but nothing sent them.
 - My work lists what it left out: evidence submitted for review, changes waiting for an approver, proposed
   acceptances and false positives of vulnerabilities, unfinished actions of a risk's treatment plan, policies whose
   periodic review is due, policies approved but not published or sent back for changes, documents that wait for
