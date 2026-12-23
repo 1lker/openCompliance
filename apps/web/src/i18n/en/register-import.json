@@ -2,7 +2,8 @@
   "title": {
     "risks": "Import risks",
     "vendors": "Import vendors",
-    "assets": "Import systems"
+    "assets": "Import systems",
+    "people": "Import people"
   },
   "add": {
     "risks_one": "Add {{number}} risk",
@@ -10,7 +11,9 @@
     "vendors_one": "Add {{number}} vendor",
     "vendors_other": "Add {{number}} vendors",
     "assets_one": "Add {{number}} system",
-    "assets_other": "Add {{number}} systems"
+    "assets_other": "Add {{number}} systems",
+    "people_one": "Add {{number}} person",
+    "people_other": "Add {{number}} people"
   },
   "done": {
     "risks_one": "{{number}} risk added",
@@ -18,12 +21,15 @@
     "vendors_one": "{{number}} vendor added",
     "vendors_other": "{{number}} vendors added",
     "assets_one": "{{number}} system added",
-    "assets_other": "{{number}} systems added"
+    "assets_other": "{{number}} systems added",
+    "people_one": "{{number}} person added",
+    "people_other": "{{number}} people added"
   },
   "addFailed": {
     "risks": "The risks could not be added. Try again; nothing is added twice.",
     "vendors": "The vendors could not be added. Try again; nothing is added twice.",
-    "assets": "The systems could not be added. Try again; nothing is added twice."
+    "assets": "The systems could not be added. Try again; nothing is added twice.",
+    "people": "The people could not be added. Try again; nobody is added twice."
   },
   "file": {
     "missing": "Choose a CSV file.",
@@ -54,7 +60,12 @@
     "owner_unknown": "“{{value}}” is not a team member, so {{owner}} will be the owner.",
     "owner_unknown_none": "“{{value}}” is not a team member, so it will have no owner.",
     "owner_ambiguous": "More than one team member is called “{{value}}”, so {{owner}} will be the owner.",
-    "owner_ambiguous_none": "More than one team member is called “{{value}}”, so it will have no owner."
+    "owner_ambiguous_none": "More than one team member is called “{{value}}”, so it will have no owner.",
+    "repeated_in_file_people": "Line {{line}} has the same email address.",
+    "invalid_email": "{{column}} is not an email address: “{{value}}”.",
+    "person_left": "“{{value}}” is the address of someone recorded as having left. An import brings nobody back.",
+    "source_decides": "Your source of people lists “{{value}}” but does not count the account as someone who works here. Decide under Source.",
+    "same_name": "Someone called “{{value}}” is already on People with another address or none. If it is the same person, remove the row from the file."
   },
   "cell": {
     "date": "A date such as 2026-12-31",
@@ -71,7 +82,9 @@
     "vendorService": "Hosts the production application",
     "vendorCountry": "Germany",
     "assetName": "Example: billing database",
-    "assetDescription": "Holds invoices and payment records."
+    "assetDescription": "Holds invoices and payment records.",
+    "personName": "Ada Example",
+    "personDepartment": "Engineering"
   },
   "unused_one": "This column of the file is not imported: {{columns}}.",
   "unused_other": "These columns of the file are not imported: {{columns}}.",
@@ -96,17 +109,21 @@
   "toAdd": "New",
   "vendorsHelp": "Each vendor starts as Proposed and still needs approval.",
   "existing": "Already on the register",
+  "existing_people": "Already on People",
   "existingHelp": "These records stay as they are.",
+  "existingHelp_people": "Their records stay as they are.",
   "unnamed": "No name",
   "line": "Line {{line}}",
   "nowCalled": "Now called {{name}}",
+  "nowCalled_people": "On People as {{name}}",
   "showAll": "Show all {{number}}",
   "changed": "The register changed after the file was checked.",
   "changedHelp": "Nothing was added. Look at the rows again before you add them.",
   "open": "Import from CSV",
   "more": {
     "vendors": "More vendor register actions",
-    "assets": "More asset inventory actions"
+    "assets": "More asset inventory actions",
+    "people": "More people actions"
   },
   "step": {
     "file": "Step 1 of 2 · File",
