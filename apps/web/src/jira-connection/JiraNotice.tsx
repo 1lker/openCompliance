@@ -16,6 +16,7 @@ import {
   type JiraRunFailure,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { sourceNotRead } from "../connectors/connectionState";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -162,7 +163,7 @@ export function jiraSettingsNamed(connection: JiraConnection, dataFailure: DataF
   const incomplete = [changeAssessment, accessAssessment].filter(
     (item): item is JiraAssessment => item !== null && item.coverage !== "complete",
   );
-  const shownFirst: readonly string[] = ["rate_limit", "pagination_gap", "out_of_licence", "source_unavailable"];
+  const shownFirst: readonly string[] = ["rate_limit", "pagination_gap", "out_of_licence", "source_unavailable", "credential_refused"];
   if (incomplete.some((item) => item.coverageReasons.some((reason) => shownFirst.includes(reason)))) return none;
   if (incomplete.length > 0 && connection.health === "revoked") return none;
   if (siteUnanswered(connection)) return none;
@@ -326,7 +327,7 @@ export default function JiraNotice({ connection, dataFailure }: {
         />
       );
     }
-    if (incompleteAssessments.some((item) => item.coverageReasons.includes("source_unavailable"))) {
+    if (incompleteAssessments.some((item) => sourceNotRead(item.coverageReasons))) {
       const missingApprovalRecord = incompleteAssessments.some((item) =>
         item.tickets.some((ticket) => ticket.standing === "approval_record_unavailable"),
       );

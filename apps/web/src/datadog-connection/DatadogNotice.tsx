@@ -12,6 +12,7 @@ import {
   type DatadogRunFailure,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { sourceNotRead } from "../connectors/connectionState";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -228,7 +229,7 @@ export default function DatadogNotice({ connection, dataFailure }: {
         />
       );
     }
-    if (assessment.coverageReasons.includes("source_unavailable")) {
+    if (sourceNotRead(assessment.coverageReasons)) {
       return (
         <Banner
           status="warning"

@@ -102,7 +102,7 @@ async fn expired_client_and_unreadable_secret_revoke_health_with_reason_none() {
     );
     assert_eq!(
         collected.receipt.assessment.coverage_reasons,
-        [CoverageReason::SourceUnavailable]
+        [CoverageReason::CredentialRefused]
     );
     assert_eq!(fake.hits(HOSTS_FIRST_PAGE), 0);
 

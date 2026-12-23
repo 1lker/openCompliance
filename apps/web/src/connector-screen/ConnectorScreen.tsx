@@ -152,7 +152,7 @@ function buildTestRows<C extends BaseConnection>(
 
 /** Reasons a source gap explains; the page's notice says that gap in the server's own words. */
 const SOURCE_GAP_REASONS: ReadonlySet<CoverageReason> = new Set<CoverageReason>([
-  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "out_of_licence",
+  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "credential_refused", "out_of_licence",
 ]);
 
 /**

@@ -55,7 +55,8 @@ impl SourceError {
             Self::Refused | Self::NoToken => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::Unauthorized | Self::NotFound | Self::Unavailable | Self::ResponseTooLarge => {
+            Self::Unauthorized => CoverageReason::CredentialRefused,
+            Self::NotFound | Self::Unavailable | Self::ResponseTooLarge => {
                 CoverageReason::SourceUnavailable
             }
         }

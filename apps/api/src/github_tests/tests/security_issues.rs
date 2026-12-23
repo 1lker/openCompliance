@@ -449,14 +449,14 @@ fn unset_required_settings_missing_permission_disabled_issues_and_gaps_are_insuf
             .any(|fact| fact.key.starts_with(run::MISSING_PERMISSION_KEY))
     );
 
-    // Expired/refused credentials (401) are classified as SourceUnavailable, NOT MissingPermission.
+    // Expired/refused credentials (401) are classified as CredentialRefused, NOT MissingPermission.
     let auth = with_issues(Some(true), Some(Err(Gap::authentication())));
     let auth_result = judged(Ok(&auth), &full);
     assert_eq!(auth_result.outcome(), Outcome::InsufficientEvidence);
     assert_eq!(replayed(&auth_result), Outcome::InsufficientEvidence);
     assert_eq!(
         auth_result.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::CredentialRefused]
     );
     assert!(
         !auth_result
@@ -983,7 +983,7 @@ async fn synthetic_github_handles_missing_permission_disabled_issues_410_401_and
     assert!(gap.answer.is_some());
     assert_eq!(decided(Ok(&facts), &cfg), Outcome::InsufficientEvidence);
 
-    // HTTP 401 Unauthorized yields SourceUnavailable (expired credentials != missing permission).
+    // HTTP 401 Unauthorized yields CredentialRefused (expired credentials != missing permission).
     let auth_error = Synthetic::new(&EVERY);
     auth_error.with(|github| {
         github.refused.insert(
@@ -997,7 +997,7 @@ async fn synthetic_github_handles_missing_permission_disabled_issues_410_401_and
     let Some(Err(gap)) = facts.security_issues else {
         panic!("expected 401 gap, got {:?}", facts.security_issues);
     };
-    assert_eq!(gap.reason, CoverageReason::SourceUnavailable);
+    assert_eq!(gap.reason, CoverageReason::CredentialRefused);
     assert!(gap.permission.is_none());
     assert!(gap.answer.is_none());
     assert_eq!(decided(Ok(&facts), &cfg), Outcome::InsufficientEvidence);

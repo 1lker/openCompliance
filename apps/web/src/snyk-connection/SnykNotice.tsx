@@ -14,6 +14,7 @@ import {
   type SnykRunFailure,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { sourceNotRead } from "../connectors/connectionState";
 
 export type RefreshFailure = {
   loadedAt: string | null;
@@ -208,7 +209,7 @@ export default function SnykNotice({ connection, refreshFailure }: {
     );
   }
 
-  if (allReasons.has("source_unavailable")) {
+  if (sourceNotRead([...allReasons])) {
     return (
       <Banner
         status="warning"

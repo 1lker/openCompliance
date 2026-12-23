@@ -1681,6 +1681,7 @@
   "paginationGap": "lacuna nella paginazione",
   "rateLimit": "limite di richieste",
   "sourceUnavailable": "origine non disponibile",
+  "credentialRefused": "credenziali non valide",
   "outOfLicence": "licenza insufficiente",
   "undecidedRosterDifference": "discrepanza nell’elenco del personale da valutare",
   "testSettingNotSet": "impostazione del test non configurata",

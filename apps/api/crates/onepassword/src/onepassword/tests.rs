@@ -499,14 +499,14 @@ async fn mfa_audit_events_errors_yield_insufficient_evidence_never_pass_or_na() 
         GapCase {
             label: "authentication_empty_403",
             expected_err: SourceError::Authentication,
-            expected_reason: CoverageReason::SourceUnavailable,
+            expected_reason: CoverageReason::CredentialRefused,
             first_pages: vec![Page::empty(StatusCode::FORBIDDEN)],
             page2: None,
         },
         GapCase {
             label: "authentication_401",
             expected_err: SourceError::Authentication,
-            expected_reason: CoverageReason::SourceUnavailable,
+            expected_reason: CoverageReason::CredentialRefused,
             first_pages: vec![Page::json_status(
                 StatusCode::UNAUTHORIZED,
                 json!({ "code": "unauthenticated", "message": "token revoked" }),
