@@ -142,6 +142,69 @@ async fn treatment_item_cancel_refusals_and_expected_revision() {
         )
     );
 
+    // The owner of an item reads and finishes it without managing the program or reading the risk.
+    // An item of somebody else reads to them exactly like a missing one.
+    let (status, owned) = call(
+        &app,
+        &format!("{RISKS}/{r1_id}/treatment-items"),
+        Some(&operator),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "owned-item-1",
+            "title": "Rotate the old keys", "description": "Start with production.",
+            "ownerMemberId": "contributor", "dueOn": "2028-01-01", "status": "open",
+            "controlId": null
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{owned}");
+    let items = format!("{RISKS}/{r1_id}/treatment-items");
+    let owned_path = format!("{items}/{}", owned["item"]["id"].as_str().unwrap());
+    let own_body = json!({
+        "workspaceId": workspace, "memberId": "contributor", "expectedRevision": 1
+    });
+    for suffix in ["", "/complete"] {
+        let (method, body) = if suffix.is_empty() {
+            (Method::GET, None)
+        } else {
+            (Method::POST, Some(own_body.clone()))
+        };
+        let others = call_raw(
+            &app,
+            method.clone(),
+            &format!("{items}/{item_id}{suffix}"),
+            Some(&contributor),
+            body.clone(),
+        )
+        .await;
+        let missing = call_raw(
+            &app,
+            method.clone(),
+            &format!("{items}/999999999{suffix}"),
+            Some(&contributor),
+            body.clone(),
+        )
+        .await;
+        assert_eq!(others.0, StatusCode::NOT_FOUND);
+        assert_eq!(others, missing);
+        let (status, own) = call_method(
+            &app,
+            method,
+            &format!("{owned_path}{suffix}"),
+            Some(&contributor),
+            body,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{own}");
+        assert_eq!(
+            own["item"]["status"],
+            if suffix.is_empty() {
+                "open"
+            } else {
+                "completed"
+            }
+        );
+    }
+
     // Real foreign-workspace call gets a byte-identical 404 to a missing item.
     let foreign_body = json!({
         "workspaceId": foreign_workspace, "memberId": "operator",

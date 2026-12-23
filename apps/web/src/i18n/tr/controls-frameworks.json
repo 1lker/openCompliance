@@ -395,7 +395,7 @@
   "noEvidence": "Kanıt yok",
   "current": "Güncel",
   "recordReview": "İncelemeyi kaydet",
-  "connect1": "Bağla ({{value}})",
+  "connect1": "{{value}} bağlantısını kur",
   "addEvidence": "Kanıt ekle",
   "cleared": "Temizlendi",
   "noRationale": "Gerekçe yok",

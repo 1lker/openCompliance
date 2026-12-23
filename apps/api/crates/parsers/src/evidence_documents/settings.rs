@@ -66,6 +66,7 @@ impl DocumentLimits {
             content_types: vec![
                 "text/csv".to_owned(),
                 file_type::XLSX.to_owned(),
+                file_type::DOCX.to_owned(),
                 file_type::PDF.to_owned(),
             ],
         }

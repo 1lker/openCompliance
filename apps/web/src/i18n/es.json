@@ -21,12 +21,12 @@
     "vendorAgreementRenewal": "Renovación del contrato con el proveedor"
   },
   "impact": {
-    "title": "Evaluaciones de impacto de las transferencias",
+    "title": "Historial de decisiones sobre transferencias",
     "new": "Nueva TIA",
     "form": "Nueva evaluación de impacto de la transferencia",
     "save": "Registrar decisión",
     "saved": "Se registró la evaluación de la transferencia.",
-    "empty": "No se han evaluado transferencias fuera del EEE.",
+    "empty": "No se han registrado decisiones sobre transferencias fuera del EEE.",
     "destination": "Destino fuera del EEE",
     "choose": "Seleccione un destino",
     "description": "Datos y finalidad",
@@ -220,7 +220,7 @@
   },
   "setupCheck": {
     "result": "Comprobaciones del servidor y de los conectores",
-    "coverage": "Esta lista agrupa las comprobaciones del servidor por conector. Slack, Email domains y People joins no tienen comprobaciones de configuración del servidor. Prowler aparece aquí porque las importaciones requieren un espacio de trabajo."
+    "coverage": "Esta lista agrupa las comprobaciones del servidor por conector. Slack, Dominios de correo y Vínculos de personas no tienen comprobaciones de configuración del servidor. Prowler aparece aquí porque las importaciones requieren un espacio de trabajo."
   },
   "headings": {
     "overview": "Inicie sesión en Open Compliance",
@@ -260,7 +260,7 @@
     "google-workspace": "Inicie sesión para ver Google Workspace",
     "google-cloud": "Inicie sesión para ver Google Cloud",
     "slack": "Inicie sesión para ver Slack",
-    "email-domains": "Inicie sesión para ver Email domains",
+    "email-domains": "Inicie sesión para ver Dominios de correo",
     "azure": "Inicie sesión para ver la conexión con Azure",
     "aws": "Inicie sesión para ver la cuenta de AWS",
     "entra": "Inicie sesión para ver Microsoft Entra ID",
@@ -300,7 +300,7 @@
     "anthropic": "Inicie sesión para ver Anthropic",
     "openai": "Inicie sesión para ver OpenAI",
     "clerk": "Inicie sesión para ver Clerk",
-    "doppler": "Inicia sesión para ver Doppler",
+    "doppler": "Inicie sesión para ver Doppler",
     "kubernetes": "Inicie sesión para ver Kubernetes",
     "sentry": "Inicie sesión para ver Sentry",
     "posthog": "Inicie sesión para ver PostHog",
@@ -311,7 +311,7 @@
     "snowflake": "Inicie sesión para ver Snowflake",
     "tenable-vm": "Inicie sesión para ver Tenable VM",
     "qualys-vmdr": "Inicie sesión para ver Qualys VMDR",
-    "people-joins": "Inicie sesión para ver People joins",
+    "people-joins": "Inicie sesión para ver Vínculos de personas",
     "setup-check": "Inicie sesión para abrir la configuración del espacio de trabajo",
     "migrations": "Inicie sesión para importar datos",
     "connectors": "Inicie sesión para gestionar los conectores",

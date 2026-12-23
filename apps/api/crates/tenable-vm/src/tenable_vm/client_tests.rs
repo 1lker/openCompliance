@@ -253,10 +253,7 @@ async fn client_handles_auth_401_missing_secret_and_permission_403() {
             .iter()
             .map(|item| item.name.as_str())
             .collect::<Vec<_>>(),
-        [
-            super::test_support::ASSET_STALE_UUID,
-            super::test_support::ASSET_NEVER_SCANNED_UUID
-        ]
+        ["legacy-db-01.corp.example", "cloud-worker-09.corp.example"]
     );
 
     fake.critical_and_high_past_deadline();

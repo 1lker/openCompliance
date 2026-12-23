@@ -1,16 +1,16 @@
 {
   "googleCloud": {
-    "openCloudShell": "Abra o Cloud Shell como Proprietário (Owner) do projeto.",
+    "openCloudShell": "Abra o Cloud Shell com permissão para ativar APIs, criar funções personalizadas, contas de serviço e chaves, e conceder acesso ao projeto. Se a sua organização bloqueia chaves, use a representação no lado do servidor.",
     "openCloudShellLink": "Abrir Cloud Shell",
-    "runScript": "Substitua PROJECT_ID na primeira linha e cole tudo no Cloud Shell. Isso ativa as APIs de leitura, cria a conta de serviço open-compliance-reader com 8 papéis de leitor e um papel personalizado (somente leitura, sem acesso a dados) e baixa a chave como key.json.",
-    "organization": "Para todos os projetos de uma organização, execute o script de configuração com --organization.",
-    "connect": "Escolha Connect Google Cloud, informe o mesmo ID de projeto, escolha key.json e salve. Depois exclua key.json do seu computador."
+    "runScript": "Para conectar um novo projeto, substitua PROJECT_ID na primeira linha e cole os comandos no Cloud Shell. Eles ativam as APIs básicas, criam uma conta de serviço dedicada com uma função personalizada somente leitura e baixam o arquivo key.json. Ative nesse projeto as APIs dos serviços que você verifica.",
+    "organization": "Para uma organização inteira, use o script de configuração com --organization e --host-project. Revise antes as funções, que são mais amplas. Security Reviewer inclui acesso às entradas de log.",
+    "connect": "Escolha “Conectar Google Cloud”, informe o ID do projeto ou da organização, selecione key.json e salve. Exclua depois as cópias do seu computador e do Cloud Shell."
   },
   "oci": {
     "role": "Peça a um administrador do IAM para criar um usuário dedicado no domínio Default e adicioná-lo apenas a OCReaders.",
     "policy": "Na raiz da tenancy, conceda ao grupo apenas estas permissões de leitura. A última instrução também cobre outros serviços com a operação GetConfiguration.",
     "key": "Nas chaves de API do usuário, escolha Add API key, gere um par de chaves, baixe a chave privada com segurança e escolha Add.",
-    "connect": "Escolha Conectar OCI. Copie os OCIDs da tenancy e do usuário, a região e a impressão digital da prévia de configuração. Selecione o arquivo PEM privado e salve.",
+    "connect": "Escolha “Conectar OCI”. Copie os OCIDs da tenancy e do usuário, a região e a impressão digital da prévia de configuração. Selecione o arquivo PEM privado e salve.",
     "scope": "Os buckets são verificados apenas na região selecionada. Nas configurações do teste, defina em dias a idade máxima da chave e a retenção mínima do Audit."
   },
   "aws": {
@@ -18,76 +18,76 @@
     "openCloudShell": "Entre no console da AWS com esse usuário e abra o CloudShell.",
     "openCloudShellLink": "Abrir CloudShell",
     "runCommands": "Cole isto no CloudShell. Cria o usuário do IAM open-compliance-reader com a política somente leitura SecurityAudit da AWS e uma leitura de trabalhos de restauração, e mostra o ID da conta e uma nova chave de acesso. Para no primeiro erro.",
-    "connect": "Escolha Connect AWS. Informe o ID da conta, o ID da chave de acesso, a chave de acesso secreta e as regiões que você usa, como eu-central-1,us-east-1. Deixe os campos de função vazios e salve.",
+    "connect": "Escolha “Conectar AWS”. Informe o ID da conta, o ID da chave de acesso, a chave de acesso secreta e as regiões que você usa, como eu-central-1,us-east-1. Deixe os campos de função vazios e salve.",
     "role": "Para ler por meio de uma função em outra conta, crie a função como mostra o guia de configuração."
   },
   "azure": {
-    "access": "Você precisa de Owner (ou User Access Administrator) nas assinaturas. O consentimento do Microsoft Graph é dado por um administrador global ou administrador de funções com privilégios.",
+    "access": "Use um único locatário. Você precisa de permissão para registrar aplicativos e atribuir funções em cada assinatura (por exemplo, Role Based Access Control Administrator). Um Global Administrator pode conceder o consentimento do Graph na CLI. Um Privileged Role Administrator pode concedê-lo no centro de administração do Microsoft Entra.",
     "openCloudShell": "Abra o Azure Cloud Shell e escolha Bash.",
     "openCloudShellLink": "Abrir Cloud Shell",
     "runCommands": "Substitua SUBSCRIPTION_ID na segunda linha (vários IDs separados por vírgulas; az account list -o table os mostra) e cole tudo. Cria o registro de aplicativo open-compliance-read-only com Reader em cada assinatura e a permissão somente leitura do Graph User.Read.All, mostra o ID do locatário e o ID do cliente e grava um novo segredo do cliente no arquivo open-compliance-azure-client-secret.",
-    "connect": "Escolha Connect Azure. Copie o ID do locatário e o ID do cliente da saída e o segredo com cat open-compliance-azure-client-secret, informe os mesmos IDs de assinatura e salve. Depois apague o arquivo."
+    "connect": "Escolha “Conectar Azure”. Copie o ID do locatário e o ID do cliente da saída e o segredo com cat open-compliance-azure-client-secret, informe os mesmos IDs de assinatura e salve. Depois apague o arquivo."
   },
   "cloudflare": {
-    "access": "Para criar um token de API da conta, você precisa da função Super Administrator na conta da Cloudflare.",
-    "createToken": "No painel da Cloudflare, abra Manage account > Account API tokens > Create token > Start from scratch.",
+    "access": "Use uma conta Super Administrator ou um membro com API Token Provisioning. Você só pode conceder permissões que possui.",
+    "createToken": "No painel da Cloudflare, selecione sua conta e acesse Manage account > Settings > Account settings > Access management > Account API tokens. Escolha Create token e, em Permission policies, Start from scratch.",
     "openDashboard": "Abrir o painel da Cloudflare",
-    "permissions": "Adicione duas políticas: Entire Account com Account Settings: Read, e All Domains com Zone: Read, Zone Settings: Read e Zone WAF Rules: Read. Defina uma validade e crie o token.",
+    "permissions": "Em Entire Account, selecione Account Settings: Read. Adicione Account WAF: Read somente para a verificação de WAF Enterprise no nível da conta. Escolha Add policy > All Domains e selecione Zone: Read, Zone Settings: Read e Zone WAF Rules: Read. Defina uma expiração, escolha Review token > Create token e copie o token. Ele aparece uma única vez.",
     "accountId": "Copie o ID da conta: pressione Ctrl+K (Cmd+K no Mac) e escolha Copy account ID.",
-    "connect": "Escolha Connect Cloudflare, informe o ID da conta e o token e salve."
+    "connect": "Escolha “Conectar Cloudflare”, informe o ID da conta e o token e salve."
   },
   "digitalocean": {
-    "createToken": "Na DigitalOcean, mude para a equipe a ser lida e abra API > Tokens > Generate New Token.",
+    "createToken": "Mude para a equipe desejada na DigitalOcean. Abra Account > API. Na aba Tokens, em Personal access tokens, escolha Generate New Token.",
     "openTokens": "Abrir tokens de API",
-    "scopes": "Defina uma validade, escolha Custom Scopes e marque só estes escopos de leitura. Nunca escolha Read Only nem secret:read: eles podem ler valores secretos.",
-    "connect": "Escolha Connect DigitalOcean, cole o token (dop_v1_…) e salve. Depois escolha Connect DigitalOcean mais uma vez nesta página."
+    "scopes": "Dê um nome ao token e defina a expiração. Escolha Custom Scopes. Os escopos disponíveis dependem da sua função na equipe. Escolha somente os de leitura abaixo. Ignore insights:read ou microvm:read se não estiverem disponíveis. Evite Read Only e secret:read, pois podem expor valores secretos.",
+    "connect": "Selecione Generate Token e copie o token (dop_v1_…) enquanto estiver visível. Escolha “Conectar DigitalOcean”, cole o token e salve. Depois, escolha “Conectar DigitalOcean” mais uma vez nesta página."
   },
   "render": {
-    "createKey": "No Render Dashboard, abra Account Settings > API Keys > Create API Key e escolha seu workspace.",
+    "createKey": "No Render Dashboard, acesse Account Settings > API Keys > Create API key. Dê um nome à chave e selecione seu workspace.",
     "openApiKeys": "Abrir chaves de API",
     "permissions": "Escolha Clear all e conceda Read só nestas linhas. Nunca escolha a predefinição Read only: ela pode ler segredos.",
-    "plan": "A linha Audit logs exige um Admin em um workspace Pro, Scale ou Enterprise. No Hobby, deixe-a de fora.",
-    "auditLog": "Opcional, no Scale ou Enterprise: um Org Owner cria uma chave de log de auditoria em Organization Settings > Audit Logs > Audit Log API Keys.",
-    "connect": "Escolha Connect Render, cole a chave de API (e o ID da organização com a chave de auditoria, se criou uma) e salve. Depois escolha Connect Render mais uma vez nesta página e o workspace."
+    "plan": "Somente um Admin em um workspace Pro, Scale ou Enterprise deve selecionar Audit logs. No Hobby, pule essa opção. Selecione Generate API key e copie a chave na hora. O Render a mostra por completo uma única vez.",
+    "auditLog": "Opcional no Scale ou Enterprise. Um Org Owner pode selecionar a organização no menu do workspace e abrir Settings > Audit Logs > Audit Log API Keys > Create API key. Copie essa chave separada imediatamente.",
+    "connect": "Escolha “Conectar Render”, cole a chave de API (e o ID da organização com a chave de auditoria, se criou uma) e salve. Depois escolha “Conectar Render” mais uma vez nesta página e selecione o workspace."
   },
   "vercel": {
     "teamId": "Na Vercel, abra Settings > General da equipe e copie Team ID (team_…).",
     "member": "Em Settings > Members, adicione um membro dedicado com a função Viewer (Pro Viewer no Pro) e login em duas etapas.",
     "createToken": "Conectado como esse membro, crie um token em Account Settings > Tokens, limitado à sua equipe, com validade. Em Scope, escolha a equipe e All Projects, não um único projeto: um token de projeto não lê membros, certificados nem configurações da equipe.",
     "openTokens": "Abrir tokens",
-    "connect": "Escolha Connect Vercel, informe o ID da equipe e o token e salve."
+    "connect": "Escolha “Conectar Vercel”, informe o ID da equipe e o token e salve."
   },
   "netlify": {
     "teamSlug": "Copie o slug da equipe: a parte depois de /teams/ no endereço da Netlify da sua equipe.",
-    "access": "Use uma conta dedicada da Netlify com a função Owner na equipe (um Developer recebe menos verificações).",
-    "createToken": "Conectado com essa conta, crie um token de acesso pessoal com validade. A Netlify não tem token somente leitura; o Open Compliance apenas lê.",
+    "access": "Use uma conta Team Owner dedicada para todas as verificações. Developers têm acesso limitado. Os logs de auditoria da equipe exigem Pro ou Enterprise. Se a equipe exigir SSO, entre primeiro com SSO.",
+    "createToken": "Em Applications > Personal access tokens, escolha New access token e informe um nome. O token herda as suas permissões. O Open Compliance somente lê.",
     "openTokens": "Abrir tokens de acesso",
-    "saml": "Se a equipe usa login único SAML, marque também Allow access to my SAML-based Netlify team no formulário do token. Copie o token (nfp_…).",
-    "connect": "Escolha Connect Netlify, informe o slug da equipe e o token e salve."
+    "saml": "Para equipes com SAML, selecione Allow access to my SAML-based Netlify team. Defina uma data em Expiration date, selecione Generate token e copie o token (nfp_…) antes de sair da página.",
+    "connect": "Escolha “Conectar Netlify”, informe o slug da equipe e o token e salve."
   },
   "supabase": {
-    "access": "O token age com a sua própria função no Supabase. Nos planos Team e Enterprise, use um membro dedicado com a função Read-Only.",
+    "access": "Use uma conta que possa ler a organização e todos os seus projetos. Um token com escopos não pode ampliar o seu acesso.",
     "orgSlug": "Abra sua organização no Supabase e copie o slug: a parte depois de /org/ no endereço.",
     "openDashboard": "Abrir o painel do Supabase",
-    "createToken": "Em Account Settings > Access Tokens, gere um novo token para essa organização, com validade.",
+    "createToken": "Em Access Tokens, crie um token com escopos para esta organização e todos os seus projetos. Defina uma data de expiração.",
     "openTokens": "Abrir tokens de acesso",
-    "permissions": "Conceda Read only só nestas permissões. Nunca conceda Read and write nem uma permissão de segredos.",
-    "connect": "Escolha Connect Supabase, informe o slug e o token (sbp_…) e salve."
+    "permissions": "Comece com a predefinição No access. A predefinição Read-only inclui segredos. Defina somente estas nove permissões como Read only. Deixe desativados Project settings, Logs e todas as permissões de segredos e de gravação.",
+    "connect": "Escolha “Conectar Supabase”, informe o slug e o token com escopos (sbp_fc…) e salve."
   },
   "mongodbAtlas": {
     "access": "Você precisa da função Organization Owner no MongoDB Atlas.",
-    "orgId": "No Atlas, abra Organization Settings e copie o ID da organização de 24 caracteres.",
+    "orgId": "No Atlas, selecione sua organização. Abra Organization Settings > General Settings e copie o ID da organização, de 24 caracteres.",
     "openAtlas": "Abrir Atlas",
-    "serviceAccount": "Em Identity & Access > Applications > Add new > Service Account, crie open-compliance-read-only só com Organization Read Only. Copie o ID do cliente e o segredo: o Atlas mostra o segredo uma vez.",
+    "serviceAccount": "Em Identity & Access > Applications > Add new > Service Account, informe open-compliance-read-only e uma descrição. Defina Client Secret Expiration. Em Organization Permissions, selecione somente Organization Read Only e clique em Create. Copie o ID do cliente e o segredo. O Atlas mostra o segredo uma única vez.",
     "accessList": "Se sua organização exige uma lista de acesso IP para a Admin API, adicione o endereço IP de saída deste servidor à conta de serviço.",
-    "connect": "Escolha Connect MongoDB Atlas, informe os três valores e salve. Depois escolha Connect MongoDB Atlas mais uma vez nesta página."
+    "connect": "Escolha “Conectar MongoDB Atlas”, informe os três valores e salve. Depois escolha “Conectar MongoDB Atlas” mais uma vez nesta página."
   },
   "snowflake": {
     "keyPair": "No seu computador, crie um par de chaves. A última linha mostra a chave pública em uma só linha.",
     "access": "Entre no Snowsight com um usuário que tenha a função ACCOUNTADMIN.",
     "openSnowsight": "Abrir Snowsight",
-    "runSql": "Execute este SQL. Substitua COMPUTE_WH pelo seu warehouse e PUBLIC_KEY pela chave pública mostrada. Executá-lo de novo define a nova chave.",
-    "account": "Copie o identificador da conta, como myorg-myaccount, no menu da conta > Account > View account details.",
-    "connect": "Escolha Connect Snowflake. Informe o identificador da conta, o usuário OPEN_COMPLIANCE_SVC, a função OPEN_COMPLIANCE_READER e o warehouse, escolha open-compliance-snowflake.p8 como chave privada e salve. Depois apague os dois arquivos de chave."
+    "runSql": "Execute este SQL com o seu warehouse no lugar de COMPUTE_WH e a chave pública exibida no lugar de PUBLIC_KEY. Executá-lo novamente define a nova chave. SECURITY_VIEWER cobre as três visualizações. O Open Compliance também verifica a participação em GOVERNANCE_VIEWER e OBJECT_VIEWER.",
+    "account": "No Snowsight, abra o seletor de contas e escolha View account details. Copie o identificador da conta, como myorg-myaccount.",
+    "connect": "Escolha “Conectar Snowflake”. Informe o identificador da conta, o usuário OPEN_COMPLIANCE_SVC, a função OPEN_COMPLIANCE_READER e o warehouse, escolha open-compliance-snowflake.p8 como chave privada e salve. Depois apague os dois arquivos de chave."
   }
 }

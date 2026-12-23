@@ -11907,7 +11907,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["readRiskTreatmentItem"];
         put: operations["updateRiskTreatmentItem"];
         post?: never;
         delete?: never;
@@ -11926,6 +11926,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["cancelRiskTreatmentItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/risks/{id}/treatment-items/{item_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["completeRiskTreatmentItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16597,6 +16613,22 @@ export interface components {
          */
         AccessReviewSource: "workspace_members" | "pasted_list" | "connected" | "csv";
         /**
+         * @description Why a review was not started. A refused account list also says what is wrong and in which row of
+         *     the file, counted as a spreadsheet counts it, with the column names in row 1.
+         */
+        AccessReviewStartRefused: {
+            account?: string | null;
+            column?: string | null;
+            error: components["schemas"]["ErrorCode"];
+            field?: components["schemas"]["AccountFileField"] | null;
+            /** Format: int64 */
+            firstRow?: number | null;
+            limit?: number | null;
+            problem?: components["schemas"]["AccountFileProblem"] | null;
+            /** Format: int64 */
+            row?: number | null;
+        };
+        /**
          * @description Whether a review is still being worked on or signed off.
          * @enum {string}
          */
@@ -16612,6 +16644,16 @@ export interface components {
             providers: string[];
             systems: components["schemas"]["AccountSource"][];
         };
+        /**
+         * @description The field a problem is about.
+         * @enum {string}
+         */
+        AccountFileField: "account" | "name" | "role";
+        /**
+         * @description Why an uploaded account list was refused.
+         * @enum {string}
+         */
+        AccountFileProblem: "not_utf8" | "no_account_column" | "repeated_column" | "no_accounts" | "unclosed_quote" | "column_count" | "account_missing" | "too_long" | "not_one_line" | "repeated_account";
         /** @description A member's own sign-in methods, for their account page. */
         AccountSignIn: {
             access: components["schemas"]["Member"];
@@ -17327,6 +17369,36 @@ export interface components {
             /** @description The start of the text the cell already has, which the answer replaces. */
             replaces: string | null;
             sheet: string;
+        } | {
+            /**
+             * Format: int32
+             * @description The column, from 0.
+             */
+            column: number;
+            /** Format: int32 */
+            commentColumn: number | null;
+            commentHeader: string | null;
+            /** @description The header above the cell. */
+            header: string | null;
+            /** @enum {string} */
+            kind: "table_cell";
+            /** @description The start of the text the cell already has, which the answer replaces. */
+            replaces: string | null;
+            /**
+             * Format: int32
+             * @description The row, from 1.
+             */
+            row: number;
+            /** @description The table's name: the line above it, or `#` and its number. */
+            table: string;
+        } | {
+            /** @enum {string} */
+            kind: "below";
+            /**
+             * Format: int32
+             * @description The question among the written ones, from 1.
+             */
+            question: number;
         } | {
             /** @enum {string} */
             kind: "field";
@@ -21431,6 +21503,12 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        CompleteRiskTreatmentItem: {
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            workspaceId: string;
+        };
         /** @description Completes a questionnaire whose every answer is approved. */
         CompleteSecurityQuestionnaire: {
             memberId: string;
@@ -23441,8 +23519,8 @@ export interface components {
             /** Format: date */
             dueOn?: string | null;
             /**
-             * @description The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a PDF
-             *     with form fields or CSV text.
+             * @description The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a Word document
+             *     (.docx), a PDF with form fields or CSV text.
              */
             file: string;
             /**
@@ -39624,7 +39702,10 @@ export interface components {
         };
         /** @description Reads a questionnaire file and shows its sheets before anything is stored. */
         PreviewSecurityQuestionnaire: {
-            /** @description The file, base64-encoded: an Excel workbook (.xlsx), a PDF with form fields or CSV text. */
+            /**
+             * @description The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with
+             *     form fields or CSV text.
+             */
             file: string;
             memberId: string;
             workspaceId: string;
@@ -40996,7 +41077,10 @@ export interface components {
             headerRow: number | null;
             /** @description Whether the workbook hides the sheet. */
             hidden: boolean;
-            /** @description The sheet's name; empty for CSV text. */
+            /**
+             * @description The sheet's name; in a Word document the line above a table. Empty for CSV text, and for
+             *     the questions a document asks outside its tables.
+             */
             name: string;
             problem: components["schemas"]["QuestionnaireSheetProblem"] | null;
             /**
@@ -41010,6 +41094,11 @@ export interface components {
             readByDefault: boolean;
             /** Format: int32 */
             sectionColumn: number | null;
+            /**
+             * Format: int32
+             * @description The number of a Word document's table, when no line above names it.
+             */
+            tableNumber: number | null;
             /** @description How many of them have no cell for their answer in the file, when it can be given back. */
             withoutCell: number;
         };
@@ -46674,6 +46763,11 @@ export interface components {
         StartAccessReview: {
             /** @description The pasted list; required for a pasted list, absent otherwise. */
             accounts?: components["schemas"]["PastedAccount"][] | null;
+            /**
+             * @description The text of an uploaded CSV; required for one, absent otherwise. Its first row names the
+             *     columns: the account (`account`, `email` or another usual name for it), and optionally the
+             *     name and the role. Other columns are left out.
+             */
             csv?: string | null;
             /** Format: date */
             dueOn: string;
@@ -46896,7 +46990,7 @@ export interface components {
         };
         SubmitQuestionnaire: {
             email: string;
-            /** @description Base64 of a CSV or XLSX file or a PDF with form fields, up to 1 MiB before encoding. */
+            /** @description Base64 of a CSV, XLSX or DOCX file or a PDF with form fields, up to 1 MiB before encoding. */
             file: string;
             fileName: string;
             name: string;
@@ -51400,13 +51494,13 @@ export interface operations {
                     "application/json": components["schemas"]["AccessReviewDetail"];
                 };
             };
-            /** @description Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, or a reviewer who is not an internal member (access_review_reviewer_not_eligible) */
+            /** @description Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, a CSV that cannot be read (invalid_csv, with what is wrong and in which row), or a reviewer who is not an internal member (access_review_reviewer_not_eligible) */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["AccessReviewStartRefused"];
                 };
             };
             /** @description Sign-in required; or a current session is required */
@@ -92732,7 +92826,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Follow-up item marked completed */
+            /** @description Follow-up item marked completed by its owner or a member who manages the program */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -92768,7 +92862,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Incident or follow-up item not found in this workspace */
+            /** @description Incident or follow-up item not found in this workspace, or owned by somebody else when the member does not manage the program */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -112513,6 +112607,76 @@ export interface operations {
             };
         };
     };
+    readRiskTreatmentItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Treatment plan item ID */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The treatment plan item, for its owner or a member who manages the program */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskTreatmentItemResponse"];
+                };
+            };
+            /** @description Invalid identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Item unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Treatment plan item could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     updateRiskTreatmentItem: {
         parameters: {
             query?: never;
@@ -112669,6 +112833,89 @@ export interface operations {
                 };
             };
             /** @description Treatment plan item could not be cancelled */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    completeRiskTreatmentItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+                /** @description Treatment plan item ID */
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteRiskTreatmentItem"];
+            };
+        };
+        responses: {
+            /** @description Treatment plan item completed by its owner or a member who manages the program, or already completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskTreatmentItemResponse"];
+                };
+            };
+            /** @description Invalid identifiers or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk or item unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description item_already_cancelled, revision_changed or risk_closed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Treatment plan item could not be completed */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -118380,7 +118627,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnaireDetail"];
                 };
             };
-            /** @description Invalid fields or sheets, a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
+            /** @description Invalid fields or sheets, a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields), a file with no question column or questions (questionnaire_has_no_questions), or a question or section that is too long (questionnaire_text_too_long) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -118467,7 +118714,7 @@ export interface operations {
                     "application/json": components["schemas"]["SecurityQuestionnairePreview"];
                 };
             };
-            /** @description Invalid fields, or a file that is not an Excel workbook, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields) */
+            /** @description Invalid fields, or a file that is not an Excel workbook, a Word document, a PDF or CSV (questionnaire_file_unreadable), or a PDF without form fields that say what they ask (questionnaire_pdf_has_no_fields) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -118603,7 +118850,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The customer's own Excel file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it */
+            /** @description The customer's own Excel or Word file or PDF form with every approved answer in its place; the place of an answer that is not approved is left as the customer sent it */
             200: {
                 headers: {
                     [name: string]: unknown;
