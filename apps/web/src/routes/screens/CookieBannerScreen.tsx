@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Switch } from "@astryxdesign/core/Switch";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
@@ -16,6 +17,7 @@ import { useActionToast } from "../../ui/feedback";
 import {
   EmptyState, ListRow, Page, Rows, SettingCode, SettingRow, SettingRows, SettingsGroup, ViewTabs,
 } from "../../ui/layout";
+import { ToggleRow } from "../../ui/layout/SettingRow";
 import { Notice } from "../../ui/states/Notice";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { viewSearchForLocation, workspaceHref } from "../paths";
@@ -175,13 +177,14 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
           </SettingsGroup>
           <SettingsGroup title={t("cookies.categories")}>
             <SettingRows aria-label={t("cookies.categories")}>
-              <SettingRow label={t("visitor.essential")} value={t("cookies.required")} />
+              <SettingRow label={<Text as="span" type="inherit" weight="semibold">{t("visitor.essential")}</Text>}
+                value={t("cookies.required")} />
               {categories.map(name => (
-                <SettingRow key={name} label={t(`visitor.${name}`)} labelTooltip={t(`cookies.${name}`)}
-                  value={<Switch isLabelHidden label={t(`visitor.${name}`)} value={settings.categories.includes(name)}
-                    isDisabled={busy} onChange={checked => update({
-                      categories: categories.filter(key => name === key ? checked : settings.categories.includes(key)),
-                    })} />} />
+                <ToggleRow key={name} title={t(`visitor.${name}`)} description={t(`cookies.${name}`)}
+                  checked={settings.categories.includes(name)} disabled={busy}
+                  onChange={checked => update({
+                    categories: categories.filter(key => name === key ? checked : settings.categories.includes(key)),
+                  })} />
               ))}
             </SettingRows>
           </SettingsGroup>

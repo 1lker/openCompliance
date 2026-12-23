@@ -3,7 +3,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
-import { Fragment, type Ref } from "react";
+import { Fragment } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -73,14 +73,12 @@ function PolicyApproval({ revision }: { revision: PolicyRevision }) {
 export default function PolicyRevisionView({
   revision,
   policy,
-  headingRef,
   headingLevel = 2,
   headingText,
   showHeading = true,
 }: {
   revision: PolicyRevision;
   policy?: Pick<Policy, "inForceRevision" | "nextReviewOn">;
-  headingRef?: Ref<HTMLHeadingElement>;
   headingLevel?: 2 | 3;
   headingText?: string;
   showHeading?: boolean;
@@ -96,7 +94,7 @@ export default function PolicyRevisionView({
   return (
     <ContentStack>
       {showHeading && (
-        <Heading level={headingLevel} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+        <Heading level={headingLevel}>
           {headingText ?? t("policies.numberedRevision", { value: formatInlineCount(revision.revision) })}
         </Heading>
       )}
