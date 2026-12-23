@@ -1,6 +1,7 @@
 import { evidenceText } from "./evidence/messages";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
@@ -27,6 +28,7 @@ export function EvidenceSignIn({
   returnTo,
   invitationCode,
   resetCode,
+  hostInstall = false,
 }: {
   onSuccess: () => void;
   showHeading?: boolean;
@@ -35,6 +37,8 @@ export function EvidenceSignIn({
   invitationCode?: string;
   /** The code of the password reset link the page was opened with. */
   resetCode?: string;
+  /** The one-step cloud install set the server up, so its commands are `sudo opencompliance ...`. */
+  hostInstall?: boolean;
 }) {
   const { t } = useTranslation();
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
@@ -50,8 +54,12 @@ export function EvidenceSignIn({
   const [passkeyOffered, setPasskeyOffered] = useState(false);
   const [resetOffered, setResetOffered] = useState(false);
   const [providers, setProviders] = useState<SignInProviderOption[]>([]);
-  // The password form took the place of the reset form the person just left.
-  const [leftReset, setLeftReset] = useState(false);
+  // The form shown took the place of one the person just left with a button, and takes the focus that button had.
+  const [switched, setSwitched] = useState(false);
+  const switchTo = (next: typeof way) => {
+    setSwitched(true);
+    setWay(next);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,18 +114,15 @@ export function EvidenceSignIn({
       )}
       {method === "code" && passwordOffered && way === "reset" && resetCode && (
         <NewPassword headingLevel={sectionLevel} token={resetCode} secondary={saml} onSuccess={onSuccess}
-          onAskAgain={resetOffered ? () => setWay("forgot") : undefined} onSignIn={() => {
-            setLeftReset(true);
-            setWay("password");
-          }} />
+          onAskAgain={resetOffered ? () => switchTo("forgot") : undefined} onSignIn={() => switchTo("password")} />
       )}
       {method === "code" && passwordOffered && (way === "password" || way === "forgot") && (
-        <PasswordSignIn key={way} headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => setWay("link")}
-          secondary={formsSecondary} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={leftReset} />
+        <PasswordSignIn key={way} headingLevel={sectionLevel} onSuccess={onSuccess} onUseLink={() => switchTo("link")}
+          secondary={formsSecondary} passkey={passkeyOffered} reset={resetOffered} forgot={way === "forgot"} takesFocus={switched} />
       )}
       {method === "code" && !(passwordOffered && way !== "link") && (
-        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={formsSecondary}
-          onUsePassword={passwordOffered ? () => setWay("password") : undefined} />
+        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={formsSecondary} hostInstall={hostInstall}
+          onUsePassword={passwordOffered ? () => switchTo("password") : undefined} takesFocus={switched} />
       )}
     </ContentStack>
   );
@@ -211,13 +216,16 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode, se
   );
 }
 
-function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, onUsePassword }: {
+function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, hostInstall, onUsePassword, takesFocus }: {
   secondary: boolean;
+  hostInstall: boolean;
   headingLevel: 2 | 3;
   onSuccess: () => void;
   invitationCode?: string;
   /** Shows the password form in this one's place, where the server signs members in with one. */
   onUsePassword?: () => void;
+  /** The form takes the place of one the person just left, and takes the keyboard focus with it. */
+  takesFocus: boolean;
 }) {
   const { t } = useTranslation();
   const [code, setCode] = useState(invitationCode ?? "");
@@ -258,11 +266,20 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, 
               ? t("signIn.filled")
               : t("signIn.paste")}
           </Text>
+          {/* The only administrator has nobody to ask for a link: the server prints one. */}
+          {!fromLink && (
+            <Text as="p" color="secondary">
+              <Trans t={t} i18nKey="signIn.onlyAdministrator" components={{
+                command: <Code>{t(hostInstall ? "signIn.hostCodeCommand" : "signIn.codeCommand")}</Code>,
+              }} />
+            </Text>
+          )}
           <FormLayout defaultOptionality="required">
             <TextInput
               label={t("signIn.code")}
               type="password"
               autoComplete="one-time-code"
+              hasAutoFocus={takesFocus}
               isRequired
               isDisabled={busy}
               value={code}
