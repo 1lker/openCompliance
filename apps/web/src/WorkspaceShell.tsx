@@ -18,7 +18,7 @@ import { EMPTY_DSR_FILTERS } from "./data-subject-requests/route";
 import type { DataSubjectRequestDetailResponse, DataSubjectRequestPage } from "./data-subject-requests/types";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
-import { notePacksNavigation, packsQuery } from "./framework-packs/queries";
+import { notePacksNavigation, usePackActivation } from "./framework-packs/queries";
 import { useInboxUnread } from "./inbox/useInboxUnread";
 import { isPrivacyView, privacyAreaTitle } from "./privacy/PrivacyShell";
 import { processingActivityKeys } from "./processing-activities/queries";
@@ -319,14 +319,9 @@ export default function WorkspaceShell({
     [queryClient],
   );
 
-  // Share `packsQuery(access)` (same key and options) so a cold load of any screen that also reads
-  // `/api/framework-packs` issues one request even when the lazy screen chunk mounts after the shell
-  // fetch completes, and never suppress it so non-packs routes cannot stall the fresh-device skeleton.
-  const packs = useQuery({
-    ...packsQuery(access),
-    enabled: shouldCheckPrivacyPacks,
-    meta: { shellBackground: true },
-  });
+  // Without the readiness figures, which only the framework screens show; never suppressed, so no route can stall the
+  // fresh-device skeleton.
+  const packs = usePackActivation(access, { enabled: shouldCheckPrivacyPacks, meta: { shellBackground: true } });
 
   const activePacks = packs.data;
   const privacyActive = Boolean(

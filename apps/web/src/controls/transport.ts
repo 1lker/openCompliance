@@ -37,6 +37,8 @@ export type ControlListFilters = {
   review?: ReviewState;
   sort?: ControlSort;
   page?: number;
+  /** Controls in one page; the API gives 30 when it is left out. */
+  pageSize?: number;
 };
 export type ControlFieldChange =
   | { field: "title"; before: string; after: string }
@@ -346,6 +348,7 @@ export async function listControlsPage(
   if (filters.review) query.set("review", filters.review);
   if (filters.sort && filters.sort !== "newest") query.set("sort", filters.sort);
   if (filters.page !== undefined && filters.page > 1) query.set("page", String(filters.page));
+  if (filters.pageSize !== undefined) query.set("pageSize", String(filters.pageSize));
   const path = query.size ? `${controlsPath}?${query}` : controlsPath;
   const { payload } = await request(path, { signal });
   return decodeControlPage(payload, access);
