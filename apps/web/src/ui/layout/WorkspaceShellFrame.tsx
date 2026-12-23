@@ -125,6 +125,7 @@ export function WorkspaceShellFrame({
   overlays,
   commands,
   createCommands,
+  pageCommands,
   searchRecords,
   children,
 }: {
@@ -152,6 +153,8 @@ export function WorkspaceShellFrame({
   commands?: readonly ShellCommand[];
   /** What the member may create, listed after the open record's actions. */
   createCommands?: readonly ShellCommand[];
+  /** The pages behind the sidebar's own, listed after them. */
+  pageCommands?: readonly ShellCommand[];
   /** Finds records for the command menu's typed words; without it the menu lists pages and commands only. */
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
   children: ReactNode;
@@ -230,7 +233,7 @@ export function WorkspaceShellFrame({
       group: t("theme.group"),
       hint: command.hint && t("theme.current"),
     } : command);
-    return [...pages, ...localized, ...layout, {
+    return [...pages, ...(pageCommands ?? []), ...localized, ...layout, {
       id: "shell:shortcuts",
       label: t("shell.keyboardShortcuts"),
       group: t("shell.layout"),
@@ -238,7 +241,7 @@ export function WorkspaceShellFrame({
       keywords: [shortcuts["shell:shortcuts"].text],
       run: openShortcuts,
     }];
-  }, [t, openShortcuts, commands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
+  }, [t, openShortcuts, commands, pageCommands, publicLinks, inbox, navGroups, pinnedFooterNav, isCompact, isRailCollapsed, handleRailCollapsedChange]);
 
   const menuCommands = useMemo<readonly ShellCommand[]>(() => [
     ...screen.actions.map((action, index) => ({

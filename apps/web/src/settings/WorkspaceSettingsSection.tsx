@@ -12,6 +12,7 @@ import { ContentStack, InlineRow, SettingRow, SettingRows, SettingsGroup } from 
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspaceLanguageRow } from "./LanguagePicker";
 import { MessageTemplateRegister } from "./MessageTemplateRegister";
+import { NO_OWN_SIGN_IN_WAYS, ownSignInWaysQuery } from "../password-sign-in/transport";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { useSessionNames } from "../workspace-session/sessionNames";
 import AiDraftingSettings from "./AiDraftingSettings";
@@ -44,6 +45,8 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
   const [editing, setEditing] = useState<"website" | "logo" | null>(null);
   const authQuery = useQuery(authenticationQueryOptions(access));
   const { refetch } = authQuery;
+  const waysQuery = useQuery({ ...ownSignInWaysQuery(access), enabled: authQuery.data === false && !isExampleWorkspace });
+  const ways = waysQuery.data ?? NO_OWN_SIGN_IN_WAYS;
   const retry = useCallback(() => {
     void refetch();
   }, [refetch]);
@@ -151,7 +154,7 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
     />
   );
 
-  const signInValue = authQuery.isPending ? (
+  const signInValue = authQuery.isPending || waysQuery.isLoading ? (
     <InlineTextSkeleton label={t("settings.loadingMethod")} />
   ) : authQuery.isError ? (
     <Text color="secondary">{t("settings.unavailable")}</Text>
@@ -161,7 +164,9 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
         ? t("settings.sso")
         : isExampleWorkspace
           ? t("settings.roster")
-          : t("settings.codes")}
+          : ways.password
+            ? t(ways.passkey ? "settings.linkPasswordPasskey" : "settings.linkPassword")
+            : t("members.signInLink")}
     </Text>
   );
 

@@ -532,6 +532,27 @@ export type ResolvedNavGroup = {
   items: ResolvedNavItem[];
 };
 
+/** Pages that belong to one framework, reached from its page: a workspace that does not use it has nothing there. */
+const FRAMEWORK_RECORD_VIEWS: ReadonlySet<ViewKey> = new Set(["iso27001-isms", "hipaa-risk-assessment"]);
+
+/**
+ * The pages the member may open inside an area their sidebar shows, each with that area's item. Settings lists its own
+ * sections, and a connector's screen opens from Connectors.
+ */
+export function innerPages(
+  access: WorkspaceAccess,
+  groups: readonly ResolvedNavGroup[],
+): { key: ViewKey; area: ResolvedNavItem }[] {
+  const areas = new Map(groups.flatMap((group) => group.items.map((item) => [item.key, item] as const)));
+  return roleViewKeys[access.role].flatMap((key) => {
+    const area = areas.get(ACTIVE_RAIL_KEY_BY_VIEW[key]);
+    return area && area.key !== key && !FRAMEWORK_RECORD_VIEWS.has(key) && !Object.hasOwn(viewIcons, key)
+      && !providerOfScreen(workspaceHref(key)) && !isRoleRestricted(access, key)
+      ? [{ key, area }]
+      : [];
+  });
+}
+
 export type ResolveWorkflowNavOptions = {
   search?: string;
   /** True when at least one privacy framework (`eu-gdpr`, `uk-gdpr`, `tr-kvkk`) is active. */

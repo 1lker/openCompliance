@@ -929,7 +929,15 @@ pub(crate) async fn page(
     limit: i64,
 ) -> Result<Vec<ListedMember>, sqlx::Error> {
     sqlx::query_as(concat!(
-        "WITH members AS (
+        "WITH link_events AS (
+         SELECT member_id,
+                max(id) FILTER (WHERE kind = 'access_issued')
+                    > COALESCE(max(id) FILTER (WHERE kind = 'member_added'), 0) AS issued
+         FROM access_events
+         WHERE workspace_id = $1 AND kind IN ('access_issued', 'member_added')
+         GROUP BY member_id
+         ),
+         members AS (
          SELECT *,
                 CASE WHEN role IS NULL THEN 2
                      WHEN last_signed_in_at IS NULL AND NOT (member_id = ANY($6)) THEN 0
@@ -955,6 +963,8 @@ pub(crate) async fn page(
                          WHERE i.workspace_id = $1 AND i.member_id = m.member_id
                            AND i.expires_at > statement_timestamp())
                     ) AS code_expires_at,
+                    COALESCE((SELECT l.issued FROM link_events l
+                              WHERE l.member_id = m.member_id), FALSE) AS invitation_issued,
                     GREATEST(
                         (SELECT e.occurred_at FROM access_events e
                          WHERE e.workspace_id = $1 AND e.kind = 'signed_in'
@@ -984,7 +994,7 @@ pub(crate) async fn page(
                 OR strpos(lower(COALESCE(contact_email, '')), lower($4)) > 0)
          )
          SELECT member_id, display_name, contact_email, role, presets, custom_role_name,
-                deactivated_at, identity_linked, code_expires_at, last_signed_in_at,
+                deactivated_at, identity_linked, code_expires_at, invitation_issued, last_signed_in_at,
                 second_factor, retention_due_at, tombstoned_at,
                 (ARRAY['needs_action', 'active', 'deactivated'])[standing_rank + 1] AS standing,
                 needs_action, active, deactivated

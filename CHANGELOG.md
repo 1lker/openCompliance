@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A member whom a directory added and nobody invited reads "Not signed in yet" in Members, not "Invitation expired",
+  with "Create invitation" and "Deactivate" in the menu. Changing a role or permissions says when it ends a custom role,
+  and Settings names the ways members really sign in: a link, a password, a passkey.
+- The command menu finds every section of Settings, the pages inside an area, such as Questionnaires, access reviews by
+  the system they cover, and open tasks.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
