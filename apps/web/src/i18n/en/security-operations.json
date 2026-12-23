@@ -759,6 +759,8 @@
     "searchPlaceholder": "Search title or CVE",
     "status": "Status",
     "severity": "Severity",
+    "sourceNowSays": "The source now says {{severity}}",
+    "sourceRaisedSinceDecision": "The source raised the severity to {{severity}} after this decision.",
     "source": "Source",
     "timeliness": "Timeliness",
     "found": "Found",

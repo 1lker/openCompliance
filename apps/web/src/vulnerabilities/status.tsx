@@ -137,7 +137,7 @@ export function VulnerabilitySeverityText({
   vulnerability,
   showScale = false,
 }: {
-  vulnerability: Pick<Vulnerability, "severity" | "severityScale" | "cvssScore">;
+  vulnerability: Pick<Vulnerability, "severity" | "sourceSeverity" | "severityScale" | "cvssScore">;
   showScale?: boolean;
 }) {
   const { t } = useTranslation("security-operations");
@@ -149,6 +149,11 @@ export function VulnerabilitySeverityText({
   return (
     <TightStack>
       <Text>{severityLabels[vulnerability.severity]}</Text>
+      {vulnerability.sourceSeverity && (
+        <Text type="supporting" color="primary">
+          {t("vulnerabilities.sourceNowSays", { severity: severityLabels[vulnerability.sourceSeverity] })}
+        </Text>
+      )}
       {scorePart && <Text type="supporting" color="secondary">{scorePart}</Text>}
     </TightStack>
   );

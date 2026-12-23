@@ -242,6 +242,8 @@ pub fn vulnerability_fields(window_param: &str) -> String {
               FROM program_scope_current_entries entry
               WHERE (entry.workspace_id, entry.id) = (v.workspace_id, v.affected_scope_id)) AS affected_scope,
              v.severity,
+             v.source_severity,
+             v.source_severity_at,
              v.severity_scale,
              v.cvss_score_tenths,
              v.cvss_vector,
@@ -309,6 +311,8 @@ pub struct VulnerabilityRow {
     #[sqlx(json(nullable))]
     affected_scope: Option<VulnerabilityScopeRef>,
     severity: String,
+    source_severity: Option<String>,
+    source_severity_at: Option<DateTime<Utc>>,
     severity_scale: String,
     cvss_score_tenths: Option<i16>,
     cvss_vector: Option<String>,
@@ -360,13 +364,19 @@ impl VulnerabilityRow {
             "manual" => VulnerabilitySource::Manual,
             _ => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
         };
-        let severity = match self.severity.as_str() {
-            "critical" => VulnerabilitySeverity::Critical,
-            "high" => VulnerabilitySeverity::High,
-            "medium" => VulnerabilitySeverity::Medium,
-            "low" => VulnerabilitySeverity::Low,
-            _ => return Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
+        let parse_severity = |value: &str| match value {
+            "critical" => Ok(VulnerabilitySeverity::Critical),
+            "high" => Ok(VulnerabilitySeverity::High),
+            "medium" => Ok(VulnerabilitySeverity::Medium),
+            "low" => Ok(VulnerabilitySeverity::Low),
+            _ => Err(errors::database_unavailable(sqlx::Error::RowNotFound)),
         };
+        let severity = parse_severity(&self.severity)?;
+        let source_severity = self
+            .source_severity
+            .as_deref()
+            .map(parse_severity)
+            .transpose()?;
         let severity_scale = match self.severity_scale.as_str() {
             "cvss_v3" => SeverityScale::CvssV3,
             "cvss_v4" => SeverityScale::CvssV4,
@@ -409,6 +419,8 @@ impl VulnerabilityRow {
             affected_scope_id: self.affected_scope_id,
             affected_scope: self.affected_scope,
             severity,
+            source_severity,
+            source_severity_at: self.source_severity_at,
             severity_scale,
             cvss_score: cvss_tenths_to_score(self.cvss_score_tenths),
             cvss_vector: self.cvss_vector,

@@ -759,6 +759,8 @@
     "searchPlaceholder": "Titel oder CVE suchen",
     "status": "Status",
     "severity": "Schweregrad",
+    "sourceNowSays": "Die Quelle meldet jetzt {{severity}}",
+    "sourceRaisedSinceDecision": "Die Quelle hat den Schweregrad nach dieser Entscheidung auf {{severity}} angehoben.",
     "source": "Quelle",
     "timeliness": "Fristeinhaltung",
     "found": "Gefunden",

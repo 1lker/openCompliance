@@ -759,6 +759,8 @@
     "searchPlaceholder": "Zoeken op titel of CVE",
     "status": "Status",
     "severity": "Ernst",
+    "sourceNowSays": "De bron meldt nu {{severity}}",
+    "sourceRaisedSinceDecision": "De bron heeft de ernst na dit besluit verhoogd naar {{severity}}.",
     "source": "Bron",
     "timeliness": "Tijdigheid",
     "found": "Gevonden",

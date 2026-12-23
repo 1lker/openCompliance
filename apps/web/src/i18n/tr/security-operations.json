@@ -759,6 +759,8 @@
     "searchPlaceholder": "Başlık veya CVE",
     "status": "Durum",
     "severity": "Önem derecesi",
+    "sourceNowSays": "Kaynak artık {{severity}} diyor",
+    "sourceRaisedSinceDecision": "Kaynak bu karardan sonra önem derecesini {{severity}} seviyesine yükseltti.",
     "source": "Kaynak",
     "timeliness": "Süreye uyum",
     "found": "Tespit tarihi",

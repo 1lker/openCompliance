@@ -49516,6 +49516,9 @@ export interface components {
             severity: components["schemas"]["VulnerabilitySeverity"];
             severityScale: components["schemas"]["SeverityScale"];
             source: components["schemas"]["VulnerabilitySource"];
+            sourceSeverity: components["schemas"]["VulnerabilitySeverity"] | null;
+            /** Format: date-time */
+            sourceSeverityAt: string | null;
             status: components["schemas"]["VulnerabilityStatus"];
             timeliness: components["schemas"]["VulnerabilityTimeliness"];
             title: string;

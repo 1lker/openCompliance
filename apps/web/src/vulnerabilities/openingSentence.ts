@@ -1,4 +1,5 @@
 import { dateLabel, translate } from "../i18n/securityOperations";
+import { severityLabels, VULNERABILITY_SEVERITIES } from "./labels";
 import type { Vulnerability } from "./types";
 
 /** What a vulnerability's record page says first: where it stands, then what still waits or is missing. */
@@ -15,6 +16,16 @@ function waitingProposals(vulnerability: Vulnerability): string[] {
     vulnerability.acceptance?.state === "pending" ? say("acceptanceWaits") : null,
     vulnerability.falsePositiveProposal?.state === "pending" ? say("falsePositiveWaits") : null,
   ].filter((sentence) => sentence !== null);
+}
+
+/** Says that the source raised the severity after the standing decision was made on the lower one. */
+function raisedSince(vulnerability: Vulnerability, decidedAt: string | undefined): string[] {
+  const { severity, sourceSeverity, sourceSeverityAt } = vulnerability;
+  // The list runs from the most severe down.
+  const rank = (value: Vulnerability["severity"]) => VULNERABILITY_SEVERITIES.indexOf(value);
+  if (!sourceSeverity || !sourceSeverityAt || !decidedAt || rank(sourceSeverity) >= rank(severity)) return [];
+  if (Date.parse(sourceSeverityAt) <= Date.parse(decidedAt)) return [];
+  return [translate("vulnerabilities.sourceRaisedSinceDecision", { severity: severityLabels[sourceSeverity] })];
 }
 
 /** `isDecider`: the reader opened the page to decide the waiting acceptance proposal, so that comes first. */
@@ -39,11 +50,11 @@ export function vulnerabilityOpening(vulnerability: Vulnerability, isDecider = f
       const expiresOn = vulnerability.acceptance?.expiresOn;
       return {
         strong: expiresOn ? say("acceptedUntil", { date: dateLabel(expiresOn) }) : say("accepted"),
-        calm: [say("notFixed")],
+        calm: [say("notFixed"), ...raisedSince(vulnerability, vulnerability.acceptance?.decision?.decidedAt)],
       };
     }
     case "false_positive":
-      return { strong: say("falsePositive"), calm: [] };
+      return { strong: say("falsePositive"), calm: raisedSince(vulnerability, vulnerability.falsePositiveProposal?.decision?.decidedAt) };
     default: {
       const isLate = vulnerability.timeliness === "open_past_due";
       const state = say(isLate ? "openLate" : vulnerability.status === "in_progress" ? "inProgress" : "open");
