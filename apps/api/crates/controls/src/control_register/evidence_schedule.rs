@@ -460,7 +460,7 @@ pub fn own_tests_not_passing(workspace: &str, control: &str) -> String {
 }
 
 /// SQL: whether the latest scheduled GitHub run of any repository, among those of the last
-/// [`OWN_TEST_RESULT_DAYS`] days, stopped before it read its whole window. The Tests page shows
+/// [`PASS_COUNTS_DAYS`](crate::checks::PASS_COUNTS_DAYS) days, stopped before it read its whole window. The Tests page shows
 /// that repository as insufficient evidence.
 fn unread_github_window(workspace: &str) -> String {
     format!(
@@ -469,11 +469,12 @@ fn unread_github_window(workspace: &str) -> String {
                  SELECT DISTINCT ON (run.repository_id) run.complete
                  FROM github_scheduled_check_runs run
                  WHERE run.workspace_id={workspace}
-                   AND run.recorded_at>=statement_timestamp()-make_interval(days=>{OWN_TEST_RESULT_DAYS})
+                   AND run.recorded_at>=statement_timestamp()-make_interval(days=>{days})
                  ORDER BY run.repository_id,run.id DESC
              ) latest_run
              WHERE NOT latest_run.complete
-         )"
+         )",
+        days = crate::checks::PASS_COUNTS_DAYS,
     )
 }
 
