@@ -249,7 +249,7 @@
       "unreadable": "Son okuma eksik kaldı, bu yüzden karar verilmedi",
       "not_set_up": "Hiçbir kayıttan okunmuyor",
       "excluded": "Politika ve eğitimlerin dışında",
-      "not_accepted": "Tarama sonucu kabul ettiğiniz sonuçlar arasında değil",
+      "not_accepted": "Tarama sonucu kabul edilen sonuçlar arasında değil",
       "outcomes_not_set": "Tarama yapılmış. Kabul ettiğiniz sonuçları özgeçmiş taraması testinde seçin",
       "not_decided": "Tarama kayıtları kesin sonuç vermiyor",
       "before_start": "İşe başlamadan önce onaylanmış. Politikayı yeniden gönderin"

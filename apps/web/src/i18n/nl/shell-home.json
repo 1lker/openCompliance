@@ -1822,7 +1822,10 @@
     "program_responsibility_holder_changed": "wijzigde de houder van <target/>",
     "audit_responsibilities_selected": "deelde de verantwoordelijkheden met het auditteam: <target/>",
     "audit_responsibilities_removed": "stopte met het delen van de verantwoordelijkheden met het auditteam: <target/>",
-    "audit_responsibilities_read": "bekeek de gedeelde verantwoordelijkheden: <target/>"
+    "audit_responsibilities_read": "bekeek de gedeelde verantwoordelijkheden: <target/>",
+    "new_hire_dismissed": "verwijderde <target/> uit de nieuwe medewerkers",
+    "new_hire_step_confirmed": "bevestigde een onboardingstap voor <target/>",
+    "new_hire_step_withdrawn": "trok de bevestiging van een onboardingstap voor <target/> in"
   },
   "activity": {
     "setup": "stelde de werkruimte in",

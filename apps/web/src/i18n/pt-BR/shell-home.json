@@ -1861,7 +1861,10 @@
     "program_responsibility_holder_changed": "alterou o titular de <target/>",
     "audit_responsibilities_selected": "compartilhou as responsabilidades com a equipe de auditoria em <target/>",
     "audit_responsibilities_removed": "deixou de compartilhar as responsabilidades com a equipe de auditoria em <target/>",
-    "audit_responsibilities_read": "visualizou as responsabilidades compartilhadas em <target/>"
+    "audit_responsibilities_read": "visualizou as responsabilidades compartilhadas em <target/>",
+    "new_hire_dismissed": "removeu <target/> das novas contratações",
+    "new_hire_step_confirmed": "confirmou uma etapa de integração de <target/>",
+    "new_hire_step_withdrawn": "retirou a confirmação de uma etapa de integração de <target/>"
   },
   "activity": {
     "setup": "configurou o espaço de trabalho",

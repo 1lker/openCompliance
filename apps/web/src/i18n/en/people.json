@@ -249,7 +249,7 @@
       "unreadable": "The last read was incomplete, so this is not decided",
       "not_set_up": "Not read from any record",
       "excluded": "Excluded from policies and trainings",
-      "not_accepted": "The screening outcome is not one you accept",
+      "not_accepted": "The screening outcome is not among the accepted ones",
       "outcomes_not_set": "Screened. Choose the outcomes you accept in the background check test",
       "not_decided": "The screening records do not settle it",
       "before_start": "Acknowledged before they started. Send the policy again"

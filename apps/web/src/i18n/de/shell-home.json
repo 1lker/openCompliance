@@ -1822,7 +1822,10 @@
     "program_responsibility_holder_changed": "hat die verantwortliche Person für <target/> geändert",
     "audit_responsibilities_selected": "hat die Verantwortlichkeiten mit dem Auditteam für <target/> geteilt",
     "audit_responsibilities_removed": "hat das Teilen der Verantwortlichkeiten mit dem Auditteam für <target/> beendet",
-    "audit_responsibilities_read": "hat die geteilten Verantwortlichkeiten von <target/> angesehen"
+    "audit_responsibilities_read": "hat die geteilten Verantwortlichkeiten von <target/> angesehen",
+    "new_hire_dismissed": "hat <target/> aus den Neueinstellungen entfernt",
+    "new_hire_step_confirmed": "hat einen Onboarding-Schritt für <target/> bestätigt",
+    "new_hire_step_withdrawn": "hat die Bestätigung eines Onboarding-Schritts für <target/> zurückgezogen"
   },
   "activity": {
     "setup": "hat den Arbeitsbereich eingerichtet",

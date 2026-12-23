@@ -18,6 +18,7 @@ import {
   isManagementReviewEventKind,
   isNonconformityEventKind,
   isProcessingEventKind,
+  newHireLink,
   recordCommentLink,
   recordCommentNoun,
   recordLinkFor,
@@ -950,7 +951,9 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
     named.push({ label: translate("treatmentPlanItem"), value: event.riskTreatmentItemTitle });
   }
   if (event.ismsObjectiveTitle !== null) named.push({ label: translate("ismsObjective"), value: event.ismsObjectiveTitle });
-  if (event.newHireName !== null) named.push({ label: translate("newHire"), value: event.newHireName });
+  if (event.newHireName !== null) {
+    named.push({ label: translate("newHire"), value: event.newHireName, link: newHireLink(event) });
+  }
   if (event.apiTokenName !== null) {
     named.push({
       label: translate("apiToken"),

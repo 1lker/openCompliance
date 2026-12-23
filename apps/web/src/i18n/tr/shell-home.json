@@ -1822,7 +1822,10 @@
     "program_responsibility_holder_changed": "sorumluluk sahibini değiştirdi · <target/>",
     "audit_responsibilities_selected": "sorumlulukları denetim ekibiyle paylaştı · <target/>",
     "audit_responsibilities_removed": "sorumlulukların denetim ekibiyle paylaşımını durdurdu · <target/>",
-    "audit_responsibilities_read": "paylaşılan sorumlulukları görüntüledi · <target/>"
+    "audit_responsibilities_read": "paylaşılan sorumlulukları görüntüledi · <target/>",
+    "new_hire_dismissed": "yeni çalışan listesinden çıkardı · <target/>",
+    "new_hire_step_confirmed": "işe giriş adımını onayladı · <target/>",
+    "new_hire_step_withdrawn": "işe giriş adımı onayını geri çekti · <target/>"
   },
   "activity": {
     "setup": "çalışma alanını kurdu",

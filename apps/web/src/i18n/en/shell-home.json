@@ -1822,7 +1822,10 @@
     "program_responsibility_holder_changed": "changed the holder of <target/>",
     "audit_responsibilities_selected": "shared the responsibilities with the audit team for <target/>",
     "audit_responsibilities_removed": "stopped sharing the responsibilities with the audit team for <target/>",
-    "audit_responsibilities_read": "viewed the shared responsibilities of <target/>"
+    "audit_responsibilities_read": "viewed the shared responsibilities of <target/>",
+    "new_hire_dismissed": "removed <target/> from the new hires",
+    "new_hire_step_confirmed": "confirmed an onboarding step for <target/>",
+    "new_hire_step_withdrawn": "withdrew an onboarding step confirmation for <target/>"
   },
   "activity": {
     "setup": "set up the workspace",

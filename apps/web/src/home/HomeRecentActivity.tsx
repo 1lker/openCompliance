@@ -11,8 +11,7 @@ import {
   namedTargets,
   type NamedTarget,
 } from "../activity/eventLabels";
-import type { ActivityRecordType } from "../activity/filters";
-import { primaryRecordFilterTarget, recordLinkFor } from "../activity/recordLinks";
+import { primaryRecordFilterTarget, recordLinkFor, type LinkedRecordType } from "../activity/recordLinks";
 import {
   ActivityScopeError,
   listActivity,
@@ -41,7 +40,7 @@ const t = i18n.getFixedT(null, "shell-home");
 
 const HEADING_ID = "recent-activity-heading";
 
-const RECORD_TYPE_VIEW: Partial<Record<ActivityRecordType, WorkspaceView>> = {
+const RECORD_TYPE_VIEW: Partial<Record<LinkedRecordType, WorkspaceView>> = {
   control: "controls",
   policy: "policies",
   check: "evidence",
@@ -64,16 +63,17 @@ const RECORD_TYPE_VIEW: Partial<Record<ActivityRecordType, WorkspaceView>> = {
   member: "members",
   connector: "connectors",
   test: "tests",
+  new_hire: "people",
 };
 
 /** Record types whose page lists them behind a narrower grant than the view's first read. */
-const RECORD_TYPE_SECTION: Partial<Record<ActivityRecordType, Section>> = {
+const RECORD_TYPE_SECTION: Partial<Record<LinkedRecordType, Section>> = {
   internal_audit: "internalAuditsRegister",
   management_review: "managementReviewsRegister",
   custom_rule: "customRulesList",
 };
 
-function canOpenTarget(access: WorkspaceAccess, recordType: ActivityRecordType): boolean {
+function canOpenTarget(access: WorkspaceAccess, recordType: LinkedRecordType): boolean {
   if (recordType === "document") return reachesSection(access, "evidenceDocuments");
   const view = RECORD_TYPE_VIEW[recordType];
   if (view === undefined || isRoleRestricted(access, view)) return false;
