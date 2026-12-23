@@ -976,7 +976,7 @@
     "pciSuggestion": "決済カードデータを保存、処理、伝送しています。",
     "hipaaSuggestion": "米国で健康情報を取り扱っています。",
     "cyberEssentialsSuggestion": "英国の公共部門の調達ではCyber Essentialsが求められます。",
-    "nis2Suggestion": "EUの対象業種で従業員が50人を超える企業はNIS2の対象です。",
+    "nis2Suggestion": "EUの対象業種で従業員が50人以上の企業はNIS2の対象です。",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",

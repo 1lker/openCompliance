@@ -997,7 +997,7 @@
     "pciSuggestion": "L’azienda conserva, elabora o trasmette dati di carte di pagamento.",
     "hipaaSuggestion": "L’azienda tratta dati sanitari negli Stati Uniti.",
     "cyberEssentialsSuggestion": "Gli acquirenti del settore pubblico britannico richiedono Cyber Essentials.",
-    "nis2Suggestion": "Le aziende con più di 50 persone nei settori UE interessati rientrano nella NIS2.",
+    "nis2Suggestion": "Le aziende con almeno 50 persone nei settori UE interessati rientrano nella NIS2.",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",

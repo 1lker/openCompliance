@@ -186,6 +186,10 @@ export function requirementAppliesFromAnnexI(requirement: Pick<Requirement, "det
   return cleanControlDate(detailsRecord(requirement).appliesFromAnnexI);
 }
 
+export function requirementAppliesFromRev5(requirement: Pick<Requirement, "details">): string | null {
+  return cleanControlDate(detailsRecord(requirement).appliesFromRev5);
+}
+
 export function requirementEffectiveMandatoryFrom(requirement: Pick<Requirement, "details">): string | null {
   return cleanControlDate(detailsRecord(requirement).effectiveMandatoryFrom);
 }
@@ -268,6 +272,8 @@ export function deriveRequirementFacets(requirements: readonly Requirement[]): R
     if (specificationType) specificationTypes.add(specificationType);
     const appliesFrom = requirementAppliesFrom(requirement);
     if (appliesFrom) appliesFromDates.add(appliesFrom);
+    const appliesFromRev5 = requirementAppliesFromRev5(requirement);
+    if (appliesFromRev5) appliesFromDates.add(appliesFromRev5);
   }
 
   const controls: RequirementFacetControl[] = [];
@@ -350,6 +356,7 @@ export function matchesFacetFilters(
   if (filters.role && !requirementRoleTokens(requirement).includes(filters.role)) return false;
   if (filters.riskClass && !requirementRiskClassTokens(requirement).includes(filters.riskClass)) return false;
   if (filters.specificationType && requirementSpecificationType(requirement) !== filters.specificationType) return false;
-  if (filters.appliesFrom && requirementAppliesFrom(requirement) !== filters.appliesFrom) return false;
+  if (filters.appliesFrom && requirementAppliesFrom(requirement) !== filters.appliesFrom
+    && requirementAppliesFromRev5(requirement) !== filters.appliesFrom) return false;
   return true;
 }

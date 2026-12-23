@@ -15,7 +15,7 @@ const all = [
   { name: "NIS2", detail: "Directive (EU) 2022/2555 and Implementing Regulation 2024/2690", region: "EU", requirements: 258, page: "/nis2" },
   { name: "DORA", detail: "Regulation (EU) 2022/2554 and its technical standards", region: "EU", requirements: 174, page: "/dora" },
   { name: "NIST CSF 2.0", detail: "6 Functions, 22 Categories, 106 Subcategories", region: "US", requirements: 106, page: "/nist-csf" },
-  { name: "KVKK", detail: "Law No. 6698 and its binding regulations", region: "Türkiye", requirements: 61, page: "/kvkk" },
+  { name: "KVKK", detail: "Law No. 6698 and its binding regulations", region: "Türkiye", requirements: 65, page: "/kvkk" },
   { name: "NIST SP 800-53 Rev. 5", detail: "Release 5.2.0 with SP 800-53B baselines", region: "US", requirements: 1014 },
   { name: "NIST SP 800-171 Rev. 3", detail: "Protecting controlled unclassified information", region: "US", requirements: 97 },
   { name: "CMMC 2.0", detail: "Levels 1, 2 and 3", region: "US", requirements: 149, page: "/cmmc" },

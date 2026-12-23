@@ -435,8 +435,8 @@ mod tests {
                 (
                     "tr-kvkk",
                     "6698-2024",
-                    "b2068093c4b059f76a521f0e5187f936023eb73e9543a7506cfb1ff68bb92595",
-                    61
+                    "8e420a8b596764abc228e40c91e3fbeb66e85fbe68a21bebdfbbc2bd024c7f48",
+                    65
                 ),
                 (
                     "tr-big-rehberi",
@@ -513,7 +513,7 @@ mod tests {
                 (
                     "fedramp",
                     "cr26-v33",
-                    "212c6b5ad55e6adf06b8323e0d7bcf2f27c37ca1d661d90a8928d8a5a2d0284f",
+                    "6136a3729886a10c3bf9b0266254a564cb18636c8760f458a4257a4b4572a243",
                     289
                 ),
                 (
