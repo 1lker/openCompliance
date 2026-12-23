@@ -190,7 +190,7 @@ pub struct RiskAcceptanceDecision {
     decided_by_member_id: String,
     pub(super) decided_by: PersonRef,
     /// The proposer or the risk owner approved it without an independent approver.
-    single_operator: bool,
+    pub(super) single_operator: bool,
 }
 
 /// Record of the proposer withdrawing a pending acceptance before any decision was made.

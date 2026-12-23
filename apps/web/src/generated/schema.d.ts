@@ -11820,6 +11820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordProgramRiskReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks/{id}/revisions": {
         parameters: {
             query?: never;
@@ -23275,6 +23291,12 @@ export interface components {
              */
             likelihoodScore?: number | null;
             memberId: string;
+            /**
+             * Format: date
+             * @description UTC date after today on which the risk is reviewed next. On a reassessment, leaving the key
+             *     out keeps the date the risk has, and sending it, also as null, records a review.
+             */
+            nextReviewOn?: string | null;
             ownerMemberId: string;
             requestId: string;
             residualImpact?: components["schemas"]["RiskLevel"] | null;
@@ -28024,6 +28046,13 @@ export interface components {
             workspaceId: string;
         };
         ExportRiskSnapshotRequest: {
+            /**
+             * @description Take a PDF with a mark in the place of each character it cannot show. Without it such a file
+             *     is refused with those characters named.
+             */
+            allowMissingCharacters?: boolean;
+            /** @description Leave it out for the JSON file. */
+            format?: components["schemas"]["RiskSnapshotExportFormat"];
             memberId: string;
             workspaceId: string;
         };
@@ -28648,13 +28677,40 @@ export interface components {
             acceptance: components["schemas"]["RiskAcceptance"] | null;
             annexACodes: string[];
             impact: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent impact from 1 to 5, absent like `likelihoodScore`.
+             */
+            impactScore?: number | null;
             likelihood: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent likelihood from 1 to 5; absent when not assessed, or on a snapshot frozen before
+             *     scores were kept.
+             */
+            likelihoodScore?: number | null;
             linkedControls: components["schemas"]["FrozenLinkedControl"][];
+            /**
+             * Format: date
+             * @description The day the risk's next review was due; absent when none was set, or on a snapshot frozen
+             *     before review dates were kept.
+             */
+            nextReviewOn?: string | null;
             owner: components["schemas"]["PersonRef"];
             ownerAcceptance: components["schemas"]["FrozenRiskOwnerAcceptance"] | null;
             ownerMemberId: string;
             residualImpact: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual impact from 1 to 5, absent like `likelihoodScore`.
+             */
+            residualImpactScore?: number | null;
             residualLikelihood: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual likelihood from 1 to 5, absent like `likelihoodScore`.
+             */
+            residualLikelihoodScore?: number | null;
             riskId: string;
             /** Format: int32 */
             riskRevision: number;
@@ -32823,6 +32879,14 @@ export interface components {
             nameManagedByDirectory: boolean;
             /** @description Used only on Auto when no browser language is available. */
             workspaceDefault: string;
+        };
+        LastRiskReview: {
+            /** @description What the reviewer found, up to 2,000 characters. */
+            note: string | null;
+            /** Format: date-time */
+            reviewedAt: string;
+            reviewedBy: components["schemas"]["PersonRef"];
+            reviewedByMemberId: string;
         };
         LatestRelease: {
             /** @description Its release notes. */
@@ -39842,6 +39906,8 @@ export interface components {
              * @description Residual likelihood from 1 to 5; `residualLikelihood` is its band.
              */
             residualLikelihoodScore?: number | null;
+            /** @description When the risk is reviewed next and when it last was. */
+            review: components["schemas"]["RiskReviewSchedule"];
             /** Format: date-time */
             revisedAt: string;
             revisedBy: components["schemas"]["PersonRef"];
@@ -39891,6 +39957,8 @@ export interface components {
             /** @description Close and reopen lifecycle transitions recorded on the revisions in this page, newest first. */
             lifecycleEvents: components["schemas"]["RiskLifecycleEvent"][];
             nextBefore: string | null;
+            /** @description Reviews and changes of the review date recorded on the revisions in this page, newest first. */
+            reviews: components["schemas"]["RiskReviewRecord"][];
             revisions: components["schemas"]["ProgramRisk"][];
         };
         ProposeException: {
@@ -41310,6 +41378,25 @@ export interface components {
              */
             nextReviewOn?: string | null;
             note: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        RecordProgramRiskReview: {
+            /**
+             * Format: int32
+             * @description The risk's current revision.
+             */
+            expectedRevision: number;
+            kind: components["schemas"]["RiskReviewKind"];
+            memberId: string;
+            /**
+             * Format: date
+             * @description UTC date after today on which the risk is reviewed next, or null for no planned review.
+             *     The key is required.
+             */
+            nextReviewOn: string | null;
+            /** @description What the reviewer found, up to 2,000 characters after trimming. Only for `reviewed`. */
+            note?: string | null;
             requestId: string;
             workspaceId: string;
         };
@@ -43442,6 +43529,12 @@ export interface components {
              */
             likelihoodScore?: number | null;
             memberId: string;
+            /**
+             * Format: date
+             * @description UTC date after today on which the risk is reviewed next, or null for no planned review. A
+             *     reassessment that sends the key counts as a review; leaving it out keeps the date.
+             */
+            nextReviewOn?: string | null;
             ownerMemberId: string;
             requestId: string;
             residualImpact?: components["schemas"]["RiskLevel"] | null;
@@ -43839,6 +43932,48 @@ export interface components {
         };
         /** @enum {string} */
         RiskOwnerSkipReason: "unchanged" | "closed";
+        /**
+         * @description What one record in a risk's review history says happened.
+         * @enum {string}
+         */
+        RiskReviewKind: "reviewed" | "scheduled";
+        /** @description One review, or one change of the review date, in a risk's history. */
+        RiskReviewRecord: {
+            id: string;
+            kind: components["schemas"]["RiskReviewKind"];
+            /**
+             * Format: date
+             * @description The date it set for the next review; null when it left none planned.
+             */
+            nextReviewOn: string | null;
+            note: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedBy: components["schemas"]["PersonRef"];
+            recordedByMemberId: string;
+            /**
+             * Format: int32
+             * @description The risk's revision when it was recorded.
+             */
+            riskRevision: number;
+            /** @description Whether it was saved together with the risk or its reassessment, not on its own. */
+            withRevision: boolean;
+        };
+        /** @description When a risk is reviewed next and when it last was. */
+        RiskReviewSchedule: {
+            /**
+             * Format: date
+             * @description The date that counts: the review date of the approved acceptance of this revision, otherwise
+             *     `nextReviewOn`. A closed risk keeps it, but nothing is due on a closed risk.
+             */
+            dueOn: string | null;
+            lastReview: components["schemas"]["LastRiskReview"] | null;
+            /**
+             * Format: date
+             * @description The UTC date set on the risk itself; null when none is set.
+             */
+            nextReviewOn: string | null;
+        };
         /** @description The reason a member handover gave for the owner change a risk revision records. */
         RiskRevisionHandover: {
             /** @description The reason the administrator gave when handing the risk over. */
@@ -43871,6 +44006,11 @@ export interface components {
             /** Format: int32 */
             likelihood: number;
         };
+        /**
+         * @description The file a risk assessment snapshot is downloaded as.
+         * @enum {string}
+         */
+        RiskSnapshotExportFormat: "json" | "pdf" | "docx";
         RiskTreatment: {
             /** @description Explanation of the planned treatment, up to 2,000 characters after trimming. */
             rationale: string;
@@ -50732,7 +50872,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "review_risk" | "record_policy_review" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -50843,7 +50983,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "risk_review" | "policy_review" | "policy_publication" | "policy_changes" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
         /**
          * @description Where the team works.
          * @enum {string}
@@ -111096,7 +111236,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Canonical JSON attachment of the frozen risk assessment snapshot */
+            /** @description The frozen risk assessment snapshot as an attachment: canonical JSON, or a report as PDF or DOCX */
             200: {
                 headers: {
                     /** @description ID-based attachment filename */
@@ -111107,6 +111247,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RiskAssessmentSnapshotExport"];
+                    "application/pdf": number[];
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": number[];
                 };
             };
             /** @description Invalid actor binding or snapshot ID */
@@ -111145,13 +111287,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Snapshot exceeds 8 MiB export limit */
+            /** @description The PDF cannot show some characters of the text (pdf_characters_missing), or the file exceeds the 8 MiB export limit (export_too_large) */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["MissingCharacters"];
                 };
             };
             /** @description Snapshot export or activity could not be recorded */
@@ -111731,6 +111873,87 @@ export interface operations {
                 };
             };
             /** @description The risk could not be reopened */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordProgramRiskReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordProgramRiskReview"];
+            };
+        };
+        responses: {
+            /** @description Review or new review date recorded without a new risk revision; an exact retry answers the same */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid fields, or a next review date that is not after today (invalid_review_date) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description risk_closed, revision_changed or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

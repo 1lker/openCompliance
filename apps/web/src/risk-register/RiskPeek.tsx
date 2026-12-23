@@ -62,7 +62,7 @@ export default function RiskPeek({
   onReassess: (risk: Risk) => void;
   onCloseRisk?: (risk: Risk) => void;
   onReopenRisk?: (risk: Risk) => void;
-  onReview: (risk: Risk, kind: RiskReviewKind) => void;
+  onReview?: (risk: Risk, kind: RiskReviewKind) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const annexACodes = risk?.annexACodes ?? [];
@@ -75,7 +75,7 @@ export default function RiskPeek({
       items={isClosed
         ? [{ label: t("risks.reopenRisk"), onClick: () => onReopenRisk?.(risk) }]
         : [
-          ...(risk.review && !isReviewedByAcceptance(risk) ? [
+          ...(onReview && risk.review && !isReviewedByAcceptance(risk) ? [
             { label: t("risks.markReviewed"), onClick: () => onReview(risk, "reviewed") },
             { label: t("risks.changeReviewDate"), onClick: () => onReview(risk, "scheduled") },
           ] : []),

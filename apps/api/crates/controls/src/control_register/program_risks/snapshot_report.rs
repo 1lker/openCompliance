@@ -83,12 +83,14 @@ const fn level(level: RiskLevel) -> &'static str {
     }
 }
 
-/// The higher of a likelihood and an impact; `None` when neither was assessed.
+/// The higher of a likelihood and an impact; `None` unless both were assessed, as in the register.
 fn peak(likelihood: Option<RiskLevel>, impact: Option<RiskLevel>) -> Option<RiskLevel> {
-    [likelihood, impact]
-        .into_iter()
-        .flatten()
-        .max_by_key(|level| level.score())
+    let (likelihood, impact) = likelihood.zip(impact)?;
+    Some(if likelihood.score() > impact.score() {
+        likelihood
+    } else {
+        impact
+    })
 }
 
 fn inherent(risk: &FrozenRiskEntry) -> Option<RiskLevel> {
@@ -328,8 +330,13 @@ fn acceptance_text(acceptance: &RiskAcceptance) -> String {
         RiskAcceptanceState::Superseded => "For an earlier version of the risk",
     };
     let decided = acceptance.decision.as_ref().map(|decision| {
+        let alone = if decision.single_operator {
+            ", without an independent approver"
+        } else {
+            ""
+        };
         format!(
-            ", decided by {} on {}",
+            ", decided by {} on {}{alone}",
             person_name(&decision.decided_by),
             day(decision.decided_at.date_naive())
         )
