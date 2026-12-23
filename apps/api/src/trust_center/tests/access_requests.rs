@@ -336,7 +336,7 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
     // A newer version published in place does not change what the grant opens.
     upload_pdf_version(&actor, &report_doc, "up-report-v2", "soc2.pdf", &report_v2).await;
     let (status, body) = call_json(&fx.app, Method::PUT, &format!("/api/trust-center/documents/{private_id}"), Some(&fx.operator),
-        Some(json!({ "workspaceId": fx.workspace, "memberId": "priya", "version": 2, "confirmNonPublicDisclosure": true }))).await;
+        Some(json!({ "workspaceId": fx.workspace, "memberId": "priya", "version": 2, "confirmNonPublicDisclosure": true, "expectedUpdatedAt": private_row["publishedAt"] }))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, _, bytes) = send_raw(&fx.app, Method::GET, &download_uri, None, None).await;
     assert_eq!(status, StatusCode::OK);

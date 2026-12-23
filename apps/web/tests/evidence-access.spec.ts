@@ -245,8 +245,8 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   expect((await signIn(codeFor(alphaOperator, "operator", "alpha"))).status()).toBe(204);
   await page.goto("/");
   await expectAccountRole(page, operatorChipLabel);
-  const summary = page.getByRole("region", { name: "Summary", exact: true });
-  await expect(summary).toBeVisible();
+  const coverage = page.getByRole("region", { name: "Coverage", exact: true });
+  await expect(coverage).toBeVisible();
 
   // 2. Replace the browser cookie with Reviewer B (alpha, shared-only) and navigate Overview -> Evidence.
   expect((await signIn(codeFor(alphaReviewer, "reviewer", "alpha"))).status()).toBe(204);
@@ -263,7 +263,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   await startLeakWatch("", ["Alpha shared check", "Alpha internal check", "Alpha observation detail"]);
   await page.goBack();
   await expect(page).toHaveURL("/");
-  await expect(summary).toBeVisible();
+  await expect(coverage).toBeVisible();
   await expect(page.getByText(/Alpha/)).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
   await expectAccountRole(page, operatorChipLabel);

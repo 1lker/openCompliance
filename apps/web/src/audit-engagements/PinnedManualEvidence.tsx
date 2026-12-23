@@ -21,6 +21,7 @@ import type {
   ManualFeedbackTarget,
   PinnedManualEvidenceSelection,
 } from "./types";
+import { PinnedPages } from "./PinnedPages";
 
 type Inspection = {
   selection: ManualEvidenceSelection;
@@ -129,63 +130,67 @@ export default function PinnedManualEvidence({
       isFocusTarget
     >
       <ContentStack>
-        <Rows aria-label={auditT("pinnedManualEvidenceItems")}>
-          {selections.map((selection) => {
-            const key = selectionKey(selection);
-            const label = pinnedManualEvidenceLabel(selection);
-            const selected = Boolean(active && selectionKey(active.selection) === key);
-            const disposition = dispositions?.get(manualSelectionKey(selection));
-            return (
-              <ListRow
-                key={key}
-                title={<Text>{label}</Text>}
-                status={disposition ? (
-                  <DispositionText
-                    disposition={disposition.disposition}
-                    reviewer={disposition.reviewerName}
+        <PinnedPages items={selections} label={auditT("pinnedManualEvidenceItems")} activeIndex={active ? selections.findIndex((selection) => selectionKey(selection) === selectionKey(active.selection)) : -1}>
+          {(shown) => (
+            <Rows aria-label={auditT("pinnedManualEvidenceItems")}>
+              {shown.map((selection) => {
+                const key = selectionKey(selection);
+                const label = pinnedManualEvidenceLabel(selection);
+                const selected = Boolean(active && selectionKey(active.selection) === key);
+                const disposition = dispositions?.get(manualSelectionKey(selection));
+                return (
+                  <ListRow
+                    key={key}
+                    title={<Text>{label}</Text>}
+                    status={disposition ? (
+                      <DispositionText
+                        disposition={disposition.disposition}
+                        reviewer={disposition.reviewerName}
+                      />
+                    ) : undefined}
+                    onActivate={() => void inspect(selection)}
+                    activateLabel={auditT("inspectLabel", { label })}
+                    isCurrent={selected}
+                    menu={selected && ready && onOpenFeedback ? (
+                      <MoreMenu
+                        label={auditT("reviewActionsForLabel", { label })}
+                        alignment="end"
+                        items={[
+                          {
+                            label: auditT("recordDisposition"),
+                            onClick: () => {
+                              const target: DispositionSelection = {
+                                kind: "manual_evidence",
+                                controlId: ready.selection.controlId,
+                                manualEvidenceId: ready.selection.manualEvidenceId,
+                                controlRevision: ready.evidence.controlRevision,
+                                documentDigest: ready.evidence.documentDigest,
+                              };
+                              onOpenFeedback(target, label, "disposition");
+                            },
+                          },
+                          {
+                            label: auditT("openFollowUp"),
+                            onClick: () => {
+                              const target: DispositionSelection = {
+                                kind: "manual_evidence",
+                                controlId: ready.selection.controlId,
+                                manualEvidenceId: ready.selection.manualEvidenceId,
+                                controlRevision: ready.evidence.controlRevision,
+                                documentDigest: ready.evidence.documentDigest,
+                              };
+                              onOpenFeedback(target, label, "follow_up");
+                            },
+                          },
+                        ]}
+                      />
+                    ) : undefined}
                   />
-                ) : undefined}
-                onActivate={() => void inspect(selection)}
-                activateLabel={auditT("inspectLabel", { label })}
-                isCurrent={selected}
-                menu={selected && ready && onOpenFeedback ? (
-                  <MoreMenu
-                    label={auditT("reviewActionsForLabel", { label })}
-                    alignment="end"
-                    items={[
-                      {
-                        label: auditT("recordDisposition"),
-                        onClick: () => {
-                          const target: DispositionSelection = {
-                            kind: "manual_evidence",
-                            controlId: ready.selection.controlId,
-                            manualEvidenceId: ready.selection.manualEvidenceId,
-                            controlRevision: ready.evidence.controlRevision,
-                            documentDigest: ready.evidence.documentDigest,
-                          };
-                          onOpenFeedback(target, label, "disposition");
-                        },
-                      },
-                      {
-                        label: auditT("openFollowUp"),
-                        onClick: () => {
-                          const target: DispositionSelection = {
-                            kind: "manual_evidence",
-                            controlId: ready.selection.controlId,
-                            manualEvidenceId: ready.selection.manualEvidenceId,
-                            controlRevision: ready.evidence.controlRevision,
-                            documentDigest: ready.evidence.documentDigest,
-                          };
-                          onOpenFeedback(target, label, "follow_up");
-                        },
-                      },
-                    ]}
-                  />
-                ) : undefined}
-              />
-            );
-          })}
-        </Rows>
+                );
+              })}
+            </Rows>
+          )}
+        </PinnedPages>
         {active?.result.kind === "loading" && <RegionSkeleton label={auditT("loadingPinnedManualEvidence")} rows={2} />}
         {ready && <ManualEvidenceMetadata evidence={ready.evidence} canDownload={access.role === "operator"} />}
         {active?.result.kind === "error" && (

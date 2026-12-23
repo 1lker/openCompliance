@@ -172,10 +172,8 @@ test("filters the controls register by framework, shows the total, and opens an 
 
   // Filter by ISO/IEC 27001:2022, verify reload persistence, and see the overdue control first on page 1.
   const frameworkFilter = page.getByRole("combobox", { name: "Framework", exact: true });
+  await page.getByRole("button", { name: /^Filters/ }).click();
   await expect(frameworkFilter).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Owner", exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Review", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Filters/ }), "the remaining filters fold behind Filters beside the scope tabs").toBeVisible();
   await frameworkFilter.click();
   await page.getByRole("option", { name: iso27001.name, exact: true }).click();
 
@@ -190,7 +188,7 @@ test("filters the controls register by framework, shows the total, and opens an 
 
   const firstBodyRow = table.getByRole("row").nth(1);
   await expect(firstBodyRow.getByRole("link", { name: overdueControl.title })).toBeVisible();
-  await expect(firstBodyRow).toContainText("Review overdue");
+  await expect(firstBodyRow).toContainText("days late");
   await expect(firstBodyRow).toContainText("Stale");
   await expect(firstBodyRow).not.toContainText(iso27001.name);
 

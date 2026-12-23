@@ -27,6 +27,18 @@ fn cookie(response: &Response, name: &str) -> String {
         .to_owned()
 }
 
+/// A refusal leads back to the sign-in screen and opens no session.
+fn refused(response: &Response) -> bool {
+    let sets_session = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .any(|v| v.to_str().unwrap().starts_with("oc_loopback_session="));
+    response.status() == StatusCode::SEE_OTHER
+        && response.headers()[header::LOCATION] == "/?signIn=not_finished"
+        && !sets_session
+}
+
 impl Fixture {
     async fn new() -> Self {
         let db = capture_pool().await;
@@ -157,32 +169,21 @@ async fn request_cookie_relay_and_workspace_must_all_match_and_the_old_session_e
     let signed = a.signed(Some(&id), "user");
     let wrong = format!("oc_loopback_saml={}", access::random_token().unwrap());
     for (relay, cookie) in [("other", flow.as_str()), (&id, ""), (&id, wrong.as_str())] {
-        assert_eq!(
-            a.post(&signed, relay, cookie).await.status(),
-            StatusCode::UNAUTHORIZED
-        );
+        assert!(refused(&a.post(&signed, relay, cookie).await));
     }
-    assert_eq!(
-        b.post(&signed, &id, &flow).await.status(),
-        StatusCode::UNAUTHORIZED
-    );
+    assert!(refused(&b.post(&signed, &id, &flow).await));
     let unknown = a.signed(Some("_unknown"), "user");
-    assert_eq!(
-        a.post(&unknown, "_unknown", &flow).await.status(),
-        StatusCode::UNAUTHORIZED
-    );
+    assert!(refused(&a.post(&unknown, "_unknown", &flow).await));
     let (expired, old_flow) = a.start(false).await;
     sqlx::query("UPDATE saml_requests SET expires_at=now() WHERE request_id=$1")
         .bind(&expired)
         .execute(&a.db)
         .await
         .unwrap();
-    assert_eq!(
-        a.post(&a.signed(Some(&expired), "user"), &expired, &old_flow)
+    assert!(refused(
+        &a.post(&a.signed(Some(&expired), "user"), &expired, &old_flow)
             .await
-            .status(),
-        StatusCode::UNAUTHORIZED
-    );
+    ));
     assert_eq!(a.session(&a.user).await, StatusCode::OK);
     // Cross-site POST carries only the flow cookie, not the Strict session cookie.
     let res = a.post(&signed, &id, &flow).await;
@@ -194,12 +195,9 @@ async fn request_cookie_relay_and_workspace_must_all_match_and_the_old_session_e
     assert_eq!(a.session(&a.user).await, StatusCode::UNAUTHORIZED);
     let session = cookie(&res, "oc_loopback_session=");
     assert_eq!(a.session(&session).await, StatusCode::OK);
-    assert_eq!(
-        a.post(&a.signed(Some(&id), "user"), &id, &flow)
-            .await
-            .status(),
-        StatusCode::UNAUTHORIZED
-    );
+    assert!(refused(
+        &a.post(&a.signed(Some(&id), "user"), &id, &flow).await
+    ));
     sqlx::query("UPDATE workspace_saml SET revision='changed' WHERE workspace_id=$1")
         .bind(&a.w)
         .execute(&a.db)
@@ -211,32 +209,20 @@ async fn request_cookie_relay_and_workspace_must_all_match_and_the_old_session_e
 async fn idp_requires_opt_in_unique_mapping_and_an_unclaimed_assertion() {
     let a = Fixture::new().await;
     let signed = a.signed(None, "user");
-    assert_eq!(
-        a.post(&signed, "", "").await.status(),
-        StatusCode::UNAUTHORIZED
-    );
+    assert!(refused(&a.post(&signed, "", "").await));
     sqlx::query("UPDATE workspace_saml SET allow_idp_initiated=true WHERE workspace_id=$1")
         .bind(&a.w)
         .execute(&a.db)
         .await
         .unwrap();
     sqlx::query("UPDATE workspace_member_profiles SET contact_email='USER@example.org' WHERE workspace_id=$1 AND member_id='owner'").bind(&a.w).execute(&a.db).await.unwrap();
-    assert_eq!(
-        a.post(&signed, "", "").await.status(),
-        StatusCode::UNAUTHORIZED
-    );
+    assert!(refused(&a.post(&signed, "", "").await));
     sqlx::query("UPDATE workspace_member_profiles SET contact_email='owner@example.org' WHERE workspace_id=$1 AND member_id='owner'").bind(&a.w).execute(&a.db).await.unwrap();
-    assert_eq!(
-        a.post(&signed, "", "").await.status(),
-        StatusCode::SEE_OTHER
-    );
-    assert_eq!(
-        a.post(&signed, "", "").await.status(),
-        StatusCode::UNAUTHORIZED
-    );
-    assert_eq!(
-        a.post(&a.signed(None, "user"), "", "").await.status(),
-        StatusCode::SEE_OTHER
+    cookie(&a.post(&signed, "", "").await, "oc_loopback_session=");
+    assert!(refused(&a.post(&signed, "", "").await));
+    cookie(
+        &a.post(&a.signed(None, "user"), "", "").await,
+        "oc_loopback_session=",
     );
 }
 
@@ -248,12 +234,16 @@ async fn a_test_must_return_as_the_initiating_admin_and_never_replaces_their_ses
         .await
         .unwrap();
     let (id, flow) = a.start(true).await;
+    // An answer PostgreSQL cannot store as text names no attempt and leaves this one open.
+    assert!(refused(
+        &a.post(&a.signed(Some(&id), "user"), "\0", &flow).await
+    ));
+    let other = a.post(&a.signed(Some(&id), "user"), &id, &flow).await;
     assert_eq!(
-        a.post(&a.signed(Some(&id), "user"), &id, &flow)
-            .await
-            .status(),
-        StatusCode::UNAUTHORIZED
+        other.headers()[header::LOCATION],
+        "/settings/workspace#saml-test=not_finished"
     );
+    assert_eq!(cookie(&other, "oc_loopback_saml="), "oc_loopback_saml=");
     let tested = || {
         sqlx::query_scalar::<_, bool>(
             "SELECT tested_at IS NOT NULL FROM workspace_saml WHERE workspace_id=$1",
@@ -261,8 +251,15 @@ async fn a_test_must_return_as_the_initiating_admin_and_never_replaces_their_ses
         .bind(&a.w)
     };
     assert!(!tested().fetch_one(&a.db).await.unwrap());
+    // The refused attempt is used up, also for the administrator who started it.
+    assert!(refused(
+        &a.post(&a.signed(Some(&id), "owner"), &id, &flow).await
+    ));
+    assert!(!tested().fetch_one(&a.db).await.unwrap());
+    let (id, flow) = a.start(true).await;
     let response = a.post(&a.signed(Some(&id), "owner"), &id, &flow).await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(response.headers()[header::LOCATION], "/settings/workspace");
     assert_eq!(cookie(&response, "oc_loopback_saml="), "oc_loopback_saml=");
     assert_eq!(a.session(&a.owner).await, StatusCode::OK);
     assert!(tested().fetch_one(&a.db).await.unwrap());
@@ -306,7 +303,7 @@ async fn a_revision_change_during_verification_refuses_the_old_assertion() {
         .await
         .unwrap();
     change.commit().await.unwrap();
-    assert_eq!(request.await.unwrap().status(), StatusCode::UNAUTHORIZED);
+    assert!(refused(&request.await.unwrap()));
 }
 
 async fn enforcement_withdraws_preview_access_including_missing_email_and_deletion_revokes_trust() {
@@ -345,10 +342,7 @@ async fn enforcement_withdraws_preview_access_including_missing_email_and_deleti
     assert_eq!(a.session(&session).await, StatusCode::OK);
     assert_eq!(delete("r").await.unwrap().status(), StatusCode::OK);
     assert_eq!(a.session(&session).await, StatusCode::UNAUTHORIZED);
-    assert_eq!(
-        a.post(&pending, &id, &flow).await.status(),
-        StatusCode::UNAUTHORIZED
-    );
+    assert!(refused(&a.post(&pending, &id, &flow).await));
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM saml_requests WHERE workspace_id=$1")
         .bind(&a.w)
         .fetch_one(&a.db)
@@ -415,15 +409,13 @@ async fn repeated_starts_stop_before_writing_another_request() {
         .unwrap();
     assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
     assert!(limited.headers().contains_key(header::RETRY_AFTER));
-    assert_eq!(
-        callback(
+    assert!(refused(
+        &callback(
             "192.0.2.2:8000",
             "198.51.100.1",
             "SAMLResponse=invalid".into()
         )
         .await
         .unwrap()
-        .status(),
-        StatusCode::UNAUTHORIZED
-    );
+    ));
 }

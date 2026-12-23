@@ -1,4 +1,5 @@
 use axum::{http::HeaderMap, response::Response};
+use open_compliance_core::document_access::readable_sql;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 use super::{
@@ -103,8 +104,8 @@ pub fn attachment(content_type: &str, file_name: &str, bytes: Vec<u8>) -> Respon
     open_compliance_core::attachment::response(content_type, file_name, bytes)
 }
 
-/// A document in the member's workspace. Another workspace's document is reported exactly
-/// like a missing one.
+/// A document in the member's workspace. Another workspace's document, or one the member may not
+/// read, is reported exactly like a missing one.
 pub(super) async fn workspace_document(
     connection: &mut PgConnection,
     member: &Member,
@@ -112,6 +113,7 @@ pub(super) async fn workspace_document(
     lock: bool,
 ) -> Result<Document, AppError> {
     let lock = if lock { "FOR UPDATE OF d" } else { "" };
+    let readable = readable_sql(member, "d.workspace_id", "d.id");
     sqlx::query_as::<_, Document>(sqlx::AssertSqlSafe(format!(
         "SELECT {DOCUMENT_FIELDS}, current.version_count, {VERSION_FIELDS}
          FROM evidence_documents d
@@ -121,7 +123,7 @@ pub(super) async fn workspace_document(
          ) current
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version) = (d.workspace_id, d.id, current.version_count)
-         WHERE (d.workspace_id, d.id) = ($1, $2) {lock}"
+         WHERE (d.workspace_id, d.id) = ($1, $2) AND {readable} {lock}"
     )))
     .bind(&member.workspace_id)
     .bind(id)

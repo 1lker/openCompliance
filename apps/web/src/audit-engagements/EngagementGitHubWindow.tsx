@@ -6,7 +6,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { SELECTION_LIST_MAX } from "../shared/limits";
+import { ENGAGEMENT_RECORDS_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, ListRow, Rows } from "../ui/layout";
@@ -42,7 +42,7 @@ export default function EngagementGitHubWindow({
   const existingChecks = selections.filter((selection): selection is SampleCheck & { title: string } => selection.kind === "check");
   const existingCount = selections.length + (detail.manualEvidenceSelections?.length ?? 0)
     + (detail.prowlerEvidence?.length ?? 0) + Number(Boolean(detail.applicabilityStatement));
-  const canAttach = access.role === "operator" && !engagement.revokedAt && engagement.state !== "completed" && existingCount < SELECTION_LIST_MAX;
+  const canAttach = access.role === "operator" && !engagement.revokedAt && engagement.state !== "completed" && existingCount < ENGAGEMENT_RECORDS_MAX;
   const needsRefresh = staleDetail === detail;
 
   useLayoutEffect(() => () => request.current?.abort(), []);

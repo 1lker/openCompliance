@@ -29,6 +29,7 @@ export type ControlSectionCounts = components["schemas"]["ControlSectionCounts"]
 export type ControlListFilters = {
   q?: string;
   applicability?: ControlApplicability;
+  includeRetired?: boolean;
   evidenceCadence?: EvidenceTypeFilter;
   freshness?: FreshnessState;
   framework?: string;
@@ -158,7 +159,7 @@ function isControlFreshness(value: unknown): value is ControlFreshness {
   return isRecord(value) && isFreshnessState(value.state) && (value.date === null || isControlDate(value.date));
 }
 
-function isControlHealth(value: unknown): value is ControlHealth {
+export function isControlHealth(value: unknown): value is ControlHealth {
   return isRecord(value)
     && typeof value.state === "string" && HEALTH_STATES.has(value.state)
     && (value.evidenceDate === null || isControlDate(value.evidenceDate))
@@ -337,6 +338,7 @@ export async function listControlsPage(
   const needle = filters.q?.trim();
   if (needle) query.set("q", needle);
   if (filters.applicability) query.set("applicability", filters.applicability);
+  if (filters.includeRetired) query.set("includeRetired", "true");
   if (filters.evidenceCadence) query.set("evidenceCadence", filters.evidenceCadence);
   if (filters.freshness) query.set("freshness", filters.freshness);
   if (filters.framework) query.set("framework", filters.framework);

@@ -12,7 +12,7 @@ use super::{
     choices,
     config::Config,
     destinations, inbox,
-    message::Message,
+    message::{Message, OFFBOARDING_OVERDUE},
     store::{self, NewDelivery},
     transport::Failure,
     worker::{self, BeforeSetup},
@@ -46,6 +46,8 @@ struct EventRow {
     recipient_scope: DbJson<RecipientScope>,
     payload: DbJson<Value>,
     occurred_at: DateTime<Utc>,
+    attempts: i32,
+    next_attempt_at: DateTime<Utc>,
 }
 
 /// Hands up to one page of due outbox events to delivery and returns how many it handled. Each
@@ -61,7 +63,7 @@ pub async fn run_once(pool: &PgPool, config: &Config) -> Result<usize, sqlx::Err
         };
         let events = match first.batch_key.as_deref() {
             Some(batch_key) => {
-                let mut batch = claim_batch(&mut tx, &first.workspace_id, batch_key).await?;
+                let mut batch = claim_batch(&mut tx, &first, batch_key).await?;
                 if !batch.iter().any(|event| event.id == first.id) {
                     batch.insert(0, first.clone());
                 }
@@ -72,9 +74,14 @@ pub async fn run_once(pool: &PgPool, config: &Config) -> Result<usize, sqlx::Err
         let ids: Vec<i64> = events.iter().map(|event| event.id).collect();
         let mut savepoint = sqlx::Acquire::begin(&mut *tx).await?;
         match deliver(&mut savepoint, config, &events).await {
-            Ok(()) => {
+            Ok(Handed::ToAll) => {
                 savepoint.commit().await?;
                 mark_processed(&mut tx, &first.workspace_id, &ids).await?;
+            }
+            // Queued for the others; the retry finds those by their keys and adds only the rest.
+            Ok(Handed::ToSome) => {
+                savepoint.commit().await?;
+                mark_failed_attempt(&mut tx, &first.workspace_id, &ids).await?;
             }
             Err(error) => {
                 savepoint.rollback().await?;
@@ -94,7 +101,8 @@ pub async fn run_once(pool: &PgPool, config: &Config) -> Result<usize, sqlx::Err
 }
 
 const EVENT_COLUMNS: &str = "workspace_id, id, event_kind, category, batch_key, actor_member_id,
-    target_kind, target_id, target_title, link_path, recipient_scope, payload, occurred_at";
+    target_kind, target_id, target_title, link_path, recipient_scope, payload, occurred_at,
+    attempts, next_attempt_at";
 
 async fn claim_next(connection: &mut PgConnection) -> Result<Option<EventRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -111,9 +119,12 @@ async fn claim_next(connection: &mut PgConnection) -> Result<Option<EventRow>, s
     .await
 }
 
+/// The events that go out as one message with `first`. Those of an earlier attempt share its time and
+/// may already have reached some members under the key of that message, so only they are tried again
+/// together: an event added since goes out on its own, or those members would never hear of it.
 async fn claim_batch(
     connection: &mut PgConnection,
-    workspace: &str,
+    first: &EventRow,
     batch_key: &str,
 ) -> Result<Vec<EventRow>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -121,11 +132,14 @@ async fn claim_batch(
          FROM notification_events
          WHERE workspace_id = $1 AND batch_key = $2
            AND processed_at IS NULL AND failed_at IS NULL
+           AND attempts = $3 AND ($3 = 0 OR next_attempt_at = $4)
          ORDER BY occurred_at, id
          FOR UPDATE SKIP LOCKED"
     )))
-    .bind(workspace)
+    .bind(&first.workspace_id)
     .bind(batch_key)
+    .bind(first.attempts)
+    .bind(first.next_attempt_at)
     .fetch_all(connection)
     .await
 }
@@ -169,17 +183,23 @@ async fn mark_failed_attempt(
     Ok(())
 }
 
+/// Whether an event reached every member it concerns.
+enum Handed {
+    ToAll,
+    ToSome,
+}
+
 async fn deliver(
     connection: &mut PgConnection,
     config: &Config,
     events: &[EventRow],
-) -> Result<(), sqlx::Error> {
+) -> Result<Handed, sqlx::Error> {
     let first = &events[0];
     let (Some(kind), Some(category)) = (
         NotificationEventKind::parse(&first.event_kind),
         NotificationCategory::parse(&first.category),
     ) else {
-        return Ok(());
+        return Ok(Handed::ToAll);
     };
     let message = message_for(kind, category, events);
     let key = format!("event:{}", first.id);
@@ -187,9 +207,11 @@ async fn deliver(
 
     // Every recipient is queued even when the server sends no email: the event still goes to
     // their in-app inbox when they keep it there.
+    let mut handed = Handed::ToAll;
     for member in recipients(connection, first, category).await? {
-        let _ = worker::queue_for(
-            connection,
+        let mut own = sqlx::Acquire::begin(&mut *connection).await?;
+        let queued = worker::queue_for(
+            &mut own,
             config,
             workspace,
             &member,
@@ -197,7 +219,15 @@ async fn deliver(
             &message,
             BeforeSetup::default(),
         )
-        .await?;
+        .await;
+        match queued {
+            Ok(_) => own.commit().await?,
+            Err(error) => {
+                own.rollback().await?;
+                tracing::warn!(?error, "Could not queue a notification for one member");
+                handed = Handed::ToSome;
+            }
+        }
     }
 
     for destination in
@@ -225,7 +255,7 @@ async fn deliver(
         )
         .await?;
     }
-    Ok(())
+    Ok(handed)
 }
 
 /// The active members an event concerns, without whoever caused it. A workspace-wide event goes
@@ -308,6 +338,35 @@ fn message_for(
             names.into_iter().take(BATCH_ITEMS_LISTED).collect(),
             more,
         )
+    } else if kind == K::Assignment && count > 1 {
+        let names = events
+            .iter()
+            .take(BATCH_ITEMS_LISTED)
+            .map(|event| event.target_title.trim().to_owned())
+            .collect();
+        (
+            format!("You were assigned {count} items"),
+            "/my-work".to_owned(),
+            names,
+            count.saturating_sub(BATCH_ITEMS_LISTED) as i64,
+        )
+    } else if matches!(kind, K::ApprovalRequested | K::PolicyApprovalRequested) && count > 1 {
+        let names = events
+            .iter()
+            .take(BATCH_ITEMS_LISTED)
+            .map(|event| event.target_title.trim().to_owned())
+            .collect();
+        let list = match first.target_kind.as_str() {
+            "change_record" => "/changes",
+            "vulnerability" => "/vulnerabilities",
+            _ => "/my-work",
+        };
+        (
+            format!("Your approval is asked for {count} items"),
+            list.to_owned(),
+            names,
+            count.saturating_sub(BATCH_ITEMS_LISTED) as i64,
+        )
     } else {
         let headline = match kind {
             K::CheckFailed => format!("A check failed: {title}"),
@@ -319,13 +378,16 @@ fn message_for(
             K::AuditorFollowUp => format!("An auditor asked a follow-up question on {title}"),
             K::AuditorReply => format!("Your follow-up on {title} has a reply"),
             K::AuditorResolved => format!("A follow-up on {title} was resolved"),
-            K::EngagementAccess => format!("You were given access to the audit {title}"),
+            K::EngagementAccess => match payload_text(first, "opensOn") {
+                Some(day) => format!("You were invited to an audit that opens on {day}"),
+                None => format!("You were given access to the audit {title}"),
+            },
             K::Assignment => format!("You were assigned {title}"),
             K::ApprovalRequested => format!("Your approval is asked for {title}"),
             K::PolicyApprovalRequested => format!("Your approval is asked for the policy {title}"),
             K::ApprovalDecided => format!("A decision was recorded on {title}"),
             K::PolicyAcknowledgementReminder => format!("Please acknowledge {title}"),
-            K::OffboardingOverdue => format!("Offboarding is overdue for {title}"),
+            K::OffboardingOverdue => format!("{OFFBOARDING_OVERDUE} for {title}"),
             K::AccessReviewAssigned => format!("Access review assigned to you: {title}"),
             K::AccessReviewOverdue => format!("Access review overdue: {title}"),
             K::AccessReviewNotStarted => {

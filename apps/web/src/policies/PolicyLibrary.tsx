@@ -47,8 +47,9 @@ import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
 import PolicyBatchDecisionDialog, {
   batchSummary,
   inBatchScope,
-  readOwnRevisions,
-  type OwnRevisions,
+  NO_REVISIONS_READ,
+  readRevisionsInReview,
+  type ReadRevisions,
   type PolicyBatchKind,
   type PolicyBatchOutcome,
 } from "./PolicyBatchDecisionDialog";
@@ -239,7 +240,7 @@ export default function PolicyLibrary({
   /** What the last batch skipped and why, until it is dismissed or another batch runs. */
   const [skippedNotice, setSkippedNotice] = useState<BatchNotice | null>(null);
   /** Set while a batch approval or putting in force is open, with the policies selected when it opened. */
-  const [batch, setBatch] = useState<{ kind: PolicyBatchKind; targets: Policy[]; own: OwnRevisions } | null>(null);
+  const [batch, setBatch] = useState<{ kind: PolicyBatchKind; targets: Policy[]; read: ReadRevisions } | null>(null);
   const [readingOwn, setReadingOwn] = useState(false);
   const [signaturesOpen, setSignaturesOpen] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -528,12 +529,12 @@ export default function PolicyLibrary({
     if (targets.length === 0 || readingOwn) return;
     toast.clearFailures();
     if (kind === "publish") {
-      setBatch({ kind, targets, own: new Map() });
+      setBatch({ kind, targets, read: NO_REVISIONS_READ });
       return;
     }
     setReadingOwn(true);
     try {
-      setBatch({ kind, targets, own: await readOwnRevisions(access, targets, withRequestTimeout()) });
+      setBatch({ kind, targets, read: await readRevisionsInReview(access, targets, withRequestTimeout()) });
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
       else if (failure instanceof ControlScopeError) onAccessChange();
@@ -816,7 +817,7 @@ export default function PolicyLibrary({
             kind={activeBatch.kind}
             access={access}
             targets={activeBatch.targets}
-            own={activeBatch.own}
+            read={activeBatch.read}
             onClose={() => setBatch(null)}
             onDone={handleBatchDone}
             onAccessChange={onAccessChange}

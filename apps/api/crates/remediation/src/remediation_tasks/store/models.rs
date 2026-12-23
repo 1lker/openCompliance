@@ -21,7 +21,7 @@ pub struct RemediationTask {
     source_id: String,
     /// The check to open for this task, when the source is a check.
     check_id: Option<String>,
-    title: String,
+    pub(super) title: String,
     target_name: Option<String>,
     /// The check's connector provider (`github` for GitHub checks); absent for self-reported
     /// checks, checks without a recorded provider, and findings.

@@ -356,6 +356,7 @@ export async function updateTrustCenterDocument(
     ...(input.publicSummary !== undefined ? { publicSummary: input.publicSummary } : {}),
     ...(input.confirmNonPublicDisclosure ? { confirmNonPublicDisclosure: true } : {}),
     ...(input.access !== undefined ? { access: input.access } : {}),
+    expectedUpdatedAt: input.expectedUpdatedAt,
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/documents/${encodeURIComponent(input.id)}`, access, {
     method: "PUT",

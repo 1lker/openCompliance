@@ -13,6 +13,7 @@ export type HandoffPreviewOverrides = {
   redacted?: number;
   omitted?: Partial<HandoffPreviewOmitted>;
   blocking?: Partial<HandoffPreviewBlocking>;
+  notIncluded?: HandoffPreviewResponse["notIncluded"];
 };
 
 export type HandoffPreviewRouteInput =
@@ -63,6 +64,7 @@ export function makeHandoffPreview(
     redacted: overrides.redacted ?? 0,
     omitted: { withdrawn: 0, tombstoned: 0, ...overrides.omitted },
     blocking: { awaitingRedaction: 0, ...overrides.blocking },
+    notIncluded: overrides.notIncluded ?? [],
   };
 }
 

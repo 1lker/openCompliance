@@ -2063,7 +2063,7 @@ a:has(.oc-break-at-separators) {
   }
 }
 
-/* The (i) stays on the title's line at every width; only the count goes under the title on a phone. */
+/* The (i) and the count stay on the title's line at every width. */
 .oc-region-title-line {
   display: inline-flex;
   align-items: center;
@@ -2141,8 +2141,8 @@ a:has(.oc-break-at-separators) {
 /*
  * Below 640 the heading row is the same wrapping flex row as above it, whatever the action is (one Button, several
  * buttons, a SegmentedControl): the action sits at the end of the title's row when it fits there, and when it does not
- * it takes its own line under the title, start-aligned and at its natural width, so no label is cut. The count goes
- * under the title, and a description keeps its own line last.
+ * it takes its own line under the title, start-aligned and at its natural width, so no label is cut. The count
+ * stays on the title's line, and a description keeps its own line last.
  */
 @media (width < 40rem) {
   .oc-region-title-row:has(> .oc-region-tools > .oc-region-actions > .oc-actions:not(:empty)) {
@@ -2193,10 +2193,10 @@ a:has(.oc-break-at-separators) {
     row-gap: var(--spacing-1);
   }
 
+  /* A count stays on its title's line; words that do not fit beside the title go under it, close to it. */
   .oc-region-title > .oc-region-title-group {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0;
+    align-items: baseline;
+    row-gap: 0;
   }
 }
 
@@ -3282,6 +3282,70 @@ a:has(.oc-break-at-separators) {
   background-color: var(--oc-gray-6);
 }
 
+/* A legend entry that filters: a quiet pill whose text stays on the content line, the accent's fill while it is on. */
+.oc-segment-legend:has(> .oc-segment-filter) {
+  column-gap: var(--spacing-1);
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+
+.oc-segment-filter {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--spacing-8);
+  padding-inline: var(--spacing-3);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.oc-segment-filter:hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-segment-filter[aria-pressed="true"],
+.oc-segment-filter[aria-pressed="true"] :is(.oc-segment-legend-label, .oc-segment-legend-count) {
+  color: var(--oc-current-ink);
+}
+
+.oc-segment-filter[aria-pressed="true"] {
+  background-color: var(--oc-current-bg);
+}
+
+.oc-segment-filter:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Over a list the bar and its legend are one thing, set apart from the title above and the tools below. */
+.oc-segmented-bar[data-lead]:has(> .oc-segment-legend > .oc-segment-filter) {
+  margin-block: var(--spacing-2) var(--spacing-3);
+}
+
+@media (width < 40rem) {
+  .oc-segmented-bar[data-lead] .oc-segment-legend:has(> .oc-segment-filter) {
+    column-gap: 0;
+    margin-inline-start: calc(-1 * var(--spacing-2));
+  }
+
+  .oc-segment-filter {
+    padding-inline: var(--spacing-2);
+  }
+}
+
+@media (pointer: coarse) {
+  .oc-segment-filter {
+    min-block-size: 44px;
+  }
+}
+
+/* What is in order needs no strong colour either: the success ink, softened. */
+.oc-segmented-bar[data-lead][data-tone="solid"] :is(.oc-segment, .oc-segment-swatch)[data-variant="success"] {
+  background-color: color-mix(in oklab, var(--color-success) 58%, var(--color-background-surface));
+}
+
 /* A second, lighter step of the accent, for two outcomes of the same kind (removed, then changed). */
 .oc-segment[data-variant="accent-soft"],
 .oc-segment-swatch[data-variant="accent-soft"] {
@@ -3289,6 +3353,12 @@ a:has(.oc-break-at-separators) {
     color-mix(in oklab, var(--color-accent) 45%, var(--color-background-surface)),
     color-mix(in oklab, var(--color-accent) 65%, var(--color-background-surface))
   );
+}
+
+/* What nobody has decided on, or what stands outside the count: an outline, not a filled part. */
+.oc-segment[data-variant="open"],
+.oc-segment-swatch[data-variant="open"] {
+  box-shadow: inset 0 0 0 1.5px var(--oc-gray-7);
 }
 
 /*

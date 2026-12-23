@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { EngagementApiError, type MissingRedaction } from "../audit-engagements/types";
 import { apiErrorCode, isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
-import { EXTENDED_REQUEST_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { ENGAGEMENT_RECORDS_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import {
   exportHandoffPackage, loadHandoffExports, PACKAGE_FILE_NAME, type HandoffExports,
 } from "./transport";
@@ -170,7 +170,7 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
       const blob = await exportHandoffPackage(
         engagementId,
         access,
-        withRequestTimeout(signal, EXTENDED_REQUEST_TIMEOUT_MS),
+        withRequestTimeout(signal, ENGAGEMENT_RECORDS_TIMEOUT_MS),
       );
       if (signal.aborted) return;
       saveBlob(blob, PACKAGE_FILE_NAME);

@@ -89,7 +89,7 @@ A user may have put confidential data inside them.
 ### V1 table inventory
 
 The [field inventory](../../apps/api/crates/audit/src/workspace_export/v1.rs)
-groups columns by treatment at migration 0588. The table below groups
+groups columns by treatment at migration 0590. The table below groups
 tables with the same rule. Installation-level tables stay on the target.
 Every export rule excludes rows belonging to any other workspace.
 Follow both cookie joins to reach `cookie_sites.workspace_id`.
@@ -131,7 +131,7 @@ Center decisions as history without reinstating access or publication.
 | Export · id | `workspaces` |
 | Export · cookie_sites via site_key | `cookie_notices` |
 | Export · cookie_notices via site_key and version | `cookie_decisions`, `cookie_observations` |
-| Export · workspace_id | `access_events`, `access_review_accounts`, `access_review_schedules`, `access_reviews`, `ad_hoc_tasks`, `ai_drafting_settings`, `anthropic_check_schedules`, `anthropic_runs`, `applicability_statement_entries` |
+| Export · workspace_id | `access_events`, `access_review_accounts`, `access_review_evidence`, `access_review_schedules`, `access_reviews`, `ad_hoc_tasks`, `ai_drafting_settings`, `anthropic_check_schedules`, `anthropic_runs`, `applicability_statement_entries` |
 | Export · workspace_id | `applicability_statement_receipt_links`, `asset_events`, `asset_syncs`, `assets`, `audit_engagement_access_changes`, `audit_engagement_applicability_statements`, `audit_engagement_assessments`, `audit_engagement_assurance_changes` |
 | Export · workspace_id | `audit_engagement_changes`, `audit_engagement_checks`, `audit_engagement_controls`, `audit_engagement_data_subject_requests`, `audit_engagement_document_versions`, `audit_engagement_feedback`, `audit_engagement_github_population`, `audit_engagement_github_samples` |
 | Export · workspace_id | `audit_engagement_github_windows`, `audit_engagement_governance`, `audit_engagement_incidents`, `audit_engagement_internal_audits`, `audit_engagement_iso27001_soa`, `audit_engagement_management_reviews`, `audit_engagement_manual_evidence`, `audit_engagement_nonconformities` |
@@ -143,7 +143,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `bitbucket_connections`, `bitbucket_manual_evidence`, `bitbucket_open_emergency_prs`, `bitbucket_pr_authors`, `bitbucket_repositories`, `bitbucket_retrospective_approvals`, `bitbucket_runs`, `bitbucket_workspace_identities` |
 | Export · workspace_id | `change_import_batches`, `change_record_evidence_documents`, `change_record_history`, `change_record_settings`, `change_records`, `check_draft_events`, `check_drafts`, `check_exception_coverage` |
 | Export · workspace_id | `check_exception_decisions`, `check_exception_proposals`, `check_exception_retests`, `checks`, `clerk_check_schedules`, `clerk_runs`, `cloudflare_check_schedules`, `cloudflare_runs` |
-| Export · workspace_id | `confluence_check_schedules`, `confluence_runs`, `connector_check_records`, `connector_health_events`, `connector_inventory`, `connector_test_selections`, `control_adoption_entries`, `control_adoptions` |
+| Export · workspace_id | `confluence_check_schedules`, `confluence_runs`, `connector_check_records`, `connector_health_events`, `connector_inventory`, `connector_settings_removals`, `connector_test_selections`, `control_adoption_entries`, `control_adoptions` |
 | Export · workspace_id | `control_document_pins`, `control_evidence_item_checks`, `control_evidence_item_documents`, `control_evidence_item_revisions`, `control_evidence_items`, `control_evidence_links`, `control_evidence_request_documents`, `control_evidence_request_due_changes` |
 | Export · workspace_id | `control_evidence_request_periods`, `control_evidence_request_reassignments`, `control_evidence_request_reviews`, `control_evidence_request_submissions`, `control_evidence_requests`, `control_framework_references`, `control_manual_evidence`, `control_prowler_evidence` |
 | Export · workspace_id | `control_restore_drill_links`, `control_scope_links`, `cookie_sites`, `crowdstrike_falcon_check_schedules`, `crowdstrike_falcon_runs`, `custom_rule_results`, `custom_rule_versions`, `custom_rules` |

@@ -404,12 +404,18 @@ pub struct UpdateTrustCenterDocument {
     #[schema(value_type = Option<String>)]
     public_summary: Option<Option<String>>,
     /// Explicit operator acknowledgement required before switching to a different version of an
-    /// `internal`, `confidential`, or `restricted` evidence document.
+    /// `internal`, `confidential`, or `restricted` evidence document, or before one shared on
+    /// request becomes a public download.
     #[serde(default)]
     confirm_non_public_disclosure: bool,
     /// Who may download it; omitted preserves the current choice.
     #[serde(default)]
     access: Option<TrustCenterDocumentAccess>,
+    /// The publication's `updatedAt` as the editor read it, or its `publishedAt` when it had none.
+    /// An update of a publication that changed since is refused with `revision_changed`. Required
+    /// with a non-public disclosure acknowledgement, which confirms what the editor read.
+    #[serde(default)]
+    expected_updated_at: Option<DateTime<Utc>>,
 }
 
 /// Request body to withdraw a published Trust Center document immediately.
@@ -1707,7 +1713,7 @@ struct UpdateRequest {
         (status = 200, description = "Published document updated in place and recorded in Activity", body = TrustCenterDocumentResponse),
         (status = 400, description = "Invalid document update request", body = ApiError),
         (status = 404, description = "Published document or requested version not found in this workspace", body = ApiError),
-        (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed)", body = ApiError),
+        (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, the publication changed since expectedUpdatedAt (revision_changed), or it changed while the PDF to share on request was checked (document_changed)", body = ApiError),
         (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
         (status = 500, description = "Document could not be updated", body = ApiError),
         (status = 503, description = "Not enough memory to watermark the PDF (pdf_insufficient_memory)", body = ApiError)
@@ -1796,10 +1802,13 @@ async fn update_pass(
         public_title: String,
         public_summary: Option<String>,
         access: TrustCenterDocumentAccess,
+        /// When it last changed: its latest update, or its publication.
+        changed_at: DateTime<Utc>,
         withdrawn_at: Option<DateTime<Utc>>,
     }
     let existing: LockedPublication = sqlx::query_as(
-        "SELECT document_id, document_version, public_title, public_summary, access, withdrawn_at
+        "SELECT document_id, document_version, public_title, public_summary, access,
+                coalesce(updated_at, published_at) AS changed_at, withdrawn_at
          FROM trust_center_documents
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -1857,20 +1866,38 @@ async fn update_pass(
         })));
     }
 
-    if version_changed {
-        let target_version = input.version.unwrap();
+    // What the editor read decided what they confirm, so a publication that changed since is refused.
+    if input
+        .expected_updated_at
+        .is_some_and(|expected| expected != existing.changed_at)
+    {
+        return Err(conflict(ErrorCode::RevisionChanged));
+    }
 
-        let disclosure = check_disclosure_confirmation(
+    // A different file, or the same one opened to everyone, is a new disclosure.
+    let becomes_public = access_changed && next_access == TrustCenterDocumentAccess::Public;
+    let discloses = version_changed || becomes_public;
+    let (confirmed_by, confirmed_classification) = if discloses {
+        match check_disclosure_confirmation(
             &doc_classification,
             input.confirm_non_public_disclosure,
-        )?;
-        let (confirmed_by, confirmed_classification) = match disclosure {
+        )? {
             DisclosureCheck::ConfirmedNonPublic => (
                 Some(member.member_id.as_str()),
                 Some(doc_classification.as_str()),
             ),
             DisclosureCheck::NoConfirmationNeeded => (None, None),
-        };
+        }
+    } else {
+        (None, None)
+    };
+    // An acknowledgement that does not say which state it was given for confirms nothing.
+    if confirmed_by.is_some() && input.expected_updated_at.is_none() {
+        return Err(invalid());
+    }
+
+    if version_changed {
+        let target_version = input.version.unwrap();
 
         let (content_digest, content_type, tombstoned_at): (String, String, Option<DateTime<Utc>>) =
             sqlx::query_as(
@@ -2000,7 +2027,11 @@ async fn update_pass(
                  public_summary = $4,
                  access = $6,
                  updated_at = statement_timestamp(),
-                 updated_by_member_id = $5
+                 updated_by_member_id = $5,
+                 published_document_classification =
+                     CASE WHEN $7 THEN $8 ELSE published_document_classification END,
+                 disclosure_confirmed_by_member_id =
+                     CASE WHEN $7 THEN $9 ELSE disclosure_confirmed_by_member_id END
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
@@ -2009,6 +2040,9 @@ async fn update_pass(
         .bind(&next_summary)
         .bind(&member.member_id)
         .bind(next_access.as_str())
+        .bind(discloses)
+        .bind(&doc_classification)
+        .bind(confirmed_by)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -2016,8 +2050,9 @@ async fn update_pass(
         sqlx::query(
             "INSERT INTO access_events
                  (workspace_id, member_id, kind, document_id, document_version,
-                  trust_center_document_id, trust_center_changed_fields)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                  trust_center_document_id, trust_center_changed_fields,
+                  disclosure_confirmed_by_member_id, disclosure_document_classification)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -2026,6 +2061,8 @@ async fn update_pass(
         .bind(existing.document_version)
         .bind(id)
         .bind(&changed_fields)
+        .bind(confirmed_by)
+        .bind(confirmed_classification)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;

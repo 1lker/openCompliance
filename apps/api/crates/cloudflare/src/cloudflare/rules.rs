@@ -226,7 +226,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             checks: "Lists every account member and checks user.two_factor_authentication_enabled on every active (status == 'accepted') member outside Excluded member emails. Records the setting and judged inputs for offline replay.",
             passes_when: "Members were read in full, at least one non-excluded active member was judged, and every non-excluded active member has user.two_factor_authentication_enabled == true.",
             fails_when: "Excluded member emails is set (or confirmed none) and at least one non-excluded active member has user.two_factor_authentication_enabled == false.",
-            insufficient_when: "Account Settings Read is missing, paging stopped early, no non-excluded active member was found, a member's 2FA status is missing, or an active member lacks 2FA while Excluded member emails is unset.",
+            insufficient_when: "Account Settings Read is missing, paging stopped early, no non-excluded active member was found, a member's 2FA status is missing, a member's status is missing, or an active member lacks 2FA while Excluded member emails is unset.",
             ..RuleVersion::BASE
         }],
     },
@@ -239,7 +239,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             checks: "Lists every account member and IAM User Group to count active members holding Super Administrator - All Privileges directly or through a group, then compares the count to Super Administrators allowed.",
             passes_when: "Members and IAM User Groups were read in full, Super Administrators allowed is set, and the active Super Administrator count is within the configured inclusive range.",
             fails_when: "Super Administrators allowed is set and the active Super Administrator count is above the maximum (or, on a complete listing, below the minimum).",
-            insufficient_when: "Super Administrators allowed is unset, Account Settings Read is missing, the member list is empty, or paging stopped early without exceeding the maximum.",
+            insufficient_when: "Super Administrators allowed is unset, Account Settings Read is missing, the member list is empty, a member's status is missing, or paging stopped early without exceeding the maximum.",
             ..RuleVersion::BASE
         }],
     },
@@ -252,7 +252,7 @@ pub const CATALOG: [CatalogRule; 10] = [
             checks: "Reads every Cloudflare account member and the latest complete HR people roster, matching leavers by case-insensitive work email against member.user.email and member.email. Active and pending memberships past end_date + Leaver grace days fail.",
             passes_when: "Members and the HR roster were read in full, at least one leaver was judged, zero leavers are undecided, and every due leaver has no Cloudflare account membership.",
             fails_when: "Any leaver still holds an accepted or pending Cloudflare account membership after end_date + Leaver grace days.",
-            insufficient_when: "Members could not be read in full or are empty, no complete HR roster is recorded, an active or pending Cloudflare member lacks an email address while a leaver is unmatched, or a leaver is undecided (missing Leaver grace days after end date, missing end date, missing work email, or HR-side ambiguous email match).",
+            insufficient_when: "Members could not be read in full or are empty, no complete HR roster is recorded, a Cloudflare member lacks a status or an active or pending one lacks an email address while a leaver is unmatched, or a leaver is undecided (missing Leaver grace days after end date, missing end date, missing work email, or HR-side ambiguous email match).",
             ..RuleVersion::BASE
         }],
     },
@@ -698,6 +698,11 @@ impl Member {
         self.status.trim().eq_ignore_ascii_case("accepted")
     }
 
+    /// Cloudflare left the membership status out, so the member may or may not be active.
+    fn status_unstated(&self) -> bool {
+        self.status.trim().is_empty()
+    }
+
     pub fn is_active_or_pending(&self) -> bool {
         let status = self.status.trim();
         status.eq_ignore_ascii_case("accepted") || status.eq_ignore_ascii_case("pending")
@@ -790,8 +795,11 @@ pub struct Zone {
 }
 
 impl Zone {
+    /// The listing asks Cloudflare for active zones only, so a zone returned without a status
+    /// counts as active rather than dropping out of the check.
     pub fn in_scope(&self) -> bool {
-        self.status.trim().eq_ignore_ascii_case("active")
+        let status = self.status.trim();
+        (status.is_empty() || status.eq_ignore_ascii_case("active"))
             && !self.paused
             && !self.zone_type.as_deref().is_some_and(|kind| {
                 let kind = kind.trim();
@@ -1408,6 +1416,26 @@ struct AdminMatch<'a> {
     is_super_admin: bool,
 }
 
+/// Says why members Cloudflare returned without a status leave a check undecided.
+fn status_unstated_observation(count: usize, observed_at: DateTime<Utc>) -> Observation {
+    Observation {
+        key: "evidence-gap-members-without-status".to_owned(),
+        label: "Evidence gap".to_owned(),
+        detail: format!(
+            "Cloudflare returned {count} member(s) without a membership status, so whether they have access could not be judged."
+        ),
+        source: SOURCE.to_owned(),
+        observed_at,
+    }
+}
+
+fn members_without_status(inputs: &Inputs) -> usize {
+    latest_by_id(&inputs.members, |member| member.id.as_str())
+        .into_iter()
+        .filter(|member| member.status_unstated())
+        .count()
+}
+
 fn resolve_admins<'a>(inputs: &'a Inputs) -> (Vec<AdminMatch<'a>>, Coverage) {
     let mut coverage = Coverage::complete();
     if let Some(error) = inputs.members_error {
@@ -1462,7 +1490,7 @@ fn resolve_admins<'a>(inputs: &'a Inputs) -> (Vec<AdminMatch<'a>>, Coverage) {
 
     let mut matches = Vec::new();
     for member in latest_by_id(&inputs.members, |member| member.id.as_str()) {
-        if !member.is_active() {
+        if !member.is_active() && !member.status_unstated() {
             continue;
         }
         let mut sources = BTreeSet::new();
@@ -1503,7 +1531,9 @@ fn resolve_admins<'a>(inputs: &'a Inputs) -> (Vec<AdminMatch<'a>>, Coverage) {
                 }
             }
         }
-        if !sources.is_empty() {
+        if !sources.is_empty() && member.status_unstated() {
+            coverage = coverage.and(true, CoverageReason::NotStated);
+        } else if !sources.is_empty() {
             matches.push(AdminMatch {
                 member,
                 sources: sources.into_iter().collect(),
@@ -1578,7 +1608,7 @@ fn check_account_2fa_enforced(inputs: &Inputs) -> CheckResult {
             "settings.enforce_twofactor is false.",
         ),
         None => (
-            Coverage::interrupted(true, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(true, CoverageReason::NotStated),
             ContractOutcome::InsufficientEvidence,
             "settings.enforce_twofactor was omitted or null.",
         ),
@@ -1630,6 +1660,10 @@ fn check_admins_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
         source: SOURCE.to_owned(),
         observed_at,
     }];
+    let unstated = members_without_status(inputs);
+    if unstated > 0 {
+        facts.push(status_unstated_observation(unstated, observed_at));
+    }
     if let Some(error) = inputs.members_error {
         facts.push(error_observation(
             "members-error",
@@ -1868,6 +1902,7 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
     };
 
     let mut active_enabled = 0u32;
+    let mut undecided_status = 0_usize;
     let mut excluded_count = 0u32;
     let mut disabled = Vec::new();
     let mut unknown = Vec::new();
@@ -1875,11 +1910,21 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
     let mut excluded_members: Vec<&Member> = Vec::new();
 
     for member in &members {
-        if !member.is_active() {
+        if !member.is_active() && !member.status_unstated() {
             continue;
         }
         let emails: Vec<String> = member.normalized_emails().into_iter().collect();
-        match member.two_factor_enabled {
+        if member.status_unstated()
+            && member.two_factor_enabled != Some(true)
+            && !is_excluded(member)
+        {
+            undecided_status += 1;
+        }
+        // Without a status nobody can say that a member who lacks 2FA has access at all.
+        let two_factor = member
+            .two_factor_enabled
+            .filter(|enabled| *enabled || !member.status_unstated());
+        match two_factor {
             Some(true) => {
                 if is_excluded(member) {
                     excluded_count = excluded_count.saturating_add(1);
@@ -1943,6 +1988,10 @@ fn check_all_members_2fa(workspace: &str, inputs: &Inputs) -> CheckResult {
             observed_at,
         },
     ];
+    if undecided_status > 0 {
+        coverage = coverage.and(true, CoverageReason::NotStated);
+        facts.push(status_unstated_observation(undecided_status, observed_at));
+    }
     if let Some(error) = inputs.members_error {
         facts.push(error_observation(
             "members-error",
@@ -2152,6 +2201,10 @@ fn check_super_admin_count(workspace: &str, inputs: &Inputs) -> CheckResult {
             observed_at,
         });
     }
+    let unstated = members_without_status(inputs);
+    if unstated > 0 {
+        facts.push(status_unstated_observation(unstated, observed_at));
+    }
     if let Some(error) = inputs.members_error {
         facts.push(error_observation(
             "members-error",
@@ -2242,8 +2295,8 @@ enum LeaverStanding {
     NoEndDate,
     NoWorkEmail,
     Ambiguous,
-    /// No email-bearing Cloudflare member matched, but one or more active or pending Cloudflare
-    /// members lacked a non-empty email so removal cannot be confirmed.
+    /// No email-bearing Cloudflare member matched, but one or more members lacked a status, or
+    /// were active or pending without a non-empty email, so removal cannot be confirmed.
     MissingMemberEmail,
 }
 
@@ -2510,7 +2563,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     let members = latest_by_id(&inputs.members, |member| member.id.as_str());
     if members.is_empty() {
         return not_judged(
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Observation {
                 key: "evidence-gap-members".to_owned(),
                 label: "Evidence gap".to_owned(),
@@ -2537,7 +2590,12 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     // non-empty email cannot be matched to HR leavers and must prevent a false `Passed` verdict.
     let mut by_email: BTreeMap<String, Vec<&Member>> = BTreeMap::new();
     let mut members_without_email: Vec<&Member> = Vec::new();
+    let mut members_without_status = 0_usize;
     for &member in &members {
+        if member.status_unstated() {
+            members_without_status += 1;
+            continue;
+        }
         if !member.is_active_or_pending() {
             continue;
         }
@@ -2620,7 +2678,7 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 };
             }
             let standing = if matched.is_empty() {
-                if members_without_email.is_empty() {
+                if members_without_email.is_empty() && members_without_status == 0 {
                     LeaverStanding::NoAccount
                 } else {
                     LeaverStanding::MissingMemberEmail
@@ -2688,8 +2746,8 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
     if waiting > 0 {
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
-    if total > 0 && !members_without_email.is_empty() {
-        coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
+    if total > 0 && (!members_without_email.is_empty() || members_without_status > 0) {
+        coverage = coverage.and(!by_email.is_empty(), CoverageReason::NotStated);
     }
 
     let summary_detail = if conflicts == 0 {
@@ -2747,6 +2805,12 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
             source: SOURCE.to_owned(),
             observed_at,
         });
+    }
+    if members_without_status > 0 {
+        facts.push(status_unstated_observation(
+            members_without_status,
+            observed_at,
+        ));
     }
     if waiting > 0 {
         facts.push(Observation {
@@ -2838,13 +2902,8 @@ fn check_leavers_removed(workspace: &str, inputs: &Inputs) -> CheckResult {
                 LeaverStanding::MissingMemberEmail => (
                     "Undecided",
                     format!(
-                        "{email} left {left}. No Cloudflare account membership with an email matches this address, but {} active or pending Cloudflare {} no email address so removal cannot be confirmed.",
-                        members_without_email.len(),
-                        if members_without_email.len() == 1 {
-                            "member has"
-                        } else {
-                            "members have"
-                        },
+                        "{email} left {left}. No active or pending Cloudflare membership matches this address, but {} Cloudflare member(s) came without an email address or a status, so removal cannot be confirmed.",
+                        members_without_email.len() + members_without_status,
                     ),
                 ),
                 LeaverStanding::NotDue => (
@@ -4373,7 +4432,7 @@ fn check_waf_managed_rules_enabled_with_version(
             WafEntitlement::Unknown => {
                 let reason = entry
                     .entitlements_error
-                    .map_or(CoverageReason::SourceUnavailable, coverage_reason);
+                    .map_or(CoverageReason::NotStated, coverage_reason);
                 gap_reasons.push(reason);
                 evals.push(WafZoneEval {
                     zone: &entry.zone,
@@ -4516,7 +4575,7 @@ fn check_waf_managed_rules_enabled_with_version(
                                 });
                             }
                             Some(AccountWafMatch::Unproven(ids)) => {
-                                gap_reasons.push(CoverageReason::SourceUnavailable);
+                                gap_reasons.push(CoverageReason::NotStated);
                                 evals.push(WafZoneEval {
                                     zone: &entry.zone,
                                     standing: WafZoneStanding::Unreadable,

@@ -735,9 +735,22 @@ async fn challenger_p1_1_reviewer_metadata_and_withdrawn_report_feedback_guards(
     assert_eq!(status, StatusCode::OK, "{search_resp}");
     assert!(search_resp["checks"].as_array().unwrap().is_empty());
 
+    // The totals leave out a pass over eight days old, so for them the checks were read today.
+    let dated = "UPDATE checks SET checked_at = $2 WHERE workspace_id = $1 AND id LIKE 'chk-p11-%'";
+    let audited: DateTime<Utc> = "2026-01-12T00:00:00Z".parse().unwrap();
+    let read_at = async |at: DateTime<Utc>| {
+        sqlx::query(dated)
+            .bind(&workspace)
+            .bind(at)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    read_at(Utc::now()).await;
     let (status, overview) = send_json(&app, Method::GET, "/api/overview", &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{overview}");
     assert_eq!(overview["total"], 1);
+    read_at(audited).await;
     let overview_text = overview.to_string();
     assert!(!overview_text.contains("alice.secret@acme.com"));
     assert!(!overview_text.contains("acme/payroll-secret"));

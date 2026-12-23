@@ -652,6 +652,7 @@ export default function ChangeRecordPage({
         isOpen={activeAction === "approve"}
         access={access}
         record={record}
+        onStale={invalidateListAndRecord}
         onClose={() => setActiveAction(null)}
         onSaved={handleSaved}
         onAccessChange={onAccessChange}
@@ -660,6 +661,7 @@ export default function ChangeRecordPage({
         isOpen={activeAction === "reject"}
         access={access}
         record={record}
+        onStale={invalidateListAndRecord}
         onClose={() => setActiveAction(null)}
         onSaved={handleSaved}
         onAccessChange={onAccessChange}
@@ -704,6 +706,7 @@ export default function ChangeRecordPage({
         category: t(CHANGE_CATEGORY_SHORT_LABEL_KEYS[record.category]),
       })}
       headingRef={headingRef}
+      status={<ChangeStateText state={record.state} implementedWithoutApproval={record.implementedWithoutApproval} />}
       primaryAction={primary ? (
         <Button label={t(primary.labelKey)} variant="primary" onClick={() => setActiveAction(primary.kind)} />
       ) : undefined}
@@ -732,12 +735,6 @@ export default function ChangeRecordPage({
       )}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label={t("changes.state")}>
-            <ChangeStateText
-              state={record.state}
-              implementedWithoutApproval={record.implementedWithoutApproval}
-            />
-          </MetadataListItem>
           {record.changeType === "emergency" && (
             <MetadataListItem label={t("changes.type")}>
               <Text>{t("changes.permanentEmergency")}</Text>
@@ -761,7 +758,7 @@ export default function ChangeRecordPage({
         </Facts>
       )}
       plainFacts
-      leadFacts={[t("changes.state"), t("changes.requester")]}
+      leadFacts={[t("changes.requester"), t("changes.time")]}
       overlays={overlays}
     >
       {tab === "overview" && (

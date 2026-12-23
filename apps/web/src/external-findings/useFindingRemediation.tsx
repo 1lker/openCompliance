@@ -98,7 +98,9 @@ export function useFindingRemediation({
   const [fixBusy, setFixBusy] = useState(false);
   const [fixError, setFixError] = useState("");
   const [verifying, setVerifying] = useState(false);
-  const [sendBackOpen, setSendBackOpen] = useState(false);
+  /** The task as it was when its send back dialog opened, so the reason is given on the fix that was read. */
+  const [sendBackTask, setSendBackTask] = useState<RemediationTaskRecord | null>(null);
+  const [fixOutdated, setFixOutdated] = useState(false);
   const [sendBackBusy, setSendBackBusy] = useState(false);
   const [sendBackError, setSendBackError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -112,7 +114,8 @@ export function useFindingRemediation({
     setFixBusy(false);
     setFixError("");
     setVerifying(false);
-    setSendBackOpen(false);
+    setSendBackTask(null);
+    setFixOutdated(false);
     setSendBackBusy(false);
     setSendBackError("");
     setActionError("");
@@ -163,14 +166,21 @@ export function useFindingRemediation({
   const blockedBySod = Boolean(task && isFixed && manages && isFixer && !task.fixerMayVerify);
   const canSendBack = Boolean(task && isFixed && manages);
   const canRecordFix = Boolean(task && (isOpen || isFixed) && isAssignee);
-  const canOpenOrReassign = Boolean(canAssign && (!task ? !isResolved : isOpen));
-  const canAssignButton = Boolean(canOpenOrReassign && (!task || task.unowned));
-  const canChangeOwner = Boolean(canOpenOrReassign && task && !task.unowned);
+  // A retest recorded after the verified fix that finds the problem still open needs a new task; an inconclusive one
+  // does not. Reports come newest first, so the first that says either way is the one that counts.
+  const lastConclusive = [...(latestReport ? [latestReport] : []), ...(details?.reports ?? [])]
+    .find((report) => report.outcome !== "inconclusive");
+  const failedRetest = Boolean(isVerified && task?.verifiedAt && lastConclusive?.outcome === "still_open"
+    && Date.parse(lastConclusive.recordedAt) > Date.parse(task.verifiedAt));
+  const needsTask = !task || failedRetest;
+  const canOpenOrReassign = Boolean(canAssign && (needsTask ? !isResolved : isOpen));
+  const canAssignButton = Boolean(canOpenOrReassign && (needsTask || task?.unowned));
+  const canChangeOwner = Boolean(canOpenOrReassign && !needsTask && !task?.unowned);
 
   const handleAssigned = useCallback((saved: RemediationTaskRecord) => {
     updateTask(saved);
-    toast.done(task ? auditText("ownerChanged") : auditText("remediationAssignedToast"));
-  }, [task, toast, updateTask]);
+    toast.done(task && !needsTask ? auditText("ownerChanged") : auditText("remediationAssignedToast"));
+  }, [needsTask, task, toast, updateTask]);
 
   async function handleVerify() {
     const mountedSignal = mountedControllerRef.current?.signal;
@@ -178,7 +188,7 @@ export function useFindingRemediation({
     setVerifying(true);
     setActionError("");
     try {
-      const updated = await verifyRemediationFix(access, task.id, withRequestTimeout(mountedSignal));
+      const updated = await verifyRemediationFix(access, task, withRequestTimeout(mountedSignal));
       if (mountedSignal.aborted) return;
       updateTask(updated);
       toast.done(t("fixVerified"));
@@ -203,24 +213,30 @@ export function useFindingRemediation({
 
   async function handleSendBack(reason: string) {
     const mountedSignal = mountedControllerRef.current?.signal;
-    if (!task || sendBackBusy || !mountedSignal || mountedSignal.aborted) return;
+    if (!sendBackTask || sendBackBusy || !mountedSignal || mountedSignal.aborted) return;
     setSendBackBusy(true);
     setSendBackError("");
     try {
-      const updated = await sendBackRemediationFix(access, task.id, reason, withRequestTimeout(mountedSignal));
+      const updated = await sendBackRemediationFix(access, sendBackTask, reason, withRequestTimeout(mountedSignal));
       if (mountedSignal.aborted) return;
-      setSendBackOpen(false);
+      setSendBackTask(null);
       updateTask(updated);
       toast.done(t("fixSentBackToTheAssignee"));
     } catch (failure) {
       if (mountedSignal.aborted) return;
       if (isAuthError(failure)) {
         // A refused save stays in its drawer with what was entered while the drawer holds the refusal.
-        refuseUnlessDeferred(onAccessChange, failure, () => setSendBackOpen(false));
+        refuseUnlessDeferred(onAccessChange, failure, () => setSendBackTask(null));
+        return;
+      }
+      if (failure instanceof ApiError && failure.code === "revision_changed") {
+        // The typed reason stays in the open dialog; closing it reads the newer fix.
+        setFixOutdated(true);
+        setSendBackError(t("shell-home:savedChanges.decideAgain"));
         return;
       }
       if (failure instanceof ApiError && failure.status === 409) {
-        setSendBackOpen(false);
+        setSendBackTask(null);
         setSendBackError("");
         setActionError(t("theRemediationTaskChangedAndCanNoLonger"));
         reload();
@@ -286,7 +302,7 @@ export function useFindingRemediation({
     <Button label={t("recordFix")} variant="primary" onClick={openFix} />
   ) : canAssignButton ? (
     <Button
-      label={task ? t("assignOwner") : t("assignRemediation")}
+      label={task && !needsTask ? t("assignOwner") : t("assignRemediation")}
       variant="primary"
       onClick={() => setAssignOpen(true)}
     />
@@ -301,7 +317,7 @@ export function useFindingRemediation({
           isDisabled={verifying}
           onClick={() => {
             setSendBackError("");
-            setSendBackOpen(true);
+            setSendBackTask(task ?? null);
           }}
         />
       )}
@@ -351,7 +367,7 @@ export function useFindingRemediation({
         )}
       </OverlayPresence>
 
-      <OverlayPresence value={canSendBack && sendBackOpen ? (task?.title ?? "") : null}>
+      <OverlayPresence value={canSendBack && sendBackTask ? sendBackTask.title : null}>
         {(activeTitle) => (
           <SendBackFixDialog
             isOpen
@@ -359,7 +375,13 @@ export function useFindingRemediation({
             busy={sendBackBusy}
             error={sendBackError}
             onSubmit={(reason) => void handleSendBack(reason)}
-            onClose={() => setSendBackOpen(false)}
+            onClose={() => {
+              setSendBackTask(null);
+              if (fixOutdated) {
+                setFixOutdated(false);
+                reload();
+              }
+            }}
           />
         )}
       </OverlayPresence>
@@ -379,7 +401,7 @@ export function useFindingRemediation({
     secondary,
     menu,
     actionError,
-    hasOpenOverlay: enabled && ((canAssign && assignOpen) || (canRecordFix && fixOpen) || (canSendBack && sendBackOpen)),
+    hasOpenOverlay: enabled && ((canAssign && assignOpen) || (canRecordFix && fixOpen) || (canSendBack && sendBackTask !== null)),
     overlays,
     reload,
   };

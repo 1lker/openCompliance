@@ -97,6 +97,8 @@ export interface UpdatePublishedDocumentInput {
   publicSummary?: string | null;
   confirmNonPublicDisclosure?: boolean;
   access?: TrustCenterDocumentAccess;
+  /** When the publication last changed as the operator read it; the server refuses the update if it changed since. */
+  expectedUpdatedAt: string;
 }
 
 /** Input accepted by `updateTrustCenterSettings` (scope is added by the transport). */

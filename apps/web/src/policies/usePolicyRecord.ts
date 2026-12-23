@@ -294,6 +294,12 @@ export function usePolicyRecord(
           setErrorKey("policies.changedWhileEditing");
           return;
         }
+        if (write.kind === "review") {
+          // The typed reason stays in the open form for the same purpose; closing it reads the newer version.
+          outdatedForm.current = true;
+          setErrorKey("shell-home:savedChanges.decideAgain");
+          return;
+        }
         setAction(undefined);
         setState({
           kind: "stale",

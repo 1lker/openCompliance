@@ -59,6 +59,7 @@ pub async fn list_document_redactions(
     let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    evidence_documents::require_readable(&mut tx, &member, document_id).await?;
     let original_hex: String = sqlx::query_scalar(
         "SELECT content_digest FROM evidence_document_versions
          WHERE workspace_id = $1 AND document_id = $2 AND version = $3",

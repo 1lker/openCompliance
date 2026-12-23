@@ -234,7 +234,7 @@ function describe(change: RegisterChange, kind: Kind) {
   return translate("edited", { value: change.fields.map(field => names[field]).join(", ") });
 }
 
-function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
+function ApproveDialog({ access, kind, state: current, onClose, onAccessChange }: {
   access: WorkspaceAccess;
   kind: Kind;
   state: RegisterApprovalState;
@@ -242,6 +242,9 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
+  // The page reads the register again while the dialog is open; the approval stays on the records it was opened with.
+  const [state] = useState(current);
+  const [stale, setStale] = useState(false);
   const [note, setNote] = useState("");
   const [singleOperator, setSingleOperator] = useState(false);
   const [needsSingleOperator, setNeedsSingleOperator] = useState(false);
@@ -255,10 +258,10 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
   const tooLong = codePointLength(trimmed) > TEXT_MAX;
   const mutation = useMutation({
     mutationFn: () => {
-      const current = new AbortController();
-      controller.current = current;
+      const active = new AbortController();
+      controller.current = active;
       return approveRegister(access, kind, state.currentDigest, trimmed, singleOperator && (state.editedByYou || needsSingleOperator), request.current,
-        current.signal);
+        active.signal);
     },
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: approvalKey(access, kind) });
@@ -282,7 +285,8 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
       request.current = createRequestId("isms-register-approve");
       if (code === "revision_changed") {
         void client.invalidateQueries({ queryKey: approvalKey(access, kind) });
-        setError(t("theRegisterChangedSinceYouOpenedThis"));
+        setStale(true);
+        setError(t("shell-home:savedChanges.decideAgain"));
       } else if (code === "isms_register_empty") {
         setError(t("addARecordBeforeApprovingTheRegister"));
       } else {
@@ -294,8 +298,8 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
 
   return (
     <FormDialog cancelLabel={t("cancel")} title={t("approveRegister")} subtitle={registers[kind].label} isOpen onClose={onClose}
-      onSubmit={() => { if (!mutation.isPending && !tooLong) mutation.mutate(); }}
-      submitLabel={t("approveRegister")} isSubmitting={mutation.isPending} error={error || undefined}
+      onSubmit={() => { if (!mutation.isPending && !stale && !tooLong) mutation.mutate(); }}
+      submitLabel={t("approveRegister")} isSubmitting={mutation.isPending} isSubmitDisabled={stale} error={error || undefined}
       disabledReason={tooLong ? t("keepTheApprovalNoteWithinCharacters", { limit: formatCount(TEXT_MAX) }) : undefined}>
       <Text>{t("approvalRecordsYourNameAndTheDate", { records })}</Text>
       {state.approval && (

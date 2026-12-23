@@ -67,6 +67,27 @@ impl Reader {
     }
 }
 
+/// Whether `member` may open the vulnerability `id`, by the rules of its page.
+pub async fn vulnerability_open_to(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<bool, sqlx::Error> {
+    let Some(reader) = Reader::of(member) else {
+        return Ok(false);
+    };
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM vulnerabilities v
+                        WHERE v.workspace_id = $1 AND v.id = $2 AND {visible})",
+        visible = reader.visible_sql("$3"),
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_one(connection)
+    .await
+}
+
 /// Admits a program manager, an approver or a reviewer through `access::guard`; refuses any other role with 403.
 pub async fn vulnerability_reader(
     state: &AppState,
@@ -443,6 +464,7 @@ pub struct LockedVulnerability {
     pub due_date: NaiveDate,
     pub ever_closed_late: bool,
     pub accepted_expires_on: Option<NaiveDate>,
+    pub updated_at: DateTime<Utc>,
 }
 
 /// Locks a vulnerability row in the member's workspace for update; returns 404 if absent or in another workspace.
@@ -452,7 +474,7 @@ pub async fn lock_vulnerability(
     id: i64,
 ) -> Result<LockedVulnerability, AppError> {
     sqlx::query_as::<_, LockedVulnerability>(
-        "SELECT id, status, owner_member_id, due_date, ever_closed_late, accepted_expires_on
+        "SELECT id, status, owner_member_id, due_date, ever_closed_late, accepted_expires_on, updated_at
          FROM vulnerabilities
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",

@@ -47,6 +47,7 @@
     "asked": "Aangevraagd",
     "approve": "Goedkeuren",
     "approveFor": "Verzoek van {{name}} goedkeuren",
+    "withdrawn": "Alle gevraagde documenten zijn teruggetrokken. Deze aanvraag kan alleen nog worden geweigerd.",
     "more": "Meer acties voor {{name}}",
     "decline": "Weigeren",
     "actions": "Acties voor {{name}}",
@@ -297,7 +298,13 @@
     "replace": "Upload onder Bewijs een nieuwe versie van dit document om de gepubliceerde kopie op dezelfde plek te vervangen.",
     "openEvidence": "Openen in Bewijs",
     "renamed": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}} en wordt gepubliceerd als ‘{{publicTitle}}’. Iedereen met de Trust Center-link kan het downloaden. Je kunt het later terugtrekken.",
-    "disclosure": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}}. Iedereen met de Trust Center-link kan het downloaden. Je kunt het later terugtrekken."
+    "disclosure": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}}. Iedereen met de Trust Center-link kan het downloaden. Je kunt het later terugtrekken.",
+    "onRequest": {
+      "confirm": "Document met classificatie {{classification}} op aanvraag publiceren?",
+      "action": "Op aanvraag publiceren",
+      "renamed": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}} en wordt gepubliceerd als ‘{{publicTitle}}’. Het Trust Center vermeldt het, en alleen mensen van wie de aanvraag is goedgekeurd kunnen het downloaden. Je kunt het later terugtrekken.",
+      "disclosure": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}}. Het Trust Center vermeldt het, en alleen mensen van wie de aanvraag is goedgekeurd kunnen het downloaden. Je kunt het later terugtrekken."
+    }
   },
   "filter": {
     "all": "Alle",
@@ -436,6 +443,7 @@
     "updates": "Updates"
   },
   "failure": {
+    "changedSince": "Dit document is gewijzigd nadat u het had geopend. Er is niets opgeslagen. Controleer het en probeer het opnieuw.",
     "decided": "Iemand heeft al over dit verzoek beslist. Je ziet de actuele lijst.",
     "ended": "Deze toegang is beëindigd. Keur een nieuw verzoek goed.",
     "changed": "Dit verzoek is gewijzigd. Je ziet de actuele lijst.",
