@@ -1254,6 +1254,125 @@ async fn sync_people_composes_multiple_active_hr_rosters_skips_conflicts_and_fai
     assert_eq!(person("ira-new").await, Some((false, Some(today))));
     assert_eq!(person("ira-third").await, None);
 
+    // A CSV file adds people by address. It changes nobody who is there, and brings nobody back:
+    // someone who left, or an account the source does not count as a person, is a row to correct.
+    sqlx::query(
+        "INSERT INTO policy_directory_people
+             (workspace_id, display_name, email, active, joined_on, left_on, left_at)
+         VALUES ($1, 'gus', 'gus@northwind.example', false, $2, $2, statement_timestamp())",
+    )
+    .bind(&f.workspace)
+    .bind(left_day)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // A team member the directory has no record of yet.
+    let _ = f.participant("late").await;
+    f.set_profile("late", "Late Member", Some("late@northwind.example"))
+        .await;
+    let directory = async || -> Vec<Value> {
+        sqlx::query_scalar(
+            "SELECT to_jsonb(person) FROM policy_directory_people person
+             WHERE workspace_id = $1 ORDER BY id",
+        )
+        .bind(&f.workspace)
+        .fetch_all(&f.pool)
+        .await
+        .unwrap()
+    };
+    let before = directory().await;
+    let file = json!({
+        "workspaceId": f.workspace, "memberId": "operator",
+        "csv": "Name,Work email,Department,Joined on\n\
+                Someone Else,EVE@northwind.example,,\n\
+                Late,late@northwind.example,,\n\
+                Support,support@northwind.example,,\n\
+                Ira,ira@northwind.example,,\n\
+                Gus,gus@northwind.example,,\n\
+                Eve-New,eve.other@northwind.example,,\n\
+                Ola,ola@northwind.example,Support,2026-03-02\n\
+                Ola B,OLA@northwind.example,,\n\
+                Nobody,nobody,,\n",
+    });
+    let path = format!("{AUDIENCE}/people/import");
+    // The answers about its accounts stand while the source is disconnected.
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, disconnected_by_member_id, disconnected_at, updated_by_member_id)
+         VALUES ($1, 'okta', ARRAY['org'], 'operator', statement_timestamp(), 'operator')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let preview = import_csv(&f.app, &path, &f.operator, &file, 2).await;
+    sqlx::query("DELETE FROM connector_inventory WHERE workspace_id = $1 AND provider = 'okta'")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let rows: Vec<_> = preview["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            let issues = [&row["problems"], &row["notes"]];
+            let codes = issues.iter().flat_map(|list| list.as_array().unwrap());
+            (
+                row["outcome"].as_str().unwrap(),
+                codes
+                    .map(|issue| issue["code"].as_str().unwrap())
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("existing", vec![]),
+            ("existing", vec![]),
+            ("problem", vec!["source_decides"]),
+            ("problem", vec!["source_decides"]),
+            ("problem", vec!["person_left"]),
+            ("new", vec!["same_name"]),
+            ("new", vec![]),
+            ("problem", vec!["repeated_in_file"]),
+            ("problem", vec!["invalid_email"]),
+        ],
+        "{preview}"
+    );
+    let after = directory().await;
+    assert_eq!(after[..before.len()], before, "an import changed someone");
+    let added: Vec<_> = after[before.len()..]
+        .iter()
+        .map(|person| {
+            (
+                &person["email"],
+                &person["department"],
+                &person["active"],
+                // Without a date in the file the day is a filler, which makes nobody a new hire.
+                &person["joined_on_known"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        added,
+        [
+            (
+                &json!("eve.other@northwind.example"),
+                &Value::Null,
+                &json!(true),
+                &json!(false)
+            ),
+            (
+                &json!("ola@northwind.example"),
+                &json!("Support"),
+                &json!(true),
+                &json!(true)
+            ),
+        ]
+    );
+
     // A directory that could not be read is no people list, and the HR system does not stand in.
     sqlx::query("UPDATE people_sources SET failure = 'refused' WHERE workspace_id = $1")
         .bind(&f.workspace)

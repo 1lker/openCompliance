@@ -1364,6 +1364,7 @@
   "auditsSections": "Secciones de auditorías",
   "program": "Programa",
   "questionnaires": "Cuestionarios",
+  "soc2Documents": "Documentos SOC 2",
   "externalFindings": "Hallazgos externos",
   "losesAccess_one": "pierde",
   "losesAccess_many": "pierden",

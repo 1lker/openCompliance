@@ -114,7 +114,7 @@ impl ResponsibilityKey {
         Self::ALL.into_iter().find(|key| key.as_str() == value)
     }
 
-    const fn default_name(self) -> &'static str {
+    pub const fn default_name(self) -> &'static str {
         match self {
             Self::Program => "Running the program",
             Self::InformationSecurity => "Information security",

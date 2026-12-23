@@ -18,6 +18,7 @@ import { personName } from "../ui/Person";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { isDsrClosed } from "./format";
+import { DSR_SECTION_IDS } from "./sections";
 import type { DataSubjectRequestDetail, DsrClockPause } from "./types";
 
 function pauseSummaryText(request: DataSubjectRequestDetail): string {
@@ -101,7 +102,7 @@ export function DsrDetailDeadlineSection({ request }: DsrDetailDeadlineSectionPr
     && request.effectiveDueOnAtClose !== request.effectiveDueOn;
 
   return (
-    <Region title={t("dsr.deadlineAndClock")} meta={meta}>
+    <Region title={t("dsr.deadlineAndClock")} headingId={DSR_SECTION_IDS.deadline} isFocusTarget meta={meta}>
       <ContentStack>
         {request.answeredLate && (
           <StatusMark

@@ -495,6 +495,9 @@ pub struct BreachAssessment {
     pub art33_checklist: Vec<String>,
     pub art34_checklist: Vec<String>,
     pub restricted_fields_redacted: bool,
+    /// When the stored assessment last changed, which a save sends back; null before anything is stored.
+    #[schema(required = true)]
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl NamesPeople for BreachAssessment {
@@ -876,6 +879,8 @@ pub struct UpdateIncident {
     pub member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
+    /// The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since.
+    pub expected_updated_at: DateTime<Utc>,
     pub title: String,
     pub description: String,
     pub kind: IncidentKind,
@@ -958,6 +963,10 @@ pub struct UpsertBreachAssessment {
     pub member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
+    /// The assessment's `updatedAt` as the editor read it, or null when nothing was stored yet. The save is
+    /// refused when the stored assessment changed since.
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
     /// When true on a `security` incident, upgrades the incident's kind to `both`.
     #[serde(default)]
     pub flag_as_breach: bool,

@@ -1074,6 +1074,7 @@ struct BreachRow {
     data_subjects_exemption_basis: Option<Art34ExemptionBasis>,
     art33_checklist: Vec<String>,
     art34_checklist: Vec<String>,
+    updated_at: DateTime<Utc>,
 }
 
 #[derive(FromRow)]
@@ -1614,7 +1615,7 @@ pub async fn load_incident_detail(
                     b.data_subjects_notification_decision, b.data_subjects_decision_reasoning,
                     {ds_by_sql} AS data_subjects_decided_by, b.data_subjects_decided_at,
                     b.data_subjects_notified_at, b.data_subjects_exemption_basis,
-                    b.art33_checklist, b.art34_checklist
+                    b.art33_checklist, b.art34_checklist, b.updated_at
              FROM incident_breach_assessments b
              WHERE b.workspace_id = $1 AND b.incident_id = $2"
         )))
@@ -1671,6 +1672,7 @@ pub async fn load_incident_detail(
                     art33_checklist: b.art33_checklist,
                     art34_checklist: b.art34_checklist,
                     restricted_fields_redacted: redact,
+                    updated_at: Some(b.updated_at),
                 };
                 if redact {
                     redact_breach_assessment(&mut assessment);
@@ -1718,6 +1720,7 @@ pub async fn load_incident_detail(
                     art33_checklist: Vec::new(),
                     art34_checklist: Vec::new(),
                     restricted_fields_redacted: redact,
+                    updated_at: None,
                 }
             }
         };

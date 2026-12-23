@@ -34,6 +34,8 @@ use crate::{
     valid_id, validation,
 };
 
+pub mod import;
+
 const LEFT_WORKSPACE_REASON: &str = "Person left the workspace";
 const EXTERNAL_REF_MAX: usize = 256;
 
@@ -1326,9 +1328,11 @@ pub async fn create_person(
 
     let person_id: i64 = sqlx::query_scalar(
         "INSERT INTO policy_directory_people
-             (workspace_id, external_ref, display_name, email, department, active, joined_on)
+             (workspace_id, external_ref, display_name, email, department, active, joined_on,
+              joined_on_known)
          VALUES ($1, $2, $3, $4, $5, true,
-                 COALESCE($6::date, (statement_timestamp() AT TIME ZONE 'UTC')::date))
+                 COALESCE($6::date, (statement_timestamp() AT TIME ZONE 'UTC')::date),
+                 $6::date IS NOT NULL)
          RETURNING id",
     )
     .bind(&member.workspace_id)

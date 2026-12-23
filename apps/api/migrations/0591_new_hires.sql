@@ -39,13 +39,14 @@ JOIN (
 ) run ON (run.workspace_id, run.provider) = (used.workspace_id, used.provider)
 GROUP BY used.workspace_id, used.provider;
 
--- Whether the day somebody joined is known. A source that names no day leaves the day it was read
--- in `joined_on`, and nobody is taken for a new hire from that.
+-- Whether the day somebody joined is known. A source, a form or a file that names no day leaves the
+-- day the person was added in `joined_on`, and nobody is taken for a new hire from that. A writer
+-- has to say that the day is known.
 ALTER TABLE policy_directory_people ADD COLUMN joined_on_known boolean NOT NULL DEFAULT true;
 UPDATE policy_directory_people
 SET joined_on_known = false
-WHERE external_ref ~ '^(rippling|bamboohr|deel|personio|google_workspace|okta|entra):'
-  AND joined_on = (created_at AT TIME ZONE 'UTC')::date;
+WHERE joined_on = (created_at AT TIME ZONE 'UTC')::date;
+ALTER TABLE policy_directory_people ALTER COLUMN joined_on_known SET DEFAULT false;
 
 -- A person whose first weeks are tracked. Found in a source of people, or added by a member. One
 -- that is not a new hire after all is dismissed, never deleted, so it is not found again.

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
-import { formatBytes } from "../../evidence-documents/transport";
+import { formatBytes } from "../../shared/fileSize";
 import { DateText } from "../../ui/DateText";
 import { FileText, Files, Lock } from "lucide-react";
 import { EmptyState, InlineFact, InlineFacts, ItemLines, PublicDocumentRow, PublicDownload, PublicRows, PublicSection } from "../../ui/layout";

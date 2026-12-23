@@ -13,6 +13,17 @@
     "back": "保存が拒否されている間は戻れません。{{submit}} で再試行し、{{cancel}} でパネルを閉じます。",
     "saving": "保存中"
   },
+  "savedChanges": {
+    "title": "開いた後にこの記録が変更されました",
+    "keepBoth": "まだ保存されていません。あなたの変更は残っており、以下の新しい値がフォームに反映されています。両方を残すには、もう一度保存してください。",
+    "replaces": "まだ保存されていません。あなたの変更は残っています。もう一度保存すると、最初に示した新しい値が置き換えられます。",
+    "alsoYours": "あなたも変更した項目",
+    "updated": "このフォームで更新された項目",
+    "savedValue": "保存済みの値",
+    "yourValue": "あなたの値",
+    "inField": "下の項目で選択した内容",
+    "lastChangedBy": "最終変更者"
+  },
   "nav": {
     "operator": "運用担当者",
     "reviewer": "レビュー担当者",
@@ -63,6 +74,7 @@
     "internalAudits": "内部監査",
     "accessReviews": "アクセス権レビュー",
     "securityQuestionnaires": "セキュリティ質問票",
+    "soc2Documents": "SOC 2 文書",
     "controls": "管理策",
     "programScope": "プログラムの適用範囲",
     "responsibilities": "責任分担",
@@ -142,6 +154,7 @@
     "loadingInternalAudits": "内部監査を読み込み中",
     "loadingAccessReviews": "アクセス権レビューを読み込み中",
     "loadingSecurityQuestionnaires": "セキュリティ質問票を読み込み中",
+    "loadingSoc2Documents": "SOC 2 文書を読み込み中",
     "loadingControls": "管理策を読み込み中",
     "loadingProgramScope": "プログラムの適用範囲を読み込み中",
     "loadingResponsibilities": "責任分担を読み込み中",
@@ -2042,5 +2055,32 @@
   },
   "showMoreRows": "さらに{{value}}件を表示",
   "stepLate": "遅延",
-  "rowDetails": "詳細"
+  "rowDetails": "詳細",
+  "feedback": {
+    "title": "フィードバックを送信",
+    "kind": "どのような内容ですか？",
+    "bug": "動作しない箇所がある",
+    "bugHint": "公開のバグ報告を開きます",
+    "idea": "アイデア",
+    "ideaHint": "公開のディスカッションを開きます",
+    "question": "質問",
+    "questionHint": "公開のディスカッションを開きます",
+    "security": "セキュリティの問題",
+    "securityHint": "メンテナーだけが読める非公開の報告を開きます",
+    "filled": "自動で入力される内容",
+    "page": "ページ",
+    "browser": "ブラウザー",
+    "language": "言語",
+    "public": "GitHub では誰でも読めるため、顧客データ、氏名、機密情報は書かないでください。GitHub で送信するまで、何も公開されません。",
+    "private": "報告は GitHub で記入します。自動で入力される内容はなく、GitHub で送信するまで何も送信されません。",
+    "blocked": "GitHub が開かない場合は、リンクをコピーして別のデバイスまたはネットワークで開いてください。",
+    "continue": "GitHub で続ける",
+    "copyFailed": "リンクをコピーできませんでした。ここで選択して手動でコピーしてください。"
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "{{language}}を読み込めませんでした。もう一度試すには、ページを再読み込みしてください。保存していない変更は失われます。"
 }

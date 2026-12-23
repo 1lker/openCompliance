@@ -494,11 +494,13 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
             "priya@example.com",
             today() - Days::new(9),
         ),
+        // Added by hand without a start date before the source listed them: the day is a filler.
+        ("5", "No Start Date", "no-date@example.com", today()),
     ] {
         sqlx::query(
             "INSERT INTO policy_directory_people
-                 (workspace_id, external_ref, display_name, email, joined_on)
-             VALUES ($1, 'rippling:' || $2, $3, $4, $5)",
+                 (workspace_id, external_ref, display_name, email, joined_on, joined_on_known)
+             VALUES ($1, 'rippling:' || $2, $3, $4, $5, $2 <> '5')",
         )
         .bind(&f.workspace)
         .bind(hr_id)

@@ -26,4 +26,4 @@ Check open tasks, the recorded outcome and any recipient notices before closing 
 
 On **Cookie consent**, enter your website's HTTPS origin, choose the optional cookie categories and write the banner text in one or more languages. Visitors see their browser's language when it is one of them, and the first language otherwise. Place the script the page gives you in your site's header, and keep optional services off until the visitor accepts their category.
 
-The script also reports the names of the cookies it sees on each page, never their values, so you can check the list against your categories. Each visitor's choice is kept as a consent record with the banner version it answered.
+The script also reports the names of the cookies it sees on each page, never their values, so you can check the list against your categories. Each visitor's choice is kept as a consent record with the banner version it answered. The latest 10,000 choices of each website are kept. A choice the server cannot take at once, for example because one address reported very many, is kept in the visitor's browser and sent again later.
