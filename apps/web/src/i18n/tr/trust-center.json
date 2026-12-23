@@ -174,6 +174,7 @@
     "none": "Belge yok",
     "noProof": "Dayanak belge yok",
     "proofExpired": "{{date}} sonuna kadar geçerliydi. Ziyaretçiler yalnızca adı görür.",
+    "proofNeeded": "Kaldırdığınız belgenin geçerlilik süresi dolduğu için burada “Uyum beyan edildi” geçerli bir belge gerektirir.",
     "edit": "Çerçeve durumunu düzenle",
     "hint": "Herkese açık Güven Merkezi’nde her çerçevenin yanında gösterilir.",
     "status": "{{name}} durumu",

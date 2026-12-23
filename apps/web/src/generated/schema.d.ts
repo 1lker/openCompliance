@@ -123681,7 +123681,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Another workspace already uses this custom domain, or the settings changed since they were read */
+            /** @description Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided) */
             409: {
                 headers: {
                     [name: string]: unknown;

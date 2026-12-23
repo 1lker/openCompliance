@@ -249,8 +249,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   update announces nothing. A vendor without a listed domain gets the one of its website. **Before you update:** the
   server now contacts vendors' domains and the breach catalogue on its own; set
   `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS=off` to prevent that, or `weekly` to read less often.
-- On a restored or drill copy whose collection is paused, **Add domain**, **Read again** and **Check website** on a
-  vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
 - When a decision in an access review can't be saved because the review changed in the meantime, its dialog stays open
   with the reason that was typed and says what happened. A decision for several accounts drops those that can no longer
   be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
@@ -291,6 +289,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   is entered. Withdrawing a document past its day covers every part of the framework and can no longer leave
   "Compliant" behind. Documents published before have no such day and stay as they are. API clients set it as
   `validUntil`. Activity also records what a member chose for the public page when they withdrew such a proof.
+- **Edit framework status** no longer saves "Compliant" for a framework whose document is taken off after its last valid
+  day. Choose a valid document or another status.
+- On a restored or drill copy whose collection is paused, **Add domain**, **Read again** and **Check website** on a
+  vendor are refused, so the copy contacts no vendor. Reviews are still recorded, with the signals read before.
 
 ## 0.2.0 (2026-12-23)
 
