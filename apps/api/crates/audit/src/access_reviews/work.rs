@@ -147,12 +147,14 @@ fn manages_beside_reviewer(member: &str) -> String {
     )
 }
 
-/// SQL: whether somebody else than the member decided an account of `review`, or still has to.
+/// SQL: whether somebody else than the member decided an account of `review`, or can still decide one.
 fn shares_decisions(member: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM access_review_accounts account
                  WHERE (account.workspace_id,account.review_id)=(review.workspace_id,review.id)
-                   AND account.decided_by_member_id IS DISTINCT FROM {member})"
+                   AND (account.decided_by_member_id<>{member}
+                        OR (account.decision IS NULL AND {others})))",
+        others = others_can_decide(member),
     )
 }
 
@@ -163,15 +165,15 @@ const KEPT_UNMATCHED: &str = "(account.decision IN ('keep','change') AND account
     AND account.linked_members='{}'
     AND COALESCE(account.change_recorded_by_member_id,account.decided_by_member_id)=account.decided_by_member_id)";
 
-/// SQL: whether somebody else than who decided `account` of `review` can still decide it: its
+/// SQL: whether somebody else than `member` can still decide `account` of `review`: its
 /// reviewer or a program manager, whose own account it is not, before its change or removal is
 /// recorded.
-fn others_can_decide() -> String {
+fn others_can_decide(member: &str) -> String {
     format!(
         "(account.removed_on IS NULL AND account.changed_on IS NULL AND EXISTS (
              SELECT 1 FROM workspace_members other
              WHERE other.workspace_id=review.workspace_id
-               AND other.member_id<>account.decided_by_member_id AND NOT {linked}
+               AND other.member_id<>{member} AND NOT {linked}
                AND (({REVIEWER}=other.member_id AND {active}) OR {manages})))",
         linked = linked("other.member_id"),
         active = active("other.member_id"),
@@ -229,7 +231,7 @@ fn decide_again() -> String {
                          WHERE {in_review} AND {others})
              AND NOT EXISTS (SELECT 1 FROM access_review_accounts account
                              WHERE {in_review} AND {KEPT_UNMATCHED} AND {alone}))))",
-        others = others_can_decide(),
+        others = others_can_decide("account.decided_by_member_id"),
     )
 }
 

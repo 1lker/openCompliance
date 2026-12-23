@@ -1551,14 +1551,19 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     .unwrap();
     assert_eq!(kinds, ["access_review_signed_off_by_participant"]);
 
-    // Whoever decided every account alone can't record the last removal: nobody could sign after it.
+    // Whoever decides alone can't record the last removal: nobody could sign after it. An account that
+    // nobody else may decide makes no difference.
     let (_, detail) = fixture
         .start(
             "alone",
             json!({
                 "source": "pasted_list",
                 "sourceNote": "CI service accounts, 3 Jan 2027",
-                "accounts": [{ "account": "build-bot" }, { "account": "deploy-bot" }]
+                "accounts": [
+                    { "account": "build-bot" },
+                    { "account": "deploy-bot" },
+                    { "account": "DANA@example.com" }
+                ]
             }),
         )
         .await;
