@@ -2185,6 +2185,7 @@
     "reviewToday": "A análise deste ativo vence hoje."
   },
   "timelineText": {
+    "followUpCompleted": "Item de acompanhamento concluído",
     "incidentRecorded": "Incidente {{reference}} registrado",
     "exerciseRecorded": "Exercício {{reference}} registrado",
     "statusChanged": "Status alterado: {{from}} → {{to}}",

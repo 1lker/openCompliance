@@ -2185,6 +2185,7 @@
     "reviewToday": "Il riesame di questa risorsa è previsto per oggi."
   },
   "timelineText": {
+    "followUpCompleted": "Approfondimento completato",
     "incidentRecorded": "Incidente {{reference}} registrato",
     "exerciseRecorded": "Esercitazione {{reference}} registrata",
     "statusChanged": "Stato modificato: {{from}} → {{to}}",

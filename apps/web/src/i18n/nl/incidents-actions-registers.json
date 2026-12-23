@@ -2140,6 +2140,7 @@
     "reviewToday": "De beoordeling van dit bedrijfsmiddel moet vandaag klaar zijn."
   },
   "timelineText": {
+    "followUpCompleted": "Vervolgactie afgerond",
     "incidentRecorded": "Incident {{reference}} vastgelegd",
     "exerciseRecorded": "Oefening {{reference}} vastgelegd",
     "statusChanged": "Status gewijzigd: {{from}} → {{to}}",

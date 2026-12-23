@@ -2140,6 +2140,7 @@
     "reviewToday": "The review of this asset is due today."
   },
   "timelineText": {
+    "followUpCompleted": "Follow-up item completed",
     "incidentRecorded": "Incident {{reference}} recorded",
     "exerciseRecorded": "Exercise {{reference}} recorded",
     "statusChanged": "Status changed from {{from}} to {{to}}",

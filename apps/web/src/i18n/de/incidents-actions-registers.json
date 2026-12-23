@@ -2140,6 +2140,7 @@
     "reviewToday": "Die Überprüfung dieses Assets ist heute fällig."
   },
   "timelineText": {
+    "followUpCompleted": "Folgemaßnahme abgeschlossen",
     "incidentRecorded": "Vorfall {{reference}} erfasst",
     "exerciseRecorded": "Übung {{reference}} erfasst",
     "statusChanged": "Status geändert: {{from}} → {{to}}",

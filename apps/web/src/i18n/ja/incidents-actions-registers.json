@@ -2140,6 +2140,7 @@
     "reviewToday": "この資産のレビュー期限は本日です。"
   },
   "timelineText": {
+    "followUpCompleted": "フォローアップ項目を完了しました",
     "incidentRecorded": "インシデント{{reference}}を記録しました",
     "exerciseRecorded": "演習{{reference}}を記録しました",
     "statusChanged": "状態変更：{{from}} → {{to}}",

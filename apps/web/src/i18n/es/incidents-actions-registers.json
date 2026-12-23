@@ -2185,6 +2185,7 @@
     "reviewToday": "La revisión de este activo vence hoy."
   },
   "timelineText": {
+    "followUpCompleted": "Acción de seguimiento completada",
     "incidentRecorded": "Incidente {{reference}} registrado",
     "exerciseRecorded": "Ejercicio {{reference}} registrado",
     "statusChanged": "Estado modificado: {{from}} → {{to}}",

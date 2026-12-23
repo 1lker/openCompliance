@@ -2185,6 +2185,7 @@
     "reviewToday": "L’examen de cet actif est attendu aujourd’hui."
   },
   "timelineText": {
+    "followUpCompleted": "Élément de suivi terminé",
     "incidentRecorded": "Incident {{reference}} enregistré",
     "exerciseRecorded": "Exercice {{reference}} enregistré",
     "statusChanged": "Statut modifié : {{from}} → {{to}}",

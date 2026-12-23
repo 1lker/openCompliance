@@ -2140,6 +2140,7 @@
     "reviewToday": "Bu varlığın gözden geçirmesi bugün yapılmalı."
   },
   "timelineText": {
+    "followUpCompleted": "Takip maddesi tamamlandı",
     "incidentRecorded": "{{reference}} olayı kaydedildi",
     "exerciseRecorded": "{{reference}} tatbikatı kaydedildi",
     "statusChanged": "Durum değişti: {{from}} → {{to}}",
