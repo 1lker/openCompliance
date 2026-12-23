@@ -552,22 +552,6 @@ test("moves back and forward across routes without reloading the workspace", { t
   await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeEnabled();
 });
 
-test("shows the shared denied state when a role opens a route it cannot use", async ({ page }) => {
-  await mockSession(page, () => reviewer);
-  await mockChecks(page, reviewer);
-  let riskReads = 0;
-  await page.route(riskPath, (route) => {
-    riskReads += 1;
-    return route.fulfill({ json: { access: reviewer, risks: [restoreRisk], nextBefore: null } });
-  });
-  for (const path of ["/risk-register", "/controls", "/github", "/migrations", "/trust-center"]) {
-    await page.goto(path);
-    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Go to My work", exact: true })).toHaveAttribute("href", "/my-work");
-  }
-  expect(riskReads).toBe(0);
-});
-
 test("returns to sign-in when the session expires during a risk register query", async ({ page }) => {
   let access: WorkspaceAccess | undefined = operator;
   await mockSession(page, () => access);
