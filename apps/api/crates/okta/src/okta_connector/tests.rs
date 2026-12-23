@@ -22,7 +22,7 @@ use open_compliance_connectors::people_source::{AccountState, ReadFailure};
 
 use crate::{
     connector_contract::{
-        CheckResult, CoverageState, FailingResource, Outcome as ContractOutcome,
+        CheckResult, CoverageReason, CoverageState, FailingResource, Outcome as ContractOutcome,
         health::HealthState, portable,
     },
     test_settings::{Settings, TestParameterValue},
@@ -680,6 +680,15 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
                 outcome == Passed
                     || !resource.is_empty()
                     || (rule, outcome) == (super_admins, Failed),
+                "{label}: {rule}"
+            );
+            // A listing that was read but stated too little never reads as an unreachable source.
+            let coverage = &check.collection().coverage;
+            assert!(
+                coverage.state() != CoverageState::Partial
+                    || !coverage
+                        .reasons()
+                        .contains(&CoverageReason::SourceUnavailable),
                 "{label}: {rule}"
             );
             let named: Vec<&str> = check

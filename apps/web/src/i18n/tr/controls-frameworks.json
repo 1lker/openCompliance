@@ -1677,6 +1677,7 @@
   "testSettingNotSet": "test ayarı yapılmamış",
   "overlappingTestSettings": "çakışan test ayarları",
   "noPeopleRoster": "İK sisteminden çalışan listesi yok",
+  "notStated": "kaynak, karar vermeye yetecek bilgi vermedi",
   "selfReported": "Kişisel beyan",
   "subject": "Konu",
   "selfReportedThroughTheAPIToken": "API anahtarı üzerinden beyan edildi",

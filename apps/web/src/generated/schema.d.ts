@@ -21002,7 +21002,7 @@ export interface components {
         /** @enum {string} */
         ConnectorCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
-        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings" | "no_people_roster";
+        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence" | "unconfirmed_roster" | "setting_not_set" | "overlapping_settings" | "no_people_roster" | "not_stated";
         ConnectorCoverageView: {
             access: components["schemas"]["Member"];
             /** @description Every connector the release supports, in catalog order. */
@@ -24761,7 +24761,7 @@ export interface components {
          * @description Why reading one DigitalOcean API surface did not complete.
          * @enum {string}
          */
-        DigitaloceanSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "not_supported" | "response_too_large";
+        DigitaloceanSourceError: "authentication" | "permission_denied" | "plan_not_included" | "rate_limited" | "pagination_gap" | "unavailable" | "invalid_response" | "not_supported" | "response_too_large" | "not_stated";
         DigitaloceanSpacesGrant: {
             bucket: string;
             permission: string;
@@ -31600,7 +31600,8 @@ export interface components {
         };
         /** @description One system user returned by `GET /api/systemusers` (no secret or credential fields). */
         JumpcloudSystemUser: {
-            activated: boolean;
+            /** @description `None` when JumpCloud left the field out, so nobody can say whether the user is active. */
+            activated: boolean | null;
             email: string | null;
             enableUserPortalMultifactor: boolean | null;
             id: string;

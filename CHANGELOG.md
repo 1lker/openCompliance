@@ -10,6 +10,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The Activity page opens again after somebody changes who can download a published Trust Center document, sends a
   document for signature or signs in through an embedded link. When the browser cannot read the details of a record,
   the page now lists it with its label, person and time and says so, instead of not opening.
+- A field that picks a person, such as Assignee or Owner, no longer stays empty on a slow connection when the language
+  settings arrive while the people load.
 - A decision is recorded only on the version that was read. If a policy, a change, an access review, an incident
   exercise, a risk, an ISO 27001 register, the Statement of Applicability, a processing activity or a control changed
   after the approver opened it, the decision is refused and the newer version can be read before deciding again.
@@ -21,9 +23,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
 - A control's page opens with a sentence that says where the control stands, then lists what needs work before what is
   in place, with the control's own tests among them. Owner, review date and frameworks stay in view on the right.
-- A passing test whose source was disconnected no longer counts as current evidence. After the update a control, the
-  progress of its frameworks, the Statement of Applicability and an evidence request it covered can go down until the
-  source is connected and read again.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
@@ -33,17 +32,40 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   loses its settings, and connecting it again does not bring the old pass back. A pass older than eight days also
   leaves Home, as it already left controls. The Tests page shows such a test as "No current result" and says why;
   the next run gives it a result again. Failures and insufficient evidence keep counting, so after the update the
-  number of passed tests can go down where a source is disconnected. Settings removed before the update left no
-  record, so their passes count for up to eight more days. Upgrade applies migration
-  `0596_connector_settings_removals`.
+  number of passed tests, a control, the progress of its frameworks, the Statement of Applicability and an evidence
+  request it covered can go down where a source is disconnected, until it is connected and read again. Settings
+  removed before the update left no record, so their passes count for up to eight more days. Upgrade applies migration
+  `0593_connector_settings_removals`.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.
 - The Slack page says when Slack refused the token or could not be read, and its tests no longer report that nobody
   was found when the member list was not read. The Okta page says when the sign-in policies could not be read.
+- A new install takes one command before the start, `scripts/setup.sh`. It saves the password, the release and the
+  Compose files in `.env` and makes the encryption secret, so document uploads and saved connector credentials work
+  from the first start and a new terminal finds the same server. An installed server needs no step to keep working.
+  To turn the two on there, see
+  [Add storage to a server you already have](docs/install.md#add-storage-to-a-server-you-already-have).
+- With Docker Compose, the app, the bundled database and the HTTPS proxy start again after a crash or a reboot, unless
+  you stopped them.
+- After an update the browser no longer keeps showing the old interface. This first time, reload the page once.
+- `open-compliance-api sign-in-code` on the server gives an administrator who can no longer sign in a code. It never
+  makes a new member. [Sign-in and access](docs/sign-in-and-access.md) has the command.
+- The activity log names the system, not the member, as the one who acted when a command on the server gave or ended
+  someone's access.
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
+- A test that could not be decided because the source answered without the needed detail now says "The source didn't
+  state enough to decide" instead of "The source was unavailable", and its guidance no longer sends you to look for a
+  connection fault. It applies to Okta, JumpCloud, Cloudflare and Datadog; earlier results keep their recorded
+  reason. Upgrade applies migration `0592_not_stated_coverage_reason`.
+- Some connector tests now read insufficient evidence when the source leaves out a fact they need: whether a JumpCloud
+  user is activated, the findings list of a DigitalOcean security scan, the level of a Supabase advisor finding,
+  whether a Vercel Owner's membership is confirmed, the membership status of a Cloudflare member, the membership
+  status or organization roles of a MongoDB Atlas user, the severity of an Azure DevOps security alert, and the rules
+  of an Azure network security group. A
+  Cloudflare zone listed without a status is now checked like any other active zone.
 - The Google Cloud firewall tests (no public SSH, RDP or other ports) now look for firewall policies. After the
   update they can turn from passed to insufficient evidence: where a firewall policy is attached, because the rules
   inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the

@@ -1685,6 +1685,7 @@
   "testSettingNotSet": "impostazione del test non configurata",
   "overlappingTestSettings": "impostazioni del test sovrapposte",
   "noPeopleRoster": "nessun elenco del personale da un sistema HR",
+  "notStated": "la fonte non ha fornito informazioni sufficienti per decidere",
   "selfReported": "Autodichiarato",
   "subject": "Soggetto",
   "selfReportedThroughTheAPIToken": "Autodichiarato tramite il token API",
