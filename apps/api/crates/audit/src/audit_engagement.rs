@@ -122,7 +122,14 @@ use selection_queries::{
 use types::is_false;
 
 const PAGE_SIZE: usize = 50;
+/// Most linked records in one register form or one period preview.
 pub const MAX_SELECTIONS: usize = 50;
+/// Most records one engagement pins: room for every control of two frameworks with their evidence,
+/// while a full engagement's handoff package stays below `handoff::MAX_DOWNLOAD_BYTES`.
+pub const MAX_ENGAGEMENT_RECORDS: usize = 300;
+/// Largest request that creates an engagement or adds evidence to it: the form's own text and
+/// `MAX_ENGAGEMENT_RECORDS` records, each at most an ID of 256 characters, a digest and their keys.
+pub const EVIDENCE_BODY_LIMIT: usize = crate::limits::BODY_LIMIT + MAX_ENGAGEMENT_RECORDS * 512;
 const SCOPE: &str = concat!(
     "e.workspace_id = $1 AND ($2 OR (",
     team_open!(e),

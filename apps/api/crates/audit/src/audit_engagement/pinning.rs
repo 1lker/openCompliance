@@ -210,7 +210,7 @@ pub(super) async fn check_digest(
     }
 }
 
-/// Every record the engagement pins and counts toward `MAX_SELECTIONS`: its evidence selections,
+/// Every record the engagement pins and counts toward `MAX_ENGAGEMENT_RECORDS`: its evidence selections,
 /// statement, GitHub window, vendors, document versions, policies, program scope entries and risks.
 pub(super) async fn pinned_records(
     connection: &mut PgConnection,

@@ -151,7 +151,7 @@ When creating an audit engagement, an operator can attach one saved Statement of
 
 New statements freeze the framework citations and receipt links of each selected control revision. The handoff includes a frozen link only when the engagement also selects the same check ID and receipt digest. Statements created before snapshot capture retain their historical export shape.
 
-An operator can also select a retained Prowler finding by control ID, control revision, and attachment ID. Its observation date must fall within the engagement period in UTC. The selection counts toward the shared 50-item limit. The assigned reviewer receives the saved scanner projection, including the source digest and reported coverage. Later source edits leave that handoff stable. The original report stays with its custodian for offline verification.
+An operator can also select a retained Prowler finding by control ID, control revision, and attachment ID. Its observation date must fall within the engagement period in UTC. The selection counts toward the shared 300-item limit. The assigned reviewer receives the saved scanner projection, including the source digest and reported coverage. Later source edits leave that handoff stable. The original report stays with its custodian for offline verification.
 
 ## Policy library
 

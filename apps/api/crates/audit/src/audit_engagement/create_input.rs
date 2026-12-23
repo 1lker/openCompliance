@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    AuditSelection, EngagementActor, MAX_SELECTIONS,
+    AuditSelection, EngagementActor, MAX_ENGAGEMENT_RECORDS,
     assurance::{self, AssuranceType},
     document_versions, export_restrictions, github_window_sample, governance_records,
     manual_evidence, period, policies, policy_rosters, prowler, team,
@@ -36,10 +36,10 @@ pub struct CreateAuditEngagement {
     pub(super) access_ends_on: NaiveDate,
     /// Selected check revisions and external reports.
     pub(super) selections: Vec<AuditSelection>,
-    /// Manual metadata selections share the 50-item limit with selections.
+    /// Manual metadata selections share the 300-item limit with selections.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
-    /// Retained Prowler results, selected by exact control revision and included in the shared 50-item limit.
+    /// Retained Prowler results, selected by exact control revision and included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) prowler_evidence_selections: Vec<prowler::ProwlerEvidenceSelection>,
     /// Optional saved statement, counted as one selection.
@@ -47,20 +47,20 @@ pub struct CreateAuditEngagement {
     pub(super) applicability_statement_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) github_window_sample: Option<github_window_sample::PinGitHubWindowSample>,
-    /// Vendors the reviewer may read, included in the shared 50-item limit.
+    /// Vendors the reviewer may read, included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) vendor_ids: Vec<String>,
-    /// Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit.
+    /// Document versions pinned to controls, frozen with their digest and included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) document_version_selections: Vec<document_versions::DocumentVersionSelection>,
-    /// Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit.
+    /// Document versions uploaded on evidence requests, frozen with their digest and included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) evidence_request_upload_selections:
         Vec<document_versions::EvidenceRequestUploadSelection>,
-    /// Control register records pinned at their current revision, included in the shared 50-item limit.
+    /// Control register records pinned at their current revision, included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) control_ids: Vec<String>,
-    /// Risk register records pinned at their current revision, included in the shared 50-item limit.
+    /// Risk register records pinned at their current revision, included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) risk_ids: Vec<String>,
     /// Omitted for an unspecified type, which keeps a period like engagements recorded before
@@ -73,31 +73,31 @@ pub struct CreateAuditEngagement {
     /// A framework pack recorded in this workspace; it names the edition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) framework_pack: Option<assurance::FrameworkPackKey>,
-    /// Program scope entries of this workspace, included in the shared 50-item limit.
+    /// Program scope entries of this workspace, included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) scope_entry_ids: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) auditor_firm: Option<String>,
     /// Policies, each pinned to the published revisions in force on the as-of date or during the
-    /// period, and included in the shared 50-item limit.
+    /// period, and included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) policy_ids: Vec<String>,
-    /// Published policy revisions frozen immediately at selection, included in the shared 50-item limit.
+    /// Published policy revisions frozen immediately at selection, included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) policy_version_selections: Vec<policies::PolicyVersionSelection>,
-    /// Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 50-item limit.
+    /// Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) policy_roster_selections: Vec<policy_rosters::PolicyRosterSelection>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) governance_pins: Vec<governance_records::GovernancePin>,
-    /// Internal audits pinned at their current revision, included in the shared 50-item limit.
+    /// Internal audits pinned at their current revision, included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) internal_audit_ids: Vec<String>,
-    /// Management reviews pinned at their current revision, included in the shared 50-item limit.
+    /// Management reviews pinned at their current revision, included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) management_review_ids: Vec<String>,
     /// Nonconformities and corrective actions pinned at their current revision, included in the
-    /// shared 50-item limit.
+    /// shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) nonconformity_ids: Vec<String>,
     /// Record types restricted to redacted derivatives only in this engagement (default empty).
@@ -108,7 +108,7 @@ pub struct CreateAuditEngagement {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(super) iso27001_soa_version_id: Option<String>,
-    /// Frozen Risk Assessment Snapshot IDs, included in the shared 50-item limit.
+    /// Frozen Risk Assessment Snapshot IDs, included in the shared 300-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub(super) risk_snapshot_ids: Vec<String>,
@@ -153,7 +153,7 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
         || period_from.year() < 1
         || period_until.year() > 9999
         || total == 0
-        || total + input.scope_entry_ids.len() > MAX_SELECTIONS
+        || total + input.scope_entry_ids.len() > MAX_ENGAGEMENT_RECORDS
     {
         return Err(invalid());
     }

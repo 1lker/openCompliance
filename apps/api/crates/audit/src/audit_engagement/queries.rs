@@ -10,9 +10,9 @@ use sqlx::{FromRow, PgConnection};
 
 use super::{
     AuditEngagement, AuditEngagementDetail, AuditEngagementPage, AuditTarget, ENGAGEMENT_FIELDS,
-    ENGAGEMENT_STATE_SQL, EngagementFrameworkReadiness, EngagementListCounts, MAX_SELECTIONS,
-    PAGE_SIZE, PEOPLE_SQL, PinnedSelection, ReviewEvidenceKind, ReviewKindSummary, ReviewSummary,
-    SCOPE, applicability_statement,
+    ENGAGEMENT_STATE_SQL, EngagementFrameworkReadiness, EngagementListCounts,
+    MAX_ENGAGEMENT_RECORDS, PAGE_SIZE, PEOPLE_SQL, PinnedSelection, ReviewEvidenceKind,
+    ReviewKindSummary, ReviewSummary, SCOPE, applicability_statement,
     assurance::assurance_sql,
     controls, document_versions, engagement_in_scope, event, github_window_sample,
     governance_records, handoff, iso27001_soa, manual_evidence, named_selections,
@@ -482,7 +482,7 @@ pub async fn list(
         (status = 200, description = "Engagement metadata, selected evidence identifiers and retained Prowler projections", body = AuditEngagementDetail),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 422, description = "The engagement exceeds 50 selections", body = ApiError),
+        (status = 422, description = "The engagement exceeds 300 selections", body = ApiError),
         (status = 500, description = "Engagement or selected statement could not be read", body = ApiError)
     )
 )]
@@ -494,8 +494,13 @@ pub async fn read(
 ) -> Result<Json<AuditEngagementDetail>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let mut selections =
-        named_selections(&mut tx, &member, &engagement, (MAX_SELECTIONS + 1) as i64).await?;
+    let mut selections = named_selections(
+        &mut tx,
+        &member,
+        &engagement,
+        (MAX_ENGAGEMENT_RECORDS + 1) as i64,
+    )
+    .await?;
     let manual_evidence_selections = manual_evidence::pinned(&mut tx, &engagement).await?;
     let mut prowler_evidence = prowler::named(&mut tx, &engagement).await?;
     let mut applicability_statement =
@@ -505,7 +510,7 @@ pub async fn read(
         &mut tx,
         &member.workspace_id,
         &id,
-        (MAX_SELECTIONS + 1) as i64,
+        (MAX_ENGAGEMENT_RECORDS + 1) as i64,
     )
     .await?;
     let mut document_versions =
@@ -518,7 +523,7 @@ pub async fn read(
         &mut tx,
         &engagement.workspace_id,
         &engagement.id,
-        MAX_SELECTIONS,
+        MAX_ENGAGEMENT_RECORDS,
     )
     .await?;
     let mut internal_audits =
@@ -588,7 +593,7 @@ pub async fn read(
         + usize::from(iso27001_soa.is_some())
         + risk_snapshots.len()
         + engagement.scope_entries.as_ref().map_or(0, Vec::len)
-        > MAX_SELECTIONS
+        > MAX_ENGAGEMENT_RECORDS
     {
         return Err(handoff::too_large());
     }

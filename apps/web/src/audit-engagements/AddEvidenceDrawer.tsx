@@ -152,7 +152,7 @@ type LabeledSelection = { id: string; label: string };
 
 /**
  * Mounted only when the engagement still has remaining slot capacity or already has pending
- * snapshot selections, avoiding unnecessary `/api/program/risks/snapshots` reads at 50/50.
+ * snapshot selections, avoiding unnecessary `/api/program/risks/snapshots` reads when it is full.
  */
 function Iso27001RiskSnapshotSelector({
   access,

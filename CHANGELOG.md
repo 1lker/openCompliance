@@ -12,6 +12,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
   working as before ([Several accounts in one workspace](docs/connectors/aws-account-setup.md#several-accounts-in-one-workspace)).
   Upgrade applies migration `0588_aws_accounts`.
+- An audit engagement holds up to 300 records instead of 50, so the 93 controls of ISO 27001 Annex A or a whole
+  control register fit in one audit. Long lists in an engagement are shown 50 at a time, controls by title.
 - A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
 - A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
   scheduled run.

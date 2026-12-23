@@ -23,7 +23,7 @@ import {
   isRecord,
   isTimestamp,
 } from "../shared/decoders";
-import { SELECTION_LIST_MAX } from "../shared/limits";
+import { ENGAGEMENT_RECORDS_MAX } from "../shared/limits";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
 import { fetchJson, parseErrorResponse } from "./http";
 import { decodeSelectedRisks } from "./riskTransport";
@@ -541,7 +541,7 @@ export async function getAuditEngagement(
     || !payload.selections.every(isPinnedSelection)
     || (payload.manualEvidenceSelections !== undefined
       && (!Array.isArray(payload.manualEvidenceSelections)
-        || payload.selections.length + payload.manualEvidenceSelections.length > SELECTION_LIST_MAX
+        || payload.selections.length + payload.manualEvidenceSelections.length > ENGAGEMENT_RECORDS_MAX
         || !payload.manualEvidenceSelections.every(isPinnedManualEvidence)))
     || (payload.reviewers !== undefined
       && (!Array.isArray(payload.reviewers) || !payload.reviewers.every(isEngagementReviewer)))) {
@@ -595,7 +595,7 @@ export async function getAuditEngagement(
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
     + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample))
     + Number(iso27001Soa !== undefined) + riskSnapshots.length
-    + (documentVersions?.length ?? 0) + (controls?.length ?? 0) > SELECTION_LIST_MAX) throw new ControlScopeError();
+    + (documentVersions?.length ?? 0) + (controls?.length ?? 0) > ENGAGEMENT_RECORDS_MAX) throw new ControlScopeError();
   const seenProwler = new Set<string>();
   const prowlerEvidence = selectedProwler?.map((item: unknown) => {
     if (!isRecord(item) || !isProgramRecordId(item.controlId)) throw new ControlScopeError();

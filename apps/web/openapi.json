@@ -4252,7 +4252,7 @@
             }
           },
           "422": {
-            "description": "The engagement exceeds 50 selections",
+            "description": "The engagement exceeds 300 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -4547,7 +4547,7 @@
             }
           },
           "409": {
-            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 50 pinned records (audit_selection_limit)",
+            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5366,7 +5366,7 @@
             }
           },
           "409": {
-            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records",
+            "description": "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 300 records",
             "content": {
               "application/json": {
                 "schema": {
@@ -5565,7 +5565,7 @@
             }
           },
           "422": {
-            "description": "Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events",
+            "description": "Handoff exceeds 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events",
             "content": {
               "application/json": {
                 "schema": {
@@ -6874,7 +6874,7 @@
             }
           },
           "409": {
-            "description": "SoA version is a draft, engagement is closed/revoked, selection already has feedback, or engagement exceeds 50 selections",
+            "description": "SoA version is a draft, engagement is closed/revoked, selection already has feedback, or engagement exceeds 300 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -10394,7 +10394,7 @@
             }
           },
           "409": {
-            "description": "Engagement is closed/revoked or would exceed 50 selections",
+            "description": "Engagement is closed/revoked or would exceed 300 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -123199,21 +123199,21 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Control register records pinned at their current revision, included in the shared 50-item limit."
+                "description": "Control register records pinned at their current revision, included in the shared 300-item limit."
               },
               "documentVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/DocumentVersionSelection"
                 },
-                "description": "Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit."
+                "description": "Document versions pinned to controls, frozen with their digest and included in the shared 300-item limit."
               },
               "evidenceRequestUploadSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/EvidenceRequestUploadSelection"
                 },
-                "description": "Document versions uploaded on evidence requests, frozen with their digest and included in the shared 50-item limit."
+                "description": "Document versions uploaded on evidence requests, frozen with their digest and included in the shared 300-item limit."
               },
               "frameworkPack": {
                 "oneOf": [
@@ -123247,7 +123247,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Internal audits pinned at their current revision, included in the shared 50-item limit."
+                "description": "Internal audits pinned at their current revision, included in the shared 300-item limit."
               },
               "iso27001SoaVersionId": {
                 "type": [
@@ -123261,21 +123261,21 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Management reviews pinned at their current revision, included in the shared 50-item limit."
+                "description": "Management reviews pinned at their current revision, included in the shared 300-item limit."
               },
               "manualEvidenceSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/ManualEvidenceSelection"
                 },
-                "description": "Manual metadata selections share the 50-item limit with selections."
+                "description": "Manual metadata selections share the 300-item limit with selections."
               },
               "nonconformityIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 50-item limit."
+                "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 300-item limit."
               },
               "periodFrom": {
                 "type": [
@@ -123298,28 +123298,28 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Policies, each pinned to the published revisions in force on the as-of date or during the\nperiod, and included in the shared 50-item limit."
+                "description": "Policies, each pinned to the published revisions in force on the as-of date or during the\nperiod, and included in the shared 300-item limit."
               },
               "policyRosterSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/PolicyRosterSelection"
                 },
-                "description": "Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 50-item limit."
+                "description": "Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 300-item limit."
               },
               "policyVersionSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/PolicyVersionSelection"
                 },
-                "description": "Published policy revisions frozen immediately at selection, included in the shared 50-item limit."
+                "description": "Published policy revisions frozen immediately at selection, included in the shared 300-item limit."
               },
               "prowlerEvidenceSelections": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/ProwlerEvidenceSelection"
                 },
-                "description": "Retained Prowler results, selected by exact control revision and included in the shared 50-item limit."
+                "description": "Retained Prowler results, selected by exact control revision and included in the shared 300-item limit."
               },
               "requestId": {
                 "type": "string"
@@ -123343,21 +123343,21 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Risk register records pinned at their current revision, included in the shared 50-item limit."
+                "description": "Risk register records pinned at their current revision, included in the shared 300-item limit."
               },
               "riskSnapshotIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Frozen Risk Assessment Snapshot IDs, included in the shared 50-item limit."
+                "description": "Frozen Risk Assessment Snapshot IDs, included in the shared 300-item limit."
               },
               "scopeEntryIds": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Program scope entries of this workspace, included in the shared 50-item limit."
+                "description": "Program scope entries of this workspace, included in the shared 300-item limit."
               },
               "selections": {
                 "type": "array",
@@ -123375,7 +123375,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Vendors the reviewer may read, included in the shared 50-item limit."
+                "description": "Vendors the reviewer may read, included in the shared 300-item limit."
               }
             }
           }

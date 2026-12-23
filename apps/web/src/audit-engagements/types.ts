@@ -191,7 +191,7 @@ export type ParsedEngagementParams = EngagementListParams & {
 };
 
 /** Most selections one engagement can pin; the API refuses more. */
-export { SELECTION_LIST_MAX as MAX_ENGAGEMENT_SELECTIONS } from "../shared/limits";
+export { ENGAGEMENT_RECORDS_MAX as MAX_ENGAGEMENT_SELECTIONS } from "../shared/limits";
 
 export type RestrictedExportClass = components["schemas"]["RestrictedExportClass"];
 export type RedactionSummary = components["schemas"]["RedactionSummary"];

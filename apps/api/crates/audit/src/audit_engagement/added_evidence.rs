@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
+    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_ENGAGEMENT_RECORDS,
     applicability_statement, controls,
     document_versions::{self, DocumentVersionSelection, EvidenceRequestUploadSelection},
     engagement_in_scope, event, governance_records,
@@ -132,7 +132,7 @@ impl AddEngagementEvidence {
             + management_review_ids.len()
             + nonconformity_ids.len();
         if total == 0
-            || total > MAX_SELECTIONS
+            || total > MAX_ENGAGEMENT_RECORDS
             || self.selections.iter().any(|selection| !selection.valid())
             || self.selections.windows(2).any(|pair| pair[0] == pair[1])
             || self
@@ -260,7 +260,7 @@ async fn holds_request_upload(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, role or actor binding refused", body = ApiError),
         (status = 404, description = "The engagement or selected applicability statement is unavailable in this scope", body = ApiError),
-        (status = 409, description = "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 50 records", body = period::CreateConflict),
+        (status = 409, description = "An item is unavailable in this scope or falls outside the engagement's period (selection_unavailable, listed in refused), an item was tombstoned under retention (evidence_tombstoned), the engagement is completed or revoked, or it would hold more than 300 records", body = period::CreateConflict),
         (status = 500, description = "The evidence could not be added", body = ApiError)
     )
 )]
@@ -523,7 +523,7 @@ pub async fn add(
         + internal_audit_ids.len()
         + management_review_ids.len()
         + nonconformity_ids.len();
-    if pinned_records(&mut tx, &engagement).await? + new_total > MAX_SELECTIONS {
+    if pinned_records(&mut tx, &engagement).await? + new_total > MAX_ENGAGEMENT_RECORDS {
         return Err(conflict(ErrorCode::AuditSelectionLimit));
     }
     let records = selections

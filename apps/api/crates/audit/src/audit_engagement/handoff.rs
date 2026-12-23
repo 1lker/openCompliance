@@ -18,7 +18,7 @@ use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
+    AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_ENGAGEMENT_RECORDS,
     applicability_statement, assurance::AssuranceChange, controls, document_versions,
     engagement_in_scope, event, feedback, github_window_sample, governance_records, iso27001_soa,
     manual_evidence, policies, policy_rosters, populations, prowler, receipt_error, requests,
@@ -464,7 +464,7 @@ async fn collect_handoff(
         tx,
         &member.workspace_id,
         &engagement.id,
-        Some(MAX_SELECTIONS as i64 + 1),
+        Some(MAX_ENGAGEMENT_RECORDS as i64 + 1),
     )
     .await?;
     let manual_selections = manual_evidence::selections(tx, &engagement).await?;
@@ -480,7 +480,7 @@ async fn collect_handoff(
         tx,
         &engagement.workspace_id,
         &engagement.id,
-        MAX_SELECTIONS,
+        MAX_ENGAGEMENT_RECORDS,
     )
     .await?;
     let mut internal_audits = governance_records::selected_internal_audits(tx, &engagement).await?;
@@ -517,7 +517,7 @@ async fn collect_handoff(
         + usize::from(iso27001_soa.is_some())
         + risk_snapshots.len()
         + scope_entry_count
-        > MAX_SELECTIONS
+        > MAX_ENGAGEMENT_RECORDS
     {
         return Err(too_large());
     }
@@ -1117,7 +1117,7 @@ async fn collect_handoff(
         (status = 200, description = "Read-only preview of what exporting the handoff package includes, omits, or blocks on", body = HandoffPreview),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 422, description = "Handoff exceeds 50 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events", body = ApiError),
+        (status = 422, description = "Handoff exceeds 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, or 1,000 feedback events", body = ApiError),
         (status = 500, description = "Handoff preview or selected evidence unavailable", body = ApiError)
     )
 )]
