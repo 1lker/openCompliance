@@ -6,8 +6,8 @@ use utoipa::ToSchema;
 use crate::{
     access::{DEMO_WORKSPACE, Member},
     connector_contract::{
-        CoverageReason, CoverageState, OVERLAPPING_SETTINGS_SQL, Provider, UNSET_SETTINGS_SQL,
-        health::HealthState,
+        CoverageReason, CoverageState, ENTERED_SETTINGS_SQL, OVERLAPPING_SETTINGS_SQL, Provider,
+        UNSET_SETTINGS_SQL, health::HealthState,
     },
 };
 
@@ -223,6 +223,10 @@ pub(crate) struct CheckSource {
     /// coverage reasons.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     overlapping_settings: Vec<String>,
+    /// Labels of the settings a pass rests on although the source does not report their value:
+    /// they were entered in the workspace and are not checked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    entered_settings: Vec<String>,
     /// Latest recorded connection health of the provider; null when none is recorded.
     #[schema(required = true)]
     health: Option<HealthState>,
@@ -568,6 +572,7 @@ async fn read_scoped(
                    'coverageReasons', to_jsonb(record.coverage_reasons),
                    'unsetSettings', to_jsonb({unset_settings}),
                    'overlappingSettings', to_jsonb({overlapping_settings}),
+                   'enteredSettings', to_jsonb({entered_settings}),
                    'health', (
                        SELECT health.state FROM connector_health_events health
                        WHERE health.workspace_id = checks.workspace_id
@@ -598,6 +603,7 @@ async fn read_scoped(
         "#,
         unset_settings = UNSET_SETTINGS_SQL,
         overlapping_settings = OVERLAPPING_SETTINGS_SQL,
+        entered_settings = ENTERED_SETTINGS_SQL,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
     )))
@@ -612,16 +618,12 @@ async fn read_scoped(
 /// Evidence count the latest live result across those scopes. Retention
 /// maintains these pointers independently of the webhook watermark. A test the
 /// workspace does not follow (`test_rule_needed`: its active frameworks do not
-/// need it) has no current result, and neither has a pass that no longer counts ([`pass_lapsed`]).
+/// need it) has no current result, and neither has a result that no longer counts
+/// ([`result_counts`]).
 /// The rule is the same for every reader, so an auditor never reads a higher figure than the
 /// operator.
 fn latest_runs() -> String {
-    let lapsed = pass_lapsed(
-        "$1",
-        "head.provider",
-        "run.checked_at",
-        "statement_timestamp()",
-    );
+    let counts = result_counts("$1", "head.provider", "run.status::text", "run.checked_at");
     format!(
         "latest_run AS MATERIALIZED (
          SELECT head.check_id FROM (
@@ -632,7 +634,7 @@ fn latest_runs() -> String {
          ) head
          JOIN checks run ON (run.workspace_id, run.id) = ($1, head.check_id)
          WHERE test_rule_needed($1, head.provider, head.rule_id)
-           AND NOT (run.status = 'passed' AND {lapsed})
+           AND {counts}
      )"
     )
 }
@@ -642,32 +644,39 @@ fn latest_runs() -> String {
 /// again.
 pub const PASS_COUNTS_DAYS: i32 = 8;
 
-/// SQL: whether a connector's pass read at `checked_at` no longer counts at `at` (all
-/// expressions): it is older than [`PASS_COUNTS_DAYS`] or its source is gone
-/// ([`source_disconnected_at`]).
-pub fn pass_lapsed(workspace: &str, provider: &str, checked_at: &str, at: &str) -> String {
-    let disconnected = source_disconnected_at(workspace, provider, checked_at, at);
-    format!("({checked_at} < {at} - make_interval(days => {PASS_COUNTS_DAYS}) OR {disconnected})")
+/// SQL: whether a connector's `result` (as text) read at `checked_at` counts now, all of them
+/// expressions. The one rule every screen, total and export reads: a failure and insufficient
+/// evidence count until a later run replaces them; a pass counts for [`PASS_COUNTS_DAYS`] and only
+/// while no member has disconnected its source, turned it off or removed its settings since.
+pub fn result_counts(workspace: &str, provider: &str, result: &str, checked_at: &str) -> String {
+    result_counts_at(
+        workspace,
+        provider,
+        result,
+        checked_at,
+        "statement_timestamp()",
+    )
 }
 
-/// SQL: whether, by `at`, a member had disconnected `provider` of workspace `workspace`, or had
-/// removed its saved settings since the result read at `checked_at` (all expressions). A pass
-/// does not outlive the connection it was read from: nothing can confirm it any more. False
-/// without a provider, as for a rule a script reports.
-pub fn source_disconnected_at(
+/// SQL: [`result_counts`] as of the moment `at`, for a figure of a past day.
+pub fn result_counts_at(
     workspace: &str,
     provider: &str,
+    result: &str,
     checked_at: &str,
     at: &str,
 ) -> String {
     format!(
-        "(COALESCE(connector_disconnected_at({workspace}, {provider}) <= {at}, FALSE)
-          OR EXISTS (
-              SELECT 1 FROM connector_settings_removals removal
-              WHERE removal.workspace_id = {workspace} AND removal.provider = {provider}
-                AND removal.removed_at >= {checked_at} AND removal.removed_at <= {at}
-          ))"
+        "connector_result_counts({workspace}, {provider}, {result}, {checked_at}, {at}, \
+         {PASS_COUNTS_DAYS})"
     )
+}
+
+/// SQL: whether, at `at`, the source a result was read from at `checked_at` is gone (all
+/// expressions): the part of [`result_counts`] for a custom rule, whose own cadence says how long
+/// its results count.
+pub fn source_gone(workspace: &str, provider: &str, checked_at: &str, at: &str) -> String {
+    format!("connector_source_gone({workspace}, {provider}, {checked_at}, {at})")
 }
 
 /// SQL condition: the check is the current result of what it checked. A connector check is one

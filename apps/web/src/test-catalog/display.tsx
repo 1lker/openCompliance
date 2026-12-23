@@ -42,6 +42,12 @@ function overlappingSettingsText(overlappingSettings?: readonly string[]): strin
   });
 }
 
+/** What a pass rests on that its source does not report: a value entered in the workspace, which nothing checks. */
+export function enteredSettingsText(enteredSettings?: readonly string[]): string | undefined {
+  if (!enteredSettings?.length) return undefined;
+  return translate("tests.enteredSettings", { settings: new Intl.ListFormat(i18n.language).format(enteredSettings) });
+}
+
 /**
  * The words of the link to a test's source: "Connect" while the source is not connected, so the link names the step the
  * Connection fact and the empty Runs tab ask for, and the source's own "Open" label once it is.
@@ -118,8 +124,9 @@ export function featureOffReason(ruleId: string): string | undefined {
   return key ? translate(key) : undefined;
 }
 
-/** Why one recorded run could not decide, shared between the test peek and the test record runs table. */
-export function runInsufficientReason(run: TestRun, ruleId?: string): string | undefined {
+/** Why one recorded run could not decide, or the unchecked value its pass rests on, shared between the test peek and the test record runs table. */
+export function runReason(run: TestRun, ruleId?: string): string | undefined {
+  if (run.result === "passed") return enteredSettingsText(run.enteredSettings);
   if (run.result !== "insufficient_evidence") return undefined;
   if (run.coverageReasons.length > 0) {
     return reasonText(run.coverageReasons, run.unsetSettings, run.overlappingSettings);
@@ -148,13 +155,17 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
   ruleKnown?: boolean;
   ruleId?: string;
 }) {
-  const reason = scopeReason(scope, ruleId);
-  if (resultInHeading && !showTarget && !reason && (!ruleKnown || scope.versionKnown)) return null;
+  const reason = scopeReason(scope, ruleId) ?? (scope.lapsed ? undefined : enteredSettingsText(scope.enteredSettings));
+  // No heading says that a result no longer counts, so its row does.
+  const headingSays = resultInHeading && !scope.lapsed;
+  if (headingSays && !showTarget && !reason && (!ruleKnown || scope.versionKnown)) return null;
   return (
     <TightStack>
-      {(!resultInHeading || showTarget) && (
+      {(!headingSays || showTarget) && (
         <InlineRow>
-          {!resultInHeading && <CheckResultBadge result={scope.result} />}
+          {!headingSays && (scope.lapsed
+            ? <Text color="secondary">{translate("tests.noCurrentResult")}</Text>
+            : <CheckResultBadge result={scope.result} />)}
           {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
         </InlineRow>
       )}
@@ -189,10 +200,14 @@ export function disabledReason(entry: TestCatalogEntry): string {
 
 /**
  * Why a test's latest result could not decide, in the words its peek uses: the reason of the first scope that
- * recorded insufficient evidence, or nothing when the test decided.
+ * recorded insufficient evidence. For a pass, the unchecked value it rests on. Nothing otherwise.
  */
-export function undecidedReason(entry: TestCatalogEntry): string | undefined {
-  if (testEntryResult(entry) !== "insufficient_evidence") return undefined;
+export function resultReason(entry: TestCatalogEntry): string | undefined {
+  const result = testEntryResult(entry);
+  if (result === "passed") {
+    return enteredSettingsText([...new Set(entry.scopes.filter((scope) => !scope.lapsed).flatMap((scope) => scope.enteredSettings ?? []))]);
+  }
+  if (result !== "insufficient_evidence") return undefined;
   for (const scope of entry.scopes) {
     if (scope.result !== "insufficient_evidence") continue;
     const reason = scopeReason(scope, entry.ruleId);
@@ -245,6 +260,10 @@ export function EntryState({
           ruleId={entry.ruleId}
         />
       ))}
+      {/* The peek's result card says this in its own words. */}
+      {!singleResultInHeading && testEntryLapsed(entry) && (
+        <Text>{t("tests.resultLapsed", { provider: providerDisplay[entry.provider].label })}</Text>
+      )}
     </TightStack>
   );
 }
@@ -280,15 +299,23 @@ const RESULT_PRIORITY: readonly CheckResult[] = ["failed", "insufficient_evidenc
 /**
  * The latest result a test counts under: the worst of its scopes' latest results, or not run while its connected source
  * has recorded none. A test whose source is no longer connected keeps a recorded failure or insufficient evidence, so
- * neither hides behind Disabled, but nothing else it recorded counts: no current run proves a pass. Null when the test counts under no result.
+ * neither hides behind Disabled, but nothing else it recorded counts: no current run proves a pass. A lapsed result
+ * counts nowhere, as on the server. Null when the test counts under no result.
  */
 export function testEntryResult(entry: TestCatalogEntry): CheckResult | null {
   const disabled = entry.state === "disabled";
   if (entry.scopes.length === 0) return disabled ? null : "not_run";
   if (entry.state === "never_run") return "not_run";
-  const worst = RESULT_PRIORITY.find((candidate) => entry.scopes.some((scope) => scope.result === candidate)) ?? "not_run";
+  const counted = entry.scopes.filter((scope) => !scope.lapsed);
+  if (counted.length === 0) return null;
+  const worst = RESULT_PRIORITY.find((candidate) => counted.some((scope) => scope.result === candidate)) ?? "not_run";
   if (disabled && worst !== "failed" && worst !== "insufficient_evidence") return null;
   return worst;
+}
+
+/** Whether a connected test has only results that no longer count, so it needs a new run. */
+export function testEntryLapsed(entry: TestCatalogEntry): boolean {
+  return !testEntryDisabled(entry) && testEntryResult(entry) === null;
 }
 
 /** Whether a test's source is not connected. */
@@ -345,7 +372,7 @@ export function oldestCountedRun(entries: readonly TestCatalogEntry[], reviewer 
   return entries
     .filter((entry) => !testEntryNotNeeded(entry, reviewer) && COUNTED_RESULTS.some((result) =>
       result !== "not_run" && result === testEntryResult(entry)))
-    .flatMap((entry) => entry.scopes.map((scope) => scope.checkedAt))
+    .flatMap((entry) => entry.scopes.filter((scope) => !scope.lapsed).map((scope) => scope.checkedAt))
     .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
 }
 
@@ -364,6 +391,7 @@ export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatal
   if (testEntryNotNeeded(entry, reviewer)) return <Text color="secondary">{t("tests.notCounted")}</Text>;
   const result = testEntryResult(entry);
   if (result) return <CheckResultBadge result={result} />;
+  if (testEntryLapsed(entry)) return <Text color="secondary">{t("tests.noCurrentResult")}</Text>;
   return reviewer && entry.scopes.length === 0
     ? <Text color="secondary">{t("tests.sharedEvidence")}</Text>
     : <LifecycleText kind="test" state="disabled" />;

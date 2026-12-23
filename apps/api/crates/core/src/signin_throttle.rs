@@ -66,6 +66,22 @@ const RESET_MEMBER_DAY_LIMIT: u32 = 10;
 /// one address from starting sign-ins without end, not people from signing in.
 const PROVIDER_START_LIMIT: u32 = 300;
 
+const FORM_HOUR: Duration = Duration::from_secs(60 * 60);
+const FORM_DAY: Duration = Duration::from_secs(24 * 60 * 60);
+/// Most visitors of public forms counted at once in each window. The oldest count goes first, and
+/// the workspace's own limit still holds.
+const MAX_FORM_VISITORS: usize = 65_536;
+
+/// How often one address may send one public form of a workspace.
+#[derive(Clone, Copy, Debug)]
+pub struct FormShare {
+    pub per_hour: u32,
+    pub per_day: u32,
+}
+
+/// The address (an IPv6 /64 is one), the workspace and the form.
+type FormVisitor = (IpAddr, String, &'static str);
+
 /// Prefix grouping applies to registration and to asking for password reset links. Preserve
 /// IPv4-mapped address handling.
 fn signup_source(source: IpAddr) -> IpAddr {
@@ -443,6 +459,17 @@ where
         }
     }
 
+    /// Forgets the oldest buckets until a new `key` fits within [`MAX_FORM_VISITORS`].
+    fn make_room(&mut self, key: &K, window: Duration, now: Instant) {
+        self.prune_expired(window, now);
+        while self.buckets.len() >= MAX_FORM_VISITORS && !self.buckets.contains_key(key) {
+            let Some((_, oldest)) = self.expiry.pop_front() else {
+                break;
+            };
+            self.buckets.remove(&oldest);
+        }
+    }
+
     fn bump(&mut self, key: K, window: Duration, now: Instant) -> &mut Bucket {
         self.prune_expired(window, now);
         match self.buckets.entry(key) {
@@ -495,6 +522,8 @@ struct State {
     provider_sources: BucketTable<IpAddr>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
+    form_hours: BucketTable<FormVisitor>,
+    form_days: BucketTable<FormVisitor>,
     members: BucketTable<MemberTarget>,
 }
 
@@ -549,6 +578,62 @@ impl SignInThrottle {
     /// untrusted callers cannot spoof their source address.
     pub fn source_ip(&self, peer: PeerAddr, headers: &HeaderMap) -> IpAddr {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
+    }
+
+    /// The address a visitor's own share of a public form is counted under, or `None` when it
+    /// cannot be told. Only a public address can be a visitor's: any other one is a proxy's, and
+    /// people who share a proxy must never share one small limit.
+    ///
+    /// A public peer that is no known proxy is the visitor. Anything else is a proxy, listed in
+    /// `OPEN_COMPLIANCE_TRUSTED_PROXY_IPS` or not, so `X-Forwarded-For` is read from its end, where
+    /// the nearest proxy wrote, past every known proxy. What a visitor put in front is never
+    /// reached. The address only ever narrows a shared limit to one visitor: use
+    /// [`Self::source_ip`] for anything that a forged address could open.
+    pub fn visitor_source(&self, peer: PeerAddr, headers: &HeaderMap) -> Option<IpAddr> {
+        let proxies = &self.settings.trusted_proxies;
+        let public = |ip: IpAddr| !crate::net_guard::is_non_public_ip(ip);
+        let peer_ip = canonical_ip(peer.0?.ip());
+        if public(peer_ip) && !is_trusted(peer_ip, proxies) {
+            return Some(peer_ip);
+        }
+        for value in headers.get_all("x-forwarded-for").iter().rev() {
+            for hop in value.to_str().ok()?.rsplit(',') {
+                let ip = canonical_ip(hop.trim().parse().ok()?);
+                if !is_trusted(ip, proxies) {
+                    return Some(ip).filter(|ip| public(*ip));
+                }
+            }
+        }
+        None
+    }
+
+    /// Counts one public form sent from `source` and refuses it once that address has had its
+    /// share for the hour or the day. One refused for the hour is not counted against the day.
+    pub fn admit_public_form(
+        &self,
+        source: IpAddr,
+        workspace: &str,
+        form: &'static str,
+        share: FormShare,
+    ) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let key = (counted_source(source), workspace.to_owned(), form);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        state.form_hours.make_room(&key, FORM_HOUR, now);
+        let hour = state.form_hours.bump(key.clone(), FORM_HOUR, now);
+        if hour.failures > share.per_hour {
+            return Err(crate::access::ended::rate_limited_error(
+                hour.remaining_seconds(FORM_HOUR, now).unwrap_or(1),
+            ));
+        }
+        state.form_days.make_room(&key, FORM_DAY, now);
+        let day = state.form_days.bump(key, FORM_DAY, now);
+        if day.failures > share.per_day {
+            return Err(crate::access::ended::rate_limited_error(
+                day.remaining_seconds(FORM_DAY, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
     }
 
     pub fn admit_signup_policy(&self, source: IpAddr) -> Result<(), crate::AppError> {
@@ -1179,6 +1264,65 @@ mod tests {
             resolve_source_ip(Some(proxy_peer), &headers_with_xff(&["garbage"]), &proxies),
             IpAddr::V4(Ipv4Addr::new(172, 18, 0, 3))
         );
+
+        // A visitor's own share. A public caller is itself, whatever it claims. Behind a proxy,
+        // listed or not, it is the last entry past the known proxies, never one the visitor put in
+        // front. An entry that is no public address is an inner proxy's or an office network's, so
+        // no address is told and nobody shares a small limit with strangers.
+        let unknown = SignInThrottle::default();
+        let known = SignInThrottle::new(Settings {
+            trusted_proxies: [proxies, vec![IpNetwork::parse("9.9.9.0/24").unwrap()]].concat(),
+            ..Settings::default()
+        });
+        let public_peer = SocketAddr::from(([8, 8, 8, 8], 43210));
+        for (throttle, peer, header, visitor) in [
+            (&unknown, public_peer, "1.1.1.1", Some("8.8.8.8")),
+            (&unknown, proxy_peer, "1.1.1.1, 8.8.4.4", Some("8.8.4.4")),
+            (&unknown, proxy_peer, "garbage, 8.8.4.4", Some("8.8.4.4")),
+            (&unknown, proxy_peer, "8.8.4.4, 10.0.0.7", None),
+            (&unknown, proxy_peer, "8.8.4.4, fd00::7", None),
+            (&unknown, proxy_peer, "garbage", None),
+            (&known, proxy_peer, "8.8.4.4, 172.18.0.9", Some("8.8.4.4")),
+            (&known, proxy_peer, "garbage, 8.8.4.4", Some("8.8.4.4")),
+            (&known, proxy_peer, "8.8.4.4, 9.9.9.9", Some("8.8.4.4")),
+            (&known, proxy_peer, "8.8.4.4, 10.0.0.7", None),
+            (&known, proxy_peer, "172.18.0.9", None),
+            (
+                &known,
+                proxy_peer,
+                "2606:4700:0:1::5",
+                Some("2606:4700:0:1::5"),
+            ),
+        ] {
+            assert_eq!(
+                throttle
+                    .visitor_source(PeerAddr(Some(peer)), &headers_with_xff(&[header]))
+                    .map(|ip| ip.to_string())
+                    .as_deref(),
+                visitor,
+                "{peer} {header}"
+            );
+        }
+        assert_eq!(
+            unknown.visitor_source(PeerAddr(Some(proxy_peer)), &headers_with_xff(&[])),
+            None
+        );
+
+        // One subscriber's IPv6 /64 is one visitor, and each workspace and form counts alone.
+        let share = FormShare {
+            per_hour: 1,
+            per_day: 9,
+        };
+        let sent = |address: &str, workspace: &str, form: &'static str| {
+            unknown
+                .admit_public_form(address.parse().unwrap(), workspace, form, share)
+                .is_ok()
+        };
+        assert!(sent("2606:4700:0:1::5", "one", "privacy"));
+        assert!(!sent("2606:4700:0:1:ffff::9", "one", "privacy"));
+        assert!(sent("2606:4700:0:2::5", "one", "privacy"));
+        assert!(sent("2606:4700:0:1::5", "two", "privacy"));
+        assert!(sent("2606:4700:0:1::5", "one", "questionnaire"));
     }
 
     #[test]

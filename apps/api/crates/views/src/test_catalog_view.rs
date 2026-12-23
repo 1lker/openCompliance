@@ -13,10 +13,10 @@ use utoipa::ToSchema;
 use crate::{
     access::Member,
     audit_engagement::team_open,
-    checks::CheckStatus,
+    checks::{CheckStatus, result_counts},
     connector_contract::{
-        CoverageReason, CoverageState, OVERLAPPING_SETTINGS_SQL, Provider, UNSET_SETTINGS_SQL,
-        github, health::HealthState,
+        CoverageReason, CoverageState, ENTERED_SETTINGS_SQL, OVERLAPPING_SETTINGS_SQL, Provider,
+        UNSET_SETTINGS_SQL, github, health::HealthState,
     },
     control_register::{
         LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE,
@@ -26,30 +26,18 @@ use crate::{
     test_catalog::{CatalogRule, DirectMappings, LibraryRule, RuleVersion, find},
 };
 
-/// Since when a member has had `provider` disconnected, or its saved settings removed with nothing
-/// read from it since; `None` while it is connected and when it never was.
-pub(crate) async fn disconnected_at(
+/// Since when a member has had `provider` stopped: disconnected, turned off or without the settings
+/// it needs; `None` while it runs.
+pub(crate) async fn stopped_at(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT COALESCE(connector_disconnected_at($1, $2), (
-             SELECT max(removal.removed_at) FROM connector_settings_removals removal
-             WHERE removal.workspace_id = $1 AND removal.provider = $2
-               AND NOT EXISTS (
-                   SELECT 1 FROM connector_check_records record
-                   JOIN checks ON (checks.workspace_id, checks.id)
-                       = (record.workspace_id, record.check_id)
-                   WHERE record.workspace_id = $1 AND record.provider = $2
-                     AND checks.checked_at > removal.removed_at
-               )
-         ))",
-    )
-    .bind(workspace)
-    .bind(provider.as_str())
-    .fetch_one(connection)
-    .await
+    sqlx::query_scalar("SELECT connector_stopped_at($1, $2)")
+        .bind(workspace)
+        .bind(provider.as_str())
+        .fetch_one(connection)
+        .await
 }
 
 /// Whose results a catalog read may include.
@@ -392,6 +380,10 @@ pub(crate) struct ScopeState {
     /// coverage reasons.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) overlapping_settings: Vec<String>,
+    /// Labels of the settings a pass rests on although the source does not report their value:
+    /// they were entered in the workspace and are not checked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) entered_settings: Vec<String>,
     /// Why the latest scheduled run did not read its whole window or found nothing
     /// to check, as the GitHub schedule records it.
     #[schema(required = true)]
@@ -399,6 +391,10 @@ pub(crate) struct ScopeState {
     /// The most recent run that read its full scope, whatever its outcome.
     #[schema(required = true)]
     pub(crate) last_complete_run_at: Option<DateTime<Utc>>,
+    /// Present and true when the result no longer counts: it is not a failure, and it is too old or
+    /// its source was disconnected, turned off or set up again since. It counts under no result.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    lapsed: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -477,6 +473,10 @@ pub(crate) struct Run {
     /// coverage reasons.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     overlapping_settings: Vec<String>,
+    /// Labels of the settings a pass rests on although the source does not report their value:
+    /// they were entered in the workspace and are not checked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    entered_settings: Vec<String>,
 }
 
 #[derive(Debug, Serialize, FromRow, ToSchema)]
@@ -569,7 +569,9 @@ struct ResultRow {
     coverage_reasons: Vec<String>,
     unset_settings: Vec<String>,
     overlapping_settings: Vec<String>,
+    entered_settings: Vec<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
+    lapsed: bool,
 }
 
 fn coverage(value: &str) -> CoverageState {
@@ -601,8 +603,10 @@ impl ResultRow {
             coverage_reasons: reasons(&self.coverage_reasons),
             unset_settings: self.unset_settings,
             overlapping_settings: self.overlapping_settings,
+            entered_settings: self.entered_settings,
             run_reason: None,
             last_complete_run_at: self.last_complete_run_at,
+            lapsed: self.lapsed,
         }
     }
 }
@@ -619,6 +623,7 @@ struct ScheduledRow {
     reason: Option<String>,
     check_id: Option<String>,
     last_complete_run_at: Option<DateTime<Utc>>,
+    lapsed: bool,
 }
 
 impl ScheduledRow {
@@ -639,8 +644,10 @@ impl ScheduledRow {
             coverage_reasons: Vec::new(),
             unset_settings: Vec::new(),
             overlapping_settings: Vec::new(),
+            entered_settings: Vec::new(),
             run_reason: self.reason,
             last_complete_run_at: self.last_complete_run_at,
+            lapsed: self.lapsed,
         }
     }
 }
@@ -675,7 +682,8 @@ async fn scheduled_results(
          )
          SELECT latest.target_id, latest.rule_version, latest.result, latest.checked_at,
                 latest.complete, latest.reason, latest.last_complete_run_at, shown.check_id,
-                COALESCE(shown.target_name, named.target_name, latest.target_id) AS target_name
+                COALESCE(shown.target_name, named.target_name, latest.target_id) AS target_name,
+                NOT {counts} AS lapsed
          FROM latest
          LEFT JOIN LATERAL (
              SELECT record.check_id, record.target_name
@@ -695,7 +703,13 @@ async fn scheduled_results(
              ORDER BY checks.checked_at DESC, checks.id DESC
              LIMIT 1
          ) named ON TRUE
-         ORDER BY latest.target_id"
+         ORDER BY latest.target_id",
+        counts = result_counts(
+            "$1",
+            "'github'",
+            "latest.result::text",
+            "latest.checked_at",
+        ),
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -758,7 +772,8 @@ async fn latest_results(
                     record.target_name, record.check_id, checks.status AS result, checks.checked_at,
                     record.coverage, record.coverage_reasons,
                     {UNSET_SETTINGS_SQL} AS unset_settings,
-                    {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings
+                    {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings,
+                    {ENTERED_SETTINGS_SQL} AS entered_settings
              FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
              WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%'
@@ -772,11 +787,21 @@ async fn latest_results(
                                      = (record.workspace_id, record.check_id)
                                  AND link.installation_id = $5::text::numeric))
          )
-         SELECT DISTINCT ON (rule_id, target_id) *,
-                max(checked_at) FILTER (WHERE coverage = 'complete')
-                    OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
-         FROM visible
-         ORDER BY rule_id, target_id, checked_at DESC, check_id DESC"
+         SELECT latest.*, NOT {counts} AS lapsed
+         FROM (
+             SELECT DISTINCT ON (rule_id, target_id) *,
+                    max(checked_at) FILTER (WHERE coverage = 'complete')
+                        OVER (PARTITION BY rule_id, target_id) AS last_complete_run_at
+             FROM visible
+             ORDER BY rule_id, target_id, checked_at DESC, check_id DESC
+         ) latest
+         ORDER BY latest.rule_id, latest.target_id",
+        counts = result_counts(
+            "$1",
+            "latest.provider",
+            "latest.result::text",
+            "latest.checked_at",
+        ),
     )))
     .bind(viewer.workspace)
     .bind(viewer.reviewer)
@@ -1195,6 +1220,7 @@ struct RunRow {
     coverage_reasons: Vec<String>,
     unset_settings: Vec<String>,
     overlapping_settings: Vec<String>,
+    entered_settings: Vec<String>,
 }
 
 pub enum DetailError {
@@ -1267,7 +1293,8 @@ pub async fn rule(
                     AS requested_scope,
                 checks.status AS result, checks.checked_at, record.coverage, record.coverage_reasons,
                 {UNSET_SETTINGS_SQL} AS unset_settings,
-                {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings
+                {OVERLAPPING_SETTINGS_SQL} AS overlapping_settings,
+                {ENTERED_SETTINGS_SQL} AS entered_settings
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          WHERE {VISIBLE} AND record.target_id NOT LIKE 'prowler:%' AND record.rule_id = $3
@@ -1304,6 +1331,7 @@ pub async fn rule(
             coverage_reasons: reasons(&row.coverage_reasons),
             unset_settings: row.unset_settings,
             overlapping_settings: row.overlapping_settings,
+            entered_settings: row.entered_settings,
         })
         .collect();
     let controls = if viewer.reviewer.is_some() {
@@ -1340,7 +1368,7 @@ pub async fn rule(
         )
     };
     let source_disconnected_at =
-        disconnected_at(connection, viewer.workspace, catalog_rule.provider()).await?;
+        stopped_at(connection, viewer.workspace, catalog_rule.provider()).await?;
     let mut entry = entry(catalog_rule, direct, sources, scopes);
     entry.needed = unfollowed_rules(connection, viewer.workspace, &[catalog_rule])
         .await?

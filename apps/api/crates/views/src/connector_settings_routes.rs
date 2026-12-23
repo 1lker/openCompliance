@@ -350,36 +350,6 @@ async fn remove_sealed(
         .map_err(errors::database_unavailable)
 }
 
-/// Records that the connector's settings are gone, once the app holds none and the server's
-/// environment does not set all it needs, so no pass read with them counts any more.
-async fn record_removal(
-    tx: &mut sqlx::PgConnection,
-    member: &Member,
-    scope: Scope<'_>,
-    connection: &'static saved_settings::Connection,
-) -> Result<(), AppError> {
-    let fields = saved_settings::current(&mut *tx, scope, connection)
-        .await
-        .map_err(errors::database_unavailable)?;
-    let removed = fields.iter().all(|field| field.source != Source::App)
-        && fields
-            .iter()
-            .any(|field| field.source == Source::Unset && !field.field.optional);
-    if removed {
-        sqlx::query(
-            "INSERT INTO connector_settings_removals (workspace_id, provider, removed_by_member_id)
-             VALUES ($1, $2, $3)",
-        )
-        .bind(&member.workspace_id)
-        .bind(connection.provider.as_str())
-        .bind(&member.member_id)
-        .execute(tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-    }
-    Ok(())
-}
-
 mod live_credentials;
 
 /// Whether a workspace can connect with its own settings once the changes are saved over them.
@@ -670,6 +640,11 @@ pub async fn save(
             }
         }
     }
+    let configured = saved_settings::configured(
+        &saved_settings::current(&mut *tx, scope, connection)
+            .await
+            .map_err(errors::database_unavailable)?,
+    );
     if removing {
         remove_sealed(&mut tx, &member, scope, connection, &changes).await?;
     }
@@ -707,22 +682,27 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_input)?;
-    if !sets_a_value {
-        record_removal(&mut tx, &member, scope, connection).await?;
-    }
+    saved_settings::record_removal(
+        &mut tx,
+        scope,
+        connection,
+        &member.workspace_id,
+        &member.member_id,
+        configured,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     if let Some(fence) = &live {
         fence
             .confirm_identity(&mut tx, &member.workspace_id, connection.provider)
             .await?;
     }
-    // A connected connector whose account fields changed reads the new account as a first run.
-    let retargeted = live.is_some()
-        && changes
-            .iter()
-            .any(|(key, _)| connection.field(key).is_some_and(|field| !field.secret));
+    // A connected connector reads again with its new credentials or account at once: until then its
+    // page still shows the refusal the change was made to end.
+    let replaced = live.is_some();
     // The connector reads as soon as it is connected and the server has loaded it again with these
     // settings, where it loads them.
-    if sets_a_value && (initial || retargeted) {
+    if sets_a_value && (initial || replaced) {
         schedule::read_after_save(
             &mut tx,
             connection.provider,

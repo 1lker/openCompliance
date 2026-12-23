@@ -372,6 +372,35 @@ THEN ARRAY(
 ELSE ARRAY[]::text[]
 END";
 
+/// SQL expression returning the labels of the settings a pass rests on although its source does
+/// not report their value, recorded at run time in `record.record->'enteredSettings'` (resolved
+/// against `record.record->'settings'` labels) for a `connector_check_records` alias `record`.
+pub const ENTERED_SETTINGS_SQL: &str =
+    "CASE WHEN jsonb_typeof(record.record->'enteredSettings') = 'array'
+THEN ARRAY(
+    SELECT COALESCE(
+        (
+            SELECT setting->>'label'
+            FROM jsonb_array_elements(
+                CASE WHEN jsonb_typeof(record.record->'settings') = 'array'
+                     THEN record.record->'settings'
+                     ELSE '[]'::jsonb
+                END
+            ) AS setting
+            WHERE setting->>'key' = entered.key
+              AND NULLIF(setting->>'label', '') IS NOT NULL
+            LIMIT 1
+        ),
+        entered.key
+    )
+    FROM jsonb_array_elements_text(record.record->'enteredSettings')
+         WITH ORDINALITY AS entered(key, ord)
+    WHERE NULLIF(entered.key, '') IS NOT NULL
+    ORDER BY entered.ord
+)
+ELSE ARRAY[]::text[]
+END";
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Coverage {
     state: CoverageState,
@@ -654,6 +683,11 @@ pub struct CheckResult {
     /// depend on live settings.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     overlapping_settings: Vec<String>,
+    /// Keys of the settings a pass rests on although the source does not report their value: an
+    /// operator entered it and nothing checks it. Recorded so that every reader of the pass,
+    /// an exported record included, can say so.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    entered_settings: Vec<String>,
     /// What the rule judged, in the shape its replay judges again with the recorded settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     judged: Option<serde_json::Value>,
@@ -694,6 +728,7 @@ impl CheckResult {
             settings: Vec::new(),
             blocking_settings: Vec::new(),
             overlapping_settings: Vec::new(),
+            entered_settings: Vec::new(),
             judged: None,
             failing_resources: Vec::new(),
             description,
@@ -831,6 +866,28 @@ impl CheckResult {
         &self.overlapping_settings
     }
 
+    /// Records the setting keys a pass rests on although the source does not report their value.
+    /// Ignored unless the settled result is `Outcome::Passed`.
+    pub fn with_entered_settings<I, S>(mut self, keys: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        if self.outcome == Outcome::Passed {
+            for key in keys {
+                let key = key.into();
+                if !key.is_empty() && !self.entered_settings.contains(&key) {
+                    self.entered_settings.push(key);
+                }
+            }
+        }
+        self
+    }
+
+    pub fn entered_settings(&self) -> &[String] {
+        &self.entered_settings
+    }
+
     /// The same result as insufficient evidence, with `observations` saying what it waits for:
     /// a setting the verdict depends on is not set.
     pub fn undecided(mut self, observations: Vec<Observation>) -> Self {
@@ -841,6 +898,7 @@ impl CheckResult {
             .and(observed_any, CoverageReason::SettingNotSet);
         self.outcome = settle(&self.collection.coverage, Outcome::InsufficientEvidence);
         self.finding = None;
+        self.entered_settings.clear();
         self.with_observations(observations)
     }
 

@@ -333,6 +333,7 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     a_past_day_counts_an_automated_item_through_the_controls_own_test().await;
     a_failure_attached_later_holds_the_days_before_it_was_attached().await;
     a_custom_test_checks_a_control_from_the_day_it_named_it().await;
+    a_past_day_doubts_pull_requests_while_a_window_was_not_read().await;
 }
 
 /// The first of the days the Trends checks below read, counted back from today.
@@ -369,7 +370,8 @@ impl Fixture {
              INSERT INTO connector_check_records
                  (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
                   coverage_reasons,record)
-             SELECT workspace_id,id,'aws',$2,$2||'@1',id,id,'complete','{}','{}' FROM run",
+             SELECT workspace_id,id,CASE WHEN $2 LIKE 'github.%' THEN 'github' ELSE 'aws' END,
+                    $2,$2||'@1',id,id,'complete','{}','{}' FROM run",
         )
         .bind(&self.workspace)
         .bind(rule)
@@ -379,6 +381,36 @@ impl Fixture {
         .execute(&self.pool)
         .await
         .unwrap();
+    }
+
+    /// A long-standing control checked by `rule`, with evidence of its own, so that only the test
+    /// can keep its requirement from being met.
+    async fn evidenced_control(&self, rule: &str) -> i64 {
+        let control = self.long_standing_control().await;
+        sqlx::query(
+        "UPDATE program_controls SET evidence_cadence='continuous_automated',automated_rule=$3||'@1'
+         WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&self.workspace)
+    .bind(control)
+    .bind(rule)
+    .execute(&self.pool)
+    .await
+    .unwrap();
+        sqlx::query(
+            "INSERT INTO control_manual_evidence
+            (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+             evidence_on,submitted_by_member_id,request_id,recorded_at)
+         VALUES ($1,$2,1,'Review','review','sha256:'||repeat('b',64),$3,'operator','manual',
+                 statement_timestamp()-interval '10 days')",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(self.today().await - Days::new(10))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        control
     }
 
     /// Deletes the check `id` the way a retention run does.
@@ -473,31 +505,7 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
 /// A failed result somebody attaches today still held its control back on the days before.
 async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     let f = fixture().await;
-    let control = f.long_standing_control().await;
-    sqlx::query(
-        "UPDATE program_controls SET evidence_cadence='continuous_automated',automated_rule=$3||'@1'
-         WHERE workspace_id=$1 AND id=$2",
-    )
-    .bind(&f.workspace)
-    .bind(control)
-    .bind(RULE)
-    .execute(&f.pool)
-    .await
-    .unwrap();
-    // Evidence of its own, so that only the failed run keeps the requirement from being met.
-    sqlx::query(
-        "INSERT INTO control_manual_evidence
-            (workspace_id,control_id,control_revision,title,document_reference,document_digest,
-             evidence_on,submitted_by_member_id,request_id,recorded_at)
-         VALUES ($1,$2,1,'Review','review','sha256:'||repeat('b',64),$3,'operator','manual',
-                 statement_timestamp()-interval '10 days')",
-    )
-    .bind(&f.workspace)
-    .bind(control)
-    .bind(f.today().await - Days::new(10))
-    .execute(&f.pool)
-    .await
-    .unwrap();
+    let control = f.evidenced_control(RULE).await;
     assert_eq!(f.met_by_day().await, [Some(1); 4]);
 
     // Deleting a failure that a later run had replaced changes no day.
@@ -580,4 +588,30 @@ async fn a_custom_test_checks_a_control_from_the_day_it_named_it() {
     assert_eq!(f.met_by_day().await, [Some(0); 4]);
     f.delete_result("old").await;
     assert_eq!(f.met_by_day().await, [Some(0), Some(0), Some(0), Some(1)]);
+}
+
+/// A passed pull request proves nothing from the day a scheduled run left others unread.
+async fn a_past_day_doubts_pull_requests_while_a_window_was_not_read() {
+    let f = fixture().await;
+    let rule = crate::connector_contract::github::RULE.id;
+    f.evidenced_control(rule).await;
+    f.connector_run("run", rule, "passed", RUN_DAYS_AGO).await;
+    assert_eq!(f.met_by_day().await, [Some(1); 4]);
+    for sql in [
+        "INSERT INTO github_check_schedules
+             (workspace_id,installation_id,repository_id,start_at,interval_hours,enabled,next_due_at)
+         VALUES ($1,2,51,'2026-01-01T00:00:00Z',24,true,'2026-01-02T00:00:00Z')",
+        "INSERT INTO github_scheduled_check_runs
+             (workspace_id,id,installation_id,repository_id,due_at,window_from,recorded_at,
+              rule_version,outcome,complete,reason)
+         SELECT $1,1,2,51,at,at-interval '1 day',at,'1','insufficient_evidence',false,'synthetic'
+         FROM (SELECT statement_timestamp()-interval '2 days' AS at) run",
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
 }

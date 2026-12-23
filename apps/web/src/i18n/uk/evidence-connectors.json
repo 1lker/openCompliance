@@ -1,7 +1,0 @@
-{
-  "evidence": {
-    "bytes": "{{amount}} Б",
-    "kiB": "{{value}} КіБ",
-    "miB": "{{value}} МіБ"
-  }
-}

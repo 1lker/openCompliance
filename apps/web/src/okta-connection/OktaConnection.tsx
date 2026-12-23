@@ -169,9 +169,12 @@ function EnrollmentCell({ account }: { account: Account }) {
   return <LifecycleText kind="okta_enrollment" state={account.enrollment} detail={enrollmentDetail(account)} />;
 }
 
-function EnforcementCell({ account }: { account: Account }) {
+function EnforcementCell({ account, policiesUnread }: { account: Account; policiesUnread: boolean }) {
   const { t } = useTranslation("evidence-connectors");
   if (!account.enforcement) return <NotEvaluated />;
+  if (policiesUnread && account.enforcement === "undetermined") {
+    return <LifecycleText kind="okta_enforcement" state="undetermined" detail={t("providers.okta.policiesNotRead")} />;
+  }
   const rule = account.appliedRuleName ? t("providers.okta.rule", { v0: account.appliedRuleName }) : undefined;
   return (
     <LifecycleText kind="okta_enforcement" state={account.enforcement}
@@ -272,8 +275,10 @@ function OktaTestsTable({ run, running, org, entries }: {
   );
 }
 
-function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
+function AccountsTable({ accounts, policiesUnread, differences, roster, busy, onDecide }: {
   accounts: readonly Account[];
+  /** The run could not read the sign-in policies, so no rule was looked at. */
+  policiesUnread: boolean;
   differences: readonly { userId: string; kind: string }[];
   roster: readonly OktaRosterEntry[];
   busy: boolean;
@@ -312,7 +317,7 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
         {account.standing === "evaluated" && (
           <>
             <EnrollmentCell account={account} />
-            <EnforcementCell account={account} />
+            <EnforcementCell account={account} policiesUnread={policiesUnread} />
           </>
         )}
       </TightStack>
@@ -321,7 +326,7 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
   const columns: TableColumn<Account>[] = [
     { key: "userId", header: t("providers.common.administrator"), width: proportional(1.6), renderCell: (account) => name(account) },
     { key: "enrollment", header: t("providers.okta.enrollment"), renderCell: (account) => <EnrollmentCell account={account} /> },
-    { key: "enforcement", header: t("providers.okta.enforcement"), renderCell: (account) => <EnforcementCell account={account} /> },
+    { key: "enforcement", header: t("providers.okta.enforcement"), renderCell: (account) => <EnforcementCell account={account} policiesUnread={policiesUnread} /> },
     { key: "outcome", header: t("providers.common.result"), renderCell: (account) => <ResultCell account={account} /> },
     { key: "actions", header: <VisuallyHidden>{t("providers.okta.actions")}</VisuallyHidden>, width: pixel(72), align: "end", renderCell: menu },
   ];
@@ -595,6 +600,7 @@ export default function OktaConnection({ access }: {
   const run = connection.latestRun;
   const assessment = run?.receipt.assessment;
   const missing = run?.receipt.inputs.missingScopes ?? [];
+  const policiesUnread = Boolean(run?.receipt.inputs.policyError);
   const failure = run?.failure ? FAILURES[run.failure] : null;
   const differences = assessment?.differences.length ?? 0;
 
@@ -705,10 +711,12 @@ export default function OktaConnection({ access }: {
           notice={differences > 0 ? t("providers.okta.aRunNeverPassesWhileADifferenceIs") : undefined}>
           <Facts placement="page">
             <MetadataListItem label={t("providers.okta.enrollment")}>{t("providers.okta.scopeEnrolled", partCounts(assessment.enrollment))}</MetadataListItem>
-            <MetadataListItem label={t("providers.okta.enforcement")}>{t("providers.okta.scopeEnforced", partCounts(assessment.enforcement))}</MetadataListItem>
+            <MetadataListItem label={t("providers.okta.enforcement")}>
+              {policiesUnread ? t("providers.okta.policiesNotRead") : t("providers.okta.scopeEnforced", partCounts(assessment.enforcement))}
+            </MetadataListItem>
           </Facts>
           {assessment.accounts.length > 0 && (
-            <AccountsTable accounts={assessment.accounts} differences={assessment.differences} roster={connection.roster} busy={deciding}
+            <AccountsTable accounts={assessment.accounts} policiesUnread={policiesUnread} differences={assessment.differences} roster={connection.roster} busy={deciding}
               onDecide={(account, change) => decide(account, change)} />
           )}
         </Region>

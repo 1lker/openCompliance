@@ -262,6 +262,9 @@ for project in "${check_projects[@]}"; do
   if ! grep -q -- compute <<< "$enabled_compute"; then
     echo "Note: the Compute Engine API is off in $project, so the network, firewall and VM tests"
     echo "      will show insufficient evidence there. Enabling it creates the default network."
+    if [ "${#project_list[@]}" -eq 0 ]; then
+      echo "      With an organization, the firewall tests need it on in this project for every project."
+    fi
   fi
 done
 

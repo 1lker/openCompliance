@@ -297,7 +297,7 @@ pub(crate) fn health_join(
                 FROM (
                     SELECT mapped.provider,
                            CASE WHEN mapped.provider IS NOT NULL
-                                THEN connector_disconnected_at({workspace}, mapped.provider)
+                                THEN connector_stopped_at({workspace}, mapped.provider)
                            END AS disconnected_at,
                            CASE WHEN mapped.provider IS NOT NULL
                                 THEN (

@@ -2092,5 +2092,32 @@
   },
   "showMoreRows": "Mostrar {{value}} más",
   "stepLate": "Con retraso",
-  "rowDetails": "Detalles"
+  "rowDetails": "Detalles",
+  "feedback": {
+    "title": "Enviar comentarios",
+    "kind": "¿De qué se trata?",
+    "bug": "Algo no funciona",
+    "bugHint": "Abre un informe de error público",
+    "idea": "Una idea",
+    "ideaHint": "Abre un debate público",
+    "question": "Una pregunta",
+    "questionHint": "Abre un debate público",
+    "security": "Un problema de seguridad",
+    "securityHint": "Abre un informe privado que solo pueden leer los responsables del proyecto",
+    "filled": "Datos ya rellenados",
+    "page": "Página",
+    "browser": "Navegador",
+    "language": "Idioma",
+    "public": "Cualquiera puede leerlo en GitHub, así que no incluya datos de clientes, nombres ni secretos. No se publica nada hasta que lo envíe allí.",
+    "private": "El informe se escribe en GitHub. No se rellena nada y no se envía nada hasta que lo envíe allí.",
+    "blocked": "Si GitHub no se abre, copie el enlace y úselo en otro dispositivo o red.",
+    "continue": "Continuar en GitHub",
+    "copyFailed": "No se pudo copiar el enlace. Selecciónelo aquí y cópielo manualmente."
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "No se pudo cargar el idioma {{language}}. Vuelva a cargar la página para intentarlo de nuevo. Los cambios sin guardar se perderán."
 }

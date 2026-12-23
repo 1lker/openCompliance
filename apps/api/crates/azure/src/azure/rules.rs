@@ -386,10 +386,10 @@ pub const CATALOG: [CatalogRule; 32] = [
         how_to_fix: "Turn off Allow Blob anonymous access on each listed storage account. When evidence is insufficient, assign the connector's identity Reader on the subscription with deploy/azure/setup-read-only.sh, then choose Verify connection and Run now.",
         versions: &[version(
             STORAGE_NO_PUBLIC_BLOB,
-            "Reads allowBlobPublicAccess of every storage account. An absent value means not allowed.",
-            "No storage account allows anonymous public blob access.",
+            "Reads allowBlobPublicAccess of every storage account. An absent value was never set and is not judged.",
+            "Every storage account has anonymous blob access turned off.",
             "At least one storage account allows anonymous public blob access; each account is listed.",
-            UNREAD,
+            "A storage account does not state the setting, or a subscription could not be read: the identity lacks Reader there, it belongs to another tenant, it is not Enabled, Azure limited requests, or a listing ended before its last page. The result does not pass.",
         )],
     },
     CatalogRule {
@@ -930,10 +930,16 @@ fn storage_min_tls(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation {
 
 fn storage_no_public_blob(snapshot: &Snapshot) -> Evaluation {
     storage(snapshot, "Anonymous blob access", |props| {
-        if props["allowBlobPublicAccess"] == Value::Bool(true) {
-            (Some(false), "allows anonymous blob access.".to_owned())
-        } else {
-            (Some(true), "anonymous blob access off.".to_owned())
+        // Azure leaves the property out until someone sets it, and Microsoft's own remediation
+        // lists such an account among those to fix:
+        // https://learn.microsoft.com/en-us/azure/storage/blobs/anonymous-read-access-prevent
+        match props["allowBlobPublicAccess"].as_bool() {
+            Some(true) => (Some(false), "allows anonymous blob access.".to_owned()),
+            Some(false) => (Some(true), "anonymous blob access off.".to_owned()),
+            None => (
+                None,
+                "Allow Blob anonymous access was never set, so Azure does not state whether it is off. Set it to Disabled.".to_owned(),
+            ),
         }
     })
 }

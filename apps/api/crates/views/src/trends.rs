@@ -36,9 +36,10 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    checks::{CheckStatus, PASS_COUNTS_DAYS, pass_lapsed},
+    checks::{CheckStatus, PASS_COUNTS_DAYS, result_counts_at},
     config::DueSoonWindow,
     connector_contract::Provider,
+    control_register::evidence_schedule::unread_github_window,
     errors::{database_unavailable, invalid},
     framework_packs::{
         Origin,
@@ -311,7 +312,7 @@ async fn runs(
     .bind(CONNECTOR_RUN)
     .bind(PUSHED_RUN)
     .bind(SCHEDULE_RUN)
-    .bind(crate::connector_contract::github::RULE.id)
+    .bind(PULL_REQUESTS)
     .fetch_all(connection)
     .await
 }
@@ -461,16 +462,21 @@ fn count(
     counts
 }
 
+/// The GitHub change approval test, whose results are read per pull request.
+const PULL_REQUESTS: &str = crate::connector_contract::github::RULE.id;
+
 /// The latest run on every target, by the test's provider and rule.
 type LatestRuns<'a> = BTreeMap<(&'a str, &'a str), BTreeMap<&'a str, &'a RunRow>>;
 
 /// What each connector test said at the end of a step, by the rule a control's own tests follow
 /// (`evidence_schedule::control_test_results`): the worst across the latest run on every target,
 /// leaving out the passes that no longer counted then (`lapsed`) and a run that was not applicable.
+/// A pull request's pass reads as insufficient evidence while a repository's window was `unread`.
 fn recorded_tests(
     latest: &LatestRuns<'_>,
     followed: &HashSet<(String, String)>,
     lapsed: &HashSet<String>,
+    unread: bool,
 ) -> Vec<RecordedTest> {
     latest
         .iter()
@@ -489,14 +495,21 @@ fn recorded_tests(
                     CheckStatus::Failed | CheckStatus::InsufficientEvidence => true,
                 })
                 .collect();
+            let judged = |run: &RunRow| {
+                if unread && *rule == PULL_REQUESTS && run.result == CheckStatus::Passed {
+                    CheckStatus::InsufficientEvidence
+                } else {
+                    run.result
+                }
+            };
             let worst = standing
                 .iter()
-                .max_by_key(|run| (severity(run.result), run.checked_at))?;
+                .max_by_key(|run| (severity(judged(run)), run.checked_at))?;
             Some(RecordedTest {
                 provider: (*provider).to_owned(),
                 rule_id: (*rule).to_owned(),
                 check_id: worst.check_id.clone()?,
-                result: worst.result,
+                result: judged(worst),
                 checked_at: worst.checked_at,
                 latest_at: standing.iter().map(|run| run.checked_at).max()?,
             })
@@ -565,7 +578,7 @@ async fn followed_tests(
 }
 
 /// Adds to `lapsed` the check of every pass in `latest` that no longer counts at `end`, by the rule
-/// today's results follow (`checks::pass_lapsed`). A pass that has lapsed never counts again, so
+/// today's results follow (`checks::result_counts`). A pass that has lapsed never counts again, so
 /// each step asks about the others only.
 async fn add_lapsed_passes(
     connection: &mut PgConnection,
@@ -589,8 +602,14 @@ async fn add_lapsed_passes(
     let gone: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT pass.check_id
          FROM unnest($2::text[], $3::text[], $4::timestamptz[]) AS pass(provider, check_id, checked_at)
-         WHERE {}",
-        pass_lapsed("$1", "pass.provider", "pass.checked_at", "$5::timestamptz")
+         WHERE NOT {}",
+        result_counts_at(
+            "$1",
+            "pass.provider",
+            "'passed'",
+            "pass.checked_at",
+            "$5::timestamptz"
+        )
     )))
     .bind(workspace)
     .bind(&providers)
@@ -816,6 +835,16 @@ async fn compute(
     let mut requirements: HashMap<i64, Vec<Option<RequirementCount>>> = HashMap::new();
     let mut latest = LatestRuns::new();
     let mut lapsed: HashSet<String> = HashSet::new();
+    let unread: Vec<bool> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {} FROM unnest($2::timestamptz[]) WITH ORDINALITY AS step(at, position)
+         ORDER BY step.position",
+        unread_github_window("$1", "step.at")
+    )))
+    .bind(workspace)
+    .bind(&ends)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(database_unavailable)?;
     let connector_runs: Vec<&RunRow> = rows
         .iter()
         .filter(|row| matches!(row.kind.as_str(), CONNECTOR_RUN | CUSTOM_RUN))
@@ -865,7 +894,12 @@ async fn compute(
                     add_lapsed_passes(&mut *tx, workspace, &latest, *end, &mut lapsed)
                         .await
                         .map_err(database_unavailable)?;
-                    recorded_tests(&latest, &followed, &lapsed)
+                    recorded_tests(
+                        &latest,
+                        &followed,
+                        &lapsed,
+                        unread.get(index).copied().unwrap_or_default(),
+                    )
                 }
                 None => Vec::new(),
             };

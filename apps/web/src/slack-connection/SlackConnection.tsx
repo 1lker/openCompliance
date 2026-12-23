@@ -16,6 +16,7 @@ import type { WorkspaceAccess } from "../api";
 import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 import { intervalText } from "../connectors/ScheduleDialog";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -251,6 +252,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
   const [drawerError, setDrawerError] = useState("");
   const [drawer, setDrawer] = useState<DrawerMode | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const removal = useConnectionRemoval(access, "slack");
 
   useEffect(() => {
     if (!installError) return;
@@ -336,7 +338,11 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
       ...connectionHeaderLinks,
       { type: "divider" as const },
       { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy !== "", onClick: () => setConfirming(true) },
-    ] : connectionHeaderLinks,
+    ] : [
+      ...connectionHeaderLinks,
+      // A connected workspace is disconnected first, which withdraws its token in Slack.
+      ...(removal.items(false, true) ?? []),
+    ],
   };
 
   const save = (schedule: SlackSchedule) => {
@@ -362,7 +368,14 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
     : connection.requiredScopes;
   const missingSet = new Set(connected?.missingScopes ?? []);
 
-  const notice = refreshNotice ?? (connected?.enterpriseScopeMissing && enterpriseOffered ? (
+  const notice = refreshNotice ?? (connected && connection.health === "revoked" ? (
+    <Banner
+      status="error"
+      role="alert"
+      title={t("providers.slack.slackRefusedTheToken")}
+      description={t("providers.slack.nothingWasReadDisconnectAndConnectAgain")}
+    />
+  ) : connected?.enterpriseScopeMissing && enterpriseOffered ? (
     <Banner
       status="warning"
       title={t("providers.slack.reconnectThroughTheEnterpriseInstall")}
@@ -382,6 +395,13 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
       role="status"
       title={t("providers.slack.slackDidNotGrant", { v0: connected.missingScopes.join(", ") })}
       description={t("providers.slack.testsThatNeedMissingScopesRecordInsufficientEvidence")}
+    />
+  ) : connected && connection.health === "degraded" ? (
+    <Banner
+      status="warning"
+      role="status"
+      title={t("providers.slack.slackCouldNotBeReadInFull")}
+      description={t("providers.slack.testsNotReadRecordInsufficientEvidence")}
     />
   ) : undefined);
 
@@ -403,6 +423,7 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
 
   const overlays = (
     <>
+      {removal.dialog}
       <ScheduleForm
         connection={connected}
         enterpriseOffered={enterpriseOffered}

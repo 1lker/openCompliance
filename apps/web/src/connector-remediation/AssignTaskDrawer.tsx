@@ -22,6 +22,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { severities, type DueDateDefaults, type RemediationTask, type Severity } from "./transport";
 import type { Assignment, WriteFailure } from "./useConnectorRemediation";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 const FAILURE_TEXT: Record<WriteFailure, string> = {
   get conflict() { return connectorText("connectors.theTaskChangedSinceYouOpenedIt"); },
@@ -61,12 +62,6 @@ const CHECK_COPY: AssignCopy = {
 type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; value: DueDateDefaults };
 
 /**
- * Who may own a remediation task: a member who may contribute to the work assigned to them. The server refuses
- * anyone else with `invalid_remediation_owner`, so the picker offers only them.
- */
-const OWNER_CAPABILITY = { capability: "contribution", reach: "assigned_work" } as const;
-
-/**
  * Whether the person a record names may still own its task, read from the same member list the picker offers.
  * `undefined` while it is being read; a failed read counts as not eligible, so the owner is left to choose.
  */
@@ -81,7 +76,7 @@ function useEligibleSuggestion(
     const controller = new AbortController();
     listAssignmentMembers({
       workspaceId: access.workspaceId, memberId: access.memberId, role: "operator", prefix: suggestedId,
-      ...OWNER_CAPABILITY,
+      ...TASK_OWNER,
     }, withRequestTimeout(controller.signal))
       .then((page) => {
         if (!controller.signal.aborted) setChecked({ id: suggestedId, eligible: page.memberIds.includes(suggestedId) });
@@ -222,7 +217,7 @@ export default function AssignTaskDrawer({
       submitLabel={title} isSubmitting={busy} isDirty={isDirty} disabledReason={missing || undefined}
       error={failure ? FAILURE_TEXT[failure] : undefined}>
       <Text color="secondary">{copy.subtitle}</Text>
-      <PersonPicker access={access} role="operator" {...OWNER_CAPABILITY} label={t("connectors.owner")} value={owner}
+      <PersonPicker access={access} role="operator" {...TASK_OWNER} label={t("connectors.owner")} value={owner}
         onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
         knownPeople={task?.owner ? [task.owner] : suggested ? [suggested] : undefined} />
       {existingTask ? (

@@ -9,8 +9,7 @@ import {
   type ParsedLocation,
   type RouteComponent,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { useEffect } from "react";
 import type { WorkspaceAccess } from "../api";
 import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { CONNECTOR_RETURNS } from "../connector-return/connectorReturn";
@@ -22,13 +21,10 @@ import { HIPAA_PACK_ID, RISK_ASSESSMENT_TAB } from "../hipaa-risk-assessment/rou
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
 import { notePageBehindNavigation } from "../settings/pageBehind";
 import { firstAllowedSettingsHref, isAccountSection } from "../settings/sections";
-import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
-import { PageFailure } from "../ui/layout";
-import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
-import { GuardedReloadButton } from "./GuardedReloadButton";
+import { LazyRoutePending, loadedScreenRouteIds } from "./loadedRoutes";
 import {
   correctiveActionsPath,
   homePath,
@@ -37,14 +33,12 @@ import {
   hrefForViewSearch,
   isKnownLegacyViewSearch,
   isUnknownLegacyViewSearch,
-  publicTrustCenterAccessPath,
   signupPath,
   unsubscribePath,
-  publicTrustCenterPath,
   viewPaths,
   viewSearchForLocation,
 } from "./paths";
-import { usePublicAppearanceMenu } from "./publicAppearance";
+import { PublicTrustCenterPending, publicTrustCenterRoutes } from "./publicTrustCenterRoutes";
 import { installWorkspaceScrollRestoration } from "./scrollRestoration";
 import { embeddedHref, embeddedParent } from "./embedded";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
@@ -69,13 +63,6 @@ function guardView(view: WorkspaceView) {
   };
 }
 
-const loadedScreenRouteIds = new Set<string>();
-
-/** True once a route's lazy screen module has resolved in this browser session. */
-export function isScreenRouteLoaded(routeId: string): boolean {
-  return loadedScreenRouteIds.has(routeId);
-}
-
 /**
  * Loads a screen's code. A failed load becomes the route's error state (the shared failure
  * banner with Retry) instead of `lazyRouteComponent`'s reload of the page on a module-load
@@ -86,11 +73,6 @@ function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteC
   return () => load().catch((cause: unknown) => {
     throw new ScreenLoadError(view, cause);
   });
-}
-
-function LazyRoutePending({ children }: { children: ReactNode }) {
-  const routeId = useMatch({ strict: false, shouldThrow: false, select: (match) => match.routeId });
-  return routeId !== undefined && loadedScreenRouteIds.has(routeId) ? null : children;
 }
 
 /** A record's route (`/controls/$controlId`) loads as a record page, not as the list it belongs to. */
@@ -112,32 +94,6 @@ function screenOptions(view: WorkspaceView, load: () => Promise<{ default: Route
     ),
     errorComponent: WorkspaceRouteError,
   };
-}
-
-function PublicTrustCenterPending() {
-  const { t } = useTranslation("trust-center");
-  const appearanceMenu = usePublicAppearanceMenu();
-  return (
-    <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-      <PageSkeleton kind="record" label={t("loading")} />
-    </PublicTrustCenterShell>
-  );
-}
-
-function PublicTrustCenterRouteError() {
-  const { t } = useTranslation("trust-visitor");
-  const appearanceMenu = usePublicAppearanceMenu();
-  return (
-    <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
-      <PageFailure
-        kind="load"
-        headingLevel={2}
-        title={t("loadError")}
-        description={t("loadHint")}
-        action={<GuardedReloadButton />}
-      />
-    </PublicTrustCenterShell>
-  );
 }
 
 /** Both old setup-check addresses named the probes, now under Server health. */
@@ -1075,36 +1031,6 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const legacyInternalAuditsRoute = legacyRedirectRoute("/internal-audits", viewPaths["internal-audits"]);
   const legacyExternalFindingsRoute = legacyRedirectRoute("/external-findings", viewPaths.findings);
 
-  const publicTrustCenterRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: publicTrustCenterPath,
-    component: lazyRouteComponent(() => import("./screens/PublicTrustCenterScreen").catch((cause: unknown) => {
-      throw new Error("The public Trust Center could not be loaded", { cause });
-    })),
-    pendingMs: 0,
-    pendingMinMs: 0,
-    pendingComponent: () => (
-      <LazyRoutePending>
-        <PublicTrustCenterPending />
-      </LazyRoutePending>
-    ),
-    errorComponent: PublicTrustCenterRouteError,
-  });
-  const publicTrustCenterAccessRoute = createRoute({
-    getParentRoute: () => rootRoute,
-    path: publicTrustCenterAccessPath,
-    component: lazyRouteComponent(() => import("./screens/PublicTrustCenterAccessScreen").catch((cause: unknown) => {
-      throw new Error("The shared Trust Center documents could not be loaded", { cause });
-    })),
-    pendingMs: 0,
-    pendingMinMs: 0,
-    pendingComponent: () => (
-      <LazyRoutePending>
-        <PublicTrustCenterPending />
-      </LazyRoutePending>
-    ),
-    errorComponent: PublicTrustCenterRouteError,
-  });
   const signupRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: signupPath,
@@ -1283,8 +1209,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       legacyAuditEngagementsRoute,
       legacyInternalAuditsRoute,
       legacyExternalFindingsRoute,
-      publicTrustCenterRoute,
-      publicTrustCenterAccessRoute,
+      ...publicTrustCenterRoutes(rootRoute),
       signupRoute,
       unsubscribeRoute,
       unknownPathRoute,

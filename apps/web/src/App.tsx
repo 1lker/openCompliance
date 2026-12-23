@@ -36,10 +36,8 @@ import { isPublicPagePath } from "./routes/paths";
 import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
 import { useSessionLanguage } from "./settings/language";
-import { PublicAppearanceProvider } from "./routes/publicAppearance";
-import { trustCenterSiteSlug } from "./trust-center/public/embedded";
-import { PublicTrustCenterShell } from "./trust-center/public/PublicTrustCenterShell";
-import { PublicTrustCenterSkeleton } from "./trust-center/public/PublicTrustCenterSkeleton";
+import { LanguageFailureNotice } from "./routes/LanguageFailureNotice";
+import { PublicPageRoot } from "./routes/PublicPageRoot";
 import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
@@ -460,6 +458,7 @@ function WorkspaceNavigationLayer({
         {/* LayerProvider renders the toast viewport alongside the workspace shell. */}
         <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={{ "tr-TR": turkish }}>
           <LayerProvider>
+            <LanguageFailureNotice />
             <WorkspaceApp appearanceMenu={appearanceMenu} />
           </LayerProvider>
         </InternationalizationProvider>
@@ -471,20 +470,10 @@ function WorkspaceNavigationLayer({
 function WorkspaceRoot() {
   const { appearance, setAppearance, theme } = useAppearance();
   const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
-  const isPublicTrustCenter = useRouterState({
+  const isPublicPage = useRouterState({
     select: (state) => isPublicPagePath(state.location.pathname),
   });
-  if (isPublicTrustCenter) {
-    return (
-      <Theme theme={theme} mode={appearance.mode}>
-        <LayerProvider>
-          <PublicAppearanceProvider menu={appearanceMenu}>
-            <Outlet />
-          </PublicAppearanceProvider>
-        </LayerProvider>
-      </Theme>
-    );
-  }
+  if (isPublicPage) return <PublicPageRoot><Outlet /></PublicPageRoot>;
   return (
     <WorkspaceSessionProvider>
       <WorkspaceAppearance appearanceMenu={appearanceMenu} theme={theme} mode={appearance.mode} />
@@ -516,51 +505,6 @@ function WorkspaceAppearance({ appearanceMenu, theme, mode }: {
   );
 }
 
-const PublicTrustCenterView = lazy(() => import("./routes/screens/PublicTrustCenterScreen")
-  .then((module) => ({ default: module.PublicTrustCenterView })));
-const PublicTrustCenterAccessView = lazy(() => import("./routes/screens/PublicTrustCenterAccessScreen")
-  .then((module) => ({ default: module.PublicTrustCenterAccessView })));
-
-/** The token of an access link on the Trust Center site (`/access/<token>`), if this page is one. */
-function siteAccessToken(): string | null {
-  if (typeof window === "undefined") return null;
-  const match = /^\/access\/([^/]+)\/?$/.exec(window.location.pathname);
-  if (!match?.[1]) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return match[1];
-  }
-}
-
-/**
- * The public Trust Center site (`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`): one workspace's Trust Center
- * at `/`, with no router, workspace session or sign-in.
- */
-function TrustCenterSiteRoot({ slug }: { slug: string }) {
-  const [accessToken] = useState(siteAccessToken);
-  const { appearance, setAppearance, theme } = useAppearance();
-  const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
-  return (
-    <Theme theme={theme} mode={appearance.mode}>
-      <LayerProvider>
-        <PublicAppearanceProvider menu={appearanceMenu}>
-          <Suspense fallback={(
-            <PublicTrustCenterShell>
-              <PublicTrustCenterSkeleton />
-            </PublicTrustCenterShell>
-          )}
-          >
-            {accessToken === null
-              ? <PublicTrustCenterView slug={slug} />
-              : <PublicTrustCenterAccessView slug={slug} token={accessToken} trustCenterHref="/" />}
-          </Suspense>
-        </PublicAppearanceProvider>
-      </LayerProvider>
-    </Theme>
-  );
-}
-
 const PublicAcknowledgement = lazy(() => import("./policy-acknowledgements/PublicAcknowledgement"));
 
 function AcknowledgementRoot() {
@@ -587,16 +531,13 @@ function AcknowledgementRoot() {
 }
 
 const queryClient = createWorkspaceQueryClient();
-const siteSlug = trustCenterSiteSlug();
-const acknowledgement = siteSlug === null && window.location.pathname === "/acknowledge";
-const router = siteSlug === null && !acknowledgement ? createWorkspaceRouter(WorkspaceRoot) : null;
+const acknowledgement = window.location.pathname === "/acknowledge";
+const router = acknowledgement ? null : createWorkspaceRouter(WorkspaceRoot);
 
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      {siteSlug !== null
-        ? <TrustCenterSiteRoot slug={siteSlug} />
-        : acknowledgement ? <AcknowledgementRoot /> : router && <RouterProvider router={router} />}
+      {router ? <RouterProvider router={router} /> : <AcknowledgementRoot />}
     </QueryClientProvider>
   );
 }

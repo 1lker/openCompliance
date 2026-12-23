@@ -415,23 +415,26 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 /// SQL: the current result of each of the control's own tests ([`control_test_rules`]), read as
 /// the Tests page reads a test: its worst result across the latest run on each of its targets
 /// (`live_connector_heads`, imported Prowler findings left out, and a pass that no
-/// longer counts, `pass_lapsed`, left out as no result; a failing or insufficient run holds the
+/// longer counts, `result_counts`, left out as no result; a failing or insufficient run holds the
 /// control back until a later run on its target replaces it), with that run's `check_id`, `title` and `checked_at`, and the time of
 /// its newest run as `latest_at`, and the test's `rule_id`. A removed check, a run that was not applicable and a test the
 /// workspace does not count (`test_rule_needed`, read once per test) are left out. These are
 /// today's results only: a past day reads the ones its caller recorded ([`recorded_test_results`]),
 /// or the checks attached to the control alone.
+/// A pull request that passed proves nothing about the ones that were not read, so while a
+/// repository's latest scheduled run did not read its whole window the pull requests' passes read
+/// as insufficient evidence ([`unread_github_window`]).
 pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
     let rules = control_test_rules(workspace, control, OnDay::TODAY);
-    let lapsed = crate::checks::pass_lapsed(
+    let counts = crate::checks::result_counts(
         workspace,
         "counted.provider",
+        "ch.status::text",
         "ch.checked_at",
-        "statement_timestamp()",
     );
     format!(
         "SELECT DISTINCT ON (counted.provider,counted.rule_id)
-                ch.id AS check_id,ch.title,ch.status::text AS result,ch.checked_at,counted.rule_id,
+                ch.id AS check_id,ch.title,judged.result,ch.checked_at,counted.rule_id,
                 max(ch.checked_at) OVER (PARTITION BY counted.provider,counted.rule_id) AS latest_at
          FROM (
              SELECT listed.provider,listed.rule_id FROM (
@@ -448,11 +451,49 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
              ORDER BY head.target_id,head.checked_at DESC,head.check_id DESC
          ) target
          JOIN checks ch ON (ch.workspace_id,ch.id)=({workspace},target.check_id)
+         CROSS JOIN LATERAL (
+             SELECT CASE WHEN ch.status::text='passed' AND counted.rule_id='{pull_requests}'
+                              AND {unread_window}
+                         THEN 'insufficient_evidence' ELSE ch.status::text END AS result
+         ) judged
          WHERE ch.tombstoned_at IS NULL AND ch.status::text<>'not_applicable'
-           AND NOT (ch.status::text='passed' AND {lapsed})
+           AND {counts}
          ORDER BY counted.provider,counted.rule_id,
-                  CASE ch.status::text WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
-                  ch.checked_at DESC,ch.id"
+                  CASE judged.result WHEN 'failed' THEN 0 WHEN 'insufficient_evidence' THEN 1 ELSE 2 END,
+                  ch.checked_at DESC,ch.id",
+        pull_requests = crate::connector_contract::github::RULE.id,
+        unread_window = unread_github_window(workspace, "statement_timestamp()"),
+    )
+}
+
+/// SQL scalar expression (`bigint`): how many of the control's own tests ([`control_test_results`])
+/// fail or lack evidence today, whether or not anyone attached the result to the control. A screen
+/// that says a control's evidence is in order must read it beside the attached checks: other
+/// evidence keeps the control's freshness current while its test fails.
+pub fn own_tests_not_passing(workspace: &str, control: &str) -> String {
+    format!(
+        "(SELECT count(*)::bigint FROM ({}) own
+          WHERE own.result IN ('failed','insufficient_evidence'))",
+        control_test_results(workspace, control)
+    )
+}
+
+/// SQL: whether, at the moment `at`, the latest scheduled GitHub run of any repository, among those of the last
+/// [`PASS_COUNTS_DAYS`](crate::checks::PASS_COUNTS_DAYS) days, stopped before it read its whole window. The Tests page shows
+/// that repository as insufficient evidence.
+pub fn unread_github_window(workspace: &str, at: &str) -> String {
+    format!(
+        "EXISTS (
+             SELECT 1 FROM (
+                 SELECT DISTINCT ON (run.repository_id) run.complete
+                 FROM github_scheduled_check_runs run
+                 WHERE run.workspace_id={workspace}
+                   AND run.recorded_at<={at} AND run.recorded_at>={at}-make_interval(days=>{days})
+                 ORDER BY run.repository_id,run.id DESC
+             ) latest_run
+             WHERE NOT latest_run.complete
+         )",
+        days = crate::checks::PASS_COUNTS_DAYS,
     )
 }
 

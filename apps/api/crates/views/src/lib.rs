@@ -12,6 +12,7 @@ pub mod connector_coverage;
 pub mod connector_inventory_routes;
 pub mod connector_settings_routes;
 pub mod custom_rule_view;
+pub mod feedback;
 pub mod gdpr_readiness;
 pub mod invitation_email;
 pub mod isms_suggestions;
