@@ -294,10 +294,6 @@ anonymous access was never set. Nothing in your systems changed; the new result 
   administrator whose role cannot open any check is no longer told about failed checks. An auditor invited before
   their access starts is told the date it opens, without the audit's name.
   Upgrade applies migration `0589_notification_no_access`.
-  delivery log says "The member can no longer open it" for one that was held back. An administrator who does not
-  manage the program is no longer told about failed checks, which they cannot open. An auditor invited before their
-  access starts is told the date it opens, without the audit's name.
-  Upgrade applies migration `0588_notification_no_access`.
 - An inbox item about a record the member can no longer open says that access ended instead of naming the record. A
   digest that is sent late, after retries, checks each update again and only counts the work that was due.
 - My work lists what it left out: evidence submitted for review, changes waiting for an approver, proposed
