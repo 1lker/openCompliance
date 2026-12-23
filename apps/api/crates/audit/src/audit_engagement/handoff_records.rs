@@ -181,7 +181,12 @@ pub(super) async fn files(
         files.add(HandoffRecordKind::Change, id, &change.change.title, &change)?;
     }
     for &id in &selected.vulnerabilities {
-        let found = vulnerabilities::store::for_handoff(tx, member, id).await?;
+        let mut found = vulnerabilities::store::for_handoff(tx, member, id).await?;
+        let proof = found.vulnerability.closure_evidence_document_id.as_ref();
+        if !proof.is_some_and(|proof| packaged.keys().any(|(held, _)| held == proof)) {
+            found.vulnerability.closure_evidence_document_id = None;
+            found.vulnerability.closure_evidence_document_title = None;
+        }
         files.add(
             HandoffRecordKind::Vulnerability,
             id,

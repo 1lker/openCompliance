@@ -832,7 +832,8 @@ pub struct VulnerabilityForHandoff {
 }
 
 /// Reads vulnerability `id` for a handoff package. The caller has checked that the engagement
-/// selects it; the engagements that select it are left out.
+/// selects it, and clears the closure document unless the package carries it. The engagements that
+/// select it are left out, in the history too.
 pub async fn for_handoff(
     connection: &mut PgConnection,
     member: &Member,
@@ -849,6 +850,7 @@ pub async fn for_handoff(
         let (page, older) = load_history_page(
             connection,
             &member.workspace_id,
+            Reader::Operator,
             id,
             Some(positive_id(&before)?),
         )
@@ -856,6 +858,7 @@ pub async fn for_handoff(
         history.extend(page);
         next = older;
     }
+    history.retain(|entry| !SELECTION_HISTORY_KINDS.contains(&entry.kind.as_str()));
     people::as_seen_by(access::Role::Reviewer, [&mut vulnerability]);
     people::as_seen_by(access::Role::Reviewer, &mut acceptances);
     people::as_seen_by(access::Role::Reviewer, &mut false_positive_proposals);

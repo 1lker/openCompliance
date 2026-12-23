@@ -1156,13 +1156,30 @@ async fn select_operational_records(
         "WITH added AS (
            INSERT INTO vulnerabilities (workspace_id, source, title, severity, severity_scale,
              found_at, due_date, policy_days_at_recording, owner_member_id, status,
+             closed_timeliness, closed_at, closed_by_member_id, closure_evidence_document_id,
              created_by_member_id, updated_by_member_id)
            VALUES ($1, 'manual', 'Old TLS library', 'high', 'qualitative', now(),
-             current_date + 30, 30, 'operator', 'open', 'operator', 'operator')
-           RETURNING id)
+             current_date + 30, 30, 'operator', 'fixed', 'on_time', now(), 'operator', $4::bigint,
+             'operator', 'operator')
+           RETURNING id),
+         other AS (
+           INSERT INTO audit_engagements (workspace_id, id, title, period_from, period_until,
+             created_by_member_id, request_id, request_digest)
+           VALUES ($1, 'other-engagement', 'Other engagement title', DATE '2026-01-01',
+             DATE '2026-12-31', 'operator', 'other-engagement', decode(repeat('c', 64), 'hex'))
+           RETURNING id),
+         told AS (
+           INSERT INTO vulnerability_history
+             (workspace_id, vulnerability_id, kind, summary, actor_member_id)
+           SELECT $1, added.id, line.kind, line.summary, 'operator'
+           FROM added, (VALUES ('fixed', 'Marked fixed on time.'),
+             ('reviewer_selected', 'Selected under ''Other engagement title''.'),
+             ('reviewer_unselected', 'Removed from ''Other engagement title''.'))
+             AS line (kind, summary))
          INSERT INTO vulnerability_reviewer_selections
            (workspace_id, vulnerability_id, engagement_id, selected_by_member_id)
-         SELECT $1, id, $2, 'operator' FROM added",
+         SELECT $1, added.id, engagement.id, 'operator'
+         FROM added, (SELECT $2 AS id UNION ALL SELECT id FROM other) AS engagement",
         "WITH added AS (
            INSERT INTO data_subject_requests (workspace_id, requester_ref, received_on,
              intake_channel, processing_role, requester_type, request_types, summary,
@@ -1201,6 +1218,7 @@ fn assert_packaged_records(zip: &[u8], handoff: &Value, carried_document: &str) 
             "contact@vendor.example",
             "Vendor contact",
             "Restricted root cause",
+            "Other engagement title",
         ] {
             assert!(!text.contains(withheld), "{text}");
         }
@@ -1210,6 +1228,14 @@ fn assert_packaged_records(zip: &[u8], handoff: &Value, carried_document: &str) 
             let documents = record["evidenceDocuments"].as_array().unwrap();
             assert_eq!(documents.len(), 1, "{record}");
             assert_eq!(documents[0]["documentId"], carried_document);
+        }
+        if kind == "vulnerability" {
+            let record: Value = serde_json::from_slice(bytes).unwrap();
+            let closed = &record["vulnerability"];
+            assert_eq!(closed["status"], "fixed", "{record}");
+            assert_eq!(closed["closureEvidenceDocumentId"], Value::Null);
+            assert_eq!(closed["closureEvidenceDocumentTitle"], Value::Null);
+            assert_eq!(record["history"].as_array().unwrap().len(), 1, "{record}");
         }
         kinds.push(kind);
     }
