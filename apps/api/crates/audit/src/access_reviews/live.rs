@@ -41,43 +41,41 @@ impl FromRequestParts<AppState> for Connections {
     }
 }
 
-/// The SQLSTATE classes that say the database failed and not the data it holds: connection
-/// exceptions, transaction rollbacks, insufficient resources and operator intervention (a statement
-/// timeout or a shutdown).
-const DATABASE_FAILURES: [&str; 4] = ["08", "40", "53", "57"];
+/// The SQLSTATE classes of an error in the stored data: data exceptions and integrity constraint
+/// violations.
+const DATA_ERRORS: [&str; 2] = ["22", "23"];
 
-/// Whether an error is a failure of the database itself. Any other error comes from what is stored
-/// for one source, which must not keep the other sources from being reviewed.
-fn database_failed(error: &sqlx::Error) -> bool {
+/// Whether an error comes from what is stored for one source, which must not keep the other sources
+/// from being reviewed. Every other error is our own database's and says nothing about a source.
+fn source_data_failed(error: &sqlx::Error) -> bool {
     match error {
-        sqlx::Error::PoolTimedOut
-        | sqlx::Error::PoolClosed
-        | sqlx::Error::WorkerCrashed
-        | sqlx::Error::Io(_)
-        | sqlx::Error::Tls(_)
-        | sqlx::Error::Protocol(_) => true,
-        sqlx::Error::Database(database) => database
-            .code()
-            .and_then(|code| {
-                code.get(..2)
-                    .map(|class| DATABASE_FAILURES.contains(&class))
-            })
-            .unwrap_or(false),
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => true,
+        sqlx::Error::Database(database) => database.code().is_some_and(|code| {
+            code.get(..2)
+                .is_some_and(|class| DATA_ERRORS.contains(&class))
+        }),
         _ => false,
     }
 }
 
-/// What the log may say about a database error: its SQLSTATE, or that a stored value could not be
-/// used. Never its text, which can hold SQL or stored values.
+/// What the log may say about a database error: its SQLSTATE or its kind. Never its text, which can
+/// hold SQL or stored values.
 fn error_kind(error: &sqlx::Error) -> String {
     match error {
-        sqlx::Error::Database(database) => database
-            .code()
-            .map_or_else(|| "database".to_owned(), |code| format!("SQLSTATE {code}")),
-        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => "decoding".to_owned(),
-        sqlx::Error::RowNotFound => "row not found".to_owned(),
-        _ => "other".to_owned(),
+        sqlx::Error::Database(database) => {
+            return database
+                .code()
+                .map_or_else(|| "database".to_owned(), |code| format!("SQLSTATE {code}"));
+        }
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => "decoding",
+        sqlx::Error::PoolTimedOut => "no free connection",
+        sqlx::Error::PoolClosed => "pool closed",
+        sqlx::Error::Io(_) => "connection lost",
+        sqlx::Error::Tls(_) => "TLS",
+        sqlx::Error::Protocol(_) => "protocol",
+        _ => "other",
     }
+    .to_owned()
 }
 
 impl Connections {
@@ -270,8 +268,8 @@ impl Connections {
     }
 
     /// Reads every source at once: the snapshots, and the keys of the sources that could not be
-    /// read. When our own database fails ([`database_failed`]) the whole read ends in an error: that
-    /// says nothing about a source, so none is named for it.
+    /// read. When our own database fails the whole read ends in an error, which names no source
+    /// ([`source_data_failed`]).
     pub(super) async fn fetch(
         &self,
         state: &AppState,
@@ -283,7 +281,7 @@ impl Connections {
                 return Ok(None);
             };
             match tokio::time::timeout(SOURCE_WAIT, self.read(state, workspace, source)).await {
-                Ok(Err(error)) if !database_failed(&error) => {
+                Ok(Err(error)) if source_data_failed(&error) => {
                     tracing::error!(source = %key, kind = error_kind(&error), "An access review source could not be read from the database");
                     Ok(None)
                 }
@@ -292,7 +290,10 @@ impl Connections {
             }
         }))
         .await
-        .map_err(errors::database_unavailable)?;
+        .map_err(|error| {
+            tracing::error!(kind = error_kind(&error), "The database failed while access review sources were read");
+            errors::database_unavailable(error)
+        })?;
         let mut snapshots = Vec::new();
         let mut failed = Vec::new();
         for (key, result) in keys.iter().zip(results) {

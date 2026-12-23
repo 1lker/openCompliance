@@ -1836,8 +1836,9 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
         ),
         (true, StatusCode::SERVICE_UNAVAILABLE, "server_busy"),
     ] {
-        // An undisturbed start, which also leaves the pool one open connection to lend.
+        // Only a connection the pool already holds is counted, and a failed start leaves it none.
         allowed.store(usize::MAX, SeqCst);
+        drop(pool.acquire().await.unwrap());
         lent.store(0, SeqCst);
         let (status, failure) = busy.start("sources", vercel.clone()).await;
         assert_eq!(status, StatusCode::FAILED_DEPENDENCY, "{failure}");
