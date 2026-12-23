@@ -14,11 +14,21 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { BulkSkippedList, type BulkSkippedEntry } from "./BulkSkippedList";
 import { workItemKey, type WorkItem } from "./transport";
+import { CONTROL_OWNER, TASK_OWNER } from "../shared/ownerEligibility";
+
+const TASK_KINDS: ReadonlySet<WorkItem["kind"]> = new Set(["evidence_request", "remediation_task", "corrective_action"]);
 
 function assignSkipReason(item: WorkItem): string {
   return item.kind === "remediation_task" && item.primaryAction === "verify_fix"
     ? translate("myWork.bulk.verifyFix")
     : translate("myWork.bulk.ownerFixed");
+}
+
+/** The narrowest server rule among the selected kinds, so the picker offers nobody the batch would be refused for. */
+function ownerFilter(items: readonly WorkItem[]) {
+  if (items.some((item) => item.kind === "control_review" || item.kind === "control_owner")) return CONTROL_OWNER;
+  if (items.some((item) => TASK_KINDS.has(item.kind))) return TASK_OWNER;
+  return undefined;
 }
 
 /**
@@ -53,6 +63,7 @@ export default function BulkAssignOwnerDialog({
   const hasEvidenceRequest = items.some((item) => item.kind === "evidence_request");
   const [role, setRole] = useState<AssignableRole>("operator");
   const pickerRole: AssignableRole = allEvidenceRequests ? role : "operator";
+  const eligible = pickerRole === "operator" ? ownerFilter(items) : undefined;
   const [ownerMemberId, setOwnerMemberId] = useState("");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
   const [reason, setReason] = useState("");
@@ -167,6 +178,7 @@ export default function BulkAssignOwnerDialog({
         key={pickerRole}
         access={access}
         role={pickerRole}
+        {...eligible}
         label={t("myWork.bulk.newOwner")}
         value={ownerMemberId}
         onChange={setOwnerMemberId}

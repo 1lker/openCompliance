@@ -26,9 +26,11 @@ export type ControlPickerProps = SharedProps & (
   | { isMultiple: true; value: readonly NamedControl[]; onChange: (controls: NamedControl[]) => void }
 );
 
-const toItem = ({ id, title }: NamedControl): SearchableItem => ({ id, label: title });
+/** A control as an option of the search picker. */
+export const controlItem = ({ id, title }: NamedControl): SearchableItem => ({ id, label: title });
 
-const words: SearchPickerWords = {
+/** What every field that searches the register says. */
+export const controlSearchWords: SearchPickerWords = {
   get placeholder() { return translate("searchControls"); },
   get emptyList() { return translate("noControlsYetCreateAControlInControls"); },
   get noMatch() { return translate("noControlsMatchThisSearch"); },
@@ -57,17 +59,17 @@ export function ControlPicker(props: ControlPickerProps) {
     unavailableReason: props.unavailableReason,
     onAccessError: props.onAccessError,
     search,
-    toItem,
-    words,
+    toItem: controlItem,
+    words: controlSearchWords,
   };
   if (props.isMultiple) {
     const onChange = props.onChange;
     return (
-      <SearchPicker<Control> {...shared} isMultiple value={props.value.map(toItem)}
+      <SearchPicker<Control> {...shared} isMultiple value={props.value.map(controlItem)}
         onChange={(items) => onChange(items.map(({ id, label }) => ({ id, title: label })))} />
     );
   }
   return (
-    <SearchPicker<Control> {...shared} value={props.value ? toItem(props.value) : null} onChange={props.onChange} />
+    <SearchPicker<Control> {...shared} value={props.value ? controlItem(props.value) : null} onChange={props.onChange} />
   );
 }
