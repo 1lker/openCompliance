@@ -64,7 +64,6 @@ export default function ControlEvidence({
 
   const latestControlRevision = Math.max(
     control.revision,
-    control.revision,
     ...(vm.page?.links.map((item) => item.controlRevision) ?? []),
   );
 
