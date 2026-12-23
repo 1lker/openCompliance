@@ -81,6 +81,7 @@
   "thisEngagementAlreadyHoldsLimitRecords": "Este encargo ya contiene {{limit}} registros",
   "eachRefusedRowIsMarkedWithTheDateThat": "Cada fila rechazada indica la fecha que la dejó fuera del período o figura como no disponible. Quítela e inténtelo de nuevo.",
   "goToFirstRefusedRow": "Ir a la primera fila rechazada",
+  "unredactedChecksCanNamePeople": "Las comprobaciones sin datos ocultos pueden mostrar nombres y correos de personas",
   "soaReplacementUsesExistingSlot": "La nueva SoA ocupa el lugar de la actual",
   "noAdditionalRecordsCanBeAddedButYouCan": "No puede añadir más registros, pero aún puede sustituir la declaración de aplicabilidad de ISO 27001 seleccionada a continuación.",
   "heldcountAlreadyInThisEngagementReplacingExistingSoA": "Ya hay {{heldCount}} registros en este encargo · se sustituirá la SoA actual",

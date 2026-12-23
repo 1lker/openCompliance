@@ -12,7 +12,7 @@ const RELATIONSHIP_TO_END: &str = "Relationship to end";
 
 /// Vendors the member owns, governed by the vendor's next review date until the vendor ends. Once the
 /// last review decided to end the relationship, the vendor waits from that review on, not from the
-/// next one.
+/// next one. A review from before the vendor was last reopened decides nothing any more.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::VendorReview,
     action: WorkAction::RecordVendorReview,
@@ -40,6 +40,10 @@ fn query(extra: &str) -> String {
            SELECT last_review.reviewed_on
            FROM (SELECT r.reviewed_on,r.decision FROM vendor_reviews r
                  WHERE (r.workspace_id,r.vendor_id)=(v.workspace_id,v.vendor_id)
+                   AND r.vendor_revision>COALESCE((
+                     SELECT max(reopened.revision) FROM vendor_revisions reopened
+                     WHERE (reopened.workspace_id,reopened.vendor_id)=(v.workspace_id,v.vendor_id)
+                       AND reopened.change='reopened'),0)
                  ORDER BY r.reviewed_on DESC,r.id DESC LIMIT 1) last_review
            WHERE last_review.decision='end_relationship'
          ) ending ON TRUE

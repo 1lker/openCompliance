@@ -81,6 +81,7 @@
   "thisEngagementAlreadyHoldsLimitRecords": "This engagement already holds {{limit}} records",
   "eachRefusedRowIsMarkedWithTheDateThat": "Each refused row is marked with the date that put it outside the period, or as unavailable. Remove it and try again.",
   "goToFirstRefusedRow": "Go to first refused row",
+  "unredactedChecksCanNamePeople": "Unredacted checks can show names and email addresses of people",
   "soaReplacementUsesExistingSlot": "SoA replacement uses existing slot",
   "noAdditionalRecordsCanBeAddedButYouCan": "No additional records can be added, but you can still replace the selected ISO 27001 Statement of Applicability below.",
   "heldcountAlreadyInThisEngagementReplacingExistingSoA": "{{heldCount}} already in this engagement · replacing existing SoA",
