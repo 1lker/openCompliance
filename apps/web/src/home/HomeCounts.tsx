@@ -28,7 +28,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import { milestoneDate } from "./homeDescription";
+import { milestoneDate } from "./milestoneDate";
 import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
 import { PeopleShares, usePeopleShares } from "./PeopleShares";
 

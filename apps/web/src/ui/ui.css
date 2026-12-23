@@ -269,12 +269,11 @@ body {
 
   /* Status and help buttons align with the title without adding their touch
    * padding to the line. Leave room for that padding when a button wraps. */
-  .oc-page-header .oc-header-title-row:has(> button, > .oc-portal-slot > .oc-home-card-jump) {
+  .oc-page-header .oc-header-title-row:has(> button) {
     row-gap: var(--spacing-4);
   }
 
-  .oc-page-header .oc-header-title-row > button,
-  .oc-page-header .oc-header-title-row > .oc-portal-slot > .oc-home-card-jump {
+  .oc-page-header .oc-header-title-row > button {
     margin-block: min(var(--spacing-0), calc((var(--oc-page-title-leading) - var(--spacing-11)) / 2));
   }
 }

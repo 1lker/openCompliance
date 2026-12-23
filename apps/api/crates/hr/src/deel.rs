@@ -27,7 +27,7 @@ use crate::{
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory::{self, CollectionState, SecretReference},
@@ -282,8 +282,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// newest claim from the same connected session may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
     inventory_fence: Option<DateTime<Utc>>,
 }
 
@@ -420,13 +420,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("Deel run lease could not be released");
-        }
+        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
     }
     recorded
 }

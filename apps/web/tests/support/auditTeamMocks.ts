@@ -28,7 +28,7 @@ export const check = {
 export function memberRow(memberId: string, displayName: string, contactEmail: string, role = "reviewer") {
   return {
     memberId, displayName, contactEmail, role, deactivatedAt: null, identityLinked: true,
-    codeExpiresAt: null, lastSignedInAt: "2026-11-30T09:00:00Z", exampleRoster: false, standing: "active" as const,
+    codeExpiresAt: null, invitationIssued: true, lastSignedInAt: "2026-11-30T09:00:00Z", exampleRoster: false, standing: "active" as const,
   };
 }
 

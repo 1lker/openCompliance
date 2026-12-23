@@ -16,6 +16,9 @@ import GoogleAccountName from "./GoogleAccountName";
 import { DIFFERENCE_LABELS } from "./roster";
 import {
   GOOGLE_DIRECTORY_EXPORT_FILENAME,
+  GOOGLE_DIRECTORY_READ_SCOPE,
+  GOOGLE_GROUP_MEMBER_READ_SCOPE,
+  GOOGLE_ROLE_READ_SCOPE,
   isSelectedListRun,
   SOURCE_ERROR_DESCRIPTIONS,
 } from "./transport";
@@ -32,7 +35,7 @@ import type {
 } from "./types";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 
-const ADMIN_2SV_RULE_ID = "google-workspace.selected-super-admin-2sv";
+export const ADMIN_2SV_RULE_ID = "google-workspace.selected-super-admin-2sv";
 const admin2SvTitleText = () => connectorText("providers.googleWorkspace.superAdmin2StepVerification");
 
 const EXPORT_ERRORS: Record<
@@ -105,6 +108,8 @@ export function googleTestRows(latest: NarrowedGoogleRecordedRun | null): Connec
     result: (latest?.receipt.check.outcome ?? "not_run") as CheckResult,
     checkedAt: latest?.recordedAt ?? null,
     checkId: latest?.checkId ?? null,
+    permissions: [GOOGLE_DIRECTORY_READ_SCOPE, GOOGLE_ROLE_READ_SCOPE, GOOGLE_GROUP_MEMBER_READ_SCOPE],
+    coverageReasons: latest && !isSelectedListRun(latest) ? latest.receipt.coverageReasons : undefined,
   }];
 }
 
