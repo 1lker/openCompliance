@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { dateLabel, formatInlineCount, translate } from "../i18n/securityOperations";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -207,6 +208,15 @@ export function decodeSettings(value: unknown): TestSetting[] {
       setAt: typeof setting.setAt === "string" ? setting.setAt : null,
     };
   });
+}
+
+/**
+ * A setting's name within a sentence ("Change …"). English lowers a plain capitalized first word and keeps acronyms
+ * (`OS`, `SSM`, `S3`, `KMS`) and product names. Other languages keep the name as it is: it can open the sentence there.
+ */
+export function labelInPhrase(label: string): string {
+  if (i18n.language !== "en") return label;
+  return label.replace(/^([A-Z])([a-z-]+(?:\s|$))/, (_, first: string, rest: string) => `${first.toLowerCase()}${rest}`);
 }
 
 /** A value as the page and a record show it. */
