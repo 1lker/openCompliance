@@ -559,6 +559,7 @@ impl<'n> Document<'n> {
                     line = text;
                 }
                 "tbl" => {
+                    fields += block.node.open_fields(xml);
                     if document.tables.len() == TABLES_MAX {
                         return None;
                     }
@@ -578,18 +579,18 @@ impl<'n> Document<'n> {
                         format!("{UNNAMED}{}", document.tables.len() + 1)
                     };
                     let table = Table::read(xml, name, block, closing.is_closed());
-                    // A banner drawn as a table of one cell.
-                    if let [row] = table.rows.as_slice()
-                        && let [cell] = row.as_slice()
-                    {
-                        let text = cell.text(xml);
-                        closing.pass(&text, None);
-                        // A long box holds instructions.
-                        if text.chars().count() > TEXT_MAX {
-                            continue;
-                        }
+                    closing.is_fresh &= !table.asks(xml);
+                    if let Some(title) = table.last_title(xml) {
+                        closing.pass(&title, None);
                     }
                     closing.is_first = false;
+                    // A long text in one box is an instruction.
+                    if let [row] = table.rows.as_slice()
+                        && let [cell] = row.as_slice()
+                        && cell.text(xml).chars().count() > TEXT_MAX
+                    {
+                        continue;
+                    }
                     if table.is_card {
                         for cells in &table.rows {
                             if let [name, question] = cells.as_slice()
@@ -628,7 +629,8 @@ struct Closing {
     level: Option<u32>,
     /// The level of the last heading.
     heading: u32,
-    /// A line that is no heading has just closed: the heading right below it is closed too.
+    /// A line that is no heading has closed and nothing was asked since: the next heading belongs
+    /// to the closed part, as do the ones of its level after it.
     is_fresh: bool,
     /// Nothing but text has come yet.
     is_first: bool,
@@ -655,17 +657,23 @@ impl Closing {
         if let Some(level) = level {
             self.heading = level;
             if self.is_fresh {
-                self.level = self.level.map(|closed| closed.min(level));
+                let above = level.saturating_sub(1);
+                self.level = self.level.map(|closed| closed.min(above));
             } else if self.level.is_some_and(|closed| level <= closed) {
                 self.level = None;
             }
         }
-        self.is_fresh = false;
+        self.is_fresh &= level.is_none() && !asks(text);
         // "Classification: internal use only" at the top is about the document.
-        let is_label = self.is_first && level.is_none() && text.contains([':', '：']);
+        let is_label = self.is_first
+            && level.is_none()
+            && text
+                .split_once([':', '：'])
+                .is_some_and(|(name, _)| !closes(name, true));
         if self.level.is_none() && !is_label && closes(text, level.is_some()) {
             self.level = Some(level.unwrap_or(self.heading));
-            self.is_fresh = level.is_none();
+            // A line at the top is about what stands before the first heading.
+            self.is_fresh = level.is_none() && !self.is_first;
         }
         self.is_first &= level.is_none() && !asks(text);
     }
@@ -675,6 +683,26 @@ impl<'n> Table<'n> {
     fn cell(&self, row: u32, column: u32) -> Option<&Cell<'n>> {
         let cells = self.rows.get(usize::try_from(row).ok()?.checked_sub(1)?)?;
         cells.iter().find(|cell| cell.column == column)
+    }
+
+    fn asks(&self, xml: &str) -> bool {
+        self.rows.iter().flatten().any(|cell| asks(&cell.text(xml)))
+    }
+
+    /// The title in the last row with text, when it leaves what follows the table to the customer.
+    fn last_title(&self, xml: &str) -> Option<String> {
+        let texts = self.rows.iter().rev().find_map(|cells| {
+            let texts: Vec<String> = cells
+                .iter()
+                .map(|cell| cell.text(xml))
+                .filter(|text| !text.is_empty())
+                .collect();
+            (!texts.is_empty()).then_some(texts)
+        })?;
+        if texts.iter().any(|text| asks(text)) {
+            return None;
+        }
+        texts.into_iter().find(|text| closes(text, true))
     }
 
     fn read(xml: &str, name: String, block: &Block<'n>, is_closed: bool) -> Self {
@@ -695,9 +723,24 @@ impl<'n> Table<'n> {
             for cell in cells.iter_mut() {
                 let above = spans.entry(cell.column).or_insert(1);
                 cell.is_split = cell.span < *above;
-                if cell.span > *above && !cell.text(xml).is_empty() {
-                    *above = cell.span;
+                if cell.is_split || cell.span > *above {
+                    let text = cell.text(xml);
+                    // "Answer" below "Supplier" is a header of its own.
+                    if cell.span > *above && !text.is_empty() || names_answer(&text) {
+                        *above = cell.span;
+                    }
                 }
+            }
+            // A title in a cell of its own, with nothing but a number beside it.
+            let mut named = cells
+                .iter()
+                .map(|cell| cell.text(xml))
+                .filter(|text| text.contains(char::is_alphabetic));
+            if closed_from.is_none()
+                && named.next().is_some_and(|text| closes(&text, true))
+                && named.next().is_none()
+            {
+                closed_from = Some(number);
             }
             // "For internal use only" at the side of its rows, in a cell joined over them.
             let mut is_ours = true;
@@ -765,7 +808,7 @@ fn below<'n>(source: &Source, question: Block<'n>, rest: &[Block<'n>]) -> Below<
         .node
         .child(xml, "pPr")
         .is_some_and(|properties| properties.child(xml, "sectPr").is_some());
-    if ends_section || question.node.has_field(xml) {
+    if ends_section || question.node.has_field(xml) || has_form(&question.text(xml)) {
         return Below::Unclear;
     }
     let mut empty = None;
@@ -803,11 +846,9 @@ fn below<'n>(source: &Source, question: Block<'n>, rest: &[Block<'n>]) -> Below<
             let text = next.text(xml);
             let own = source.heading(question.node).unwrap_or(u32::MAX);
             let is_heading = source.heading(next.node).is_some_and(|level| level <= own);
-            asks(&text)
-                || is_heading
-                    && !names_answer(&text)
-                    && !has_form(&text)
-                    && !next.node.has_field(xml)
+            (asks(&text) || is_heading && !next.node.has_field(xml))
+                && !names_answer(&text)
+                && !has_form(&text)
         }
         _ => false,
     });
@@ -1139,27 +1180,27 @@ impl Source {
     /// The level of a heading, from 1, or `None` for any other paragraph.
     fn heading(&self, paragraph: &Node) -> Option<u32> {
         let xml = self.main.as_str();
-        outline_level(xml, paragraph).or_else(|| {
+        let level = outline_level(xml, paragraph).or_else(|| {
             let style = paragraph
                 .child(xml, "pPr")?
                 .child(xml, "pStyle")?
                 .attribute(xml, "val")?;
             self.headings.get(&style).copied()
-        })
+        });
+        level.filter(|level| *level <= OUTLINE_LEVELS)
     }
 }
 
 /// How many outline levels headings have; the next one is that of plain text.
 const OUTLINE_LEVELS: u32 = 9;
 
-/// The outline level of a paragraph or a style, from 1, when it is a heading's.
+/// The outline level of a paragraph or a style, from 1, when it says one.
 fn outline_level(xml: &str, node: &Node) -> Option<u32> {
-    node.property(xml, "pPr", "outlineLvl")
-        .filter(|level| *level < OUTLINE_LEVELS)
-        .map(|level| level + 1)
+    let level = node.property(xml, "pPr", "outlineLvl")?;
+    Some(level.saturating_add(1))
 }
 
-/// The styles that are headings. The names of Word's own ones are in English in every language.
+/// The levels of the styles that are headings, or that are based on one and are plain text. The names of Word's own ones are in English in every language.
 fn headings(xml: &str) -> Option<HashMap<String, u32>> {
     let root = tree(xml)?;
     let mut levels = HashMap::new();
@@ -1238,10 +1279,11 @@ pub fn each_sheet<E>(
     let root = tree(xml)?;
     let document = Document::read(source, &root)?;
     for table in document.tables.iter().filter(|table| !table.is_card) {
+        let is_narrow = table.rows.iter().all(|row| row.len() == 1);
         let rows: Vec<(u32, Row)> = (1..)
             .zip(&table.rows)
             // One cell across a wider table is a title, not a question.
-            .filter(|(_, cells)| cells.len() > 1 || table.rows.iter().all(|row| row.len() == 1))
+            .filter(|(_, cells)| cells.len() > 1 || is_narrow)
             .map(|(number, cells)| {
                 let row = cells
                     .iter()

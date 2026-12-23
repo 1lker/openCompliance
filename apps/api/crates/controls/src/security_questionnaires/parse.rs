@@ -1857,6 +1857,12 @@ fn questions(
         .and_then(|wanted| rows[..first].iter().find(|(number, _)| *number == wanted))
         .map(|(_, row)| row)
         .filter(|row| row.len() > 1);
+    // In a table of a document with no header, "Decision" below questions is a sign-off.
+    let others_ask = about.in_document
+        && layout.header_row.is_none()
+        && rows
+            .iter()
+            .any(|(_, row)| row.get(&question_column).is_some_and(|cell| asks(cell)));
     let mut found = Vec::new();
     let mut section = None;
     let mut columns = layout;
@@ -1920,6 +1926,7 @@ fn questions(
                     .answer_column
                     .filter(|_| is_ours && is_certain && doubt == Doubt::None)
                     .filter(|_| about.closed_from.is_none_or(|from| *number < from))
+                    .filter(|_| !others_ask || asks(&question))
                     // "Auditor signature" beside an empty cell, with no header above.
                     .filter(|_| {
                         !about.in_document
