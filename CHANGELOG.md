@@ -46,6 +46,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   document is evidence for and until when, and which uses do not count today: waiting for review, replaced, recorded on
   an earlier revision, a deleted file, or a retired item or control. Scripts can read the same with
   `GET /api/documents/{id}/uses`.
+- Linear change approvals no longer read insufficient evidence because of an issue that is not implemented yet, or was
+  implemented before the audit period, and was approved and assigned in the same step.
 - Home, My work, Controls and Frameworks load much faster in a workspace with many test results.
 - An audit request asks before it is withdrawn, and an auditor can no longer ask for something by a date that has
   passed, alone or in an imported list.
