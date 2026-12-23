@@ -9,7 +9,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { InboxPreview } from "./InboxPreview";
-import { failedCheckName, inboxConnector, inboxTitle } from "./inboxTitle";
+import { checkCount, inboxConnector, inboxTitle, isUndecided, runCheckName } from "./inboxTitle";
 import { categoryText } from "../notifications/NotificationChoices";
 import { notificationCategories, type NotificationCategory } from "../notifications/choicesTransport";
 import type { WorkspaceRouteSession } from "../routes/workspaceRouteContext";
@@ -32,14 +32,14 @@ function categoryLabel(category: string): string {
     : t("notifications.notification");
 }
 
-/** The event one collection run records once per check it found failed. */
+/** The event one collection run records once per check that failed or could not be decided. */
 const RUN_EVENT = "check_failed";
 
-/** One row of the list: a single event, or the failed checks of one collection run. */
+/** One row of the list: a single event, or the checks of one collection run that came to the same result. */
 type InboxEntry = { key: string; newest: InboxItem; items: InboxItem[] };
 
 /**
- * Folds the failed checks of one collection run into one entry, at the place of the newest of them. The inbox item
+ * Folds the failed checks of one collection run into one entry, and the undecided ones into another, at the place of the newest of them. The inbox item
  * names no run, and sources collected together each write their own items, so a run is the checks recorded in the
  * same minute. Everything else stays an entry of its own.
  */
@@ -47,7 +47,7 @@ function groupRuns(items: InboxItem[]): InboxEntry[] {
   const entries: InboxEntry[] = [];
   const runs = new Map<string, InboxEntry>();
   for (const item of items) {
-    const run = item.event === RUN_EVENT ? `run:${item.createdAt.slice(0, 16)}` : undefined;
+    const run = item.event === RUN_EVENT ? `run:${item.createdAt.slice(0, 16)}:${isUndecided(item)}` : undefined;
     const known = run === undefined ? undefined : runs.get(run);
     if (known) {
       known.items.push(item);
@@ -60,18 +60,14 @@ function groupRuns(items: InboxItem[]): InboxEntry[] {
   return entries;
 }
 
-/** How many failed checks an item stands for: the server already writes one item for the checks one source failed together. */
-function failedChecks(item: InboxItem): number {
-  const counted = /^(\d+) checks failed/.exec(item.title);
-  return counted ? Number(counted[1]) : 1;
+/** Where a run's checks open: the results they came to, as the email for the run does. */
+function runPath(entry: InboxEntry) {
+  return isUndecided(entry.newest) ? "/evidence?result=insufficient_evidence" : "/evidence?result=failed";
 }
 
-/** Where a run of failed checks opens: the failed results, as the count on Home and the email for the run do. */
-const FAILED_CHECKS_PATH = "/evidence?result=failed";
-
 function runTitle(entry: InboxEntry) {
-  const count = entry.items.reduce((sum, item) => sum + failedChecks(item), 0);
-  return t("inbox.failed", { count, value: formatCount(count) });
+  const count = entry.items.reduce((sum, item) => sum + checkCount(item), 0);
+  return t(isUndecided(entry.newest) ? "inbox.undecided" : "inbox.failed", { count, value: formatCount(count) });
 }
 
 /** The oldest loaded member anchors a run in the address, even when the run spans two pages. */
@@ -178,7 +174,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
         href={compact ? item.linkPath : hrefForViewSearch(nextSearch)}
         isCurrent={!isRun && selected === item}
         onActivate={() => open([item], item.linkPath, nextSearch)}
-        title={isNested ? failedCheckName(item) : inboxTitle(item)}
+        title={isNested ? runCheckName(item) : inboxTitle(item)}
         isUnread={item.readAt === null}
         unreadLabel={t("inbox.new")}
         // The run a check is listed under names their kind once.
@@ -296,8 +292,8 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
       action={(
         <Button
           variant="primary"
-          label={isRun ? t("inbox.viewFailedChecks") : t("inbox.openRecord")}
-          href={isRun ? FAILED_CHECKS_PATH : selected.linkPath}
+          label={isRun ? t(isUndecided(selectedEntry.newest) ? "inbox.viewChecks" : "inbox.viewFailedChecks") : t("inbox.openRecord")}
+          href={isRun ? runPath(selectedEntry) : selected.linkPath}
           onClick={() => markOpened(isRun ? selectedEntry.items : [selected])}
         />
       )}
@@ -305,7 +301,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
       {!isRun ? <InboxPreview access={access} item={selected} /> : (
         <Rows aria-label={categoryLabel(selected.category)}>
           {selectedEntry.items.map((item) => (
-            <InboxReadingRow key={item.id} tile={tileOf(item)} title={failedCheckName(item)} href={item.linkPath} />
+            <InboxReadingRow key={item.id} tile={tileOf(item)} title={runCheckName(item)} href={item.linkPath} />
           ))}
         </Rows>
       )}

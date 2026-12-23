@@ -799,7 +799,8 @@
     "auditRequestsAdded": "Denetim istekleri eklendi",
     "auditRequestAnswered": "Denetim isteği yanıtlandı",
     "auditRequestReturned": "Denetim yanıtı geri gönderildi",
-    "auditRequestMessage": "Denetim isteği mesajı"
+    "auditRequestMessage": "Denetim isteği mesajı",
+    "auditCompleted": "Denetim tamamlandı"
   },
   "inbox": {
     "selectNotification": "Burada okumak için bir bildirim seçin.",
@@ -807,6 +808,11 @@
     "resizePane": "Bildirim bölmesinin boyutunu değiştir",
     "openRecord": "Kaydı aç",
     "viewFailedChecks": "Başarısız doğrulamaları görüntüle",
+    "viewChecks": "Doğrulamaları görüntüle",
+    "undecided_one": "{{value}} doğrulamada yetersiz kanıt var",
+    "providerUndecided_one": "{{provider}} için {{value}} doğrulamada yetersiz kanıt var",
+    "undecided_other": "{{value}} doğrulamada yetersiz kanıt var",
+    "providerUndecided_other": "{{provider}} için {{value}} doğrulamada yetersiz kanıt var",
     "searchLoaded": "Yüklenen bildirimlerde ara",
     "searchLoadedPlaceholder": "Bildirimlerde ara",
     "trustQuestionnaire": "Güven Merkezi üzerinden yeni bir güvenlik anketi geldi",
@@ -1921,6 +1927,7 @@
   },
   "headline": {
     "check_failed": "Doğrulama başarısız oldu: {{title}}",
+    "check_undecided": "Doğrulamada yetersiz kanıt: {{title}}",
     "connector_attention": "{{title}} bağlantısını kontrol edin",
     "revoked": "{{title}} erişimini kaybetti. Yeniden bağlayın.",
     "collection_incomplete": "Zamanlanmış toplama tamamlanmadı: {{title}}",
@@ -1942,7 +1949,8 @@
     "audit_requests_added": "Denetçi bu denetime istek ekledi: {{title}}",
     "audit_request_answered": "Denetim isteğiniz yanıtlandı: {{title}}",
     "audit_request_returned": "Denetçi yanıtı geri gönderdi: {{title}}",
-    "audit_request_message": "Denetim isteğinde yeni mesaj var: {{title}}"
+    "audit_request_message": "Denetim isteğinde yeni mesaj var: {{title}}",
+    "audit_completed": "Denetçi denetimi tamamladı: {{title}}"
   },
   "mention": {
     "control": "{{author}} şu kontrol ile ilgili bir yorumda sizden bahsetti: {{title}}.",

@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
-  AtSign, Bell, CalendarClock, CircleAlert, CircleCheck, ClipboardList, FileText, KeyRound, ListChecks,
+  AtSign, Bell, CalendarClock, CircleAlert, CircleCheck, ClipboardCheck, ClipboardList, FileText, KeyRound, ListChecks,
   MessageCircleQuestion, MessageCircleReply, Plug, ShieldQuestion, Stamp, UserMinus, UserRoundCheck, type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -33,6 +33,7 @@ const EVENT_TILES: Record<string, { glyph: LucideIcon; tint?: Tint }> = {
   audit_request_answered: { glyph: MessageCircleReply, tint: "blue" },
   audit_request_returned: { glyph: MessageCircleReply, tint: "blue" },
   audit_request_message: { glyph: MessageCircleReply, tint: "blue" },
+  audit_completed: { glyph: ClipboardCheck, tint: "blue" },
   auditor_resolved: { glyph: CircleCheck, tint: "blue" },
   engagement_access: { glyph: KeyRound, tint: "pink" },
   work_digest: { glyph: ListChecks, tint: "teal" },
