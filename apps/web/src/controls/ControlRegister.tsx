@@ -1,3 +1,4 @@
+import { personOption } from "../ui/people/personOption";
 import { LateFact, CodeTags, PersonCell } from "../ui/layout/RowFacts";
 import { TabCount } from "../ui/layout/TabCount";
 import { MarkedTitle, RowStateMark } from "../ui/layout/GroupMark";
@@ -586,7 +587,7 @@ export default function ControlRegister({
   }
 
   const ownerOptions = useMemo(() => {
-    const list = owners.map((person) => ({ value: person.id, label: personName(person) }));
+    const list = owners.map((person) => personOption(person.id, personName(person)));
     if (route.owner && !list.some((option) => option.value === route.owner)) {
       list.unshift({
         value: route.owner,

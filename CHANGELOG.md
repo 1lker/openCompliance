@@ -441,6 +441,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   instead of `500`, so the app no longer takes that for a change that was refused.
 - One connected system whose stored data cannot be read no longer hides the other systems when an access review starts:
   it is listed as "Not working".
+- With text at 200% on a phone, lists, records, My work, Inbox, Home, Frameworks, Settings and the organisation chart no
+  longer split words, cut names and dates, or scroll sideways. Owner filters show each person's initials. An AWS
+  asset's history says "Marked as not seen", because the same event is written when its account is no longer read.
 
 ## 0.2.0 (2026-12-23)
 
