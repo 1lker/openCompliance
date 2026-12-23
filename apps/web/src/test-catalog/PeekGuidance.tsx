@@ -3,18 +3,18 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { TightStack } from "../ui/layout";
 import { PeekBand } from "../ui/overlay/ResultCard";
 import { WrittenText } from "../ui/WrittenText";
-import { gapSteps as steps } from "./gapSteps";
 import { heldBackByUnsharedAccounts, isUnreadTarget, isUnshared } from "./display";
+import { gapStep } from "./gapSteps";
 import type { TestCatalogEntry } from "./transport";
 
 function scheduledStep(reason: string | null) {
   switch (reason) {
-    case "source_rate_limited": return steps.rate_limit;
+    case "source_rate_limited": return gapStep("rate_limit");
     case "source_page_limit":
     case "source_window_limit":
-    case "run_budget_reached": return steps.pagination_gap;
+    case "run_budget_reached": return gapStep("pagination_gap");
     case "source_timeout":
-    case "source_unavailable": return steps.source_unavailable;
+    case "source_unavailable": return gapStep("source_unavailable");
     case "source_authentication_failed": return "tests.gapReconnect";
     case "source_scope_changed":
     case "source_scope_unavailable": return "tests.gapScope";
@@ -62,7 +62,7 @@ export function gapActions(entry: TestCatalogEntry, standsAlone = false, mayRun 
       actions.add(nextRun);
       continue;
     }
-    for (const reason of scope.coverageReasons) actions.add(steps[reason]);
+    for (const reason of scope.coverageReasons) actions.add(gapStep(reason, entry.ruleId));
   }
   return actions;
 }
@@ -80,7 +80,7 @@ export function GapGuidance({ entry, showScope = false, stepsSaid = false, mayRu
   const actions = gapActions(entry, !showScope && entry.scopes.length > 1, mayRun);
   const action = connector("providers.common.runAgain");
   const provider = providerDisplay[entry.provider].label;
-  const permissions = actions.has(steps.missing_permission) ? entry.permissions : [];
+  const permissions = actions.has(gapStep("missing_permission")) ? entry.permissions : [];
   // Nothing was assessed in part where no run has read the target yet, and a lapsed result has no step here.
   const isPartlyRead = entry.scopes.some((item) => (
     item.result === "insufficient_evidence" && !item.lapsed && !isUnreadTarget(item) && !isUnshared(item)

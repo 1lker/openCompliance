@@ -4,7 +4,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { enteredSettingsText, reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
 import { translate } from "../i18n/securityOperations";
-import { gapSteps } from "../test-catalog/gapSteps";
+import { gapStep } from "../test-catalog/gapSteps";
 import { formatCount, formatDate } from "../ui/format";
 import { DecisionGroup } from "../ui/layout/DecisionRows";
 import { InlineFacts } from "../ui/layout/InlineFacts";
@@ -202,10 +202,10 @@ function useTestRow({ rows, reasonOf, settingsNamed, isReasonNamed, withTime }: 
       !(isNamed && (reason === "setting_not_set" || reason === "overlapping_settings")) && !isReasonNamed?.(row, reason));
     if (reasonOf && !reasonOf(row)) return "";
     const why = reasonOf ? reasonOf(row)
-      : reasons.length > 0 ? reasonText([...reasons], row.unsetSettings, row.overlappingSettings)
+      : reasons.length > 0 ? reasonText([...reasons], row.unsetSettings, row.overlappingSettings, row.ruleId)
         : enteredSettingsText(row.enteredSettings);
     const next = row.result === "insufficient_evidence"
-      ? [...new Set(reasons.map((reason) => gapSteps[reason]).filter(Boolean))].map((key) => steps(key)) : [];
+      ? [...new Set(reasons.map((reason) => gapStep(reason, row.ruleId)))].map((key) => steps(key)) : [];
     return [why, ...next].filter(Boolean).map((text) => asSentence(text!)).join(" ");
   };
   const row = (item: ConnectorTestRow, isGapShared: boolean, isResultNamed = false) => {

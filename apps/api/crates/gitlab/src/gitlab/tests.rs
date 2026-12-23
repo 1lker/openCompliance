@@ -1900,7 +1900,10 @@ async fn db_tier_detection_handles_quiet_premium_window_approval_state_403_and_s
         .fetch_one(&pool)
         .await
         .unwrap();
-        assert_eq!(resources, json!([{"id": "project/101", "name": "101"}]));
+        assert_eq!(
+            resources,
+            json!([{"id": "project/101", "name": "northwind/platform-api"}])
+        );
     }
 }
 
