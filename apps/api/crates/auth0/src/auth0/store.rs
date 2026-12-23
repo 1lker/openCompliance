@@ -211,17 +211,6 @@ pub(crate) async fn claim_now_with_fence(
     }))
 }
 
-/// Takes the lease for a manual run in the caller's transaction. Returns `None` while another
-/// run holds the lease.
-pub async fn claim_now(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<Claim>, sqlx::Error> {
-    let inventory_fence =
-        connector_inventory::changed_at(connection, workspace, Provider::Auth0).await?;
-    claim_now_with_fence(connection, workspace, inventory_fence).await
-}
-
 pub(crate) async fn lock_claim(
     connection: &mut PgConnection,
     claim: &Claim,

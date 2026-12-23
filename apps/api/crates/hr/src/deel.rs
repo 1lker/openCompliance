@@ -135,43 +135,6 @@ impl Config {
                 .with_backoff_unit(Duration::from_millis(1)),
         })
     }
-
-    /// Fixture with a custom page limit for testing `MAX_PAGES` enforcement.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_with_max_pages(
-        workspace: &str,
-        origin: Url,
-        token_file: PathBuf,
-        max_pages: usize,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            token_file,
-            deel: Deel::new(origin)
-                .unwrap()
-                .with_request_spacing(Duration::ZERO)
-                .with_backoff_unit(Duration::from_millis(1))
-                .with_max_pages(max_pages),
-        })
-    }
-
-    /// Fixture with custom inter-page request spacing for testing rate-limit pacing.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_with_request_spacing(
-        workspace: &str,
-        origin: Url,
-        token_file: PathBuf,
-        spacing: Duration,
-    ) -> Arc<Self> {
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            token_file,
-            deel: Deel::new(origin)
-                .unwrap()
-                .with_request_spacing(spacing)
-                .with_backoff_unit(Duration::from_millis(1)),
-        })
-    }
 }
 
 /// Who started a run.

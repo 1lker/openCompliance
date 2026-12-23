@@ -522,16 +522,6 @@ async fn read_secret_file(path: &Path) -> Option<ClientSecret> {
     parsed
 }
 
-/// Returns the stored MongoDB Atlas organization ID (`target_id`) when the workspace is connected.
-pub async fn connected_target(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<String>, sqlx::Error> {
-    Ok(store::connection(connection, workspace, false)
-        .await?
-        .map(|stored| stored.target_id))
-}
-
 /// Ends MongoDB Atlas collection inside the caller's transaction following the Google Workspace
 /// disconnect pattern: deletes the sealed client secret, disables and fences the schedule,
 /// records the disconnect in `connector_inventory`, records `NotConfigured` health on change, and

@@ -636,12 +636,6 @@ impl Receipt {
         Some((evaluated.receipt.monitored, evaluated.receipt.sla))
     }
 
-    /// Replays both rules under `settings` and returns their `(monitored, sla)` outcomes.
-    pub fn replay_with_settings(&self, settings: &RuleSettings) -> Option<(Outcome, Outcome)> {
-        let (monitored, sla) = self.replay_assessments_with_settings(settings)?;
-        Some((monitored.outcome, sla.outcome))
-    }
-
     /// Combined run-level outcome across both Snyk rules.
     pub fn overall_outcome(&self) -> Outcome {
         if self.monitored.outcome == Outcome::Failed || self.sla.outcome == Outcome::Failed {

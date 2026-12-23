@@ -65,8 +65,6 @@ pub const CATALOG_RISK_DETECTIONS_TRIAGED: CatalogRule = CatalogRule {
     }],
 };
 
-pub const IDENTITY_PROTECTION_CATALOG: [CatalogRule; 1] = [CATALOG_RISK_DETECTIONS_TRIAGED];
-
 pub const MIN_RISK_LEVEL_OPTIONS: &[&str] = &["high", "medium", "low"];
 
 /// Validates one `min_risk_level` operator choice (ASCII case-insensitive).

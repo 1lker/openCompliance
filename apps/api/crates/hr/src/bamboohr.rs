@@ -223,31 +223,6 @@ impl Config {
                 .with_backoff_unit(Duration::from_millis(1)),
         })
     }
-
-    /// Fixture with a custom page limit for testing `MAX_PAGES` enforcement.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_with_max_pages(
-        workspace: &str,
-        subdomain: &str,
-        origin: Url,
-        credentials: FixtureCredentials,
-        max_pages: usize,
-    ) -> Arc<Self> {
-        let credentials = match credentials {
-            FixtureCredentials::ApiKey(path) => Credentials::ApiKey(path),
-            FixtureCredentials::AccessToken(path) => Credentials::AccessToken(path),
-        };
-        let subdomain = valid_subdomain(subdomain).expect("valid fixture subdomain");
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            subdomain,
-            credentials,
-            bamboohr: BambooHr::new(origin)
-                .unwrap()
-                .with_backoff_unit(Duration::from_millis(1))
-                .with_max_pages(max_pages),
-        })
-    }
 }
 
 /// Who started a run.

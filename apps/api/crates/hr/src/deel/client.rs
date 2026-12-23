@@ -646,13 +646,6 @@ impl Deel {
         self
     }
 
-    /// Overrides the page ceiling in tests so ceiling enforcement can be proven quickly.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_max_pages(mut self, max_pages: usize) -> Self {
-        self.max_pages = max_pages;
-        self
-    }
-
     /// Builds `GET /rest/people?offset={offset}` without sending an invented `limit` query param.
     fn page_url(&self, offset: usize) -> Url {
         let mut url = self.origin.clone();

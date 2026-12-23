@@ -162,7 +162,6 @@ open-compliance-snowflake = { path = "apps/api/crates/snowflake" }
 open-compliance-tenable-vm = { path = "apps/api/crates/tenable-vm" }
 open-compliance-qualys-vmdr = { path = "apps/api/crates/qualys-vmdr" }
 # Router tests of a feature crate reach the router through this dev-dependency.
-open-compliance-api = { path = "apps/api" }
 
 # Procedural macros and build scripts only run during the build and are never
 # shipped. On macOS, rustc strips a release proc-macro dylib with rust-objcopy,

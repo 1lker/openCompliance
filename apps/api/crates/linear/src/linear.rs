@@ -327,32 +327,6 @@ impl Config {
             client: LinearClient::new(origin).unwrap(),
         })
     }
-
-    /// An OAuth 2.0 `client_credentials` fixture connector with custom retry backoff for fast
-    /// rate-limit tests.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn fixture_oauth_with_backoff(
-        workspace: &str,
-        origin: Url,
-        organization: &str,
-        client_id: &str,
-        client_secret_file: PathBuf,
-        backoff_unit: Duration,
-    ) -> Arc<Self> {
-        let canonical_org =
-            client::parse_organization(organization).expect("valid fixture organization");
-        Arc::new(Self {
-            workspace: workspace.to_owned(),
-            organization: canonical_org,
-            credentials: Credentials::OauthApp {
-                client_id: client_id.to_owned(),
-                client_secret_file,
-            },
-            client: LinearClient::new(origin)
-                .unwrap()
-                .with_backoff_unit(backoff_unit),
-        })
-    }
 }
 
 /// Who started a Linear run.

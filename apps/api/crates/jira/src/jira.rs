@@ -1174,16 +1174,6 @@ pub async fn run_now(
     .await
 }
 
-/// Executes a claimed scheduled run.
-pub async fn run_scheduled(
-    pool: &PgPool,
-    config: &Config,
-    claim: &Claim,
-    deadline: tokio::time::Instant,
-) -> Result<RunSummary, RunError> {
-    run(pool, config, claim, deadline, RunTrigger::Scheduled, None).await
-}
-
 /// Runs a claimed collection with failures logged; a failed run is recorded and the schedule
 /// continues.
 pub async fn run_logged(
