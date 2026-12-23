@@ -2727,9 +2727,11 @@
       "uploaded_documents": "Yüklenen belgeler",
       "people_records": "Kişi kayıtları",
       "activity_log": "Etkinlik kaydı",
+      "notices": "Bildirimler",
       "all": "Tüm sınıflar"
     },
     "classesHint": {
+      "notices": "Üyelerin gelen kutusundaki bildirimler ve e-posta özetleriyle gönderilmiş haberler.",
       "connector_receipts": "Otomatik doğrulama sonuçları, entegrasyon kayıtları ve inceleme makbuzları.",
       "uploaded_documents": "Yüklenen kanıt belgeleri ve dosya sürümleri.",
       "people_records": "Kaldırma veya işten ayrılma sonrasında devre dışı bırakılan üye profilleri, dizin hesapları, İK listeleri, kod barındırma platformlarındaki kimlikler ve tedarikçi irtibat kişileri.",
@@ -2789,6 +2791,7 @@
       "limit": "En fazla {{limit}} karakter girin."
     },
     "configure": {
+      "noticesHint": "Daha eski bildirimler tüm üyelerin gelen kutusundan silinir. Hangi hatırlatmaların gönderildiğinin kaydı kalır.",
       "daysRequired": "Saklama süresini gün olarak girin veya süresiz saklamayı seçin.",
       "wholeDays": "Gün sayısını tam sayı olarak girin.",
       "positiveDays": "Gün sayısını pozitif tam sayı olarak girin.",
@@ -3080,6 +3083,32 @@
     "part": "Hangi testler sayılır",
     "loadError": "Hangi testlerin sayılacağı yüklenemedi",
     "refreshError": "Hangi testlerin sayılacağı yenilenemedi"
+  },
+  "periods": {
+    "title": "Süreler",
+    "severity": "Önem derecesine göre giderme süresi",
+    "severityHint": "Başarısız test, inceleme bulgusu veya uygunsuzluk bulunduktan sonra kaç gün içinde giderilmeli. Belirlenmiş tarihler değişmez.",
+    "severityValue": "Kritik {{critical}} · Yüksek {{high}} · Orta {{medium}} · Düşük {{low}} gün",
+    "change": "Değiştir",
+    "critical": "Kritik (gün)",
+    "high": "Yüksek (gün)",
+    "medium": "Orta (gün)",
+    "low": "Düşük (gün)",
+    "save": "Süreleri kaydet",
+    "range": "1 ile {{max}} arasında tam gün sayısı girin.",
+    "notice": "Yayınlanan belgenin bitişini önceden haber ver",
+    "noticeHint": "Güven Merkezi’ndeki bitiş tarihi olan sertifika ve raporlar için.",
+    "auditor": "En uzun denetçi erişimi",
+    "auditorHint": "İlk ve son gün dahildir. Verilmiş erişimlerin tarihi değişmez. Sunucunun daha kısa bir sınırı varsa o geçerlidir.",
+    "token": "En uzun API anahtarı süresi",
+    "tokenHint": "Yeni anahtarlar ve yapay zeka asistanı bağlantıları için geçerlidir. Sunucunun daha kısa bir sınırı varsa o geçerlidir.",
+    "noLimit": "Şirket sınırı yok",
+    "saved": "Süreler kaydedildi",
+    "failed": "Süreler kaydedilemedi. Tekrar deneyin.",
+    "loading": "Süreler yükleniyor",
+    "part": "süreler",
+    "loadError": "Süreler yüklenemedi",
+    "refreshError": "Süreler yenilenemedi"
   },
   "sessions": {
     "idle": "Şu kadar kullanılmazsa oturumu kapat",

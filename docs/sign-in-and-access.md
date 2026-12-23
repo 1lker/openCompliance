@@ -23,7 +23,7 @@ Omit `CHECK_ID` when provisioning a reviewer for an audit engagement. Assign the
 
 An engagement has an audit team of one or more reviewers, one of them the lead. The team sees the engagement only after the operator releases it, and only from its first to its last access date (UTC, both included). Access to an engagement ends after its last access date, when it is completed or revoked, or when the operator removes the reviewer; a reviewer with no engagement left is told why at sign-in. Completion also locks the team until the operator reopens the engagement. Extending the access window and reopening each record a reason, which Activity shows.
 
-Set `OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS` to the longest access window the server accepts, as a whole number of days greater than zero, counting the first and the last day. When it is unset, the operator chooses any last access date. A longer window or extension is refused with `422 access_window_too_long`. An invalid value stops the server at startup.
+Set `OPEN_COMPLIANCE_AUDIT_ACCESS_MAX_DAYS` to the longest access window the server accepts, as a whole number of days greater than zero, counting the first and the last day. When it is unset, the operator chooses any last access date. A workspace can set a shorter limit of its own under **Periods** on **Settings > Workspace**. A longer window or extension is refused with `422 access_window_too_long`. An invalid value stops the server at startup.
 
 Reissuing a code replaces unused codes for that membership. Revocation removes its sessions, codes, reviewer grants, active finding assignments, and engagement access. Dated reports and their recorded authors remain in history.
 

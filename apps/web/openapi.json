@@ -4710,7 +4710,7 @@
             }
           },
           "422": {
-            "description": "The window would exceed the deployment's maximum",
+            "description": "The window would exceed the longest access the workspace or the server allows",
             "content": {
               "application/json": {
                 "schema": {
@@ -83487,6 +83487,77 @@
         "x-required-capability": "legal_hold:workspace"
       }
     },
+    "/api/retention/notices": {
+      "put": {
+        "tags": [
+          "evidence_retention::notices"
+        ],
+        "operationId": "updateNoticeRetention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNoticeRetentionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The saved choice; older notices are removed in the background",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeRetentionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The period is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "role_not_allowed: the privacy capability is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The choice could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
     "/api/retention/overview": {
       "get": {
         "tags": [
@@ -104826,6 +104897,126 @@
           },
           "500": {
             "description": "The name could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace/periods": {
+      "get": {
+        "tags": [
+          "workspace_period_settings"
+        ],
+        "operationId": "readWorkspacePeriods",
+        "responses": {
+          "200": {
+            "description": "The periods the workspace chose, or the defaults",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspacePeriodSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The periods could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      },
+      "put": {
+        "tags": [
+          "workspace_period_settings"
+        ],
+        "operationId": "changeWorkspacePeriods",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspacePeriodSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The saved periods; what exists already keeps its dates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspacePeriodSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A period is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The periods could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -173838,6 +174029,64 @@
           "responsibilityRegister"
         ]
       },
+      "NoticeRetention": {
+        "type": "object",
+        "description": "How long the workspace keeps the notices of its members: inbox items and mailed summary lines.",
+        "required": [
+          "retentionDays",
+          "recordCount",
+          "updatedBy",
+          "updatedAt"
+        ],
+        "properties": {
+          "recordCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Inbox items the workspace holds now."
+          },
+          "retentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days a notice is kept, or `null` to keep notices (the default)."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updatedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "NoticeRetentionResponse": {
+        "type": "object",
+        "description": "Response for `PUT /api/retention/notices`.",
+        "required": [
+          "access",
+          "notices"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "notices": {
+            "$ref": "#/components/schemas/NoticeRetention"
+          }
+        }
+      },
       "NotificationCategory": {
         "type": "string",
         "description": "Canonical notification category shared across `notification_events`, `in_app_notifications`,\n`member_notification_preferences`, and `notification_destinations.events`.",
@@ -199651,6 +199900,7 @@
           "canConfigureRetention",
           "canManageLegalHolds",
           "rules",
+          "notices",
           "activeHoldCount",
           "tombstoneCount",
           "lastRun"
@@ -199678,6 +199928,9 @@
                 "type": "null"
               }
             ]
+          },
+          "notices": {
+            "$ref": "#/components/schemas/NoticeRetention"
           },
           "rules": {
             "type": "array",
@@ -221901,6 +222154,33 @@
         },
         "additionalProperties": false
       },
+      "UpdateNoticeRetentionRequest": {
+        "type": "object",
+        "description": "Request body for `PUT /api/retention/notices`.",
+        "required": [
+          "retentionDays"
+        ],
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "retentionDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days a notice is kept (1 to 36,500), or `null` to keep notices.",
+            "maximum": 36500,
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateNotificationDestinationRequest": {
         "type": "object",
         "properties": {
@@ -227748,6 +228028,62 @@
             "$ref": "#/components/schemas/WorkspaceNotificationSettings"
           }
         }
+      },
+      "WorkspacePeriodSettings": {
+        "type": "object",
+        "required": [
+          "criticalDays",
+          "highDays",
+          "mediumDays",
+          "lowDays",
+          "proofNoticeDays",
+          "auditorAccessMaxDays",
+          "tokenMaxDays"
+        ],
+        "properties": {
+          "auditorAccessMaxDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The longest access an audit gives its auditors, in days counting the first and the last\n(1 to 3,650), or `null` for no limit of the workspace's own. The server's own limit still applies."
+          },
+          "criticalDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days after discovery by which a critical failed check, finding or nonconformity is due (1 to 3,650)."
+          },
+          "highDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The same for high severity (1 to 3,650)."
+          },
+          "lowDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The same for low severity (1 to 3,650)."
+          },
+          "mediumDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The same for medium severity (1 to 3,650)."
+          },
+          "proofNoticeDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days before its last valid day a Trust Center proof is announced (1 to 365)."
+          },
+          "tokenMaxDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The longest life of a new API token in days (1 to 3,650), or `null` for no limit of the\nworkspace's own. The server's own limit still applies."
+          }
+        },
+        "additionalProperties": false
       },
       "WorkspaceReviewer": {
         "type": "object",

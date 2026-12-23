@@ -29,6 +29,7 @@ import { WorkspaceAreas } from "./WorkspaceAreasRow";
 import { WorkspaceBrandRow } from "./WorkspaceBrandRow";
 import WorkspaceLogoDialog from "./WorkspaceLogoDialog";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
+import { WorkspacePeriodsSettings } from "./WorkspacePeriodsSettings";
 import WorkspaceWebsiteDialog from "./WorkspaceWebsiteDialog";
 import { logoSource, workspaceBrandQuery } from "./workspaceBrand";
 import { useWorkspaceRead } from "./workspaceReads";
@@ -196,6 +197,7 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
           {showsBrand && meets(access, "workspace_administration:workspace") && <FrameOrigins access={access} />}
         </SettingRows>
       </SettingsGroup>
+      {showsBrand && meets(access, "workspace_administration:workspace") && <WorkspacePeriodsSettings access={access} />}
       {showsBrand && meets(access, "workspace_administration:workspace") && brand && (
         <WorkspaceAreas access={access} brand={brand} />
       )}

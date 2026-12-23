@@ -2802,9 +2802,11 @@
       "uploaded_documents": "Documenti caricati",
       "people_records": "Record delle persone",
       "activity_log": "Registro attività",
+      "notices": "Notifiche",
       "all": "Tutte le classi"
     },
     "classesHint": {
+      "notices": "Le notifiche nella posta in arrivo dei membri e le novità già inviate nei riepiloghi via email.",
       "connector_receipts": "Esiti delle verifiche automatiche, record dei connettori e ricevute di riesame.",
       "uploaded_documents": "Documenti di evidenza caricati e versioni dei file.",
       "people_records": "Profili dei membri disattivati, account di directory, elenchi del personale, identità sulle piattaforme di hosting del codice e contatti dei fornitori dopo la rimozione o l’uscita.",
@@ -2865,6 +2867,7 @@
       "limit": "Inserire al massimo {{limit}} caratteri."
     },
     "configure": {
+      "noticesHint": "Le notifiche più vecchie spariscono dalla posta in arrivo di tutti i membri. La registrazione dei promemoria inviati resta.",
       "daysRequired": "Inserire un periodo di conservazione in giorni o conservare a tempo indeterminato.",
       "wholeDays": "Inserire un numero intero di giorni.",
       "positiveDays": "Inserire un numero intero positivo di giorni.",
@@ -3163,6 +3166,32 @@
     "part": "Quali test contano",
     "loadError": "Impossibile caricare quali test contano",
     "refreshError": "Impossibile aggiornare quali test contano"
+  },
+  "periods": {
+    "title": "Termini",
+    "severity": "Tempo di correzione per gravità",
+    "severityHint": "Quanto tempo dopo la rilevazione scade un test non superato, un rilievo di revisione o una non conformità. Le date già fissate restano.",
+    "severityValue": "Critico {{critical}} · Alto {{high}} · Medio {{medium}} · Basso {{low}} giorni",
+    "change": "Modifica",
+    "critical": "Critico (giorni)",
+    "high": "Alto (giorni)",
+    "medium": "Medio (giorni)",
+    "low": "Basso (giorni)",
+    "save": "Salva termini",
+    "range": "Inserire un numero intero di giorni da 1 a {{max}}.",
+    "notice": "Avvisa prima della scadenza di un documento pubblicato",
+    "noticeHint": "Per i certificati e i report del Trust Center che hanno una data di scadenza.",
+    "auditor": "Accesso massimo degli auditor",
+    "auditorHint": "Contano il primo e l’ultimo giorno. Gli accessi già concessi mantengono le loro date. Se il server ha un limite più breve, vale quello.",
+    "token": "Durata massima di un token API",
+    "tokenHint": "Vale per i nuovi token e le connessioni degli assistenti IA. Se il server ha un limite più breve, vale quello.",
+    "noLimit": "Nessun limite aziendale",
+    "saved": "Termini salvati",
+    "failed": "Impossibile salvare i termini. Riprovare.",
+    "loading": "Caricamento dei termini",
+    "part": "termini",
+    "loadError": "Impossibile caricare i termini",
+    "refreshError": "Impossibile aggiornare i termini"
   },
   "sessions": {
     "idle": "Disconnetti dopo inattività di",

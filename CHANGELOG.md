@@ -98,6 +98,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
   opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
   time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
+- A company chooses its own periods under **Periods** on **Settings > Workspace**: how long a failed check, a review
+  finding or a nonconformity may stay open by severity, how early the end of a published document is announced, and the
+  longest auditor access and API token life. Nothing changes until someone changes one, and dates already set stay.
+- Notices are no longer deleted by themselves. Inbox items were deleted after 180 days and updates mailed in summaries
+  after 90. To keep doing so, choose a period for **Notices** on **Settings > Evidence retention**. Migration `0645`.
+  Erasing a person's details now takes their name out of notices about their departure and first weeks too. Someone
+  erased earlier whose name is still in one can be erased again from a privacy request.
 - In Task sync, the Asana, Slack commands and Tickets tabs open their own page; they opened Home.
 - More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
   answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and

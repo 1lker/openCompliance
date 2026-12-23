@@ -48,6 +48,7 @@ use crate::{
     route_guard::wrong_role_error,
     valid_id,
     validation::{optional_text, positive_id, text},
+    workspace_periods::{self, WorkspacePeriods},
 };
 
 const ONE_NC_PER_ENGAGEMENT_FEEDBACK: &str = "nonconformities_one_per_engagement_feedback";
@@ -601,24 +602,39 @@ fn compute_due_terms(
     discovered_on: NaiveDate,
     due_on: Option<NaiveDate>,
     due_reason: Option<String>,
+    periods: &WorkspacePeriods,
 ) -> Result<(NaiveDate, NaiveDate, Option<String>), AppError> {
-    if !valid_date(discovered_on) || !valid_opt_date(due_on) {
+    if !valid_date(discovered_on) {
         return Err(invalid());
     }
     let default_due_on = severity
-        .default_due_on_date(discovered_on)
+        .default_due_on_date(discovered_on, periods)
         .filter(|date| valid_date(*date))
         .ok_or_else(invalid)?;
+    let chosen_due = chosen_due_on(default_due_on, due_on, due_reason.as_deref())?;
+    Ok((default_due_on, chosen_due, due_reason))
+}
+
+/// The chosen due date, or the default. A date other than the default needs a reason.
+fn chosen_due_on(
+    default_due_on: NaiveDate,
+    due_on: Option<NaiveDate>,
+    due_reason: Option<&str>,
+) -> Result<NaiveDate, AppError> {
+    if !valid_opt_date(due_on) {
+        return Err(invalid());
+    }
     let chosen_due = due_on.unwrap_or(default_due_on);
     if chosen_due != default_due_on && due_reason.is_none() {
         return Err(errors::invalid_code(ErrorCode::DueReasonRequired));
     }
-    Ok((default_due_on, chosen_due, due_reason))
+    Ok(chosen_due)
 }
 
 fn normalize_create_input(
     input: &CreateNonconformity,
     today: NaiveDate,
+    periods: &WorkspacePeriods,
 ) -> Result<NormalizedCreate, AppError> {
     if !valid_id(&input.owner_member_id) {
         return Err(invalid());
@@ -630,8 +646,13 @@ fn normalize_create_input(
     let corrective_action = optional_text(input.corrective_action.as_deref(), TEXT_MAX)?;
     let due_reason = optional_text(input.due_reason.as_deref(), TEXT_MAX)?;
     let discovered_on = input.discovered_on.unwrap_or(today);
-    let (default_due_on, due_on, due_reason) =
-        compute_due_terms(input.severity, discovered_on, input.due_on, due_reason)?;
+    let (default_due_on, due_on, due_reason) = compute_due_terms(
+        input.severity,
+        discovered_on,
+        input.due_on,
+        due_reason,
+        periods,
+    )?;
 
     let control_id = input.control_id.as_deref().map(positive_id).transpose()?;
     let internal_audit_id = input
@@ -1101,8 +1122,16 @@ pub async fn create_from_engagement_feedback(
     let due_reason = optional_text(input.due_reason.as_deref(), TEXT_MAX)?;
     let control_id = input.control_id.as_deref().map(positive_id).transpose()?;
     let discovered_on = row.recorded_at.date_naive();
-    let (default_due_on, due_on, due_reason) =
-        compute_due_terms(input.severity, discovered_on, input.due_on, due_reason)?;
+    let periods = workspace_periods::read(tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let (default_due_on, due_on, due_reason) = compute_due_terms(
+        input.severity,
+        discovered_on,
+        input.due_on,
+        due_reason,
+        &periods,
+    )?;
 
     let normalized = NormalizedCreate {
         source_kind: NonconformitySourceKind::ExternalAudit,
@@ -2111,7 +2140,10 @@ pub async fn create(
     };
     binding.bind(&member)?;
     let today = today_utc(&mut tx).await?;
-    let normalized = normalize_create_input(&input, today)?;
+    let periods = workspace_periods::read(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let normalized = normalize_create_input(&input, today, &periods)?;
     let (status, nonconformity) =
         create_atomic(&mut tx, &member, &binding.request_id, &normalized).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -2469,9 +2501,12 @@ pub async fn revise(
         input.status,
     ));
 
-    let nc_row = sqlx::query_as::<_, (Option<i64>, NaiveDate)>(
-        "SELECT remediation_task_id, discovered_on FROM nonconformities
-         WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let nc_row = sqlx::query_as::<_, (Option<i64>, NaiveDate, Option<NaiveDate>)>(
+        "SELECT nc.remediation_task_id, nc.discovered_on, rt.default_due_on
+         FROM nonconformities nc
+         LEFT JOIN remediation_tasks rt
+           ON rt.workspace_id = nc.workspace_id AND rt.id = nc.remediation_task_id
+         WHERE nc.workspace_id = $1 AND nc.id = $2 FOR UPDATE OF nc",
     )
     .bind(&member.workspace_id)
     .bind(nc_id)
@@ -2537,12 +2572,17 @@ pub async fn revise(
             .checked_add(1)
             .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
 
-        let (_, _, _) = compute_due_terms(
-            current.severity,
-            nc_row.1,
-            Some(input.due_on),
-            due_reason.clone(),
-        )?;
+        // Measured from the date the item was opened with, so a later change of the workspace's
+        // periods asks no reason for a due date nobody moved.
+        let opened_with = nc_row
+            .2
+            .or_else(|| {
+                current
+                    .severity
+                    .default_due_on_date(nc_row.1, &WorkspacePeriods::default())
+            })
+            .ok_or_else(invalid)?;
+        chosen_due_on(opened_with, Some(input.due_on), due_reason.as_deref())?;
 
         access::require_admitted_member(
             tx,

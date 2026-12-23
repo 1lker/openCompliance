@@ -616,6 +616,7 @@
     "workspace_brand_changed": "Identidade do espaço de trabalho alterada",
     "workspace_areas_changed": "Áreas opcionais alteradas",
     "test_selection_changed": "Testes considerados alterados",
+    "workspace_periods_changed": "Prazos do espaço de trabalho alterados",
     "session_settings_changed": "Duração da sessão alterada",
     "password_set": "Senha e aplicativo autenticador definidos",
     "password_changed": "Senha alterada",

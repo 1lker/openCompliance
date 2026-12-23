@@ -214,7 +214,7 @@
     "request": "Op aanvraag",
     "existing": "Bezoekers vragen het aan. Eerder verstuurde links blijven werken tot ze verlopen.",
     "validUntil": "Geldig tot en met",
-    "validUntilHint": "Voor een certificaat of rapport met een einddatum. Na deze dag staat bij normenkaders die op dit document steunen niet meer “Voldoet”. Je krijgt 30 dagen van tevoren bericht.",
+    "validUntilHint": "Voor een certificaat of rapport met een einddatum. Na deze dag staat bij normenkaders die op dit document steunen niet meer “Voldoet”. Je krijgt van tevoren bericht.",
     "validUntilPassed": "Deze dag is voorbij. Bij normenkaders die op dit document steunen, staat geen ‘Voldoet’ totdat je de dag wijzigt.",
     "name": "Document",
     "version": "Versie",
