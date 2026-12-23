@@ -1151,7 +1151,7 @@ pub async fn start(
         tx.commit().await.map_err(errors::database_unavailable)?;
         let (reads, mut failed) = connections
             .fetch(&state, &member.workspace_id, &valid.providers)
-            .await;
+            .await?;
         tx = state
             .pool
             .begin()

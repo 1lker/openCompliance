@@ -17,7 +17,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    errors,
+    connection_wait, errors,
     github_inventory::{self, Gate},
     github_routes::{self, denied, source_error},
     github_schedule::PREPARE_TIMEOUT,
@@ -129,9 +129,7 @@ pub async fn list(
     let member = access::current_member(&state, &headers).await?;
     let workspace = member.workspace_id.clone();
     let connection = github_routes::connection_for(&state, &member, &workspace).await?;
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;

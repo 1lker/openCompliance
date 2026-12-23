@@ -2488,7 +2488,7 @@
             }
           },
           "409": {
-            "description": "Drafting is off or settings changed",
+            "description": "Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2610,7 +2610,7 @@
             }
           },
           "409": {
-            "description": "Drafting is off or settings changed",
+            "description": "Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2801,7 +2801,7 @@
             }
           },
           "409": {
-            "description": "Drafting is off or settings changed",
+            "description": "Drafting is off or settings changed; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -67366,6 +67366,108 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/people/{id}/departure/undo": {
+      "post": {
+        "tags": [
+          "people_register::departures"
+        ],
+        "operationId": "undoPersonDeparture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Directory person",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoPersonDeparture"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The person works here again. A membership that was closed with the departure, and not opened or ended again since, is open again with its old role, or the one its directory groups give now, and owns the risks and remediation tasks it owned, except those somebody else took over. Sign-in methods, notification choices, places on audits and assigned reviews are not restored. A person who stands in the directory twice is put back in both places. Repeating the request changes nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndonePersonDeparture"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required, and member management when the departure closed a membership; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Somebody else has this person's email now, in People (person_email_taken) or as a member (member_exists), or the custom role holds more than the member may give (custom_role_beyond_member)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Departure could not be undone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/people/{id}/details": {
       "put": {
         "tags": [
@@ -73064,7 +73166,7 @@
             }
           },
           "403": {
-            "description": "Origin or actor binding refused; or the route does not admit the member's role",
+            "description": "Origin or actor binding refused, or closeMembership sent by a member who may not manage members (role_not_allowed); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -73084,7 +73186,7 @@
             }
           },
           "409": {
-            "description": "requestId reused with a different payload",
+            "description": "requestId reused with a different payload, the person has another account than accountMemberId by now (person_account_changed), or the membership belongs to the last administrator or the SAML recovery account (last_operator)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84272,7 +84374,7 @@
             }
           },
           "409": {
-            "description": "AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision)",
+            "description": "AI drafting is off or its settings changed (drafting_not_configured, draft_unavailable), the questionnaire is completed (questionnaire_completed), or the question changed or already has an answer (stale_revision); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -109620,6 +109722,18 @@
           "revoked"
         ]
       },
+      "AppMembership": {
+        "type": "string",
+        "description": "Where the app membership of a person in the directory stands.",
+        "enum": [
+          "open",
+          "last_administrator",
+          "recovery_account",
+          "closed_with_departure",
+          "closed_since",
+          "several_accounts"
+        ]
+      },
       "AppendTimelineEntry": {
         "type": "object",
         "required": [
@@ -116068,6 +116182,7 @@
           "coverage",
           "coverageReasons",
           "checkedAt",
+          "lapsed",
           "checkId"
         ],
         "properties": {
@@ -116086,6 +116201,10 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "The result no longer counts: it is too old, or its source was disconnected since."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
@@ -120251,6 +120370,17 @@
           "check": {
             "$ref": "#/components/schemas/Check"
           },
+          "outOfScope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryOutOfScope",
+                "description": "The decision that keeps the check's repository out of scope, while it does. Its result then\ncounts nowhere."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "retentionDueAt": {
             "type": [
               "string",
@@ -121628,6 +121758,32 @@
           "effectiveness_review",
           "without_proof"
         ]
+      },
+      "ClosedRole": {
+        "type": "object",
+        "description": "The role a membership closed with a departure opens again with.",
+        "required": [
+          "role",
+          "presets",
+          "customRoleName"
+        ],
+        "properties": {
+          "customRoleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            }
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
       },
       "ClosedTimeliness": {
         "type": "string",
@@ -141760,6 +141916,7 @@
           "crowdstrike_falcon_run_in_progress",
           "csv_has_invalid_rows",
           "custom_endpoint_not_allowed",
+          "custom_role_beyond_member",
           "custom_rule_retired",
           "custom_rule_unchanged",
           "datadog_run_in_progress",
@@ -141891,6 +142048,7 @@
           "people_source_changed",
           "people_source_not_connected",
           "person_changed",
+          "person_account_changed",
           "person_email_taken",
           "person_managed_elsewhere",
           "personio_run_in_progress",
@@ -150045,7 +150203,7 @@
             "items": {
               "$ref": "#/components/schemas/GoogleCloudProject"
             },
-            "description": "In projects scope only the configured projects; in organization scope the projects the\nlatest complete walk listed, so a project that was deleted or moved out of the\norganization stops showing its last result. Until a walk completes, every project a run\nhas recorded."
+            "description": "In projects scope only the configured projects; in organization scope the projects the\nlatest complete walk listed, so a project that was deleted or moved out of the\norganization stops showing its last result. Until a walk completes, every project a run\nhas recorded. A project no run has read has its ID for a name and no tests."
           },
           "schedule": {
             "oneOf": [
@@ -150286,6 +150444,7 @@
           "coverage",
           "coverageReasons",
           "checkedAt",
+          "lapsed",
           "checkId"
         ],
         "properties": {
@@ -150304,6 +150463,10 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "The result no longer counts: it is too old, or its source was disconnected since."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
@@ -165194,6 +165357,20 @@
           "requestId"
         ],
         "properties": {
+          "accountMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member whose membership ends (`appAccount`), required with `closeMembership`."
+          },
+          "closeMembership": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether their app membership ends too, which only a member who may manage members can say.\nLeft out, the membership stays open and My work asks the administrators to close it."
+          },
           "leftOn": {
             "type": [
               "string",
@@ -173495,9 +173672,34 @@
           "state",
           "counts",
           "items",
-          "samples"
+          "samples",
+          "undoable",
+          "appMembership",
+          "closedRole"
         ],
         "properties": {
+          "appMembership": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppMembership",
+                "description": "The person's app membership. Null when they have none, for a departure they came back\nfrom, and for an audit team's sample."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closedRole": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClosedRole",
+                "description": "The role the membership opens again with when the departure is undone, or null when it does not."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "counts": {
             "$ref": "#/components/schemas/OffboardingCounts"
           },
@@ -173543,6 +173745,10 @@
           "state": {
             "$ref": "#/components/schemas/OffboardingState",
             "description": "The worst state of its systems; on time when no system applies."
+          },
+          "undoable": {
+            "type": "boolean",
+            "description": "Whether the departure still stands, so a mistaken one can be undone."
           }
         }
       },
@@ -182412,7 +182618,8 @@
         "required": [
           "access",
           "person",
-          "closedRecipientsCount"
+          "closedRecipientsCount",
+          "membershipClosed"
         ],
         "properties": {
           "access": {
@@ -182421,6 +182628,9 @@
           "closedRecipientsCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "membershipClosed": {
+            "type": "boolean"
           },
           "person": {
             "$ref": "#/components/schemas/PolicyDirectoryPerson"
@@ -182467,6 +182677,10 @@
           "joinedOn",
           "leftOn",
           "leftAt",
+          "appMembership",
+          "appAccount",
+          "appAccountEmail",
+          "closedRole",
           "groups",
           "activeWorkspaceExclusion"
         ],
@@ -182478,6 +182692,46 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PolicyDirectoryExclusionSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appAccount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who holds that membership while it is open, which a person not linked to a\nmember has through their email."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "appAccountEmail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The email of that member."
+          },
+          "appMembership": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AppMembership",
+                "description": "The person's app membership, or null when they have none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closedRole": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClosedRole",
+                "description": "The role the membership opens again with when the departure is undone, or null when it does not."
               },
               {
                 "type": "null"
@@ -196136,6 +196390,30 @@
           "fail"
         ]
       },
+      "RepositoryOutOfScope": {
+        "type": "object",
+        "description": "The decision that keeps a repository out of scope.",
+        "required": [
+          "since",
+          "decidedBy"
+        ],
+        "properties": {
+          "decidedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "RequestPeriod": {
         "type": "object",
         "description": "The period an evidence request asks for, as shown on the request.",
@@ -201513,7 +201791,7 @@
               "boolean",
               "null"
             ],
-            "description": "Omit to keep the current choice on the same endpoint. On another endpoint it turns off,\nso files never go to an address nobody turned it on for. Removing the key turns it off too,\nand one request cannot remove the key and turn it on."
+            "description": "Omit to keep the current choice on the same endpoint. On another endpoint it turns off,\nso files never go to an address nobody turned it on for. Removing the key turns it off too,\nand one request cannot remove a saved key and turn it on."
           },
           "memberId": {
             "type": "string"
@@ -213615,7 +213893,7 @@
           },
           "lapsed": {
             "type": "boolean",
-            "description": "Present and true when the result no longer counts: it is not a failure, and it is too old or\nits source was disconnected, turned off or set up again since. It counts under no result."
+            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope. It counts under no result."
           },
           "lastCompleteRunAt": {
             "type": [
@@ -218189,6 +218467,39 @@
           "title": {
             "type": "string",
             "description": "The policy's name in the pack list."
+          }
+        }
+      },
+      "UndoPersonDeparture": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UndonePersonDeparture": {
+        "type": "object",
+        "required": [
+          "membershipOpened",
+          "membershipLost"
+        ],
+        "properties": {
+          "membershipLost": {
+            "type": "boolean",
+            "description": "Whether that membership stays closed: its custom role is gone, its details were erased, or\nit was ended again since, under Members or by the directory."
+          },
+          "membershipOpened": {
+            "type": "boolean",
+            "description": "Whether the membership closed with the departure is open again. The person signs in again\nwith a new sign-in link."
           }
         }
       },
@@ -224256,6 +224567,7 @@
           "complete_training",
           "complete_task",
           "open_offboarding",
+          "close_membership",
           "open_new_hire",
           "review_access",
           "sign_off_access_review",
@@ -224576,6 +224888,7 @@
           "mention",
           "ad_hoc_task",
           "offboarding_overdue",
+          "leaver_membership",
           "new_hire_step",
           "access_review",
           "audit_request",

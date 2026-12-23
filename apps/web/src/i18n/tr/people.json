@@ -1261,6 +1261,26 @@
     "fromAccount": "Çalışma alanı hesabından alınır.",
     "fromSource": "Kaynağı: {{source}}. Orada düzeltin."
   },
+  "undoDeparture": {
+    "undoDeparture": "Ayrılışı geri al",
+    "question": "{{name}} için ayrılış geri alınsın mı?",
+    "consequence": "{{name}} yanlışlıkla ayrıldı olarak işaretlendiyse bunu kullanın. Kişi yeniden çalışıyor sayılır ve onayını bekleyen politikalar yeniden açılır.",
+    "consequenceWithMembership": "{{name}} yanlışlıkla ayrıldı olarak işaretlendiyse bunu kullanın. Kişi yeniden çalışıyor sayılır ve onayını bekleyen politikalar yeniden açılır. Uygulama üyeliği şu rolle yeniden açılır: {{role}}. Başkasına devredilenler dışında aynı risklerden ve düzeltme görevlerinden yeniden sorumlu olur. Süresi dolmamış API anahtarları ve asistan bağlantıları yeniden çalışır. Denetimlerdeki yeri, atanmış incelemeleri ve bildirim tercihleri geri gelmez. Giriş yapabilmesi için Üyeler bölümünden yeni bir giriş bağlantısı gönderin.",
+    "consequenceMembershipStays": "{{name}} yanlışlıkla ayrıldı olarak işaretlendiyse bunu kullanın. Kişi yeniden çalışıyor sayılır ve onayını bekleyen politikalar yeniden açılır. Uygulama üyeliği o zamandan beri ayrıca sonlandırıldığı için kapalı kalır. Erişmesi gerekiyorsa kişiyi Üyeler bölümünden ekleyin.",
+    "emailTaken": "Kişiler bölümünde bu e-posta artık başka birine ait. Önce ikisinden birini düzeltin.",
+    "memberExists": "Bu e-posta artık başka bir üyeye ait. Önce Üyeler bölümünden değiştirin.",
+    "administratorOnly": "Uygulama üyeliği bu ayrılışla birlikte kapatıldı. Ayrılışı bir yönetici geri alabilir.",
+    "roleBeyondYours": "Kişinin özel rolü, sizin verebileceğinizden fazla yetki içeriyor. Bu yetkilere sahip bir yönetici ayrılışı geri alabilir.",
+    "directOnly": "Uygulama üyeliği bu ayrılışla birlikte kapatıldı. Geri almak için uygulamanın kendisinde oturum açın.",
+    "failed": "Ayrılış geri alınamadı. Yeniden deneyin.",
+    "done": "{{name}} yeniden çalışıyor olarak kaydedildi.",
+    "membershipOpened": "{{name}} yeniden çalışıyor olarak kaydedildi. Giriş yapabilmesi için Üyeler bölümünden yeni bir giriş bağlantısı gönderin.",
+    "membershipLost": "{{name}} yeniden çalışıyor olarak kaydedildi. Uygulama üyeliği yeniden açılamadı, kişiyi Üyeler bölümünden ekleyin.",
+    "appMembership": "Uygulama üyeliği",
+    "closed": "Ayrılışla birlikte kapatıldı",
+    "closedSince": "Kapalı",
+    "stillOpen": "Hâlâ açık"
+  },
   "personRecord": {
     "openFullRecord": "Tam kaydı aç",
     "tasks": "Politikalar ve eğitimler",

@@ -17,6 +17,7 @@ pub(super) mod exception_decisions;
 mod expired_exceptions;
 mod findings;
 pub(crate) mod governance;
+mod leaver_memberships;
 mod missing_owners;
 mod new_hires;
 mod offboarding;
@@ -95,6 +96,7 @@ pub const SOURCES: &[&Source] = &[
     &ad_hoc_tasks::SOURCE,
     &ad_hoc_tasks::MISSING_OWNERS,
     &offboarding::SOURCE,
+    &leaver_memberships::SOURCE,
     &new_hires::SOURCE,
     &access_reviews::SOURCE,
     &access_reviews::SIGN_OFFS,

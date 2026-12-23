@@ -163,6 +163,7 @@
     "accept": "Usar borrador",
     "cancel": "Cancelar",
     "loading": "Preparando un borrador a partir de los registros del espacio de trabajo…",
+    "paused": "Esta instalación está en pausa, por lo que no se envía nada al proveedor de IA. Pida a un administrador que la confirme.",
     "off": "La redacción con IA está desactivada o sus ajustes han cambiado. Su texto no ha cambiado.",
     "missing": "Ninguna respuesta de la biblioteca ni política coincide con esta pregunta.",
     "failed": "El proveedor de IA no pudo devolver un borrador. Su texto no ha cambiado.",

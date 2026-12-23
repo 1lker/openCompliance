@@ -20,6 +20,7 @@ use crate::{
         CatchUp, CatchUpSettings, CoverageLag, Resume, RunBudget, SourceLimits, Step,
         WindowCollector, catch_up,
     },
+    connection_wait,
     connector_contract::schedule::{INTERVAL_HOURS, LEASE_SECONDS, POLL_INTERVAL},
     errors,
     evidence_store::EvidenceStore,
@@ -104,9 +105,7 @@ pub async fn history(
         .map(parse_history_cursor)
         .transpose()?;
 
-    let mut tx = state
-        .pool
-        .begin()
+    let mut tx = connection_wait::begin(&state.pool)
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;

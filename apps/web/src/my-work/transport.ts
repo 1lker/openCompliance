@@ -11,6 +11,7 @@ import { buildFindingsSearch } from "../external-findings/helpers";
 import { packKey, parsePackKey } from "../framework-packs/transport";
 import type { components } from "../generated/schema";
 import { incidentDetailHref } from "../incidents/route";
+import { formatMemberPeekParam } from "../members/links";
 import {
   governanceHref,
   internalAuditHref,
@@ -102,6 +103,7 @@ const workActions: readonly WorkAction[] = [
   "complete_task",
   "open_offboarding",
   "open_new_hire",
+  "close_membership",
   "review_access",
   "sign_off_access_review",
   "answer_audit_request",
@@ -179,6 +181,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "ad_hoc_task",
   "offboarding_overdue",
   "new_hire_step",
+  "leaver_membership",
   "access_review",
   "audit_request",
   "evidence_review",
@@ -755,6 +758,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     // Open onboarding steps open the new hire's checklist on the New hires tab.
     case "new_hire_step":
       return peopleHref({ tab: "new-hires", peek: item.id });
+    // A leaver who can still sign in opens as a member, where the membership is closed.
+    case "leaver_membership":
+      return workspaceHref("members", { peek: formatMemberPeekParam(item.id) });
     case "access_review":
       return accessReviewsHref({ reviewId: item.id });
     case "evidence_review":

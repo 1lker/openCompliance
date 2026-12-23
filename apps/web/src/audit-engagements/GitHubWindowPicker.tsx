@@ -17,6 +17,7 @@ import { isRecord } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
 import { Actions, ContentStack, PageFailure, Rows, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import GitHubWindowFacts from "./GitHubWindowFacts";
 import { listCollectionWindows, loadWindowCandidates, windowFits, type CollectionWindow, type SampleCheck, type WindowCandidate, type WindowSample } from "./githubWindowTransport";
@@ -126,6 +127,8 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
   const options = candidates?.flatMap<{ candidate: WindowCandidate; check?: SampleCheck }>((candidate) => existingChecks
     ? existingChecks.filter((check) => check.checkId === candidate.checkId).map((check) => ({ candidate, check }))
     : [{ candidate, check: undefined }]) ?? [];
+  // A check already in the engagement brings its revision; any other is read, which not every role may do.
+  const opensChecks = existingChecks !== undefined || !lacksViewCapability(access, "evidence");
   const canConfirm = !loading && !error && candidates !== undefined && withinPeriod && (window.populationCount === 0 || samples.length > 0)
     && canPin(samples) && !disabled && !resolving;
 
@@ -147,6 +150,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
         {candidates && window.populationCount > 0 && !options.length && (
           <Text as="p" color="secondary">{auditT("noneOfTheWindowSChecksWereSelectedIn")}</Text>
         )}
+        {options.length > 0 && !opensChecks && <Text as="p" id="window-checks-unavailable" color="secondary">{auditT("yourRoleCannotOpenChecksSoItCannotAdd")}</Text>}
         {options.length > 0 && (
           <Rows kind="log" aria-label={auditT("windowSampleCandidates")}>
             {options.map(({ candidate, check }) => {
@@ -158,7 +162,8 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
                   label={<Text weight="semibold">{auditT("pr")}{candidate.pullRequest}</Text>} description={(
                     <Actions stretchBelow="narrow">
                       <Button type="button" label={action} variant="secondary"
-                        isLoading={resolving === candidate.checkId} isDisabled={disabled || !withinPeriod || Boolean(resolving)}
+                        isLoading={resolving === candidate.checkId} isDisabled={disabled || !opensChecks || !withinPeriod || Boolean(resolving)}
+                        aria-describedby={opensChecks ? undefined : "window-checks-unavailable"}
                         onClick={() => {
                           if (picked) setSamples((previous) => previous.filter((sample) => sample.checkId !== candidate.checkId));
                           else void select(candidate, check);
@@ -172,6 +177,7 @@ function WindowPreview({ window, access, periodFrom, periodUntil, existingChecks
         {sampleError && <Banner status="error" role="alert" title={sampleError} />}
         <Actions stretchBelow="narrow">
           <Button type="button" label={pinLabel} variant="secondary" isDisabled={!canConfirm}
+            aria-describedby={options.length > 0 && !opensChecks ? "window-checks-unavailable" : undefined}
             onClick={() => { if (canConfirm) onPin({ window, samples }); }} />
         </Actions>
       </ContentStack>

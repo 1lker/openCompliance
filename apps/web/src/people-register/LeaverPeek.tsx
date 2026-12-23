@@ -29,7 +29,10 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { personFact } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { isRouteRestricted } from "../workspace-session/selectors";
+import { meets } from "../workspace-session/capabilities";
 import { PeopleStatus } from "./PeopleStatus";
+import UndoDepartureDialog from "./UndoDepartureDialog";
+import { undoDepartureItem } from "./undoDepartureItem";
 import {
   confirmRemoval,
   removalText,
@@ -148,6 +151,7 @@ export default function LeaverPeek({
   const [removedOn, setRemovedOn] = useState<ISODateString | undefined>(todayUtc());
   const [reference, setReference] = useState("");
   const [error, setError] = useState("");
+  const [undoing, setUndoing] = useState(false);
   const proofFile = useProofDocument(access, { isAsking: opened?.kind === "confirm", isAllowed: !readOnly });
   const { file, limits } = proofFile;
   const close = () => { setOpened(null); setError(""); proofFile.reset(); };
@@ -215,6 +219,7 @@ export default function LeaverPeek({
   const unverified = items.filter((item) => item.kind === "connector" && item.evidence === "not_verified" && !item.confirmation);
   const sharedReason = unverified.length > 1;
   // A service account is handed over or revoked where tokens are, by a member who may change them.
+  const canManageMembers = !readOnly && meets(access, "workspace_administration:workspace");
   const canOpenTokens = !readOnly && !isRouteRestricted(access, "api-tokens", false);
 
   return (
@@ -229,6 +234,10 @@ export default function LeaverPeek({
         onNext={onNext}
         hasNavigation={hasNavigation}
         focusKey={record?.id}
+        headerEndContent={record?.undoable && !readOnly && (
+          <MoreMenu label={t("leaverPeek.actions", { name: record.person.displayName })} alignment="end"
+            items={[undoDepartureItem(access, record.appMembership, () => setUndoing(true))]} />
+        )}
       >
         {loading ? (
           <RegionSkeleton label={t("leaverPeek.loadingLeaver")} rows={4} />
@@ -245,6 +254,13 @@ export default function LeaverPeek({
                 <MetadataListItem label={t("leaverPeek.left")}>
                   <DateText value={record.leftOn} />
                 </MetadataListItem>
+                {record.appMembership && <MetadataListItem label={t("undoDeparture.appMembership")}>
+                  {record.appMembership === "closed_with_departure" ? <Text>{t("undoDeparture.closed")}</Text>
+                    : record.appMembership === "closed_since" ? <Text>{t("undoDeparture.closedSince")}</Text>
+                    : canManageMembers
+                      ? <Link href={workspaceHref("members", { q: record.person.email ?? record.person.displayName })} color="inherit">{t("undoDeparture.stillOpen")}</Link>
+                      : <Text>{t("undoDeparture.stillOpen")}</Text>}
+                </MetadataListItem>}
                 {items.some((item) => item.kind !== "checklist") && <MetadataListItem label={t("leaverPeek.removeAccessBy")}>
                   <Text>
                     <DateText value={record.deadlineOn} />
@@ -373,6 +389,13 @@ export default function LeaverPeek({
               />
             )}
           </FormDrawer>
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence value={undoing ? record ?? null : null}>
+        {({ person, appMembership, closedRole }) => (
+          <UndoDepartureDialog access={access} person={person} membership={appMembership} closedRole={closedRole}
+            onClose={() => setUndoing(false)} onUndone={onClose} onScopeError={onScopeError} />
         )}
       </OverlayPresence>
 

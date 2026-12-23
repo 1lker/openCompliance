@@ -51,6 +51,7 @@ import {
   type PeriodRecord,
   type RecordPeriod,
 } from "./types";
+import { lacksViewCapability } from "../workspace-session/capabilities";
 import { useEngagementEvidenceCandidates, type CheckResolutionTarget } from "./useEngagementEvidenceCandidates";
 import { usePeriodPreview } from "./usePeriodPreview";
 
@@ -653,6 +654,8 @@ export function EngagementEvidencePicker({
     }
   }, []);
 
+  // Choosing a check reads its current revision, which managing the program alone does not allow.
+  const opensChecks = !lacksViewCapability(access, "evidence");
   const candidates = useEngagementEvidenceCandidates({
     access,
     search,
@@ -848,6 +851,7 @@ export function EngagementEvidencePicker({
       case "check":
       case "prowler_finding":
         if (heldCheckIdSet.has(detail.checkId)) disabledReason = auditT("alreadyInThisEngagement");
+        else if (!opensChecks) disabledReason = auditT("yourRoleCannotOpenChecksSoItCannotAdd");
         break;
       case "report":
         if (heldReportKeySet.has(`${detail.findingId}:${detail.reportId}`)) {
@@ -948,6 +952,7 @@ export function EngagementEvidencePicker({
     heldPolicySet,
     heldProwlerKeySet,
     heldReportKeySet,
+    opensChecks,
     heldRiskSet,
     heldStatementId,
     preview,
