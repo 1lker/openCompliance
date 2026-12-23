@@ -406,6 +406,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An AI assistant whose connection was refreshed but which did not get the answer can ask again within a minute and gets
   the same tokens. A refresh token that was used longer ago now ends its connection, and the member connects the
   assistant again.
+- People who read the app in a language other than English no longer download the English texts too, about 350 KB. A
+  text their language lacks still shows in English.
 
 ## 0.2.0 (2026-12-23)
 
