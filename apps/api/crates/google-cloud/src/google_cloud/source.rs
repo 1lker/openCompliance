@@ -440,6 +440,7 @@ const INCOMPLETE_LISTING_WARNINGS: &[&str] = &[
     "REGION_UNREACHABLE",
     "MAX_RESULTS_EXCEEDS_LIMIT",
     "UNREACHABLE",
+    "PARTIAL_SUCCESS",
 ];
 
 fn collect_unreachable(page: &Value, target: &mut Vec<String>) {
@@ -457,10 +458,12 @@ fn collect_unreachable(page: &Value, target: &mut Vec<String>) {
 }
 
 fn marked_incomplete(page: &Value) -> bool {
+    // Compute puts one `warning` on some listings and a list of `warnings` on others.
     let has_warning = page["warnings"]
         .as_array()
         .into_iter()
         .flatten()
+        .chain(page.get("warning"))
         .filter_map(|warning| warning["code"].as_str())
         .any(|code| INCOMPLETE_LISTING_WARNINGS.contains(&code));
     let has_unreachable = ["unreachable", "unreachables", "missingZones"]

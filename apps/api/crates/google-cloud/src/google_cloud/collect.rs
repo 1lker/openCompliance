@@ -66,6 +66,8 @@ pub struct Project {
 pub struct Projects {
     pub projects: Vec<Project>,
     pub gaps: Vec<SourceError>,
+    /// The organization and every folder the walk reached; empty for listed projects.
+    pub containers: Vec<String>,
 }
 
 /// Extracts the numeric project number from Resource Manager v3 `Project.name`
@@ -208,6 +210,7 @@ pub async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                     parents.push((folder.to_owned(), above));
                 }
             }
+            result.containers = visited_folders.into_iter().collect();
             result.projects.sort_by(|a, b| a.id.cmp(&b.id));
             result.projects.dedup_by(|a, b| a.id == b.id);
         }
@@ -293,6 +296,11 @@ pub struct Snapshot {
     pub(crate) bucket_policies: Vec<BucketPolicy>,
     pub(crate) networks: Listing,
     pub(crate) firewalls: Listing,
+    /// The project's global and regional network firewall policies.
+    pub(crate) network_firewall_policies: Listing,
+    /// The hierarchical firewall policies of the folders and the organization above the project;
+    /// None when the organization walk did not find them.
+    pub(crate) hierarchical_firewall_policies: Option<Listing>,
     pub(crate) sql_instances: Listing,
     // Essential Eight shared project resources.
     pub(crate) backup_vaults: Listing,
@@ -364,6 +372,8 @@ impl Snapshot {
             bucket_policies: Vec::new(),
             networks: Listing::default(),
             firewalls: Listing::default(),
+            network_firewall_policies: Listing::default(),
+            hierarchical_firewall_policies: None,
             sql_instances: Listing::default(),
             backup_vaults: Listing::default(),
             backup_plans: Listing::default(),
@@ -438,6 +448,10 @@ async fn allow_policy(fetch: &impl Fetch, resource: &str) -> Result<Value, Sourc
 #[derive(Default)]
 pub struct AncestorPolicies {
     read: HashMap<String, Result<Value, SourceError>>,
+    firewall: HashMap<String, Listing>,
+    /// Every container of the organization walk: any of them can own a firewall policy that
+    /// is attached above another one's projects.
+    containers: Vec<String>,
 }
 
 impl AncestorPolicies {
@@ -447,6 +461,59 @@ impl AncestorPolicies {
         }
         let read = allow_policy(fetch, resource).await;
         self.read.insert(resource.to_owned(), read.clone());
+        read
+    }
+
+    /// Remembers where the run's walk went, before its projects are read. A walk that stopped
+    /// short is reported by the run itself, which then counts no test as covered.
+    pub(crate) fn walked(&mut self, listed: &Projects) {
+        self.containers.clone_from(&listed.containers);
+    }
+
+    /// The hierarchical firewall policies attached to any of `ancestors`, wherever in the
+    /// organization they are owned.
+    async fn firewall_policies_above(
+        &mut self,
+        fetch: &impl Fetch,
+        ancestors: &[String],
+    ) -> Listing {
+        let owners: BTreeSet<String> = self.containers.iter().chain(ancestors).cloned().collect();
+        let mut policies = Listing::default();
+        for owner in &owners {
+            extend_listing(&mut policies, self.firewall_policies_of(fetch, owner).await);
+        }
+        policies.items.retain(|policy| {
+            policy["associations"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|association| {
+                    association["attachmentTarget"]
+                        .as_str()
+                        .is_none_or(|target| {
+                            ancestors.iter().any(|ancestor| {
+                                target == ancestor || target.ends_with(&format!("/{ancestor}"))
+                            })
+                        })
+                })
+        });
+        policies
+    }
+
+    /// The firewall policies a folder or the organization owns:
+    /// https://cloud.google.com/compute/docs/reference/rest/v1/firewallPolicies/list
+    async fn firewall_policies_of(&mut self, fetch: &impl Fetch, resource: &str) -> Listing {
+        if let Some(read) = self.firewall.get(resource) {
+            return read.clone();
+        }
+        let read = list_all(
+            fetch,
+            &format!("{COMPUTE}/locations/global/firewallPolicies?parentId={resource}"),
+            "items",
+            TokenScope::ReadOnly,
+        )
+        .await;
+        self.firewall.insert(resource.to_owned(), read.clone());
         read
     }
 }
@@ -1364,6 +1431,23 @@ pub async fn snapshot(
         TokenScope::ReadOnly,
     )
     .await;
+    // Global and regional network firewall policies:
+    // https://cloud.google.com/compute/docs/reference/rest/v1/networkFirewallPolicies/aggregatedList
+    let network_firewall_policies = list_aggregated(
+        fetch,
+        &format!("{COMPUTE}/projects/{id}/aggregated/firewallPolicies?returnPartialSuccess=true"),
+        "firewallPolicies",
+        TokenScope::ReadOnly,
+    )
+    .await;
+    let hierarchical_firewall_policies = match &project.ancestors {
+        Some(ancestors) => Some(
+            ancestors_read
+                .firewall_policies_above(fetch, ancestors)
+                .await,
+        ),
+        None => None,
+    };
     let sql_instances = list_all(
         fetch,
         &format!("{SQL_ADMIN}/projects/{id}/instances"),
@@ -1751,6 +1835,8 @@ pub async fn snapshot(
         bucket_policies,
         networks,
         firewalls,
+        network_firewall_policies,
+        hierarchical_firewall_policies,
         sql_instances,
         backup_vaults,
         backup_plans,

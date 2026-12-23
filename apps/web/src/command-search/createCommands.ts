@@ -41,7 +41,7 @@ const createCommands: readonly CreateCommand[] = [
   { id: "create-control", view: "controls", label: "controls-frameworks:newControl", isAllowed: (access) => meets(access, CREATE_CONTROL_REQUIRES) },
   { id: "create-task", view: "my-work", label: "workspace-admin:myWork.task.new", isAllowed: (access) => meets(access, TEAM_QUEUE_REQUIRES) },
   { id: "create-change", view: "changes", label: "security-operations:changes.newChange", isAllowed: canCreateChange },
-  { id: "create-vulnerability", view: "vulnerabilities", label: "security-operations:vulnerabilities.add", isAllowed: isOperator },
+  { id: "create-vulnerability", view: "vulnerabilities", label: "security-operations:vulnerabilities.add", isAllowed: (access) => reachesSection(access, "manageVulnerabilities") },
   {
     id: "create-corrective-action", view: "internal-audits", href: workspaceHref("internal-audits", { section: "corrective-actions" }),
     label: "incidents-actions-registers:newCorrectiveAction", isAllowed: (access) => reachesSection(access, "manageGovernance"),

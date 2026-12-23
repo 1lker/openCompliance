@@ -24,8 +24,8 @@ use super::{
     },
     normalize_firewall_protocol,
     rules::{
-        Evaluation, FOLDER_POLICY_PERMISSION, Fact, ORGANIZATION_POLICY_PERMISSION, coverage,
-        listed, rule,
+        Evaluation, FIREWALL_PERMISSIONS, FOLDER_POLICY_PERMISSION, Fact,
+        ORGANIZATION_POLICY_PERMISSION, coverage, firewall_policy_limits, listed, rule,
     },
     source::SourceError,
 };
@@ -81,12 +81,18 @@ pub const IAM_SA_NO_ADMIN_ROLES: RuleIdentity = rule(
 
 pub const FW_NO_PUBLIC_ALL_PORTS: RuleIdentity = rule(
     "google-cloud.fw-no-public-all-ports",
-    "google-cloud.fw-no-public-all-ports@1",
-    &["compute.firewalls.list"],
+    "google-cloud.fw-no-public-all-ports@2",
+    FIREWALL_PERMISSIONS,
     "gcp-fw-no-public-all-ports",
     "No firewall rule exposes ports to the whole internet beyond the allowed public ports",
     "No enabled, non-exempt ingress firewall rule exposes disallowed protocols or ports to a public source range, or exposes all TCP or all UDP ports to any non-private source range.",
 );
+/// Historical receipts did not look for firewall policies.
+pub const FW_NO_PUBLIC_ALL_PORTS_V1: RuleIdentity = RuleIdentity {
+    version: "google-cloud.fw-no-public-all-ports@1",
+    permissions: &["compute.firewalls.list"],
+    ..FW_NO_PUBLIC_ALL_PORTS
+};
 
 pub const RUN_NO_PUBLIC_INVOKER: RuleIdentity = rule(
     "google-cloud.run-no-public-invoker",
@@ -184,15 +190,25 @@ pub const CATALOG_IAM_SA_NO_ADMIN_ROLES: CatalogRule = CatalogRule {
 pub const CATALOG_FW_NO_PUBLIC_ALL_PORTS: CatalogRule = CatalogRule {
     rule: FW_NO_PUBLIC_ALL_PORTS,
     resource_scope: "Enabled ingress VPC firewall rules of each Google Cloud project the connector reads.",
-    how_to_fix: "Restrict firewall rules to the specific protocols, ports, and private CIDR ranges required, or remove overly permissive ingress rules. Documented exceptions can be listed in the exempt firewall rules parameter. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer and run the tests again.",
-    versions: &[RuleVersion {
-        version: FW_NO_PUBLIC_ALL_PORTS.version,
-        checks: "Inspects every enabled ingress firewall rule with allow entries. Flags rules that expose any protocol or port outside the allowed public protocol-ports parameter from a public source range (0.0.0.0/0 by default), or that allow all TCP ports (1-65535) or all UDP ports (1-65535) from any non-private IPv4 or IPv6 CIDR range.",
-        passes_when: "Every enabled, non-exempt ingress firewall rule stays within the allowed public protocols and ports for public source ranges and does not open all TCP or all UDP ports to any non-private CIDR range.",
-        fails_when: "At least one enabled, non-exempt ingress firewall rule exposes disallowed protocols or ports to a public source range, or allows all TCP or all UDP ports from a non-private CIDR range.",
-        insufficient_when: "The Compute Engine API is not enabled, the service account lacks compute.firewalls.list, Google limited requests, or the firewall listing was incomplete.",
-        ..RuleVersion::BASE
-    }],
+    how_to_fix: "Restrict firewall rules to the specific protocols, ports, and private CIDR ranges required, or remove overly permissive ingress rules. Documented exceptions can be listed in the exempt firewall rules parameter. When evidence is insufficient, enable the Compute Engine API or grant the connector's service account Security Reviewer and run the tests again. An attached firewall policy also leaves a passing result insufficient, whatever is granted, until policy rules are judged.",
+    versions: &[
+        RuleVersion {
+            version: FW_NO_PUBLIC_ALL_PORTS.version,
+            checks: "Inspects every enabled ingress VPC firewall rule with allow entries. Flags rules that expose any protocol or port outside the allowed public protocol-ports parameter from a public source range (0.0.0.0/0 by default), or that allow all TCP ports (1-65535) or all UDP ports (1-65535) from any non-private IPv4 or IPv6 CIDR range. Also lists firewall policies; their rules are not judged yet. With a list of projects hierarchical policies are not looked for.",
+            passes_when: "Every enabled, non-exempt ingress firewall rule stays within the allowed public protocols and ports for public source ranges and does not open all TCP or all UDP ports to any non-private CIDR range, and no firewall policy found is attached.",
+            fails_when: "At least one enabled, non-exempt ingress firewall rule exposes disallowed protocols or ports to a public source range, or allows all TCP or all UDP ports from a non-private CIDR range.",
+            insufficient_when: "The Compute Engine API is not enabled, the service account lacks compute.firewalls.list, Google limited requests, the firewall listing was incomplete, or, when no VPC rule fails, a firewall policy is attached or policies could not be listed (compute.firewallPolicies.list).",
+            ..RuleVersion::BASE
+        },
+        RuleVersion {
+            version: FW_NO_PUBLIC_ALL_PORTS_V1.version,
+            checks: "Inspects every enabled ingress firewall rule with allow entries. Flags rules that expose any protocol or port outside the allowed public protocol-ports parameter from a public source range (0.0.0.0/0 by default), or that allow all TCP ports (1-65535) or all UDP ports (1-65535) from any non-private IPv4 or IPv6 CIDR range.",
+            passes_when: "Every enabled, non-exempt ingress firewall rule stays within the allowed public protocols and ports for public source ranges and does not open all TCP or all UDP ports to any non-private CIDR range.",
+            fails_when: "At least one enabled, non-exempt ingress firewall rule exposes disallowed protocols or ports to a public source range, or allows all TCP or all UDP ports from a non-private CIDR range.",
+            insufficient_when: "The Compute Engine API is not enabled, the service account lacks compute.firewalls.list, Google limited requests, or the firewall listing was incomplete.",
+            ..RuleVersion::BASE
+        },
+    ],
 };
 
 pub const CATALOG_RUN_NO_PUBLIC_INVOKER: CatalogRule = CatalogRule {
@@ -1486,6 +1502,8 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
         &snapshot.firewalls.unreachable,
     );
 
+    let unjudged = firewall_policy_limits(snapshot, &mut gaps, &mut facts);
+
     let public_ranges: BTreeSet<CanonicalRange> = parameters
         .public_source_ranges
         .iter()
@@ -1609,7 +1627,7 @@ fn fw_no_public_all_ports(snapshot: &Snapshot, parameters: &Parameters) -> Evalu
     }
 
     let observed_any = !snapshot.firewalls.items.is_empty();
-    finalize(failed, false, observed_any, &gaps, facts).with_resources(resources)
+    finalize(failed, unjudged, observed_any, &gaps, facts).with_resources(resources)
 }
 
 // =========================================================================
