@@ -48,7 +48,6 @@ import { engagementBackLink } from "./EngagementBackLink";
 import { ACTION_DETAILS_ID, LatestEffectivenessReview, NonconformityOutcome } from "./NonconformityOutcome";
 import { NonconformityRevisionItem } from "./RevisionHistoryEntries";
 import {
-  governanceHref,
   internalAuditHref,
   managementReviewHref,
   nonconformityHref,
@@ -231,7 +230,6 @@ export default function NonconformityRecord({
 
   const crumbs = (
     <Breadcrumbs label={t("correctiveActionNavigation")}>
-      <BreadcrumbItem href={governanceHref({ section: "audits" })}>{t("internalAudits")}</BreadcrumbItem>
       <BreadcrumbItem
         href={listHref}
         onClick={(event) => {

@@ -104,7 +104,7 @@
     "pickNone": "No matching records.",
     "pickMore": "Type more to narrow the results.",
     "pickFailure": "Could not load records.",
-    "open": "Open record",
+    "openFullRecord": "Open full record",
     "clear": "Clear filters",
     "notRecorded": "Not recorded",
     "data": "Data and people",

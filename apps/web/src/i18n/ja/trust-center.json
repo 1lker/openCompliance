@@ -189,6 +189,11 @@
     "in_progress": "対応中"
   },
   "document": {
+    "column": {
+      "access": "アクセス",
+      "published": "公開日",
+      "downloads": "ダウンロード数"
+    },
     "edit": "公開文書を編集",
     "subtitle": "{{title}} · 第{{version}}版",
     "title": "公開タイトル",

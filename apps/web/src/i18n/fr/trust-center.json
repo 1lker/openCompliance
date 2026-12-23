@@ -192,6 +192,11 @@
     "in_progress": "En cours"
   },
   "document": {
+    "column": {
+      "access": "Accès",
+      "published": "Publié le",
+      "downloads": "Téléchargements"
+    },
     "edit": "Modifier le document publié",
     "subtitle": "{{title}} · Version {{version}}",
     "title": "Titre public",

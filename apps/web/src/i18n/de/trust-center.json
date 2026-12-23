@@ -189,6 +189,11 @@
     "in_progress": "In Bearbeitung"
   },
   "document": {
+    "column": {
+      "access": "Zugriff",
+      "published": "Veröffentlicht",
+      "downloads": "Downloads"
+    },
     "edit": "Veröffentlichtes Dokument bearbeiten",
     "subtitle": "{{title}} · Version {{version}}",
     "title": "Öffentlicher Titel",

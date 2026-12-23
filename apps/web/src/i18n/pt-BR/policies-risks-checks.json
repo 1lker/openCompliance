@@ -104,7 +104,7 @@
     "pickNone": "Nenhum registro correspondente.",
     "pickMore": "Digite mais para refinar os resultados.",
     "pickFailure": "Não foi possível carregar os registros.",
-    "open": "Abrir registro",
+    "openFullRecord": "Abrir registro completo",
     "clear": "Limpar filtros",
     "notRecorded": "Não registrado",
     "data": "Dados e pessoas",

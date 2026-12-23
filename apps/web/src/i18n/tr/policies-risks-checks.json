@@ -104,7 +104,7 @@
     "pickNone": "Eşleşen kayıt bulunamadı.",
     "pickMore": "Sonuçları daraltmak için yazmaya devam edin.",
     "pickFailure": "Kayıtlar yüklenemedi.",
-    "open": "Kaydı aç",
+    "openFullRecord": "Tam kaydı aç",
     "clear": "Filtreleri temizle",
     "notRecorded": "Kaydedilmedi",
     "data": "Veriler ve kişiler",

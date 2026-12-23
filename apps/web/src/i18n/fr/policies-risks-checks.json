@@ -104,7 +104,7 @@
     "pickNone": "Aucune fiche correspondante.",
     "pickMore": "Saisissez davantage de caractères pour affiner les résultats.",
     "pickFailure": "Impossible de charger les fiches.",
-    "open": "Ouvrir la fiche",
+    "openFullRecord": "Ouvrir la fiche complète",
     "clear": "Effacer les filtres",
     "notRecorded": "Non renseigné",
     "data": "Données et personnes",
