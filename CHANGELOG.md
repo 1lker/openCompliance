@@ -332,6 +332,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - When a connector has read its source but the server cannot save the result, for example because the database had no
   free connection, the next read is due within an hour instead of a whole interval later. A read that a stop or an
   unreachable database cut off is found while the server runs, not only when it starts.
+- When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
+  before it reads the source again. It used to read it again every few minutes for as long as saving failed.
 - A member whom a directory added and nobody invited reads "Not signed in yet" in Members, not "Invitation expired",
   with "Create invitation" and "Deactivate" in the menu. Changing a role or permissions says when it ends a custom role,
   and Settings names the ways members really sign in: a link, a password, a passkey.
