@@ -7,12 +7,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- A decision is recorded only on the version that was read. If a policy, a change, an access review, an exercise or
-  another record changed after the approver opened it, the approval is refused and the newer version is shown.
+- A decision is recorded only on the version that was read. If a policy, a change, an access review, an incident
+  exercise, a risk, an ISO 27001 register, the Statement of Applicability, a processing activity or a control changed
+  after the approver opened it, the decision is refused and the newer version can be read before deciding again.
   Scripts that decide through `/api` must send the version they read, or get a 400 that names the missing field:
   `expectedUpdatedAt` to approve or reject a change and to approve an exercise, `expectedLatestDecisionAt` to sign
   off an access review, and `expectedDraftEdits` to review a policy whose draft was saved again before it was
   submitted.
+- Two changes in the incident API: the first breach assessment of an incident must also send `expectedUpdatedAt`, as
+  `null`, or gets a 400, and a new timeline entry or a completed follow-up now changes the incident's `updatedAt`.
 - One workspace can read several AWS accounts, each through its own read-only role. A test passes only when every
   connected account was read and passed, an account that could not be read is named, and each check says which
   account it came from. Custom tests and access reviews cover every account. A workspace with one account keeps
