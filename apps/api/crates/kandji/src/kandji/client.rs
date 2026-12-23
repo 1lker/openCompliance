@@ -284,13 +284,6 @@ impl Kandji {
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn with_page_limit(mut self, page_limit: usize) -> Self {
-        assert!(page_limit > 0 && page_limit <= MAX_PAGE_LIMIT);
-        self.page_limit = page_limit;
-        self
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
     pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.backoff_unit = unit;
         self

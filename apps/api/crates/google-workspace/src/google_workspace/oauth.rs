@@ -471,25 +471,9 @@ impl DirectoryGrant {
     }
 
     /// The administrator collection, full user/policy reading, Essential Eight Chrome/device
-    /// reading, and system-defined security alert policies under the same access token.
-    pub async fn collect_all(
-        self,
-        directory: &Directory,
-        customer_id: &str,
-        expected: &[String],
-        granted: &[String],
-    ) -> (
-        admins::Collection,
-        Reading,
-        EssentialEightReading,
-        super::system_alerts::SystemAlertsReading,
-    ) {
-        self.collect_all_with_policy_schemas(directory, customer_id, expected, granted, &[])
-            .await
-    }
-
-    /// The same combined collection while also resolving any distinct Chrome Policy API
-    /// sub-namespaces named in operator-configured `extra_policy_schemas`.
+    /// reading, and system-defined security alert policies under the same access token. Also
+    /// resolves any distinct Chrome Policy API sub-namespaces named in operator-configured
+    /// `extra_policy_schemas`.
     pub async fn collect_all_with_policy_schemas(
         self,
         directory: &Directory,

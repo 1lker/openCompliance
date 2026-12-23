@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 
 use super::{
     PINNED_REQUEST_JOINS, REQUEST_UNANSWERED, assignee_eligibility, bind_actor, by_id,
-    pinned_request_fields, request_period_covered, roles, tell_assignee,
+    pinned_request_fields, request_period_covered, review::ReviewDecision, roles, tell_assignee,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -247,6 +247,11 @@ struct RegisterRequest {
     #[serde(alias = "last_submitted_at")]
     #[schema(required = true)]
     last_submitted_at: Option<DateTime<Utc>>,
+    /// What the reviewer decided on the latest submission; null while it waits for review and before
+    /// the first submission.
+    #[serde(alias = "last_decision")]
+    #[schema(required = true)]
+    last_decision: Option<ReviewDecision>,
 }
 
 /// Requests by state, under the owner, framework and control filters but not the state filter.
@@ -446,7 +451,14 @@ fn register_sql() -> String {
                           AND {PACK_ACTIVE}),'[]'::jsonb) AS requirements,
                     (SELECT max(submission.submitted_at) FROM control_evidence_request_submissions submission
                      WHERE (submission.workspace_id,submission.control_id,submission.evidence_request_id)
-                         =(request.workspace_id,request.control_id,request.id)) AS last_submitted_at
+                         =(request.workspace_id,request.control_id,request.id)) AS last_submitted_at,
+                    (SELECT review.decision FROM control_evidence_request_submissions submission
+                     LEFT JOIN control_evidence_request_reviews review
+                       ON (review.workspace_id,review.control_id,review.evidence_request_id,review.attempt)
+                         =(submission.workspace_id,submission.control_id,submission.evidence_request_id,submission.attempt)
+                     WHERE (submission.workspace_id,submission.control_id,submission.evidence_request_id)
+                         =(request.workspace_id,request.control_id,request.id)
+                     ORDER BY submission.attempt DESC LIMIT 1) AS last_decision
                 FROM page
                 JOIN control_evidence_requests request
                   ON (request.workspace_id,request.control_id,request.id)=(page.workspace_id,page.control_id,page.id)

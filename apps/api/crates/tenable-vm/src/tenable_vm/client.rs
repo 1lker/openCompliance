@@ -935,22 +935,8 @@ impl TenableVmClient {
     }
 
     #[cfg(any(test, feature = "test-support"))]
-    pub fn with_max_pages(mut self, max_pages: usize) -> Self {
-        assert!(max_pages > 0);
-        self.max_pages = max_pages;
-        self
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
     pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.backoff_unit = unit;
-        self
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_max_response_body_bytes(mut self, max_bytes: usize) -> Self {
-        assert!(max_bytes > 0);
-        self.max_response_body_bytes = max_bytes;
         self
     }
 
