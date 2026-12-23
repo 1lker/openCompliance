@@ -33,13 +33,13 @@ use super::{
         validate_request_id,
     },
     store::{
-        ChangeProjection, LockedChangeForEdit, ViewerScope, append_history, change_select_sql,
-        check_transition_replay, fetch_change, fetch_change_for_member, fetch_evidence_documents,
-        fetch_history_page, has_other_active_approver, lock_change_for_edit,
-        lock_change_for_member, lock_change_workspace, parse_cursor_id, parse_path_change_id,
-        read_emergency_window_hours, read_workspace_settings, record_activity,
-        require_system_in_workspace, resolve_evidence_documents, reviewer_sampled_sql,
-        self_approval_refused, self_rejection_refused, viewer_scope,
+        ChangeProjection, LockedChangeForEdit, ViewerScope, append_history, approver_visible_sql,
+        change_select_sql, check_transition_replay, fetch_change, fetch_change_for_member,
+        fetch_evidence_documents, fetch_history_page, has_other_active_approver,
+        lock_change_for_edit, lock_change_for_member, lock_change_workspace, parse_cursor_id,
+        parse_path_change_id, read_emergency_window_hours, read_workspace_settings,
+        record_activity, require_system_in_workspace, resolve_evidence_documents,
+        reviewer_sampled_sql, self_approval_refused, self_rejection_refused, viewer_scope,
     },
 };
 
@@ -96,6 +96,7 @@ pub async fn list(
     let (scope_predicate, scope_member): (String, Option<&str>) = match scope {
         ViewerScope::Workspace => ("$10::text IS NOT NULL".to_owned(), Some(&member.member_id)),
         ViewerScope::Participant(id) => ("c.requester_member_id = $10".to_owned(), Some(id)),
+        ViewerScope::Approver(id) => (approver_visible_sql("$10"), Some(id)),
         ViewerScope::Reviewer(id) => (reviewer_sampled_sql("$10"), Some(id)),
     };
 
