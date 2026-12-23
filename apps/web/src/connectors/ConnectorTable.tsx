@@ -683,7 +683,7 @@ export default function ConnectorTable({
     ...(shape.hasRequirements
       ? hasFrameworks ? [{ key: "requirements", label: t("connectors.requirements") }] : []
       : [{ key: "run", label: t("connectors.lastCompleteRun") }]),
-    { key: "status", label: t("connectors.status") },
+    { key: "status", label: t("connectors.connection") },
   ];
   if (sections && sections.length > 0) {
     // The column names stand once, over the first open group, and again over a group with a column not named yet.

@@ -226,7 +226,7 @@ export default function SoaSection({
 }: {
   access: WorkspaceAccess;
   route: Iso27001Route;
-  soaSummary: Iso27001SoaSummary;
+  soaSummary: Pick<Iso27001SoaSummary, "activeDraft" | "latestApproved" | "canSeedFromAdopted">;
   canManageSoa: boolean;
   newDraftRequested: boolean;
   approveRequested: boolean;
@@ -656,7 +656,7 @@ export default function SoaSection({
               onNavigate({ section: "soa", version: ver.id, entry: null }, true);
             }}
           />
-          {ver.status === "approved" && (
+          {canManageSoa && ver.status === "approved" && (
             <Button
               label={t("exportJSON")}
               variant="ghost"
@@ -747,7 +747,7 @@ export default function SoaSection({
             title={t("activeVersion")}
             description={t("everyVersionRecordsAll93ISOIEC")}
             actions={
-              (canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted) || currentVersion?.status === "approved" ? (
+              (canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted) || (canManageSoa && currentVersion?.status === "approved") ? (
                 <Actions>
                   {canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted && (
                     <Button
@@ -757,7 +757,7 @@ export default function SoaSection({
                       onClick={() => setStartAgainOpen(true)}
                     />
                   )}
-                  {currentVersion?.status === "approved" && (
+                  {canManageSoa && currentVersion?.status === "approved" && (
                     <Button
                       label={t("exportJSON")}
                       variant="secondary"
@@ -834,7 +834,7 @@ export default function SoaSection({
             title={t("annexAControls93")}
             description={
               currentVersion?.status === "draft"
-                ? t("selectAnyRowToRecordApplicabilityJustification")
+                ? canManageSoa ? t("selectAnyRowToRecordApplicabilityJustification") : undefined
                 : t("approvedVersionEntriesAreImmutableSelectAny")
             }
           >

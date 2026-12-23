@@ -1,8 +1,6 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorCount, connectorText } from "../connectors/connectorText";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -226,11 +224,6 @@ function buildTestRows(
   return rows;
 }
 
-function OnePasswordTestsTable({ rows, running }: { rows: readonly OnePasswordTestRow[]; running: boolean }) {
-  const { t } = useTranslation("evidence-connectors");
-  return <ConnectorTestsTable label={t("providers.onepassword.1passwordTests")} rows={rows.map((row) => ({ ...row, facts: row.summaryParts }))} running={running} />;
-}
-
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   if (error instanceof ApiError) {
     if (error.code === "connector_disconnected") return connectorText("providers.onepassword.1passwordIsDisconnected");
@@ -418,14 +411,8 @@ export default function OnePasswordConnection({ access }: {
       notice={<OnePasswordNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows.map((row) => ({ ...row, facts: row.summaryParts })), connection }}
     >
-      <ConnectorTestsRegion
-        running={running}
-        description={t("providers.onepassword.openATestForItsRunHistoryAnd")}
-      >
-        <OnePasswordTestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <OnePasswordPeopleRegion connection={connection} />
 
       <OnePasswordMfaRegion connection={connection} />
