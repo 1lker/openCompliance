@@ -230,6 +230,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   publishing it, and Activity records who gave it. A change to a published document is refused when someone else
   changed it after the dialog opened; API clients send `expectedUpdatedAt` with a confirmed disclosure. Upgrade
   applies migration `0591_trust_document_access_confirmation`.
+- My work and Home load faster in a workspace with many open remediation tasks (migration
+  `0597_faster_proof_lookup`).
 
 ## 0.1.5 (2026-12-20)
 
