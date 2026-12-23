@@ -45,8 +45,65 @@ export function restatesTest(check: Pick<Check, "title" | "description" | "rule"
     || (check.rule != null && description === check.rule.trim().toLocaleLowerCase());
 }
 
-/** What a failed check found: the finding in words, and the observations it was read from (none for a summary). */
-export type Finding = { text: string; observations: string[] };
+/** The ID prefix the API gives a check that came from a Prowler report. */
+const PROWLER_CHECK_ID = "prowler-";
+
+/** A check that came from a Prowler report or a script: its summary describes the test, never what the run found. */
+export function isImportedCheck(check: Pick<Check, "id" | "selfReported">): boolean {
+  return check.selfReported != null || check.id.startsWith(PROWLER_CHECK_ID);
+}
+
+/** The end of a sentence, so that what stands before it is whole. */
+const SENTENCE_END = /[.!?\u3002]$/;
+
+/**
+ * A check's summary beside its rule, which stands in its own section: what the summary says before or after the whole
+ * rule. A summary that only mentions the rule inside a sentence stays as it was written.
+ */
+export function summaryBesideRule(check: Pick<Check, "description" | "rule">): { text: string; hadRule: boolean } {
+  const text = check.description?.trim() ?? "";
+  const rule = check.rule?.trim() ?? "";
+  if (!rule) return { text, hadRule: false };
+  if (text === rule) return { text: "", hadRule: true };
+  if (text.endsWith(rule)) {
+    const before = text.slice(0, -rule.length).trim();
+    if (SENTENCE_END.test(before)) return { text: before, hadRule: true };
+  }
+  if (text.startsWith(rule) && SENTENCE_END.test(rule)) return { text: text.slice(rule.length).trim(), hadRule: true };
+  return { text, hadRule: false };
+}
+
+/** Connectors whose failed checks are summarised by what the run found, not by what the test looks at. */
+const FINDING_PROVIDERS: ReadonlySet<string> = new Set(["email_domain", "entra", "okta"]);
+
+/** Single rules of other connectors that do the same, by the start of their check IDs. */
+const FINDING_CHECK_IDS = ["github-approval-", "slack-owner-admin-count-"];
+
+/**
+ * Rules left out of their connector's: Okta's administrator rule names who it looked at, and its super administrator
+ * count can fail with a count inside the allowed range, because too few of them can sign in.
+ */
+const NEUTRAL_CHECK_IDS = ["okta-admin-mfa-", "okta-super-admin-count-"];
+
+/**
+ * Whether a failed check's summary is known to state its finding. Most connectors describe the test there, which reads
+ * as a pass under a failure, so a source counts only when it is named here. One that quotes the rule never does.
+ */
+function summaryStatesFinding(check: Check): boolean {
+  const rule = check.rule?.trim();
+  if (isImportedCheck(check) || (rule && check.description?.includes(rule))) return false;
+  if (NEUTRAL_CHECK_IDS.some((prefix) => check.id.startsWith(prefix))) return false;
+  return FINDING_CHECK_IDS.some((prefix) => check.id.startsWith(prefix))
+    || (check.source != null && FINDING_PROVIDERS.has(check.source.provider));
+}
+
+/** What a failed check found, for its own page: its summary counts only when its source writes a finding there. */
+export function openingFinding(check: Check): Finding | undefined {
+  return failingFinding(summaryStatesFinding(check) ? check : { ...check, description: "" });
+}
+
+/** What a failed check found: the finding in words, where it was read, and those observations (none for a summary). */
+export type Finding = { text: string; from: "parts" | "summary" | "observation"; observations: string[] };
 
 /**
  * What a failed check found, from the check itself: the parts that did not pass, the check's own summary when it
@@ -62,12 +119,13 @@ export function failingFinding(check: Pick<Check, "title" | "description" | "rul
   if (failing.length > 0) {
     return {
       text: failing.map(({ observation, part }) => `${observation.label}: ${part.text.trim()}`).join(" "),
+      from: "parts",
       observations: failing.map(({ observation }) => observation.label),
     };
   }
   const description = check.description?.trim() ?? "";
-  if (description && !restatesTest(check)) return { text: description, observations: [] };
+  if (description && !restatesTest(check)) return { text: description, from: "summary", observations: [] };
   const only = check.observations.length === 1 ? check.observations[0]! : undefined;
   const text = only ? partOf(only.detail).text.trim() : "";
-  return only && text ? { text, observations: [only.label] } : undefined;
+  return only && text ? { text, from: "observation", observations: [only.label] } : undefined;
 }

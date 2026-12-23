@@ -97,9 +97,9 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await expect(checks.getByRole("link", { name: /^Change approval #/ })).toHaveCount(3);
   await checks.getByRole("link", { name: `${checkTitle} ${repository}`, exact: true }).click();
   await page.getByText("Open full record", { exact: true }).click();
-  const detail = page.getByRole("article", { name: checkTitle, exact: true });
-  await expect(detail.getByText("Passed", { exact: true })).toBeVisible();
-  await expect(detail.getByText("Bundled example snapshot", { exact: true }).first()).toBeVisible();
+  await expect(heading(checkTitle)).toBeVisible();
+  await expect(page.getByText("Passed", { exact: true })).toBeVisible();
+  await expect(page.getByText("Bundled example snapshot", { exact: true }).first()).toBeVisible();
 
   await followRailLink(await navigation(), "Audits");
   await expect(heading("Audits")).toBeVisible();

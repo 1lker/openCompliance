@@ -670,6 +670,14 @@
         "margin": "Üst ya da alt bilgi"
       },
       "source": "{{place}}: “{{quote}}”"
+    },
+    "say": {
+      "failedOn": "Bu doğrulama {{date}} tarihinde başarısız oldu.",
+      "undecidedOn": "{{date}} tarihinde bu doğrulamanın sonucuna varmak için yeterli kanıt yoktu.",
+      "passedOn": "Bu doğrulama {{date}} tarihinde geçti.",
+      "notApplicableOn": "Bu doğrulama {{date}} tarihinde uygulanabilir değildi.",
+      "undecidedDate": "{{date}} tarihinde test edildi.",
+      "failedDate": "{{date}} tarihinde başarısız oldu."
     }
   },
   "connectors": {

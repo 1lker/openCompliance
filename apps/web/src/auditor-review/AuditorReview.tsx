@@ -137,7 +137,7 @@ export default function AuditorReview({
     <ContentStack as="section" aria-labelledby="independent-review-heading">
       <InlineRow justify="between" vAlign="center">
         <InlineRow>
-          <Heading level={3} id="independent-review-heading">{t("independentReview")}</Heading>
+          <Heading level={2} id="independent-review-heading">{t("independentReview")}</Heading>
           {headerDisposition && (
             <DispositionText disposition={headerDisposition} />
           )}
