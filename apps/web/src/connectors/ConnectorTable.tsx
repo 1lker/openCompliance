@@ -28,6 +28,7 @@ import { AWS_ACCOUNT_ID } from "./constants";
 import { connectionState, connectorRowHealth, lastRunIncomplete } from "./connectionState";
 import { fileImportDisplay, providerDisplay, taskSyncDisplay } from "./providerDisplay";
 import { rowActionsLabel } from "./rowFocus";
+import { refusalReasonText } from "./serverText";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
@@ -236,7 +237,7 @@ function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; 
   // The server refused the saved settings, so the connector is off: the row says so, and which setting is wrong.
   if (row.kind === "not_enabled" && row.refusal !== undefined) {
     const title = connectorText("connectors.settingsRefused");
-    return { fact: title, title, attention: true, note: row.refusal };
+    return { fact: title, title, attention: true, note: refusalReasonText(row.refusal) };
   }
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;

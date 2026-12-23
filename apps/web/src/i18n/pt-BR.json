@@ -21,12 +21,12 @@
     "vendorAgreementRenewal": "Renovação de contrato com fornecedor"
   },
   "impact": {
-    "title": "Avaliações de impacto da transferência",
+    "title": "Histórico de decisões de transferência",
     "new": "Nova TIA",
     "form": "Nova avaliação de impacto da transferência",
     "save": "Registrar decisão",
     "saved": "Avaliação da transferência registrada.",
-    "empty": "Nenhuma transferência para fora do EEE foi avaliada.",
+    "empty": "Nenhuma decisão foi registrada para transferências para fora do EEE.",
     "destination": "Destino fora do Espaço Econômico Europeu (EEE)",
     "choose": "Escolha um destino",
     "description": "Dados e finalidade",

@@ -7,14 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- Erasing a former member, for a privacy request or when a retention period ends, also clears the name, email and
-  department in their **People** entry. The entry stays under the member ID, because policy rounds and trainings refer
-  to it, and the next read of an HR system or directory does not fill it again. The update finishes earlier erasures:
-  migration `0630_erased_members_in_people` clears the entries of members whose details were erased before, which cannot
-  be undone. It leaves alone anyone who works here again, an entry that the last read of an HR system or directory still
-  lists as working here, and an entry under an open legal hold on people records. Such an entry keeps its details, and
-  that member cannot be erased a second time.
-  [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -386,8 +378,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
   Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
   framework progress can drop until that run, and past days in Trends too. A control's change approval test
-  waits for such a repository only while its schedule runs. Azure subscriptions and Google Cloud projects are not covered
-  yet.
+  waits for such a repository only while its schedule runs.
 - A control whose test reads "Insufficient evidence" no longer counts as passing because a check of that test that passed
   is attached to it. The attached check stays, and the test counts beside it.
 - A check shared with an auditor opens as a page of its own, laid out like the check page your team sees: the result
@@ -502,6 +493,84 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
 - When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
   before it reads the source again. It used to read it again every few minutes for as long as saving failed.
+- A person whose earlier certificate had already lapsed when a training was assigned gets the training's full time,
+  instead of being overdue the same day. A lapsed completion shows its date and can be withdrawn. Upgrade
+  applies migration `0624_training_due_from_assignment`.
+- Members are told when a training is assigned to them, by a change to its audience or because they joined a group that
+  has it, when somebody replies in a comment thread they wrote in, and when the owner of a task they asked for finishes
+  it. Each follows the member's own choice for **Assigned to me**. My work also lists open incidents whose owner left or
+  cannot open them for the members who manage the program. Upgrade applies migration `0625_member_notices`.
+- When a vendor's last review decided to end the relationship, its owner has the vendor in My work until it is
+  offboarded, instead of seeing it again at the next review date. A completed action of a treatment plan shows the
+  day it was completed.
+- The owner of an incident follow-up or of a treatment plan action now has it in My work and can complete it there,
+  whatever their presets. They read only that action, not the incident or the risk register. The owner of a treatment
+  plan action also gets a notice, and completing a follow-up is recorded on the incident's timeline.
+- An update of a large database is no longer reported as failed while it is still running: `docker compose up -d --wait`
+  waits up to 30 minutes for the app to apply its migrations, and returns within seconds once it is ready. A cloud
+  install waits as long, and `opencompliance restore` no longer stops the app while it updates an older backup.
+- A migration that fails says which one and why, where the database stopped, and which copy of the database undoes the
+  update. An older version that refuses a newer database names that copy too. The steps to
+  [undo an update](docs/workspace-recovery.md#undo-an-update) now save the version in `.env`, and the steps to
+  [restore a backup](docs/workspace-recovery.md#restore-a-backup) work as written for a server set up with
+  `scripts/setup.sh`.
+- A customer's security questionnaire goes back in the Excel or Word file it came in. Upload the file, approve the
+- An access review reads more account lists: a CSV may separate columns with semicolons or tabs, call the account
+  "Email" or "Username", and hold other columns, which are left out. A refused file says what is wrong and in which
+  row, and the form offers a sample file. Your own account in a review says who decides on it.
+- More people can open Home at the same time. The server opens up to 20 database connections instead of 5 (fewer on a
+  small server: 10 with 2 cores and 2 GB), and a request that still gets none after about 8 seconds answers `503
+  server_busy` instead of `500 access_unavailable`. In a large workspace that can still happen when many people open
+  Home at the same moment. A database that admits fewer than 40 connections gets half of them used, and never fewer
+  than 5. If other applications share your database, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database
+  connections](docs/self-hosting.md#database-connections)).
+- The other connectors name what failed too, instead of a provider ID: people by email or display name (Slack, Entra ID,
+  1Password, JumpCloud, Tailscale, Google Workspace, KnowBe4, BambooHR, Rippling, Deel, Vercel, Netlify, Render),
+  devices by their name (Intune, Jamf Pro, Kandji, Fleet, SentinelOne, Sophos, CrowdStrike, Microsoft Defender, Qualys,
+  Tenable), and projects, sites, services, incidents and issues by their title. A record without a name keeps its ID,
+  and accepted exceptions still match on the ID. When a Cloudflare account has no active domain, the test says so and
+  says it once.
+- When you add checks to an existing audit engagement, the Add evidence panel says that unredacted checks can show names
+  and email addresses of people. An engagement limited to redacted check copies does not show it.
+- `opencompliance update` on a cloud install that checks who built the image takes its backup before it downloads the
+  new one. A server that restarts after a failed backup then still starts the version it had.
+- Test titles are shown in your language on every screen, not only on some connector pages: Tests, Evidence, Exceptions,
+  Controls, Activity and the connector pages. So are the entries the server adds to an incident's timeline, also the
+  ones already recorded, what each Slack test covered, and why a connector's settings were refused. Records you write
+  and exports keep their wording. The search on Evidence and My work, in Activity's record filter, in the command
+  menu and in an audit's evidence picker finds a test by the title you see.
+- CSV files open in Excel on Windows with names such as Şule or Çağrı intact. This covers audit populations, vendor and
+  security questionnaires, the activity log, access review and policy acknowledgement evidence, processing activities,
+  HIPAA risk assessments, new hires, offboarding and the import templates. Exports already stored stay as they were.
+- In a vendor questionnaire, **None currently held** clears the other certifications, and picking a certification clears
+  it. An older answer that held both reads as unanswered.
+- A test on Azure or Google Cloud reads "Insufficient evidence" while a subscription or project the connector is to read
+  was never read, instead of "Passed" on the strength of the others, as for a selected repository. Of a Google
+  Cloud organization these are the projects its last complete read found, and any found since, also when the run stopped
+  before it came to one. Passed tests, control figures and framework progress can drop until the next run
+  reads it. Upgrade applies migration `0628_cloud_targets_never_read`.
+- **Run again** on GitHub also reads the pull requests merged since the last collection, for every selected
+  repository, so change approvals, coverage and the last complete run move with it. Until now only the schedule
+  read them. The next scheduled run follows one interval later. It works with the schedule off too.
+  In the panel of the change approval test, **Run again** starts the same run instead of asking for dates.
+- After GitHub is disconnected, its page no longer shows an earlier pass when the results cannot be read again, and
+  every connector's page says that it is disconnected while its results still load. On GitLab, a project taken out
+  of scope no longer keeps a test failed because its last run read its merge requests in several parts.
+- A leaver to whom no system or checklist item applies reads "Nothing to check" in Leavers, its counts and the CSV
+  export. Until now they counted as removed on time. The API has the new state `nothing_to_check`.
+- A removal of access can no longer be dated before the person's known first day, and the form points out a leaving
+  day before it. A person's own page can mark them as left and undo a departure.
+- Home, My work and the setup checklist answer faster in a workspace with many test results. Home reads only what its
+  test counts need instead of the whole list of tests, and My work reads the details of a row only for the rows it
+  shows.
+- Erasing a former member, for a privacy request or when a retention period ends, also clears the name, email and
+  department in their **People** entry. The entry stays under the member ID, because policy rounds and trainings refer
+  to it, and the next read of an HR system or directory does not fill it again. The update finishes earlier erasures:
+  migration `0630_erased_members_in_people` clears the entries of members whose details were erased before, which cannot
+  be undone. It leaves alone anyone who works here again, an entry that the last read of an HR system or directory still
+  lists as working here, and an entry under an open legal hold on people records. Such an entry keeps its details, and
+  that member cannot be erased a second time.
+  [Privacy](docs/privacy.md#erase-a-persons-details) lists what an erasure removes and what stays as evidence.
 
 ## 0.2.0 (2026-12-23)
 

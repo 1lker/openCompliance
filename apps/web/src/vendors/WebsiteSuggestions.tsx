@@ -14,7 +14,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
   addVendorSignalDomain, MAX_SIGNAL_DOMAINS, vendorPublicSignalsQuery, websiteDomain, type WebsiteFinding,
 } from "./publicSignals";
-import type { QuestionnaireAnswers, QuestionnaireAnswerValue } from "./questionnaireRules";
+import { NONE_OPTION, type QuestionnaireAnswers, type QuestionnaireAnswerValue } from "./questionnaireRules";
 import type { ReviewQuestion, Vendor } from "./transport";
 
 const targets: Record<WebsiteFinding["kind"], { id: string; option?: string }> = {
@@ -55,7 +55,7 @@ function suggestion(item: WebsiteFinding, questions: ReviewQuestion[], answers: 
   if (option) {
     if (question?.answerType !== "multi_choice" || !question.options?.some((o) => o.id === option)) return;
     const selected = Array.isArray(current) ? current : [];
-    return { id, used: selected.includes(option), blocked: selected.includes("none"), value: [...selected, option] };
+    return { id, used: selected.includes(option), blocked: selected.includes(NONE_OPTION), value: [...selected, option] };
   }
   if (question?.answerType !== "document_or_url") return;
   return { id, used: current === item.url, blocked: Boolean(current), value: item.url };

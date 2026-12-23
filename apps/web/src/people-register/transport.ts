@@ -3,6 +3,7 @@ import { ControlScopeError, isControlDate } from "../controls/transport";
 import { declaredContentType, type DocumentLimits } from "../evidence-documents/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
+import { decodeDirectoryPerson } from "../policy-acknowledgements/transport";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
@@ -227,7 +228,7 @@ function isPersonAccount(value: unknown): value is PersonAccount {
 /** One person with each policy and training asked of them and their accounts in the newest access reviews. */
 export async function readPersonRecord(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<PersonRecord> {
   operatorOnly(access);
-  const { person, newHireId, policies, trainings, accounts, reviewedSystems, sharedEmail } =
+  const { person, directoryPerson, newHireId, policies, trainings, accounts, reviewedSystems, sharedEmail } =
     await send(`/api/program/people/${encodeURIComponent(id)}`, access, { signal });
   if (!isRegisterPerson(person) || !(newHireId === null || isId(newHireId))
     || !Array.isArray(policies) || !policies.every(isPersonTask) || !Array.isArray(trainings) || !trainings.every(isPersonTask)
@@ -235,7 +236,7 @@ export async function readPersonRecord(access: WorkspaceAccess, id: string, sign
     || !isNonNegativeSafeInteger(reviewedSystems) || typeof sharedEmail !== "boolean") {
     throw new Error("Invalid person");
   }
-  return { person, newHireId, policies, trainings, accounts, reviewedSystems, sharedEmail };
+  return { person, directoryPerson: decodeDirectoryPerson(directoryPerson), newHireId, policies, trainings, accounts, reviewedSystems, sharedEmail };
 }
 
 const trainingsPath = "/api/program/trainings";

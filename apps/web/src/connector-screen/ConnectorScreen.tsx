@@ -165,7 +165,7 @@ const SOURCE_GAP_REASONS: ReadonlySet<CoverageReason> = new Set<CoverageReason>(
 function rowReason(row: ScreenTestRow, settingsNamed: boolean, sourceNamed: boolean): string | null {
   const reasons = row.coverageReasons.filter((reason) => !(settingsNamed && reason === "setting_not_set")
     && !(sourceNamed && SOURCE_GAP_REASONS.has(reason)));
-  return reasons.length > 0 ? reasonText(reasons, row.unsetSettings) : null;
+  return reasons.length > 0 ? reasonText(reasons, row.unsetSettings, undefined, row.ruleId) : null;
 }
 
 const GRANT_SEPARATORS = /(?<=[:,])/;
