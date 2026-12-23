@@ -35,6 +35,7 @@ import { CreateDocumentRedactionDrawer } from "./CreateDocumentRedactionDrawer";
 import { DocumentPreviewBand, DocumentPreviewDialog } from "./DocumentPreview";
 import { retentionHolderHref } from "./holderLinks";
 import { documentRecordHref, opensDocumentRecord } from "./route";
+import { PrecheckNotes, usePrechecks } from "./PrecheckNote";
 import { PinToControlDrawer } from "./PinToControlDrawer";
 import { ThroughApiToken } from "./ThroughApiToken";
 import {
@@ -306,11 +307,19 @@ export function DocumentParts({
   // The preview shows the newest version whose file is still stored: the current one unless retention deleted it.
   const current = document.currentVersion;
   const previewVersion = isStored(current) ? current : defaultTargetVersion;
+  const prechecks = usePrechecks(access, document.id);
+  const notes = prechecks.data?.filter((note) => note.version === current.version) ?? [];
 
   return (
     <>
       {access && isStorageSetUp && previewVersion && (
         <DocumentPreviewBand isPage={isPage} access={access} documentId={document.id} version={previewVersion} onOpenFull={onPreview} />
+      )}
+      {(notes.length > 0 || prechecks.isError) && (
+        <DocumentBand isPage={isPage} title={t("evidence.precheck.title")}>
+          <PrecheckNotes notes={notes} isFailed={prechecks.isError} isRetrying={prechecks.isFetching}
+            onRetry={() => void prechecks.refetch()} />
+        </DocumentBand>
       )}
       <DocumentBand isPage={isPage} title={t("evidence.versions")}>
         <Rows aria-label={t("evidence.versions")}>

@@ -42644,6 +42644,78 @@
         "x-required-capability": "contribution:own_controls"
       }
     },
+    "/api/documents/{id}/prechecks": {
+      "get": {
+        "tags": [
+          "evidence_prechecks"
+        ],
+        "operationId": "listEvidencePrechecks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the workspace's model noted about the document for its reviewers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidencePrechecks"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot open the document; the attempt is recorded; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/documents/{id}/uses": {
       "get": {
         "tags": [
@@ -137398,6 +137470,7 @@
           "baseUrl",
           "model",
           "hasKey",
+          "evidencePrechecks",
           "version"
         ],
         "properties": {
@@ -137409,6 +137482,10 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "evidencePrechecks": {
+            "type": "boolean",
+            "description": "Whether the model reads files newly added as evidence and writes a note for the reviewer."
           },
           "hasKey": {
             "type": "boolean"
@@ -143167,6 +143244,96 @@
           "open",
           "not_required"
         ]
+      },
+      "EvidencePrecheck": {
+        "type": "object",
+        "required": [
+          "version",
+          "controlId",
+          "controlTitle",
+          "itemName",
+          "evidenceRequestId",
+          "attempt",
+          "state",
+          "model",
+          "checkedAt",
+          "findings"
+        ],
+        "properties": {
+          "attempt": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "checkedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "evidenceRequestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The evidence request the file answers; null when it was added to the control itself."
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrecheckFinding"
+            }
+          },
+          "itemName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The evidence item the file was added to; null when it answers none."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model that read the file; null when none did."
+          },
+          "state": {
+            "$ref": "#/components/schemas/PrecheckState"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EvidencePrechecks": {
+        "type": "object",
+        "required": [
+          "access",
+          "prechecks"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "prechecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidencePrecheck"
+            },
+            "description": "Newest first. Empty while the pre-check is off and has never read the document."
+          }
+        }
       },
       "EvidenceProgress": {
         "type": "object",
@@ -183932,6 +184099,257 @@
           }
         }
       },
+      "PrecheckAspect": {
+        "type": "string",
+        "description": "What a finding is about.",
+        "enum": [
+          "readable",
+          "subject",
+          "date",
+          "period",
+          "missing",
+          "steering"
+        ]
+      },
+      "PrecheckFinding": {
+        "type": "object",
+        "required": [
+          "aspect",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "asked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Words of the request or the control that nothing in the file answers."
+          },
+          "aspect": {
+            "$ref": "#/components/schemas/PrecheckAspect"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the file is dated, or the first day it covers."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PrecheckOutcome"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PrecheckReason"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PrecheckSource",
+                "description": "Words of the file; absent when the finding relies on none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The last day the file covers."
+          }
+        }
+      },
+      "PrecheckOutcome": {
+        "type": "string",
+        "description": "How a finding reads for the reviewer. None of them accepts or refuses the evidence.",
+        "enum": [
+          "seems_to_fit",
+          "look_closer",
+          "cannot_tell"
+        ]
+      },
+      "PrecheckPlace": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A page of a PDF.",
+            "required": [
+              "number",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "page"
+                ]
+              },
+              "number": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A slide of a presentation.",
+            "required": [
+              "number",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "slide"
+                ]
+              },
+              "number": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A row of a spreadsheet.",
+            "required": [
+              "sheet",
+              "number",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "row"
+                ]
+              },
+              "number": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "sheet": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A paragraph with text in a Word document, counted from its start.",
+            "required": [
+              "number",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "paragraph"
+                ]
+              },
+              "number": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The header or footer of a Word document.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "margin"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A line of a text or CSV file.",
+            "required": [
+              "number",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "line"
+                ]
+              },
+              "number": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "Where a part of the text stands in its file."
+      },
+      "PrecheckReason": {
+        "type": "string",
+        "description": "Why a finding reads as it does.",
+        "enum": [
+          "text_read",
+          "text_partly_read",
+          "no_text",
+          "file_unreadable",
+          "subject_fits",
+          "subject_differs",
+          "subject_unclear",
+          "date_found",
+          "date_in_future",
+          "date_not_found",
+          "date_unclear",
+          "period_covered",
+          "period_partly_covered",
+          "period_outside",
+          "period_not_stated",
+          "asked_part_not_found",
+          "text_addresses_model"
+        ]
+      },
+      "PrecheckSource": {
+        "type": "object",
+        "description": "The words of the file a finding relies on, and where they stand.",
+        "required": [
+          "place",
+          "quote"
+        ],
+        "properties": {
+          "place": {
+            "$ref": "#/components/schemas/PrecheckPlace"
+          },
+          "quote": {
+            "type": "string"
+          }
+        }
+      },
+      "PrecheckState": {
+        "type": "string",
+        "enum": [
+          "waiting",
+          "done",
+          "failed",
+          "not_sent"
+        ]
+      },
       "PrepareAuditRequestAnswer": {
         "type": "object",
         "required": [
@@ -199924,6 +200342,13 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "evidencePrechecks": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Omit to keep the current choice on the same endpoint. On another endpoint it turns off,\nso files never go to an address nobody turned it on for."
           },
           "memberId": {
             "type": "string"

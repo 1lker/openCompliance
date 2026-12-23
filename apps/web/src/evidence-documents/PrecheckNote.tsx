@@ -1,0 +1,134 @@
+import { Text } from "@astryxdesign/core/Text";
+import { useQuery } from "@tanstack/react-query";
+import { Trans, useTranslation } from "react-i18next";
+import type { WorkspaceAccess } from "../api";
+import type { EvidenceRequest } from "../controls/evidenceRequestTransport";
+import { controlHref } from "../controls/links";
+import { REVALIDATE_INTERVAL_MS } from "../shared/queryTiming";
+import { DateText } from "../ui/DateText";
+import { formatDate } from "../ui/format";
+import { ContentStack, PageFailure, TextLink, TightStack } from "../ui/layout";
+import type { GroupTone } from "../ui/layout/GroupMark";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
+import { precheckKey, readPrechecks, type EvidencePrecheck, type PrecheckFinding } from "./prechecks";
+
+/** No tone is green: a note never says that evidence is good, only where a reviewer should look. Each sentence says the rest. */
+const TONES: Record<PrecheckFinding["outcome"], GroupTone> = {
+  look_closer: "attention",
+  cannot_tell: "gap",
+  seems_to_fit: "neutral",
+};
+const ORDER: PrecheckFinding["outcome"][] = ["look_closer", "cannot_tell", "seems_to_fit"];
+
+/** What the AI model noted about a document; `undefined` while it is read, and empty where the pre-check is off. */
+export function usePrechecks(access: WorkspaceAccess | undefined, documentId: string | undefined) {
+  const enabled = access !== undefined && access.workspaceId !== "demo" && access.role === "operator" && documentId !== undefined;
+  return useQuery({
+    queryKey: enabled ? precheckKey(access, documentId) : ["evidence-prechecks", "idle"],
+    enabled,
+    queryFn: ({ signal }) => {
+      if (!enabled) throw new Error("No document to read notes for");
+      return readPrechecks(access, documentId, signal);
+    },
+    refetchInterval: ({ state }) => state.data?.some((note) => note.state === "waiting") ? REVALIDATE_INTERVAL_MS : false,
+  });
+}
+
+/** The note on one submission of an evidence request. */
+export function useSubmissionPrecheck(access: WorkspaceAccess, request: EvidenceRequest | undefined) {
+  const submission = request?.submission;
+  const { data } = usePrechecks(access, submission?.document?.documentId);
+  return data?.find((note) => note.controlId === request?.controlId && note.evidenceRequestId === request.id
+    && note.attempt === submission?.attempt);
+}
+
+type Place = NonNullable<PrecheckFinding["source"]>["place"];
+
+function usePlace() {
+  const { t } = useTranslation("evidence-connectors");
+  return (place: Place) => {
+    switch (place.kind) {
+      case "page": return t("evidence.precheck.place.page", { number: place.number });
+      case "slide": return t("evidence.precheck.place.slide", { number: place.number });
+      case "row": return t("evidence.precheck.place.row", { number: place.number, sheet: place.sheet });
+      case "paragraph": return t("evidence.precheck.place.paragraph", { number: place.number });
+      case "line": return t("evidence.precheck.place.line", { number: place.number });
+      case "margin": return t("evidence.precheck.place.margin");
+    }
+  };
+}
+
+function FindingRow({ finding }: { finding: PrecheckFinding }) {
+  const { t } = useTranslation("evidence-connectors");
+  const placeName = usePlace();
+  const { source } = finding;
+  return (
+    <ProofRow
+      tone={TONES[finding.outcome]}
+      title={t(`evidence.precheck.aspect.${finding.aspect}`)}
+      isFile={finding.outcome === "seems_to_fit"}
+      state={finding.outcome === "look_closer" ? t("evidence.precheck.lookCloser") : undefined}
+      detail={t(`evidence.precheck.reason.${finding.reason}`, {
+        date: finding.from ? formatDate(finding.from) : "",
+        from: finding.from ? formatDate(finding.from) : "",
+        to: finding.to ? formatDate(finding.to) : "",
+        asked: finding.asked ?? "",
+      })}
+      body={source && (
+        <Text type="supporting" color="secondary">
+          {t("evidence.precheck.source", { place: placeName(source.place), quote: source.quote })}
+        </Text>
+      )}
+    />
+  );
+}
+
+/**
+ * One AI note: that a model wrote it, what it points to with the place in the file, and never a verdict. The model's
+ * words are not shown: every sentence is ours, and every quotation was found again in the file by the server.
+ */
+export function PrecheckNote({ note, showsControl = false }: { note: EvidencePrecheck; showsControl?: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
+  const findings = [...note.findings].sort((left, right) => ORDER.indexOf(left.outcome) - ORDER.indexOf(right.outcome));
+  return (
+    <TightStack>
+      {showsControl && (
+        <Text>
+          <Trans t={t} i18nKey={note.itemName ? "evidence.precheck.forItem" : "evidence.precheck.forControl"}
+            values={{ control: note.controlTitle, item: note.itemName ?? "" }}
+            components={{ control: <TextLink href={controlHref(note.controlId)}>{note.controlTitle}</TextLink> }} />
+        </Text>
+      )}
+      <Text color="secondary">{note.state === "done" ? t("evidence.precheck.canBeWrong") : t(`evidence.precheck.state.${note.state}`)}</Text>
+      {findings.length > 0 && (
+        <ProofList label={t("evidence.precheck.title")}>
+          {findings.map((finding, index) => <FindingRow key={`${finding.reason}:${index}`} finding={finding} />)}
+        </ProofList>
+      )}
+      {note.model && note.checkedAt && (
+        <Text type="supporting" color="secondary">
+          <Trans t={t} i18nKey="evidence.precheck.readBy" values={{ model: note.model }}
+            components={{ date: <DateText value={note.checkedAt} withTime /> }} />
+        </Text>
+      )}
+    </TightStack>
+  );
+}
+
+/** The notes on a document's version, or why they could not be read. */
+export function PrecheckNotes({ notes, isFailed, isRetrying, onRetry }: {
+  notes: EvidencePrecheck[];
+  isFailed: boolean;
+  isRetrying: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation("evidence-connectors");
+  if (isFailed && notes.length === 0) {
+    return <PageFailure kind="load" headingLevel={3} title={t("evidence.precheck.couldNotLoad")} isRetrying={isRetrying} onRetry={onRetry} />;
+  }
+  return (
+    <ContentStack>
+      {notes.map((note) => <PrecheckNote key={`${note.controlId}:${note.itemName}:${note.evidenceRequestId}:${note.attempt}:${note.checkedAt}`} note={note} showsControl />)}
+    </ContentStack>
+  );
+}

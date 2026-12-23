@@ -10,12 +10,12 @@ type SaveInput = Omit<components["schemas"]["SaveDraftingSettings"], "workspaceI
 export const draftingKey = (access: WorkspaceAccess) => ["ai-drafting", ...sessionScopeKey(access)] as const;
 
 function settings(payload: Record<string, unknown>): DraftingSettings {
-  const { enabled, baseUrl, model, hasKey, version } = payload;
+  const { enabled, baseUrl, model, hasKey, evidencePrechecks, version } = payload;
   if (typeof enabled !== "boolean" || typeof baseUrl !== "string" || typeof model !== "string"
-    || typeof hasKey !== "boolean" || typeof version !== "number" || !Number.isSafeInteger(version)) {
+    || typeof hasKey !== "boolean" || typeof evidencePrechecks !== "boolean" || typeof version !== "number" || !Number.isSafeInteger(version)) {
     throw new Error("Invalid drafting settings");
   }
-  return { enabled, baseUrl, model, hasKey, version };
+  return { enabled, baseUrl, model, hasKey, evidencePrechecks, version };
 }
 
 export async function readDrafting(access: WorkspaceAccess, signal: AbortSignal) {
@@ -44,6 +44,9 @@ export async function testDrafting(access: WorkspaceAccess) {
   });
   if (payload.text !== "OK") throw new Error("Connection failed");
 }
+
+/** Most files the server has one workspace's model read in 24 hours (`CHECKS_PER_DAY` in the API). */
+export const PRECHECKS_PER_DAY = 100;
 
 /**
  * Hosted providers whose OpenAI-compatible address is fixed, so nobody has to look it up. The server holds no

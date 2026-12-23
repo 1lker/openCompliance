@@ -1,6 +1,6 @@
 # AI drafting
 
-Open Compliance can draft policy text and security questionnaire answers with an AI model. It is off until a workspace administrator turns it on, and it has no built-in provider: you bring the endpoint, the model and the key. Use a hosted provider or a model you run yourself.
+Open Compliance can draft policy text and security questionnaire answers with an AI model. It is off until a workspace administrator turns it on, and it has no built-in provider: you bring the endpoint, the model and the key. Use a hosted provider or a model you run yourself. The same model can also [read new evidence](#read-new-evidence) before a person does; that is a separate switch, also off.
 
 A draft is a suggestion. A policy draft, or an answer drafted for one question, is not saved until a person reads it and chooses **Use draft**, and the text can still be edited afterwards. Answers drafted for a whole questionnaire are saved as **Suggested** and wait under **To review**. They are never exported before a person approves them. A check follow-up draft is saved on the check as a pending draft, and nothing is sent to anyone until an operator approves it.
 
@@ -23,7 +23,17 @@ To stop, switch it off in the same drawer. To delete the stored key, open the me
 
 - **An encryption secret.** The key is sealed with the server's encryption secret before it is stored, so configure a [secret file or managed key service](server-encryption.md). Without it, saving a key answers "Configure server encryption before saving a key".
 - **A patient proxy.** A full policy can take up to 180 seconds, and nothing is sent to the browser before the draft is complete. Let your reverse proxy wait at least 210 seconds; the bundled nginx template already does, and [the Helm guide](helm.md) shows the ingress annotation.
-- **An address the server may call.** The server calls public addresses only and refuses private network addresses. A model on the same machine (a loopback address over plain HTTP) is accepted only by an installation that itself runs without HTTPS, such as a local one.
+- **An address the server may call.** The server calls public addresses only and refuses private network addresses, except those the person who runs the server [names](#a-model-on-your-own-network). A model on the same machine (a loopback address over plain HTTP) is accepted only by an installation that itself runs without HTTPS, such as a local one.
+
+### A model on your own network
+
+Set `OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS` in the server's environment to the exact addresses of your models, separated by commas, and restart the server:
+
+```sh
+OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS=http://ollama:11434,https://models.corp.example
+```
+
+Each entry is a scheme, a host and a port, with no path. Nobody can add one from the app, and every other private address stays refused, so the setting does not let an administrator reach the rest of your network. Even a named host is refused when it resolves to a link-local or cloud metadata address, and a plain `http` address must be on your own network. If one entry cannot be read, the server logs an error and allows none.
 
 AI drafting is unavailable in the public demo, in the example workspace and in a read-only installation.
 
@@ -44,11 +54,36 @@ Each draft lists its **Sources**: the records it was written from. If no record 
 
 A policy draft keeps the template's headings, requirements and bracketed placeholders such as `[Organization Name]`; you fill those in afterwards as with any template.
 
+## Read new evidence
+
+With **Read new evidence with AI** on, the model reads each file added as evidence, to a control or as the answer to an evidence request, and leaves an **AI note** for the reviewer. The switch is in the same drawer. It starts off, works whether drafting is on or off, and turns off when the address is changed without it being confirmed again.
+
+The note stands beside the document, the evidence request and the review form. It says:
+
+| Line | What it says |
+|---|---|
+| **Text** | Whether the file's text could be read, in whole or in part |
+| **Subject** | Whether the file seems to be about what was asked |
+| **Date** | When the file says it was made; a missing or future date is pointed out |
+| **Period** | Whether the period the file covers includes the dates the evidence was given for |
+| **Asked for** | Words of the request that nothing in the file seems to answer, three at most |
+| **Words for AI models** | That the file holds text addressed to a model |
+
+What needs a closer look comes first, then what the note can't tell. Each line names the page, row, slide or paragraph it relies on. The note can be wrong. It never accepts or refuses evidence, and no control, request or test reads it.
+
+- **The file cannot steer the note.** The model's own sentences are never shown. The server keeps a quotation only if it finds the same words in the file, compares the dates itself, and names a missing part only in the words of the request. If the file holds instructions for a model, the note says so and does not judge the subject. The model has no tools and reaches no other record. A file can still mislead a model with false content, as it can mislead a person.
+- **Who sees it.** Only members who may open the document.
+- **Uploads do not wait.** A file is read in the background, usually within a minute. If the model does not answer, the file is tried once more after ten minutes, and the upload is unaffected.
+- **Cost.** At most 100 readings per workspace in 24 hours, and about 40,000 characters of each file. Files over the limit wait up to a week, oldest first.
+- **Which files.** Files added after the switch was turned on: PDF, Word, Excel, PowerPoint, CSV and text. A picture or a scan has no text to read, so nothing is sent and the note says so. Evidence that an import or an access review created is not read.
+- **Deletion.** When a file is deleted, its note is deleted with it.
+
 ## What leaves your installation
 
-- Only the records listed above, and only when a member presses the action. Nothing is sent in the background.
+- For a draft, only the records listed above, and only when a member presses the action.
+- With **Read new evidence with AI** on, for each new file: its text, title and file name, the title and objective of its control, the name and description of the evidence item, and the text of the evidence request. This happens in the background. Documents classified as **Restricted** are never sent.
 - The request goes from your server straight to the base URL you configured. Open Compliance operates no AI service and receives none of it.
-- Evidence documents, findings, the people register and draft or retired policies are never sent. A check follow-up sends that one check's summary and source list, not the files behind it; a source's detail text can name an account or a person the check observed.
+- With that switch off, evidence documents are never sent. Findings, the people register and draft or retired policies are never sent. A check follow-up sends that one check's summary and source list, not the files behind it; a source's detail text can name an account or a person the check observed.
 - Prompts are not stored. A policy draft, or an answer drafted for one question, exists only in the member's browser until they use it. An answer drafted for a whole questionnaire is stored on its question with the records it was written from. A check follow-up draft is stored on its check with the model's name and the sources it cites.
 
 Your provider's own terms decide what it keeps. Check them, or use a model you host.

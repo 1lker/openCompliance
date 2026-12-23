@@ -616,6 +616,56 @@
       "controlRetired": "Maßnahme außer Betrieb",
       "fileDeletedHere": "Datei gelöscht",
       "couldNotLoadVersions": "Weitere Versionen konnten nicht geladen werden"
+    },
+    "precheck": {
+      "title": "KI-Notiz",
+      "canBeWrong": "Ein KI-Modell hat diese Notiz anhand der Datei geschrieben. Sie kann falsch sein und entscheidet nichts.",
+      "readBy": "{{model}} hat die Datei am <date/> gelesen.",
+      "forControl": "Für <control>{{control}}</control>",
+      "forItem": "Für <control>{{control}}</control>: {{item}}",
+      "couldNotLoad": "Die KI-Notiz konnte nicht geladen werden",
+      "state": {
+        "waiting": "Das KI-Modell hat diese Datei noch nicht gelesen.",
+        "failed": "Das KI-Modell konnte diese Datei nicht prüfen.",
+        "not_sent": "Dieses Dokument ist als eingeschränkt eingestuft und wurde nicht an das KI-Modell gesendet."
+      },
+      "lookCloser": "Genauer ansehen",
+      "aspect": {
+        "readable": "Text",
+        "subject": "Thema",
+        "date": "Datum",
+        "period": "Zeitraum",
+        "missing": "Angefordert",
+        "steering": "Text an KI-Modelle"
+      },
+      "reason": {
+        "text_read": "Der Text der Datei konnte gelesen werden.",
+        "text_partly_read": "Nur ein Teil des Textes konnte gelesen werden.",
+        "no_text": "Die Datei enthält keinen lesbaren Text. Sie ist vielleicht ein Scan oder ein Bild.",
+        "file_unreadable": "Die Datei konnte nicht geöffnet werden. Sie ist vielleicht gesperrt oder beschädigt.",
+        "subject_fits": "Die Datei scheint vom angeforderten Thema zu handeln.",
+        "subject_differs": "Die Datei scheint von etwas anderem zu handeln.",
+        "subject_unclear": "Die Notiz kann nicht erkennen, ob die Datei vom angeforderten Thema handelt.",
+        "date_found": "Die Datei ist auf den {{date}} datiert.",
+        "date_in_future": "Die Datei ist auf den {{date}} datiert, und dieser Tag liegt in der Zukunft.",
+        "date_not_found": "In der Datei wurde kein Datum gefunden.",
+        "date_unclear": "Die Notiz kann nicht erkennen, wann die Datei erstellt wurde.",
+        "period_covered": "Die Datei umfasst {{from}} bis {{to}}. Das schließt die Tage ein, für die dieser Nachweis gilt.",
+        "period_partly_covered": "Die Datei umfasst {{from}} bis {{to}}. Das ist nur ein Teil der Tage, für die dieser Nachweis gilt.",
+        "period_outside": "Die Datei umfasst {{from}} bis {{to}}. Die Tage, für die dieser Nachweis gilt, fehlen.",
+        "period_not_stated": "Die Notiz kann nicht erkennen, welchen Zeitraum die Datei umfasst.",
+        "asked_part_not_found": "In der Datei nicht gefunden: „{{asked}}“",
+        "text_addresses_model": "Die Datei enthält Text, der sich an ein KI-Modell richtet. Deshalb beurteilt die Notiz das Thema nicht."
+      },
+      "place": {
+        "page": "Seite {{number}}",
+        "slide": "Folie {{number}}",
+        "row": "{{sheet}}, Zeile {{number}}",
+        "paragraph": "Absatz {{number}}",
+        "line": "Zeile {{number}}",
+        "margin": "Kopf- oder Fußzeile"
+      },
+      "source": "{{place}}: „{{quote}}“"
     }
   },
   "connectors": {

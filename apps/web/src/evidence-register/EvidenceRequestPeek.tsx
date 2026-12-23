@@ -33,6 +33,7 @@ import ReassignEvidenceRequestDialog from "../controls/ReassignEvidenceRequestDi
 import { submissionFailure } from "../controls/RequestSubmissionDrawer";
 import { ControlScopeError } from "../controls/transport";
 import { invalidateControlData } from "../controls/useControlRegister";
+import { PrecheckNote, useSubmissionPrecheck } from "../evidence-documents/PrecheckNote";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
@@ -134,6 +135,7 @@ export default function EvidenceRequestPeek({
   }, [detail.error, onAccessChange]);
 
   const request = detail.data;
+  const precheck = useSubmissionPrecheck(access, request);
   const unavailable = detail.isError && (
     detail.error instanceof ControlScopeError
     || (detail.error instanceof ApiError && (detail.error.status === 400 || detail.error.status === 404))
@@ -506,6 +508,12 @@ export default function EvidenceRequestPeek({
                     hideControlRevision
                   />
                 </TightStack>
+              </PeekBlock>
+            )}
+
+            {precheck && (
+              <PeekBlock title={t("evidence.precheck.title")}>
+                <PrecheckNote note={precheck} />
               </PeekBlock>
             )}
 

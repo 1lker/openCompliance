@@ -10,6 +10,7 @@ import type { ApiError } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
+import { PrecheckNote, useSubmissionPrecheck } from "../evidence-documents/PrecheckNote";
 import { useServerError } from "../ui/feedback";
 import { TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -51,6 +52,7 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
   const [problems, setProblems] = useState<Partial<Record<"decision" | "reason" | "assignee" | "prompt" | "dueOn", string>>>({});
   const serverError = useServerError(error, firstProblem(problems));
   const submission = request.submission;
+  const precheck = useSubmissionPrecheck(access, request);
   if (!submission) return null;
   const { evidence } = submission;
   const isSelfReview = submission.submittedByMemberId === access.memberId;
@@ -106,6 +108,11 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
         </TightStack>
         <RequestHistory request={request} canDownload={access.role === "operator"} level={3} />
         </FormSection>
+        {precheck && (
+          <FormSection title={t("evidence-connectors:evidence.precheck.title")}>
+            <PrecheckNote note={precheck} />
+          </FormSection>
+        )}
         <FormSection title={t("review")}>
         <RadioList
           label={t("decision")}

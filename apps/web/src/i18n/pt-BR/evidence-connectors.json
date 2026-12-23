@@ -630,6 +630,56 @@
       "controlRetired": "Controle desativado",
       "fileDeletedHere": "Arquivo excluído",
       "couldNotLoadVersions": "Não foi possível carregar mais versões"
+    },
+    "precheck": {
+      "title": "Nota da IA",
+      "canBeWrong": "Um modelo de IA escreveu esta nota a partir do arquivo. Ela pode estar errada e não decide nada.",
+      "readBy": "{{model}} leu o arquivo em <date/>.",
+      "forControl": "Para <control>{{control}}</control>",
+      "forItem": "Para <control>{{control}}</control>: {{item}}",
+      "couldNotLoad": "Não foi possível carregar a nota da IA",
+      "state": {
+        "waiting": "O modelo de IA ainda não leu este arquivo.",
+        "failed": "O modelo de IA não conseguiu examinar este arquivo.",
+        "not_sent": "Este documento é restrito e, por isso, não foi enviado ao modelo de IA."
+      },
+      "lookCloser": "Olhe com atenção",
+      "aspect": {
+        "readable": "Texto",
+        "subject": "Assunto",
+        "date": "Data",
+        "period": "Período",
+        "missing": "Solicitado",
+        "steering": "Texto dirigido a uma IA"
+      },
+      "reason": {
+        "text_read": "O texto do arquivo pôde ser lido.",
+        "text_partly_read": "Só foi possível ler uma parte do texto do arquivo.",
+        "no_text": "O arquivo não contém texto legível. Pode ser uma digitalização ou uma imagem.",
+        "file_unreadable": "Não foi possível abrir o arquivo. Ele pode estar bloqueado ou danificado.",
+        "subject_fits": "O arquivo parece tratar do que foi pedido.",
+        "subject_differs": "O arquivo parece tratar de outra coisa.",
+        "subject_unclear": "A nota não consegue dizer se o arquivo trata do que foi pedido.",
+        "date_found": "O arquivo tem a data de {{date}}.",
+        "date_in_future": "O arquivo tem a data de {{date}}, que está no futuro.",
+        "date_not_found": "Nenhuma data foi encontrada no arquivo.",
+        "date_unclear": "A nota não consegue dizer quando o arquivo foi feito.",
+        "period_covered": "O arquivo cobre de {{from}} a {{to}}. Isso inclui as datas a que esta evidência se refere.",
+        "period_partly_covered": "O arquivo cobre de {{from}} a {{to}}. Isso inclui só uma parte das datas a que esta evidência se refere.",
+        "period_outside": "O arquivo cobre de {{from}} a {{to}}. Isso não inclui as datas a que esta evidência se refere.",
+        "period_not_stated": "A nota não consegue dizer que período o arquivo cobre.",
+        "asked_part_not_found": "Não encontrado no arquivo: “{{asked}}”",
+        "text_addresses_model": "O arquivo contém texto dirigido a um modelo de IA, por isso a nota não avalia o assunto."
+      },
+      "place": {
+        "page": "Página {{number}}",
+        "slide": "Slide {{number}}",
+        "row": "{{sheet}}, linha {{number}}",
+        "paragraph": "Parágrafo {{number}}",
+        "line": "Linha {{number}}",
+        "margin": "Cabeçalho ou rodapé"
+      },
+      "source": "{{place}}: “{{quote}}”"
     }
   },
   "connectors": {

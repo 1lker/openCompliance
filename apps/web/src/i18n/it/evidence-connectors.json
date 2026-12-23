@@ -630,6 +630,56 @@
       "controlRetired": "Controllo ritirato",
       "fileDeletedHere": "File eliminato",
       "couldNotLoadVersions": "Impossibile caricare altre versioni"
+    },
+    "precheck": {
+      "title": "Nota dell’IA",
+      "canBeWrong": "Un modello di IA ha scritto questa nota a partire dal file. Può sbagliare e non decide nulla.",
+      "readBy": "{{model}} ha letto il file il <date/>.",
+      "forControl": "Per <control>{{control}}</control>",
+      "forItem": "Per <control>{{control}}</control>: {{item}}",
+      "couldNotLoad": "Impossibile caricare la nota dell’IA",
+      "state": {
+        "waiting": "Il modello di IA non ha ancora letto questo file.",
+        "failed": "Il modello di IA non è riuscito a esaminare questo file.",
+        "not_sent": "Questo documento è ad accesso limitato, quindi non è stato inviato al modello di IA."
+      },
+      "lookCloser": "Da guardare meglio",
+      "aspect": {
+        "readable": "Testo",
+        "subject": "Argomento",
+        "date": "Data",
+        "period": "Periodo",
+        "missing": "Richiesto",
+        "steering": "Testo rivolto a un’IA"
+      },
+      "reason": {
+        "text_read": "Il testo del file è stato letto.",
+        "text_partly_read": "È stato possibile leggere solo una parte del testo.",
+        "no_text": "Il file non contiene testo leggibile. Potrebbe essere una scansione o un’immagine.",
+        "file_unreadable": "Impossibile aprire il file. Potrebbe essere bloccato o danneggiato.",
+        "subject_fits": "Il file sembra riguardare ciò che è stato richiesto.",
+        "subject_differs": "Il file sembra riguardare altro.",
+        "subject_unclear": "La nota non può dire se il file riguarda ciò che è stato richiesto.",
+        "date_found": "Il file è datato {{date}}.",
+        "date_in_future": "Il file è datato {{date}}, una data futura.",
+        "date_not_found": "Nel file non è stata trovata alcuna data.",
+        "date_unclear": "La nota non può dire quando è stato redatto il file.",
+        "period_covered": "Il file copre il periodo dal {{from}} al {{to}}. Comprende le date a cui si riferisce questa evidenza.",
+        "period_partly_covered": "Il file copre il periodo dal {{from}} al {{to}}. Comprende solo una parte delle date a cui si riferisce questa evidenza.",
+        "period_outside": "Il file copre il periodo dal {{from}} al {{to}}. Non comprende le date a cui si riferisce questa evidenza.",
+        "period_not_stated": "La nota non può dire quale periodo copre il file.",
+        "asked_part_not_found": "Non trovato nel file: «{{asked}}»",
+        "text_addresses_model": "Il file contiene testo rivolto a un modello di IA, quindi la nota non ne valuta l’argomento."
+      },
+      "place": {
+        "page": "Pagina {{number}}",
+        "slide": "Diapositiva {{number}}",
+        "row": "{{sheet}}, riga {{number}}",
+        "paragraph": "Paragrafo {{number}}",
+        "line": "Riga {{number}}",
+        "margin": "Intestazione o piè di pagina"
+      },
+      "source": "{{place}}: «{{quote}}»"
     }
   },
   "connectors": {
