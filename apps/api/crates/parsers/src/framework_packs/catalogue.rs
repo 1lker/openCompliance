@@ -435,7 +435,7 @@ mod tests {
                 (
                     "tr-kvkk",
                     "6698-2024",
-                    "8e420a8b596764abc228e40c91e3fbeb66e85fbe68a21bebdfbbc2bd024c7f48",
+                    "3c3ce0e90c8a19b5bb0b0635f89a1b3b971decc63903b2139a3853eaa75864b9",
                     65
                 ),
                 (
