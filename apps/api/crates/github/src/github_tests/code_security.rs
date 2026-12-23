@@ -1194,7 +1194,7 @@ fn unread_result(
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> CheckResult {
-    let invalid = Gap::because(CoverageReason::NotStated);
+    let invalid = Gap::not_stated("usable code security settings");
     let listings = [
         (
             "code-security-defaults",
@@ -1462,7 +1462,9 @@ pub fn result(
     }
 
     if unknown_default_feature || any_missing_required_feature || summary.unresolved > 0 {
-        gaps.push(Gap::because(CoverageReason::NotStated));
+        gaps.push(Gap::not_stated(
+            "every code security setting this test needs",
+        ));
     }
 
     // A missing default has no configuration ID. An attachment in transition

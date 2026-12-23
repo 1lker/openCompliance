@@ -457,7 +457,7 @@ pub fn result(
         }
         Ok(accounts) => match prepare(accounts) {
             None => {
-                gaps.push(Gap::because(CoverageReason::NotStated));
+                gaps.push(Gap::not_stated("a usable ID and login for every owner"));
                 detail.push(fact(
                     "owners-listing",
                     "Organization owners",

@@ -647,7 +647,7 @@ fn evaluate_domain(
                 } else {
                     Vec::new()
                 };
-                coverage = coverage.and(true, CoverageReason::NotStated);
+                coverage = coverage.and(true, CoverageReason::Contradictory);
                 checked_inc(&mut counts.sampled_tickets)?;
                 checked_inc(&mut counts.undecided)?;
                 counts.record_approval_rule(approval_rule)?;

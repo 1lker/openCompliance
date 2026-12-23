@@ -231,7 +231,7 @@ pub const CATALOG: CatalogRule = CatalogRule {
         checks: "Lists every directory role holder, then reads for each selected holder whether the account is enabled, its registration details and whether security defaults or an enabled Conditional Access policy requires MFA for it.",
         passes_when: "Every enabled member account in the confirmed roster that holds a role is MFA capable and MFA is enforced for it, every part was read in full, and no roster difference is open.",
         fails_when: "An enabled selected account that holds a role is not MFA capable, or neither security defaults nor any enabled Conditional Access policy requires MFA for it.",
-        insufficient_when: "A role listing, a group, an account, its registration details or the enforcement data could not be read, for example without the permission or the licence it needs; an undecided roster difference is open; or no roster account holds a role.",
+        insufficient_when: "A role listing, a group, an account, its registration details or the enforcement data could not be read, for example without the permission or the licence it needs; Microsoft left out what kind of member a group lists; whether a policy requires MFA for an account depends on a condition the test does not know; an undecided roster difference is open; or no roster account holds a role.",
         ..RuleVersion::BASE
     }],
 };

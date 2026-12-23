@@ -55,6 +55,9 @@ const reasonText: Record<CoverageReason, string> = {
   get overlapping_settings() { return connectorText("providers.github.testSettingsOverlapMakeThemDisjointOnThis"); },
   get no_people_roster() { return connectorText("connectors.noPeopleRoster"); },
   get not_stated() { return connectorText("connectors.notStated"); },
+  get not_in_use() { return connectorText("connectors.notInUse"); },
+  get too_early() { return connectorText("connectors.tooEarly"); },
+  get contradictory() { return connectorText("connectors.contradictory"); },
 };
 
 /** Why a result is insufficient, in the words the person acts on. */

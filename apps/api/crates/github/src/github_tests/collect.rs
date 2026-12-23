@@ -76,17 +76,17 @@ pub fn forbidden_gap(reason: ForbiddenReason) -> Gap {
             Gap::answered(CoverageReason::OutOfLicence, PLAN_REQUIRED_ANSWER)
         }
         ForbiddenReason::CodeScanningDisabled => {
-            Gap::answered(CoverageReason::NotStated, "Code scanning is off")
+            Gap::answered(CoverageReason::NotInUse, "Code scanning is off")
         }
         ForbiddenReason::AdvancedSecurityRequired => Gap::answered(
             CoverageReason::OutOfLicence,
             "GitHub Advanced Security is not enabled for this repository",
         ),
         ForbiddenReason::DependabotAlertsDisabled => {
-            Gap::answered(CoverageReason::NotStated, "Dependabot alerts are off")
+            Gap::answered(CoverageReason::NotInUse, "Dependabot alerts are off")
         }
         ForbiddenReason::SecretScanningDisabled => {
-            Gap::answered(CoverageReason::NotStated, "Secret scanning is off")
+            Gap::answered(CoverageReason::NotInUse, "Secret scanning is off")
         }
     }
 }
@@ -217,10 +217,12 @@ async fn repository_settings(
         status(&described, "/name"),
         status(&described, "/default_branch"),
     ) else {
-        return Err(Gap::because(CoverageReason::NotStated));
+        return Err(Gap::not_stated(
+            "the repository's owner, name or default branch",
+        ));
     };
     if described.get("id").and_then(Value::as_u64) != Some(repository_id.get()) {
-        return Err(Gap::because(CoverageReason::NotStated));
+        return Err(Gap::not_stated("the ID of the repository it was asked for"));
     }
     let base = ["repos", owner.as_str(), name.as_str()];
     let administration = require(installation, ADMINISTRATION);
@@ -400,7 +402,7 @@ async fn security_issues_of(
                 continue;
             }
             let issue = security_issues::parse_issue(record)
-                .ok_or_else(|| Gap::because(CoverageReason::NotStated))?;
+                .ok_or_else(|| Gap::not_stated("a number, state or date of an issue"))?;
             by_number.entry(issue.number).or_insert(issue);
         }
         for record in &closed_records {
@@ -408,7 +410,7 @@ async fn security_issues_of(
                 continue;
             }
             let issue = security_issues::parse_issue(record)
-                .ok_or_else(|| Gap::because(CoverageReason::NotStated))?;
+                .ok_or_else(|| Gap::not_stated("a number, state or date of an issue"))?;
             if by_number
                 .get(&issue.number)
                 .is_none_or(|existing| existing.state != "closed")
@@ -441,7 +443,7 @@ async fn read_issue_listing(
     {
         Ok(records) => Ok(records),
         Err(Unlisted::Gone) => Err(Gap::answered(
-            CoverageReason::NotStated,
+            CoverageReason::NotInUse,
             "GitHub answered that Issues is disabled for the repository",
         )),
         Err(Unlisted::Forbidden(reason)) => Err(forbidden_gap(reason)),
@@ -584,7 +586,8 @@ async fn open_alerts_of(
         records
             .iter()
             .map(|record| {
-                (listing.alert)(record).ok_or_else(|| Gap::because(CoverageReason::NotStated))
+                (listing.alert)(record)
+                    .ok_or_else(|| Gap::not_stated("a number, severity or date of an alert"))
             })
             // An alert that moved from one page to the next while the pages were read is listed
             // twice; the first answer stands.
@@ -617,7 +620,7 @@ async fn code_scanning(
                 Ok(SettingAnswer::Body(body)) => match status(&body, "/state").as_deref() {
                     Some("configured") => Ok(CodeScanningState::On),
                     Some("not-configured") => Ok(CodeScanningState::Off),
-                    _ => Err(Gap::because(CoverageReason::NotStated)),
+                    _ => Err(Gap::not_stated("whether code scanning default setup is on")),
                 },
                 Ok(SettingAnswer::NotFound) => Err(Gap::answered(
                     CoverageReason::NotStated,
@@ -693,7 +696,7 @@ fn accounts_of(records: &[Value]) -> Source<Vec<Account>> {
                     id,
                     login: login.to_owned(),
                 }),
-                _ => Err(Gap::because(CoverageReason::NotStated)),
+                _ => Err(Gap::not_stated("an ID or login of an account")),
             }
         })
         .collect()
@@ -834,7 +837,7 @@ pub async fn organization_invitations(
             .iter()
             .map(|record| {
                 linked_people::parse_invitation(record)
-                    .ok_or_else(|| Gap::because(CoverageReason::NotStated))
+                    .ok_or_else(|| Gap::not_stated("a login, role or date of an invitation"))
             })
             .collect(),
     }
@@ -969,8 +972,9 @@ pub async fn code_security_configurations(
         Ok(records) => records
             .iter()
             .map(|record| {
-                code_security::parse_default(record)
-                    .ok_or_else(|| Gap::because(CoverageReason::NotStated))
+                code_security::parse_default(record).ok_or_else(|| {
+                    Gap::not_stated("a field of a default code security configuration")
+                })
             })
             .collect::<Source<Vec<_>>>(),
         Err(unlisted) => Err(code_security_gap(unlisted)),
@@ -993,7 +997,7 @@ pub async fn code_security_configurations(
             .iter()
             .map(|record| {
                 code_security::parse_configuration(record)
-                    .ok_or_else(|| Gap::because(CoverageReason::NotStated))
+                    .ok_or_else(|| Gap::not_stated("a field of a code security configuration"))
             })
             .collect::<Source<Vec<_>>>(),
         Err(unlisted) => Err(code_security_gap(unlisted)),
@@ -1032,7 +1036,9 @@ pub async fn code_security_configurations(
                             match code_security::parse_attachment(id, record) {
                                 Some(attachment) => collected.push(attachment),
                                 None => {
-                                    failure = Some(Gap::because(CoverageReason::NotStated));
+                                    failure = Some(Gap::not_stated(
+                                        "a field of a repository's code security configuration",
+                                    ));
                                     break;
                                 }
                             }

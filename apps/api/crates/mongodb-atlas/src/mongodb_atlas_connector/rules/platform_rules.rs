@@ -336,7 +336,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
             let effective_mode = match raw_mode.as_deref() {
                 Some("DEFAULT") if !has_custom_lists => Some("DEFAULT"),
                 Some("DEFAULT") => {
-                    coverage = coverage.and(true, CoverageReason::NotStated);
+                    coverage = coverage.and(true, CoverageReason::Contradictory);
                     facts.push_gap(
                         format!("tls-cipher-conflict-{}-{}", slug(&group.id), slug(&cluster.name)),
                         "Contradictory TLS cipher configuration",

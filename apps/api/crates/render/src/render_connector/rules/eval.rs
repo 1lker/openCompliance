@@ -3395,7 +3395,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                         }
                         Some(_) => {
                             undecided = undecided.saturating_add(1);
-                            coverage = coverage.and(true, CoverageReason::NotStated);
+                            coverage = coverage.and(true, CoverageReason::TooEarly);
                             facts.push_undecided(
                                 format!("pg-{}", pg.id),
                                 "PITR window still accumulating",
@@ -3429,7 +3429,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
                         .is_none_or(|delta| elapsed_less_than(created, ctx.finished_at, delta)) =>
                 {
                     undecided = undecided.saturating_add(1);
-                    coverage = coverage.and(true, CoverageReason::NotStated);
+                    coverage = coverage.and(true, CoverageReason::TooEarly);
                     facts.push_undecided(
                         format!("pg-{}", pg.id),
                         "PITR initial backup in grace period",
@@ -3652,7 +3652,7 @@ fn eval_production_environments_protected(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             PRODUCTION_ENVIRONMENTS_PROTECTED,
-            Coverage::interrupted(false, CoverageReason::NotStated),
+            Coverage::interrupted(false, CoverageReason::NotInUse),
             Outcome::InsufficientEvidence,
             facts,
             "No Render project environments exist to evaluate production protection.".to_owned(),
@@ -4046,7 +4046,7 @@ fn eval_environment_network_isolation(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ENVIRONMENT_NETWORK_ISOLATION,
-            Coverage::interrupted(false, CoverageReason::NotStated),
+            Coverage::interrupted(false, CoverageReason::NotInUse),
             Outcome::InsufficientEvidence,
             facts,
             "No Render project environments exist.".to_owned(),
@@ -4810,7 +4810,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
             }
             _ if young_disk => {
                 undecided = undecided.saturating_add(1);
-                coverage = coverage.and(true, CoverageReason::NotStated);
+                coverage = coverage.and(true, CoverageReason::TooEarly);
                 facts.push_undecided(
                     format!("disk-{}", disk.id),
                     "New disk awaiting first snapshot",
@@ -4923,7 +4923,7 @@ fn eval_env_groups_scoped(ctx: &Context<'_>) -> CheckResult {
         );
         return ctx.finish(
             ENV_GROUPS_SCOPED_TO_ENVIRONMENTS,
-            Coverage::interrupted(false, CoverageReason::NotStated),
+            Coverage::interrupted(false, CoverageReason::NotInUse),
             Outcome::InsufficientEvidence,
             facts,
             "Workspace has zero project environments to scope environment groups to.".to_owned(),

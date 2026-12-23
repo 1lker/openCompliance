@@ -77,12 +77,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - More connector tests say "The source didn't state enough to decide" where the source answered without the needed
   detail: GitHub, Google Workspace, Okta, Render, MongoDB Atlas, Vercel, Snowflake, PagerDuty, Netlify,
   JumpCloud, Jira, Linear, Bitbucket, 1Password, KnowBe4, DigitalOcean, Doppler, Anthropic and the people joins.
-  Earlier results keep their recorded reason.
+  The GitHub tests name what was missing. Earlier results keep their recorded reason.
+- Three cases get their own sentence: the feature a test reads isn't in use in the source (GitHub code scanning,
+  Dependabot alerts, secret scanning or Issues, and Render project environments), it's too early to decide (a new
+  Render database or disk), and the source's answer contradicts itself (PagerDuty, Linear, Jira and MongoDB
+  Atlas). Migration `0594_answered_coverage_reasons` lets records store the three reasons.
 - More connector tests read insufficient evidence, or judge the item, when the source leaves out a fact: the admin
   role of an active Slack member, the status of a Google Workspace device, the type of a Chrome app, a
   Conditional Access condition in Microsoft Entra ID that this release does not know, the kind of an Entra group
   member, the platform of an AWS managed server, a GuardDuty finding or an EMR primary node that AWS lists nowhere,
-  the state of the AWS root user's access keys, and the status of a Google Cloud VM or App Engine version or the
+  the state of the AWS root user's access keys, the attributes of an AWS SNS topic, and the status of a Google Cloud VM or App Engine version or the
   operating system of a VM.
 - The Google Cloud firewall tests (no public SSH, RDP or other ports) now look for firewall policies. After the
   update they can turn from passed to insufficient evidence: where a firewall policy is attached, because the rules

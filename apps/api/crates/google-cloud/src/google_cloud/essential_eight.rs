@@ -429,7 +429,7 @@ pub const CATALOG_VM_OS_VULNERABILITY_REMEDIATION_SLA: CatalogRule = CatalogRule
         checks: "Reads running Compute Engine VMs and their zone-scoped OS Config VulnerabilityReports, checking upgradable OS CVEs against Essential Eight remediation SLAs: 48 hours for critical (ISM-1877, ISM-1696), 14 days for non-critical on internet-facing VMs (ISM-1694), and 30 days for non-critical on internal VMs (ISM-1695, ISM-1902).",
         passes_when: "Every running Compute Engine VM has an OS Config vulnerability report with zero overdue upgradable OS vulnerabilities. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Compute Engine VM has an upgradable OS vulnerability exceeding its Essential Eight SLA.",
-        insufficient_when: "Any running VM lacks an OS Config vulnerability report, a vulnerability severity or timestamp cannot be mapped/parsed, or Compute Engine / OS Config APIs are disabled or unreadable.",
+        insufficient_when: "Any running VM lacks an OS Config vulnerability report, a vulnerability severity or timestamp cannot be mapped/parsed, or Compute Engine / OS Config APIs are disabled or unreadable. A VM whose status Google does not state counts as running.",
         ..RuleVersion::BASE
     }],
 };
@@ -443,7 +443,7 @@ pub const CATALOG_VULNERABILITY_SCANNING_CADENCE: CatalogRule = CatalogRule {
         checks: "Checks OS Config VulnerabilityReport freshness (24 hours for internet-facing VMs per ISM-1701, 14 days for internal VMs per ISM-1702), Web Security Scanner daily schedule and run freshness (24 hours per ISM-1698), and Container Scanning API enablement for container workloads (ISM-1698, ISM-1700).",
         passes_when: "At least one scanner target or service is active and every running VM, Web Security Scanner configuration, and container workload meets its Essential Eight scanning cadence.",
         fails_when: "Any internet-facing VM or Web Security Scanner target exceeds 24 hours since its last successful scan, any scan config interval exceeds 1 day, any internal VM exceeds 14 days, or GKE workloads lack Container Scanning.",
-        insufficient_when: "A running VM lacks a vulnerability report, no scanner targets or active container scanning services exist in the project, or a required Google Cloud API is disabled or unreadable.",
+        insufficient_when: "A running VM lacks a vulnerability report, no scanner targets or active container scanning services exist in the project, or a required Google Cloud API is disabled or unreadable. A VM whose status Google does not state counts as running.",
         ..RuleVersion::BASE
     }],
 };
@@ -472,7 +472,7 @@ pub const CATALOG_OSCONFIG_APP_CONTROL_POLICIES: CatalogRule = CatalogRule {
             checks: "Verifies that every running Compute Engine VM reports COMPLIANT for an application control VM Manager OS Policy Assignment listed on this test's Settings page (ISM-1490, ISM-1656).",
             passes_when: "At least one application control OS Policy Assignment ID is configured on this test's Settings page and every running Compute Engine VM has a COMPLIANT assignment report. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
             fails_when: "Any running Compute Engine VM reports NON_COMPLIANT or lacks a report for a designated assignment present in its zone.",
-            insufficient_when: "Application control OS Policy Assignment IDs is unset or confirmed none, the OS Config agent is not reporting on a VM, compliance state is UNKNOWN, or Compute / OS Config APIs are disabled or unreadable.",
+            insufficient_when: "Application control OS Policy Assignment IDs is unset or confirmed none, the OS Config agent is not reporting on a VM, compliance state is UNKNOWN, or Compute / OS Config APIs are disabled or unreadable. A VM whose status Google does not state counts as running.",
             ..RuleVersion::BASE
         },
         RuleVersion {
@@ -495,7 +495,7 @@ pub const CATALOG_OSCONFIG_WINDOWS_INVENTORY: CatalogRule = CatalogRule {
         checks: "Reads full VM Manager OS Config inventories for running Compute Engine VMs and inspects Windows installed applications for standalone Internet Explorer 11 (ISM-1654) and .NET Framework 3.5 / 3.0 / 2.0 (ISM-1655).",
         passes_when: "Every running Compute Engine VM reports an OS Config inventory and no Windows VM has Internet Explorer 11 or .NET Framework 3.5 (incl. 2.0/3.0) installed. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Windows Compute Engine VM reports standalone Internet Explorer 11 or .NET Framework 3.5 / 3.0 / 2.0 installed.",
-        insufficient_when: "Any running VM lacks a full OS Config inventory record, or Compute Engine / OS Config APIs are disabled or unreadable.",
+        insufficient_when: "Any running VM lacks a full OS Config inventory record or its inventory does not state the operating system, or Compute Engine / OS Config APIs are disabled or unreadable. A VM whose status Google does not state counts as running.",
         ..RuleVersion::BASE
     }],
 };
@@ -510,7 +510,7 @@ pub const CATALOG_VM_OS_VERSION_AND_EOL: CatalogRule = CatalogRule {
             checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each VM (ISM-1501).",
             passes_when: "Every running Compute Engine VM has an OS Config inventory whose release is on or before its end-of-support date as of the run date. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
             fails_when: "Any running Compute Engine VM runs an operating system whose end-of-support date is earlier than the run date.",
-            insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs an OS with no published vendor end-of-support date (unless overridden), runs an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
+            insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs an OS with no published vendor end-of-support date (unless overridden), runs an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable. A VM whose status Google does not state counts as running.",
             ..RuleVersion::BASE
         },
         RuleVersion {
@@ -533,7 +533,7 @@ pub const CATALOG_VM_OS_RELEASE_CURRENCY: CatalogRule = CatalogRule {
         checks: "Evaluates each running Compute Engine VM's OS Config osInfo release (<shortName>:<version>) and boot-disk licences for latest or previous (N or N-1) OS release currency against the shipped lifecycle catalog and optional per-workspace release-currency overrides on this test's Settings page (ISM-1407). Judged apart from vendor end-of-support dates (ISM-1501) so extended-support releases older than N-1 can pass ISM-1501 while failing ISM-1407.",
         passes_when: "Every running Compute Engine VM has an OS Config inventory classified as latest or previous (N or N-1) by the shipped lifecycle catalog or a workspace override. Not applicable when the project runs no Compute Engine VM (earlier releases recorded this as a pass).",
         fails_when: "Any running Compute Engine VM runs an operating system classified as older than the vendor's latest or previous (N or N-1) release.",
-        insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs a rolling OS stream without discrete N / N-1 releases (such as Fedora CoreOS unless overridden) or an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable.",
+        insufficient_when: "Any running VM lacks an OS Config inventory, has unreadable osInfo, runs a rolling OS stream without discrete N / N-1 releases (such as Fedora CoreOS unless overridden) or an unmapped OS release, or Compute / OS Config APIs are disabled or unreadable. A VM whose status Google does not state counts as running.",
         ..RuleVersion::BASE
     }],
 };
@@ -692,7 +692,7 @@ pub const CATALOG_UNSUPPORTED_ONLINE_SERVICE_RUNTIMES: CatalogRule = CatalogRule
             checks: "Evaluates active Cloud Functions v2 runtimes, serving App Engine version runtimes, and GKE cluster control plane and node pool versions against the shipped vendor lifecycle catalog and optional per-workspace support-date overrides on this test's Settings page, recording which source decided each runtime (ISM-1905).",
             passes_when: "Every enabled online service runtime API reads cleanly and every active function, serving App Engine version, and GKE cluster control plane and node pool uses a runtime on or before its end-of-support date as of the run date.",
             fails_when: "Any active Cloud Function, serving App Engine version, or GKE cluster control plane or node pool uses a runtime or version whose end-of-support date is earlier than the run date.",
-            insufficient_when: "Any active resource uses a runtime with no published end-of-support date (such as App Engine custom or unversioned flexible runtimes, unless overridden) or an unmapped runtime, or an enabled Cloud Functions, App Engine, or Kubernetes Engine API is unreadable or reports incomplete zones/locations.",
+            insufficient_when: "Any active resource uses a runtime with no published end-of-support date (such as App Engine custom or unversioned flexible runtimes, unless overridden) or an unmapped runtime, or an enabled Cloud Functions, App Engine, or Kubernetes Engine API is unreadable or reports incomplete zones/locations. An App Engine version whose serving status Google does not state counts as serving.",
             ..RuleVersion::BASE
         },
         RuleVersion {

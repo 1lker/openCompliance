@@ -1862,7 +1862,7 @@ pub fn evaluate_incident_timings(
         let time_to_acknowledge_seconds = if let Some(ack) = acknowledged_at {
             if ack < incident.created_at {
                 return incomplete_incident_timings(
-                    Coverage::interrupted(true, CoverageReason::NotStated),
+                    Coverage::interrupted(true, CoverageReason::Contradictory),
                     lookback_days,
                     Some(effective_from),
                     Some(format!(
@@ -1892,7 +1892,7 @@ pub fn evaluate_incident_timings(
         let time_to_resolve_seconds = if let Some(res) = resolved_at {
             if res < incident.created_at {
                 return incomplete_incident_timings(
-                    Coverage::interrupted(true, CoverageReason::NotStated),
+                    Coverage::interrupted(true, CoverageReason::Contradictory),
                     lookback_days,
                     Some(effective_from),
                     Some(format!(
@@ -1923,7 +1923,7 @@ pub fn evaluate_incident_timings(
             && res < ack
         {
             return incomplete_incident_timings(
-                Coverage::interrupted(true, CoverageReason::NotStated),
+                Coverage::interrupted(true, CoverageReason::Contradictory),
                 lookback_days,
                 Some(effective_from),
                 Some(format!(
@@ -2621,7 +2621,7 @@ pub fn evaluate_post_incident_reviews(
             && (existing.id != review.id || existing != review)
         {
             return incomplete_post_incident_reviews(
-                Coverage::interrupted(true, CoverageReason::NotStated),
+                Coverage::interrupted(true, CoverageReason::Contradictory),
                 lookback_days,
                 Some(effective_from),
                 false,
@@ -2717,7 +2717,7 @@ pub fn evaluate_post_incident_reviews(
 
         if review.completed_action_item_count > review.action_item_count {
             return incomplete_post_incident_reviews(
-                Coverage::interrupted(true, CoverageReason::NotStated),
+                Coverage::interrupted(true, CoverageReason::Contradictory),
                 lookback_days,
                 Some(effective_from),
                 false,

@@ -96,7 +96,7 @@ impl Family {
                 Err(gap) => Err(*gap),
                 Ok((Some(scanning), _)) if scanning == "enabled" => Ok(true),
                 Ok((Some(scanning), _)) if scanning == "disabled" => Ok(false),
-                Ok(_) => Err(Gap::because(CoverageReason::NotStated)),
+                Ok(_) => Err(Gap::not_stated("whether secret scanning is on")),
             },
         }
     }

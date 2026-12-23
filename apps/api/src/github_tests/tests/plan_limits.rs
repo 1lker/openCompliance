@@ -479,7 +479,7 @@ async fn alert_listing_and_code_security_403_bodies_classify_disabled_and_permis
         );
         let secret_sla = repository_test(&report, SECRET_ALERTS_RESOLVED.id);
         assert_eq!(secret_sla["outcome"], "insufficient_evidence");
-        assert_eq!(secret_sla["coverageReasons"], json!(["not_stated"]));
+        assert_eq!(secret_sla["coverageReasons"], json!(["not_in_use"]));
         let obs = observations_of(&test, secret_sla["checkId"].as_str().unwrap()).await;
         assert!(
             observation_detail(&obs, "secret-scanning-alerts").contains("Secret scanning is off"),
@@ -523,7 +523,7 @@ async fn alert_listing_and_code_security_403_bodies_classify_disabled_and_permis
             assert_eq!(entry["outcome"], "insufficient_evidence", "{rule_id}");
             assert_eq!(
                 entry["coverageReasons"],
-                json!(["source_unavailable", "not_stated"]),
+                json!(["source_unavailable", "not_in_use"]),
                 "{rule_id}: {entry}"
             );
             let obs = observations_of(&test, entry["checkId"].as_str().unwrap()).await;
