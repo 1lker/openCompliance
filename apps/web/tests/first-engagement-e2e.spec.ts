@@ -340,18 +340,16 @@ test(
       expect(fresh.complete).toBe(false);
       expect(fresh.stages).toHaveLength(9);
       expect(fresh.stages.flatMap((stage) => stage.steps.map((step) => step.key)).sort()).toEqual([...STEP_KEYS].sort());
+      // The short list names each open step by its action; the stage view names every step.
+      await expect(checklistRegion(page).getByRole("link", { name: setup.activateAFramework, exact: true })).toBeVisible();
+      await showAllStages(page);
       for (const key of AVAILABLE_STEPS) {
-        const row = stepRow(page, setup.step[key]);
-        if (key === "vendors_tiered") await expect(row).toHaveCount(0);
-        else await expect(row.getByRole("link")).toHaveCount(1);
+        await expect(stepRow(page, setup.step[key]).getByRole("link")).toHaveCount(1);
         expect(stepOf(fresh, key).state, `${key} starts to_do`).toBe("to_do");
       }
       for (const key of NOT_AVAILABLE_STEPS) {
         expect(stepOf(fresh, key).state, `${key} starts not_available`).toBe("not_available");
       }
-
-      await showAllStages(page);
-      await expect(stepRow(page, setup.step.vendors_tiered).getByRole("link")).toHaveCount(1);
 
       // 1a. Frameworks and scope -> activate a framework by importing a custom 1-requirement pack.
       await clickStepAction(page, setup.step.frameworks_active, /\/frameworks$/);
