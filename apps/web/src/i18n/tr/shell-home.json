@@ -2009,7 +2009,7 @@
     "policy_published": "Politika yayımlandı",
     "vendor_updated": "Tedarikçi güncellendi",
     "task_completed": "Görev tamamlandı",
-    "connector_health_changed": "Bağlantı durumu değişti",
+    "connector_health_changed": "Entegrasyon durumu değişti",
     "check_result_changed": "Doğrulama sonucu değişti",
     "audit_phase_changed": "Denetim aşaması değişti",
     "signature": "Uç noktanız her istekte <signatureHeader>{{headerName}}</signatureHeader> başlığını doğrular. Bu değer, zaman damgası başlığı, bir nokta ve istek gövdesi birleştirilerek bu gizli anahtarla hesaplanan HMAC-SHA256 değeridir.",
