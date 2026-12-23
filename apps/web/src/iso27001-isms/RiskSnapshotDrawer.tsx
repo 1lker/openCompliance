@@ -68,10 +68,11 @@ export default function RiskSnapshotDrawer({
         <>
           <Button label={t("downloadFormat", { name: t("pdf") })} variant="secondary" isLoading={exporting}
             onClick={() => onExport(snapshot.id, "pdf")} />
+          <Button label={t("exportJSON")} variant="secondary" isDisabled={exporting}
+            onClick={() => onExport(snapshot.id, "json")} />
           <MoreMenu label={t("actionsFor", { title: snapshot.title })} alignment="end" placement="above" isDisabled={exporting}
             items={[
               { label: t("downloadFormat", { name: t("docx") }), onClick: () => onExport(snapshot.id, "docx") },
-              { label: t("exportJSON"), onClick: () => onExport(snapshot.id, "json") },
             ]} />
         </>
       ) : undefined}

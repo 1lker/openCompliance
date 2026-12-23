@@ -234,9 +234,11 @@ export default function RiskRecordPage({
     </Facts>
   );
 
+  const reviewTiming = riskReviewTiming(risk);
+  const isReviewDueOrLate = reviewTiming === "due_today" || reviewTiming === "overdue";
   const canReview = canManage && risk.review !== undefined && !isClosed && !isReviewedByAcceptance(risk);
   // A review that is due is the next thing to do, so its action stands in the open; otherwise it waits in the menu.
-  const isReviewDue = canReview && riskReviewTiming(risk) !== "planned" && riskReviewTiming(risk) !== "none";
+  const isReviewDue = canReview && isReviewDueOrLate;
   const reviewMenu = canReview ? (
     <PageHeaderMenu
       label={t("risks.moreActions")}
@@ -315,7 +317,7 @@ export default function RiskRecordPage({
       ) : undefined}
       facts={facts}
       plainFacts
-      leadFacts={[t("risks.owner"), t("risks.treatment")]}
+      leadFacts={[t("risks.owner"), t("risks.treatment"), ...(isReviewDueOrLate ? [t("risks.nextReview")] : [])]}
       overlays={overlays}
     >
       {activeTab === "controls" && (
