@@ -327,7 +327,6 @@
   "evidenceAddedToTheEngagement": "Evidência adicionada ao trabalho",
   "theEngagementAlreadyHeldThisEvidence": "O trabalho já continha esta evidência",
   "nameIsOnTheAuditTeam": "{{name}} faz parte da equipe de auditoria.",
-  "nameIsInvitedTheInvitationCompletesAtTheirFirst": "Convite enviado a {{name}}. Será concluído no primeiro acesso.",
   "nonconformityRaised": "Não conformidade aberta",
   "noActiveReviewers": "Nenhum revisor ativo",
   "applicabilityStatement": "Declaração de aplicabilidade",

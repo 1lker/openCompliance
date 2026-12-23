@@ -1463,10 +1463,8 @@ export function EngagementDetailSheet({
                   code: invited.accessCode,
                 });
               } else {
-                // Adding a member who is already here sends them no invitation.
-                toast.done(invited.reviewer.signedIn || input.person.kind === "member"
-                  ? auditT("nameIsOnTheAuditTeam", { name })
-                  : auditT("nameIsInvitedTheInvitationCompletesAtTheirFirst", { name }));
+                // Without a link nobody was invited: an existing member, or a person linked to their provider account.
+                toast.done(auditT("nameIsOnTheAuditTeam", { name }));
                 scheduleDrawerFocus(() => (invitingRef.current || issuedCodeRef.current ? null : inviteButton.current));
               }
             });

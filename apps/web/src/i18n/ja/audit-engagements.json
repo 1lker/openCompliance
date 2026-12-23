@@ -327,7 +327,6 @@
   "evidenceAddedToTheEngagement": "監査案件に証拠を追加しました",
   "theEngagementAlreadyHeldThisEvidence": "この証拠は監査案件に追加済みです",
   "nameIsOnTheAuditTeam": "{{name}}は監査チームの一員です。",
-  "nameIsInvitedTheInvitationCompletesAtTheirFirst": "{{name}}を招待しました。初回サインイン時に招待が完了します。",
   "nonconformityRaised": "不適合を報告しました",
   "noActiveReviewers": "有効なレビュー担当者なし",
   "applicabilityStatement": "適用宣言書",

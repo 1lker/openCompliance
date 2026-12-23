@@ -327,7 +327,6 @@
   "evidenceAddedToTheEngagement": "Evidenze aggiunte all’incarico",
   "theEngagementAlreadyHeldThisEvidence": "Evidenze già presenti nell’incarico",
   "nameIsOnTheAuditTeam": "{{name}} fa parte del gruppo di audit.",
-  "nameIsInvitedTheInvitationCompletesAtTheirFirst": "Invito inviato a {{name}}. L’invito si completa al primo accesso.",
   "nonconformityRaised": "Non conformità rilevata",
   "noActiveReviewers": "Nessun revisore attivo",
   "applicabilityStatement": "Dichiarazione di applicabilità",
