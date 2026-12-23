@@ -7,6 +7,7 @@
     "inProgress": "Devam ediyor"
   },
   "field": {
+    "changeToSave": "Kaydetmek için bir değişiklik yapın.",
     "fillIn": "{{name}} alanını doldurun."
   },
   "change": {

@@ -7,6 +7,7 @@
     "inProgress": "進行中"
   },
   "field": {
+    "changeToSave": "変更してから保存してください。",
     "fillIn": "{{name}}を入力してください。"
   },
   "change": {

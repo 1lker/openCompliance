@@ -47,7 +47,7 @@ function Mapping({ access, group, close }: { access: WorkspaceAccess; group: Gro
   });
   return (
     <FormDialog cancelLabel={t("cancel")} title={t("groupAccess")} subtitle={group.displayName} submitLabel={t("save")}
-      isSubmitting={save.isPending} isDirty={preset !== group.preset} isSubmitDisabled={preset === group.preset}
+      isSubmitting={save.isPending} isDirty={preset !== group.preset} disabledReason={preset === group.preset ? t("common:field.changeToSave") : undefined}
       error={save.isError ? t("mapError") : undefined}
       onClose={() => { if (!save.isPending) close(); }} onSubmit={() => save.mutate()}>
       <RadioList label={t("permissions")} value={preset ?? "none"} isDisabled={save.isPending}

@@ -7,6 +7,7 @@
     "inProgress": "En cours"
   },
   "field": {
+    "changeToSave": "Effectuez une modification avant d’enregistrer.",
     "fillIn": "Renseignez le champ « {{name}} »."
   },
   "change": {

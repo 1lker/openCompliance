@@ -264,7 +264,7 @@ function EmailForm({ access, settings, close, onSaved }: {
       isDirty={dirty || !!password}
       isSubmitting={save.isPending}
       isSecondarySubmitting={test.isPending}
-      isSubmitDisabled={!dirty}
+      disabledReason={!dirty ? t("common:field.changeToSave") : undefined}
       onMissing={showMissing}
       error={formError}
       onClose={close}

@@ -155,7 +155,7 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
     <FormDrawer
       cancelLabel={t("cancel")} title={t("settings.drafting")} size="wide" isDirty={dirty} isSubmitting={busy} onClose={close}
       onSubmit={() => save.mutate()} submitLabel={t("settings.save")} error={save.isError ? error : undefined}
-      isSubmitDisabled={!dirty} onMissing={showMissing}>
+      disabledReason={!dirty ? t("common:field.changeToSave") : undefined} onMissing={showMissing}>
       <ToggleCard title={t("settings.enable")} checked={enabled} onChange={setEnabled} disabled={busy}
         description={t("settings.disclosure")} />
       <ToggleCard title={t("settings.readEvidence")} checked={evidencePrechecks} onChange={setEvidencePrechecks} disabled={busy}

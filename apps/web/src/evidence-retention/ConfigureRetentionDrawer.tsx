@@ -140,7 +140,7 @@ export function ConfigureRetentionDrawer({
       onSubmit={handleSubmit}
       submitLabel={t("retention.configure.save")}
       isSubmitting={mutation.isPending}
-      isSubmitDisabled={!isDirty}
+      disabledReason={!isDirty ? t("common:field.changeToSave") : undefined}
       isDirty={isDirty}
       error={error ? t(error) : undefined}
       onFormChange={() => { if (error) setError(""); }}
