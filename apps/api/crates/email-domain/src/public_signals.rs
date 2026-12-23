@@ -24,6 +24,7 @@ pub mod security_txt;
 mod tls;
 mod website;
 pub use breaches::BreachNotice;
+pub use tls::EXPIRED as TLS_EXPIRED;
 pub use website::{WebsiteFinding, WebsiteKind};
 
 /// How long the email-domain lookups of one domain may take.
@@ -125,6 +126,13 @@ pub struct DomainSignals {
 pub trait PublicSignalReader: Send + Sync {
     /// `domain` is a lowercased name that [`crate::email_domain::records::domain_valid`] accepts.
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals>;
+
+    /// Whether `page`, an address on `domain`, is still there: `false` only when the website
+    /// answers that it does not exist, and `None` when it did not say or lies elsewhere.
+    fn page_exists<'a>(&'a self, domain: &'a str, page: &'a str) -> BoxFuture<'a, Option<bool>> {
+        let _ = (domain, page);
+        Box::pin(std::future::ready(None))
+    }
 }
 
 /// Resolves a host name to socket addresses. Injected so tests never use the system resolver.
@@ -169,6 +177,10 @@ impl SystemSignalReader {
 }
 
 impl PublicSignalReader for SystemSignalReader {
+    fn page_exists<'a>(&'a self, domain: &'a str, page: &'a str) -> BoxFuture<'a, Option<bool>> {
+        Box::pin(website::exists(domain, page, &self.lookup))
+    }
+
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals> {
         Box::pin(async move {
             let (email, tls, security_txt, website, breaches) = join5(

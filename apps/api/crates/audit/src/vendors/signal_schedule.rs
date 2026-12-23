@@ -1,0 +1,476 @@
+//! Reads every vendor's public signals on a schedule and tells the vendor's owner what changed.
+//!
+//! The reads are spread over the interval and only a few run at once, so hundreds of vendors make
+//! neither a burst of requests nor one of messages. Nothing about the workspace leaves with them:
+//! only the vendor's domain is asked about.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io,
+    sync::Arc,
+    time::Duration,
+};
+
+use axum::Extension;
+use chrono::{DateTime, Utc};
+use futures_util::{StreamExt, stream};
+use open_compliance_core::{installation_identity, signin_throttle::SYSTEM_MEMBER_ID};
+use open_compliance_email_domain::public_signals::{DomainSignals, PublicSignalReader};
+use reqwest::Url;
+use serde::Serialize;
+use serde_json::{Map, Value};
+use sqlx::{FromRow, PgConnection, PgPool, types::Json as DbJson};
+use utoipa::ToSchema;
+
+use super::{
+    VendorStatus,
+    public_signals::{scope, store_read, validated_domain},
+    signal_changes::{Known, SignalChangeKind, open_sql, summary_of_many},
+};
+use crate::{
+    AppError,
+    access::{DEMO_WORKSPACE, WORKSPACE as EXAMPLE_WORKSPACE},
+    capabilities::Capability,
+    config::invalid_setting,
+    errors,
+    notification_events::{
+        self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
+    },
+    route_guard::MANAGE_PROGRAM,
+};
+
+/// The setting that says how often the signals are read, or that they are not.
+pub const SETTING: &str = "OPEN_COMPLIANCE_VENDOR_SIGNAL_READS";
+
+/// How often the schedule looks for domains that are due.
+const TICK: Duration = Duration::from_secs(300);
+
+/// Domains read in one look, so at most 5,760 a day; more than that are read in turn, later.
+const DOMAINS_PER_TICK: i64 = 20;
+
+/// Domains read at the same time.
+const READS_AT_ONCE: usize = 4;
+
+/// Vendors whose website's domain is listed in one look.
+const WEBSITES_PER_TICK: i64 = 20;
+
+/// When a claimed domain is due again if its read is never stored, because the server stopped.
+const RETRY_SECONDS: f64 = 3600.0;
+
+/// After a first sign that a signal was lost, the domain is read again this soon to confirm it.
+const CONFIRM_SECONDS: f64 = 86_400.0;
+
+/// The share of the interval a domain's next read may move, so domains read together drift apart.
+const SPREAD: f64 = 0.1;
+
+/// One person hears of changed signals at most this often; what follows is told together.
+const QUIET_SECONDS: f64 = 86_400.0;
+
+/// How often every listed domain is read.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SignalSchedule {
+    Daily,
+    Weekly,
+}
+
+impl SignalSchedule {
+    const fn seconds(self) -> f64 {
+        match self {
+            Self::Daily => 86_400.0,
+            Self::Weekly => 604_800.0,
+        }
+    }
+
+    /// The schedule as `workspace` has it: the example workspaces are never read on their own.
+    pub(super) fn of(schedule: Option<Extension<Self>>, workspace: &str) -> Option<Self> {
+        schedule
+            .map(|Extension(schedule)| schedule)
+            .filter(|_| ![DEMO_WORKSPACE, EXAMPLE_WORKSPACE].contains(&workspace))
+    }
+}
+
+/// The schedule [`SETTING`]'s value asks for: daily when it is not set, `None` when it is off. Any
+/// other word is refused, so a mistyped "off" stops the server and never sends a domain out.
+pub fn configured(value: Option<&str>) -> io::Result<Option<SignalSchedule>> {
+    match value.map(|raw| raw.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("" | "daily") => Ok(Some(SignalSchedule::Daily)),
+        Some("weekly") => Ok(Some(SignalSchedule::Weekly)),
+        Some("off") => Ok(None),
+        Some(_) => Err(invalid_setting(SETTING, "must be daily, weekly or off")),
+    }
+}
+
+pub async fn run(pool: PgPool, reader: Arc<dyn PublicSignalReader>, schedule: SignalSchedule) {
+    let mut tick = tokio::time::interval(TICK);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        if let Err(error) = run_once(&pool, &reader, schedule).await {
+            tracing::warn!(
+                ?error,
+                "A scheduled read of vendor signals was not completed"
+            );
+        }
+    }
+}
+
+/// One look: places new domains in the interval, reads those that are due and tells owners what
+/// changed.
+pub async fn run_once(
+    pool: &PgPool,
+    reader: &Arc<dyn PublicSignalReader>,
+    schedule: SignalSchedule,
+) -> Result<(), AppError> {
+    let due = {
+        let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+        if installation_identity::is_paused_held(&mut tx)
+            .await
+            .map_err(errors::database_unavailable)?
+        {
+            return Ok(());
+        }
+        place(&mut tx, schedule)
+            .await
+            .map_err(errors::database_unavailable)?;
+        let due = claim(&mut tx).await.map_err(errors::database_unavailable)?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        due
+    };
+    stream::iter(due)
+        .for_each_concurrent(READS_AT_ONCE, |due| async move {
+            if let Err(error) = read_one(pool, reader, schedule, &due).await {
+                tracing::warn!(?error, "A vendor domain's signals were not stored");
+            }
+        })
+        .await;
+    // Listed after the reads, so a domain listed now takes its place in the interval next time.
+    list_websites(pool).await?;
+    announce(pool).await
+}
+
+/// SQL predicate: the workspace `workspace` has its vendors read on a schedule.
+fn is_read(workspace: &str) -> String {
+    format!(
+        "{workspace} NOT IN ('{DEMO_WORKSPACE}', '{EXAMPLE_WORKSPACE}')
+         AND NOT EXISTS (SELECT 1 FROM workspace_lifecycle lifecycle
+                         WHERE lifecycle.workspace_id = {workspace}
+                           AND lifecycle.suspended_at IS NOT NULL)"
+    )
+}
+
+/// Gives each domain without a next read, or with one further away than the interval now allows,
+/// a random moment within the interval.
+async fn place(connection: &mut PgConnection, schedule: SignalSchedule) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE vendor_signal_domains d
+         SET next_read_at = statement_timestamp() + make_interval(secs => $1 * random())
+         FROM (SELECT workspace_id, vendor_id, domain FROM vendor_signal_domains
+               WHERE next_read_at IS NULL
+                  OR next_read_at > statement_timestamp() + make_interval(secs => $1 * (1 + $2))
+               FOR UPDATE SKIP LOCKED) unplaced
+         WHERE (d.workspace_id, d.vendor_id, d.domain)
+             = (unplaced.workspace_id, unplaced.vendor_id, unplaced.domain)",
+    )
+    .bind(schedule.seconds())
+    .bind(SPREAD)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+#[derive(FromRow)]
+struct Due {
+    workspace_id: String,
+    vendor_id: i64,
+    domain: String,
+    known_signals: Option<DbJson<Known>>,
+    /// The security and trust pages the vendor's record names.
+    pages: Vec<String>,
+}
+
+/// Takes the domains that are due, longest waiting first, and moves them on so that no other
+/// server reads them too.
+async fn claim(connection: &mut PgConnection) -> Result<Vec<Due>, sqlx::Error> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "UPDATE vendor_signal_domains d
+         SET next_read_at = statement_timestamp() + make_interval(secs => $1)
+         FROM (SELECT domain.workspace_id, domain.vendor_id, domain.domain,
+                      array_remove(ARRAY[vendor.security_page_url, vendor.trust_page_url], NULL) AS pages
+               FROM vendor_signal_domains domain
+               JOIN vendor_current vendor USING (workspace_id, vendor_id)
+               WHERE domain.next_read_at <= statement_timestamp() AND vendor.status <> 'ended'
+                 AND {}
+               ORDER BY domain.next_read_at
+               LIMIT $2 FOR UPDATE OF domain SKIP LOCKED) due
+         WHERE (d.workspace_id, d.vendor_id, d.domain) = (due.workspace_id, due.vendor_id, due.domain)
+         RETURNING d.workspace_id, d.vendor_id, d.domain, d.known_signals, due.pages",
+        is_read("domain.workspace_id"),
+    )))
+    .bind(RETRY_SECONDS)
+    .bind(DOMAINS_PER_TICK)
+    .fetch_all(connection)
+    .await
+}
+
+async fn read_one(
+    pool: &PgPool,
+    reader: &Arc<dyn PublicSignalReader>,
+    schedule: SignalSchedule,
+    due: &Due,
+) -> Result<(), AppError> {
+    let signals = reader.read(&due.domain).await;
+    let pages = read_pages(reader, due, &signals).await;
+
+    let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+    let vendor = scope(&mut tx, &due.workspace_id, due.vendor_id, true).await?;
+    if vendor.status == VendorStatus::Ended {
+        return Ok(());
+    }
+    let is_loss_open = store_read(
+        &mut tx,
+        &due.workspace_id,
+        due.vendor_id,
+        &due.domain,
+        &signals,
+        Some(&pages),
+    )
+    .await?;
+    let wait = if is_loss_open {
+        CONFIRM_SECONDS
+    } else {
+        schedule.seconds()
+    };
+    sqlx::query(
+        "UPDATE vendor_signal_domains
+         SET next_read_at = statement_timestamp()
+                 + make_interval(secs => $4 * (1 + $5 * (random() - 0.5)))
+         WHERE (workspace_id, vendor_id, domain) = ($1, $2, $3)",
+    )
+    .bind(&due.workspace_id)
+    .bind(due.vendor_id)
+    .bind(&due.domain)
+    .bind(wait)
+    .bind(SPREAD)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)
+}
+
+/// Whether each security page of the vendor on this domain is still there. One that could not be
+/// read is left out.
+async fn read_pages(
+    reader: &Arc<dyn PublicSignalReader>,
+    due: &Due,
+    signals: &DomainSignals,
+) -> BTreeMap<String, bool> {
+    let known = due.known_signals.as_ref().map(|known| known.0.clone());
+    let mut pages = BTreeMap::new();
+    for page in known.unwrap_or_default().pages_to_read(signals, &due.pages) {
+        if let Some(is_there) = reader.page_exists(&due.domain, &page).await {
+            pages.insert(page, is_there);
+        }
+    }
+    pages
+}
+
+/// Lists the domain of a vendor's website when nobody listed or removed one: otherwise a vendor
+/// would be read only once somebody had opened its signals. An address with a path can belong to a
+/// profile on somebody else's site, so it counts only for a vendor from the catalogue.
+async fn list_websites(pool: &PgPool) -> Result<(), AppError> {
+    let vendors: Vec<(String, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT vendor.workspace_id, vendor.vendor_id, vendor.website
+         FROM vendor_current vendor
+         JOIN vendors base ON (base.workspace_id, base.id) = (vendor.workspace_id, vendor.vendor_id)
+         WHERE base.signal_domain_settled_at IS NULL AND vendor.status <> 'ended'
+           AND vendor.website IS NOT NULL
+           AND (base.catalog_vendor_id IS NOT NULL OR vendor.website ~* '^https://[^/?#]+/?$')
+           AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains listed
+                           WHERE (listed.workspace_id, listed.vendor_id)
+                               = (vendor.workspace_id, vendor.vendor_id))
+           AND {}
+         ORDER BY vendor.vendor_id LIMIT $1",
+        is_read("vendor.workspace_id"),
+    )))
+    .bind(WEBSITES_PER_TICK)
+    .fetch_all(pool)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for (workspace, vendor_id, website) in vendors {
+        let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+        let vendor = scope(&mut tx, &workspace, vendor_id, true).await?;
+        if vendor.status == VendorStatus::Ended {
+            continue;
+        }
+        if let Some(domain) = website_domain(&website) {
+            sqlx::query(
+                "INSERT INTO vendor_signal_domains (workspace_id, vendor_id, domain, added_by_member_id)
+                 SELECT $1, $2, $3, $4
+                 FROM vendors WHERE (workspace_id, id) = ($1, $2) AND signal_domain_settled_at IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM vendor_signal_domains
+                                   WHERE (workspace_id, vendor_id) = ($1, $2))",
+            )
+            .bind(&workspace)
+            .bind(vendor_id)
+            .bind(domain)
+            .bind(SYSTEM_MEMBER_ID)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_input)?;
+        }
+        settle_domain(&mut tx, &workspace, vendor_id).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+    }
+    Ok(())
+}
+
+/// The domain a website address names, without `www`, where a company keeps its email records.
+fn website_domain(website: &str) -> Option<String> {
+    let url = Url::parse(website).ok()?;
+    let host = url.domain()?;
+    validated_domain(host.strip_prefix("www.").unwrap_or(host)).ok()
+}
+
+/// Leaves it to people from now on which domains the vendor lists.
+pub(super) async fn settle_domain(
+    connection: &mut PgConnection,
+    workspace: &str,
+    vendor_id: i64,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "UPDATE vendors SET signal_domain_settled_at = statement_timestamp()
+         WHERE (workspace_id, id) = ($1, $2) AND signal_domain_settled_at IS NULL",
+    )
+    .bind(workspace)
+    .bind(vendor_id)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
+#[derive(FromRow)]
+struct Untold {
+    workspace_id: String,
+    id: i64,
+    vendor_id: i64,
+    kind: SignalChangeKind,
+    domain: String,
+    found_at: DateTime<Utc>,
+    name: String,
+    /// The vendor's owner while they can open its signals; program management is told otherwise.
+    recipient: Option<String>,
+}
+
+impl Untold {
+    /// The change with where it was read and when, as a message lists it.
+    fn line(&self) -> String {
+        format!(
+            "{} ({}, {})",
+            self.kind.summary(),
+            self.domain,
+            self.found_at.format("%-d %b %Y")
+        )
+    }
+}
+
+/// Tells each owner once about the changes nobody told them of, all of them in one message.
+/// An owner told within the last day hears of the next ones when that day has passed; My work
+/// lists them at once.
+async fn announce(pool: &PgPool) -> Result<(), AppError> {
+    let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+    let changes: Vec<Untold> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT c.workspace_id, c.id, c.vendor_id, c.kind, c.domain, c.found_at,
+                vendor.name, owner.member_id AS recipient
+         FROM vendor_signal_changes c
+         JOIN vendor_current vendor USING (workspace_id, vendor_id)
+         LEFT JOIN LATERAL (
+             SELECT m.member_id FROM workspace_members m
+             LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
+             WHERE (m.workspace_id, m.member_id) = (vendor.workspace_id, vendor.owner_member_id)
+               AND p.deactivated_at IS NULL AND {manages}
+         ) owner ON TRUE
+         WHERE c.announced_at IS NULL AND vendor.status <> 'ended' AND {open} AND {read}
+           AND NOT EXISTS (
+               SELECT 1 FROM vendor_signal_changes told
+               WHERE told.workspace_id = c.workspace_id
+                 AND told.announced_to IS NOT DISTINCT FROM owner.member_id
+                 AND told.announced_at > statement_timestamp() - make_interval(secs => $1))
+         ORDER BY c.workspace_id, c.vendor_id, c.id
+         FOR UPDATE OF c SKIP LOCKED",
+        manages = MANAGE_PROGRAM.member_sql("m"),
+        open = open_sql("c"),
+        read = is_read("c.workspace_id"),
+    )))
+    .bind(QUIET_SECONDS)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let mut told: BTreeMap<(&str, Option<&str>), BTreeMap<i64, Vec<&Untold>>> = BTreeMap::new();
+    for change in &changes {
+        told.entry((&change.workspace_id, change.recipient.as_deref()))
+            .or_default()
+            .entry(change.vendor_id)
+            .or_default()
+            .push(change);
+    }
+    for ((workspace, recipient), vendors) in told {
+        let ids: Vec<i64> = vendors.values().flatten().map(|change| change.id).collect();
+        let batch = format!(
+            "vendor-signals:{}",
+            ids.iter().max().copied().unwrap_or_default()
+        );
+        for (vendor_id, changes) in &vendors {
+            let kinds: BTreeSet<SignalChangeKind> =
+                changes.iter().map(|change| change.kind).collect();
+            let summary = match (changes.as_slice(), kinds.first()) {
+                ([_], Some(kind)) => kind.summary().to_owned(),
+                _ => summary_of_many(changes.len()),
+            };
+            let scope = match recipient {
+                Some(owner) => RecipientScope::members([owner]),
+                None => RecipientScope::capability(Capability::ProgramManagement),
+            };
+            let event = NewNotificationEvent::new(
+                workspace,
+                NotificationEventKind::VendorSignalChanged,
+                format!("{batch}:{vendor_id}"),
+                NotificationTarget::new(
+                    "vendor",
+                    vendor_id.to_string(),
+                    changes[0].name.clone(),
+                    format!("/vendors?vendor={vendor_id}&tab=signals"),
+                ),
+                scope,
+            )
+            .with_batch_key(&batch)
+            .with_payload(Map::from_iter([
+                ("summary".to_owned(), Value::String(summary)),
+                (
+                    "changes".to_owned(),
+                    changes
+                        .iter()
+                        .map(|change| Value::String(change.line()))
+                        .collect(),
+                ),
+            ]));
+            notification_events::emit_in_connection(&mut tx, event)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
+        sqlx::query(
+            "UPDATE vendor_signal_changes
+             SET announced_at = statement_timestamp(), announced_to = $3
+             WHERE workspace_id = $1 AND id = ANY($2)",
+        )
+        .bind(workspace)
+        .bind(&ids)
+        .bind(recipient)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    tx.commit().await.map_err(errors::database_unavailable)
+}

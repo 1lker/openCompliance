@@ -4,18 +4,21 @@ use std::sync::{
 };
 
 use futures_util::future::BoxFuture;
+use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_email_domain::public_signals::{
     DomainSignals, EmailCheck, EmailSignal, PublicSignalReader, SecurityTxtSignal, SignalState,
-    TlsSignal,
+    TlsSignal, breaches::BreachNotice,
 };
 
-use super::*;
+use super::{signal_schedule::SignalSchedule, *};
 
 /// Answers every domain from recorded signals and counts the domains it was asked to read.
 #[derive(Default)]
 struct Recorded {
     reads: AtomicUsize,
     domains: Mutex<Vec<String>>,
+    /// What the next reads find of TLS and the breach catalogue, when a test says so.
+    found: Mutex<Option<(SignalState, Option<Vec<BreachNotice>>)>>,
 }
 
 fn signals(domain: &str) -> DomainSignals {
@@ -67,7 +70,26 @@ impl PublicSignalReader for Recorded {
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         self.domains.lock().unwrap().push(domain.to_owned());
-        Box::pin(async move { signals(domain) })
+        let mut answer = signals(domain);
+        if let Some((tls, breaches)) = self.found.lock().unwrap().clone() {
+            answer.tls.state = tls;
+            answer.tls.problem =
+                (tls == SignalState::NotMet).then(|| "The certificate has expired.".to_owned());
+            answer.breaches_read_at = breaches.is_some().then_some(answer.read_at);
+            answer.breaches = breaches;
+        }
+        Box::pin(async move { answer })
+    }
+}
+
+fn notice(title: &str, listed_at: &str) -> BreachNotice {
+    BreachNotice {
+        title: title.to_owned(),
+        breach_date: NaiveDate::from_ymd_opt(2026, 1, 2).unwrap(),
+        listed_at: listed_at.parse().unwrap(),
+        accounts: 1200,
+        data_classes: Vec::new(),
+        verified: true,
     }
 }
 
@@ -78,7 +100,10 @@ struct Signals {
 }
 
 async fn signals_fixture() -> Signals {
-    let fx = fixture(None).await;
+    signals_on(fixture(None).await)
+}
+
+fn signals_on(fx: Fixture) -> Signals {
     let reader = Arc::new(Recorded::default());
     let shared: Arc<dyn PublicSignalReader> = reader.clone();
     let app = fx.app.clone().layer(Extension(shared));
@@ -112,6 +137,86 @@ impl Signals {
         )
         .await
     }
+
+    async fn mark_seen(&self, vendor: &Value, ids: &[&str]) -> (StatusCode, Value) {
+        call(
+            &self.app,
+            &self.path(vendor, "/changes/seen"),
+            Some(&self.fx.operator),
+            Some(json!({"workspaceId":self.fx.workspace,"memberId":"priya","ids":ids})),
+        )
+        .await
+    }
+
+    /// Makes every domain due and runs the schedule once; returns the vendor's changes and how
+    /// many messages were raised about them so far.
+    async fn scheduled(&self, vendor: &Value) -> (Vec<Value>, i64) {
+        sqlx::query("UPDATE vendor_signal_domains SET next_read_at = statement_timestamp()")
+            .execute(&self.fx.pool)
+            .await
+            .unwrap();
+        let reader: Arc<dyn PublicSignalReader> = self.reader.clone();
+        signal_schedule::run_once(&self.fx.pool, &reader, SignalSchedule::Daily)
+            .await
+            .unwrap();
+        let (status, body) = call(
+            &self.app,
+            &self.path(vendor, ""),
+            Some(&self.fx.operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let messages = sqlx::query_scalar(
+            "SELECT count(*) FROM notification_events WHERE event_kind = 'vendor_signal_changed'",
+        )
+        .fetch_one(&self.fx.pool)
+        .await
+        .unwrap();
+        (body["changes"].as_array().unwrap().clone(), messages)
+    }
+}
+
+/// The schedule tells of what a read finds new, once: never of what the first read found, nor of a
+/// read that failed. It runs over every workspace, so it needs a database of its own.
+async fn the_schedule_tells_of_a_change_once() {
+    let url = std::env::var(DATABASE).unwrap();
+    let source = ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR);
+    ScratchDatabase::run(source, "oc_vendor_signals", |pool| async move {
+        let s = signals_on(fixture_on(pool, None).await);
+        let old = notice("Old breach", "2026-02-01T00:00:00Z");
+        let new = notice("New breach", "2026-03-01T00:00:00Z");
+        let find = |tls, breaches| *s.reader.found.lock().unwrap() = Some((tls, breaches));
+        find(SignalState::Met, Some(vec![old.clone()]));
+        let vendor =
+            s.fx.create("signals-scheduled", "Relecloud", "none", "none")
+                .await;
+        let (status, body) = s.add(&vendor, "relecloud.example").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(s.scheduled(&vendor).await, (Vec::new(), 0));
+
+        find(SignalState::Unknown, None);
+        assert_eq!(s.scheduled(&vendor).await, (Vec::new(), 0));
+
+        find(SignalState::NotMet, Some(vec![old, new]));
+        let (changes, messages) = s.scheduled(&vendor).await;
+        assert_eq!((changes.len(), messages), (2, 1), "{changes:?}");
+        assert!(changes.iter().all(|change| change["title"] != "Old breach"));
+        assert_eq!(s.scheduled(&vendor).await, (changes.clone(), 1));
+
+        let ids: Vec<&str> = changes.iter().map(|c| c["id"].as_str().unwrap()).collect();
+        let (status, seen) = s.mark_seen(&vendor, &ids).await;
+        assert_eq!(status, StatusCode::OK, "{seen}");
+        assert!(
+            seen["changes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|change| change["open"] == false && change["seenBy"]["id"] == "priya"),
+            "{seen}"
+        );
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -134,6 +239,9 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
         None,
     )
     .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, missing_body);
+    let (status, body) = other.mark_seen(&vendor, &["1"]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body, missing_body);
     let (status, _) = other.add(&vendor, "fabrikam.example").await;
@@ -162,6 +270,8 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(refused["error"], "vendor_ended");
     assert_eq!(s.reader.reads.load(Ordering::SeqCst), 0);
+
+    the_schedule_tells_of_a_change_once().await;
 }
 
 /// Never answers: a vendor host that drops the connection.

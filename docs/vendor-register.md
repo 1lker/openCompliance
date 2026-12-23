@@ -89,6 +89,26 @@ The **Public signals** tab, shown to those who manage vendors, lists up to five 
 
 - **Public breach notices**: the breaches that [Have I Been Pwned](https://haveibeenpwned.com/) lists for the domain, each with the breach date, the number of accounts and the kinds of data it names, and whether the catalogue verified it. The read is one request to its public breach catalogue, which needs no credentials and is licensed CC BY 4.0, so the tab names and links the source. Only the domain name is sent. A breach of the vendor that the catalogue does not list under this domain does not appear, so an empty list is not an assurance. Notices are not counted among the signals and never change the tier or the review decision. Set `OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES=off` on the server to never ask the catalogue; later reads then say the catalogue was not read, or keep the notices read earlier with the date they were read. A read that cannot reach the catalogue does the same. The server does not start with a value other than on or off.
 
+### Reads on a schedule
+
+The server reads every listed domain on its own, so nobody has to press **Read again**. `OPEN_COMPLIANCE_VENDOR_SIGNAL_READS` says how often: `daily` (the default), `weekly`, or `off` for a server on a closed network. The server does not start with another value. With `off`, nothing is read unless a person asks for it.
+
+- **What is read.** The domains of every vendor that has not ended. A vendor without a listed domain gets the domain of its website listed once. A website address with a path can be a profile on someone else's site, so it counts only for a vendor from the catalog. A removed domain is not listed again. The bundled example and demo workspaces, suspended workspaces, and a restored server that is still paused are not read.
+- **Load.** New domains take a random moment within the day or week. The server looks for due domains every five minutes and reads at most 20, four at a time, so at most 5,760 a day; more than that are read in turn.
+- **What leaves the server.** Requests to the vendor's own domain (HTTPS and public DNS), and the domain name to the breach catalogue unless that is off. Nothing about the workspace is sent.
+
+**What changed** lists what a read found different, with the address it was read from and the date:
+
+- a breach the catalogue did not list before;
+- an expired website certificate, or a website that no longer serves TLS as it did;
+- SPF or DMARC records that no longer meet the tests;
+- a `security.txt` that is gone, incomplete or expired;
+- a security or trust page, from the vendor's details or linked on its website, that answers `404` or `410`. Only pages on the vendor's domain are looked at, and only by the schedule.
+
+The first read of a signal sets what later reads are compared with and announces nothing. That includes the first read after the update that brought the schedule. A read that fails changes nothing: the signal says it could not be read, and is neither counted as fine nor as lost. Except for a new breach and something past its expiry date, a loss counts only when a second read at least 12 hours later agrees; the schedule reads the domain again after a day for that.
+
+The vendor's owner gets one message with everything that changed for their vendors, at most one a day, and an entry in **My work** at once. When the owner left or cannot manage vendors, program managers get both. **Mark as seen** clears the entry and keeps who saw it and when. A change also closes on its own once the signal is back. Certificates and reports recorded in a review have their own expiry reminders in **My work**.
+
 On the review questionnaire, **Check website** adds or refreshes the vendor's website domain in Public signals. Suggestions appear only for applicable questions. Open the source and verify the service, dates and scope before confirming each answer. A confirmation goes into the normal draft and can be edited there. An existing URL or a selection of “None currently held” stays in place. Website references do not change the signal count or the review decision.
 
 The vendor's trust or security page, from Details, is the fourth signal. The register row says how many of the four signals every listed domain meets ("2 of 4 signals"). These are facts with the time they were read, never a score or rating. A read uses public DNS and HTTPS. Website discovery stays on the vendor domain and its subdomains. For all requests, addresses that are not public are refused before any connection, redirects are followed only to other public HTTPS addresses, and no network is scanned. Only the latest read of each domain is kept. Reviewers, testers and participants never see the tab.

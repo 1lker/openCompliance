@@ -695,5 +695,40 @@
     "openFindings": "Constatações abertas",
     "closedFindings": "Constatações encerradas",
     "late": "Atrasada"
+  },
+  "signalChanges": {
+    "title": "O que mudou",
+    "daily": "Consultado todos os dias",
+    "weekly": "Consultado toda semana",
+    "unscheduled": "Sem consulta periódica",
+    "nextRead": "· Próxima consulta",
+    "fromWebsite": "· Obtido do site do fornecedor",
+    "markSeen": "Marcar como visto",
+    "seenFailed": "Não foi possível marcar as mudanças como vistas. Tente novamente.",
+    "showAll": "Mostrar todos ({{value}})",
+    "noneSince": "Nada mudou desde",
+    "notCompared": "As mudanças aparecem aqui a partir da segunda consulta.",
+    "breachOn": "Vazamento em",
+    "expiredOn": "Expirou em",
+    "found": "Encontrado em",
+    "ended": "Restabelecido desde",
+    "seenBy": "Visto por",
+    "publicDns": "Registros DNS públicos",
+    "named": "{{title}}: {{change}}",
+    "breachSummary": "Novo aviso de vazamento no Have I Been Pwned",
+    "new_one": "{{value}} novo",
+    "new_other": "{{value}} novos",
+    "new_many": "{{value}} novos",
+    "many_one": "{{value}} sinal público mudou",
+    "many_other": "{{value}} sinais públicos mudaram",
+    "many_many": "{{value}} sinais públicos mudaram",
+    "kind": {
+      "breach_listed": "Novo aviso de vazamento",
+      "certificate_expired": "Certificado do site expirado",
+      "tls_lost": "TLS do site deixou de ser atendido",
+      "email_lost": "Proteção de e-mail deixou de ser atendida",
+      "security_txt_lost": "security.txt deixou de ser atendido",
+      "security_page_gone": "Página de segurança não encontrada"
+    }
   }
 }

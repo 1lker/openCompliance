@@ -45,6 +45,8 @@ mod reviewer_reads;
 pub mod reviews;
 pub mod sections;
 pub(crate) mod selection;
+pub mod signal_changes;
+pub mod signal_schedule;
 mod store;
 pub mod tiering;
 pub mod transfers;

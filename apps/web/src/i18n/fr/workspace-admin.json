@@ -1695,6 +1695,7 @@
       "engagement": "Mission d’audit",
       "vendor_review": "Examen du fournisseur",
       "vendor_certificate": "Certificat de fournisseur",
+      "vendor_signal_change": "Signal du fournisseur",
       "failed_check": "Vérification en échec",
       "insufficient_evidence": "Preuves insuffisantes",
       "policy_approval": "Approbation de la politique",

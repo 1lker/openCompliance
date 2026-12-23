@@ -1695,6 +1695,7 @@
       "engagement": "Encargo de auditoría",
       "vendor_review": "Revisión del proveedor",
       "vendor_certificate": "Certificado del proveedor",
+      "vendor_signal_change": "Señal del proveedor",
       "failed_check": "Comprobación fallida",
       "insufficient_evidence": "Evidencia insuficiente",
       "policy_approval": "Aprobación de política",

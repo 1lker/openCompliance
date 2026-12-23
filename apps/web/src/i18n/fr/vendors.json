@@ -695,5 +695,40 @@
     "openFindings": "Constats ouverts",
     "closedFindings": "Constats clos",
     "late": "En retard"
+  },
+  "signalChanges": {
+    "title": "Ce qui a changé",
+    "daily": "Relevé chaque jour",
+    "weekly": "Relevé chaque semaine",
+    "unscheduled": "Aucun relevé régulier",
+    "nextRead": "· Prochain relevé",
+    "fromWebsite": "· Repris du site web du fournisseur",
+    "markSeen": "Marquer comme vu",
+    "seenFailed": "Les changements n’ont pas pu être marqués comme vus. Réessayez.",
+    "showAll": "Tout afficher ({{value}})",
+    "noneSince": "Aucun changement depuis le",
+    "notCompared": "Les changements s’affichent ici à partir du deuxième relevé.",
+    "breachOn": "Violation du",
+    "expiredOn": "Expiré le",
+    "found": "Constaté le",
+    "ended": "Rétabli depuis le",
+    "seenBy": "Vu par",
+    "publicDns": "Enregistrements DNS publics",
+    "named": "{{title}} : {{change}}",
+    "breachSummary": "Nouvel avis de violation sur Have I Been Pwned",
+    "new_one": "{{value}} nouveau",
+    "new_other": "{{value}} nouveaux",
+    "new_many": "{{value}} nouveaux",
+    "many_one": "{{value}} signal public a changé",
+    "many_other": "{{value}} signaux publics ont changé",
+    "many_many": "{{value}} signaux publics ont changé",
+    "kind": {
+      "breach_listed": "Nouvel avis de violation",
+      "certificate_expired": "Certificat du site web expiré",
+      "tls_lost": "TLS du site web désormais non satisfait",
+      "email_lost": "Protection de la messagerie désormais non satisfaite",
+      "security_txt_lost": "security.txt désormais non satisfait",
+      "security_page_gone": "Page de sécurité introuvable"
+    }
   }
 }

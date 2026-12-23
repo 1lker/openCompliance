@@ -682,5 +682,38 @@
     "openFindings": "Offene Feststellungen",
     "closedFindings": "Geschlossene Feststellungen",
     "late": "War fällig"
+  },
+  "signalChanges": {
+    "title": "Was sich geändert hat",
+    "daily": "Wird täglich abgerufen",
+    "weekly": "Wird wöchentlich abgerufen",
+    "unscheduled": "Kein regelmäßiger Abruf",
+    "nextRead": "· Nächster Abruf",
+    "fromWebsite": "· Von der Website des Anbieters übernommen",
+    "markSeen": "Als gesehen markieren",
+    "seenFailed": "Die Änderungen konnten nicht als gesehen markiert werden. Versuchen Sie es erneut.",
+    "showAll": "Alle {{value}} anzeigen",
+    "noneSince": "Keine Änderung seit",
+    "notCompared": "Änderungen erscheinen hier ab dem zweiten Abruf.",
+    "breachOn": "Datenleck am",
+    "expiredOn": "Abgelaufen am",
+    "found": "Gefunden",
+    "ended": "Wieder vorhanden seit",
+    "seenBy": "Gesehen von",
+    "publicDns": "Öffentliche DNS-Einträge",
+    "named": "{{title}}: {{change}}",
+    "breachSummary": "Neue Meldung zu einem Datenleck bei Have I Been Pwned",
+    "new_one": "{{value}} neu",
+    "new_other": "{{value}} neu",
+    "many_one": "{{value}} öffentliches Signal geändert",
+    "many_other": "{{value}} öffentliche Signale geändert",
+    "kind": {
+      "breach_listed": "Neue Meldung zu einem Datenleck",
+      "certificate_expired": "Website-Zertifikat abgelaufen",
+      "tls_lost": "TLS der Website nicht mehr erfüllt",
+      "email_lost": "E-Mail-Schutz nicht mehr erfüllt",
+      "security_txt_lost": "security.txt nicht mehr erfüllt",
+      "security_page_gone": "Sicherheitsseite nicht gefunden"
+    }
   }
 }

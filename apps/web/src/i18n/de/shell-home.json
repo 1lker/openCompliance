@@ -793,6 +793,7 @@
     },
     "offboardingOverdue": "Offboarding überfällig",
     "newHireOverdue": "Onboarding-Schritt überfällig",
+    "vendorSignalChanged": "Anbietersignale geändert",
     "accessReviewAssigned": "Zugriffsüberprüfung zugewiesen",
     "accessReviewOverdue": "Zugriffsüberprüfung überfällig",
     "accessReviewNotStarted": "Geplante Zugriffsüberprüfung nicht gestartet",
@@ -830,6 +831,7 @@
     "providerFailed_other": "{{value}} Prüfungen in {{provider}} fehlgeschlagen",
     "digest": "{{value}} bald fällige oder überfällige Einträge in Ihrem Arbeitsbereich.",
     "assigned": "Ihnen wurden {{value}} Einträge zugewiesen",
+    "vendorSignals": "Öffentliche Signale von {{value}} Anbietern geändert",
     "approvals": "Ihre Genehmigung ist für {{value}} Elemente erforderlich",
     "updates_one": "{{value}} bald fällige oder überfällige Einträge und {{updates}} Mitteilung in Ihrem Arbeitsbereich.",
     "updates_other": "{{value}} bald fällige oder überfällige Einträge und {{updates}} Mitteilungen in Ihrem Arbeitsbereich."

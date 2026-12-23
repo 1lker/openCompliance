@@ -1,7 +1,8 @@
 //! Public breach notices for a domain, from Have I Been Pwned's breach catalogue: the one request
 //! is `GET /api/v3/breaches?Domain=<domain>`, which needs no key. The catalogue is licensed
 //! CC BY 4.0, so every place that shows a notice names Have I Been Pwned and links to it. A domain
-//! is asked for when an operator adds it, and then by a read or a review at most once a minute.
+//! is asked for when an operator adds it, by a read or a review at most once a minute, and by the
+//! vendor schedule once in its interval.
 //!
 //! A notice is a fact with the time it was read: which breach the catalogue lists for the domain,
 //! its date, how many accounts and which kinds of data. It is never a rating, and it is not
@@ -21,6 +22,9 @@ use utoipa::ToSchema;
 use super::Lookup;
 
 const CATALOGUE: &str = "https://haveibeenpwned.com/api/v3/breaches";
+
+/// The catalogue's own page, named wherever a notice shows: its licence asks for it.
+pub const SOURCE: &str = "https://haveibeenpwned.com/";
 
 /// How long the catalogue may take. Shorter than a review's read budget, so a slow catalogue
 /// leaves the notices unread and never costs the domain's other signals.

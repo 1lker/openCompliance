@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { myWorkQueuesListing } from "../my-work/queries";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
@@ -25,6 +26,8 @@ import { isHttpsLink } from "./catalog";
 import {
   addVendorSignalDomain,
   domainFromInput,
+  markVendorSignalChangesSeen,
+  SYSTEM_MEMBER,
   websiteDomain,
   MAX_SIGNAL_DOMAINS,
   publicSignalsKey,
@@ -37,6 +40,8 @@ import {
   type VendorPublicSignals,
   type VendorSignalDomain,
 } from "./publicSignals";
+import { SignalChanges } from "./SignalChanges";
+import { BREACH_SOURCE, BREACH_SOURCE_NAME } from "./constants";
 import type { Vendor } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
@@ -84,6 +89,17 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
       else toast.failed(failureText(failure, tVendor("readFailed")), { retry: () => readAgain.mutate() });
     },
   });
+  const markSeen = useMutation({
+    mutationFn: (ids: readonly string[]) => markVendorSignalChangesSeen(access, vendor.id, ids),
+    onSuccess: (next) => {
+      store(next);
+      void client.invalidateQueries(myWorkQueuesListing(access, ["vendor_signal_change"]));
+    },
+    onError: (failure, ids) => {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+      else toast.failed(tVendor("signalChanges.seenFailed"), { retry: () => markSeen.mutate(ids) });
+    },
+  });
   const remove = useMutation({
     mutationFn: (domain: string) => removeVendorSignalDomain(vendor.id, domain),
     onSuccess: (next, domain) => {
@@ -119,7 +135,12 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
         title={tVendor("publicSignals")}
         isTitleHidden
         description={tVendor("signalsHint")}
-        meta={data.summary ? <Text type="supporting" color="secondary" hasTabularNumbers>{signalCount(data.summary)}</Text> : undefined}
+        meta={domains.length > 0 && !ended ? (
+          <InlineFacts items={[
+            data.summary && signalCount(data.summary),
+            tVendor(data.schedule ? `signalChanges.${data.schedule}` : "signalChanges.unscheduled"),
+          ]} />
+        ) : data.summary ? <Text type="supporting" color="secondary" hasTabularNumbers>{signalCount(data.summary)}</Text> : undefined}
         actions={actions}
       >
         {domains.length === 0 ? (
@@ -133,6 +154,10 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
           />
         ) : undefined}
       </Region>
+      {(domains.length > 0 || data.changes.length > 0) && (
+        <SignalChanges changes={data.changes} domains={domains} isMarking={markSeen.isPending}
+          onSeen={(ids) => markSeen.mutate(ids)} />
+      )}
       {domains.map((domain) => (
         <DomainItem key={domain.domain} domain={domain} canRemove={!ended}
           isRemoving={remove.isPending && remove.variables === domain.domain}
@@ -230,12 +255,17 @@ function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
 }) {
   const { t: tVendor } = useTranslation("vendors");
   const signals = domain.signals;
+  const added = domain.addedBy.id === SYSTEM_MEMBER
+    ? tVendor("signalChanges.fromWebsite")
+    : <>{tVendor("addedBy")} {personInSentence(domain.addedBy)}</>;
+  const next = domain.nextReadAt && canRemove
+    && <>{" "}{tVendor("signalChanges.nextRead")} <DateText value={domain.nextReadAt} /></>;
   return (
     <Region
       title={domain.domain}
       description={signals
-        ? <Text type="supporting" color="secondary">{tVendor("read")} <DateText value={signals.readAt} withTime /> {tVendor("addedBy")} {personInSentence(domain.addedBy)}</Text>
-        : <Text type="supporting" color="secondary">{tVendor("notReadYet")}</Text>}
+        ? <Text type="supporting" color="secondary">{tVendor("read")} <DateText value={signals.readAt} withTime /> {added}{next}</Text>
+        : <Text type="supporting" color="secondary">{tVendor("notReadYet")}{next && <> {next}</>}</Text>}
       menu={canRemove ? (
         <MoreMenu
           label={tVendor("moreActions", { name: domain.domain })}
@@ -338,10 +368,6 @@ function SignalRows({ domain, signals }: { domain: string; signals: DomainSignal
     </Rows>
   );
 }
-
-/** The breach catalogue, named and linked wherever its notices show: its licence (CC BY 4.0) asks for it. */
-const BREACH_SOURCE = "https://haveibeenpwned.com/";
-const BREACH_SOURCE_NAME = "Have I Been Pwned";
 
 /** One listed breach, as the catalogue states it: a fact, with no severity and no state mark. */
 function BreachItem({ notice }: { notice: BreachNotice }) {

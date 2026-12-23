@@ -695,5 +695,40 @@
     "openFindings": "Rilievi aperti",
     "closedFindings": "Rilievi chiusi",
     "late": "In ritardo"
+  },
+  "signalChanges": {
+    "title": "Cosa è cambiato",
+    "daily": "Lettura ogni giorno",
+    "weekly": "Lettura ogni settimana",
+    "unscheduled": "Nessuna lettura periodica",
+    "nextRead": "· Prossima lettura",
+    "fromWebsite": "· Ricavato dal sito web del fornitore",
+    "markSeen": "Segna come visto",
+    "seenFailed": "Impossibile segnare le modifiche come viste. Riprova.",
+    "showAll": "Mostra tutti ({{value}})",
+    "noneSince": "Nessuna modifica dal",
+    "notCompared": "Le modifiche compaiono qui a partire dalla seconda lettura.",
+    "breachOn": "Violazione del",
+    "expiredOn": "Scaduto il",
+    "found": "Rilevato il",
+    "ended": "Di nuovo presente dal",
+    "seenBy": "Visto da",
+    "publicDns": "Record DNS pubblici",
+    "named": "{{title}}: {{change}}",
+    "breachSummary": "Nuovo avviso di violazione su Have I Been Pwned",
+    "new_one": "{{value}} nuovo",
+    "new_other": "{{value}} nuovi",
+    "new_many": "{{value}} nuovi",
+    "many_one": "{{value}} segnale pubblico cambiato",
+    "many_other": "{{value}} segnali pubblici cambiati",
+    "many_many": "{{value}} segnali pubblici cambiati",
+    "kind": {
+      "breach_listed": "Nuovo avviso di violazione",
+      "certificate_expired": "Certificato del sito web scaduto",
+      "tls_lost": "TLS del sito web non più soddisfatto",
+      "email_lost": "Protezione email non più soddisfatta",
+      "security_txt_lost": "security.txt non più soddisfatto",
+      "security_page_gone": "Pagina sulla sicurezza non trovata"
+    }
   }
 }

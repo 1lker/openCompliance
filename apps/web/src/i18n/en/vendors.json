@@ -682,5 +682,38 @@
     "openFindings": "Open findings",
     "closedFindings": "Closed findings",
     "late": "Was due"
+  },
+  "signalChanges": {
+    "title": "What changed",
+    "daily": "Read every day",
+    "weekly": "Read every week",
+    "unscheduled": "Not read on a schedule",
+    "nextRead": "· Next read",
+    "fromWebsite": "· Listed from the vendor's website",
+    "markSeen": "Mark as seen",
+    "seenFailed": "The changes could not be marked as seen. Try again.",
+    "showAll": "Show all {{value}}",
+    "noneSince": "Nothing changed since",
+    "notCompared": "Changes show here from the second read on.",
+    "breachOn": "Breach on",
+    "expiredOn": "Expired on",
+    "found": "Found",
+    "ended": "In place again since",
+    "seenBy": "Seen by",
+    "publicDns": "Public DNS records",
+    "named": "{{title}}: {{change}}",
+    "breachSummary": "New breach notice on Have I Been Pwned",
+    "new_one": "{{value}} new",
+    "new_other": "{{value}} new",
+    "many_one": "{{value}} public signal changed",
+    "many_other": "{{value}} public signals changed",
+    "kind": {
+      "breach_listed": "New breach notice",
+      "certificate_expired": "Website certificate expired",
+      "tls_lost": "Website TLS no longer met",
+      "email_lost": "Email protection no longer met",
+      "security_txt_lost": "security.txt no longer met",
+      "security_page_gone": "Security page not found"
+    }
   }
 }

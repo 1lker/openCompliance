@@ -1,5 +1,6 @@
 import { i18n } from "../i18n";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
+import { vendorSignalSummary } from "../vendors/signalSummary";
 import type { WorkItem, WorkKind } from "./transport";
 
 export function workKindFilterLabel(kind: WorkKind): string {
@@ -61,6 +62,7 @@ export function generatedDetail(item: WorkItem, detail: string): string {
       return translate(key, { count, value: formatInlineCount(count) });
     }
   }
+  if (item.kind === "vendor_signal_change") return vendorSignalSummary(detail);
   if (item.kind === "new_hire_step") {
     const steps = /^(\d+) steps$/.exec(detail);
     if (steps) {

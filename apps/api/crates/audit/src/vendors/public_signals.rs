@@ -6,7 +6,11 @@
 //! Reading reaches the network, so the writing handlers read with no transaction open and check
 //! the member again in the transaction that stores the result.
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::{
     Extension, Json,
@@ -23,7 +27,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::VendorStatus;
+use super::{
+    VendorStatus,
+    signal_changes::{self, Known, VendorSignalChange},
+    signal_schedule::{SignalSchedule, settle_domain},
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -72,6 +80,12 @@ pub struct VendorSignalDomain {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     signals: Option<DomainSignals>,
+    /// When the schedule reads it next; null when it is not read on a schedule.
+    #[schema(required = true)]
+    next_read_at: Option<DateTime<Utc>>,
+    /// Since when reads are compared with the one before; null until the first.
+    #[schema(required = true)]
+    compared_since: Option<DateTime<Utc>>,
 }
 
 impl NamesPeople for VendorSignalDomain {
@@ -106,6 +120,11 @@ pub struct VendorPublicSignals {
     /// Null while no domain is listed.
     #[schema(required = true)]
     summary: Option<VendorSignalSummary>,
+    /// How often the server reads the domains on its own; null when it does not.
+    #[schema(required = true)]
+    schedule: Option<SignalSchedule>,
+    /// What reads found changed, the changes nobody has seen yet first, at most 50.
+    changes: Vec<VendorSignalChange>,
 }
 
 /// SQL for the summary of the vendor at `vendor` (a `vendor_current` or revision alias with
@@ -185,7 +204,11 @@ fn expire(signals: &mut DomainSignals, now: DateTime<Utc>) {
     signals.security_txt.expires_at = signals.security_txt.expires_at.filter(shown);
 }
 
-fn bind_session(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppError> {
+pub(super) fn bind_session(
+    member: &Member,
+    workspace_id: &str,
+    member_id: &str,
+) -> Result<(), AppError> {
     if workspace_id != member.workspace_id {
         return Err(not_found());
     }
@@ -196,7 +219,7 @@ fn bind_session(member: &Member, workspace_id: &str, member_id: &str) -> Result<
 }
 
 /// The lowercased domain a request names, or `invalid_request` when it is not a public DNS name.
-fn validated_domain(raw: &str) -> Result<String, AppError> {
+pub(super) fn validated_domain(raw: &str) -> Result<String, AppError> {
     let name = raw.trim().trim_end_matches('.').to_ascii_lowercase();
     if domain_valid(&name) {
         Ok(name)
@@ -214,14 +237,14 @@ fn installed(
 }
 
 #[derive(FromRow)]
-struct Scope {
-    status: VendorStatus,
+pub(super) struct Scope {
+    pub(super) status: VendorStatus,
     trust_page: Option<String>,
 }
 
 /// The vendor's status and trust page; `404` when the workspace has no such vendor. With `lock`,
 /// the vendor row is held until the transaction ends.
-async fn scope(
+pub(super) async fn scope(
     connection: &mut PgConnection,
     workspace: &str,
     vendor_id: i64,
@@ -256,7 +279,8 @@ async fn domains(
     vendor_id: i64,
 ) -> Result<Vec<VendorSignalDomain>, AppError> {
     let sql = format!(
-        "SELECT d.domain, d.added_at, {added_by} AS added_by, d.signals
+        "SELECT d.domain, d.added_at, {added_by} AS added_by, d.signals, d.next_read_at,
+                d.compared_since
          FROM vendor_signal_domains d
          WHERE (d.workspace_id, d.vendor_id) = ($1, $2)
          ORDER BY d.added_at, d.domain",
@@ -270,14 +294,23 @@ async fn domains(
         .map_err(errors::database_unavailable)
 }
 
-async fn respond(
+pub(super) async fn respond(
     connection: &mut PgConnection,
     member: Member,
     vendor_id: i64,
-    trust_page: Option<String>,
+    vendor: Scope,
+    schedule: Option<Extension<SignalSchedule>>,
 ) -> Result<VendorPublicSignals, AppError> {
-    let mut domains = domains(connection, &member.workspace_id, vendor_id).await?;
+    let trust_page = vendor.trust_page;
+    let schedule = SignalSchedule::of(schedule, &member.workspace_id)
+        .filter(|_| vendor.status != VendorStatus::Ended);
+    let mut domains = domains(&mut *connection, &member.workspace_id, vendor_id).await?;
     people::as_seen_by(member.role, domains.iter_mut());
+    for domain in &mut domains {
+        domain.next_read_at = domain.next_read_at.filter(|_| schedule.is_some());
+    }
+    let mut changes = signal_changes::listed(connection, &member.workspace_id, vendor_id).await?;
+    people::as_seen_by(member.role, changes.iter_mut());
     let now = Utc::now();
     for signals in domains
         .iter_mut()
@@ -299,6 +332,8 @@ async fn respond(
         domains,
         trust_page,
         summary,
+        schedule,
+        changes,
     })
 }
 
@@ -351,7 +386,7 @@ pub(super) async fn store_reads(
     reads: &HashMap<String, DomainSignals>,
 ) -> Result<(), AppError> {
     for (domain, signals) in reads {
-        store_read(connection, workspace, vendor_id, domain, signals).await?;
+        store_read(connection, workspace, vendor_id, domain, signals, None).await?;
     }
     Ok(())
 }
@@ -386,16 +421,48 @@ pub struct ReviewSignals {
     pub read_at: Option<DateTime<Utc>>,
 }
 
-async fn store_read(
+/// Stores a read, unless a later one is stored already, and keeps what changed since the last.
+/// `pages` says which security pages are still there, when they were looked at. Returns whether a
+/// loss waits for a later read to confirm it.
+pub(super) async fn store_read(
     connection: &mut PgConnection,
     workspace: &str,
     vendor_id: i64,
     domain: &str,
     signals: &DomainSignals,
-) -> Result<(), AppError> {
+    pages: Option<&BTreeMap<String, bool>>,
+) -> Result<bool, AppError> {
+    let Some(known) = sqlx::query_scalar::<_, Option<sqlx::types::Json<Known>>>(
+        "SELECT known_signals FROM vendor_signal_domains
+         WHERE (workspace_id, vendor_id, domain) = ($1, $2, $3)
+           AND (read_at IS NULL OR read_at <= $4)
+         FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(vendor_id)
+    .bind(domain)
+    .bind(signals.read_at)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    else {
+        return Ok(false);
+    };
+    let known = signal_changes::record(
+        &mut *connection,
+        workspace,
+        vendor_id,
+        domain,
+        known.map(|known| known.0),
+        signals,
+        pages,
+    )
+    .await?;
+    let is_loss_open = known.has_open_loss();
     sqlx::query(
         "UPDATE vendor_signal_domains
-         SET read_at = $4, reader_version = $6,
+         SET read_at = $4, reader_version = $6, known_signals = $7,
+             compared_since = COALESCE(compared_since, $4),
              -- A breach catalogue that was not read keeps the notices known before, with their date.
              signals = CASE
                  WHEN $5::jsonb->>'breaches' IS NULL AND signals->>'breaches' IS NOT NULL
@@ -412,10 +479,11 @@ async fn store_read(
     .bind(signals.read_at)
     .bind(sqlx::types::Json(signals))
     .bind(READER_VERSION)
+    .bind(sqlx::types::Json(known))
     .execute(connection)
     .await
     .map_err(errors::database_input)?;
-    Ok(())
+    Ok(is_loss_open)
 }
 
 #[utoipa::path(
@@ -435,12 +503,13 @@ async fn store_read(
 pub async fn read(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    schedule: Option<Extension<SignalSchedule>>,
     headers: HeaderMap,
 ) -> Result<Json<VendorPublicSignals>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let vendor_id = positive_id(&id)?;
     let scope = scope(&mut tx, &member.workspace_id, vendor_id, false).await?;
-    let response = respond(&mut tx, member, vendor_id, scope.trust_page).await?;
+    let response = respond(&mut tx, member, vendor_id, scope, schedule).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
@@ -465,6 +534,7 @@ pub async fn add_domain(
     State(state): State<AppState>,
     Path(id): Path<String>,
     reader: Option<Extension<Arc<dyn PublicSignalReader>>>,
+    schedule: Option<Extension<SignalSchedule>>,
     headers: HeaderMap,
     payload: Result<Json<AddVendorSignalDomain>, JsonRejection>,
 ) -> Result<Json<VendorPublicSignals>, AppError> {
@@ -496,7 +566,7 @@ pub async fn add_domain(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    let trust_page = admit_domain(&mut tx, &member.workspace_id, vendor_id, &domain, true).await?;
+    let vendor = admit_domain(&mut tx, &member.workspace_id, vendor_id, &domain, true).await?;
     sqlx::query(
         "INSERT INTO vendor_signal_domains (workspace_id, vendor_id, domain, added_by_member_id)
          VALUES ($1, $2, $3, $4)
@@ -509,21 +579,29 @@ pub async fn add_domain(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    store_read(&mut tx, &member.workspace_id, vendor_id, &domain, &signals).await?;
-    let response = respond(&mut tx, member, vendor_id, trust_page).await?;
+    store_read(
+        &mut tx,
+        &member.workspace_id,
+        vendor_id,
+        &domain,
+        &signals,
+        None,
+    )
+    .await?;
+    let response = respond(&mut tx, member, vendor_id, vendor, schedule).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
 
 /// Whether `domain` may be listed for the vendor: the vendor exists and has not ended, and it
-/// lists fewer than [`MAX_DOMAINS`] other domains. Returns the vendor's trust page.
+/// lists fewer than [`MAX_DOMAINS`] other domains.
 async fn admit_domain(
     connection: &mut PgConnection,
     workspace: &str,
     vendor_id: i64,
     domain: &str,
     lock: bool,
-) -> Result<Option<String>, AppError> {
+) -> Result<Scope, AppError> {
     let scope = scope(connection, workspace, vendor_id, lock).await?;
     if scope.status == VendorStatus::Ended {
         return Err(conflict(ErrorCode::VendorEnded));
@@ -541,7 +619,7 @@ async fn admit_domain(
     if others >= MAX_DOMAINS {
         return Err(conflict(ErrorCode::VendorDomainLimit));
     }
-    Ok(scope.trust_page)
+    Ok(scope)
 }
 
 #[utoipa::path(
@@ -564,6 +642,7 @@ async fn admit_domain(
 pub async fn remove_domain(
     State(state): State<AppState>,
     Path((id, domain)): Path<(String, String)>,
+    schedule: Option<Extension<SignalSchedule>>,
     headers: HeaderMap,
 ) -> Result<Json<VendorPublicSignals>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -582,7 +661,8 @@ pub async fn remove_domain(
     if removed.rows_affected() == 0 {
         return Err(not_found());
     }
-    let response = respond(&mut tx, member, vendor_id, scope.trust_page).await?;
+    settle_domain(&mut tx, &member.workspace_id, vendor_id).await?;
+    let response = respond(&mut tx, member, vendor_id, scope, schedule).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
@@ -607,6 +687,7 @@ pub async fn read_again(
     State(state): State<AppState>,
     Path(id): Path<String>,
     reader: Option<Extension<Arc<dyn PublicSignalReader>>>,
+    schedule: Option<Extension<SignalSchedule>>,
     headers: HeaderMap,
     payload: Result<Json<ReadVendorSignals>, JsonRejection>,
 ) -> Result<Json<VendorPublicSignals>, AppError> {
@@ -648,7 +729,7 @@ pub async fn read_again(
         return Err(conflict(ErrorCode::VendorEnded));
     }
     store_reads(&mut tx, &member.workspace_id, vendor_id, &reads).await?;
-    let response = respond(&mut tx, member, vendor_id, scope.trust_page).await?;
+    let response = respond(&mut tx, member, vendor_id, scope, schedule).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(response))
 }
