@@ -1993,7 +1993,6 @@
     "addressHint": "Streamable HTTP. Jeder Werkzeugaufruf wird im Aktivitätsprotokoll erfasst.",
     "addressLabel": "Serveradresse",
     "connect": "Assistenten verbinden",
-    "turnHint": "Aktivieren Sie diese Option, damit Mitglieder Claude oder Cursor mit ihren eigenen Berechtigungen mit diesem Arbeitsbereich verbinden können.",
     "adminHint": "Ein Administrator dieses Arbeitsbereichs kann die Option aktivieren.",
     "accessOff": "Zugriff für KI-Assistenten deaktiviert",
     "authorization": {

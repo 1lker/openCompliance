@@ -1993,7 +1993,6 @@
     "addressHint": "Streamable HTTP. Her araç çağrısı etkinlik kaydına eklenir.",
     "addressLabel": "sunucu adresi",
     "connect": "Asistan bağla",
-    "turnHint": "Üyelerin kendi yetkileriyle bu çalışma alanına Claude veya Cursor bağlayabilmesi için erişimi açın.",
     "adminHint": "Erişimi bu çalışma alanının bir yöneticisi açabilir.",
     "accessOff": "Yapay zekâ asistanı erişimi kapalı",
     "authorization": {

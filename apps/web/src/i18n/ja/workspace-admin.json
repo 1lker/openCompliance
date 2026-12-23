@@ -1993,7 +1993,6 @@
     "addressHint": "Streamable HTTPを使用します。すべてのツール呼び出しがアクティビティログに記録されます。",
     "addressLabel": "サーバーアドレス",
     "connect": "アシスタントを接続",
-    "turnHint": "有効にすると、各メンバーが自分の権限でClaudeやCursorをこのワークスペースに接続できます。",
     "adminHint": "このワークスペースの管理者が有効にできます。",
     "accessOff": "AIアシスタントのアクセスは無効です",
     "authorization": {

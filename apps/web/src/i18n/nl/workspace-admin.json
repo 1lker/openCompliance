@@ -1993,7 +1993,6 @@
     "addressHint": "Streamable HTTP. Elke toolaanroep wordt vastgelegd in het activiteitenlogboek.",
     "addressLabel": "serveradres",
     "connect": "Assistent koppelen",
-    "turnHint": "Schakel dit in zodat leden Claude of Cursor met hun eigen rechten aan deze werkruimte kunnen koppelen.",
     "adminHint": "Een beheerder van deze werkruimte kan dit inschakelen.",
     "accessOff": "Toegang voor AI-assistenten staat uit",
     "authorization": {

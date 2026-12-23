@@ -1993,7 +1993,6 @@
     "addressHint": "Streamable HTTP. Every tool call is recorded in the activity log.",
     "addressLabel": "server address",
     "connect": "Connect an assistant",
-    "turnHint": "Turn it on to let members connect Claude or Cursor to this workspace with their own access.",
     "adminHint": "An administrator of this workspace can turn it on.",
     "accessOff": "AI assistant access is off",
     "authorization": {

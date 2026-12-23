@@ -2034,7 +2034,6 @@
     "addressHint": "Streamable HTTP. Cada chamada de ferramenta fica no registro de atividades.",
     "addressLabel": "endereço do servidor",
     "connect": "Conectar um assistente",
-    "turnHint": "Ative para permitir que membros conectem o Claude ou o Cursor a este espaço de trabalho com o próprio acesso.",
     "adminHint": "Um administrador deste espaço de trabalho pode ativar o acesso.",
     "accessOff": "Acesso de assistentes de IA desativado",
     "authorization": {
