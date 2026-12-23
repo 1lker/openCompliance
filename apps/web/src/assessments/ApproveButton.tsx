@@ -12,6 +12,7 @@ import { type Approval, useApproveAssessment, useReloadApprovals } from "./queri
 /** Why a version can no longer be approved, by the server's code. Any other conflict is a newer version. */
 const REFUSAL_KEYS: Record<string, string> = {
   dpia_not_required: "approval.notRequired",
+  dpia_override_requires_reason_and_approver: "processing.errors.dpia_override_requires_reason_and_approver",
   dpia_screening_changed: "approval.screeningChanged",
   vendor_ended: "approval.vendorEnded",
 };

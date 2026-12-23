@@ -655,7 +655,7 @@ export function useCreateDpiaScreeningMutation(access: WorkspaceAccess) {
       syncActivityCaches(queryClient, access, activity, {
         ...(screening.awaitingApproval
           ? { waitingScreening: screening }
-          : { latestScreening: screening, latestDpia: null, waitingScreening: null }),
+          : { latestScreening: screening, latestDpia: null, waitingScreening: null, waitingDpia: null }),
         invalidateScreenings: true,
         invalidateDpias: true,
       });
