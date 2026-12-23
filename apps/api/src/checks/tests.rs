@@ -625,7 +625,11 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                     assert_eq!(unread, held);
                 }
                 sqlx::query(
-                    "UPDATE checks SET status = 'failed' WHERE workspace_id = $1 AND id = 'run-a'",
+                    "WITH added AS (
+                         DELETE FROM live_connector_heads
+                         WHERE workspace_id = $1 AND check_id = 'run-a'
+                     )
+                     UPDATE checks SET status = 'failed' WHERE workspace_id = $1 AND id = 'run-a'",
                 )
                 .bind(&workspace)
                 .execute(&pool)

@@ -717,7 +717,13 @@ pub fn left_behind(workspace: &str, provider: &str, target: &str, checked_at: &s
 /// SQL condition: a repository is back in scope that `rule` has not read since. The rule's result on
 /// the other repositories does not speak for it.
 pub fn repository_unread(workspace: &str, provider: &str, rule: &str) -> String {
-    format!("connector_repository_unread({workspace}, {provider}, {rule})")
+    // Most workspaces have no such repository, and the function costs a call per result.
+    format!(
+        "(EXISTS (SELECT 1 FROM connector_repositories_left known
+                  WHERE (known.workspace_id, known.provider) = ({workspace}, {provider})
+                    AND known.returned_at IS NOT NULL)
+          AND connector_repository_unread({workspace}, {provider}, {rule}))"
+    )
 }
 
 /// SQL condition: an AWS account is connected that no run of `rule` has read since it was added.
