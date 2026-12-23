@@ -331,7 +331,7 @@
 
 /* Centre the touch target on the label without increasing the label-to-field gap. */
 @media (width < 40rem), (pointer: coarse) {
-  :is(.oc-inline-field-tip, [data-compact-picker], .oc-form-section-fields) .astryx-field-label + button {
+  .astryx-field-label + button {
     margin-block: calc((var(--spacing-5) - var(--spacing-11)) / 2);
   }
 }
