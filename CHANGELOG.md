@@ -265,6 +265,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   The dialog names the role it opens with. API tokens and assistant connections that have not expired work again.
   Notification choices, places on audits and assigned reviews do not come back. A membership that was ended again since,
   under Members or by the directory, stays closed, and so does one whose email another member has now.
+- While an installation is paused, as after a restore, AI drafts of policies, answers and questionnaires and the AI
+  connection test are refused, and the app says why. Before, a restored copy still sent their text to the AI provider.
 
 ## 0.2.0 (2026-12-23)
 
