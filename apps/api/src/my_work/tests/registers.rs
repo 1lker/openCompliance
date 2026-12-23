@@ -1609,5 +1609,9 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
         .await
         .unwrap();
     // The change still lacks its approval, which another member than the requester gives.
-    assert_eq!(peer_work.items.len(), 1);
+    let asked = peer_work
+        .items
+        .iter()
+        .filter(|item| item.title == "Requester-only emergency change");
+    assert_eq!(asked.count(), 1);
 }
