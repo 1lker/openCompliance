@@ -288,7 +288,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   failure stayed on Tests, Home and the controls for good, while the connector's own page had dropped it. The change
   counts from the server's start with the new settings, or from that complete run. A subscription or project that is
   read again counts from its next run. After the update the number of failed tests can go down. Upgrade applies
-  migration `0612_cloud_targets_left_behind`.
+  migration `0613_cloud_targets_left_behind`.
 
 ## 0.2.0 (2026-12-23)
 
