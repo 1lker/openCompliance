@@ -12,7 +12,6 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
-import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -51,6 +50,7 @@ import { Person, type PersonRecord } from "../ui/Person";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
 import { vendorHref } from "../vendors/route";
+import { ActivityOutcome } from "./ActivityOutcome";
 import {
   ChangeReviewIntervalDialog,
   MarkReviewedDialog,
@@ -154,11 +154,11 @@ function DetailsTab({
             <MetadataListItem label={t("processing.largeScale")}>
               <Text>{activity.largeScale ? t("processing.yes") : t("processing.no")}</Text>
             </MetadataListItem>
-            {activity.retentionPeriod && (
-              <MetadataListItem label={t("processing.retentionPeriod")}>
-                <WrittenText>{activity.retentionPeriod}</WrittenText>
-              </MetadataListItem>
-            )}
+            <MetadataListItem label={t("processing.retentionPeriod")}>
+              {activity.retentionPeriod?.trim()
+                ? <WrittenText>{activity.retentionPeriod}</WrittenText>
+                : <Text color="secondary">{t("dsr.notRecorded")}</Text>}
+            </MetadataListItem>
             <MetadataListItem label={t("processing.reviewCadence")}>
               <InlineFacts
                 tone="body"
@@ -1021,7 +1021,7 @@ export default function ProcessingActivityRecordPage({
               areaBreadcrumbs={host?.areaBreadcrumbs}
               screenBreadcrumbs={breadcrumbs(t("processing.loadingRecord"))}
             />
-            <PageSkeleton kind="record" label={t("processing.loadingActivity")} />
+            <PageSkeleton kind="record" label={t("processing.loadingActivity")} hasSummary hasOutcome hasTabs />
           </ContentStack>
         </Page>
       );
@@ -1224,10 +1224,10 @@ export default function ProcessingActivityRecordPage({
       )}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label={t("processing.role")} icon={<Icon icon="oc:workspace" size="sm" color="secondary" />}>
+          <MetadataListItem label={t("processing.role")}>
             <Text>{t(processingRoleKeys[activity.role])}</Text>
           </MetadataListItem>
-          <MetadataListItem label={t("processing.owner")} icon={<Icon icon="oc:factOwner" size="sm" color="secondary" />}>
+          <MetadataListItem label={t("processing.owner")}>
             <OwnerField
               access={access}
               owner={activity.ownerActive ? activity.owner : null}
@@ -1237,20 +1237,23 @@ export default function ProcessingActivityRecordPage({
               onAuthFailure={onAccessChange}
             />
           </MetadataListItem>
-          <MetadataListItem label={t("processing.dpia")} icon={<Icon icon="oc:evidence" size="sm" color="secondary" />}>
+          <MetadataListItem label={t("processing.dpia")}>
             <DpiaStatusText status={displayDpiaStatus} stale={activity.dpiaScreeningStale} />
           </MetadataListItem>
-          <MetadataListItem label={t("processing.nextReview")} icon={<Icon icon="oc:factDate" size="sm" color="secondary" />}>
+          <MetadataListItem label={t("processing.nextReview")}>
             <ActivityReviewText activity={activity} />
           </MetadataListItem>
         </Facts>
       )}
+      plainFacts
+      leadFacts={[t("processing.owner"), t("processing.nextReview")]}
       overlays={overlays}
     >
       <TabPanel
         id={`processing-activity-panel-${activeTab}`}
         aria-labelledby={`processing-activity-tab-${activeTab}`}
       >
+        {activeTab === "details" && <ActivityOutcome detail={detail} onSelectTab={setTab} />}
         {activeTab === "details" && (
           <DetailsTab
             activity={activity}

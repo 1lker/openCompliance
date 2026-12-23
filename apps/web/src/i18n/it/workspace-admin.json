@@ -2746,6 +2746,7 @@
       "open_engagement": "Incarico di audit aperto",
       "open_remediation": "Attività di intervento correttivo aperta",
       "trust_center_publication": "Pubblicazione sul Trust Center",
+      "soc2_signed_copy": "Documento SOC 2 firmato",
       "legal_hold": "Blocco per motivi legali",
       "active_member": "Membro attivo dell’area di lavoro"
     },
@@ -3018,6 +3019,7 @@
       "linked": "Collegato alle evidenze attuali di un controllo",
       "selected": "Selezionato in un incarico di audit aperto",
       "published": "Pubblicato sul Trust Center attivo",
+      "signedCopy": "Copia firmata di un documento SOC 2",
       "remediation": "Citato in un’attività di intervento correttivo aperta",
       "member": "Il membro appartiene attualmente all’area di lavoro",
       "reviewer": "Revisore assegnato a un incarico di audit aperto",

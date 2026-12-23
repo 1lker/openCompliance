@@ -1,4 +1,3 @@
-import { formatNumber } from "../i18n";
 import { evidenceText } from "../evidence/messages";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
@@ -22,6 +21,8 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 import { FILE_PREVIEW_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+
+export { formatBytes } from "../shared/fileSize";
 
 export type DocumentVersion = Omit<components["schemas"]["DocumentVersion"], "retentionDueAt" | "tombstonedAt"> & {
   retentionDueAt?: string | null;
@@ -399,12 +400,4 @@ export async function uploadDocument(
     signal,
   }));
   return decodeDocumentUpload(payload);
-}
-
-const KIB = 1024;
-
-export function formatBytes(bytes: number): string {
-  if (bytes < KIB) return evidenceText("evidence.bytes", { amount: formatNumber(bytes) });
-  if (bytes < KIB * KIB) return evidenceText("evidence.kiB", { value: formatNumber(bytes / KIB, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }) });
-  return evidenceText("evidence.miB", { value: formatNumber(bytes / (KIB * KIB), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }) });
 }
