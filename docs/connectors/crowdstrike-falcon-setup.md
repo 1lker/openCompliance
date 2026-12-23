@@ -67,7 +67,7 @@ Configure each check's parameters on its **Settings** page under **Tests**:
 
 | Setting | Parameter name | Meaning | Default |
 | --- | --- | --- | --- |
-| Last-seen window | `maxDaysSinceLastSeen` (`max_days_since_last_seen`) | Longest whole days since a Falcon host's `last_seen` timestamp for its sensor to count as reporting. | None (unset until an operator sets it) |
+| Last-seen window | `maxDaysSinceLastSeen` (`max_days_since_last_seen`) | Longest whole days since a Falcon host's `last_seen` timestamp for its sensor to count as reporting. A timestamp in the future leaves the computer undecided. | None (unset until an operator sets it) |
 | Computers without a serial number allowed | `maxComputersWithoutSerial` (`max_computers_without_serial`) | Maximum number of managed computers lacking a serial number before the join stays undecided (`0` allows none; non-negative integer count). | None (unset until an operator sets it) |
 | Excluded serial numbers | `excludedSerialNumbers` (`excluded_serial_numbers`) | Serial numbers of managed computers approved as out of scope or exempt. | None (unset until an operator sets it or confirms none) |
 

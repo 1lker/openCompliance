@@ -10,7 +10,6 @@ use super::{
 use crate::{
     AppError, ErrorCode,
     control_register::{policies::roster::csv_safe_cell, program_risks::RiskLevel},
-    people::PersonRef,
 };
 
 const HEADER: [&str; 14] = [
@@ -49,14 +48,6 @@ fn band_label(level: RiskLevel) -> &'static str {
     }
 }
 
-fn who(person: &PersonRef) -> &str {
-    if person.display_name.is_empty() {
-        &person.id
-    } else {
-        &person.display_name
-    }
-}
-
 fn when(at: DateTime<Utc>) -> String {
     at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
@@ -91,7 +82,7 @@ fn safeguard_row(safeguard: &Safeguard, assessment: &Assessment) -> [String; 14]
         String::new(),
         answer.map(|a| a.note.clone()).unwrap_or_default(),
         answer
-            .map(|a| who(&a.answered_by).to_owned())
+            .map(|a| a.answered_by.name_or_id().to_owned())
             .unwrap_or_default(),
         answer.map(|a| when(a.answered_at)).unwrap_or_default(),
     ]
@@ -132,7 +123,7 @@ fn threat_row(threat: &Threat, assessment: &Assessment) -> [String; 14] {
         rating.and_then(|r| r.risk_id.clone()).unwrap_or_default(),
         rating.map(|r| r.note.clone()).unwrap_or_default(),
         rating
-            .map(|r| who(&r.rated_by).to_owned())
+            .map(|r| r.rated_by.name_or_id().to_owned())
             .unwrap_or_default(),
         rating.map(|r| when(r.rated_at)).unwrap_or_default(),
     ]

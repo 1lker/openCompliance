@@ -36,6 +36,7 @@ export function catalogueRow(entry: TestCatalogEntry, providerName: string): Con
     isUncounted: entry.needed === false,
     checkedAt: scope?.checkedAt ?? latestCheckedAt([entry]),
     checkId: scope?.checkId ?? null,
+    permissions: entry.permissions,
     ...(scope && isOneOfSeveral && {
       facts: [targetCountsText(counted)],
       checkLabel: `${connectorText("providers.common.openCheck")} · ${scope.targetName}`,

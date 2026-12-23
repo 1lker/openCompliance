@@ -233,7 +233,7 @@ function DomainsTable({
     width: proportional(1),
     renderCell: (domain) => (
       <TightStack>
-        <InlineRow justify="between" vAlign="start">
+        <InlineRow justify="between" vAlign="start" wrap="nowrap" fill="start">
           <TightStack>
             {domainLink(domain)}
             <DomainDetails domain={domain} latestRunAt={latestRunAt} />

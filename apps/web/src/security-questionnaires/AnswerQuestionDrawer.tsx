@@ -1,6 +1,7 @@
 import DraftAction, { useDraftingAction } from "../ai-drafting/DraftAction";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -27,15 +28,32 @@ import {
   answerQuestion, createAnswer, listAnswers, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
 
+/** The choice an answer opens with, such as "Yes" in "Yes, for every account"; the person sees it before approving. */
+function choiceIn(answer: string, choices: string[]): string | null {
+  const text = answer.trim().toLowerCase();
+  // "1.5 hours" does not say "1", and "Yes, partially" says more than "Yes".
+  const opening = choices.filter((choice) => {
+    const start = choice.toLowerCase();
+    return text === start || (text.startsWith(start) && /^[,.;:!\n。、，](?![0-9])/.test(text.slice(start.length)));
+  });
+  return opening.sort((one, other) => other.length - one.length)[0] ?? null;
+}
+
+/** A cell with the header above it: "C2 (Your response)". */
+function named(cell: string, header: string | null): string {
+  return header ? `${cell} (${header})` : cell;
+}
+
 /**
  * DESIGN.md pattern 2 (edit form): answers one question. The answer is written, edited from a suggestion, or taken
  * from the answer library; approving it marks it ready to send, and an approved answer can be saved to the library
- * for later questionnaires.
+ * for later questionnaires. Where the customer's file has a dropdown, the choice for it is picked beside the text.
  */
 export default function AnswerQuestionDrawer({
   access,
   questionnaireId,
   visitor,
+  hasFile,
   question,
   onClose,
   onSaved,
@@ -45,6 +63,8 @@ export default function AnswerQuestionDrawer({
   access: WorkspaceAccess;
   questionnaireId: string;
   visitor: boolean;
+  /** Whether the answers go back into the customer's own file. */
+  hasFile: boolean;
   question: SecurityQuestion;
   onClose: () => void;
   onSaved: (detail: QuestionnaireDetail, addedToLibrary: boolean) => void;
@@ -55,6 +75,11 @@ export default function AnswerQuestionDrawer({
   const drafting = useDraftingAction(access);
   const { t } = useTranslation("privacy");
   const [answer, setAnswer] = useState(question.answer ?? "");
+  /** The choice the person picked; undefined follows the text. */
+  const [pickedChoice, setPickedChoice] = useState<string | null | undefined>(question.choice ?? undefined);
+  /** The choice was picked in this form, so other text leaves it. */
+  const [choiceByHand, setChoiceByHand] = useState(false);
+  const [choiceMissing, setChoiceMissing] = useState(false);
   const [usedDraft, setUsedDraft] = useState(false);
   const [picked, setPicked] = useState<QuestionnaireAnswer | null>(null);
   const [approved, setApproved] = useState(question.state === "approved");
@@ -79,12 +104,21 @@ export default function AnswerQuestionDrawer({
   useEffect(() => () => mutation.current?.abort(), []);
 
   const typed = answer.trim();
+  const { choices, answerPlace } = question;
+  const choice = pickedChoice === undefined ? choiceIn(typed, choices) : pickedChoice;
+  /** Text that says another choice than the saved one takes it along: "No" does not go out with "Yes". */
+  function writeAnswer(text: string) {
+    const said = choiceIn(typed, choices);
+    if (!choiceByHand && choiceIn(text.trim(), choices) !== null && (said === null || said === choice)) setPickedChoice(undefined);
+    setAnswer(text);
+  }
+
   const fromLibrary = picked !== null && typed === picked.answer.trim();
 
   // Text the question's stored source does not back: a draft made here, or words written before another answer came.
   const ownText = usedDraft || (overtaken && typed !== question.answer?.trim());
 
-  const canAddToLibrary = approved && !fromLibrary && (ownText || question.source !== "library");
+  const canAddToLibrary = approved && typed !== "" && !fromLibrary && (ownText || question.source !== "library");
 
   function submit() {
     if (mutation.current) return;
@@ -92,7 +126,12 @@ export default function AnswerQuestionDrawer({
       setProblem("questionnaires.answerLength");
       return;
     }
-    if (approved && typed === "") {
+    if (approved && choices.length > 0 && choice === null) {
+      setProblem("");
+      setChoiceMissing(true);
+      return;
+    }
+    if (approved && typed === "" && choice === null) {
       setProblem("questionnaires.answerRequired");
       return;
     }
@@ -104,8 +143,8 @@ export default function AnswerQuestionDrawer({
     serverError.submitted();
     const signal = withRequestTimeout(controller.signal);
     const input = fromLibrary && picked
-      ? { revision: question.revision, libraryAnswerId: picked.id, approved }
-      : { revision: question.revision, answer: typed === "" ? null : typed, approved, clearSource: ownText || undefined };
+      ? { choice, revision: question.revision, libraryAnswerId: picked.id, approved }
+      : { choice, revision: question.revision, answer: typed === "" ? null : typed, approved, clearSource: ownText || undefined };
     const addToLibrary = toLibrary && canAddToLibrary;
     void answerQuestion(access, questionnaireId, question.position, input, signal).then(
       async (detail) => {
@@ -154,12 +193,24 @@ export default function AnswerQuestionDrawer({
       cancelLabel={t("actions.cancel")}
       submitLabel={t("questionnaires.save")}
       isSubmitting={busy}
-      isDirty={answer !== (question.answer ?? "") || approved !== (question.state === "approved")}
+      isDirty={answer !== (question.answer ?? "") || (question.choice ?? undefined) !== pickedChoice || approved !== (question.state === "approved")}
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
       <FormSection title={t("questionnaires.question")}>
         <Text><bdi>{question.question}</bdi></Text>
+        {hasFile && (
+          <Text type="supporting" color="secondary">
+            {answerPlace
+              ? choices.length > 0 && answerPlace.commentCell
+                ? t("questionnaires.goesIntoBoth", {
+                  sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header), comment: named(answerPlace.commentCell, answerPlace.commentHeader),
+                })
+                : t("questionnaires.goesInto", { sheet: answerPlace.sheet, cell: named(answerPlace.cell, answerPlace.header) })
+              : t("questionnaires.noCell")}
+            {answerPlace?.hidden && ` ${t("questionnaires.cellHidden")}`}
+          </Text>
+        )}
         <TextInput
           label={t("questionnaires.findAnswer")}
           type="search"
@@ -179,7 +230,11 @@ export default function AnswerQuestionDrawer({
             onChange={(id) => {
               const chosen = results.find((entry) => entry.id === id) ?? null;
               setPicked(chosen);
-              if (chosen) setAnswer(chosen.answer);
+              if (chosen) {
+                setAnswer(chosen.answer);
+                setPickedChoice(undefined);
+                setChoiceByHand(false);
+              }
             }}
           >
             {results.map((entry) => (
@@ -196,6 +251,8 @@ export default function AnswerQuestionDrawer({
             onScopeFailure={() => { onAuthFailure(); onClose(); }}
             onAccept={(text) => {
               setAnswer(text);
+              setPickedChoice(undefined);
+              setChoiceByHand(false);
               setUsedDraft(true);
               setPicked(null);
               setApproved(false);
@@ -204,13 +261,37 @@ export default function AnswerQuestionDrawer({
               setError("");
             }} />
         )}>
+        {choices.length > 0 && (
+          <Selector
+            label={t("questionnaires.choice")}
+            labelTooltip={t("questionnaires.choiceHint")}
+            hasClear
+            options={choices.map((option) => ({ value: option, label: option }))}
+            value={choice}
+            placeholder={t("questionnaires.chooseChoice")}
+            status={choiceMissing && choice === null ? { type: "error", message: t("questionnaires.choiceRequired") } : undefined}
+            isDisabled={busy}
+            onChange={(option) => {
+              // Text that is only the choice before it does not stay beside another one.
+              if (option !== null && typed === choice) setAnswer("");
+              setPickedChoice(option);
+              setChoiceByHand(true);
+            }}
+          />
+        )}
         <TextArea
           label={t("questionnaires.answer")}
           value={answer}
-          onChange={setAnswer}
+          onChange={writeAnswer}
           status={problem ? { type: "error", message: problem } : undefined}
           isDisabled={busy}
         />
+        {choices.length > 0 && answerPlace && !answerPlace.commentCell && typed !== "" && typed !== choice && (
+          <Notice status="info" title={t("questionnaires.choiceOnly")} description={t("questionnaires.choiceOnlyHint")} />
+        )}
+        {answerPlace?.replaces && (
+          <Notice status="warning" title={t("questionnaires.replacesText", { cell: answerPlace.cell })} description={answerPlace.replaces} />
+        )}
         {overtaken && question.answer && typed !== question.answer.trim() && (
           <Notice status="info" title={t("questionnaires.savedMeanwhile")} description={question.answer} />
         )}

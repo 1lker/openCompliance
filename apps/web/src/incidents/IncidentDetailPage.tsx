@@ -1285,6 +1285,7 @@ export default function IncidentDetailPage({
       breadcrumbs={crumbs(incident.reference)}
       title={incident.title}
       summary={summaryLine}
+      isSummaryQuiet
       headingRef={headingRef}
       status={!canManage && <IncidentStateText state={incident.state} />}
       primaryAction={(
