@@ -1943,7 +1943,7 @@
   "outline": "概要",
   "packFile": "パックファイル",
   "defaultAssigneeHoldsResponsibility": "「{{name}}」の責任者",
-  "defaultAssigneeIsControlAssignee": "このコントロールの証跡担当者",
+  "defaultAssigneeIsControlAssignee": "このコントロールの証拠担当者",
   "defaultAssigneeOwnsControl": "このコントロールの責任者",
   "sayRetired": "この管理策は廃止されています。",
   "sayExcluded": "この管理策は対象外です。",
