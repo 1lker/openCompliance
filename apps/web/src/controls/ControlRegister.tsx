@@ -1,4 +1,5 @@
 import { LateFact, CodeTags, PersonCell } from "../ui/layout/RowFacts";
+import { TabCount } from "../ui/layout/TabCount";
 import { MarkedTitle, RowStateMark } from "../ui/layout/GroupMark";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { sortHeader } from "../ui/layout/RegisterSort";
@@ -55,7 +56,7 @@ import {
   RowSections,
   SelectAllRow,
 } from "../ui/layout";
-import { focusListSearch } from "../ui/layout/useListKeyboard";
+import { focusListFilters } from "../ui/layout/useListKeyboard";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { FullPageState, Pager } from "../ui/states";
 import { viewLabel, views } from "../workspace-nav";
@@ -355,13 +356,13 @@ export default function ControlRegister({
   // The bar over the list narrows it to one group, also one the search or a filter has emptied. Folding that group is
   // for this look at it only, so the whole list keeps the groups as the member left them.
   const chosenGroup = (sections && route.health) ?? null;
-  // Releasing the group can take the bar away with the pressed button; the search under it takes the focus then.
+  // Releasing the group can take the bar away with the pressed button; the filters under it take the focus then.
   const groupReleased = useRef(false);
   const hasBar = sections !== null;
   useLayoutEffect(() => {
     if (route.health || !groupReleased.current) return;
     groupReleased.current = false;
-    if (!hasBar) focusListSearch();
+    if (!hasBar) focusListFilters();
   }, [hasBar, route.health]);
   const [foldedChoice, setFoldedChoice] = useState<ControlSectionKey | null>(null);
   if (foldedChoice && foldedChoice !== chosenGroup) setFoldedChoice(null);
@@ -918,8 +919,11 @@ export default function ControlRegister({
   const clearAction = filtered && controls.length > 0 && (
     <Button label={t("clearFilters")} variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
   );
+  // Said on "All" while nothing narrows the list; otherwise the filter row says how many of them show.
+  const isWhole = !filtering && state.kind === "ready" && !route.q && secondaryFilterCount === 0 && !(sections && groupsPending);
+  const registerSize = isWhole && !chosenGroup ? (wholeControls?.length ?? state.totalCount) : undefined;
   const filterBar = showToolbar ? (
-    <FilterBar foldOnNarrow isFolded committedSearch={route.q} label={t("filterControls")} count={narrow ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
+    <FilterBar foldOnNarrow isFolded committedSearch={route.q} label={t("filterControls")} count={narrow || registerSize !== undefined ? <VisuallyHidden role="status">{countLabel}</VisuallyHidden> : countLabel} endContent={sortControl}>
       <TextInput
         label={t("searchControls")}
         isLabelHidden
@@ -948,7 +952,11 @@ export default function ControlRegister({
     <ViewTabs
       label={t("controlScope")}
       tabs={[
-        { id: "all", label: t("all"), href: controlsRegisterHref({ ...route, owner: undefined, page: 1, peek: undefined }) },
+        {
+          id: "all", label: t("all"),
+          endContent: registerSize === undefined ? undefined : <TabCount value={registerSize} />,
+          href: controlsRegisterHref({ ...route, owner: undefined, page: 1, peek: undefined }),
+        },
         { id: "yours", label: t("yours"), href: controlsRegisterHref({ ...route, owner: access.memberId, page: 1, peek: undefined }) },
       ]}
       currentId={scope}

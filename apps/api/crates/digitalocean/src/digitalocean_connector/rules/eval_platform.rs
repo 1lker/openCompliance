@@ -104,7 +104,7 @@ pub(super) fn database_trusted_sources_restricted(
             continue;
         }
         let Some(rules) = db.firewall_rules.as_ref() else {
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             observations.push(obs(
                 format!("db-fw-missing-{}", db.id),
                 format!("Database {} firewall missing", db.name),
@@ -638,7 +638,7 @@ pub(super) fn database_backups_present(
             continue;
         }
         let Some(backups) = db.backups.as_ref() else {
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
             continue;
         };
         off_cluster_backup_evaluated = off_cluster_backup_evaluated.saturating_add(1);
@@ -1166,7 +1166,7 @@ pub(super) fn database_logsink_and_audit_logging(
             }
         } else if db.logsink_error.is_none() {
             undetermined = true;
-            coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+            coverage = coverage.and(true, CoverageReason::NotStated);
         }
 
         if cluster_failed {

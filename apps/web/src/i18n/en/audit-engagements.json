@@ -317,6 +317,7 @@
   "engagementAccessRevoked": "Engagement access revoked",
   "exportRestrictionsUpdated": "Export restrictions updated",
   "withdrawValue": "Withdraw \"{{value}}\"?",
+  "withdrawRequestNotice": "The organization can no longer answer it, and it cannot be reopened. You can ask again.",
   "withdrawAccess": "Withdraw access?",
   "withdrawAccess2": "Withdraw access",
   "explainWhyReviewerAccessIsBeingWithdrawn": "Explain why reviewer access is being withdrawn",
@@ -1747,5 +1748,14 @@
     "openRequestsDetail": "The audit team asked for this evidence.",
     "answeredWaits": "Waiting for the audit team to accept the answer.",
     "answeredCheck": "Check the answer, then accept or return it."
+  },
+  "opensOnboardingChecklist": "opens the onboarding checklist",
+  "newHireGap": {
+    "not_from_source": "No onboarding checklist: added by hand, not by a source of people",
+    "before_source": "No onboarding checklist: started before the source of people was connected",
+    "start_unknown": "No onboarding checklist: the source of people gives no start date",
+    "left": "No onboarding checklist: they left before one was made",
+    "not_workforce": "No onboarding checklist: not counted as part of the workforce",
+    "found_late": "No onboarding checklist: listed more than 90 days after they started"
   }
 }

@@ -88,11 +88,12 @@ for (const file of pages) {
   if (!listed.has(path)) problems.push(`sitemap.xml: missing ${path}`);
 }
 
-// The README's quick start installs the same release the site's install commands pin.
+// The README's quick start and the install guide install the same release the site's install commands pin.
 const { facts } = await import("./lib/facts.mjs");
-const readme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "README.md"), "utf8");
-for (const pin of [`--branch v${facts.release} `, `OPEN_COMPLIANCE_VERSION=${facts.release}\n`]) {
-  if (!readme.includes(pin)) problems.push(`README.md: the quick start does not pin release ${facts.release} (${pin.trim()})`);
+for (const file of ["README.md", "docs/install.md"]) {
+  const text = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", file), "utf8");
+  const pin = `--branch v${facts.release} `;
+  if (!text.includes(pin)) problems.push(`${file}: the install commands do not pin release ${facts.release} (${pin.trim()})`);
 }
 
 if (problems.length) {

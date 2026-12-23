@@ -44,7 +44,8 @@
     "shared": "共享给 {{name}}（{{organisation}}）的文件。",
     "sign": "请输入您的姓名以签署。",
     "title": "共享的文件",
-    "withdrawn": "共享给您的文件已被撤回。请向该组织索取新链接。"
+    "withdrawn": "共享给您的文件已被撤回。请向该组织索取新链接。",
+    "nameCharacters": "PDF 记录无法显示您姓名中的这些字符：{{characters}}。请用拉丁字母输入您的姓名。"
   },
   "loadHint": "无法获取信任中心设置和已发布的文件，请重试。",
   "loading": "正在加载信任中心",

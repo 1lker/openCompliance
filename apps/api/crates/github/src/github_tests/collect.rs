@@ -76,18 +76,17 @@ pub fn forbidden_gap(reason: ForbiddenReason) -> Gap {
             Gap::answered(CoverageReason::OutOfLicence, PLAN_REQUIRED_ANSWER)
         }
         ForbiddenReason::CodeScanningDisabled => {
-            Gap::answered(CoverageReason::SourceUnavailable, "Code scanning is off")
+            Gap::answered(CoverageReason::NotInUse, "Code scanning is off")
         }
         ForbiddenReason::AdvancedSecurityRequired => Gap::answered(
             CoverageReason::OutOfLicence,
             "GitHub Advanced Security is not enabled for this repository",
         ),
-        ForbiddenReason::DependabotAlertsDisabled => Gap::answered(
-            CoverageReason::SourceUnavailable,
-            "Dependabot alerts are off",
-        ),
+        ForbiddenReason::DependabotAlertsDisabled => {
+            Gap::answered(CoverageReason::NotInUse, "Dependabot alerts are off")
+        }
         ForbiddenReason::SecretScanningDisabled => {
-            Gap::answered(CoverageReason::SourceUnavailable, "Secret scanning is off")
+            Gap::answered(CoverageReason::NotInUse, "Secret scanning is off")
         }
     }
 }
@@ -218,10 +217,12 @@ async fn repository_settings(
         status(&described, "/name"),
         status(&described, "/default_branch"),
     ) else {
-        return Err(Gap::because(CoverageReason::SourceUnavailable));
+        return Err(Gap::not_stated(
+            "the repository's owner, name or default branch",
+        ));
     };
     if described.get("id").and_then(Value::as_u64) != Some(repository_id.get()) {
-        return Err(Gap::because(CoverageReason::SourceUnavailable));
+        return Err(Gap::not_stated("the ID of the repository it was asked for"));
     }
     let base = ["repos", owner.as_str(), name.as_str()];
     let administration = require(installation, ADMINISTRATION);
@@ -401,7 +402,7 @@ async fn security_issues_of(
                 continue;
             }
             let issue = security_issues::parse_issue(record)
-                .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))?;
+                .ok_or_else(|| Gap::not_stated("a number, state or date of an issue"))?;
             by_number.entry(issue.number).or_insert(issue);
         }
         for record in &closed_records {
@@ -409,7 +410,7 @@ async fn security_issues_of(
                 continue;
             }
             let issue = security_issues::parse_issue(record)
-                .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))?;
+                .ok_or_else(|| Gap::not_stated("a number, state or date of an issue"))?;
             if by_number
                 .get(&issue.number)
                 .is_none_or(|existing| existing.state != "closed")
@@ -442,7 +443,7 @@ async fn read_issue_listing(
     {
         Ok(records) => Ok(records),
         Err(Unlisted::Gone) => Err(Gap::answered(
-            CoverageReason::SourceUnavailable,
+            CoverageReason::NotInUse,
             "GitHub answered that Issues is disabled for the repository",
         )),
         Err(Unlisted::Forbidden(reason)) => Err(forbidden_gap(reason)),
@@ -470,7 +471,8 @@ struct Listing<'a> {
     /// One listing is read for each query, and their alerts are merged by number.
     queries: &'a [&'a [(&'a str, &'a str)]],
     paging: Paging,
-    not_found: Option<&'static str>,
+    /// What GitHub's 404 means for this listing, when it documents it.
+    not_found: Option<Gap>,
     alert: fn(&Value) -> Option<Alert>,
 }
 
@@ -506,7 +508,10 @@ async fn open_alerts(
             path: ["code-scanning", "alerts"],
             queries: &[&[("state", "open"), ("ref", reference.as_str())]],
             paging: Paging::CursorOrPage,
-            not_found: Some("GitHub answered that the code scanning alerts were not found"),
+            not_found: Some(Gap::answered(
+                CoverageReason::NotStated,
+                "GitHub answered that the code scanning alerts were not found",
+            )),
             alert: alerts::code_scanning_alert,
         },
         Listing {
@@ -522,9 +527,10 @@ async fn open_alerts(
                 ],
             ],
             paging: Paging::CursorOrPage,
-            not_found: Some(
+            not_found: Some(Gap::answered(
+                CoverageReason::NotInUse,
                 "GitHub answered that the repository is public or secret scanning is disabled for it",
-            ),
+            )),
             alert: alerts::secret_scanning_alert,
         },
     ];
@@ -571,10 +577,9 @@ async fn open_alerts_of(
             Ok(listed) => records.extend(listed),
             Err(Unlisted::Forbidden(reason)) => return Some(Err(forbidden_gap(reason))),
             Err(Unlisted::NotFound) => {
-                return Some(Err(match listing.not_found {
-                    Some(answer) => Gap::answered(CoverageReason::SourceUnavailable, answer),
-                    None => gap(SourceError::ScopeDenied),
-                }));
+                return Some(Err(listing
+                    .not_found
+                    .unwrap_or_else(|| gap(SourceError::ScopeDenied))));
             }
             Err(Unlisted::Gone) => return Some(Err(gap(SourceError::Unavailable))),
             Err(Unlisted::Failed(error)) => return Some(Err(gap(error))),
@@ -586,7 +591,7 @@ async fn open_alerts_of(
             .iter()
             .map(|record| {
                 (listing.alert)(record)
-                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+                    .ok_or_else(|| Gap::not_stated("a number, severity or date of an alert"))
             })
             // An alert that moved from one page to the next while the pages were read is listed
             // twice; the first answer stands.
@@ -619,10 +624,10 @@ async fn code_scanning(
                 Ok(SettingAnswer::Body(body)) => match status(&body, "/state").as_deref() {
                     Some("configured") => Ok(CodeScanningState::On),
                     Some("not-configured") => Ok(CodeScanningState::Off),
-                    _ => Err(Gap::because(CoverageReason::SourceUnavailable)),
+                    _ => Err(Gap::not_stated("whether code scanning default setup is on")),
                 },
                 Ok(SettingAnswer::NotFound) => Err(Gap::answered(
-                    CoverageReason::SourceUnavailable,
+                    CoverageReason::NotStated,
                     "GitHub answered that code scanning default setup was not found",
                 )),
                 Ok(SettingAnswer::Forbidden(ForbiddenReason::CodeScanningDisabled)) => {
@@ -695,7 +700,7 @@ fn accounts_of(records: &[Value]) -> Source<Vec<Account>> {
                     id,
                     login: login.to_owned(),
                 }),
-                _ => Err(Gap::because(CoverageReason::SourceUnavailable)),
+                _ => Err(Gap::not_stated("an ID or login of an account")),
             }
         })
         .collect()
@@ -836,7 +841,7 @@ pub async fn organization_invitations(
             .iter()
             .map(|record| {
                 linked_people::parse_invitation(record)
-                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+                    .ok_or_else(|| Gap::not_stated("a login, role or date of an invitation"))
             })
             .collect(),
     }
@@ -971,8 +976,9 @@ pub async fn code_security_configurations(
         Ok(records) => records
             .iter()
             .map(|record| {
-                code_security::parse_default(record)
-                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+                code_security::parse_default(record).ok_or_else(|| {
+                    Gap::not_stated("a field of a default code security configuration")
+                })
             })
             .collect::<Source<Vec<_>>>(),
         Err(unlisted) => Err(code_security_gap(unlisted)),
@@ -995,7 +1001,7 @@ pub async fn code_security_configurations(
             .iter()
             .map(|record| {
                 code_security::parse_configuration(record)
-                    .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))
+                    .ok_or_else(|| Gap::not_stated("a field of a code security configuration"))
             })
             .collect::<Source<Vec<_>>>(),
         Err(unlisted) => Err(code_security_gap(unlisted)),
@@ -1034,7 +1040,9 @@ pub async fn code_security_configurations(
                             match code_security::parse_attachment(id, record) {
                                 Some(attachment) => collected.push(attachment),
                                 None => {
-                                    failure = Some(Gap::because(CoverageReason::SourceUnavailable));
+                                    failure = Some(Gap::not_stated(
+                                        "a field of a repository's code security configuration",
+                                    ));
                                     break;
                                 }
                             }

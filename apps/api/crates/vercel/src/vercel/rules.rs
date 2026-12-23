@@ -1573,7 +1573,7 @@ fn eval_team_owner_count(
             ctx.collection(
                 TEAM_OWNER_COUNT,
                 scope,
-                Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+                Coverage::interrupted(false, CoverageReason::NotStated),
             ),
             ContractOutcome::InsufficientEvidence,
             vec![ctx.observation(
@@ -1942,7 +1942,7 @@ fn eval_leavers_removed(
     let members = dedup_members(&inputs.members);
     if members.is_empty() {
         return not_judged(
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             vec![ctx.observation(
                 "evidence-gap-empty-members",
                 "Evidence gap",
@@ -2100,7 +2100,7 @@ fn eval_leavers_removed(
         coverage = coverage.and(true, CoverageReason::SettingNotSet);
     }
     if !evaluated.is_empty() && has_missing_email {
-        coverage = coverage.and(!by_email.is_empty(), CoverageReason::SourceUnavailable);
+        coverage = coverage.and(!by_email.is_empty(), CoverageReason::NotStated);
     }
     let outcome = judged.outcome(grace, today);
     let source_hr = snapshot.roster.source_label(snapshot.provider);
@@ -2422,7 +2422,7 @@ fn eval_saml_sso_enforced(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult
             )
         } else {
             (
-                CoverageReason::SourceUnavailable,
+                CoverageReason::NotStated,
                 "Evidence gap",
                 format!(
                     "Vercel did not return SAML configuration for this team (plan: {}), so enforcement cannot be confirmed.",
@@ -2496,7 +2496,7 @@ fn eval_saml_sso_enforced(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult
             ctx.collection(
                 SAML_SSO_ENFORCED,
                 scope,
-                Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+                Coverage::interrupted(false, CoverageReason::NotStated),
             ),
             ContractOutcome::InsufficientEvidence,
             vec![ctx.observation(
@@ -2605,7 +2605,7 @@ fn eval_audit_log_drain(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                 ctx.collection(
                     AUDIT_LOG_DRAIN,
                     scope,
-                    Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+                    Coverage::interrupted(false, CoverageReason::NotStated),
                 ),
                 ContractOutcome::InsufficientEvidence,
                 vec![ctx.observation(
@@ -2777,7 +2777,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
             ctx.collection(
                 WAF_ENABLED,
                 scope,
-                Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+                Coverage::interrupted(false, CoverageReason::NotStated),
             ),
             ContractOutcome::InsufficientEvidence,
             vec![ctx.observation(
@@ -2884,7 +2884,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                                 gapped_count = gapped_count.saturating_add(1);
                                 let reason = inputs
                                     .team_error
-                                    .map_or(CoverageReason::SourceUnavailable, coverage_reason);
+                                    .map_or(CoverageReason::NotStated, coverage_reason);
                                 if inputs.team_error.is_some() {
                                     needed_team_error = true;
                                 }
@@ -2925,7 +2925,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                         }
                         None => {
                             gapped_count = gapped_count.saturating_add(1);
-                            gap_reasons.push(CoverageReason::SourceUnavailable);
+                            gap_reasons.push(CoverageReason::NotStated);
                             prioritized_items.push((
                                 1,
                                 ctx.observation(
@@ -2939,7 +2939,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                     }
                 } else {
                     gapped_count = gapped_count.saturating_add(1);
-                    gap_reasons.push(CoverageReason::SourceUnavailable);
+                    gap_reasons.push(CoverageReason::NotStated);
                     prioritized_items.push((
                         1,
                         ctx.observation(
@@ -3042,7 +3042,7 @@ fn eval_waf_enabled_v1(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
             ctx.collection(
                 WAF_ENABLED_V1,
                 scope,
-                Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+                Coverage::interrupted(false, CoverageReason::NotStated),
             ),
             ContractOutcome::InsufficientEvidence,
             vec![ctx.observation(
@@ -3115,7 +3115,7 @@ fn eval_waf_enabled_v1(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                         }
                         None => {
                             unread_count = unread_count.saturating_add(1);
-                            gap_reasons.push(CoverageReason::SourceUnavailable);
+                            gap_reasons.push(CoverageReason::NotStated);
                             prioritized_items.push((
                                 1,
                                 ctx.observation(
@@ -3129,7 +3129,7 @@ fn eval_waf_enabled_v1(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                     }
                 } else {
                     unread_count = unread_count.saturating_add(1);
-                    gap_reasons.push(CoverageReason::SourceUnavailable);
+                    gap_reasons.push(CoverageReason::NotStated);
                     prioritized_items.push((
                         1,
                         ctx.observation(
@@ -3325,7 +3325,7 @@ fn eval_preview_deployment_protection(
             ctx.collection(
                 PREVIEW_DEPLOYMENT_PROTECTION,
                 scope,
-                Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+                Coverage::interrupted(false, CoverageReason::NotStated),
             ),
             ContractOutcome::InsufficientEvidence,
             vec![ctx.observation(
@@ -3553,7 +3553,7 @@ fn eval_git_fork_protection(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResu
     let (coverage, outcome) = if disabled_count > 0 {
         (
             if omitted_count > 0 {
-                Coverage::complete().and(true, CoverageReason::SourceUnavailable)
+                Coverage::complete().and(true, CoverageReason::NotStated)
             } else {
                 Coverage::complete()
             },
@@ -3561,7 +3561,7 @@ fn eval_git_fork_protection(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResu
         )
     } else if omitted_count > 0 {
         (
-            Coverage::complete().and(protected_count > 0, CoverageReason::SourceUnavailable),
+            Coverage::complete().and(protected_count > 0, CoverageReason::NotStated),
             ContractOutcome::InsufficientEvidence,
         )
     } else {
@@ -4758,7 +4758,7 @@ fn eval_production_secrets_separated(
                 TeamSecretPolicyStatus::Unavailable
             }
             None => {
-                coverage = coverage.and(true, CoverageReason::SourceUnavailable);
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 base_gaps.push(ctx.observation(
                     "team-secret-policy-absent",
                     "Evidence gap",

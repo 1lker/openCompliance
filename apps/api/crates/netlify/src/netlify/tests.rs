@@ -570,7 +570,7 @@ async fn secrets_scanning_smart_detection_redacted_control_keys_and_env_dedup() 
         scan.collection()
             .coverage
             .reasons()
-            .contains(&CoverageReason::SourceUnavailable)
+            .contains(&CoverageReason::NotStated)
     );
 
     // 316-35(a): Duplicate env var keys in team_env and site_env.vars deduplicate by key so

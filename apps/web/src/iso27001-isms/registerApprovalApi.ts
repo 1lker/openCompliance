@@ -146,11 +146,11 @@ export type RegisterFormat = "pdf" | "docx";
 
 /** The register as a document: as approved when `approvalId` is given, otherwise as its records are now. */
 export async function downloadRegister(access: WorkspaceAccess, kind: Kind, format: RegisterFormat,
-  approvalId: string | null, signal: AbortSignal): Promise<DownloadedExport> {
+  approvalId: string | null, signal: AbortSignal, allowMissingCharacters = false): Promise<DownloadedExport> {
   const response = await fetch(exportPath, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, kind, format, approvalId }),
+    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, kind, format, approvalId, allowMissingCharacters }),
     cache: "no-store",
     signal: withRequestTimeout(signal),
   });

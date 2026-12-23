@@ -1,6 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { ALLOW_MISSING_CHARACTERS } from "../pdf-characters/missingCharacters";
 import { parseContentDispositionFilename } from "../policies/transport";
 import { readApiError } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isStringArray } from "../shared/decoders";
@@ -67,8 +68,10 @@ export async function readTrends(access: WorkspaceAccess, period: TrendsPeriod, 
 }
 
 /** The period's report as a PDF, read first so a failure is reported on the page instead of replacing it. */
-export async function downloadTrendsPdf(period: TrendsPeriod, signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(trendsPath("/api/workspace/trends/pdf", period), { method: "GET", cache: "no-store", signal });
+export async function downloadTrendsPdf(period: TrendsPeriod, signal: AbortSignal, allowMissingCharacters = false): Promise<{ blob: Blob; filename: string }> {
+  const path = trendsPath("/api/workspace/trends/pdf", period);
+  const url = allowMissingCharacters ? `${path}${path.includes("?") ? "&" : "?"}${ALLOW_MISSING_CHARACTERS}` : path;
+  const response = await fetch(url, { method: "GET", cache: "no-store", signal });
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   return {
     blob: await response.blob(),

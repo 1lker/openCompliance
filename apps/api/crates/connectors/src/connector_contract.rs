@@ -279,6 +279,13 @@ pub enum CoverageReason {
     /// The source answered, but its answer did not state enough to decide the test: a field was
     /// missing, or a list that is never empty came back empty. The connection itself works.
     NotStated,
+    /// The source answered that the feature the test reads is switched off or holds nothing.
+    NotInUse,
+    /// The source answered, but what the test waits for cannot have happened yet, for example the
+    /// first backup of a new database.
+    TooEarly,
+    /// The source's answer contradicts itself, for example an incident resolved before it began.
+    Contradictory,
 }
 
 impl CoverageReason {
@@ -294,12 +301,15 @@ impl CoverageReason {
             Self::OverlappingSettings => "overlapping_settings",
             Self::NoPeopleRoster => "no_people_roster",
             Self::NotStated => "not_stated",
+            Self::NotInUse => "not_in_use",
+            Self::TooEarly => "too_early",
+            Self::Contradictory => "contradictory",
         }
     }
 
     /// Whether this reason reflects a provider or connection gap (and therefore may degrade
     /// connection health), as opposed to an operator configuration, a roster decision or
-    /// an answer that stated too little.
+    /// an answer that does not decide the test.
     pub fn is_connection_gap(self) -> bool {
         !matches!(
             self,
@@ -308,6 +318,9 @@ impl CoverageReason {
                 | Self::OverlappingSettings
                 | Self::NoPeopleRoster
                 | Self::NotStated
+                | Self::NotInUse
+                | Self::TooEarly
+                | Self::Contradictory
         )
     }
 

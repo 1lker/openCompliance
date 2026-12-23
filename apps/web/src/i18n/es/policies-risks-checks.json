@@ -127,7 +127,8 @@
       "notAssessed": "El nivel de riesgo está sin evaluar.",
       "noOversight": "No hay medidas de supervisión humana registradas.",
       "steps": "Revisiones de este registro",
-      "nextReviewShared": "En esta revisión del registro, la próxima revisión está fijada para el {{date}}."
+      "nextReviewShared": "En esta revisión del registro, la próxima revisión está fijada para el {{date}}.",
+      "reviewToday": "La revisión vence hoy."
     }
   },
   "aiDraft": {
@@ -907,6 +908,7 @@
     "syncFailed": "No se pudieron sincronizar los miembros del espacio de trabajo y el directorio de RR. HH.",
     "exclusionRecorded": "Exclusión registrada.",
     "duplicateGroup": "Ya existe un grupo de destinatarios activo con este nombre.",
+    "personEmailTaken": "Otra persona del registro tiene este correo.",
     "duplicateExclusion": "Esta persona ya tiene una exclusión activa para el alcance elegido.",
     "submissionConflict": "Esta solicitud entra en conflicto con un envío anterior. Revise los datos e inténtelo de nuevo.",
     "saveDirectoryFailed": "No se pudieron guardar los cambios. Compruebe los valores introducidos e inténtelo de nuevo.",
@@ -2361,6 +2363,7 @@
       "kandji_devices": "Dispositivos de Kandji",
       "fleet_devices": "Dispositivos de Fleet",
       "rippling_devices": "Dispositivos de Rippling"
-    }
+    },
+    "ticket": "Ticket"
   }
 }

@@ -11,6 +11,7 @@ import { auditsListTabs } from "../audits/AuditsShell";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { familyPart, familyParts } from "../framework-packs/frameworkFamilies";
 import { workspaceHref } from "../routes/paths";
+import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { saveBlob } from "../shared/download";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { ChartTable, comparedSteps, ProgressTrend, ProgressTrendGrid, ResultColumns, ResultSpark, type ChartStep, type ChartTableRow } from "../ui/charts";
@@ -295,10 +296,13 @@ export default function TrendsView({ access, search, onNavigateSearch }: {
   const trends = query.data;
   const shownPeriod = { from: route.from ?? trends?.from, to: route.to ?? trends?.to };
   const go = (next: Partial<typeof route>) => onNavigateSearch(trendsSearch({ ...route, ...next }), { replace: true, settled: true });
+  const incompletePdf = useIncompletePdf();
   const download = useMutation({
-    mutationFn: () => downloadTrendsPdf(route, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS)),
+    mutationFn: (allowMissingCharacters: boolean) => downloadTrendsPdf(route, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS), allowMissingCharacters),
     onSuccess: ({ blob, filename }) => saveBlob(blob, filename),
-    onError: () => toast.failed(t("exportFailed")),
+    onError: (error) => {
+      if (!incompletePdf.offer(error, () => download.mutate(true))) toast.failed(t("exportFailed"));
+    },
   });
 
   const period = (
@@ -313,7 +317,7 @@ export default function TrendsView({ access, search, onNavigateSearch }: {
         isBusy={query.isPlaceholderData}
         secondaryActions={(
           <Button variant="secondary" label={t("exportPdf")} isLoading={download.isPending} isDisabled={!trends}
-            onClick={() => download.mutate()} />
+            onClick={() => download.mutate(false)} />
         )}
       >
         {query.isError ? (
@@ -332,6 +336,7 @@ export default function TrendsView({ access, search, onNavigateSearch }: {
             <TestsBySource key={route.by} trends={trends} by={route.by} onBy={(by) => go({ by })} />
           </>
         )}
+        {incompletePdf.dialog}
       </Page>
     </PageHostProvider>
   );

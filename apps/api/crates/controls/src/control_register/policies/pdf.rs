@@ -3,21 +3,30 @@
 //! lays them out and writes them itself, with the fonts it ships, so no network is needed. A
 //! workspace with a logo gets it in the top margin of each document's first page.
 
+pub(crate) mod direction;
+mod faces;
+pub(crate) mod line_break;
 pub(crate) mod markdown;
 mod render;
 
 use axum::{
-    extract::{Path, State},
-    http::HeaderMap,
+    extract::{Path, Query, State, rejection::QueryRejection},
+    http::{HeaderMap, StatusCode},
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_core::workspace_logo::{self, StoredLogo};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 
+pub use direction::isolated;
+pub(crate) use faces::{CHARACTERS_NOTE, Fonts};
+pub use faces::{
+    EmbeddedFont, EmbeddedLine, Outlines, RenderError, embedded_line, missing_characters, shown,
+};
 pub(crate) use markdown::Style;
 pub(super) use render::{Document, render};
-pub use render::{EmbeddedFont, EmbeddedLine, RenderError, embedded_line};
-pub(crate) use render::{Fonts, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, flow, letterhead, write};
+pub(crate) use render::{MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, flow, letterhead, write};
 
 use super::{
     PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT, comparison::state_label,
@@ -29,6 +38,82 @@ use crate::{
 };
 
 const PDF: &str = "application/pdf";
+
+/// A PDF as written, and the characters of its text that no bundled face carries, each once: they
+/// print as U+FFFD.
+pub struct Rendered {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) missing: Vec<char>,
+}
+
+impl Rendered {
+    /// The file, when it shows every character or the person takes it as it is.
+    pub fn accepted(self, allow_missing_characters: bool) -> Result<Vec<u8>, AppError> {
+        if self.missing.is_empty() || allow_missing_characters {
+            Ok(self.bytes)
+        } else {
+            Err(missing_refusal(&self.missing))
+        }
+    }
+
+    /// The file, for a record that is signed or kept: it must show every character.
+    pub fn complete(self) -> Result<Vec<u8>, AppError> {
+        self.accepted(false)
+    }
+
+    /// The file, for a record that states itself what it cannot show.
+    pub fn into_bytes(self) -> Vec<u8> {
+        self.bytes
+    }
+}
+
+/// Why a PDF was not written: characters of its text that it cannot show.
+#[derive(Serialize, ToSchema)]
+pub struct MissingCharacters {
+    #[schema(value_type = ErrorCode)]
+    error: &'static str,
+    /// Each character once, in the order they appear; a long list ends early.
+    characters: Vec<String>,
+}
+
+/// How many missing characters a refusal names.
+const NAMED_CHARACTERS_MAX: usize = 20;
+
+fn missing_refusal(missing: &[char]) -> AppError {
+    let code = ErrorCode::PdfCharactersMissing;
+    AppError::with_payload(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        code,
+        MissingCharacters {
+            error: code.as_str(),
+            characters: missing
+                .iter()
+                .take(NAMED_CHARACTERS_MAX)
+                .map(char::to_string)
+                .collect(),
+        },
+    )
+}
+
+/// Refuses `text` that will be printed in a signed or kept PDF when the PDF cannot show all of it.
+pub fn require_printable(text: &str) -> Result<(), AppError> {
+    let missing =
+        missing_characters(text).map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(missing_refusal(&missing))
+    }
+}
+
+/// How a PDF download treats characters the file cannot show.
+#[derive(Default, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct PdfQuery {
+    /// Take the file with a mark in the place of each character it cannot show. Without it such a
+    /// file is refused with those characters named.
+    pub(super) allow_missing_characters: bool,
+}
 
 pub(super) fn date(day: NaiveDate) -> String {
     day.format("%-d %B %Y").to_string()
@@ -62,7 +147,7 @@ pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Do
             "Approved by",
             format!(
                 "{}, {}",
-                review.reviewed_by.display_name,
+                isolated(&review.reviewed_by.display_name),
                 timestamp(review.reviewed_at)
             ),
         ));
@@ -93,7 +178,7 @@ pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Do
         title: saved.title.clone(),
         facts,
         content: saved.content.clone(),
-        footer: format!("{}, revision {}", saved.title, saved.revision),
+        footer: format!("{}, revision {}", isolated(&saved.title), saved.revision),
     }
 }
 
@@ -103,6 +188,7 @@ pub(super) async fn respond(
     documents: Vec<Document>,
     file_name: &str,
     logo: Option<StoredLogo>,
+    query: &PdfQuery,
 ) -> Result<Response, AppError> {
     // The logo is decoded here too: the caller's transaction has ended.
     let bytes = tokio::task::spawn_blocking(move || {
@@ -111,7 +197,8 @@ pub(super) async fn respond(
     })
     .await
     .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
-    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
+    .accepted(query.allow_missing_characters)?;
     Ok(open_compliance_core::attachment::response(
         PDF, file_name, bytes,
     ))
@@ -127,10 +214,12 @@ pub struct Report {
 }
 
 /// Sends `report` as a PDF attachment named `file_name`, with the workspace's logo when it has one.
+/// A report with characters the PDF cannot show is refused unless `allow_missing_characters`.
 pub async fn report_response(
     report: Report,
     file_name: &str,
     logo: Option<StoredLogo>,
+    allow_missing_characters: bool,
 ) -> Result<Response, AppError> {
     let Report {
         title,
@@ -144,27 +233,33 @@ pub async fn report_response(
         content,
         footer,
     };
-    respond(title, vec![document], file_name, logo).await
+    let query = PdfQuery {
+        allow_missing_characters,
+    };
+    respond(title, vec![document], file_name, logo, &query).await
 }
 
 #[utoipa::path(
     get, path="/api/program/policies/{id}/revisions/{revision}/pdf", operation_id="downloadProgramPolicyRevisionPdf",
-    params(("id"=String,Path,description="Policy ID"),("revision"=String,Path,description="Approved revision")),
+    params(("id"=String,Path,description="Policy ID"),("revision"=String,Path,description="Approved revision"),PdfQuery),
     responses(
         (status=200,description="PDF of the policy text after its owner, approval record and dates",content_type="application/pdf",body=Vec<u8>),
         (status=400,description="Invalid policy ID or revision",body=ApiError),
         (status=401,description="Sign-in required",body=ApiError),
         (status=404,description="Policy or revision unavailable in this scope",body=ApiError),
         (status=409,description="Revision not approved",body=ApiError),
+        (status=422,description="The PDF cannot show some characters of the text",body=MissingCharacters),
         (status=500,description="Revision could not be read or written as PDF",body=ApiError)
     )
 )]
 pub async fn revision_pdf(
     State(state): State<AppState>,
     Path((id, number)): Path<(String, String)>,
+    query: Result<Query<PdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| super::invalid())?;
     let id = positive_id(&id)?;
     let number = revision_number(&number)?;
     require_policy(&mut tx, &member, id, false).await?;
@@ -183,24 +278,28 @@ pub async fn revision_pdf(
         vec![document],
         &format!("policy-{id}-revision-{number}.pdf"),
         logo,
+        &query,
     )
     .await
 }
 
 #[utoipa::path(
-    get, path="/api/program/policies/in-force/pdf", operation_id="downloadPoliciesInForcePdf",
+    get, path="/api/program/policies/in-force/pdf", operation_id="downloadPoliciesInForcePdf",params(PdfQuery),
     responses(
         (status=200,description="One PDF with the revision in force of every policy that is not retired, each from a new page, in title order",content_type="application/pdf",body=Vec<u8>),
         (status=401,description="Sign-in required",body=ApiError),
         (status=409,description="No policy has a revision in force",body=ApiError),
+        (status=422,description="The PDF cannot show some characters of the texts",body=MissingCharacters),
         (status=500,description="Policies could not be read or written as PDF",body=ApiError)
     )
 )]
 pub async fn in_force_pdf(
     State(state): State<AppState>,
+    query: Result<Query<PdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| super::invalid())?;
     let policies: Vec<PolicySummary> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SUMMARY_SELECT} AND policy.retired_at IS NULL AND schedule.in_force_revision IS NOT NULL ORDER BY policy.id"
     )))
@@ -241,6 +340,7 @@ pub async fn in_force_pdf(
             .collect(),
         &format!("policies-in-force-{today}.pdf"),
         logo,
+        &query,
     )
     .await
 }

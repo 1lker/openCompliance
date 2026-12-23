@@ -470,6 +470,31 @@ async fn a_refused_scope_a_rate_limit_or_a_broken_page_is_never_a_pass() {
         result.collection().coverage.reasons(),
         [CoverageReason::OutOfLicence]
     );
+
+    // An active member whose role flags Slack left out may be an admin. A deactivated member, a
+    // guest, a bot and Slackbot are never one, so a missing flag there leaves nothing open.
+    for (stated, expected) in [
+        (json!({ "deleted": true }), Outcome::Passed),
+        (json!({ "is_restricted": true }), Outcome::Passed),
+        (json!({ "is_bot": true }), Outcome::Passed),
+        (json!({ "id": "USLACKBOT" }), Outcome::Passed),
+        (json!({}), Outcome::InsufficientEvidence),
+    ] {
+        let mut pages = two_pages(Some(true), Some(true));
+        let unstated = &mut pages[1].2["members"][0];
+        let fields = unstated.as_object_mut().unwrap();
+        for flag in ["is_admin", "is_owner", "is_primary_owner"] {
+            fields.remove(flag);
+        }
+        fields.extend(stated.as_object().unwrap().clone());
+        let fake = FakeSlack::start(pages).await;
+        let listing = fake.slack.members(&token(), None, deadline()).await;
+        let results = reading(&listing, Some(Plan::NotEnterprise)).results(Parameters {
+            max_owners_and_admins: Some(5),
+        });
+        assert_eq!(results[0].outcome(), expected, "{stated}");
+        assert_eq!(results[2].outcome(), expected, "{stated}");
+    }
 }
 
 #[test]

@@ -425,6 +425,10 @@ pub(crate) fn control_test_rules(workspace: &str, control: &str, on: OnDay<'_>) 
 /// A pull request that passed proves nothing about the ones that were not read, so while a
 /// repository's latest scheduled run did not read its whole window the pull requests' passes read
 /// as insufficient evidence ([`unread_github_window`]).
+///
+/// Lists read this for every control, so each `OFFSET 0` keeps the read on the indexes of the
+/// control's own rules and checks. Without them PostgreSQL overestimates the rows and scans every
+/// live result and every check of the workspace once per control.
 pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
     let rules = control_test_rules(workspace, control, OnDay::TODAY);
     let counts = crate::checks::result_counts(
@@ -441,8 +445,12 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
                 max(ch.checked_at) OVER (PARTITION BY counted.provider,counted.rule_id) AS latest_at
          FROM (
              SELECT listed.provider,listed.rule_id FROM (
-                 SELECT DISTINCT head.provider,head.rule_id FROM live_connector_heads head
-                 WHERE head.workspace_id={workspace} AND head.rule_id IN ({rules})
+                 SELECT source.provider,named.rule_id FROM ({rules}) named
+                 CROSS JOIN LATERAL (
+                     SELECT DISTINCT head.provider FROM live_connector_heads head
+                     WHERE (head.workspace_id,head.rule_id)=({workspace},named.rule_id)
+                     OFFSET 0
+                 ) source
                  OFFSET 0
              ) listed
              WHERE test_rule_needed({workspace},listed.provider,listed.rule_id)
@@ -453,7 +461,12 @@ pub(crate) fn control_test_results(workspace: &str, control: &str) -> String {
                AND head.target_id NOT LIKE 'prowler:%'
              ORDER BY head.target_id,head.checked_at DESC,head.check_id DESC
          ) target
-         JOIN checks ch ON (ch.workspace_id,ch.id)=({workspace},target.check_id)
+         CROSS JOIN LATERAL (
+             SELECT recorded.id,recorded.title,recorded.status,recorded.checked_at,recorded.tombstoned_at
+             FROM checks recorded
+             WHERE (recorded.workspace_id,recorded.id)=({workspace},target.check_id)
+             OFFSET 0
+         ) ch
          CROSS JOIN LATERAL (
              -- A custom test counts unread accounts itself, on its own target.
              SELECT CASE WHEN ch.status::text='passed'

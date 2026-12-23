@@ -8,16 +8,18 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_audit::{audit_engagement::phases::AuditPhaseChange, trust_center::privacy};
+use open_compliance_controls::people_register::details::{PersonDetail, PersonDetails};
 use open_compliance_core::{
     ApiError, AppError, AppState,
     access::{self, Member, Role},
     errors,
     evidence_store::MAX_OBJECT_BYTES,
     people::{PersonRef, person_json},
+    route_guard::MANAGE_PROGRAM,
     validation::positive_id,
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, Postgres, QueryBuilder};
+use sqlx::{FromRow, Postgres, QueryBuilder, postgres::PgRow};
 use utoipa::ToSchema;
 
 use crate::{
@@ -39,6 +41,71 @@ pub use labels::{EVENT_LABELS, VIEWED_EVENT_KINDS, event_label, is_known_kind};
 
 use open_compliance_core::limits::PAGE_SIZE;
 const EXPORT_BATCH_SIZE: i64 = 1000;
+
+/// The framework an event is about, named as it was then, or the person, by the name they have now.
+/// The three names can be people's names, which AI assistants never receive. A person has none for a
+/// reader who may not open People, or once they were erased.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProgramRecord {
+    pub(crate) id: String,
+    #[schema(required = true)]
+    pub(crate) display_name: Option<String>,
+    #[schema(required = true)]
+    pub(crate) previous_name: Option<String>,
+    #[schema(required = true)]
+    pub(crate) current_name: Option<String>,
+}
+
+/// What a correction changed about a person added by hand. Everybody who reads Activity sees which
+/// details were corrected; the name and the values only those who may open People, until the person
+/// is erased.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PersonChange {
+    pub(crate) person_id: String,
+    /// The name they have now.
+    #[schema(required = true)]
+    pub(crate) display_name: Option<String>,
+    pub(crate) changed_fields: Vec<PersonDetail>,
+    #[schema(required = true)]
+    pub(crate) previous: Option<PersonDetails>,
+    #[schema(required = true)]
+    pub(crate) new: Option<PersonDetails>,
+}
+
+/// SQL: the name in People now of the person whose ID the text expression `id` gives; NULL for a
+/// person who was erased.
+fn directory_name_sql(id: &str) -> String {
+    format!(
+        "(SELECT person.display_name FROM policy_directory_people person
+          WHERE person.workspace_id = a.workspace_id AND person.id = ({id})::bigint
+            AND NOT EXISTS (
+                SELECT 1 FROM workspace_member_profiles erased
+                WHERE (erased.workspace_id, erased.member_id) = (person.workspace_id, person.member_id)
+                  AND erased.tombstoned_at IS NOT NULL))"
+    )
+}
+
+/// SQL: `person_change` and `program_record` as [`PersonChange`] and [`ProgramRecord`]. A manager
+/// without a name is given as `#` and their ID, so that they do not read as nobody.
+fn people_sql() -> String {
+    let manager = |key: &str| {
+        let id = format!("a.program_record->>'{key}'");
+        format!("COALESCE({}, '#' || ({id}))", directory_name_sql(&id))
+    };
+    format!(
+        "a.person_change || jsonb_build_object('displayName', {corrected}) AS person_change,
+         CASE WHEN a.kind LIKE 'people\\_%' AND a.program_record IS NOT NULL THEN jsonb_build_object(
+                  'id', a.program_record->>'id', 'displayName', {person},
+                  'previousName', {previous}, 'currentName', {current})
+              ELSE a.program_record END AS program_record",
+        corrected = directory_name_sql("a.person_change->>'personId'"),
+        person = directory_name_sql("a.program_record->>'id'"),
+        previous = manager("previousId"),
+        current = manager("currentId"),
+    )
+}
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -107,6 +174,14 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     pub(crate) audit_phase_change: Option<AuditPhaseChange>,
+    /// The details of a person added by hand, before and after somebody corrected them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) person_change: Option<PersonChange>,
+    /// The framework or person a program change is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) program_record: Option<ProgramRecord>,
     /// Label of the reviewed item an audit feedback event is about, formatted the same way the
     /// engagement screens name it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -354,10 +429,18 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) isms_objective_title: Option<String>,
+    /// Name of the new hire whose onboarding checklist an event is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) new_hire_name: Option<String>,
     /// Program scope entry ID and current name when the event concerns a scope entry.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) scope_entry_id: Option<String>,
+    /// The access review the event is about, by its number only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) access_review_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) scope_entry_name: Option<String>,
@@ -384,6 +467,28 @@ pub(crate) struct ActivityEvent {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     pub(crate) trust_center_document_update: Option<ActivityTrustCenterDocumentUpdate>,
+    /// True when this server could not read the details recorded with the event, for example a value a newer
+    /// version wrote. The event then carries only its kind, time, people and control.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    #[sqlx(skip)]
+    pub(crate) details_unreadable: bool,
+}
+
+/// What every recorded event carries, read alone when the rest of the row cannot be read.
+#[derive(FromRow)]
+pub(crate) struct EventCore {
+    pub(crate) id: String,
+    pub(crate) recorded_at: DateTime<Utc>,
+    pub(crate) kind: String,
+    pub(crate) member_id: String,
+    #[sqlx(json)]
+    pub(crate) member: PersonRef,
+    pub(crate) actor_member_id: Option<String>,
+    #[sqlx(json(nullable))]
+    pub(crate) actor: Option<PersonRef>,
+    pub(crate) control_id: Option<String>,
+    pub(crate) control_title: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -540,6 +645,153 @@ pub(crate) struct ActivityExceptionDecision {
 }
 
 impl ActivityEvent {
+    /// The event with only what `core` names.
+    pub(crate) fn without_details(core: EventCore) -> Self {
+        Self {
+            id: core.id,
+            recorded_at: core.recorded_at,
+            kind: core.kind,
+            member_id: core.member_id,
+            member: core.member,
+            actor_member_id: core.actor_member_id,
+            actor: core.actor,
+            control_id: core.control_id,
+            control_title: core.control_title,
+            sync_record: None,
+            check_id: None,
+            external_finding_id: None,
+            audit_engagement_id: None,
+            audit_item_id: None,
+            control_revision: None,
+            applicability_statement_id: None,
+            policy_id: None,
+            policy_revision: None,
+            typed_name: None,
+            acknowledged_revision_digest: None,
+            previous_role: None,
+            role: None,
+            document_id: None,
+            document_version: None,
+            previous_member_id: None,
+            previous_member: None,
+            report_file_id: None,
+            audit_engagement_title: None,
+            audit_phase_change: None,
+            person_change: None,
+            program_record: None,
+            audit_feedback_item_title: None,
+            reviewer: None,
+            access_change_reason: None,
+            access_ends_on: None,
+            vendor_name: None,
+            google_administrator: None,
+            google_roster_decision: None,
+            google_roster_reason: None,
+            okta_administrator: None,
+            okta_roster_decision: None,
+            okta_roster_reason: None,
+            okta_roster_expires_on: None,
+            entra_administrator: None,
+            entra_roster_decision: None,
+            entra_roster_reason: None,
+            entra_roster_expires_on: None,
+            check_title: None,
+            external_finding_title: None,
+            policy_title: None,
+            document_title: None,
+            statement_title: None,
+            github_repository_name: None,
+            service_grant: None,
+            api_token_name: None,
+            api_token_refusal: None,
+            ai_assistant_tool: None,
+            test_rule_id: None,
+            test_title: None,
+            test_setting: None,
+            test_setting_label: None,
+            test_setting_before: None,
+            test_setting_after: None,
+            custom_rule_id: None,
+            custom_rule_title: None,
+            previous_due_on: None,
+            due_on: None,
+            due_change_reason: None,
+            evidence_request_prompt: None,
+            exception_decision: None,
+            exception_reason_code: None,
+            exception_reason: None,
+            risk_id: None,
+            risk_title: None,
+            risk_acceptance: None,
+            risk_lifecycle_reason: None,
+            record_comment: None,
+            restore_drill: None,
+            responsibility: None,
+            retention_due_at: None,
+            lifecycle_event: None,
+            sign_in_throttle: None,
+            incident_id: None,
+            incident_title: None,
+            change_record_id: None,
+            change_record_title: None,
+            vulnerability_id: None,
+            vulnerability_title: None,
+            dsr_ref: None,
+            internal_audit_title: None,
+            management_review_title: None,
+            nonconformity_title: None,
+            iso27001_soa_title: None,
+            risk_snapshot_title: None,
+            risk_treatment_item_title: None,
+            isms_objective_title: None,
+            new_hire_name: None,
+            scope_entry_id: None,
+            access_review_id: None,
+            scope_entry_name: None,
+            previous_in_scope_from: None,
+            in_scope_from: None,
+            scope_first_day_reason: None,
+            disclosure_acknowledgement: None,
+            trust_center_document_update: None,
+            details_unreadable: false,
+        }
+    }
+
+    /// One row of the list. A detail this server cannot read marks the event instead of failing every page that
+    /// holds it; a row without its core is still an error.
+    fn read(row: &PgRow) -> Result<Self, sqlx::Error> {
+        Self::from_row(row).or_else(|error| {
+            let core = EventCore::from_row(row)?;
+            // The column only: the error's own text can repeat the recorded value.
+            let column = match &error {
+                sqlx::Error::ColumnDecode { index, .. } => index.as_str(),
+                _ => "unknown",
+            };
+            tracing::warn!(event_id = %core.id, column, "Details of an activity event could not be read");
+            Ok(Self {
+                details_unreadable: true,
+                ..Self::without_details(core)
+            })
+        })
+    }
+
+    /// Leaves out what only the People register shows about a person: names, emails, departments.
+    fn withhold_people(&mut self) {
+        if let Some(change) = &mut self.person_change {
+            change.display_name = None;
+            change.previous = None;
+            change.new = None;
+        }
+        if self.kind.starts_with("people_")
+            && let Some(record) = &mut self.program_record
+        {
+            record.display_name = None;
+            record.previous_name = None;
+            record.current_name = None;
+        }
+        self.new_hire_name = None;
+    }
+
     fn retain_target_ids(&mut self) {
         for target in [
             &mut self.check_id,
@@ -773,7 +1025,7 @@ fn select_prefix() -> String {
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
-                engagement.title AS audit_engagement_title, a.audit_phase_change,
+                engagement.title AS audit_engagement_title, a.audit_phase_change, {people},
                 resolved.audit_feedback_item_title,
                 COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,
@@ -813,8 +1065,10 @@ fn select_prefix() -> String {
                 statement.title AS statement_title,
                 resolved.github_repository_name,
                 api_token.name AS api_token_name, a.service_grant, a.api_token_refusal, a.ai_assistant_tool,
-                a.test_rule_id, a.test_setting, a.test_setting_before, a.test_setting_after,
-                a.custom_rule_id, custom_rule.title AS custom_rule_title,
+                COALESCE(a.test_rule_id, CASE WHEN a.kind = 'test_ticket_requested'
+                    AND custom_rule.id IS NULL THEN a.sync_record END) AS test_rule_id,
+                a.test_setting, a.test_setting_before, a.test_setting_after,
+                custom_rule.id AS custom_rule_id, custom_rule.title AS custom_rule_title,
                 due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,
                 due_change.reason AS due_change_reason, due_request.prompt AS evidence_request_prompt,
                 {exception_decision},
@@ -851,7 +1105,8 @@ fn select_prefix() -> String {
                 resolved.risk_snapshot_title,
                 resolved.risk_treatment_item_title,
                 resolved.isms_objective_title,
-                a.scope_entry_id::text AS scope_entry_id,
+                resolved.new_hire_name,
+                a.access_review_id::text AS access_review_id, a.scope_entry_id::text AS scope_entry_id,
                 scope_entry.name AS scope_entry_name,
                 scope_correction.previous_in_scope_from,
                 scope_correction.in_scope_from,
@@ -922,7 +1177,9 @@ fn select_prefix() -> String {
          LEFT JOIN api_tokens api_token
            ON (api_token.workspace_id, api_token.id) = (a.workspace_id, a.api_token_id)
          LEFT JOIN custom_rules custom_rule
-           ON (custom_rule.workspace_id, custom_rule.id) = (a.workspace_id, a.custom_rule_id)
+           ON (custom_rule.workspace_id, custom_rule.id)
+            = (a.workspace_id, CASE WHEN a.kind = 'test_ticket_requested' THEN a.sync_record
+                                    ELSE a.custom_rule_id END)
          LEFT JOIN control_evidence_request_due_changes due_change
            ON a.kind = 'control_evidence_request_due_date_changed'
           AND (due_change.workspace_id, due_change.control_id, due_change.id::text)
@@ -1067,6 +1324,12 @@ fn select_prefix() -> String {
                      THEN (SELECT obj.title FROM isms_objectives obj
                            WHERE (obj.workspace_id, obj.id) = (a.workspace_id, a.audit_item_id::bigint))
                 END AS isms_objective_title,
+                CASE WHEN a.kind LIKE 'new_hire_%' AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                     THEN (SELECT person.display_name FROM new_hires hire
+                           JOIN policy_directory_people person
+                             ON (person.workspace_id, person.id) = (hire.workspace_id, hire.person_id)
+                           WHERE (hire.workspace_id, hire.id) = (a.workspace_id, a.audit_item_id::bigint))
+                END AS new_hire_name,
                 CASE WHEN a.kind IN ('audit_feedback_recorded', 'audit_feedback_read')
                       AND a.audit_engagement_id IS NOT NULL
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'
@@ -1079,6 +1342,7 @@ fn select_prefix() -> String {
               OFFSET 0
          ) resolved ON true
          WHERE a.workspace_id = ",
+        people = people_sql(),
         member = format_args!("{} AS member", person_json("a.workspace_id", "a.member_id")),
         commented_record = commented_record_sql(),
         actor = format_args!(
@@ -1163,30 +1427,40 @@ fn select_prefix() -> String {
 
 async fn fetch_activity_batch(
     tx: &mut sqlx::Transaction<'_, Postgres>,
-    workspace_id: &str,
+    member: &Member,
     filters: &ParsedActivityFilters,
     before: Option<i64>,
     limit: i64,
 ) -> Result<Vec<ActivityEvent>, AppError> {
+    // Activity is an administrator's page and People is the program managers' register.
+    let opens_people = MANAGE_PROGRAM.admits(member);
     let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(select_prefix());
-    qb.push_bind(workspace_id);
+    qb.push_bind(&member.workspace_id);
     if let Some(id) = before {
         qb.push(" AND a.id < ");
         qb.push_bind(id);
     }
-    filters.push_where(&mut qb);
+    filters.push_where(&mut qb, opens_people);
     qb.push(" ORDER BY a.id DESC LIMIT ");
     qb.push_bind(limit);
 
     let mut events = qb
-        .build_query_as::<ActivityEvent>()
+        .build()
         .fetch_all(&mut **tx)
         .await
+        .and_then(|rows| {
+            rows.iter()
+                .map(ActivityEvent::read)
+                .collect::<Result<Vec<_>, _>>()
+        })
         .map_err(errors::database_unavailable)?;
     for event in &mut events {
         privacy::identify_actor(&mut event.member);
         event.retain_target_ids();
         event.name_test_setting();
+        if !opens_people {
+            event.withhold_people();
+        }
     }
     Ok(events)
 }
@@ -1224,14 +1498,8 @@ pub async fn list(
         q: query.q.as_deref(),
     })?;
 
-    let mut events = fetch_activity_batch(
-        &mut tx,
-        &member.workspace_id,
-        &filters,
-        before,
-        (PAGE_SIZE + 1) as i64,
-    )
-    .await?;
+    let mut events =
+        fetch_activity_batch(&mut tx, &member, &filters, before, (PAGE_SIZE + 1) as i64).await?;
     let next_before = if events.len() > PAGE_SIZE {
         events.truncate(PAGE_SIZE);
         events.last().map(|event| event.id.clone())
@@ -1287,14 +1555,8 @@ pub async fn export(
     )?;
     let mut cursor: Option<i64> = None;
     loop {
-        let batch = fetch_activity_batch(
-            &mut tx,
-            &member.workspace_id,
-            &filters,
-            cursor,
-            EXPORT_BATCH_SIZE,
-        )
-        .await?;
+        let batch =
+            fetch_activity_batch(&mut tx, &member, &filters, cursor, EXPORT_BATCH_SIZE).await?;
         let batch_len = batch.len();
         if batch_len == 0 {
             break;

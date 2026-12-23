@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import {
   AtSign, Bell, CalendarClock, CircleAlert, CircleCheck, ClipboardList, FileText, KeyRound, ListChecks,
-  MessageCircleQuestion, MessageCircleReply, Plug, ShieldQuestion, Stamp, UserMinus, UserRoundCheck, type LucideIcon,
+  MessageCircleQuestion, MessageCircleReply, Plug, ShieldQuestion, Stamp, UserMinus, UserPlus, UserRoundCheck, type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { ListRow, Rows, RowGoEnd } from "./layout";
@@ -26,6 +26,7 @@ const EVENT_TILES: Record<string, { glyph: LucideIcon; tint?: Tint }> = {
   approval_decided: { glyph: CircleCheck, tint: "violet" },
   policy_acknowledgement_reminder: { glyph: FileText, tint: "teal" },
   offboarding_overdue: { glyph: UserMinus, tint: "pink" },
+  new_hire_overdue: { glyph: UserPlus, tint: "pink" },
   auditor_follow_up: { glyph: MessageCircleQuestion, tint: "blue" },
   auditor_reply: { glyph: MessageCircleReply, tint: "blue" },
   audit_request_asked: { glyph: MessageCircleQuestion, tint: "blue" },

@@ -450,6 +450,22 @@
       "open": "未完了",
       "overdue": "期限超過"
     },
+    "new_hire": {
+      "in_progress": "進行中",
+      "overdue": "期限超過",
+      "completed": "完了",
+      "completed_late": "期限後に完了",
+      "left": "完了前に退職"
+    },
+    "new_hire_step": {
+      "on_time": "完了",
+      "late": "期限後に完了",
+      "open": "未完了",
+      "overdue": "期限超過",
+      "left_open": "未実施",
+      "not_required": "不要",
+      "done": "完了"
+    },
     "offboarding": {
       "on_time": "期限内に解除",
       "late": "期限後に解除",
@@ -513,5 +529,12 @@
       "docx": "Word 文書",
       "pptx": "PowerPoint"
     }
+  },
+  "pdfCharacters": {
+    "title": "このPDFには表示できない文字があります",
+    "description": "PDFで表示できない文字の位置には代替記号が印刷されます: {{characters}}",
+    "download": "このままダウンロード",
+    "refused": "PDFで表示できない文字があります。別の文字に置き換えてから、もう一度お試しください: {{characters}}",
+    "nameRefused": "署名済みPDFに表示できない文字がお名前に含まれています: {{characters}}。お名前をローマ字で入力してください。"
   }
 }

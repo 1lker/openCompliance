@@ -277,6 +277,8 @@ export type PageProps = Partial<PageHeaderProps> & {
    * title (product owner, 16 Dec 2026), so this is ignored on every other page type.
    */
   summary?: string;
+  /** The summary only names the record ("IA-1 · Revision 2"), so it stays in quiet ink above the panel that leads. */
+  isSummaryQuiet?: boolean;
   /** Register filter row (`FilterBar`) or section switcher pinned inside `LayoutHeader` ([T:table-filter:4370]). */
   toolbar?: ReactNode;
   /** Record tabs (`TabList`) sitting directly on the header divider (`paddingBlockEnd={0}`, [T:detail-page:180]). */
@@ -389,6 +391,7 @@ function WorkspacePage({
   mark,
   status,
   summary,
+  isSummaryQuiet = false,
   arrivalBack,
   breadcrumbs,
   primaryAction,
@@ -599,7 +602,7 @@ function WorkspacePage({
   const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
     <div className="oc-record-summary">{pending.summary}</div>
   ) : showHeader && isRecord && summary ? (
-    <Text color="secondary" className="oc-record-summary">{summary}</Text>
+    <Text color="secondary" className={isSummaryQuiet ? "oc-record-summary oc-record-summary-quiet" : "oc-record-summary"}>{summary}</Text>
   ) : null;
   // Without a Properties panel (`factsOnTab`, or a page type that has none) the facts open the content.
   const contentFacts = asideFacts ? undefined : pageFacts;

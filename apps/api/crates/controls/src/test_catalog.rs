@@ -280,7 +280,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             checks: "Lists the workspace members with users.list (users:read) and reads the two-factor state of every active owner and admin (not deactivated, not a bot). On the Enterprise organization install it also reads each user's two-factor and SSO state, and the organization's admins and owners, with admin.users.list (admin.users:read).",
             passes_when: "Every active owner and admin has two-factor authentication on, or, on the Enterprise organization install, signs in through SSO where the operator confirmed that the identity provider enforces multi-factor authentication.",
             fails_when: "On the Enterprise organization install, an active owner or admin has neither two-factor authentication nor SSO sign-in. Without that install SSO sign-in cannot be read, so this test cannot fail.",
-            insufficient_when: "The member list or admin.users.list could not be read to its last page or was refused, Slack listed no active member, the token is not an owner's or admin's so two-factor state is hidden, an owner or admin without two-factor authentication may sign in through SSO, which the workspace's plan or install does not show, or an owner or admin signs in through SSO and the operator has not confirmed that the identity provider enforces multi-factor authentication. The result names the plan.",
+            insufficient_when: "The member list or admin.users.list could not be read to its last page or was refused, Slack listed no active member, Slack left out whether an active member is an owner or admin, the token is not an owner's or admin's so two-factor state is hidden, an owner or admin without two-factor authentication may sign in through SSO, which the workspace's plan or install does not show, or an owner or admin signs in through SSO and the operator has not confirmed that the identity provider enforces multi-factor authentication. The result names the plan.",
             ..RuleVersion::BASE
         }],
     },
@@ -306,7 +306,7 @@ pub const SHIPPED: &[CatalogRule] = &[
             checks: "Counts the active members with the Slack owner or admin role (users.list, users:read) and, on the Enterprise organization install, the organization's admins and owners (admin.users.list, admin.users:read), and compares the count with the limit the operator set. Slack states no number, so there is no default.",
             passes_when: "The number of active owners and admins is at most the limit.",
             fails_when: "More active owners and admins than the limit.",
-            insufficient_when: "No limit is set, a listing could not be read to its last page or was refused, Slack listed no active member, or the workspace is on the Enterprise plan without the Enterprise organization install, so organization-level owners and admins cannot be read.",
+            insufficient_when: "No limit is set, a listing could not be read to its last page or was refused, Slack listed no active member, Slack left out whether an active member is an owner or admin, or the workspace is on the Enterprise plan without the Enterprise organization install, so organization-level owners and admins cannot be read.",
             ..RuleVersion::BASE
         }],
     },

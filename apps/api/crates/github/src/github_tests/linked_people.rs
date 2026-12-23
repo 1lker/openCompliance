@@ -1569,7 +1569,7 @@ pub fn result<'a>(
         malformed.push(("invitations", "Pending invitations read"));
     }
     if !malformed.is_empty() {
-        let gap = Gap::because(CoverageReason::SourceUnavailable);
+        let gap = Gap::not_stated("a usable ID and login for every account");
         let mut facts: Vec<(String, String, String)> = malformed
             .into_iter()
             .map(|(key, label)| {
@@ -1627,7 +1627,7 @@ pub fn result<'a>(
             target.clone(),
             Evaluation {
                 outcome: Outcome::InsufficientEvidence,
-                gaps: vec![Gap::because(CoverageReason::SourceUnavailable)],
+                gaps: vec![Gap::not_stated("any organization member")],
                 facts,
                 named: None,
             },

@@ -173,6 +173,7 @@ fn content(trends: &Trends) -> String {
 pub(super) async fn respond(
     trends: &Trends,
     logo: Option<StoredLogo>,
+    allow_missing_characters: bool,
 ) -> Result<Response, AppError> {
     let mut facts = vec![(
         "Period",
@@ -203,6 +204,7 @@ pub(super) async fn respond(
         },
         &format!("trends-{}-{}.pdf", trends.from, trends.to),
         logo,
+        allow_missing_characters,
     )
     .await
 }

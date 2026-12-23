@@ -47,7 +47,7 @@ use crate::{
     checks::{CheckStatus, PASS_COUNTS_DAYS, result_counts_at, source_gone},
     config::DueSoonWindow,
     connector_contract::Provider,
-    control_register::evidence_schedule::unread_github_window,
+    control_register::{evidence_schedule::unread_github_window, policies::pdf::MissingCharacters},
     errors::{database_unavailable, invalid},
     framework_packs::{
         Origin,
@@ -78,6 +78,16 @@ const WEEK_DAYS: u64 = 7;
 pub struct TrendsQuery {
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
+}
+
+/// [`TrendsQuery`] for the PDF, which can also be taken with characters it cannot show.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrendsPdfQuery {
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+    #[serde(default)]
+    allow_missing_characters: bool,
 }
 
 /// How long one step of the period is.
@@ -1371,13 +1381,15 @@ pub async fn read(
     operation_id = "downloadTrendsPdf",
     params(
         ("from" = Option<NaiveDate>, Query, description = "First day of the period (UTC), 90 days by default"),
-        ("to" = Option<NaiveDate>, Query, description = "Last day of the period (UTC), today by default and at the latest")
+        ("to" = Option<NaiveDate>, Query, description = "Last day of the period (UTC), today by default and at the latest"),
+        ("allowMissingCharacters" = Option<bool>, Query, description = "Take the file with a mark in the place of each character it cannot show")
     ),
     responses(
         (status = 200, description = "The period's figures as a PDF report for a management review", content_type = "application/pdf", body = Vec<u8>),
         (status = 400, description = "The period is not a range of days up to today of at most two years", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
+        (status = 422, description = "The PDF cannot show some characters of the text", body = MissingCharacters),
         (status = 500, description = "The report could not be read or written as PDF", body = ApiError)
     )
 )]
@@ -1385,17 +1397,21 @@ pub async fn pdf(
     State(state): State<AppState>,
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
-    query: Result<Query<TrendsQuery>, QueryRejection>,
+    query: Result<Query<TrendsPdfQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
     let report = turn().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let window = window.map(|Extension(window)| window);
-    let trends = compute(&mut tx, &member, window, &query).await?;
+    let period = TrendsQuery {
+        from: query.from,
+        to: query.to,
+    };
+    let trends = compute(&mut tx, &member, window, &period).await?;
     let logo = open_compliance_core::workspace_logo::load(&mut tx, &member.workspace_id)
         .await
         .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
     drop(report);
-    report::respond(&trends, logo).await
+    report::respond(&trends, logo, query.allow_missing_characters).await
 }

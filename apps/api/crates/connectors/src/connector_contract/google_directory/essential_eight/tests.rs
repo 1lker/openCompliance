@@ -219,6 +219,24 @@ fn all_three_rules_pass_and_replay_offline_when_configured_and_compliant() {
         assert!(portable::fits("northwind", result));
         assert_eq!(replay(result), Outcome::Passed);
     }
+
+    // A second device whose status Google left out may be in use, so neither device rule passes.
+    let mut reading = passing_reading();
+    let listed = reading.devices.chromeos.as_mut().unwrap();
+    let mut unstated = listed[0].clone();
+    unstated.device_id = "cb-2".to_owned();
+    unstated.status = None;
+    listed.push(unstated);
+    for result in results(&run(&granted), &reading, &configured_settings()) {
+        let id = result.collection().rule.id;
+        let expected = if id.contains("chromeos-mobile") {
+            Outcome::InsufficientEvidence
+        } else {
+            Outcome::Passed
+        };
+        assert_eq!(result.outcome(), expected, "{id}");
+        assert_eq!(replay(&result), expected, "{id}");
+    }
 }
 
 #[test]

@@ -179,7 +179,7 @@ async fn all_ten_rules_pass_on_healthy_enterprise_team_and_replay_offline_withou
     assert_eq!(saml.outcome(), Outcome::InsufficientEvidence.contract());
     assert_eq!(
         saml.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::NotStated]
     );
     fake.set(
         &projects_path,
@@ -479,7 +479,7 @@ async fn production_secrets_separated_evaluates_disjunctive_production_secret_po
     assert_eq!(check.outcome(), Outcome::InsufficientEvidence.contract());
     assert_eq!(
         check.collection().coverage.reasons(),
-        &[CoverageReason::SourceUnavailable]
+        &[CoverageReason::NotStated]
     );
     verify_all_portable(&results);
 

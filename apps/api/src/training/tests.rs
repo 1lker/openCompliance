@@ -497,23 +497,48 @@ async fn a_group_training_reaches_only_its_group_and_follows_the_audience_when_i
 
     // Assigned to Sam by name instead of the group: Lee drops out, Sam comes in.
     let sam = fixture.person_id("sam").await;
-    let (status, updated) = send(
-        &fixture.app,
-        Method::PUT,
-        &format!("{TRAININGS}/{id}"),
-        &fixture.priya,
-        Some(json!({
-            "workspaceId": fixture.workspace,
-            "memberId": "priya",
-            "title": "Secure coding",
-            "materialKind": "link",
-            "materialUrl": "https://learn.example.com/secure-coding",
-            "dueDays": 14,
-            "audience": { "personIds": [sam] },
-        })),
-    )
-    .await;
+    let path = format!("{TRAININGS}/{id}");
+    let (_, read) = fixture.get(&path, &fixture.priya).await;
+    let save = |title: &str, read: &Value| {
+        send(
+            &fixture.app,
+            Method::PUT,
+            &path,
+            &fixture.priya,
+            Some(json!({
+                "workspaceId": fixture.workspace,
+                "memberId": "priya",
+                "title": title,
+                "materialKind": "link",
+                "materialUrl": "https://learn.example.com/secure-coding",
+                "dueDays": 14,
+                "audience": { "personIds": [sam] },
+                "expectedUpdatedAt": read,
+            })),
+        )
+    };
+    let (status, updated) = save("Secure coding", &read["training"]["updatedAt"]).await;
     assert_eq!(status, StatusCode::OK, "{updated}");
+    // A save on the training as it was before that change, or on none by name, replaces nothing.
+    for (stale, status, error) in [
+        (
+            &read["training"]["updatedAt"],
+            StatusCode::CONFLICT,
+            "revision_changed",
+        ),
+        (
+            &Value::Null,
+            StatusCode::BAD_REQUEST,
+            "expected_updated_at_required",
+        ),
+    ] {
+        assert_eq!(
+            save("Lost update", stale).await,
+            (status, json!({ "error": error }))
+        );
+    }
+    let (_, kept) = fixture.get(&path, &fixture.priya).await;
+    assert_eq!(kept["training"]["title"], "Secure coding");
     assert_eq!(updated["training"]["counts"]["assigned"], 1);
     assert_eq!(
         updated["training"]["audience"]["people"][0]["displayName"],
