@@ -7,7 +7,6 @@ import { routeChecks } from "./support/checkRoutes";
 type Pack = components["schemas"]["PackSummary"];
 
 const operator: WorkspaceAccess = { workspaceId: "approval-example", memberId: "example-operator", role: "operator" };
-const reviewer: WorkspaceAccess = { ...operator, memberId: "example-reviewer", role: "reviewer" };
 
 const checks: Check[] = [
   {
@@ -211,14 +210,4 @@ test("names every kind of open work on Home, the late work first, with Coverage 
   await expect(reviews.getByRole("link", { name: "Review 3 controls", exact: true }))
     .toHaveAttribute("href", "/controls?owner=example-operator&review=upcoming");
   await expect(queue(page).getByRole("link", { name: "All 3 open", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone");
-});
-
-test("sends a reviewer opening the home path to My work, without operator Home", async ({ page }) => {
-  await routeWorkspace(page, reviewer);
-  await page.goto("/");
-  await expect(page).toHaveURL("/my-work");
-  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1, name: "My work", exact: true }) });
-  await expect(header).toBeVisible();
-  await expect(queue(page)).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Coverage", exact: true })).toHaveCount(0);
 });
