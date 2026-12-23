@@ -11,9 +11,9 @@ import { testRecordHref } from "../test-catalog/route";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
-  draftedTicket, mayIdentify, TICKET_DESCRIPTION_MAX, TICKET_PROVIDER_NAMES, TICKET_TITLE_MAX, ticketFailure,
+  draftedTicket, mayIdentify, mayStillExist, TICKET_DESCRIPTION_MAX, TICKET_PROVIDER_NAMES, TICKET_TITLE_MAX, ticketFailure,
 } from "./text";
-import { openTestTicket, ticketKeys, type TicketDraft } from "./transport";
+import { openTestTicket, ticketKeys, type TestTicket, type TicketDraft } from "./transport";
 
 /** Rows the description opens with: enough to read a usual draft without scrolling inside the field. */
 const DESCRIPTION_ROWS = 14;
@@ -27,11 +27,13 @@ export function destinationText({ provider, accountName, targetName, issueTypeNa
  * The ticket exactly as it will be sent (DESIGN.md pattern 1.6, form drawer). The person reads and edits it here;
  * nothing leaves Open Compliance until they press the button.
  */
-export function TicketDrawer({ access, ruleId, custom, draft, onClose }: {
+export function TicketDrawer({ access, ruleId, custom, draft, last, onClose }: {
   access: WorkspaceAccess;
   ruleId: string;
   custom: boolean;
   draft: TicketDraft;
+  /** The latest ticket opened from the test. Where it may still be open, the person confirms that they want another. */
+  last: TestTicket | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -45,7 +47,9 @@ export function TicketDrawer({ access, ruleId, custom, draft, onClose }: {
   const [title, setTitle] = useState(drafted.title);
   const [description, setDescription] = useState(drafted.description);
   const [named, setNamed] = useState(false);
+  const [another, setAnother] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const earlier = last && mayStillExist(last) ? last : undefined;
 
   // The checkbox swaps the drafted list for the other one. Once the person edited that list, the text is theirs.
   const current = named ? drafted.failing.named : drafted.failing.counted;
@@ -56,7 +60,9 @@ export function TicketDrawer({ access, ruleId, custom, draft, onClose }: {
   };
 
   const open = useMutation({
-    mutationFn: () => openTestTicket(access, ruleId, { title: title.trim(), description: description.trim() }),
+    mutationFn: () => openTestTicket(access, ruleId, {
+      title: title.trim(), description: description.trim(), destination: draft.destination, another: Boolean(earlier) && another,
+    }),
     onSuccess: (view) => {
       queryClient.setQueryData(ticketKeys.test(access, ruleId), view);
       onClose();
@@ -85,11 +91,24 @@ export function TicketDrawer({ access, ruleId, custom, draft, onClose }: {
       error={open.error ? ticketFailure(open.error, provider, "open") : undefined}
       onSubmit={() => {
         setSubmitted(true);
-        if (!open.isPending && valid(title, TICKET_TITLE_MAX) && valid(description, TICKET_DESCRIPTION_MAX)) open.mutate();
+        if (!open.isPending && (!earlier || another) && valid(title, TICKET_TITLE_MAX) && valid(description, TICKET_DESCRIPTION_MAX)) open.mutate();
       }}
       onClose={onClose}
     >
       <Banner status="info" title={t("tickets.leaves", { name })} description={t("tickets.leavesHint")} />
+      {earlier && (
+        <CheckboxInput
+          label={t("tickets.another")}
+          description={earlier.key
+            ? t("tickets.anotherHint", { key: earlier.key, name: TICKET_PROVIDER_NAMES[earlier.provider] })
+            : t("tickets.anotherHintNoLink", { name: TICKET_PROVIDER_NAMES[earlier.provider] })}
+          value={another}
+          isRequired
+          isDisabled={open.isPending}
+          status={submitted && !another ? { type: "error", message: t("tickets.anotherRequired") } : undefined}
+          onChange={setAnother}
+        />
+      )}
       <TextInput label={t("tickets.title")} value={title} onChange={setTitle} isDisabled={open.isPending}
         status={problem(title, TICKET_TITLE_MAX, t("tickets.titleRequired"))} />
       <TextArea label={t("tickets.description")} value={description} onChange={setDescription} rows={DESCRIPTION_ROWS}

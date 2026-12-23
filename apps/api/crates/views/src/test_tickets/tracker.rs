@@ -25,7 +25,7 @@ const NAME_MAX: usize = 200;
 const LINEAR_PAGE_SIZE: usize = 250;
 /// Projects Jira returns in one page, its documented most.
 const JIRA_PAGE_SIZE: usize = 50;
-/// Pages of teams or projects read for the form: 1,000 projects are enough to choose from.
+/// Pages of teams or projects read for the form. Beyond 1,000 projects the person searches.
 const TARGET_PAGES: usize = 20;
 /// Most bytes read from one answer. A page of projects with their issue types is the largest.
 const ANSWER_MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -79,6 +79,8 @@ pub(super) enum Failure {
     IssueRefused,
     /// Nothing was created: the tracker could not be reached or turned the request away.
     Unavailable,
+    /// No Jira site has the entered address.
+    SiteUnknown,
     /// The request was sent and no usable answer came back, so the issue may exist.
     Unknown,
 }
@@ -110,6 +112,18 @@ pub(super) struct Account {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) targets: Vec<Target>,
+    /// There are more places than one form lists.
+    pub(super) incomplete: bool,
+}
+
+/// What the tracker says about one issue.
+#[derive(Debug)]
+pub(super) enum Seen<T> {
+    Issue(T),
+    /// The tracker shows it in its trash.
+    Trashed,
+    /// The tracker does not show it to this key: it may be deleted, moved or out of reach.
+    Hidden,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -286,44 +300,43 @@ impl Linear {
         Ok(answer["data"].take())
     }
 
-    async fn account(&self) -> Result<Account, Failure> {
+    /// The teams the key reaches, or only the one named.
+    async fn account(&self, only: Option<&str>) -> Result<Account, Failure> {
+        let filter = only.map_or_else(|| json!({}), |id| json!({"id": {"eq": id}}));
         let mut targets = Vec::new();
         let mut after = Value::Null;
-        for _ in 0..TARGET_PAGES {
+        for page in 1..=TARGET_PAGES {
             let data = self
                 .query(
-                    "query Teams($first: Int!, $after: String) {
+                    "query Teams($first: Int!, $after: String, $filter: TeamFilter) {
                        organization { id name }
-                       teams(first: $first, after: $after) {
+                       teams(first: $first, after: $after, filter: $filter) {
                          nodes { id key name }
                          pageInfo { hasNextPage endCursor }
                        }
                      }",
-                    json!({"first": LINEAR_PAGE_SIZE, "after": after}),
+                    json!({"first": LINEAR_PAGE_SIZE, "after": after, "filter": filter}),
                     Failure::Unavailable,
                 )
                 .await?;
             let teams = &data["teams"];
-            targets.extend(
-                teams["nodes"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|team| {
-                        Some(Target {
-                            id: identifier(&team["id"])?,
-                            key: identifier(&team["key"])?,
-                            name: named(&team["name"])?,
-                            issue_types: Vec::new(),
-                        })
-                    }),
-            );
+            let nodes = teams["nodes"].as_array().ok_or(Failure::Unavailable)?;
+            targets.extend(nodes.iter().filter_map(|team| {
+                Some(Target {
+                    id: identifier(&team["id"])?,
+                    key: identifier(&team["key"])?,
+                    name: named(&team["name"])?,
+                    issue_types: Vec::new(),
+                })
+            }));
             after = teams["pageInfo"]["endCursor"].clone();
-            if teams["pageInfo"]["hasNextPage"] != true || !after.is_string() {
+            let more = teams["pageInfo"]["hasNextPage"] == true && after.is_string();
+            if !more || page == TARGET_PAGES {
                 return Ok(Account {
                     id: identifier(&data["organization"]["id"]).ok_or(Failure::Unavailable)?,
                     name: named(&data["organization"]["name"]).ok_or(Failure::Unavailable)?,
                     targets,
+                    incomplete: more,
                 });
             }
         }
@@ -349,8 +362,7 @@ impl Linear {
         })
     }
 
-    /// The issue, or nothing when the tracker does not show it or it is in the trash.
-    async fn find(&self, id: &str) -> Result<Option<Created>, Failure> {
+    async fn find(&self, id: &str) -> Result<Seen<Created>, Failure> {
         let data = self
             .query(
                 &format!(
@@ -368,10 +380,11 @@ impl Linear {
             return Err(Failure::Unavailable);
         };
         match nodes.first() {
-            Some(node) if node["trashed"] != true => {
-                Self::issue(node).map(Some).ok_or(Failure::Unavailable)
-            }
-            _ => Ok(None),
+            Some(node) if node["trashed"] == true => Ok(Seen::Trashed),
+            Some(node) => Self::issue(node)
+                .map(Seen::Issue)
+                .ok_or(Failure::Unavailable),
+            None => Ok(Seen::Hidden),
         }
     }
 
@@ -393,7 +406,7 @@ impl Linear {
             .and_then(|data| Self::issue(&data["issueCreate"]["issue"]).ok_or(Failure::Unknown));
         match sent {
             Err(Failure::Unknown) => match self.find(issue.id).await {
-                Ok(Some(created)) => Ok(created),
+                Ok(Seen::Issue(created)) => Ok(created),
                 _ => Err(Failure::Unknown),
             },
             answered => answered,
@@ -419,7 +432,8 @@ impl Jira {
         Ok(url)
     }
 
-    async fn account(&self) -> Result<Account, Failure> {
+    /// The projects that match `filter`, a parameter of Jira's own project search.
+    async fn projects(&self, filter: Option<(&str, &str)>) -> Result<Account, Failure> {
         let mut targets = Vec::new();
         for page in 0..TARGET_PAGES {
             let mut url = self.address(&["project", "search"])?;
@@ -427,7 +441,8 @@ impl Jira {
                 .append_pair("action", "create")
                 .append_pair("expand", "issueTypes")
                 .append_pair("maxResults", &JIRA_PAGE_SIZE.to_string())
-                .append_pair("startAt", &(page * JIRA_PAGE_SIZE).to_string());
+                .append_pair("startAt", &(page * JIRA_PAGE_SIZE).to_string())
+                .extend_pairs(filter);
             let (status, answer) = self
                 .http
                 .send(self.http.client.get(url), Failure::Unavailable)
@@ -455,18 +470,20 @@ impl Jira {
                 })
                 .filter(|target| !target.issue_types.is_empty())
             }));
-            if answer["isLast"] != false || projects.is_empty() {
+            let more = answer["isLast"] == false && !projects.is_empty();
+            if !more || page + 1 == TARGET_PAGES {
                 return Ok(Account {
                     id: self.cloud_id.clone(),
                     name: self.site.clone(),
                     targets,
+                    incomplete: more,
                 });
             }
         }
         Err(Failure::Unavailable)
     }
 
-    async fn find(&self, id: &str) -> Result<Option<Status>, Failure> {
+    async fn find(&self, id: &str) -> Result<Seen<Status>, Failure> {
         let mut url = self.address(&["issue", id])?;
         url.query_pairs_mut().append_pair("fields", "status");
         let (status, answer) = self
@@ -474,12 +491,12 @@ impl Jira {
             .send(self.http.client.get(url), Failure::Unavailable)
             .await?;
         if status == StatusCode::NOT_FOUND {
-            return Ok(None);
+            return Ok(Seen::Hidden);
         }
         let state = &answer["fields"]["status"];
         let category = state["statusCategory"]["key"].as_str();
         match category {
-            Some(category) if status.is_success() => Ok(Some(Status {
+            Some(category) if status.is_success() => Ok(Seen::Issue(Status {
                 name: named(&state["name"]),
                 closed: category == "done",
             })),
@@ -508,7 +525,10 @@ impl Jira {
             return Err(Failure::Unknown);
         };
         // The issue exists whatever this read says; its status is read again later.
-        let status = self.find(&id).await.ok().flatten();
+        let status = match self.find(&id).await {
+            Ok(Seen::Issue(status)) => Some(status),
+            _ => None,
+        };
         Ok(Created {
             url: format!("https://{}/browse/{key}", self.site),
             id,
@@ -532,13 +552,17 @@ pub(super) async fn cloud_id(origins: &Origins, site: &str) -> Result<String, Fa
         .send()
         .await
         .map_err(|_| Failure::Unavailable)?;
+    let status = response.status();
+    if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
+        return Err(Failure::Unavailable);
+    }
     let body = read_bounded_body(response, Instant::now() + REQUEST_TIMEOUT, ANSWER_MAX_BYTES)
         .await
         .map_err(|_| Failure::Unavailable)?;
     serde_json::from_slice::<Value>(&body)
         .ok()
         .and_then(|answer| identifier(&answer["cloudId"]))
-        .ok_or(Failure::Unavailable)
+        .ok_or(Failure::SiteUnknown)
 }
 
 impl Tracker {
@@ -577,25 +601,79 @@ impl Tracker {
         }))
     }
 
-    pub(super) async fn account(&self) -> Result<Account, Failure> {
+    /// The places the key can create issues in. `search` narrows Jira's projects by name or key.
+    pub(super) async fn account(&self, search: Option<&str>) -> Result<Account, Failure> {
         match self {
-            Self::Linear(linear) => linear.account().await,
-            Self::Jira(jira) => jira.account().await,
+            Self::Linear(linear) => linear.account(None).await,
+            Self::Jira(jira) => jira.projects(search.map(|text| ("query", text))).await,
         }
+    }
+
+    /// The account with only the place `id`, or with none when the key cannot create issues there.
+    pub(super) async fn place(&self, id: &str) -> Result<Account, Failure> {
+        match self {
+            Self::Linear(linear) => linear.account(Some(id)).await,
+            Self::Jira(jira) => jira.projects(Some(("id", id))).await,
+        }
+    }
+
+    /// Refuses a key that can no longer create issues in the place `id`. Jira may answer a key it
+    /// no longer accepts like a visitor who is not signed in, with 404 or an empty list instead of
+    /// 401, so only what a working key is shown tells the two apart.
+    pub(super) async fn check(&self, id: &str) -> Result<(), Failure> {
+        if self.place(id).await?.targets.is_empty() {
+            return Err(Failure::KeyRefused);
+        }
+        Ok(())
     }
 
     pub(super) async fn create(&self, issue: &NewIssue<'_>) -> Result<Created, Failure> {
-        match self {
+        let sent = match self {
             Self::Linear(linear) => linear.create(issue).await,
             Self::Jira(jira) => jira.create(issue).await,
+        };
+        match sent {
+            Err(Failure::IssueRefused)
+                if self.check(issue.target_id).await == Err(Failure::KeyRefused) =>
+            {
+                Err(Failure::KeyRefused)
+            }
+            sent => sent,
         }
     }
 
-    /// The status of the issue `id`, or nothing when the tracker no longer shows it.
-    pub(super) async fn status(&self, id: &str) -> Result<Option<Status>, Failure> {
-        match self {
-            Self::Linear(linear) => Ok(linear.find(id).await?.and_then(|issue| issue.status)),
+    /// What the tracker says about the issue `id` in the place `target`. An issue it does not show
+    /// says something about that issue only while the key still works in the place itself.
+    pub(super) async fn status(&self, id: &str, target: &str) -> Result<Seen<Status>, Failure> {
+        let seen = match self {
+            Self::Linear(linear) => linear.find(id).await.map(|seen| match seen {
+                Seen::Issue(Created {
+                    status: Some(status),
+                    ..
+                }) => Seen::Issue(status),
+                Seen::Trashed => Seen::Trashed,
+                Seen::Issue(_) | Seen::Hidden => Seen::Hidden,
+            }),
             Self::Jira(jira) => jira.find(id).await,
+        };
+        match seen {
+            Ok(Seen::Hidden) | Err(Failure::KeyRefused) => {
+                self.check(target).await?;
+                Ok(Seen::Hidden)
+            }
+            seen => seen,
         }
+    }
+
+    /// The issue sent with our own `id` whose answer was lost, when the tracker shows it. Jira
+    /// keeps no identifier of ours to look it up by.
+    pub(super) async fn recover(&self, id: &str) -> Result<Option<Created>, Failure> {
+        let Self::Linear(linear) = self else {
+            return Ok(None);
+        };
+        Ok(match linear.find(id).await? {
+            Seen::Issue(created) => Some(created),
+            Seen::Trashed | Seen::Hidden => None,
+        })
     }
 }

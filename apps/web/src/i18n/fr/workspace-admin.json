@@ -1407,8 +1407,10 @@
     "test_ticket": {
       "open": "Ouvert",
       "closed": "Fermé",
-      "removed": "Absent de l'outil de suivi",
-      "unfollowed": "Statut non suivi"
+      "removed": "Supprimé dans l'outil de suivi",
+      "unfollowed": "Statut non suivi",
+      "not_visible": "Invisible pour la clé enregistrée",
+      "unconfirmed": "Existe peut-être dans l'outil de suivi"
     }
   },
   "grants": {

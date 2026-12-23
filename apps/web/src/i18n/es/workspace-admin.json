@@ -1407,8 +1407,10 @@
     "test_ticket": {
       "open": "Abierto",
       "closed": "Cerrado",
-      "removed": "Ya no está en el gestor",
-      "unfollowed": "El estado ya no se lee"
+      "removed": "Eliminado en el gestor",
+      "unfollowed": "El estado ya no se lee",
+      "not_visible": "No visible para la clave guardada",
+      "unconfirmed": "Puede existir en el gestor"
     }
   },
   "grants": {

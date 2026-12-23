@@ -6192,7 +6192,9 @@
       "account": "Bir değer eksik veya geçersiz. Siteyi, e-postayı ve anahtarı denetleyin.",
       "text": "Başlık veya açıklama geçersiz. İkisini de denetleyip yeniden deneyin.",
       "unknown": "{{name}} yanıt vermedi, bu yüzden iş kaydı zaten açılmış olabilir. Yeniden denemeden önce {{name}} içinde kontrol edin.",
-      "notSaved": "İstek tamamlanamadı. Yeniden deneyin."
+      "notSaved": "İstek tamamlanamadı. Yeniden deneyin.",
+      "mayExist": "Son iş kaydı hâlâ açık olabilir. Kontrol edin, ardından yeni bir kayıt istediğinizi onaylayın.",
+      "site": "Bu adreste bir Jira sitesi yok. Siteyi kontrol edip yeniden deneyin."
     },
     "connect": "İzleme aracı bağla",
     "editConnection": "İş kaydı bağlantısını düzenle",
@@ -6236,6 +6238,17 @@
     "names": "Kişileri belli edebilecek adları ve ayrıntıları ekle",
     "namesHint": "{{name}} içinde bu kaydı açabilen herkes bunları görür. Eklemezseniz yalnızca kaç tanesinin etkilendiği yazılır.",
     "namesEdited": "Metnin bu bölümünü değiştirdiniz; adları orada düzenleyin.",
-    "statusLastRead": "Durumun son okunması"
+    "statusLastRead": "Durumun son okunması",
+    "another": "Yine de yeni bir iş kaydı aç",
+    "anotherHint": "{{key}}, {{name}} içinde hâlâ açık olabilir. Önce oradan kontrol edin.",
+    "anotherHintNoLink": "Son deneme {{name}} içinde bir iş kaydı açmış olabilir. Önce oradan kontrol edin.",
+    "anotherRequired": "Yeni bir iş kaydı istediğinizi onaylayın.",
+    "keyRefused": "{{name}} kayıtlı anahtarı reddetti",
+    "keyRefusedHint": "Süresi dolmuş veya {{place}} erişimini kaybetmiş olabilir. Bağlantıyı düzenleyip yeni bir anahtar girene kadar iş kaydı açılamaz ve durum okunmaz.",
+    "moved": "Açık iş kayıtları {{place}} içinde kalır ve durumları artık burada okunmaz.",
+    "findProject": "Proje adı veya anahtarı",
+    "findProjectHint": "Bu hesap, aşağıdaki listede görünenden daha fazla projeye erişiyor.",
+    "find": "Projelerde ara",
+    "noneFound": "Eşleşen proje yok. Adı veya anahtarı kontrol edin."
   }
 }

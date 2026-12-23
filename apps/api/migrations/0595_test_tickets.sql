@@ -16,6 +16,9 @@ CREATE TABLE ticket_connections (
     issue_type_id text CHECK (length(issue_type_id) BETWEEN 1 AND 200),
     issue_type_name text CHECK (length(issue_type_name) BETWEEN 1 AND 200),
     sealed_token bytea NOT NULL CHECK (octet_length(sealed_token) BETWEEN 1 AND 16384),
+    -- When the tracker first refused the key (it expired, was revoked or lost the team or project);
+    -- null while the key works.
+    key_refused_at timestamptz,
     updated_by_member_id text NOT NULL CHECK (btrim(updated_by_member_id) <> ''),
     updated_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     CHECK ((provider = 'jira') = (account_email IS NOT NULL)),
@@ -24,25 +27,30 @@ CREATE TABLE ticket_connections (
 );
 
 -- One row per ticket. `sending` holds the test while the tracker is being called, so two members
--- never open two tickets for one failure. `removed` is a ticket the tracker no longer finds, and
--- `unfollowed` one whose connection was removed or replaced. A ticket never changes a test result.
+-- never open two tickets for one failure. `unconfirmed` is one whose answer never came, so it may
+-- exist; `removed` is one in the tracker's trash; `not_visible` one the key was not shown, which may
+-- be deleted, moved or hidden and is read again; `unfollowed` was open when its connection was
+-- removed or sent elsewhere. A ticket never changes a test result.
 CREATE TABLE test_tickets (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     workspace_id text NOT NULL REFERENCES workspaces(id),
     rule_id text NOT NULL CHECK (length(rule_id) BETWEEN 1 AND 256),
     provider text NOT NULL CHECK (provider IN ('linear', 'jira')),
     account_id text NOT NULL,
+    target_id text NOT NULL,
     state text NOT NULL DEFAULT 'sending'
-        CHECK (state IN ('sending', 'open', 'closed', 'removed', 'unfollowed')),
+        CHECK (state IN ('sending', 'unconfirmed', 'open', 'closed', 'removed', 'not_visible', 'unfollowed')),
     remote_id text,
     remote_key text,
     url text CHECK (starts_with(url, 'https://')),
     -- The status as the tracker names it; null when it could not be read yet.
     status_name text,
     status_read_at timestamptz,
+    -- When the status was last asked for, answered or not, so one failing ticket never holds up others.
+    status_tried_at timestamptz,
     opened_by_member_id text NOT NULL,
     opened_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-    CHECK ((state = 'sending') = (remote_id IS NULL)),
+    CHECK ((state IN ('sending', 'unconfirmed')) = (remote_id IS NULL)),
     CHECK ((remote_id IS NULL) = (remote_key IS NULL)),
     CHECK ((remote_id IS NULL) = (url IS NULL))
 );

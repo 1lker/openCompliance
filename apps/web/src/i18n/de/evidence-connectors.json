@@ -6192,7 +6192,9 @@
       "account": "Ein Wert fehlt oder ist ungültig. Prüfen Sie Website, E-Mail und Schlüssel.",
       "text": "Titel oder Beschreibung ist ungültig. Prüfen Sie beide und versuchen Sie es erneut.",
       "unknown": "{{name}} hat nicht geantwortet, das Ticket könnte also bereits bestehen. Prüfen Sie {{name}}, bevor Sie es erneut versuchen.",
-      "notSaved": "Die Anfrage ist fehlgeschlagen. Versuchen Sie es erneut."
+      "notSaved": "Die Anfrage ist fehlgeschlagen. Versuchen Sie es erneut.",
+      "mayExist": "Das letzte Ticket ist möglicherweise noch offen. Prüfen Sie es und bestätigen Sie dann, dass Sie ein weiteres möchten.",
+      "site": "Unter dieser Adresse gibt es keine Jira-Website. Prüfen Sie die Website und versuchen Sie es erneut."
     },
     "connect": "Tracker verbinden",
     "editConnection": "Ticketverbindung bearbeiten",
@@ -6236,6 +6238,17 @@
     "names": "Namen und Angaben aufnehmen, die Personen erkennbar machen können",
     "namesHint": "Alle, die das Ticket in {{name}} öffnen können, sehen sie. Sonst steht im Ticket nur, wie viele betroffen sind.",
     "namesEdited": "Sie haben diesen Teil des Textes geändert. Bearbeiten Sie die Namen dort.",
-    "statusLastRead": "Status zuletzt gelesen"
+    "statusLastRead": "Status zuletzt gelesen",
+    "another": "Trotzdem ein weiteres Ticket öffnen",
+    "anotherHint": "{{key}} ist in {{name}} möglicherweise noch offen. Prüfen Sie es zuerst dort.",
+    "anotherHintNoLink": "Der letzte Versuch hat in {{name}} möglicherweise ein Ticket erstellt. Prüfen Sie es zuerst dort.",
+    "anotherRequired": "Bestätigen Sie, dass Sie ein weiteres Ticket möchten.",
+    "keyRefused": "{{name}} hat den gespeicherten Schlüssel abgelehnt",
+    "keyRefusedHint": "Er ist möglicherweise abgelaufen oder hat keinen Zugriff mehr auf {{place}}. Bis Sie die Verbindung bearbeiten und einen neuen Schlüssel eingeben, kann kein Ticket geöffnet und kein Status gelesen werden.",
+    "moved": "Offene Tickets bleiben in {{place}}, ihr Status wird hier nicht mehr gelesen.",
+    "findProject": "Projektname oder -schlüssel",
+    "findProjectHint": "Dieses Konto erreicht mehr Projekte, als die Liste unten zeigt.",
+    "find": "Projekte suchen",
+    "noneFound": "Kein Projekt passt. Prüfen Sie Name oder Schlüssel."
   }
 }

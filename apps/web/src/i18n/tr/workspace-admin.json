@@ -1385,8 +1385,10 @@
     "test_ticket": {
       "open": "Açık",
       "closed": "Kapalı",
-      "removed": "Artık izleme aracında yok",
-      "unfollowed": "Durumu artık okunmuyor"
+      "removed": "İzleme aracında silindi",
+      "unfollowed": "Durumu artık okunmuyor",
+      "not_visible": "Kayıtlı anahtar bu kaydı göremiyor",
+      "unconfirmed": "İzleme aracında açılmış olabilir"
     }
   },
   "grants": {

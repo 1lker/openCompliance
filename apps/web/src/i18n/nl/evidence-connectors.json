@@ -6192,7 +6192,9 @@
       "account": "Een waarde ontbreekt of is ongeldig. Controleer de site, het e-mailadres en de sleutel.",
       "text": "De titel of beschrijving is ongeldig. Controleer beide en probeer het opnieuw.",
       "unknown": "{{name}} gaf geen antwoord, dus het ticket bestaat mogelijk al. Controleer {{name}} voordat u het opnieuw probeert.",
-      "notSaved": "Het verzoek is niet gelukt. Probeer het opnieuw."
+      "notSaved": "Het verzoek is niet gelukt. Probeer het opnieuw.",
+      "mayExist": "Het laatste ticket staat mogelijk nog open. Controleer het en bevestig dan dat u er nog een wilt.",
+      "site": "Er is geen Jira-site op dit adres. Controleer de site en probeer het opnieuw."
     },
     "connect": "Tracker verbinden",
     "editConnection": "Ticketverbinding bewerken",
@@ -6236,6 +6238,17 @@
     "names": "Namen en details opnemen die personen herkenbaar kunnen maken",
     "namesHint": "Iedereen die het ticket in {{name}} kan openen, ziet ze. Anders vermeldt het ticket alleen hoeveel er zijn getroffen.",
     "namesEdited": "U hebt dit deel van de tekst gewijzigd. Bewerk de namen daar.",
-    "statusLastRead": "Status laatst gelezen"
+    "statusLastRead": "Status laatst gelezen",
+    "another": "Toch nog een ticket openen",
+    "anotherHint": "{{key}} staat mogelijk nog open in {{name}}. Controleer het eerst daar.",
+    "anotherHintNoLink": "De laatste poging heeft mogelijk een ticket aangemaakt in {{name}}. Controleer het eerst daar.",
+    "anotherRequired": "Bevestig dat u nog een ticket wilt.",
+    "keyRefused": "{{name}} heeft de opgeslagen sleutel geweigerd",
+    "keyRefusedHint": "Deze is mogelijk verlopen of heeft geen toegang meer tot {{place}}. Totdat u de verbinding bewerkt en een nieuwe sleutel invoert, kan er geen ticket worden geopend en wordt er geen status gelezen.",
+    "moved": "Open tickets blijven in {{place}} en hun status wordt hier niet meer gelezen.",
+    "findProject": "Projectnaam of -sleutel",
+    "findProjectHint": "Dit account heeft toegang tot meer projecten dan de lijst hieronder toont.",
+    "find": "Projecten zoeken",
+    "noneFound": "Geen project gevonden. Controleer de naam of sleutel."
   }
 }

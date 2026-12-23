@@ -35,7 +35,6 @@ const NOT_PEOPLE: &[&str] = &[
     "firewall",
     "github-code-security-configuration",
     "github-repository",
-    "ip-access-list",
     "key-value",
     "lambda-function",
     "load-balancer",

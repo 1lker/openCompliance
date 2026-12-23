@@ -339,6 +339,8 @@ export const LIFECYCLES = {
     get closed() { return plain(adminText("lifecycle.test_ticket.closed")); },
     get removed() { return plain(adminText("lifecycle.test_ticket.removed")); },
     get unfollowed() { return plain(adminText("lifecycle.test_ticket.unfollowed")); },
+    get not_visible() { return attention(adminText("lifecycle.test_ticket.not_visible")); },
+    get unconfirmed() { return attention(adminText("lifecycle.test_ticket.unconfirmed")); },
   },
   okta_enrollment: {
     get enrolled() { return done(commonText("lifecycle.okta_enrollment.enrolled")); },

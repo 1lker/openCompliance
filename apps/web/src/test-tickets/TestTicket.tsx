@@ -13,7 +13,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
-import { ticketFailure } from "./text";
+import { TICKET_PROVIDER_NAMES, ticketFailure } from "./text";
 import { TicketDrawer } from "./TicketDrawer";
 import { readTicketDraft, testTicketQuery, type TicketDraft } from "./transport";
 
@@ -47,10 +47,13 @@ export function TestTicketLine({ access, ruleId, failing }: {
     <InlineFacts
       separator="space"
       items={[
-        <TextLink key="key" href={ticket.url} isExternalLink><bdi>{ticket.key}</bdi></TextLink>,
+        // A ticket whose creation was never answered has no link; the state beside the tracker's name says so.
+        ticket.url
+          ? <TextLink key="key" href={ticket.url} isExternalLink><bdi>{ticket.key}</bdi></TextLink>
+          : <Text key="key" type="body">{TICKET_PROVIDER_NAMES[ticket.provider]}</Text>,
         <LifecycleText key="state" kind="test_ticket" state={ticket.state} size="supporting" />,
         // The tracker's own name for the status says more than open or closed, while it is still read.
-        ...(ticket.statusName && ticket.state !== "removed" ? [<Text key="status" type="supporting"><bdi>{ticket.statusName}</bdi></Text>] : []),
+        ...(ticket.statusName && ticket.state !== "removed" && ticket.state !== "not_visible" ? [<Text key="status" type="supporting"><bdi>{ticket.statusName}</bdi></Text>] : []),
         ...(lastRead ? [<Text key="read" type="supporting" color="secondary">{t("tickets.statusLastRead")} <DateText value={lastRead} withTime /></Text>] : []),
         <Person key="person" person={ticket.openedBy} secondary={<DateText value={ticket.openedAt} />} inline />,
       ]}
@@ -90,7 +93,8 @@ export function useOpenTicket({ access, ruleId, failing, custom = false }: {
   const drawer = (
     <OverlayPresence value={draft}>
       {(prepared) => (
-        <TicketDrawer access={access} ruleId={ruleId} custom={custom} draft={prepared} onClose={() => setDraft(undefined)} />
+        <TicketDrawer access={access} ruleId={ruleId} custom={custom} draft={prepared} last={view?.ticket ?? null}
+          onClose={() => setDraft(undefined)} />
       )}
     </OverlayPresence>
   );

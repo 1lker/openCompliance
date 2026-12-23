@@ -1,3 +1,5 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -10,6 +12,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { TICKET_PROVIDER_NAMES, ticketFailure } from "./text";
 import {
   listTicketTargets, saveTicketConnection, TICKET_PROVIDERS, type TicketAccount, type TicketProvider, type TicketSettings,
+  type TicketTargets,
 } from "./transport";
 
 /**
@@ -33,6 +36,10 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
   const [submitted, setSubmitted] = useState(false);
   const [targetId, setTargetId] = useState<string>();
   const [issueTypeId, setIssueTypeId] = useState<string>();
+  const [found, setFound] = useState<TicketTargets>();
+  // An account can reach more projects than one list holds; then the person searches for theirs.
+  const [searchable, setSearchable] = useState(false);
+  const [search, setSearch] = useState("");
 
   const jira = provider === "jira";
   const name = TICKET_PROVIDER_NAMES[provider];
@@ -47,14 +54,17 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
   const complete = (keeps || token.trim() !== "") && (!jira || (site.trim() !== "" && email.trim() !== ""));
 
   const targets = useMutation({
-    mutationFn: () => listTicketTargets(access, account),
-    onSuccess: (found) => {
-      const kept = found.targets.find((target) => target.id === saved?.targetId);
+    mutationFn: (query: string) => listTicketTargets(access, account, query),
+    onSuccess: (next, query) => {
+      if (!query) setSearchable(jira && next.incomplete);
+      const kept = next.targets.find((target) => target.id === (targetId ?? saved?.targetId));
+      setFound(next);
       setTargetId(kept?.id);
-      setIssueTypeId(kept?.issueTypes.find((kind) => kind.id === saved?.issueTypeId)?.id);
+      setIssueTypeId(kept?.issueTypes.find((kind) => kind.id === (issueTypeId ?? saved?.issueTypeId))?.id);
       setSubmitted(false);
     },
   });
+  const find = () => { if (!targets.isPending) targets.mutate(search.trim()); };
   const save = useMutation({
     mutationFn: () => saveTicketConnection(access, {
       account, targetId: targetId ?? "", ...(jira ? { issueTypeId: issueTypeId ?? "" } : {}),
@@ -62,7 +72,7 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
     onSuccess: onSaved,
   });
 
-  const choices = targets.data?.targets;
+  const choices = found?.targets;
   const target = choices?.find((item) => item.id === targetId);
   const required = (value: string, label: string) =>
     (submitted && value.trim() === "" ? { type: "error" as const, message: t("taskSync.enter", { name: label }) } : undefined);
@@ -75,20 +85,33 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
     return (
       <FormDrawer
         title={title}
-        subtitle={targets.data?.accountName}
+        subtitle={found?.accountName}
         stepKey="place"
         submitLabel={t("taskSync.saveConnection")}
         isSubmitting={save.isPending}
         isDirty={isDirty}
-        disabledReason={choices.length === 0 ? t(jira ? "tickets.noProjects" : "tickets.noTeams") : undefined}
-        error={save.error ? ticketFailure(save.error, provider, "save") : undefined}
-        onBack={() => { targets.reset(); save.reset(); setSubmitted(false); }}
+        disabledReason={choices.length === 0 && !searchable ? t(jira ? "tickets.noProjects" : "tickets.noTeams") : undefined}
+        error={save.error || targets.error ? ticketFailure(save.error ?? targets.error, provider, "save") : undefined}
+        onBack={() => {
+          targets.reset(); save.reset(); setSubmitted(false);
+          setFound(undefined); setSearch(""); setTargetId(undefined); setIssueTypeId(undefined);
+        }}
         onSubmit={() => {
+          // Enter in the search field searches.
+          if (!target && search.trim()) return find();
           setSubmitted(true);
           if (!save.isPending && target && (!jira || issueTypeId)) save.mutate();
         }}
         onClose={onClose}
       >
+        {searchable && (
+          <>
+            <TextInput label={t("tickets.findProject")} description={t("tickets.findProjectHint")} value={search} onChange={setSearch}
+              autoComplete="off" isDisabled={save.isPending} isOptional
+              status={choices.length === 0 ? { type: "warning", message: t("tickets.noneFound") } : undefined} />
+            <Button variant="secondary" label={t("tickets.find")} isLoading={targets.isPending} onClick={find} />
+          </>
+        )}
         <Selector
           label={placeLabel}
           labelTooltip={t("tickets.placeHint")}
@@ -111,6 +134,9 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
             status={submitted && !issueTypeId ? { type: "error", message: t("tickets.chooseIssueType") } : undefined}
           />
         )}
+        {saved && settings.openTickets > 0 && target && (provider !== saved.provider || target.id !== saved.targetId) && (
+          <Banner status="info" title={t("tickets.moved", { place: saved.targetName })} />
+        )}
       </FormDrawer>
     );
   }
@@ -126,7 +152,7 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
         : settings.canSaveSecrets ? undefined : t("connectors.theServerHasNoEncryptionSecretSo")}
       onSubmit={() => {
         setSubmitted(true);
-        if (!targets.isPending && complete) targets.mutate();
+        if (complete) find();
       }}
       onClose={onClose}
     >

@@ -1,7 +1,7 @@
 import { i18n } from "../i18n";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { formatCount } from "../ui/format";
-import type { TicketDraft, TicketProvider } from "./transport";
+import type { TestTicket, TicketDraft, TicketProvider } from "./transport";
 
 /** Looks up the current language when a message is made, not when the module loads. */
 export const ticketText = i18n.getFixedT(null, "evidence-connectors");
@@ -13,6 +13,11 @@ export const TICKET_DESCRIPTION_MAX = 10_000;
 
 /** The tracker's product name, which no language translates. */
 export const TICKET_PROVIDER_NAMES: Record<TicketProvider, string> = { linear: "Linear", jira: "Jira" };
+
+/** Whether the last ticket may still be open without anyone here knowing (`may_exist` in `test_tickets.rs`). */
+export function mayStillExist(ticket: TestTicket): boolean {
+  return ticket.state === "not_visible" || ticket.state === "unconfirmed" || ticket.state === "unfollowed";
+}
 
 function clipped(text: string, max: number): string {
   const characters = [...text];
@@ -87,6 +92,10 @@ export function ticketFailure(failure: unknown, provider: TicketProvider, fallba
       return ticketText("tickets.failure.unavailable", { name });
     case "ticket_already_open":
       return ticketText("tickets.failure.alreadyOpen");
+    case "ticket_may_exist":
+      return ticketText("tickets.failure.mayExist");
+    case "tracker_site_unknown":
+      return ticketText("tickets.failure.site");
     case "test_not_failing":
       return ticketText("tickets.failure.notFailing");
     case "tickets_not_connected":

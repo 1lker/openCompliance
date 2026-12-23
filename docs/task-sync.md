@@ -70,8 +70,18 @@ An administrator connects it under **Connectors**, **Task sync**, **Tickets**: e
 - **Linear** — Create a personal API key with **Read** and **Create issues** only, and limit it to the one team.
 - **Jira Cloud** — Create an [API token with scopes](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/) `read:jira-work` and `write:jira-work` only, for an account that can reach just the one project. Jira Data Center is not supported.
 
-On a failed test or custom test, **Open ticket** shows the title and description first. The text names the test, how many resources fail, those that are not people (buckets, repositories, servers) and how to fix it. Names of people, accounts and devices, and anything else that may identify a person, are left out: the text says so and links to the test, where someone with access can see them. A checkbox, off by default, adds them. Edit the text as needed. Only the text shown is sent, after the member confirms. Activity records who sent a ticket and from which test, without its text.
+On a failed test or custom test, **Open ticket** shows the title and description first. The text names the test, how many resources fail, those that are not people (buckets, repositories, servers) and how to fix it. Names of people, accounts and devices, lists of IP addresses, and anything else that may identify a person, are left out: the text says so and links to the test, where someone with access can see them. A checkbox, off by default, adds them. Edit the text as needed. Only the text shown is sent, after the member confirms, and only to the team or project shown above it: if an administrator changed the connection meanwhile, nothing is sent and the form has to be opened again. Activity records who sent a ticket and from which test, without its text.
 
-The test then shows the ticket's link and status. If the status could not be read for an hour, the line says when it was last read. The server reads the status about every 15 minutes, and once more before another ticket is opened. While the ticket is open, no second one can be opened from the same test. Closing the ticket never passes the test: only a new collection that shows the fix does. If the tracker does not answer, check it before trying again, because the ticket may exist.
+The test then shows the ticket's link and status. If the status could not be read for an hour, the line says when it was last read. The server reads the status about every 15 minutes, and once more before another ticket is opened. While the ticket is open, no second one can be opened from the same test. Closing the ticket never passes the test: only a new collection that shows the fix does.
 
-Disconnecting deletes the key. Tickets already opened stay in the tracker and keep their link here, and their status is no longer read. Changing to another account does the same for the earlier tickets. Example, demo and `multi` servers do not open tickets.
+Sometimes nobody here can know whether the last ticket is still open. **Open ticket** then asks you to confirm that you want another one:
+
+- **Not visible to the saved key** — The tracker does not show the ticket. It may be deleted, moved or hidden from the key's account. The server keeps reading it, so it shows as open again if it comes back.
+- **May exist in the tracker** — The tracker never answered when the ticket was created, or the server stopped while sending it. The server looks a Linear ticket up again and adds the link when it finds it. Jira offers no way to do that, so check the project yourself.
+- **Status no longer read** — Tickets now go to another team, project or account.
+
+Disconnecting deletes the key. Tickets already opened stay in the tracker and keep their link here, and their status is no longer read. Choosing another team, project or account does the same for the earlier tickets.
+
+Keys end. An Atlassian API token lasts at most one year. When the tracker refuses the saved key, or the key can no longer create issues in the chosen place, the **Tickets** tab says so, and the status of the tickets stays as it was last read. Edit the connection and enter a new key.
+
+Example, demo and `multi` servers do not open tickets.

@@ -19,6 +19,7 @@ export type TicketTargets = Schemas["TicketTargets"];
 export type SaveTicketConnection = Schemas["SaveTicketConnection"];
 export type TicketDraft = Schemas["TicketDraft"];
 export type TestTicketView = Schemas["TestTicketView"];
+export type TestTicket = Schemas["TestTicket"];
 export type OpenTestTicket = Schemas["OpenTestTicket"];
 
 export const TICKET_PROVIDERS: readonly TicketProvider[] = ["linear", "jira"];
@@ -67,8 +68,8 @@ export const testTicketQuery = (access: WorkspaceAccess, ruleId: string) => quer
   meta: { shellBackground: true },
 });
 
-export async function listTicketTargets(access: WorkspaceAccess, account: TicketAccount): Promise<TicketTargets> {
-  const payload = await requestControlPayload(`${CONNECTION_PATH}/targets`, access, send("POST", account));
+export async function listTicketTargets(access: WorkspaceAccess, account: TicketAccount, search?: string): Promise<TicketTargets> {
+  const payload = await requestControlPayload(`${CONNECTION_PATH}/targets`, access, send("POST", { account, ...(search ? { search } : {}) }));
   return decode<TicketTargets>(payload, (value) => Array.isArray(value.targets));
 }
 

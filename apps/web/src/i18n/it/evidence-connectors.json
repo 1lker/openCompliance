@@ -6307,7 +6307,9 @@
       "account": "Un valore manca o non è valido. Controlla sito, email e chiave.",
       "text": "Il titolo o la descrizione non è valido. Controlla entrambi e riprova.",
       "unknown": "{{name}} non ha risposto, quindi il ticket potrebbe già esistere. Controlla in {{name}} prima di riprovare.",
-      "notSaved": "La richiesta non è andata a buon fine. Riprova."
+      "notSaved": "La richiesta non è andata a buon fine. Riprova.",
+      "mayExist": "L'ultimo ticket potrebbe essere ancora aperto. Controllalo, poi conferma che ne vuoi un altro.",
+      "site": "A questo indirizzo non c'è alcun sito Jira. Controlla il sito e riprova."
     },
     "connect": "Collega uno strumento",
     "editConnection": "Modifica la connessione dei ticket",
@@ -6352,6 +6354,17 @@
     "names": "Includi nomi e dettagli che possono identificare persone",
     "namesHint": "Li vedrà chiunque possa aprire il ticket in {{name}}. Altrimenti il ticket indica solo quanti sono interessati.",
     "namesEdited": "Hai modificato questa parte del testo: modifica i nomi lì.",
-    "statusLastRead": "Ultima lettura dello stato"
+    "statusLastRead": "Ultima lettura dello stato",
+    "another": "Apri comunque un altro ticket",
+    "anotherHint": "{{key}} potrebbe essere ancora aperto in {{name}}. Controllalo prima lì.",
+    "anotherHintNoLink": "L'ultimo tentativo potrebbe aver creato un ticket in {{name}}. Controlla prima lì.",
+    "anotherRequired": "Conferma che vuoi un altro ticket.",
+    "keyRefused": "{{name}} ha rifiutato la chiave salvata",
+    "keyRefusedHint": "Potrebbe essere scaduta o aver perso l'accesso a {{place}}. Finché non modifichi la connessione e inserisci una nuova chiave, non si possono aprire ticket e nessuno stato viene letto.",
+    "moved": "I ticket aperti restano in {{place}} e il loro stato non viene più letto qui.",
+    "findProject": "Nome o chiave del progetto",
+    "findProjectHint": "Questo account raggiunge più progetti di quelli elencati sotto.",
+    "find": "Cerca progetti",
+    "noneFound": "Nessun progetto corrisponde. Controlla il nome o la chiave."
   }
 }

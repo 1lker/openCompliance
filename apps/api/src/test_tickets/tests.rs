@@ -32,6 +32,10 @@ struct Mock {
     /// Creates the issue, then answers as a broken gateway would.
     loses_answers: bool,
     refuses_key: bool,
+    /// Shows no issue, as after a deletion, a move or a lost permission.
+    hides_issues: bool,
+    /// Answers Jira's reads like a visitor who is not signed in: nothing exists, and no 401.
+    anonymous: bool,
 }
 
 type Shared = Arc<Mutex<Mock>>;
@@ -51,10 +55,19 @@ async fn mock(State(shared): State<Shared>, method: Method, uri: Uri, body: Stri
     let lost = StatusCode::BAD_GATEWAY.into_response();
     let jira = "/ex/jira/cloud-1/rest/api/3";
     Json(match (method.as_str(), uri.path()) {
-        ("POST", "/graphql") if query.contains("teams") => json!({"data": {
-            "organization": {"id": "org-1", "name": "Northwind"},
-            "teams": {"nodes": [{"id": "team-1", "key": "ENG", "name": "Platform"}],
-                      "pageInfo": {"hasNextPage": false}}}}),
+        ("POST", "/graphql") if query.contains("teams") => {
+            let only = &sent["variables"]["filter"]["id"]["eq"];
+            let teams: Vec<Value> = [
+                ("team-1", "ENG", "Platform"),
+                ("team-2", "OPS", "Operations"),
+            ]
+            .iter()
+            .filter(|(id, ..)| only.is_null() || only == id)
+            .map(|(id, key, name)| json!({"id": id, "key": key, "name": name}))
+            .collect();
+            json!({"data": {"organization": {"id": "org-1", "name": "Northwind"},
+                            "teams": {"nodes": teams, "pageInfo": {"hasNextPage": false}}}})
+        }
         ("POST", "/graphql") if query.contains("issueCreate") => {
             let input = sent["variables"]["input"].clone();
             let issue = linear_issue(&mock, &input["id"]);
@@ -64,9 +77,13 @@ async fn mock(State(shared): State<Shared>, method: Method, uri: Uri, body: Stri
             }
             json!({"data": {"issueCreate": {"success": true, "issue": issue}}})
         }
+        ("POST", "/graphql") if mock.hides_issues => json!({"data": {"issues": {"nodes": []}}}),
         ("POST", "/graphql") => json!({"data": {"issues": {
             "nodes": [linear_issue(&mock, &sent["variables"]["id"])]}}}),
         ("GET", "/_edge/tenant_info") => json!({"cloudId": "cloud-1"}),
+        ("GET", path) if path == format!("{jira}/project/search") && mock.anonymous => {
+            json!({"isLast": true, "values": []})
+        }
         ("GET", path) if path == format!("{jira}/project/search") => {
             json!({"isLast": true, "values": [{
             "id": "10", "key": "PLAT", "name": "Platform",
@@ -79,7 +96,7 @@ async fn mock(State(shared): State<Shared>, method: Method, uri: Uri, body: Stri
             }
             json!({"id": "501", "key": "PLAT-9"})
         }
-        ("GET", path) if path == format!("{jira}/issue/501") => {
+        ("GET", path) if path == format!("{jira}/issue/501") && !mock.anonymous => {
             json!({"fields": {"status": {"name": "To Do", "statusCategory": {"key": mock.state}}}})
         }
         _ => return StatusCode::NOT_FOUND.into_response(),
@@ -153,7 +170,24 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
     .unwrap();
     record_failing_google(&pool, &workspace, "2026-11-20T09:00:00Z").await;
     let path = format!("/api/test-catalog/{GOOGLE}/ticket");
-    let text = json!({"title": "Turn on *2SV*", "description": "Failing:\n- 201\nhttps://oc.example.org/t"});
+    let written = json!({"title": "Turn on *2SV*", "description": "Failing:\n- 201\nhttps://oc.example.org/t"});
+    // The text with the destination the form showed, and whether the person asked for another one.
+    let ticket = |destination: &Value, another: bool| {
+        let mut body = written.clone();
+        body["destination"] = destination.clone();
+        body["another"] = json!(another);
+        body
+    };
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let platform = json!({"provider": "linear", "accountId": "org-1", "accountName": "Northwind",
+                          "targetId": "team-1", "targetName": "Platform (ENG)"});
+    let text = ticket(&platform, false);
 
     // Nothing can be sent before an administrator connects a tracker, nor by a reviewer.
     let (status, body) = send(&app, Method::POST, &path, &operator, text.clone()).await;
@@ -168,10 +202,11 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
     let key = format!("lin_api_{}", access::random_token().unwrap());
     let account = json!({"provider": "linear", "token": key});
     let save = json!({"account": account, "targetId": "team-1"});
+    let other = json!({"account": account, "targetId": "team-2"});
     let settings = "/api/ticket-connection";
     let (status, body) = send(&app, Method::PUT, settings, &reviewer, save.clone()).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    let elsewhere = json!({"account": account, "targetId": "team-2"});
+    let elsewhere = json!({"account": account, "targetId": "team-3"});
     let (status, _) = send(&app, Method::PUT, settings, &operator, elsewhere).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, body) = send(&app, Method::PUT, settings, &operator, save).await;
@@ -184,13 +219,15 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
     let jira =
         json!({"provider": "jira", "site": "northwind.atlassian.net", "email": "bot@example.org"});
     let targets = "/api/ticket-connection/targets";
-    let (status, _) = send(&app, Method::POST, targets, &operator, jira.clone()).await;
+    let input = json!({"account": jira});
+    let (status, _) = send(&app, Method::POST, targets, &operator, input).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     // The draft names what fails and sends nothing; another workspace has no such failure.
     let draft = format!("{path}/draft");
     let (status, body) = get(&app, &draft, &operator).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["destination"], platform);
     assert_eq!(body["failing"].as_array().unwrap().len(), 1, "{body}");
     // An account is a person: the draft keeps it apart from the names a ticket carries.
     let failing = &body["failing"][0];
@@ -224,7 +261,7 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
         let mock = shared.lock().unwrap();
         assert_eq!(mock.created.len(), 1);
         assert_eq!(mock.created[0]["teamId"], "team-1");
-        assert_eq!(mock.created[0]["title"], text["title"]);
+        assert_eq!(mock.created[0]["title"], written["title"]);
         let sent = mock.created[0]["description"].as_str().unwrap();
         assert!(sent.contains("https://oc.example.org/t"), "{sent}");
     }
@@ -240,15 +277,78 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
         (StatusCode::CONFLICT, &json!("ticket_already_open"))
     );
 
+    // A ticket the key is not shown is not gone: a second one needs a yes, and it can come back.
+    shared.lock().unwrap().hides_issues = true;
+    read_statuses(&state, &setup).await.unwrap();
+    let (_, view) = get(&app, &path, &operator).await;
+    assert_eq!(view["ticket"]["state"], "not_visible");
+    let (status, body) = send(&app, Method::POST, &path, &operator, text.clone()).await;
+    assert_eq!(
+        (status, &body["error"]),
+        (StatusCode::CONFLICT, &json!("ticket_may_exist"))
+    );
+    // A refused key says nothing about the ticket and is shown to administrators.
+    {
+        let mut mock = shared.lock().unwrap();
+        mock.hides_issues = false;
+        mock.refuses_key = true;
+    }
+    read_statuses(&state, &setup).await.unwrap();
+    let (_, view) = get(&app, &path, &operator).await;
+    assert_eq!(view["ticket"]["state"], "not_visible");
+    let (_, read) = get(&app, settings, &operator).await;
+    assert!(read["connection"]["keyRefusedAt"].is_string(), "{read}");
+    shared.lock().unwrap().refuses_key = false;
+    read_statuses(&state, &setup).await.unwrap();
+    let (_, view) = get(&app, &path, &operator).await;
+    assert_eq!(view["ticket"]["state"], "open");
+    let (_, read) = get(&app, settings, &operator).await;
+    assert_eq!(read["connection"]["keyRefusedAt"], Value::Null, "{read}");
+
+    // Once tickets go to another team, a form that still shows the first one sends nothing.
+    let (status, body) = send(&app, Method::PUT, settings, &operator, other).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, view) = get(&app, &path, &operator).await;
+    assert_eq!(view["ticket"]["state"], "unfollowed");
+    let operations = &view["destination"];
+    for (body, expected) in [
+        (ticket(&platform, true), "tickets_not_connected"),
+        (ticket(operations, false), "ticket_may_exist"),
+    ] {
+        let (status, body) = send(&app, Method::POST, &path, &operator, body).await;
+        assert_eq!(
+            (status, &body["error"]),
+            (StatusCode::CONFLICT, &json!(expected))
+        );
+    }
+    assert_eq!(shared.lock().unwrap().created.len(), 1);
+    let body = ticket(operations, true);
+    let (status, body) = send(&app, Method::POST, &path, &operator, body).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(shared.lock().unwrap().created[1]["teamId"], "team-2");
+
+    // A server that stopped while it was sending leaves no link; Linear is asked for the ticket.
+    sqlx::query(
+        "UPDATE test_tickets SET state = 'sending', remote_id = NULL, remote_key = NULL, url = NULL,
+             opened_at = opened_at - interval '1 hour'
+         WHERE workspace_id = $1 AND state = 'open'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM test_tickets WHERE workspace_id = $1 AND state = 'unfollowed'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    read_statuses(&state, &setup).await.unwrap();
+    let (_, view) = get(&app, &path, &operator).await;
+    assert_eq!(view["ticket"]["state"], "open");
+    assert_eq!(view["ticket"]["key"], "ENG-7");
+
     // Closing it in the tracker shows here and leaves the test failed.
     shared.lock().unwrap().state = "completed";
-    let state = AppState {
-        pool: pool.clone(),
-        evidence_store: None,
-        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
-        oidc: None,
-        github: None,
-    };
     read_statuses(&state, &setup).await.unwrap();
     let (_, view) = get(&app, &path, &operator).await;
     assert_eq!(view["ticket"]["state"], "closed");
@@ -261,10 +361,20 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
     let save = json!({"account": account, "targetId": "10", "issueTypeId": "3"});
     let (status, body) = send(&app, Method::PUT, settings, &operator, save).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, view) = get(&app, &path, &operator).await;
+    let text = ticket(&view["destination"], false);
+    let another = ticket(&view["destination"], true);
     let (status, body) = send(&app, Method::POST, &path, &operator, text.clone()).await;
     assert_eq!(
         (status, &body["error"]),
         (StatusCode::BAD_GATEWAY, &json!("ticket_outcome_unknown"))
+    );
+    let (_, view) = get(&app, &path, &operator).await;
+    assert_eq!(view["ticket"]["state"], "unconfirmed");
+    let (status, body) = send(&app, Method::POST, &path, &operator, text).await;
+    assert_eq!(
+        (status, &body["error"]),
+        (StatusCode::CONFLICT, &json!("ticket_may_exist"))
     );
     {
         let mut mock = shared.lock().unwrap();
@@ -272,7 +382,7 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
         mock.refuses_key = true;
         mock.state = "new";
     }
-    let (status, body) = send(&app, Method::POST, &path, &operator, text.clone()).await;
+    let (status, body) = send(&app, Method::POST, &path, &operator, another.clone()).await;
     assert_eq!(
         (status, &body["error"]),
         (
@@ -281,7 +391,7 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
         )
     );
     shared.lock().unwrap().refuses_key = false;
-    let (status, body) = send(&app, Method::POST, &path, &operator, text).await;
+    let (status, body) = send(&app, Method::POST, &path, &operator, another).await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     assert_eq!(
         body["ticket"]["url"],
@@ -292,6 +402,14 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
         (&sent["project"]["id"], &sent["issuetype"]["id"]),
         (&json!("10"), &json!("3"))
     );
+
+    // An ended key may be answered as if nothing existed: the ticket stays, and the key is named.
+    shared.lock().unwrap().anonymous = true;
+    read_statuses(&state, &setup).await.unwrap();
+    let (_, view) = get(&app, &path, &operator).await;
+    assert_eq!(view["ticket"]["state"], "open");
+    let (_, read) = get(&app, settings, &operator).await;
+    assert!(read["connection"]["keyRefusedAt"].is_string(), "{read}");
 
     // Without the connection the link stays and nothing more is sent.
     let (status, _) = send(&app, Method::DELETE, settings, &operator, Value::Null).await;

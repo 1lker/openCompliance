@@ -1385,8 +1385,10 @@
     "test_ticket": {
       "open": "Offen",
       "closed": "Geschlossen",
-      "removed": "Nicht mehr im Tracker",
-      "unfollowed": "Status wird nicht mehr gelesen"
+      "removed": "Im Tracker gelöscht",
+      "unfollowed": "Status wird nicht mehr gelesen",
+      "not_visible": "Für den gespeicherten Schlüssel nicht sichtbar",
+      "unconfirmed": "Existiert möglicherweise im Tracker"
     }
   },
   "grants": {

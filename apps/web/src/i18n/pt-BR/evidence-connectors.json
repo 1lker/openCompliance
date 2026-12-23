@@ -6307,7 +6307,9 @@
       "account": "Um valor está ausente ou é inválido. Verifique o site, o e-mail e a chave.",
       "text": "O título ou a descrição é inválido. Verifique ambos e tente novamente.",
       "unknown": "O {{name}} não respondeu, então o ticket pode já existir. Verifique no {{name}} antes de tentar novamente.",
-      "notSaved": "A solicitação não foi concluída. Tente novamente."
+      "notSaved": "A solicitação não foi concluída. Tente novamente.",
+      "mayExist": "O último ticket ainda pode estar aberto. Verifique-o e confirme que você quer outro.",
+      "site": "Não há nenhum site do Jira neste endereço. Verifique o site e tente novamente."
     },
     "connect": "Conectar uma ferramenta",
     "editConnection": "Editar conexão de tickets",
@@ -6352,6 +6354,17 @@
     "names": "Incluir nomes e detalhes que podem identificar pessoas",
     "namesHint": "Qualquer pessoa que possa abrir o ticket no {{name}} verá esses dados. Caso contrário, o ticket informa apenas quantos foram afetados.",
     "namesEdited": "Você alterou esta parte do texto; edite os nomes nela.",
-    "statusLastRead": "Última leitura do status"
+    "statusLastRead": "Última leitura do status",
+    "another": "Abrir outro ticket mesmo assim",
+    "anotherHint": "{{key}} ainda pode estar aberto no {{name}}. Verifique lá primeiro.",
+    "anotherHintNoLink": "A última tentativa pode ter criado um ticket no {{name}}. Verifique lá primeiro.",
+    "anotherRequired": "Confirme que você quer outro ticket.",
+    "keyRefused": "O {{name}} recusou a chave salva",
+    "keyRefusedHint": "Ela pode ter expirado ou perdido o acesso a {{place}}. Até você editar a conexão e inserir uma nova chave, nenhum ticket pode ser aberto e nenhum status é lido.",
+    "moved": "Os tickets abertos permanecem em {{place}}, e o status deles não é mais lido aqui.",
+    "findProject": "Nome ou chave do projeto",
+    "findProjectHint": "Esta conta acessa mais projetos do que a lista abaixo mostra.",
+    "find": "Buscar projetos",
+    "noneFound": "Nenhum projeto corresponde. Verifique o nome ou a chave."
   }
 }

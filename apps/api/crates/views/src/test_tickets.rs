@@ -39,7 +39,7 @@ mod names;
 mod text;
 mod tracker;
 
-use tracker::{Failure, NewIssue, Tracker};
+use tracker::{Created, Failure, NewIssue, Seen, Tracker};
 pub use tracker::{IssueType, Origins, Provider, Target};
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -62,10 +62,17 @@ const DRAFT_NAMES: usize = 20;
 const SENDING_SECONDS: f64 = 120.0;
 /// How often the job reads the status of the tickets it follows.
 const STATUS_INTERVAL: Duration = Duration::from_secs(900);
-/// A closed ticket is still read for this long, in case someone opens it again.
+/// A ticket closed or in the trash is read until this long after it was opened, in case someone opens
+/// it again.
 const CLOSED_DAYS: i32 = 30;
-/// Tickets one pass reads, those read longest ago first.
+/// Tickets one pass reads in one workspace, those tried longest ago first.
 const STATUS_BATCH: i64 = 200;
+/// Tickets in a row without an answer after which a pass takes the tracker to be down.
+const STATUS_FAILURES: usize = 3;
+/// Longest text the places of an account are searched by.
+const SEARCH_MAX: usize = 200;
+/// Longest identifier of a team, project or issue type.
+const PLACE_ID_MAX: usize = 200;
 
 /// Where the trackers answer and what seals their key. Only a test names its own.
 pub struct Setup {
@@ -92,6 +99,7 @@ impl From<Failure> for AppError {
     fn from(failure: Failure) -> Self {
         match failure {
             Failure::KeyRefused => errors::unprocessable(ErrorCode::TrackerKeyRefused),
+            Failure::SiteUnknown => errors::unprocessable(ErrorCode::TrackerSiteUnknown),
             Failure::IssueRefused => errors::unprocessable(ErrorCode::TrackerIssueRefused),
             Failure::Unavailable => AppError::bad_gateway(ErrorCode::TrackerUnavailable),
             Failure::Unknown => AppError::bad_gateway(ErrorCode::TicketOutcomeUnknown),
@@ -111,6 +119,7 @@ struct Connection {
     issue_type_id: Option<String>,
     issue_type_name: Option<String>,
     sealed_token: Vec<u8>,
+    key_refused_at: Option<DateTime<Utc>>,
 }
 
 fn aad(workspace: &str, provider: Provider, account: &str) -> Vec<u8> {
@@ -129,7 +138,7 @@ impl Connection {
     ) -> Result<Option<Self>, sqlx::Error> {
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT workspace_id, provider, account_id, account_name, account_email, target_id,
-                    target_name, issue_type_id, issue_type_name, sealed_token
+                    target_name, issue_type_id, issue_type_name, sealed_token, key_refused_at
              FROM ticket_connections WHERE workspace_id = $1 {}",
             if lock { "FOR UPDATE" } else { "" }
         )))
@@ -170,23 +179,56 @@ impl Connection {
     fn destination(&self) -> Destination {
         Destination {
             provider: self.provider,
+            account_id: self.account_id.clone(),
             account_name: self.account_name.clone(),
+            target_id: self.target_id.clone(),
             target_name: self.target_name.clone(),
+            issue_type_id: self.issue_type_id.clone(),
             issue_type_name: self.issue_type_name.clone(),
         }
     }
+
+    fn holds(&self, ticket: &Ticket) -> bool {
+        (self.provider, &self.account_id, &self.target_id)
+            == (ticket.provider, &ticket.account_id, &ticket.target_id)
+    }
 }
 
-/// Where a ticket goes.
-#[derive(Debug, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
+/// Notes when the tracker first refused the saved key, or that it works again. A connection saved
+/// meanwhile has another key and is left alone.
+async fn note_key(
+    db: &mut PgConnection,
+    connection: &Connection,
+    works: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE ticket_connections
+         SET key_refused_at =
+             CASE WHEN $3 THEN NULL ELSE COALESCE(key_refused_at, statement_timestamp()) END
+         WHERE workspace_id = $1 AND sealed_token = $2 AND (key_refused_at IS NULL) <> $3",
+    )
+    .bind(&connection.workspace_id)
+    .bind(&connection.sealed_token)
+    .bind(works)
+    .execute(db)
+    .await
+    .map(drop)
+}
+
+/// Where a ticket goes. The form that shows it sends it back with the text.
+#[derive(Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = TicketDestination)]
 pub struct Destination {
     provider: Provider,
+    account_id: String,
     /// The Linear workspace's name or the Jira site's host.
     account_name: String,
+    target_id: String,
     /// The team or project, with its key.
     target_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    issue_type_id: Option<String>,
     /// What the Jira issue will be; absent for Linear.
     #[serde(skip_serializing_if = "Option::is_none")]
     issue_type_name: Option<String>,
@@ -201,11 +243,12 @@ pub struct ConnectionView {
     destination: Destination,
     #[serde(skip_serializing_if = "Option::is_none")]
     account_email: Option<String>,
-    target_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    issue_type_id: Option<String>,
     /// False when the server cannot open the saved key (another encryption secret).
     readable: bool,
+    /// When the tracker first refused the saved key, for example because it expired; absent while
+    /// the key works.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key_refused_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -247,6 +290,17 @@ pub struct Targets {
     account_name: String,
     /// The teams or projects the key can create issues in.
     targets: Vec<Target>,
+    /// There are more than are listed, so the person searches for the one they need.
+    incomplete: bool,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = FindTicketTargets)]
+pub struct TargetsInput {
+    account: AccountInput,
+    /// Lists only the Jira projects whose name or key contains this.
+    search: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -295,9 +349,8 @@ async fn settings(
         connection: connection.map(|connection| ConnectionView {
             readable: connection.token(setup).is_some(),
             destination: connection.destination(),
+            key_refused_at: connection.key_refused_at,
             account_email: connection.account_email,
-            target_id: connection.target_id,
-            issue_type_id: connection.issue_type_id,
         }),
         open_tickets,
     })
@@ -414,7 +467,7 @@ pub async fn read_connection(
 #[utoipa::path(
     post, path = "/api/ticket-connection/targets", operation_id = "listTicketTargets",
     tag = OPENAPI_TAG,
-    request_body = AccountInput,
+    request_body = TargetsInput,
     responses(
         (status = 200, description = "The teams or projects the key can create issues in. Nothing is saved", body = Targets),
         (status = 400, description = "A value is missing or malformed, or no saved key fits it", body = ApiError),
@@ -422,7 +475,7 @@ pub async fn read_connection(
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "Unavailable on this server", body = ApiError),
         (status = 409, description = "This server connects no real account", body = ApiError),
-        (status = 422, description = "tracker_key_refused: the tracker refused the key", body = ApiError),
+        (status = 422, description = "tracker_key_refused: the tracker refused the key; tracker_site_unknown: no Jira site has the address", body = ApiError),
         (status = 502, description = "tracker_unavailable: the tracker did not answer", body = ApiError)
     )
 )]
@@ -430,35 +483,39 @@ pub async fn list_targets(
     State(state): State<AppState>,
     given: GivenSetup,
     headers: HeaderMap,
-    payload: Result<Json<AccountInput>, JsonRejection>,
+    payload: Result<Json<TargetsInput>, JsonRejection>,
 ) -> Result<Json<Targets>, AppError> {
     let member = access::current_member(&state, &headers).await?;
     require_changeable(&state)?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
-    let opened = open_account(&state, &setup(given), &member.workspace_id, input).await?;
-    let account = opened.tracker.account().await?;
+    let search = input.search.as_deref().map(str::trim);
+    if search.is_some_and(|text| text.chars().count() > SEARCH_MAX) {
+        return Err(errors::invalid());
+    }
+    let opened = open_account(&state, &setup(given), &member.workspace_id, input.account).await?;
+    let account = opened
+        .tracker
+        .account(search.filter(|text| !text.is_empty()))
+        .await?;
     Ok(Json(Targets {
         access: member,
         account_name: account.name,
         targets: account.targets,
+        incomplete: account.incomplete,
     }))
 }
 
-/// Stops following the open tickets of `workspace`, all of them or those of another account than
-/// the one named.
-async fn unfollow(
-    db: &mut PgConnection,
-    workspace: &str,
-    keeps: Option<(Provider, &str)>,
-) -> Result<(), AppError> {
+/// Stops following the tickets of `workspace` that may be open anywhere but in the place it is
+/// connected to now.
+async fn unfollow(db: &mut PgConnection, workspace: &str) -> Result<(), AppError> {
     sqlx::query(
-        "UPDATE test_tickets SET state = 'unfollowed'
-         WHERE workspace_id = $1 AND state = 'open'
-           AND ($2::text IS NULL OR (provider, account_id) <> ($2, $3))",
+        "UPDATE test_tickets ticket SET state = 'unfollowed'
+         WHERE workspace_id = $1 AND state IN ('open', 'not_visible') AND NOT EXISTS (
+             SELECT 1 FROM ticket_connections now
+             WHERE (now.workspace_id, now.provider, now.account_id, now.target_id)
+                 = (ticket.workspace_id, ticket.provider, ticket.account_id, ticket.target_id))",
     )
     .bind(workspace)
-    .bind(keeps.map(|(provider, _)| provider.as_str()))
-    .bind(keeps.map(|(_, account)| account))
     .execute(db)
     .await
     .map(drop)
@@ -488,7 +545,7 @@ async fn record_change(db: &mut PgConnection, member: &Member) -> Result<(), App
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "Unavailable on this server", body = ApiError),
         (status = 409, description = "The server has no encryption secret, or connects no real account", body = ApiError),
-        (status = 422, description = "tracker_key_refused: the tracker refused the key", body = ApiError),
+        (status = 422, description = "tracker_key_refused: the tracker refused the key; tracker_site_unknown: no Jira site has the address", body = ApiError),
         (status = 502, description = "tracker_unavailable: the tracker did not answer", body = ApiError)
     )
 )]
@@ -508,8 +565,17 @@ pub async fn save_connection(
         .ok_or_else(|| errors::conflict(ErrorCode::EncryptionNotConfigured))?;
     let provider = input.account.provider;
     let workspace = member.workspace_id.clone();
+    if input.target_id.is_empty()
+        || input.target_id.len() > PLACE_ID_MAX
+        || !input
+            .target_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+    {
+        return Err(errors::invalid());
+    }
     let opened = open_account(&state, &setup, &workspace, input.account).await?;
-    let account = opened.tracker.account().await?;
+    let account = opened.tracker.place(&input.target_id).await?;
     let target = account
         .targets
         .into_iter()
@@ -548,7 +614,7 @@ pub async fn save_connection(
          ON CONFLICT (workspace_id) DO UPDATE SET
              provider = $2, account_id = $3, account_name = $4, account_email = $5,
              target_id = $6, target_name = $7, issue_type_id = $8, issue_type_name = $9,
-             sealed_token = $10, updated_by_member_id = $11, updated_at = statement_timestamp()",
+             sealed_token = $10, key_refused_at = NULL, updated_by_member_id = $11, updated_at = statement_timestamp()",
     )
     .bind(&workspace)
     .bind(provider.as_str())
@@ -569,7 +635,7 @@ pub async fn save_connection(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    unfollow(&mut tx, &workspace, Some((provider, &account.id))).await?;
+    unfollow(&mut tx, &workspace).await?;
     record_change(&mut tx, &member).await?;
     let settings = settings(&mut tx, &state, &setup, member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -605,7 +671,7 @@ pub async fn remove_connection(
         .map_err(errors::database_unavailable)?
         .rows_affected();
     if removed > 0 {
-        unfollow(&mut tx, &member.workspace_id, None).await?;
+        unfollow(&mut tx, &member.workspace_id).await?;
         record_change(&mut tx, &member).await?;
     }
     let settings = settings(&mut tx, &state, &setup, member).await?;
@@ -618,13 +684,29 @@ pub async fn remove_connection(
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 #[schema(as = TestTicketState)]
 pub enum TicketState {
+    /// The tracker never answered, so it may exist there; it has no link.
+    Unconfirmed,
     Open,
     /// Done, cancelled or a duplicate in the tracker. It says nothing about the test.
     Closed,
-    /// The tracker no longer finds it.
+    /// In the tracker's trash.
     Removed,
-    /// Its connection was removed or replaced, so its status is no longer read.
+    /// The tracker does not show it to the key: it may be deleted, moved or hidden. It is read
+    /// again, so it can come back.
+    NotVisible,
+    /// Its connection was removed or now goes elsewhere, so its status is no longer read.
     Unfollowed,
+}
+
+impl TicketState {
+    /// Whether the ticket may still be open in the tracker without anyone here knowing, so another
+    /// one is opened only when the person says so.
+    fn may_exist(self) -> bool {
+        matches!(
+            self,
+            Self::Unconfirmed | Self::NotVisible | Self::Unfollowed
+        )
+    }
 }
 
 /// The latest ticket opened from a test.
@@ -637,11 +719,15 @@ pub struct Ticket {
     #[serde(skip)]
     account_id: String,
     #[serde(skip)]
-    remote_id: String,
+    target_id: String,
+    #[serde(skip)]
+    remote_id: Option<String>,
     provider: Provider,
-    /// As the tracker numbers it, such as `ENG-123`.
-    key: String,
-    url: String,
+    /// As the tracker numbers it, such as `ENG-123`; null while `unconfirmed`.
+    #[schema(required = true)]
+    key: Option<String>,
+    #[schema(required = true)]
+    url: Option<String>,
     state: TicketState,
     /// The status as the tracker names it; null until it was read.
     #[schema(required = true)]
@@ -657,7 +743,7 @@ pub struct Ticket {
 /// own column, and so match the same member ID in every workspace.
 fn ticket_columns() -> String {
     format!(
-        "id::text AS id, account_id, remote_id, provider, remote_key AS key, url, state,
+        "id::text AS id, account_id, target_id, remote_id, provider, remote_key AS key, url, state,
          status_name, status_read_at, {} AS opened_by, opened_at",
         person_json(
             "test_tickets.workspace_id",
@@ -1044,9 +1130,14 @@ pub struct OpenInput {
     title: String,
     /// Plain text, at most 10,000 characters: a paragraph per line, and `- ` starts a list item.
     description: String,
+    /// Where the form said the ticket goes. The server sends nothing anywhere else.
+    destination: Destination,
+    /// The person knows the last ticket may still exist and opens another one.
+    #[serde(default)]
+    another: bool,
 }
 
-fn checked(input: OpenInput) -> Result<(String, String), AppError> {
+fn checked(input: &OpenInput) -> Result<(String, String), AppError> {
     let title = input.title.trim().to_owned();
     let description = input.description.trim().to_owned();
     let printable = |text: &str, multiline: bool| {
@@ -1067,20 +1158,23 @@ fn checked(input: OpenInput) -> Result<(String, String), AppError> {
 }
 
 /// Writes what the tracker says about a ticket now. A ticket opened again while a newer one is
-/// open stays as it was: a test follows one open ticket.
+/// open stays as it was: a test follows one open ticket. One seen in the trash and then not at all
+/// is gone.
 async fn record_status(
     db: &mut PgConnection,
     ticket: &str,
-    status: Option<tracker::Status>,
+    seen: Seen<tracker::Status>,
 ) -> Result<(), sqlx::Error> {
-    let (state, name) = match status {
-        None => ("removed", None),
-        Some(status) if status.closed => ("closed", status.name),
-        Some(status) => ("open", status.name),
+    let (state, name) = match seen {
+        Seen::Trashed => (TicketState::Removed, None),
+        Seen::Hidden => (TicketState::NotVisible, None),
+        Seen::Issue(status) if status.closed => (TicketState::Closed, status.name),
+        Seen::Issue(status) => (TicketState::Open, status.name),
     };
     sqlx::query(
         "UPDATE test_tickets ticket
-         SET state = $2, status_name = COALESCE($3, status_name),
+         SET state = CASE WHEN state = 'removed' AND $2 = 'not_visible' THEN state ELSE $2 END,
+             status_name = COALESCE($3, status_name),
              status_read_at = statement_timestamp()
          WHERE id = $1::uuid AND state <> 'unfollowed'
            AND ($2 <> 'open' OR state = 'open' OR NOT EXISTS (
@@ -1091,6 +1185,57 @@ async fn record_status(
     .bind(ticket)
     .bind(state)
     .bind(name)
+    .execute(db)
+    .await
+    .map(drop)
+}
+
+/// Keeps the link of a ticket the tracker created. It is followed only while the workspace is
+/// still connected to the place it was sent to.
+async fn keep_link(
+    db: &mut PgConnection,
+    workspace: &str,
+    ticket: &str,
+    created: &Created,
+) -> Result<(), AppError> {
+    // Held until the end of the transaction, so a connection saved now sees this ticket.
+    Connection::load(db, workspace, true)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let status = created.status.as_ref();
+    sqlx::query(
+        "UPDATE test_tickets
+         SET state = $2, remote_id = $3, remote_key = $4, url = $5, status_name = $6,
+             status_read_at = CASE WHEN $7 THEN statement_timestamp() END
+         WHERE id = $1::uuid AND state IN ('sending', 'unconfirmed')",
+    )
+    .bind(ticket)
+    .bind(if status.is_some_and(|status| status.closed) {
+        TicketState::Closed
+    } else {
+        TicketState::Open
+    })
+    .bind(&created.id)
+    .bind(&created.key)
+    .bind(&created.url)
+    .bind(status.and_then(|status| status.name.as_ref()))
+    .bind(status.is_some())
+    .execute(&mut *db)
+    .await
+    .map_err(errors::database_unavailable)?;
+    unfollow(db, workspace).await
+}
+
+/// A ticket still being sent after [`SENDING_SECONDS`] belongs to a server that stopped: nobody
+/// knows whether the tracker created it.
+async fn expire_sending(db: &mut PgConnection, workspace: &str) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE test_tickets SET state = 'unconfirmed'
+         WHERE workspace_id = $1 AND state = 'sending'
+           AND opened_at < statement_timestamp() - make_interval(secs => $2)",
+    )
+    .bind(workspace)
+    .bind(SENDING_SECONDS)
     .execute(db)
     .await
     .map(drop)
@@ -1107,7 +1252,7 @@ async fn record_status(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or request origin was refused", body = ApiError),
         (status = 404, description = "Unknown test", body = ApiError),
-        (status = 409, description = "tickets_not_connected: no tracker is connected; test_not_failing: the latest results do not fail; ticket_already_open: the test's ticket is not closed yet; connector_unavailable: this server connects no real account", body = ApiError),
+        (status = 409, description = "tickets_not_connected: no tracker is connected, or tickets now go somewhere else than `destination`; test_not_failing: the latest results do not fail; ticket_already_open: the test's ticket is not closed yet; ticket_may_exist: the last ticket may still be open, so `another` must say that a second one is wanted; connector_unavailable: this server connects no real account", body = ApiError),
         (status = 422, description = "tracker_key_refused: the tracker refused the key; tracker_issue_refused: it refused the issue, for example for a field the project requires", body = ApiError),
         (status = 500, description = "The ticket could not be recorded", body = ApiError),
         (status = 502, description = "tracker_unavailable: nothing was created; ticket_outcome_unknown: the tracker did not answer, so the ticket may exist", body = ApiError)
@@ -1124,24 +1269,32 @@ pub async fn open(
     require_changeable(&state)?;
     let Path(rule_id) = path.map_err(|_| errors::not_found())?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
-    let (title, description) = checked(input)?;
+    let (title, description) = checked(&input)?;
     let workspace = member.workspace_id.clone();
     let (connection, _, _) = sendable(&mut tx, &state, &workspace, &rule_id).await?;
-    let previous = latest_ticket(&mut tx, &workspace, &rule_id)
-        .await?
-        .filter(|ticket| {
-            matches!(ticket.state, TicketState::Open | TicketState::Closed)
-                && (ticket.provider, &ticket.account_id)
-                    == (connection.provider, &connection.account_id)
-        });
-    tx.rollback().await.map_err(errors::database_unavailable)?;
+    // The text goes where the person saw it would, or nowhere.
+    if connection.destination() != input.destination {
+        return Err(errors::conflict(ErrorCode::TicketsNotConnected));
+    }
+    expire_sending(&mut tx, &workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let previous = latest_ticket(&mut tx, &workspace, &rule_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
 
     // The saved status can be minutes old, so the tracker is asked whether the last ticket is
     // still open before another one is made.
     let tracker = connection.tracker(&setup(given))?;
-    let previous = match previous {
-        Some(ticket) => Some((ticket.id, tracker.status(&ticket.remote_id).await?)),
-        None => None,
+    let asked = match &previous {
+        Some(ticket) if connection.holds(ticket) => ask(&tracker, ticket).await,
+        _ => Ok(None),
+    };
+    let asked = match asked {
+        Ok(asked) => asked,
+        Err(failure) => {
+            note_failure(&state, &connection, failure).await?;
+            return Err(failure.into());
+        }
     };
 
     let mut tx = state
@@ -1150,45 +1303,47 @@ pub async fn open(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
-    // The text goes where the person saw it would: a connection changed meanwhile sends nothing.
     let unchanged = Connection::load(&mut tx, &workspace, true)
         .await
         .map_err(errors::database_unavailable)?
         .is_some_and(|now| {
-            now.sealed_token == connection.sealed_token && now.target_id == connection.target_id
+            now.sealed_token == connection.sealed_token && now.destination() == input.destination
         });
     if !unchanged {
         return Err(errors::conflict(ErrorCode::TicketsNotConnected));
     }
-    if let Some((id, status)) = previous {
-        let open = status.as_ref().is_some_and(|status| !status.closed);
-        record_status(&mut tx, &id, status)
-            .await
-            .map_err(errors::database_unavailable)?;
-        if open {
-            tx.commit().await.map_err(errors::database_unavailable)?;
-            return Err(errors::conflict(ErrorCode::TicketAlreadyOpen));
+    if let (Some(ticket), Some(asked)) = (&previous, asked) {
+        match asked {
+            Asked::Status(seen) => record_status(&mut tx, &ticket.id, seen)
+                .await
+                .map_err(errors::database_unavailable)?,
+            Asked::Recovered(created) => {
+                keep_link(&mut tx, &workspace, &ticket.id, &created).await?;
+            }
         }
     }
-    sqlx::query(
-        "DELETE FROM test_tickets
-         WHERE workspace_id = $1 AND rule_id = $2 AND state = 'sending'
-           AND opened_at < statement_timestamp() - make_interval(secs => $3)",
-    )
-    .bind(&workspace)
-    .bind(&rule_id)
-    .bind(SENDING_SECONDS)
-    .execute(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
+    let refused = match latest_ticket(&mut tx, &workspace, &rule_id).await? {
+        Some(ticket) if ticket.state == TicketState::Open => Some(ErrorCode::TicketAlreadyOpen),
+        Some(ticket) if ticket.state.may_exist() && !input.another => {
+            Some(ErrorCode::TicketMayExist)
+        }
+        _ => None,
+    };
+    if let Some(code) = refused {
+        // What the tracker just said is kept.
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Err(errors::conflict(code));
+    }
     let id: Option<String> = sqlx::query_scalar(
-        "INSERT INTO test_tickets (workspace_id, rule_id, provider, account_id, opened_by_member_id)
-         VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING id::text",
+        "INSERT INTO test_tickets
+             (workspace_id, rule_id, provider, account_id, target_id, opened_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING id::text",
     )
     .bind(&workspace)
     .bind(&rule_id)
     .bind(connection.provider.as_str())
     .bind(&connection.account_id)
+    .bind(&connection.target_id)
     .bind(&member.member_id)
     .fetch_optional(&mut *tx)
     .await
@@ -1229,36 +1384,24 @@ pub async fn open(
         let created = match sent {
             Ok(created) => created,
             Err(failure) => {
-                sqlx::query("DELETE FROM test_tickets WHERE id = $1::uuid AND state = 'sending'")
-                    .bind(&id)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(errors::database_unavailable)?;
+                // Without an answer the row stays, so the next person is asked before a second one.
+                sqlx::query(if failure == Failure::Unknown {
+                    "UPDATE test_tickets SET state = 'unconfirmed'
+                     WHERE id = $1::uuid AND state = 'sending'"
+                } else {
+                    "DELETE FROM test_tickets
+                     WHERE id = $1::uuid AND state IN ('sending', 'unconfirmed')"
+                })
+                .bind(&id)
+                .execute(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?;
                 tx.commit().await.map_err(errors::database_unavailable)?;
+                note_failure(&state, &connection, failure).await?;
                 return Err(failure.into());
             }
         };
-        let status = created.status;
-        sqlx::query(
-            "UPDATE test_tickets
-             SET state = $2, remote_id = $3, remote_key = $4, url = $5, status_name = $6,
-                 status_read_at = CASE WHEN $7 THEN statement_timestamp() END
-             WHERE id = $1::uuid",
-        )
-        .bind(&id)
-        .bind(if status.as_ref().is_some_and(|status| status.closed) {
-            "closed"
-        } else {
-            "open"
-        })
-        .bind(&created.id)
-        .bind(&created.key)
-        .bind(&created.url)
-        .bind(status.as_ref().and_then(|status| status.name.as_ref()))
-        .bind(status.is_some())
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+        keep_link(&mut tx, &member.workspace_id, &id, &created).await?;
         // The link is kept first: a failure to read the answer back must not lose it.
         tx.commit().await.map_err(errors::database_unavailable)?;
         let mut db = state
@@ -1274,6 +1417,42 @@ pub async fn open(
         .map_err(|_| AppError::internal(ErrorCode::TicketOutcomeUnknown))?
 }
 
+/// What the tracker said about a ticket.
+enum Asked {
+    Status(Seen<tracker::Status>),
+    /// A ticket whose answer was lost was created after all.
+    Recovered(Created),
+}
+
+async fn ask(tracker: &Tracker, ticket: &Ticket) -> Result<Option<Asked>, Failure> {
+    match &ticket.remote_id {
+        None => Ok(tracker.recover(&ticket.id).await?.map(Asked::Recovered)),
+        Some(remote) => tracker
+            .status(remote, &ticket.target_id)
+            .await
+            .map(|seen| Some(Asked::Status(seen))),
+    }
+}
+
+/// Shows administrators a key the tracker refuses.
+async fn note_failure(
+    state: &AppState,
+    connection: &Connection,
+    failure: Failure,
+) -> Result<(), AppError> {
+    if failure != Failure::KeyRefused {
+        return Ok(());
+    }
+    let mut db = state
+        .pool
+        .acquire()
+        .await
+        .map_err(errors::database_unavailable)?;
+    note_key(&mut db, connection, false)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
 /// Reads the status of the tickets it follows, every few minutes.
 pub async fn run(state: AppState) {
     let setup = Setup::default();
@@ -1281,60 +1460,131 @@ pub async fn run(state: AppState) {
     loop {
         tick.tick().await;
         if let Err(error) = read_statuses(&state, &setup).await {
-            tracing::warn!(%error, "Ticket statuses could not be read");
+            tracing::warn!(?error, "Ticket statuses could not be read");
         }
     }
 }
 
-/// One pass of [`run`]: the latest ticket of each test, while it is open or was closed lately.
-pub async fn read_statuses(state: &AppState, setup: &Setup) -> Result<(), sqlx::Error> {
+/// One pass of [`run`]: whether each connection's key still works, then the latest ticket of each
+/// test, while it may be open or was opened lately.
+pub async fn read_statuses(state: &AppState, setup: &Setup) -> Result<(), AppError> {
     if !changeable(state) || state.access.multi_workspace {
         return Ok(());
     }
-    let mut db = state.pool.acquire().await?;
-    if open_compliance_core::installation_identity::is_paused(&state.pool).await? {
+    if open_compliance_core::installation_identity::is_paused(&state.pool)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
         return Ok(());
     }
-    let due: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT latest.workspace_id, latest.id::text, latest.remote_id FROM (
-             SELECT DISTINCT ON (workspace_id, rule_id) *
-             FROM test_tickets WHERE state <> 'sending'
-             ORDER BY workspace_id, rule_id, opened_at DESC, id DESC
-         ) latest
-         JOIN ticket_connections connection
-           ON (connection.workspace_id, connection.provider, connection.account_id)
-            = (latest.workspace_id, latest.provider, latest.account_id)
-         WHERE latest.state = 'open' OR (latest.state = 'closed'
-               AND latest.opened_at > statement_timestamp() - make_interval(days => $1))
-         ORDER BY latest.workspace_id, latest.status_read_at NULLS FIRST
-         LIMIT $2",
-    )
+    let workspaces: Vec<String> =
+        sqlx::query_scalar("SELECT workspace_id FROM ticket_connections ORDER BY workspace_id")
+            .fetch_all(&state.pool)
+            .await
+            .map_err(errors::database_unavailable)?;
+    for workspace in workspaces {
+        read_workspace(state, setup, &workspace).await?;
+    }
+    Ok(())
+}
+
+async fn read_workspace(state: &AppState, setup: &Setup, workspace: &str) -> Result<(), AppError> {
+    let connect = || async {
+        state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)
+    };
+    let mut db = connect().await?;
+    expire_sending(&mut db, workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let Some(connection) = Connection::load(&mut db, workspace, false)
+        .await
+        .map_err(errors::database_unavailable)?
+    else {
+        return Ok(());
+    };
+    // The Tickets tab says when the server cannot open the key.
+    let Ok(tracker) = connection.tracker(setup) else {
+        return Ok(());
+    };
+    drop(db);
+    match tracker.check(&connection.target_id).await {
+        Ok(()) => {
+            note_key(&mut *connect().await?, &connection, true)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
+        Err(failure) => {
+            tracing::warn!(?failure, "The issue tracker did not accept the ticket key");
+            return note_failure(state, &connection, failure).await;
+        }
+    }
+    let due: Vec<Ticket> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {} FROM test_tickets
+         WHERE id IN (
+             SELECT DISTINCT ON (rule_id) id FROM test_tickets
+             WHERE workspace_id = $1 AND state <> 'sending'
+             ORDER BY rule_id, opened_at DESC, id DESC)
+           AND (provider, account_id, target_id) = ($2, $3, $4)
+           AND (state IN ('open', 'not_visible') OR (state IN ('closed', 'removed', 'unconfirmed')
+                AND opened_at > statement_timestamp() - make_interval(days => $5)))
+         ORDER BY status_tried_at NULLS FIRST, id
+         LIMIT $6",
+        ticket_columns()
+    )))
+    .bind(workspace)
+    .bind(connection.provider.as_str())
+    .bind(&connection.account_id)
+    .bind(&connection.target_id)
     .bind(CLOSED_DAYS)
     .bind(STATUS_BATCH)
-    .fetch_all(&mut *db)
-    .await?;
-    drop(db);
-    let mut current: Option<(String, Option<Tracker>)> = None;
-    for (workspace, id, remote) in due {
-        if current.as_ref().is_none_or(|(of, _)| *of != workspace) {
-            let mut db = state.pool.acquire().await?;
-            let connection = Connection::load(&mut db, &workspace, false).await?;
-            let tracker = connection.and_then(|connection| connection.tracker(setup).ok());
-            current = Some((workspace.clone(), tracker));
-        }
-        let Some((_, Some(tracker))) = &current else {
-            continue;
-        };
-        match tracker.status(&remote).await {
-            Ok(status) => {
-                let mut db = state.pool.acquire().await?;
-                record_status(&mut db, &id, status).await?;
+    .fetch_all(&mut *connect().await?)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let mut failures = 0;
+    for ticket in due {
+        let asked = ask(&tracker, &ticket).await;
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
+        // The connection is locked before the ticket, as saving a connection does.
+        Connection::load(&mut tx, workspace, true)
+            .await
+            .map_err(errors::database_unavailable)?;
+        sqlx::query(
+            "UPDATE test_tickets SET status_tried_at = statement_timestamp() WHERE id = $1::uuid",
+        )
+        .bind(&ticket.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        match asked {
+            Ok(asked) => {
+                failures = 0;
+                match asked {
+                    Some(Asked::Status(seen)) => record_status(&mut tx, &ticket.id, seen)
+                        .await
+                        .map_err(errors::database_unavailable)?,
+                    Some(Asked::Recovered(created)) => {
+                        keep_link(&mut tx, workspace, &ticket.id, &created).await?;
+                    }
+                    None => {}
+                }
             }
-            // The next pass tries again; the page says when the status was last read.
+            // One ticket's failure leaves the others; the page says when a status was last read.
             Err(failure) => {
                 tracing::warn!(?failure, "The issue tracker did not give a ticket's status");
-                current = Some((workspace, None));
+                failures += 1;
             }
+        }
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        if failures >= STATUS_FAILURES {
+            break;
         }
     }
     Ok(())

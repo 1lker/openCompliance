@@ -6192,7 +6192,9 @@
       "account": "A value is missing or not valid. Check the site, email and key.",
       "text": "The title or description is not valid. Check both and try again.",
       "unknown": "{{name}} did not answer, so the ticket may already exist. Check {{name}} before you try again.",
-      "notSaved": "The request did not go through. Try again."
+      "notSaved": "The request did not go through. Try again.",
+      "mayExist": "The last ticket may still be open. Check it, then confirm that you want another one.",
+      "site": "There is no Jira site at this address. Check the site and try again."
     },
     "connect": "Connect a tracker",
     "editConnection": "Edit ticket connection",
@@ -6236,6 +6238,17 @@
     "names": "Include names and details that may identify people",
     "namesHint": "Everyone who can open the ticket in {{name}} will see them. Otherwise the ticket says only how many are affected.",
     "namesEdited": "You changed this part of the text, so edit the names there.",
-    "statusLastRead": "Status last read"
+    "statusLastRead": "Status last read",
+    "another": "Open another ticket",
+    "anotherHint": "{{key}} may still be open in {{name}}. Check it there first.",
+    "anotherHintNoLink": "The last attempt may have created a ticket in {{name}}. Check it there first.",
+    "anotherRequired": "Confirm that you want another ticket.",
+    "keyRefused": "{{name}} refused the saved key",
+    "keyRefusedHint": "It may have expired or lost access to {{place}}. Until you edit the connection and enter a new key, no ticket can be opened and no status is read.",
+    "moved": "Open tickets stay in {{place}}, and their status is no longer read here.",
+    "findProject": "Project name or key",
+    "findProjectHint": "This account reaches more projects than the list below shows.",
+    "find": "Search projects",
+    "noneFound": "No project matches. Check the name or key."
   }
 }

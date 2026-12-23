@@ -1407,8 +1407,10 @@
     "test_ticket": {
       "open": "Aperto",
       "closed": "Chiuso",
-      "removed": "Non più nello strumento",
-      "unfollowed": "Stato non più letto"
+      "removed": "Eliminato nello strumento",
+      "unfollowed": "Stato non più letto",
+      "not_visible": "Non visibile alla chiave salvata",
+      "unconfirmed": "Potrebbe esistere nello strumento"
     }
   },
   "grants": {

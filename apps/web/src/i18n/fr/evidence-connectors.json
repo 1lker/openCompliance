@@ -6307,7 +6307,9 @@
       "account": "Une valeur manque ou n'est pas valide. Vérifiez le site, l'adresse e-mail et la clé.",
       "text": "Le titre ou la description n'est pas valide. Vérifiez-les et réessayez.",
       "unknown": "{{name}} n'a pas répondu, le ticket existe donc peut-être déjà. Vérifiez dans {{name}} avant de réessayer.",
-      "notSaved": "La demande n'a pas abouti. Réessayez."
+      "notSaved": "La demande n'a pas abouti. Réessayez.",
+      "mayExist": "Le dernier ticket est peut-être encore ouvert. Vérifiez-le, puis confirmez que vous en voulez un autre.",
+      "site": "Il n'y a pas de site Jira à cette adresse. Vérifiez le site et réessayez."
     },
     "connect": "Connecter un outil de suivi",
     "editConnection": "Modifier la connexion des tickets",
@@ -6352,6 +6354,17 @@
     "names": "Inclure les noms et les détails pouvant identifier des personnes",
     "namesHint": "Toute personne pouvant ouvrir le ticket dans {{name}} les verra. Sinon, le ticket indique seulement combien sont concernés.",
     "namesEdited": "Vous avez modifié cette partie du texte : modifiez les noms à cet endroit.",
-    "statusLastRead": "Statut lu pour la dernière fois"
+    "statusLastRead": "Statut lu pour la dernière fois",
+    "another": "Ouvrir quand même un autre ticket",
+    "anotherHint": "{{key}} est peut-être encore ouvert dans {{name}}. Vérifiez-le d'abord.",
+    "anotherHintNoLink": "La dernière tentative a peut-être créé un ticket dans {{name}}. Vérifiez-le d'abord.",
+    "anotherRequired": "Confirmez que vous voulez un autre ticket.",
+    "keyRefused": "{{name}} a refusé la clé enregistrée",
+    "keyRefusedHint": "Elle a peut-être expiré ou perdu l'accès à {{place}}. Tant que vous n'avez pas modifié la connexion et saisi une nouvelle clé, aucun ticket ne peut être ouvert et aucun statut n'est lu.",
+    "moved": "Les tickets ouverts restent dans {{place}}, et leur statut n'est plus lu ici.",
+    "findProject": "Nom ou clé du projet",
+    "findProjectHint": "Ce compte accède à plus de projets que la liste ci-dessous n'en montre.",
+    "find": "Rechercher des projets",
+    "noneFound": "Aucun projet ne correspond. Vérifiez le nom ou la clé."
   }
 }

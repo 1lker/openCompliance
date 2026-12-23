@@ -6307,7 +6307,9 @@
       "account": "Falta un valor o no es válido. Revise el sitio, el correo y la clave.",
       "text": "El título o la descripción no es válido. Revise ambos e inténtelo de nuevo.",
       "unknown": "{{name}} no respondió, así que el ticket puede existir ya. Compruébelo en {{name}} antes de volver a intentarlo.",
-      "notSaved": "La solicitud no se completó. Inténtelo de nuevo."
+      "notSaved": "La solicitud no se completó. Inténtelo de nuevo.",
+      "mayExist": "El último ticket puede seguir abierto. Compruébelo y confirme que quiere otro.",
+      "site": "No hay ningún sitio de Jira en esta dirección. Revise el sitio e inténtelo de nuevo."
     },
     "connect": "Conectar un gestor",
     "editConnection": "Editar la conexión de tickets",
@@ -6352,6 +6354,17 @@
     "names": "Incluir nombres y detalles que pueden identificar a personas",
     "namesHint": "Los verá cualquiera que pueda abrir el ticket en {{name}}. Si no, el ticket solo indica cuántos hay afectados.",
     "namesEdited": "Ha cambiado esta parte del texto; edite los nombres ahí.",
-    "statusLastRead": "Última lectura del estado"
+    "statusLastRead": "Última lectura del estado",
+    "another": "Abrir otro ticket de todos modos",
+    "anotherHint": "{{key}} puede seguir abierto en {{name}}. Compruébelo allí primero.",
+    "anotherHintNoLink": "El último intento puede haber creado un ticket en {{name}}. Compruébelo allí primero.",
+    "anotherRequired": "Confirme que quiere otro ticket.",
+    "keyRefused": "{{name}} rechazó la clave guardada",
+    "keyRefusedHint": "Puede haber caducado o perdido el acceso a {{place}}. Hasta que edite la conexión e introduzca una clave nueva, no se puede abrir ningún ticket ni se lee ningún estado.",
+    "moved": "Los tickets abiertos permanecen en {{place}} y su estado ya no se lee aquí.",
+    "findProject": "Nombre o clave del proyecto",
+    "findProjectHint": "Esta cuenta accede a más proyectos de los que muestra la lista.",
+    "find": "Buscar proyectos",
+    "noneFound": "Ningún proyecto coincide. Revise el nombre o la clave."
   }
 }

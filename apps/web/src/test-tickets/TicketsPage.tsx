@@ -126,7 +126,10 @@ export function TicketsPage({ access, tabs }: { access: WorkspaceAccess; tabs: R
       <Page
         type="connection"
         overlays={overlays}
-        notice={!connection.readable && (
+        notice={connection.readable ? connection.keyRefusedAt && (
+          <Banner status="error" role="status" title={t("tickets.keyRefused", { name: TICKET_PROVIDER_NAMES[connection.provider] })}
+            description={t("tickets.keyRefusedHint", { place: connection.targetName })} />
+        ) : (
           <Banner status="error" role="status" title={t("connectors.aSavedKeyCannotBeRead")} description={t("tickets.enterTheKeyAgain")} />
         )}
         actions={canChange ? (
