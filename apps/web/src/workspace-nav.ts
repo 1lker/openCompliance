@@ -699,6 +699,8 @@ const SETTINGS_AREA_VIEWS: ReadonlySet<View> = new Set([
 export function areaBreadcrumbsForView(
   view: View | undefined,
   access: WorkspaceAccess | undefined,
+  /** The view shows its corrective actions, which stand under Program and not under Audits. */
+  correctiveActions = false,
 ): readonly BreadcrumbSegment[] {
   if (!view || view === "overview" || view === "my-work") return [];
 
@@ -784,6 +786,12 @@ export function areaBreadcrumbsForView(
     return [
       { label: t("nav.audits"), href: views.audits.href },
       { label: t("nav.auditEngagements"), href: workspaceHref("engagements") },
+    ];
+  }
+  if (view === "internal-audits" && correctiveActions) {
+    return [
+      { label: t("nav.program") },
+      { label: t("nav.correctiveActions"), href: workspaceHref("internal-audits", { section: "corrective-actions" }) },
     ];
   }
   if (view === "internal-audits") {
