@@ -847,6 +847,7 @@
   "enterADocumentReferenceOrLocationOfUp": "Inserire un riferimento o un percorso del documento di massimo {{value}} caratteri.",
   "enter64HexadecimalCharactersOptionallyPrefixedWithSha256": "Inserire 64 caratteri esadecimali, con prefisso facoltativo sha256:.",
   "thatOwner": "quel responsabile",
+  "getEvidenceRequests": "richiedere evidenze",
   "changeOwner": "cambiare responsabile",
   "thatStatus": "quello stato",
   "changeStatus": "cambiare stato",
@@ -2011,6 +2012,15 @@
   "testsWithoutResult_one": "{{formattedCount}} test non ha un risultato attuale.",
   "testsWithoutResult_other": "{{formattedCount}} test non hanno un risultato attuale.",
   "testsWithoutResult_many": "{{formattedCount}} test non hanno un risultato attuale.",
+  "insufficientOfTotal": "Evidenze insufficienti, {{value}} su {{total}}",
+  "passedChecks_one": "{{formattedCount}} verifica superata",
+  "passedChecks_other": "{{formattedCount}} verifiche superate",
+  "passedChecks_many": "{{formattedCount}} verifiche superate",
+  "requiredMissing": "{{value}} su {{total}} richieste non presenti",
+  "showOnly": "Mostra un solo stato",
+  "retiredControls": "Controlli ritirati",
+  "retiredNotShown": "Nascosti",
+  "retiredShown": "Visibili",
   "sayOnlyChecks": "A parte le verifiche, non ci sono evidenze aggiornate per questa revisione.",
   "noneForRevision": "Nessuna per questa revisione",
   "noCurrentResult": "Senza risultato attuale",
@@ -2024,5 +2034,6 @@
   "sayNotReported_one": "Verifiche senza risposta: {{value}} su {{total}}.",
   "sayNotReported_other": "Verifiche senza risposta: {{value}} su {{total}}.",
   "sayNotReported_many": "Verifiche senza risposta: {{value}} su {{total}}.",
-  "requestEvidenceFromAnOperatorOrParticipantWith": "Richiedere evidenze a un operatore o a un partecipante specificando una scadenza."
+  "requestEvidenceFromAnOperatorOrParticipantWith": "Richiedere evidenze a un operatore o a un partecipante specificando una scadenza.",
+  "sayTestsUnread": "Non è stato possibile leggere i test di questo controllo."
 }

@@ -54,7 +54,8 @@ Anything else that leaves a screen needs its own question with before and after 
 - Then one row: tabs at the start, search, `Filters` and the display options at the end.
 - Column names once, over the first group. No line between rows.
 - A row says its state with a mark and its reason in words. The mark has a text alternative and a tooltip that name the state, since no chip does.
-- A group's heading reads: select-all where the list has one, chevron, mark, name, count.
+- A group's heading reads: select-all where the list has one, chevron, mark, name, count. Where each row leads
+  with its own mark (Controls), the heading has none.
 - A passed date is red and says how late: "7 days late".
 
 ## The work screen
