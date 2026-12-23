@@ -7,7 +7,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -27,11 +26,11 @@ import {
   Facts,
   InlineFacts,
   InlineRow,
+  ListRow,
   Page,
   PageFailure,
   RecordPages,
   Rows,
-  TableRowButton,
   TightStack,
 } from "../ui/layout";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -421,23 +420,19 @@ export default function AssignedPolicies({
             {screen.page.items.length ? (
               <Rows kind="records" aria-labelledby="assigned-policies-list">
                 {screen.page.items.map((item) => (
-                  <ListItem
+                  <ListRow
                     key={item.id}
-                    label={
-                      <TableRowButton
-                        label={item.title}
-                        buttonRef={bindRowButton(item.id)}
-                        onClick={() => {
-                          restoreRow.current = item.id;
-                          model.select(item);
-                        }}
-                      >
-                        <WrittenText as="span" type="label" weight="semibold">
-                          {item.title}
-                        </WrittenText>
-                      </TableRowButton>
+                    title={
+                      <WrittenText as="span" type="label" weight="semibold">
+                        {item.title}
+                      </WrittenText>
                     }
-                    description={
+                    buttonRef={bindRowButton(item.id)}
+                    onActivate={() => {
+                      restoreRow.current = item.id;
+                      model.select(item);
+                    }}
+                    meta={
                       <InlineFacts
                         items={[
                           t("ack.revision", { number: formatInlineCount(item.revision) }),
