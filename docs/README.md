@@ -40,7 +40,7 @@
 
 ## Sign-in and people
 
-- [Sign-in, members and access](sign-in-and-access.md): invitations, sign-in codes, auditor access and single sign-on with OIDC
+- [Sign-in, members and access](sign-in-and-access.md): invitations, sign-in codes, auditor access, what happens when somebody leaves, and single sign-on with OIDC
 - [SAML single sign-on](saml.md): one identity provider per workspace, with a recovery administrator
 - [SCIM 2.0 provisioning](api.md#scim-20-provisioning): create and deactivate members and map groups to access from your identity provider
 - [Permissions](permissions.md): what each role can see and do

@@ -58,6 +58,18 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
         "selections":[selected]});
     let (status, engagement) = call(&app, ENGAGEMENTS, &operator, Some(input)).await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    // The period is over, and still no work of the new plan is late.
+    let plan = format!(
+        "{ENGAGEMENTS}/{}/phases",
+        engagement["id"].as_str().unwrap()
+    );
+    let (status, plan) = call(&app, &plan, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{plan}");
+    let phases = plan["phases"].as_array().unwrap();
+    assert!(
+        phases.iter().all(|phase| phase["status"] != "late"),
+        "{plan}"
+    );
     let engagement = release(&app, &operator, &engagement).await;
     let id = engagement["id"].as_str().unwrap();
     let requests = format!("{ENGAGEMENTS}/{id}/requests");
@@ -432,6 +444,18 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     .await;
     assert_eq!(status, StatusCode::CREATED, "{again}");
     let second_answer = again["answers"][1]["id"].as_str().unwrap().to_owned();
+    // While another member may send it, saying they are the only operator does not let them.
+    assert_eq!(again["anotherSender"], true);
+    let (status, refused) = call(
+        &app,
+        &format!("{one}/answers/{second_answer}/send"),
+        &operator,
+        Some(with("operator", json!({"singleOperator":true}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"], "answer_sender_is_preparer");
+    set_presets("{contributor}").await;
     let (status, sent) = call(
         &app,
         &format!("{one}/answers/{second_answer}/send"),

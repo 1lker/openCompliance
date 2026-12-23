@@ -327,6 +327,39 @@ fn plain(style: Style, text: &str) -> Vec<Span> {
     }]
 }
 
+/// One line of plain text in a box, for a writer that places it itself.
+pub(crate) struct BoxLine {
+    pub(crate) width: f32,
+    /// The paragraph runs from right to left, so it stands at the right edge.
+    pub(crate) is_right_to_left: bool,
+    /// Its parts from left to right, each with its distance from the line's start.
+    pub(crate) parts: Vec<(f32, String)>,
+}
+
+/// The lines plain `text` takes in a box `max` wide. Each paragraph has its own direction.
+pub(crate) fn box_lines(fonts: &Fonts, text: &str, size: f32, max: f32) -> Vec<BoxLine> {
+    text.split('\n')
+        .flat_map(|paragraph| wrap(fonts, &plain(Style::Regular, paragraph), size, max))
+        .map(|line| {
+            let mut x = 0.0;
+            let parts = line
+                .drawn(fonts, size)
+                .into_iter()
+                .map(|piece| {
+                    let start = x;
+                    x += piece.width;
+                    (start, piece.text)
+                })
+                .collect();
+            BoxLine {
+                width: line.width,
+                is_right_to_left: line.is_right_to_left,
+                parts,
+            }
+        })
+        .collect()
+}
+
 fn line_height(size: f32) -> f32 {
     size * LEADING
 }

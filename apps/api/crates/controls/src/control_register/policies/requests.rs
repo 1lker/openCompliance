@@ -17,6 +17,7 @@ use chrono::{DateTime, Utc};
 use open_compliance_core::{
     attachment,
     canonical_json::{hex_lower, sha256_hex},
+    connection_wait,
     evidence_store::EvidenceStore,
     limits,
     route_guard::MANAGE_PROGRAM,
@@ -249,7 +250,7 @@ pub async fn create(
 
     let digest = sha256_hex(&bytes);
     // Re-read every input to the frozen PDF, including displayed names and publication facts.
-    let mut tx = state.pool.begin().await.map_err(db)?;
+    let mut tx = connection_wait::begin(&state.pool).await.map_err(db)?;
     access::require_same_member(&mut tx, &state, &headers, &m).await?;
     check_recipients(&mut tx, &m, &input.signers).await?;
     if let Some((id, n, expected)) = checked
@@ -589,7 +590,7 @@ async fn finish(
     // The signing key remains with the server that commits the sealed digest.
     let bytes = files::seal(source, certificate).await?;
     let digest = Sha256::digest(&bytes);
-    let mut tx = state.pool.begin().await.map_err(db)?;
+    let mut tx = connection_wait::begin(&state.pool).await.map_err(db)?;
     access::require_same_member(&mut tx, state, headers, m).await?;
     let (current, pending) = lock_open_request(&mut tx, m, doc.id).await?;
     if !pending
@@ -656,7 +657,7 @@ pub async fn download(
             .read(&doc.source_hash)
             .await
             .map_err(|_| unavailable())?;
-        let mut tx = state.pool.begin().await.map_err(db)?;
+        let mut tx = connection_wait::begin(&state.pool).await.map_err(db)?;
         access::require_same_member(&mut tx, &state, &headers, &m).await?;
         if source(&mut tx, &m, id).await? != doc {
             return Err(not_found());

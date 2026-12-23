@@ -38,7 +38,7 @@ export type ConnectorAction = "scope" | "rotate" | "disconnect" | "reconnect";
 
 /** One group of the list by connection state, drawn as a section that folds, its label and count as the trigger. */
 /** The mark each group's heading carries. */
-const SECTION_TONES: Record<string, GroupTone | undefined> = { attention: "attention", connected: "good", not_connected: "idle" };
+const SECTION_TONES: Record<string, GroupTone | undefined> = { attention: "attention", connected: "good", named: "idle", not_connected: "idle" };
 
 export type ConnectorSection = {
   id: string;
@@ -625,7 +625,7 @@ export default function ConnectorTable({
         }] : []),
         { key: "target", size: "detail", content: attention ? undefined : summary },
         { key: "tests", size: "short", content: tests },
-        shape.hasRequirements ? { key: "requirements", size: "reference", content: requirements } : { key: "run", size: "reference", content: ran },
+        shape.hasRequirements ? { key: "requirements", size: "reference", content: requirements } : { key: "run", size: "reference", content: ran, namesItself: row.kind !== "task_sync" },
       ];
       return (
         <RowSummary
@@ -716,6 +716,7 @@ export default function ConnectorTable({
               verticalAlign="top"
               columns={[columnFor(shape)]}
               factHeaders={named.has(section.id) ? headersFor(shape) : undefined}
+              factNames={headersFor(shape)}
               isOneColumnList
             />
           </RowSection>

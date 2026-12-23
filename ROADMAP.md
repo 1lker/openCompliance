@@ -8,7 +8,7 @@ A release is cut about once a week from `main`, after a maintainer has read the 
 
 ## Recently shipped
 
-[0.2.0](CHANGELOG.md#020-2026-12-23) (23 December 2026) is the newest release. It added people from an identity provider, custom tests on connected data, access reviews that repeat, import from CSV and email notices about assignments and approvals. Everything merged since is under Unreleased in the changelog until the next release: new-hire checklists, Linear and Jira tickets for failed tests, trends, and returning a security questionnaire in the customer's own Excel workbook. Earlier releases are in the [changelog](CHANGELOG.md).
+[0.2.0](CHANGELOG.md#020-2026-12-23) (23 December 2026) is the newest release. It added people from an identity provider, custom tests on connected data, access reviews that repeat, import from CSV and email notices about assignments and approvals. Everything merged since is under Unreleased in the changelog until the next release: new-hire checklists, Linear and Jira tickets for failed tests, trends, and returning a security questionnaire in the customer's own Excel workbook or PDF form. Earlier releases are in the [changelog](CHANGELOG.md).
 
 ## Now
 
@@ -17,7 +17,7 @@ A release is cut about once a week from `main`, after a maintainer has read the 
 
 ## Next
 
-- **Security questionnaires in more formats.** Answers already go back into the customer's Excel workbook. Word and PDF questionnaires are next.
+- **Security questionnaires in more formats.** Answers already go back into the customer's Excel workbook or PDF form. Word questionnaires are next.
 - **Running Open Compliance for several companies.** Per-workspace settings for every connector ([#1338](https://github.com/1lker/openCompliance/issues/1338)) and a recovery export of one workspace ([#1401](https://github.com/1lker/openCompliance/issues/1401)).
 - **More connectors and framework packs**, led by what people ask for. Tell us which one you need in [Discussions](https://github.com/1lker/openCompliance/discussions).
 

@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    errors, evidence_store,
+    connection_wait, errors, evidence_store,
 };
 
 /// `access_events.kind` recorded when an administrator confirms installation identity via API.
@@ -653,10 +653,11 @@ pub async fn is_paused_for_check(pool: &PgPool, app_origin: &str) -> Result<bool
 /// Returns `true` while collection is paused (`unconfirmed` or `drill`), or `false` for
 /// `production` (and when no row exists yet).
 pub async fn is_paused(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    let mut connection = connection_wait::acquire(pool).await?;
     let paused = sqlx::query_scalar::<_, bool>(
         "SELECT mode <> 'production' FROM installation_identity WHERE id",
     )
-    .fetch_optional(pool)
+    .fetch_optional(&mut *connection)
     .await?;
     Ok(paused.unwrap_or(false))
 }
