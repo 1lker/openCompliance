@@ -60,7 +60,7 @@ pub const RULES: [RuleIdentity; 2] = [FILEVAULT_RULE, ANTIMALWARE_RULE];
 pub const FILEVAULT_CATALOG: CatalogRule = CatalogRule {
     rule: FILEVAULT_RULE,
     resource_scope: "Managed computers (`remoteManagement.managed = true`) of one Jamf Pro server, excluding members of the operator's excluded computer groups.",
-    how_to_fix: "Deploy a FileVault configuration profile (Security & Privacy / FileVault payload) with key escrow to every managed Mac and confirm encryption completes. Where a device's last contact is dated in the future, correct that device's clock and let it report again. When evidence is insufficient, grant the API role the Read Computers privilege, set the Inventory report age window in this test's Settings section, and run the check again.",
+    how_to_fix: "Deploy a FileVault configuration profile (Security & Privacy / FileVault payload) with key escrow to every managed Mac and confirm encryption completes. Where a device's last contact is dated in the future, check the clocks of the Jamf Pro server and of the server that runs Open Compliance, and let the device report again. When evidence is insufficient, grant the API role the Read Computers privilege, set the Inventory report age window in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: FILEVAULT_RULE_VERSION,
         checks: "Reads DISK_ENCRYPTION.bootPartitionEncryptionDetails.partitionFileVault2State, GENERAL.remoteManagement.managed, GENERAL.reportDate, and GROUP_MEMBERSHIPS from GET /api/v4/computers-inventory for every computer in the Jamf Pro server. Never reads recovery keys.",
@@ -74,7 +74,7 @@ pub const FILEVAULT_CATALOG: CatalogRule = CatalogRule {
 pub const ANTIMALWARE_CATALOG: CatalogRule = CatalogRule {
     rule: ANTIMALWARE_RULE,
     resource_scope: "Managed computers (`remoteManagement.managed = true`) of one Jamf Pro server, excluding members of the operator's excluded computer groups.",
-    how_to_fix: "Deploy the organization's approved anti-malware or EDR application to every managed Mac and confirm it appears in Jamf Pro inventory. Where a device's last contact is dated in the future, correct that device's clock and let it report again. When evidence is insufficient, grant the API role the Read Computers privilege, set the Inventory report age window and Approved anti-malware applications in this test's Settings section, and run the check again.",
+    how_to_fix: "Deploy the organization's approved anti-malware or EDR application to every managed Mac and confirm it appears in Jamf Pro inventory. Where a device's last contact is dated in the future, check the clocks of the Jamf Pro server and of the server that runs Open Compliance, and let the device report again. When evidence is insufficient, grant the API role the Read Computers privilege, set the Inventory report age window and Approved anti-malware applications in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: ANTIMALWARE_RULE_VERSION,
         checks: "Reads APPLICATIONS (name, bundleId, version), GENERAL.remoteManagement.managed, GENERAL.reportDate, and GROUP_MEMBERSHIPS from GET /api/v4/computers-inventory for every computer in the Jamf Pro server, checking whether at least one approved application is installed. Verifies presence only; prefer an EDR connector's sensor coverage test when connected.",

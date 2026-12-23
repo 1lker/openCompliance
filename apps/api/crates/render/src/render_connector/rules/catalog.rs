@@ -44,7 +44,7 @@ pub(super) const CATALOG: &[CatalogRule] = &[
     CatalogRule {
         rule: LEAVERS_REMOVED,
         resource_scope: "People recorded as leavers in the workspace HR roster compared against Render team workspace members.",
-        how_to_fix: "Remove departed team members from each Render workspace (Workspace Settings -> Team members -> Remove team member) or deprovision them automatically via SCIM 2.0 on Scale or Enterprise. When a member has no email address, add it or remove the member, and run the check again.",
+        how_to_fix: "Remove departed team members from each Render workspace (Workspace Settings -> Team members -> Remove team member) or deprovision them automatically via SCIM 2.0 on Scale or Enterprise. When a member that is not inactive has no email address, find out who it is and have the address added to their Render account, or remove the member if they have left, and run the check again.",
         versions: &[
             RuleVersion {
                 version: LEAVERS_REMOVED.version,

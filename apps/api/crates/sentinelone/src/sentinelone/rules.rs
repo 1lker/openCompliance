@@ -49,7 +49,7 @@ pub const RULES: [RuleIdentity; 1] = [PROTECTION_RULE];
 pub const PROTECTION_CATALOG: CatalogRule = CatalogRule {
     rule: PROTECTION_RULE,
     resource_scope: "The installed agents of one SentinelOne Management Console that the service user's scope (account or site) can read, excluding decommissioned and uninstalled agents and the operator's excluded machine types.",
-    how_to_fix: "For every endpoint the check lists: set the threat mitigation mode of its policy to Protect, enable the agent again when it is disabled, and confirm the endpoint reports in. Where a device's last contact is dated in the future, correct that device's clock and let it report again. When evidence is insufficient, give the service user the Viewer role on the account or site, set the Last active window in this test's Settings section, and run the check again.",
+    how_to_fix: "For every endpoint the check lists: set the threat mitigation mode of its policy to Protect, enable the agent again when it is disabled, and confirm the endpoint reports in. Where a device's last contact is dated in the future, check the clock of the server that runs Open Compliance first, then the device's own clock, and let the device report again. When evidence is insufficient, give the service user the Viewer role on the account or site, set the Last active window in this test's Settings section, and run the check again.",
     versions: &[RuleVersion {
         version: PROTECTION_RULE_VERSION,
         checks: "Reads every agent from GET /web/api/v2.1/agents, page by page, and the operationalState, mitigationMode and lastActiveDate SentinelOne reports for each. Never calls passphrase, threat file, or other secret endpoints.",
