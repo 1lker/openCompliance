@@ -25,7 +25,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    checks::CheckStatus,
+    checks::{CheckStatus, result_counts},
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
@@ -84,6 +84,8 @@ pub(crate) struct TestResult {
     coverage: CoverageState,
     coverage_reasons: Vec<CoverageReason>,
     checked_at: DateTime<Utc>,
+    /// The result no longer counts: it is too old, or its source was disconnected since.
+    lapsed: bool,
     check_id: String,
 }
 
@@ -153,6 +155,7 @@ struct ResultRow {
     coverage: String,
     coverage_reasons: Vec<String>,
     checked_at: DateTime<Utc>,
+    lapsed: bool,
     check_id: String,
 }
 
@@ -272,15 +275,22 @@ async fn describe(
         HealthState::NotConfigured => HealthState::Configured,
         recorded => recorded,
     };
-    let rows = sqlx::query_as::<_, ResultRow>(
+    let counts = result_counts(
+        "record.workspace_id",
+        "record.provider",
+        "checks.status::text",
+        "checks.checked_at",
+    );
+    let rows = sqlx::query_as::<_, ResultRow>(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT ON (record.target_id, record.rule_id)
                 record.target_id, record.rule_id, checks.status AS result,
-                record.coverage, record.coverage_reasons, checks.checked_at, record.check_id
+                record.coverage, record.coverage_reasons, checks.checked_at, record.check_id,
+                NOT {counts} AS lapsed
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
          WHERE record.workspace_id = $1 AND record.provider = $2 AND record.target_id = ANY($3)
          ORDER BY record.target_id, record.rule_id, checks.checked_at DESC, record.check_id DESC",
-    )
+    )))
     .bind(workspace)
     .bind(Provider::Azure.as_str())
     .bind(&config.subscriptions)
@@ -331,6 +341,7 @@ async fn describe(
                 .filter_map(|reason| CoverageReason::parse(reason))
                 .collect(),
             checked_at: row.checked_at,
+            lapsed: row.lapsed,
             check_id: row.check_id,
         });
     }

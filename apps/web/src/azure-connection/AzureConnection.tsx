@@ -179,8 +179,11 @@ function VerificationPanel({ verification }: { verification: AzureVerificationSt
   return <VerificationResult result={verification.result} />;
 }
 
+/** One subscription's own results; one that no longer counts keeps its day and its check. */
 function subscriptionRows(subscription: AzureSubscriptionResults): ConnectorTestRow[] {
-  return subscription.tests.map((test) => ({ ...test, coverage: coverageKinds[test.coverage] }));
+  return subscription.tests.map(({ lapsed, ...test }) => (lapsed
+    ? { ...test, result: "not_run", isLapsed: true, coverage: null, coverageReasons: [] }
+    : { ...test, coverage: coverageKinds[test.coverage] }));
 }
 
 /** Every configured subscription; one that was never read has its ID for a name and no tests. */
