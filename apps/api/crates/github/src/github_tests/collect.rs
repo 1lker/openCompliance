@@ -451,6 +451,15 @@ async fn read_issue_listing(
     }
 }
 
+/// GitHub's generic and AI-detected secret types. The alert listing leaves them out unless they
+/// are named.
+/// https://docs.github.com/en/rest/secret-scanning/secret-scanning#list-secret-scanning-alerts-for-a-repository
+/// https://docs.github.com/en/code-security/reference/secret-security/supported-secret-scanning-patterns#supported-generic-patterns
+const GENERIC_SECRET_TYPES: &str = "ec_private_key,generic_private_key,\
+    http_basic_authentication_header,http_bearer_authentication_header,mongodb_connection_string,\
+    mysql_connection_url,openssh_private_key,pgp_private_key,postgres_connection_string,\
+    rsa_private_key,password";
+
 /// How one kind of alert is listed: the permission, the path below the repository, the query,
 /// how GitHub names its next page, and what GitHub documents a 404 of the listing to mean, where
 /// it documents one.
@@ -458,7 +467,8 @@ struct Listing<'a> {
     family: Family,
     permission: &'static str,
     path: [&'static str; 2],
-    query: &'a [(&'a str, &'a str)],
+    /// One listing is read for each query, and their alerts are merged by number.
+    queries: &'a [&'a [(&'a str, &'a str)]],
     paging: Paging,
     not_found: Option<&'static str>,
     alert: fn(&Value) -> Option<Alert>,
@@ -485,7 +495,7 @@ async fn open_alerts(
             family: Family::Dependabot,
             permission: VULNERABILITY_ALERTS,
             path: ["dependabot", "alerts"],
-            query: &[("state", "open")],
+            queries: &[&[("state", "open")]],
             paging: Paging::Cursor,
             not_found: None,
             alert: alerts::dependabot_alert,
@@ -494,7 +504,7 @@ async fn open_alerts(
             family: Family::CodeScanning,
             permission: SECURITY_EVENTS,
             path: ["code-scanning", "alerts"],
-            query: &[("state", "open"), ("ref", reference.as_str())],
+            queries: &[&[("state", "open"), ("ref", reference.as_str())]],
             paging: Paging::CursorOrPage,
             not_found: Some("GitHub answered that the code scanning alerts were not found"),
             alert: alerts::code_scanning_alert,
@@ -503,7 +513,14 @@ async fn open_alerts(
             family: Family::SecretScanning,
             permission: SECRET_SCANNING_ALERTS,
             path: ["secret-scanning", "alerts"],
-            query: &[("state", "open"), ("hide_secret", "true")],
+            queries: &[
+                &[("state", "open"), ("hide_secret", "true")],
+                &[
+                    ("state", "open"),
+                    ("hide_secret", "true"),
+                    ("secret_type", GENERIC_SECRET_TYPES),
+                ],
+            ],
             paging: Paging::CursorOrPage,
             not_found: Some(
                 "GitHub answered that the repository is public or secret scanning is disabled for it",
@@ -545,21 +562,24 @@ async fn open_alerts_of(
         return Some(Err(Gap::because(CoverageReason::SourceUnavailable)));
     };
     let path = [&["repos", owner, name][..], &listing.path[..]].concat();
-    let records = match transport
-        .read_alert_pages(token, &path, listing.query, listing.paging)
-        .await
-    {
-        Ok(records) => records,
-        Err(Unlisted::Forbidden(reason)) => return Some(Err(forbidden_gap(reason))),
-        Err(Unlisted::NotFound) => {
-            return Some(Err(match listing.not_found {
-                Some(answer) => Gap::answered(CoverageReason::SourceUnavailable, answer),
-                None => gap(SourceError::ScopeDenied),
-            }));
+    let mut records = Vec::new();
+    for query in listing.queries {
+        match transport
+            .read_alert_pages(token, &path, query, listing.paging)
+            .await
+        {
+            Ok(listed) => records.extend(listed),
+            Err(Unlisted::Forbidden(reason)) => return Some(Err(forbidden_gap(reason))),
+            Err(Unlisted::NotFound) => {
+                return Some(Err(match listing.not_found {
+                    Some(answer) => Gap::answered(CoverageReason::SourceUnavailable, answer),
+                    None => gap(SourceError::ScopeDenied),
+                }));
+            }
+            Err(Unlisted::Gone) => return Some(Err(gap(SourceError::Unavailable))),
+            Err(Unlisted::Failed(error)) => return Some(Err(gap(error))),
         }
-        Err(Unlisted::Gone) => return Some(Err(gap(SourceError::Unavailable))),
-        Err(Unlisted::Failed(error)) => return Some(Err(gap(error))),
-    };
+    }
     let mut seen = BTreeSet::new();
     Some(
         records

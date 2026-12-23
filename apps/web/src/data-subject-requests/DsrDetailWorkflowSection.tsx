@@ -195,7 +195,9 @@ function UpdateWorkflowDrawer({
       ? t("dsr.invalidNoticeDateUtc")
       : art19NotifiedOn < request.receivedOn
         ? t("dsr.noticeBefore", { date: formatDate(request.receivedOn) })
-        : ""
+        : art19NotifiedOn > todayUtcDate()
+          ? t("dsr.dateAfterToday")
+          : ""
     : "";
 
   function updateSystem(scopeEntryId: string, patch: Partial<SystemDraft>) {

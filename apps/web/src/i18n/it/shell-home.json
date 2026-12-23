@@ -458,6 +458,7 @@
     "everyCheckPasses": "Tutte le verifiche superate",
     "checks": "Verifiche",
     "checked": "Verificato",
+    "oldestResult": "Risultato più vecchio",
     "openEvidence": "Apri Evidenze",
     "frameworkCountsLoaded": "Conteggi dei framework caricati",
     "frameworkCountsNotAvailable": "Conteggi dei framework non disponibili",
@@ -2075,5 +2076,6 @@
     "stay": "Rimani connesso"
   },
   "showMoreRows": "Mostra altri {{value}}",
-  "stepLate": "In ritardo"
+  "stepLate": "In ritardo",
+  "rowDetails": "Dettagli"
 }

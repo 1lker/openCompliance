@@ -1263,6 +1263,7 @@
     "invalidMonths": "1暦月または2暦月延長できます。",
     "alreadyExtended": "この請求にはすでに延長が記録されています。",
     "responseBeforeReceipt": "回答日は受領日以降にしてください。",
+    "dateAfterToday": "今日より後の日付は指定できません（UTC）。",
     "resumeFirst": "本人確認による一時停止を解除してから続けてください。",
     "alreadyClosed": "この請求はすでに終了しています。",
     "onlyClosed": "匿名化できるのは終了した請求のみです。",

@@ -849,6 +849,8 @@ fn add_unread_accounts(
 
 /// What a reviewer sees in place of the AWS accounts that hold a test back and are not shared.
 const UNSHARED_ACCOUNTS: &str = "AWS accounts not shared with you";
+/// The target ID of that row; the web app translates the row's name by it.
+const UNSHARED_ACCOUNTS_ID: &str = "not-shared";
 
 /// Holds a reviewer's test back while the workspace's own view of it (`all`) does not pass: an
 /// account none of whose results is shared with them failed, or was not read. The row names no
@@ -880,7 +882,7 @@ fn add_unshared_accounts(
     });
     if held_back {
         scopes.push(ScopeState {
-            target_id: "not-shared".to_owned(),
+            target_id: UNSHARED_ACCOUNTS_ID.to_owned(),
             target_name: UNSHARED_ACCOUNTS.to_owned(),
             result: CheckStatus::InsufficientEvidence,
             rule_version: catalog_rule.rule.version.to_owned(),

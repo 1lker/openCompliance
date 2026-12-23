@@ -137,6 +137,9 @@ export function scopeReason(scope: TestScopeState, ruleId?: string) {
   return translate("tests.incompleteCoverage");
 }
 
+/** The target ID the API gives the one row that stands for AWS accounts an auditor is not shown. */
+const UNSHARED_ACCOUNTS = "not-shared";
+
 /**
  * The outcome of one scope's latest run, with the reason when it could not see enough. A rule
  * this release does not describe is said once by its caller, so its version is not repeated.
@@ -155,7 +158,9 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
       {(!resultInHeading || showTarget) && (
         <InlineRow>
           {!resultInHeading && <CheckResultBadge result={scope.result} />}
-          {showTarget && <MachineText type="supporting">{scope.targetName}</MachineText>}
+          {showTarget && (scope.targetId === UNSHARED_ACCOUNTS
+            ? <Text type="supporting">{translate("tests.unsharedAwsAccounts")}</Text>
+            : <MachineText type="supporting">{scope.targetName}</MachineText>)}
         </InlineRow>
       )}
       {reason && <Text color="secondary">{reason}</Text>}
@@ -339,6 +344,15 @@ export function countResults(entries: readonly TestCatalogEntry[], reviewer = fa
     if (result !== null && result !== "not_applicable") counts[result] += 1;
   }
   return counts;
+}
+
+/** When the oldest of the runs behind the counted results was checked: no counted result is older. */
+export function oldestCountedRun(entries: readonly TestCatalogEntry[], reviewer = false): string | undefined {
+  return entries
+    .filter((entry) => !testEntryNotNeeded(entry, reviewer) && COUNTED_RESULTS.some((result) =>
+      result !== "not_run" && result === testEntryResult(entry, reviewer)))
+    .flatMap((entry) => entry.scopes.map((scope) => scope.checkedAt))
+    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
 }
 
 export const TEST_STATUS_OPTIONS: readonly { value: TestStatusFilter; label: string }[] = [
