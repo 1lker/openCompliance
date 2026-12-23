@@ -190,6 +190,10 @@ pub struct ApproveExercise {
     pub request_id: String,
     #[serde(default)]
     pub note: Option<String>,
+    /// The incident's `updatedAt` as the approver read it; an approval of a record that changed since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 /// How often one exercise type is due; `intervalMonths` null means it has no schedule.
@@ -762,7 +766,8 @@ pub async fn approve_exercise(
         &input.request_id,
     )?;
     input.note = optional_text(input.note.as_deref(), TEXT_MAX)?;
-
+    // The version is no part of the decision, so a repeat of a recorded approval is answered whether it names one or not.
+    let expected_updated_at = input.expected_updated_at.take();
     let digest = request_digest("approve_incident_exercise", &input)?;
     let now = db_now(&mut tx).await?;
     if record_idempotency(
@@ -781,9 +786,11 @@ pub async fn approve_exercise(
         return Ok(Json(response));
     }
 
-    let (is_exercise, current_state, owner_member_id) =
-        sqlx::query_as::<_, (bool, IncidentState, String)>(
-            "SELECT is_exercise, state, owner_member_id FROM incidents
+    let expected_updated_at =
+        expected_updated_at.ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+    let (is_exercise, current_state, owner_member_id, updated_at) =
+        sqlx::query_as::<_, (bool, IncidentState, String, DateTime<Utc>)>(
+            "SELECT is_exercise, state, owner_member_id, updated_at FROM incidents
              WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
         )
         .bind(&member.workspace_id)
@@ -801,6 +808,9 @@ pub async fn approve_exercise(
     // Separation of duties: the member who ran the exercise does not approve it.
     if owner_member_id == member.member_id {
         return Err(conflict(ErrorCode::ExerciseApproverIsOwner));
+    }
+    if updated_at != expected_updated_at {
+        return Err(conflict(ErrorCode::RevisionChanged));
     }
 
     let approved = sqlx::query(

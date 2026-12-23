@@ -525,6 +525,10 @@ pub struct ApproveChangeRequest {
     pub request_id: String,
     #[serde(default)]
     pub note: Option<String>,
+    /// The record's `updatedAt` as the approver read it; a decision on a record that changed since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -533,6 +537,10 @@ pub struct RejectChangeRequest {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
     pub reason: String,
+    /// The record's `updatedAt` as the approver read it; a decision on a record that changed since is refused.
+    #[schema(required = true, value_type = DateTime<Utc>)]
+    #[serde(default)]
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -1435,7 +1435,6 @@
   "saveInterval": "Guardar intervalo",
   "reviewEvery": "Revisar cada",
   "leaveEmptyToSetEachReviewDateManually": "Deje el campo vacío para definir manualmente cada fecha de revisión.",
-  "theControlChangedSinceYouOpenedItReload": "El control cambió desde que lo abrió. Vuelva a cargarlo y examine la revisión actual.",
   "theControlIsAlreadyExcluded": "El control ya está excluido.",
   "chooseAnOperatorOfThisWorkspaceToOwn": "Elija un operador de este espacio de trabajo como responsable de la corrección.",
   "thisReviewWasAlreadySentWithOtherDetails": "Esta revisión ya se envió con otros datos. Cierre el panel y vuelva a registrarla.",

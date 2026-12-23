@@ -1424,7 +1424,6 @@
   "saveInterval": "Save interval",
   "reviewEvery": "Review every",
   "leaveEmptyToSetEachReviewDateManually": "Leave empty to set each review date manually.",
-  "theControlChangedSinceYouOpenedItReload": "The control changed since you opened it. Reload it and review the current revision.",
   "theControlIsAlreadyExcluded": "The control is already excluded.",
   "chooseAnOperatorOfThisWorkspaceToOwn": "Choose an operator of this workspace to own the fix.",
   "thisReviewWasAlreadySentWithOtherDetails": "This review was already sent with other details. Close the panel and record it again.",

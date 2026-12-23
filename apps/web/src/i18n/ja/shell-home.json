@@ -22,7 +22,8 @@
     "savedValue": "保存済みの値",
     "yourValue": "あなたの値",
     "inField": "下の項目で選択した内容",
-    "lastChangedBy": "最終変更者"
+    "lastChangedBy": "最終変更者",
+    "decideAgain": "開いた後に内容が変更されました。何も記録されていません。閉じて新しい内容を確認してから、もう一度判断してください。"
   },
   "nav": {
     "operator": "運用担当者",
@@ -564,6 +565,7 @@
     "noContactEmail": "連絡先メールアドレスなし",
     "memberDeactivated": "メンバー無効化済み",
     "channelNotSetUp": "チャネル未設定",
+    "memberCanNoLongerOpenIt": "メンバーが開けなくなったため",
     "raisedBeforeThisChannelWasSet": "チャネル設定前に発生",
     "addressNotAllowed": "許可されていないアドレス",
     "turnedOffByTheMember": "メンバーが無効化",
@@ -824,6 +826,8 @@
     "providerFailed_one": "チェック{{value}}件が不合格（{{provider}}）",
     "providerFailed_other": "チェック{{value}}件が不合格（{{provider}}）",
     "digest": "ワークスペースに期限間近または期限超過の項目が{{value}}件あります。",
+    "assigned": "{{value}}件の項目が割り当てられました",
+    "approvals": "{{value}} 件の承認を求められています",
     "updates_one": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。",
     "updates_other": "ワークスペースに期限間近または期限超過の項目が{{value}}件、更新が{{updates}}件あります。"
   },

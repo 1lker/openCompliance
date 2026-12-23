@@ -8,7 +8,10 @@ use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::{EvidenceRequest, EvidenceRequestResponse, assignee_eligibility, bind_actor, by_id};
+use super::{
+    EvidenceRequest, EvidenceRequestResponse, assignee_eligibility, bind_actor, by_id,
+    tell_assignee,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -133,6 +136,15 @@ pub async fn record(
         ControlActivity::EvidenceRequestReassigned,
     )
     .await?;
+    tell_assignee(
+        &mut tx,
+        &member.workspace_id,
+        Some(&member.member_id),
+        control_id,
+        request_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     let request = by_id(&mut tx, &member, control_id, request_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((

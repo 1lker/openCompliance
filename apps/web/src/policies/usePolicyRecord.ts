@@ -292,7 +292,8 @@ export function usePolicyRecord(
         setState({
           kind: "stale",
           id: current.policyId,
-          minimum: current.revision + Number(code === "revision_changed"),
+          // A reviewed draft can change in place, which keeps its revision number; every other write meets a newer one.
+          minimum: current.revision + Number(code === "revision_changed" && write.kind !== "review"),
           publication,
         });
       } else if (code === "independent_approver_required") {

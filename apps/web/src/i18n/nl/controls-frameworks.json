@@ -1424,7 +1424,6 @@
   "saveInterval": "Interval opslaan",
   "reviewEvery": "Beoordelingsinterval",
   "leaveEmptyToSetEachReviewDateManually": "Laat dit leeg om elke beoordelingsdatum handmatig in te stellen.",
-  "theControlChangedSinceYouOpenedItReload": "De maatregel is gewijzigd sinds je deze hebt geopend. Laad de maatregel opnieuw en beoordeel de huidige versie.",
   "theControlIsAlreadyExcluded": "De maatregel is al uitgesloten.",
   "chooseAnOperatorOfThisWorkspaceToOwn": "Kies een operator in deze werkruimte als eigenaar van de herstelactie.",
   "thisReviewWasAlreadySentWithOtherDetails": "Deze beoordeling is al met andere gegevens verstuurd. Sluit het paneel en leg de beoordeling opnieuw vast.",

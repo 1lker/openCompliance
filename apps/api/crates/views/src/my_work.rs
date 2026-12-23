@@ -859,6 +859,7 @@ pub(crate) fn queue_sql_for(
                          ELSE {dated_state} END AS state
              FROM items
              WHERE $20::text IS NULL OR strpos(lower(title), lower($20)) > 0
+                OR (kind='audit_request' AND strpos(lower(detail), lower($20)) > 0)
          ), collapsed AS (
              SELECT classified.*,1::bigint AS count FROM classified
              WHERE kind <> ALL (ARRAY[{grouped}]::text[])
@@ -950,6 +951,8 @@ pub struct DueItem {
     pub title: String,
     pub due_on: NaiveDate,
     pub overdue: bool,
+    /// Whether the title is a leaver's name.
+    pub leaver: bool,
 }
 
 /// The first page of a member's overdue and due soon work, and how many items did not fit.
@@ -977,6 +980,7 @@ impl DueWork {
                     title: item.title,
                     due_on: item.due_on?,
                     overdue,
+                    leaver: item.kind == WorkKind::OffboardingOverdue,
                 })
             }));
         }
