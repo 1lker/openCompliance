@@ -38939,7 +38939,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one already linked to the current revision as a check is left out",
+            "description": "The control's own tests with today's result, and its health read with them. A test with no result to count is only numbered, and one whose result a check linked to the current revision already gives is left out",
             "content": {
               "application/json": {
                 "schema": {
@@ -120630,7 +120630,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/RepositoryOutOfScope",
-                "description": "Since when the check's repository is out of scope by a member's decision, or its subscription\nor project is no longer read. Its result then counts nowhere."
+                "description": "Since when the check's repository is out of scope by a member's decision, or its subscription,\nproject, email domain or account is no longer read. Its result then counts nowhere."
               },
               {
                 "type": "null"
@@ -142646,6 +142646,7 @@
           "prowler_source_unavailable",
           "prowler_storage_unavailable",
           "prowler_suggestion_invalid",
+          "pull_request_not_found",
           "qualys_vmdr_run_in_progress",
           "questionnaire_completed",
           "questionnaire_file_unreadable",
@@ -174669,7 +174670,8 @@
           "running",
           "scopes",
           "latestRun",
-          "roster"
+          "roster",
+          "knownLogins"
         ],
         "properties": {
           "access": {
@@ -174685,6 +174687,13 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "knownLogins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OktaKnownLogin"
+            },
+            "description": "Logins earlier runs read, for the accounts the latest run lists without one."
           },
           "latestRun": {
             "oneOf": [
@@ -174802,6 +174811,22 @@
           }
         },
         "additionalProperties": false
+      },
+      "OktaKnownLogin": {
+        "type": "object",
+        "description": "The login an account had when an earlier run read it.",
+        "required": [
+          "userId",
+          "login"
+        ],
+        "properties": {
+          "login": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        }
       },
       "OktaMfaPart": {
         "type": "object",
@@ -196743,7 +196768,7 @@
       },
       "RepositoryOutOfScope": {
         "type": "object",
-        "description": "What keeps a repository out of scope: a member's decision. Without one, a cloud connector no longer\nreads the subscription or project.",
+        "description": "What keeps a repository out of scope: a member's decision. Without one, the subscription, project,\nemail domain or account is no longer read.",
         "required": [
           "since",
           "decidedBy"
@@ -214304,7 +214329,7 @@
           },
           "lapsed": {
             "type": "boolean",
-            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope or its subscription or project is no longer read. It counts under no result."
+            "description": "Present and true when the result no longer counts: it passed and is too old or its source was\ndisconnected, turned off or set up again since, or, whatever it says, its repository was taken\nout of scope or its subscription, project, email domain or account is no\nlonger read. It counts under no result."
           },
           "lastCompleteRunAt": {
             "type": [

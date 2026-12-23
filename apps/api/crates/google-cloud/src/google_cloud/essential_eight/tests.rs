@@ -731,25 +731,33 @@ async fn malformed_provider_resource_paths_are_rejected_and_never_fetched() {
         UNSUPPORTED_ONLINE_SERVICE_RUNTIMES,
         CoverageReason::SourceUnavailable
     ));
-    // A VM whose inventory names no operating system may run Windows.
-    let inventories = ["1001", "1002"].map(|vm| {
-        json!({
-            "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/{vm}/inventory"),
-            "updateTime": now().to_rfc3339(),
-            "items": {}
-        })
-    });
-    source.set(
-        format!(
-            "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
-        ),
-        Ok(json!({ "inventories": inventories })),
-    );
-    let unstated = run_with(&source, project(), &full_parameters()).await;
-    assert_eq!(
-        result_of(&unstated, OSCONFIG_WINDOWS_INVENTORY).outcome(),
-        Outcome::InsufficientEvidence
-    );
+    // A VM whose inventory names no operating system may run Windows, and the inventory of a
+    // Windows VM does not list Windows features.
+    for os_info in [
+        Value::Null,
+        json!({ "shortName": "windows", "longName": "Microsoft Windows Server 2022", "version": "2022" }),
+    ] {
+        let inventories = ["1001", "1002"].map(|vm| {
+            json!({
+                "name": format!("projects/{PROJECT}/locations/{ZONE}/instances/{vm}/inventory"),
+                "osInfo": os_info,
+                "updateTime": now().to_rfc3339(),
+                "items": {}
+            })
+        });
+        source.set(
+            format!(
+                "{OS_CONFIG}/projects/{PROJECT}/locations/{ZONE}/instances/-/inventories?view=FULL"
+            ),
+            Ok(json!({ "inventories": inventories })),
+        );
+        let undecided = run_with(&source, project(), &full_parameters()).await;
+        assert_eq!(
+            result_of(&undecided, OSCONFIG_WINDOWS_INVENTORY).outcome(),
+            Outcome::InsufficientEvidence,
+            "{os_info}"
+        );
+    }
     assert!(!source.sent().iter().any(|req| {
         req.url().contains("other-proj")
             || req.url().contains("..")

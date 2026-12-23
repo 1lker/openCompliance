@@ -501,12 +501,6 @@ impl PagerdutyClient {
         })
     }
 
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
-        self.backoff_unit = unit;
-        self
-    }
-
     /// Obtains an OAuth 2.0 bearer token for the specified scopes.
     pub async fn oauth_token(
         &self,

@@ -37,7 +37,7 @@ import type {
   RedactionSummary,
 } from "./types";
 
-function RedactionDetailsBlock({ redaction }: { redaction: RedactionSummary }) {
+export function RedactionDetailsBlock({ redaction }: { redaction: RedactionSummary }) {
   const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Facts placement="stack" aria-label={auditT("redactedCopyDetails")}>

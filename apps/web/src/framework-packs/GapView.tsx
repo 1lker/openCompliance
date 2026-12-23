@@ -37,10 +37,10 @@ import {
   type RequirementFacetKey,
 } from "./requirementDetails";
 import { formatPackEdition, OriginLabel, packHref, packSearch, parseGapFilter, type GapFilter, type PackSearchFilters } from "./pack-display";
-import { packKey, readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
+import { packKey, readGaps, type FrameworkReadiness, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource } from "./useFrameworkPacks";
 import { invalidatePackReads, readinessQuery } from "./queries";
-import { EvidencePeriods, MissingList, MissingListSkeleton, ReadinessSummary, type MissingPart } from "./Readiness";
+import { EvidencePeriods, MissingList, MissingListSkeleton, ReadinessSummary, policyReason, type MissingPart } from "./Readiness";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { DocumentsNotCollectedText } from "../ui/status/DocumentsNotCollectedText";
 import { FreshnessText } from "../ui/status/FreshnessText";
@@ -103,13 +103,17 @@ function withSectionAndPeek(rawSearch: string, section?: string, peekControlId?:
   return `?${next}`;
 }
 
-type NotMetReason = "evidenceNotDefined" | "checkFailing" | "missingDocs" | "noCurrentEvidence" | "policyNotInForce";
+type PolicyGaps = FrameworkReadiness["policies"]["missing"];
+/** No reason to tell a missing policy from one not in force: today's readiness is not read, or not yet. */
+const NO_POLICY_GAPS: PolicyGaps = [];
+
+type NotMetReason = "evidenceNotDefined" | "checkFailing" | "missingDocs" | "noCurrentEvidence" | ReturnType<typeof policyReason>;
 
 /**
  * What keeps a requirement with applicable controls from being met. The server holds it back for its controls' evidence
- * and checks, or for a policy that is not in force: with every control in order, it waits for a policy.
+ * and checks, or for a policy: with every control in order, it waits for one to be linked or put in force.
  */
-function notMetReason({ controls }: Requirement): NotMetReason | null {
+function notMetReason({ identifier, controls }: Requirement, policyGaps: PolicyGaps): NotMetReason | null {
   const applicable = controls.filter((control) => control.applicability !== "excluded");
   if (applicable.length === 0) return null;
   if (applicable.some((control) => control.evidence?.evidenceNotDefined)) return "evidenceNotDefined";
@@ -121,12 +125,18 @@ function notMetReason({ controls }: Requirement): NotMetReason | null {
   if (applicable.some((control) => control.evidence?.freshness.state === "never_provided" || control.evidence?.freshness.state === "stale")) {
     return "noCurrentEvidence";
   }
-  return applicable.every((control) => control.evidence) ? "policyNotInForce" : null;
+  return applicable.every((control) => control.evidence) ? policyReason(policyGaps, identifier) : null;
+}
+
+/** The reason for the panel's state, only when it is a policy: the panel's controls all read as in order then. */
+function panelNotMetDetail(requirement: Requirement, policyGaps: PolicyGaps): string | undefined {
+  const reason = notMetReason(requirement, policyGaps);
+  return reason === "noPolicyLinked" || reason === "policyNotInForce" ? translate(reason) : undefined;
 }
 
 /** Concise blocker hint beside `Not met` on a requirement tree row. */
-function treeNotMetDetail(requirement: Requirement): string {
-  const reason = notMetReason(requirement);
+function treeNotMetDetail(requirement: Requirement, policyGaps: PolicyGaps): string {
+  const reason = notMetReason(requirement, policyGaps);
   const count = requirement.controls.length;
   return reason ? translate(reason) : translate("controlCount", { count, value: formatInlineCount(count) });
 }
@@ -185,7 +195,7 @@ function requirementAncestors(requirements: Requirement[], selected: Requirement
 }
 
 /** Below 768 px a judged requirement shows only its readiness; its mapped controls are one tap away. */
-function buildTree(requirements: Requirement[], keep: Set<string>, selected: string | null, open: (id: string) => void, narrow: boolean) {
+function buildTree(requirements: Requirement[], keep: Set<string>, selected: string | null, open: (id: string) => void, narrow: boolean, policyGaps: PolicyGaps) {
   const children = new Map<string | null, Requirement[]>();
   for (const requirement of requirements) {
     if (!keep.has(requirement.identifier)) continue;
@@ -205,7 +215,7 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
             state={requirement.readiness}
             detail={narrow ? undefined : (
               <Text as="span" hasTabularNumbers>
-                {requirement.readiness === "not_met" ? treeNotMetDetail(requirement) : controlCountLabel}
+                {requirement.readiness === "not_met" ? treeNotMetDetail(requirement, policyGaps) : controlCountLabel}
               </Text>
             )}
           />
@@ -537,7 +547,9 @@ export default function GapView({ access, pack, requirement, missing, period, se
     return () => cancelAnimationFrame(frame);
   }, [detailShown, selectedId, gaps.status]);
 
-  const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow), [requirements, keep, selectedId, open, narrow, t]);
+  // The tree is judged today, so a closed audit period's readiness says nothing about it.
+  const policyGaps = (period === null && !readiness.isPlaceholderData && readiness.data?.readiness.policies.missing) || NO_POLICY_GAPS;
+  const tree = useMemo(() => buildTree(requirements, keep, selectedId, open, narrow, policyGaps), [requirements, keep, selectedId, open, narrow, policyGaps, t]);
   useRecordTitle(gaps.notFound ? t("frameworkNotFound") : view && [selected ? `${selected.identifier} ${selected.title}` : sectionTitle, packListName(view.pack)]
     .filter(Boolean).join(" · "));
 
@@ -865,8 +877,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
         status={selected?.readiness && (
           <ReadinessText
             state={selected.readiness}
-            // The panel's controls all read as in order then, so the state names the policy.
-            detail={selected.readiness === "not_met" && notMetReason(selected) === "policyNotInForce" ? t("policyNotInForce") : undefined}
+            detail={selected.readiness === "not_met" ? panelNotMetDetail(selected, policyGaps) : undefined}
           />
         )}
         focusKey={selectedId}

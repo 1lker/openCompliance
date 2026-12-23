@@ -43,6 +43,7 @@ import { installWorkspaceScrollRestoration } from "./scrollRestoration";
 import { embeddedHref, embeddedParent } from "./embedded";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
 import { START_SCREEN_LOADERS } from "./startScreens";
+import { leaveFailureToScreen } from "../shared/newVersion";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
 
 /** The verified session access the routes check before they load; the workspace shell keeps it current. */
@@ -71,6 +72,7 @@ function guardView(view: WorkspaceView) {
  */
 function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
   return () => load().catch((cause: unknown) => {
+    leaveFailureToScreen(cause);
     throw new ScreenLoadError(view, cause);
   });
 }
@@ -205,7 +207,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "afterResult", "renew", "propose", "section", "document",
       "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification",
-      "scope", "runs"),
+      "scope", "runs", "engagement", "digest"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({
