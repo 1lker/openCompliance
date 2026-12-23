@@ -13,7 +13,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, Datelike, TimeDelta, Utc};
 use futures_util::future::join_all;
 use open_compliance_email_domain::{
     email_domain::records::domain_valid,
@@ -116,7 +116,13 @@ pub(crate) fn summary_sql(vendor: &str) -> String {
     let met = |signal: &str, expiry: &str| {
         format!(
             "COALESCE(bool_and(COALESCE(d.signals->'{signal}'->>'state'='met'
-                AND COALESCE((d.signals->'{signal}'->>'{expiry}')::timestamptz>statement_timestamp(),true),false)),false)::int"
+                AND CASE
+                    WHEN d.signals->'{signal}'->>'{expiry}' IS NULL THEN true
+                    -- A year past 9999 is stored with a sign, which a timestamp cannot read.
+                    WHEN d.signals->'{signal}'->>'{expiry}' LIKE '+%' THEN true
+                    WHEN d.signals->'{signal}'->>'{expiry}' ~ '^(-|0000)' THEN false
+                    ELSE (d.signals->'{signal}'->>'{expiry}')::timestamptz>statement_timestamp()
+                END,false)),false)::int"
         )
     };
     format!(
@@ -174,6 +180,9 @@ fn expire(signals: &mut DomainSignals, now: DateTime<Utc>) {
     if signals.security_txt.state == SignalState::Met && expired(signals.security_txt.expires_at) {
         signals.security_txt.state = SignalState::NotMet;
     }
+    // A row stored before the parser refused it may hold a year no screen can show.
+    let shown = |at: &DateTime<Utc>| at.year() <= 9999;
+    signals.security_txt.expires_at = signals.security_txt.expires_at.filter(shown);
 }
 
 fn bind_session(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppError> {

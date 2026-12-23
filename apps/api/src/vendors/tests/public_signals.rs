@@ -203,6 +203,18 @@ async fn a_review_is_recorded_with_the_stored_read_when_a_domain_does_not_answer
     .execute(&s.fx.pool)
     .await
     .unwrap();
+    // A row stored with a year past 9999 still lists: the whole register reads this column.
+    sqlx::query(
+        "UPDATE vendor_signal_domains SET signals = jsonb_set(
+             signals, '{securityTxt,expiresAt}', '\"+10000-01-01T00:59:59Z\"')
+         WHERE workspace_id = $1 AND domain = 'silent.example'",
+    )
+    .bind(&s.fx.workspace)
+    .execute(&s.fx.pool)
+    .await
+    .unwrap();
+    let (status, register) = call(&s.app, VENDORS, Some(&s.fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{register}");
     let (_, listed) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
     assert_eq!(listed["summary"]["met"], 1, "{listed}");
     assert_eq!(

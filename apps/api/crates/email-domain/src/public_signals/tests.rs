@@ -104,6 +104,11 @@ fn reads_a_signed_security_txt_and_ignores_its_armour_and_comments() {
             expires: Some(Utc.with_ymd_and_hms(2027, 6, 30, 23, 0, 0).unwrap()),
         }
     );
+    // A date the database could not read back is no expiry at all.
+    assert_eq!(
+        security_txt::parse("Expires: 9999-12-31T23:59:59-01:00").expires,
+        None
+    );
     super::website::website_findings_keep_provenance_and_exclude_untrusted_targets();
     super::breaches::notices_keep_only_real_breaches_of_the_asked_domain();
 }

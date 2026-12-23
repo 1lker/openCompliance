@@ -1834,11 +1834,9 @@ fn assess_sla_from_monitored(
                     "medium" => open_medium = open_medium.saturating_add(1),
                     "low" => open_low = open_low.saturating_add(1),
                     "info" => open_info = open_info.saturating_add(1),
-                    // It may be critical or high, so the result cannot pass.
-                    _ if !issue.ignored => {
-                        unknown_severity_count = unknown_severity_count.saturating_add(1);
-                    }
-                    _ => {}
+                    // It may be critical or high, which count even when ignored in Snyk, so
+                    // the result cannot pass.
+                    _ => unknown_severity_count = unknown_severity_count.saturating_add(1),
                 }
                 if issue.ignored {
                     ignored_issues.push(IgnoredIssueRecord {

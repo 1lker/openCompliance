@@ -128,6 +128,8 @@ pub struct DetectionsListing {
     pub detections: Vec<QualysDetection>,
     pub host_scans: Vec<DetectionHostScan>,
     pub error: Option<SourceError>,
+    /// The host of each open detection whose type, status or severity this code does not know.
+    pub unread_hosts: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -378,6 +380,16 @@ enum ParsedDetection {
     Unreadable,
 }
 
+/// Whether an unreadable detection could be an open finding: a fixed, ignored or disabled one
+/// decides nothing.
+fn counts_as_open(detection_inner: &str) -> Result<bool, xml::XmlError> {
+    let fixed = xml::direct_text(detection_inner, "STATUS")?
+        .is_some_and(|status| status.trim().eq_ignore_ascii_case("fixed"));
+    let ignored = parse_xml_bool_flag(xml::direct_text(detection_inner, "IS_IGNORED")?);
+    let disabled = parse_xml_bool_flag(xml::direct_text(detection_inner, "IS_DISABLED")?);
+    Ok(!fixed && !ignored && !disabled)
+}
+
 fn parse_detection_element(
     host_id: &str,
     host_ip: &Option<String>,
@@ -509,14 +521,14 @@ fn parse_hosts_page(body: &[u8]) -> Result<ParsedHostsPage, SourceError> {
     })
 }
 
-struct ParsedDetectionsPage {
+pub(super) struct ParsedDetectionsPage {
     detections: Vec<QualysDetection>,
     host_scans: Vec<DetectionHostScan>,
     next_warning: NextWarning,
-    unreadable: bool,
+    pub(super) unread_hosts: Vec<String>,
 }
 
-fn parse_detections_page(body: &[u8]) -> Result<ParsedDetectionsPage, SourceError> {
+pub(super) fn parse_detections_page(body: &[u8]) -> Result<ParsedDetectionsPage, SourceError> {
     let text = std::str::from_utf8(body).map_err(|_| SourceError::Unavailable)?;
     let (root_name, root_inner) = xml::root_element(text).map_err(|_| SourceError::Unavailable)?;
     let inner = root_inner.ok_or(SourceError::Unavailable)?;
@@ -544,7 +556,7 @@ fn parse_detections_page(body: &[u8]) -> Result<ParsedDetectionsPage, SourceErro
 
     let mut detections = Vec::new();
     let mut host_scans = Vec::new();
-    let mut unreadable = false;
+    let mut unread_hosts = Vec::new();
 
     if let Some(host_list) = xml::optional_single_direct_child(response, "HOST_LIST")
         .map_err(|_| SourceError::Unavailable)?
@@ -609,7 +621,11 @@ fn parse_detections_page(body: &[u8]) -> Result<ParsedDetectionsPage, SourceErro
                     {
                         ParsedDetection::Detection(detection) => detections.push(*detection),
                         ParsedDetection::NotAVulnerability => {}
-                        ParsedDetection::Unreadable => unreadable = true,
+                        ParsedDetection::Unreadable => {
+                            if counts_as_open(det_inner).map_err(|_| SourceError::Unavailable)? {
+                                unread_hosts.push(host_id.clone());
+                            }
+                        }
                     }
                 }
             }
@@ -620,7 +636,7 @@ fn parse_detections_page(body: &[u8]) -> Result<ParsedDetectionsPage, SourceErro
         detections,
         host_scans,
         next_warning,
-        unreadable,
+        unread_hosts,
     })
 }
 
@@ -1128,6 +1144,7 @@ impl QualysClient {
                 return DetectionsListing {
                     detections: Vec::new(),
                     host_scans: Vec::new(),
+                    unread_hosts: Vec::new(),
                     error: Some(error),
                 };
             }
@@ -1137,7 +1154,7 @@ impl QualysClient {
         let mut host_scans = Vec::new();
         let mut visited_pages = BTreeSet::new();
         let mut pages_fetched = 0usize;
-        let mut unreadable = false;
+        let mut unread_hosts = Vec::new();
 
         loop {
             let page_key = canonical_page_key(&url);
@@ -1145,6 +1162,7 @@ impl QualysClient {
                 return DetectionsListing {
                     detections,
                     host_scans,
+                    unread_hosts,
                     error: Some(SourceError::PaginationGap),
                 };
             }
@@ -1158,6 +1176,7 @@ impl QualysClient {
                     return DetectionsListing {
                         detections,
                         host_scans,
+                        unread_hosts,
                         error: Some(error),
                     };
                 }
@@ -1174,12 +1193,13 @@ impl QualysClient {
                     return DetectionsListing {
                         detections,
                         host_scans,
+                        unread_hosts,
                         error: Some(classified),
                     };
                 }
             };
 
-            unreadable |= parsed.unreadable;
+            unread_hosts.extend(parsed.unread_hosts);
             detections.extend(parsed.detections);
             host_scans.extend(parsed.host_scans);
             pages_fetched += 1;
@@ -1189,13 +1209,15 @@ impl QualysClient {
                     return DetectionsListing {
                         detections,
                         host_scans,
-                        error: unreadable.then_some(SourceError::Unavailable),
+                        unread_hosts,
+                        error: None,
                     };
                 }
                 NextWarning::Empty => {
                     return DetectionsListing {
                         detections,
                         host_scans,
+                        unread_hosts,
                         error: Some(SourceError::PaginationGap),
                     };
                 }
@@ -1204,6 +1226,7 @@ impl QualysClient {
                         return DetectionsListing {
                             detections,
                             host_scans,
+                            unread_hosts,
                             error: Some(SourceError::PaginationGap),
                         };
                     }
@@ -1213,6 +1236,7 @@ impl QualysClient {
                             return DetectionsListing {
                                 detections,
                                 host_scans,
+                                unread_hosts,
                                 error: Some(error),
                             };
                         }

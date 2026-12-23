@@ -1563,6 +1563,18 @@ fn assess_sla_from_scanned(
     let mut missing_parameters = Vec::new();
     let primary_error = inputs.primary_error();
 
+    // An unread detection counts where its host is in scope, or names a host the inventory lacks.
+    let unread_count = inputs
+        .unread_detection_hosts
+        .iter()
+        .filter(|host| {
+            sla_overrides.is_empty()
+                || in_scope_host_ids.contains(host.as_str())
+                || !inputs.hosts.iter().any(|known| &known.id == *host)
+        })
+        .count();
+    let unread_count = u32::try_from(unread_count).unwrap_or(u32::MAX);
+
     let (outcome, reason) = if overdue_critical > 0 || overdue_high > 0 {
         // Proven SLA breaches ALWAYS fail, even when coverage is partial or hosts are stale.
         (
@@ -1581,6 +1593,13 @@ fn assess_sla_from_scanned(
             Outcome::InsufficientEvidence,
             format!(
                 "{missing_first_found_count} open critical or high Qualys VMDR finding(s) lack a FIRST_FOUND_DATETIME timestamp, so remediation age cannot be proven."
+            ),
+        )
+    } else if unread_count > 0 {
+        (
+            Outcome::InsufficientEvidence,
+            format!(
+                "{unread_count} open Qualys VMDR detection(s) state a type, status or severity this check does not know."
             ),
         )
     } else if scanned_for_sla.outcome != Outcome::Passed {
@@ -1662,6 +1681,7 @@ fn assess_sla_from_scanned(
         oldest_open_critical_at,
         open_high,
         oldest_open_high_at,
+        unread_count,
     };
 
     let assessment = SlaAssessment {
@@ -1733,6 +1753,8 @@ pub fn reader_permission_granted(inputs: &Inputs, failure: Option<Failure>) -> O
 pub fn scan_complete_for_feed(inputs: &Inputs, failure: Option<Failure>) -> bool {
     failure.is_none()
         && inputs.all_listings_complete()
+        // An unread detection may be a finding the register holds: closing on it would be wrong.
+        && inputs.unread_detection_hosts.is_empty()
         && inputs.missing_permissions.is_empty()
         && !inputs.hosts.is_empty()
 }
@@ -1870,6 +1892,13 @@ struct SlaJudged {
     oldest_open_critical_at: Option<DateTime<Utc>>,
     open_high: u32,
     oldest_open_high_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    unread_count: u32,
+}
+
+/// Keeps a record with nothing unread identical to one made before the count existed.
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl SlaJudged {
@@ -1921,7 +1950,7 @@ impl SlaJudged {
         if critical_overdue || high_overdue {
             return Some(ContractOutcome::Failed);
         }
-        if self.missing_first_found_count > 0 {
+        if self.missing_first_found_count > 0 || self.unread_count > 0 {
             return Some(ContractOutcome::InsufficientEvidence);
         }
         if self.scanned.outcome(scan_window_days, observed_at)? != ContractOutcome::Passed {
