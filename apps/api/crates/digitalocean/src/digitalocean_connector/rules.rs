@@ -51,6 +51,9 @@ pub const TARGET_DEFAULT: &str = "digitalocean";
 /// IANA/DigitalOcean SSH port (22) and RDP port (3389) checked by Cloud Firewall admin-port rules.
 /// Source: https://docs.digitalocean.com/products/networking/firewalls/how-to/configure-rules/
 pub(crate) const SSH_PORT: u16 = 22;
+/// The ports browsers use for `http://` and `https://` addresses.
+pub(crate) const HTTP_PORT: u16 = 80;
+pub(crate) const HTTPS_PORT: u16 = 443;
 pub(crate) const RDP_PORT: u16 = 3389;
 
 /// DigitalOcean auto-applied tag on ephemeral DOKS worker Droplets.
