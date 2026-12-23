@@ -173,6 +173,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   reviewer, framework pack, ISO 27001 version, risk snapshots and vendors of an audit, and the systems of a change and
   of a privacy request. The approver of an impact assessment can be searched once the people have loaded, and the
   document field shows all documents again after a search is cleared.
+- Permission change: a member who is only an approver can now read the ISO 27001 Statement of Applicability and the
+  ISMS registers they approve, on **Frameworks**, and approve them there. They cannot change or export them, and
+  see no other framework page. Nobody else gains access.
 
 ## 0.2.0 (2026-12-23)
 

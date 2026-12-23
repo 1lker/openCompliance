@@ -1145,6 +1145,7 @@
   "clauseLiveMetrics": "Métricas en tiempo real de la cláusula {{clause}}",
   "clauseRecords": "Registros de la cláusula {{clause}}",
   "annexARegisters": "Registros del anexo A",
+  "ismsRegisters": "Registros del SGSI",
   "allGapKinds": "Todos los tipos de brechas",
   "gap": "Brecha",
   "reference": "Referencia",
