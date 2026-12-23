@@ -10,12 +10,9 @@ import {
   processingActivityRecordHref,
   viewSearchForLocation,
 } from "../routes/paths";
-import { sameAccess } from "../shared/access";
 import { ApiError } from "../shared/apiError";
 import { lacksViewCapability, reachesSection } from "./capabilities";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
-
-export { sameAccess };
 
 export const SETTINGS_SECTION_VIEWS = [
   "setup-check",

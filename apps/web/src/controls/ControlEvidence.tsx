@@ -22,7 +22,6 @@ import { usePinnedEvidenceReceipt } from "./usePinnedEvidenceReceipt";
 export default function ControlEvidence({
   access,
   control,
-  currentControlRevision,
   historicControlRevision,
   refreshToken,
   openLinkSignal = 0,
@@ -33,7 +32,6 @@ export default function ControlEvidence({
 }: {
   access: WorkspaceAccess;
   control: Control;
-  currentControlRevision?: number;
   historicControlRevision?: number;
   refreshToken?: number;
   openLinkSignal?: number;
@@ -65,7 +63,7 @@ export default function ControlEvidence({
   ), [vm.page?.links, control.revision]);
 
   const latestControlRevision = Math.max(
-    currentControlRevision ?? control.revision,
+    control.revision,
     control.revision,
     ...(vm.page?.links.map((item) => item.controlRevision) ?? []),
   );
