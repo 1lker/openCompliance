@@ -16,6 +16,7 @@ import {
   type GitlabConnectRequest,
   type GitlabConnectionDetails,
 } from "./transport";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export type GitlabConnectDrawerMode = "connect" | "reconnect" | "verify";
 
@@ -85,13 +86,6 @@ function GitlabConnectDrawerInner({
   const parsedWarning = parseOptionalWarningDays(warningDays);
   const parsedInterval = parseIntervalHours(intervalText);
 
-  const disabledReason = !urlValid
-    ? t("providers.gitlab.enterAValidGitLabOriginURLSuchAs")
-    : !parsedWarning.ok
-      ? t("providers.gitlab.tokenExpiryWarningMustBeAWholeNumber2", { v0: MAX_TOKEN_EXPIRY_WARNING_DAYS })
-      : scheduleEnabled && parsedInterval === null
-        ? intervalRuleText()
-        : undefined;
 
   const isDirty = trimmedBaseUrl !== initialBaseUrl.trim()
     || trimmedCaPem !== ""
@@ -115,7 +109,7 @@ function GitlabConnectDrawerInner({
 
   function handleSubmit() {
     setSubmitted(true);
-    if (busy || disabledReason || !parsedWarning.ok) return;
+    if (busy || !urlValid || !parsedWarning.ok || (scheduleEnabled && parsedInterval === null)) return;
     const request: GitlabConnectRequest = {
       ...(trimmedBaseUrl !== "" ? { baseUrl: trimmedBaseUrl } : {}),
       ...(trimmedCaPem !== "" ? { caCertPem: trimmedCaPem } : {}),
@@ -134,7 +128,6 @@ function GitlabConnectDrawerInner({
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={isDirty}
-      disabledReason={disabledReason}
       error={error || undefined}
       onSubmit={handleSubmit}
       onClose={onClose}
@@ -265,6 +258,7 @@ export function TokenExpiryWarningDialog({
   const [value, setValue] = useState(currentDays !== null ? String(currentDays) : "");
   const parsed = parseOptionalWarningDays(value);
 
+  const { showMissing, missingStatus } = useMissingInput(parsed.ok ? null : ["days", warningRuleText()]);
   return (
     <FormDialog
       isOpen
@@ -272,8 +266,7 @@ export function TokenExpiryWarningDialog({
       subtitle={t("providers.gitlab.surfaceAConnectionHealthWarningWhenTheGitLab")}
       submitLabel={t("providers.gitlab.saveThreshold")}
       isSubmitting={busy}
-      isSubmitDisabled={!parsed.ok}
-      disabledReason={!parsed.ok ? warningRuleText() : undefined}
+      onMissing={showMissing}
       error={error || undefined}
       onSubmit={() => {
         if (parsed.ok && !busy) onSave(parsed.value);
@@ -281,7 +274,7 @@ export function TokenExpiryWarningDialog({
       onClose={onClose}
     >
       <TextInput
-        label={t("providers.gitlab.warningThresholdDays")}
+        label={t("providers.gitlab.warningThresholdDays")} status={missingStatus("days")}
         isOptional
         type="text"
         inputMode="numeric"

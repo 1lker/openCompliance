@@ -34,7 +34,7 @@ import {
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { personName } from "../ui/Person";
 import { SortMenu } from "../ui/SortMenu";
-import { Pager } from "../ui/states";
+import { EmptyState as OcEmptyState, Pager } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canApproveChanges, canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
@@ -717,17 +717,15 @@ export default function ChangeRegisterView({
             actions={<Button label={t("changes.clearFilters")} variant="secondary" onClick={clearFilters} />}
           />
         ) : (
-          <EmptyState
-            isCompact
-            headingLevel={2}
-            title={t("changes.empty")}
-            description={canCreate
+          <OcEmptyState variant="first-use" keepsFilters headingLevel={2}
+            hint={canCreate
               ? t("changes.emptyHelp")
               : canApproveChanges(access) ? t("changes.approverEmptyHelp") : t("changes.auditEmptyHelp")}
-            actions={canCreate
-              ? <Button label={t("changes.newChange")} variant="secondary" onClick={() => setCreating(true)} />
-              : undefined}
-          />
+            action={canCreate
+              ? <Button data-create-action="true" data-command-id="create-change" label={t("changes.newChange")} variant="secondary" onClick={() => setCreating(true)} />
+              : undefined}>
+            {t("changes.empty")}
+          </OcEmptyState>
         )}
       </ContentStack>
     </Page>

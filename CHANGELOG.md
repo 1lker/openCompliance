@@ -369,8 +369,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
   embedded objects, data connections, links to other files or functions that fetch data is answered as before and
   exported as CSV. **Download email draft** attaches the answered file, and the CSV when something did not fit.
-  Workspaces that receive questionnaires through the Trust Center keep the visitor's workbook until it is declined or
-  the contact details are erased.
+  Workspaces that receive questionnaires through the Trust Center keep the visitor's file until it is declined or the
+  contact details are erased.
+- A PDF questionnaire with form fields can be uploaded too, in the app and through the Trust Center. Its fields are
+  read as questions, and **Download answered file** gives back the same PDF with the approved answers in them. A PDF
+  with scripts or a signature is answered as before and exported as CSV; one without form fields can't be read.
 - A test reads "Insufficient evidence" while a selected repository or project of GitHub, GitLab, Bitbucket or Azure
   DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
   Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
@@ -391,12 +394,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Workspace, AWS, Slack, Jira and the other connectors that read one account). Before, the last failures of the old one
   stayed on Tests, Home and the controls for good. The old account's results stop counting when the first run on the new
   one is stored, also when that run could not read everything; until then they stay. A custom test keeps its result.
-  Results of an old GitHub, GitLab, Bitbucket or Azure DevOps account and its repositories stay as before. After the
-  update the number of failed tests can go down, a control held back only by such a failure can read differently, and an
-  open task on one offers "Close by decision". Upgrade applies migration `0618_connector_accounts_left_behind`.
-- A person whose earlier certificate had already lapsed when a training was assigned gets the training's full time,
-  instead of being overdue the same day. A lapsed completion shows its date and can be withdrawn. Upgrade
-  applies migration `0624_training_due_from_assignment`.
+  After the update the number of failed tests can go down, a control held back only by such a failure can read
+  differently, and an open task on one offers "Close by decision". Upgrade applies migration
+  `0618_connector_accounts_left_behind`.
+- The same now holds for code hosts. When a GitLab, Bitbucket or Azure DevOps connection is moved to another host,
+  workspace or organization, no result of the old one counts, its repositories included; for GitHub, that starts when
+  the new account's repositories are listed, by a member or by the next scheduled run. A repository that a listing of
+  the same account leaves out keeps its results, because lost access looks the same. An Azure DevOps project list that
+  could not be read once holds its test back only until the list is read again. When an account, subscription, project,
+  domain or repository is read again and still fails, people are told again. The digest email says when a due task is
+  on a source nothing reads any more, so that it can be closed without proof. After the update the number of failed
+  tests can go down. Upgrade applies migration `0623_code_hosts_left_behind`.
 - Connector pages name what failed and say why. Cloudflare and Okta tests name failing members, zones and
   administrators by email or domain instead of their provider ID, and an Okta administrator the last run could not
   read keeps the login an earlier run saw, or shows its Okta ID. The Cloudflare zone tests say why an account without
@@ -447,6 +455,48 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - With text at 200% on a phone, lists, records, My work, Inbox, Home, Frameworks, Settings and the organisation chart no
   longer split words, cut names and dates, or scroll sideways. Owner filters show each person's initials. An AWS
   asset's history says "Marked as not seen", because the same event is written when its account is no longer read.
+- Keyboard and screen reader use: the focus no longer gets lost after you save an answer in a security questionnaire,
+  fill its answers, or switch between the password and the sign-in link, and first setup moves it to a missing name. A
+  screen reader hears the column name before each fact in a list, and which questionnaire fields are optional.
+- Files downloaded in Safari stay available while it asks whether to allow downloads from the site, also the private key
+  of a new GitHub App and the import templates for changes and vulnerabilities.
+- A new audit engagement for a period that already runs, or is over, no longer starts with a plan that is late: a
+  planning phase that would be over begins on the day the plan is made. A closed engagement no longer
+  says that its report is done, and marks dates it never reached as planned.
+- Only when nobody else may send it can the person who prepared an answer to an audit request send it themselves; a
+  member who has not signed in yet does not count. The audit team list gives a reviewer a new sign-in link, an
+  auditor's email address needs a complete domain, and a handoff package that is too large says what to do next.
+- The setup checklist on Home counts finished training and approved risk acceptances, once a workspace assigns training
+  or accepts a risk. A checklist that read complete can open again for them.
+- Closing the panel of a new GitHub App, or leaving it with **Install the App**, asks first until its
+  private key is saved to the connection or the person says they stored it. A click on **Download key** or **Copy key**
+  no longer counts as stored.
+- A cloud install's update removes the Open Compliance images that earlier updates replaced, except the last
+  one. A server that follows `main` with automatic updates kept all of them until its disk was full and the app
+  stopped.
+- The Activity log says more about each change. Reviews of a control and changes of a member's own notification choices
+  are recorded now, the review on the control's own Activity tab too. A row about a member names that member, and
+  shows the role, the name or the holder before and after where it was recorded. Turning AI assistant access on or
+  off, and creating, editing or completing a task, each has its own entry, and a task's entry opens the task. Events
+  from before the update keep the words they had. A link to one event opens it however many newer events there are.
+- A first setup no longer leaves the administrator without a way back in. Home and My work ask a member who came in
+  with a link, and has no password, passkey or connected sign-in provider, to set a password. The setup form
+  requires the work email that password belongs to, and the sign-in link page names the server command that gives the only administrator a
+  new code.
+- Connectors lists the tools chosen in the setup in an open group of their own, and a list with one group opens it.
+  The setup checklist asks for controls before the program scope and the applicability statement. Without a document
+  to choose, the document form opens on the upload.
+- The public demo prepares the work list Home shows when it starts, so Home no longer says "Could not load the queue"
+  on a small server.
+- The example workspace shows more: a security questionnaire that arrived as a customer's Excel file and is partly
+  answered, a Trust Center with the project's name, two documents about it and the status of SOC 2 (three parts),
+  ISO/IEC 27001 and GDPR, and two failing Google Workspace tests. An example that is already running gets them at its
+  next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
+- When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
+  before it reads the source again. It used to read it again every few minutes for as long as saving failed.
+- A person whose earlier certificate had already lapsed when a training was assigned gets the training's full time,
+  instead of being overdue the same day. A lapsed completion shows its date and can be withdrawn. Upgrade
+  applies migration `0624_training_due_from_assignment`.
 
 ## 0.2.0 (2026-12-23)
 

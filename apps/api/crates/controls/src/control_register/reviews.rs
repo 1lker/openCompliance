@@ -477,9 +477,17 @@ pub async fn record(
     .bind(&input.request_id)
     .bind(input.next_review_on.is_some())
     .bind(input.next_review_on.flatten())
-    .fetch_one(connection)
+    .fetch_one(&mut *connection)
     .await
     .map_err(|error| refuse_out_of_range(error, StatusCode::CONFLICT))?;
+    record_activity(
+        connection,
+        member,
+        id,
+        current,
+        ControlActivity::Reviewed(review_id),
+    )
+    .await?;
     Ok(Recorded {
         review_id,
         created: true,

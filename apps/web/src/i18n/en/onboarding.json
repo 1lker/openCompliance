@@ -105,6 +105,7 @@
     "administrator": "Administrator",
     "emailed": "Each person is emailed a sign-in link when you finish.",
     "links": "When you finish, you get a sign-in link for each person to pass on.",
+    "localLinks": "When you finish, you get a sign-in link for each person. The links open only on this computer until the server has an address others can reach.",
     "skipped_one": "{{count}} line has no usable email address and is left out.",
     "skipped_other": "{{count}} lines have no usable email address and are left out.",
     "skip": "Skip for now",

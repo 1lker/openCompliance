@@ -12,7 +12,7 @@ use crate::{
     connector_contract::{
         Outcome as ContractOutcome, Provider,
         github::pull_request_number_sql,
-        schedule::{FIRST_INTERVAL_HOURS, INTERVAL_HOURS, LEASE_SECONDS},
+        schedule::{FIRST_INTERVAL_HOURS, INTERVAL_HOURS, LEASE_SECONDS, may_claim},
         store::{CheckAlertSubject, check_failed_dedupe_key, emit_check_failed_if_eligible},
     },
     github_approval::{Outcome, RULE_VERSION},
@@ -224,20 +224,22 @@ pub async fn claim(
     workspace: &str,
     installation: NonZeroU64,
 ) -> Result<Option<Job>, sqlx::Error> {
-    let row: Option<(DateTime<Utc>, DateTime<Utc>, i64)> = sqlx::query_as(
-        "UPDATE github_check_schedules
+    let row: Option<(DateTime<Utc>, DateTime<Utc>, i64)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE github_check_schedules
          SET claim_fence = claim_fence + 1,
              lease_expires_at = statement_timestamp() + make_interval(secs => $3)
          WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND enabled
            AND next_due_at <= statement_timestamp()
-           AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
+           AND {}
          RETURNING start_at, next_due_at, claim_fence",
-    )
-    .bind(workspace)
-    .bind(installation.to_string())
-    .bind(f64::from(LEASE_SECONDS))
-    .fetch_optional(&mut **transaction)
-    .await?;
+            may_claim("lease_expires_at")
+        )))
+        .bind(workspace)
+        .bind(installation.to_string())
+        .bind(f64::from(LEASE_SECONDS))
+        .fetch_optional(&mut **transaction)
+        .await?;
     Ok(row.map(|(from, due_at, fence)| Job {
         workspace: workspace.to_owned(),
         installation_id: installation,
@@ -247,7 +249,7 @@ pub async fn claim(
     }))
 }
 
-/// Gives the next repository of a claimed job a full lease and run budget of its own.
+/// Gives the next repository of a claimed job, or its settings tests, a full lease of its own.
 /// False when the claim was lost.
 pub(crate) async fn renew_lease(
     transaction: &mut Transaction<'_, Postgres>,
@@ -815,7 +817,7 @@ mod tests {
             .unwrap();
         assert!(lock_claim(&mut tx, &initial).await.unwrap());
         tx.commit().await.unwrap();
-        sqlx::query("UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 second' WHERE workspace_id = $1")
+        sqlx::query("UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 hour' WHERE workspace_id = $1")
             .bind(&workspace)
             .execute(&pool)
             .await
@@ -1121,7 +1123,7 @@ mod tests {
 
         // Its lease runs out meanwhile; the claim takes the job over without waiting.
         sqlx::query(
-            "UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 second'
+            "UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 hour'
              WHERE workspace_id = $1",
         )
         .bind(&workspace)

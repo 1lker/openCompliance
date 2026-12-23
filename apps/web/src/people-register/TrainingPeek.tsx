@@ -46,6 +46,7 @@ import {
   type TrainingPersonStatus,
 } from "./transport";
 import { STALE_TIME } from "../shared/queryTiming";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Opened =
   | { kind: "record"; person: TrainingPersonStatus }
@@ -208,6 +209,11 @@ export default function TrainingPeek({
   const detail = query.data;
   const training = detail?.training;
 
+  const { showMissing, missingStatus } = useMissingInput(opened?.kind !== "record" ? null
+    : !completedOn ? ["day", t("trainingPeek.enterTheDayItWasCompleted")]
+      : reference.trim().length > TRAINING_REFERENCE_MAX
+        ? ["reference", t("trainingPeek.referenceLimit", { value: inlineCount(TRAINING_REFERENCE_MAX) })]
+        : fileProblem ? ["file", fileProblem] : null, opened);
   return (
     <>
       <PeekPanel
@@ -323,15 +329,12 @@ export default function TrainingPeek({
             submitLabel={t("trainingPeek.recordCompletion")}
             isSubmitting={record.isPending}
             isDirty={Boolean(reference.trim() || file)}
-            disabledReason={!completedOn ? t("trainingPeek.enterTheDayItWasCompleted")
-              : reference.trim().length > TRAINING_REFERENCE_MAX
-                ? t("trainingPeek.referenceLimit", { value: inlineCount(TRAINING_REFERENCE_MAX) })
-                : fileProblem ? t("trainingPeek.chooseASmallerFile") : undefined}
+            onMissing={showMissing}
             error={error || undefined}
           >
-            <DateField label={t("trainingPeek.completedOn")} value={completedOn} onChange={setCompletedOn} isDisabled={record.isPending} />
+            <DateField label={t("trainingPeek.completedOn")} status={missingStatus("day")} value={completedOn} onChange={setCompletedOn} isDisabled={record.isPending} />
             <TextInput
-              label={t("trainingPeek.reference")}
+              label={t("trainingPeek.reference")} status={missingStatus("reference")}
               isOptional
               labelTooltip={t("trainingPeek.referenceHint")}
               value={reference}
@@ -346,7 +349,7 @@ export default function TrainingPeek({
                 value={file}
                 onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)}
                 accept={acceptedFiles(limits)}
-                status={fileProblem ? { type: "error", message: fileProblem } : undefined}
+                status={missingStatus("file") ?? (fileProblem ? { type: "error", message: fileProblem } : undefined)}
                 isDisabled={record.isPending}
               />
             )}

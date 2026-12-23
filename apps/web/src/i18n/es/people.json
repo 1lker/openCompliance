@@ -184,7 +184,6 @@
     "withdrawItem": "La confirmación de {{name}} queda registrada pero deja de contar. El elemento se reabre.",
     "withdrawRemoval": "La confirmación de {{name}} queda registrada pero deja de contar. La retirada se reabre.",
     "auditSample": "Muestra de auditoría",
-    "chooseASmallerFile": "Seleccione un archivo que respete el límite de tamaño o retire el archivo.",
     "proof": "Prueba",
     "proofHint": "Captura de pantalla o exportación de la consola de administración del sistema de hasta {{size}}. Se guarda como documento de evidencia confidencial.",
     "proofRefused": "No se admite el tipo o el tamaño de este archivo. Seleccione otro archivo.",
@@ -334,6 +333,7 @@
     "ownChecklist": "No puede quitar su propia lista. Pídaselo a otra persona.",
     "dismissReason": "Motivo",
     "dismissReasonExample": "Lleva años aquí, se añadió por error",
+    "reasonNeeded": "Introduzca un motivo.",
     "trackOffHint": "El paso se cierra donde siga abierto. Esas listas muestran que usted lo quitó."
   },
   "managerDialog": {
@@ -782,7 +782,6 @@
     "proof": "Prueba",
     "proofHint": "Un certificado o un archivo exportado de la herramienta de formación de hasta {{size}}. Se guarda como documento de evidencia confidencial.",
     "proofTooLarge": "Este archivo supera los {{size}}.",
-    "chooseASmallerFile": "Seleccione un archivo más pequeño.",
     "proofRefused": "No se admite el tipo o el tamaño de este archivo. Seleccione otro archivo.",
     "proofTitle": "Formación completada: {{person}}, {{title}}",
     "activity": "Actividad",
@@ -1242,6 +1241,7 @@
     "worksHereHint": "Por ejemplo, alguien de baja. Volvemos a preguntar si la cuenta cambia.",
     "notAPerson": "No es una persona de esta empresa",
     "notAPersonHint": "Un buzón compartido, una cuenta de servicio o un invitado. Queda fuera de la lista.",
+    "chooseAnswer": "Seleccione una respuesta.",
     "lastDay": "Último día",
     "lastDayEach": "El último día de cada persona es el que ya consta, o el día en que se suspendió o eliminó su cuenta.",
     "reviewAccounts": "Revisar las cuentas",
