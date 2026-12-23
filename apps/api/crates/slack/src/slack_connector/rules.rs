@@ -303,6 +303,27 @@ impl Reading<'_> {
         member.active_person() && (member.privileged() || organization.contains(member.id.as_str()))
     }
 
+    /// Active members whose role Slack left out, so nobody can say whether they are an owner or
+    /// admin.
+    fn role_unstated(&self, organization: &HashSet<&str>) -> Vec<Observation> {
+        self.listing
+            .members
+            .iter()
+            .filter(|member| {
+                member.active_person()
+                    && member.role_unstated()
+                    && !organization.contains(member.id.as_str())
+            })
+            .map(|member| {
+                self.observation(
+                    member,
+                    "Role not stated",
+                    "Slack did not say whether they are an owner or admin.".to_owned(),
+                )
+            })
+            .collect()
+    }
+
     /// Two-factor state of every member `in_scope` selects. A member with 2FA on passes. On the
     /// Enterprise path a member who signs in through SSO passes where the operator confirmed
     /// that the identity provider enforces MFA, and a member with neither fails. Elsewhere a
@@ -315,6 +336,7 @@ impl Reading<'_> {
         subject: &str,
         admin_listings: &[Option<&AdminListing>],
         in_scope: impl Fn(&Member) -> bool,
+        scope_unstated: Vec<Observation>,
     ) -> CheckResult {
         let mut coverage = self.coverage();
         for listing in admin_listings.iter().flatten() {
@@ -324,7 +346,11 @@ impl Reading<'_> {
         }
         let admin = self.admin_facts();
         let mut observations: Vec<Observation> = self.plan_observation().into_iter().collect();
-        let mut settled = true;
+        let mut settled = scope_unstated.is_empty();
+        if !settled {
+            coverage = coverage.and(true, CoverageReason::NotStated);
+        }
+        observations.extend(scope_unstated);
         let mut failed = Vec::new();
         let mut counted = 0_usize;
         for member in self
@@ -431,15 +457,21 @@ impl Reading<'_> {
         let count = holders.len();
         let mut observations: Vec<Observation> = self.plan_observation().into_iter().collect();
         observations.extend(holders.iter().map(|member| {
-            let role = if member.is_primary_owner {
+            let role = if member.is_primary_owner == Some(true) {
                 "primary owner"
-            } else if member.is_owner {
+            } else if member.is_owner == Some(true) {
                 "owner"
             } else {
                 "admin"
             };
             self.observation(member, "Owner or admin", format!("{role}."))
         }));
+        let unstated = self.role_unstated(&organization);
+        let every_role_stated = unstated.is_empty();
+        if !every_role_stated {
+            coverage = coverage.and(true, CoverageReason::NotStated);
+        }
+        observations.extend(unstated);
         let evaluated = match parameters.max_owners_and_admins {
             None => {
                 let observed_any = coverage.state() != CoverageState::Unknown;
@@ -455,7 +487,11 @@ impl Reading<'_> {
                 Outcome::InsufficientEvidence
             }
             Some(limit) if usize::try_from(limit).is_ok_and(|limit| count <= limit) => {
-                Outcome::Passed
+                if every_role_stated {
+                    Outcome::Passed
+                } else {
+                    Outcome::InsufficientEvidence
+                }
             }
             Some(_) => Outcome::Failed,
         };
@@ -485,6 +521,7 @@ impl Reading<'_> {
                 "owners and admins",
                 &[self.admin, self.admins_and_owners],
                 |member| self.privileged(member, &organization),
+                self.role_unstated(&organization),
             ),
             self.two_factor(
                 MEMBERS_TWO_FACTOR,
@@ -492,6 +529,7 @@ impl Reading<'_> {
                 "members",
                 &[self.admin],
                 Member::active_person,
+                Vec::new(),
             ),
             self.owner_admin_count(parameters),
         ]

@@ -194,12 +194,13 @@ The AWS connector runs three IAM Identity Center access-governance checks throug
 
 **Instance visibility.** The checks evaluate every listed instance, including an organization instance visible to a delegated administrator and owned by the management account. An empty IAM role path in the administrator account does not change that evaluation.
 
-Only when every selected Region returns a complete, empty instance list can the checks report `not_applicable` for absence of Identity Center access. Either of these conditions must also hold:
+Only when every selected Region returns a complete, empty instance list can the checks report `not_applicable` for absence of Identity Center access. One of these conditions must also hold:
 
 - [DescribeOrganization](https://docs.aws.amazon.com/organizations/latest/APIReference/API_DescribeOrganization.html) returns `AWSOrganizationsNotInUseException`.
 - The organization management account ID differs from the connected account ID and [ListRoles](https://docs.aws.amazon.com/IAM/latest/APIReference/API_ListRoles.html) returns zero roles across all pages under `/aws-reserved/sso.amazonaws.com/`. This includes regional subpaths.
+- The organization management account ID differs from the connected account ID, AWS lists no instance for the account in any Region, and another connected account read the organization's instance in full in the same run. See [Member accounts of one organization](#several-accounts-in-one-workspace).
 
-With no visible instance, a role in the reserved path, a management account, or a denied or incomplete read leaves the result at `insufficient_evidence`. IAM user access is assessed separately.
+Unless that last condition holds, a role in the reserved path leaves the result at `insufficient_evidence`. With no visible instance, a management account or a denied or incomplete read always leaves the result at `insufficient_evidence`. IAM user access is assessed separately.
 
 **Required permissions (14 read-only actions).** AWS managed `SecurityAudit` already includes all 14 actions below, so existing `OpenComplianceReadOnly` roles using AWS-owned keys (the default for single-Region instances) require no redeployment and no KMS permissions. No write permissions and no credential or secret reads are required.
 
@@ -306,13 +307,19 @@ How results stay honest across accounts:
 - The connection is **Connected** only when every account was read in full. One account that refuses its role makes the connection need attention; it never hides behind the others.
 - A custom test on AWS data judges the resources of every account together. It is insufficient evidence while one account was not read whole, and names that account.
 - An access review of AWS lists the IAM users of every account, and does not start when one account cannot be read.
-- An added account is read at the next poll, even while the schedule is off.
+- An added account is read at the next poll, even while the schedule is off. Removing an account also reads the others again, because a result of theirs may have rested on it.
 
-**Remove account** in an account's row menu stops reading it. Its recorded evidence and history stay, its last results no longer count, its systems in **Assets** read **Not seen**, and an open task on one of its results can be closed without proof. The connection's own account is changed only in the AWS settings.
+**Remove account** in an account's row menu stops reading it. Its recorded evidence and history stay, its last results no longer count, its systems in **Assets** read **Not seen**, and an open task on one of its results can be closed without proof. The connection's own account is changed only in the AWS settings. Removing the whole AWS connection in the app removes the added accounts the same way: setting AWS up again reads only the account in its settings until you add the others again.
 
 [Test settings](#per-workspace-test-settings) and the password standard apply to every account of the workspace. A setting that names something in one account, such as `s3_backup_buckets`, is looked for in each of them. The [Prowler import](../connector-setup.md#import-a-prowler-report) still takes the reports of one account. Listing the accounts of an AWS Organization is not supported yet.
 
-Known limit with AWS IAM Identity Center: the three Identity Center tests cannot pass while an added member account is reached through the Identity Center of its organization. That account lists no instance of its own, so it reads as insufficient evidence, also when the management account is connected and was read in full. The advice on the page to connect the management account does not help then.
+Member accounts of one organization: people often reach a member account through the IAM Identity Center of its organization, and that account lists no instance of its own. Connect the management account or a delegated administrator too. The three Identity Center tests then do not apply to the member account in a run where all of this holds:
+
+- AWS answered that the member account has no instance, in the selected Regions and in every other Region ([`ListInstances`](https://docs.aws.amazon.com/singlesignon/latest/APIReference/API_ListInstances.html) with `RegionScope` set to `ALL_REGIONS`). An instance of its own in a Region that is not selected keeps the tests at insufficient evidence.
+- Another connected account read the instance that the organization's management account owns, with every permission set, assignment, user and group the tests judge.
+- `organizations:DescribeOrganization` gave both accounts the same organization ID. Names and settings are never used for this.
+
+In every other case the member account stays at insufficient evidence. This follows AWS's documentation and was not tried on a real organization yet: if AWS shows the member account the organization's own instance, that account is judged by what it can read, as before. The account that read the instance is judged as before, so an unapproved administrator or an active leaver there still fails the test.
 
 ## Local setup with an SSO or default profile
 

@@ -1220,7 +1220,7 @@ fn evaluate(inputs: &Inputs, parameters: &Parameters) -> (Assessment, JudgedInpu
     // 2. Empty 1Password user listing (e.g. 200 `{}`) -> InsufficientEvidence.
     let users = latest_by_id(&inputs.users, |user| &user.id);
     if users.is_empty() {
-        let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
+        let coverage = Coverage::interrupted(false, CoverageReason::NotStated);
         return (
             empty_assessment(inputs, coverage, roster_source, roster_complete),
             JudgedInputsV2::default(),

@@ -5,21 +5,26 @@ import { DEVICE_FILTERS, type DeviceFilter } from "./devicesTransport";
 import { SOURCE_VIEWS, type SourceView } from "./sourceTransport";
 import type { PeopleQuery, PeopleStatus } from "./transport";
 
-export type PeopleTab = "people" | "devices" | "org-chart" | "trainings" | "leavers" | "source";
+export type PeopleTab = "people" | "devices" | "org-chart" | "trainings" | "new-hires" | "leavers" | "source";
 
-const TABS: readonly PeopleTab[] = ["people", "devices", "org-chart", "trainings", "leavers", "source"];
+const TABS: readonly PeopleTab[] = ["people", "devices", "org-chart", "trainings", "new-hires", "leavers", "source"];
 
 export function isPeopleTab(value: string | null): value is PeopleTab {
   return TABS.includes(value as PeopleTab);
 }
 
-/** Which leavers the Leavers tab lists, by end date. */
+/** Which leavers the Leavers tab lists, by end date, or which new hires the New hires tab lists, by start date. */
 export type LeaverPeriod = "all" | "90d" | "12m" | "year" | "last_year";
 /** Which leavers the Leavers tab lists, by where their access removal stands. */
 export type LeaverStateFilter = "all" | "unresolved" | "overdue" | "late" | "open" | "on_time";
 
+/** Which new hires the New hires tab lists, by where their checklist stands. */
+export type NewHireStateFilter = "all" | "unfinished" | "overdue" | "completed" | "left";
+
 const PERIODS: readonly LeaverPeriod[] = ["all", "90d", "12m", "year", "last_year"];
 const LEAVER_STATES: readonly LeaverStateFilter[] = ["all", "unresolved", "overdue", "late", "open", "on_time"];
+
+const NEW_HIRE_STATES: readonly NewHireStateFilter[] = ["all", "unfinished", "overdue", "completed", "left"];
 
 export function isLeaverPeriod(value: string | null): value is LeaverPeriod {
   return PERIODS.includes(value as LeaverPeriod);
@@ -29,10 +34,14 @@ export function isLeaverState(value: string | null): value is LeaverStateFilter 
   return LEAVER_STATES.includes(value as LeaverStateFilter);
 }
 
+export function isNewHireState(value: string | null): value is NewHireStateFilter {
+  return NEW_HIRE_STATES.includes(value as NewHireStateFilter);
+}
+
 /**
  * The People page's URL state: the tab, the people filters and page, and the record open in the peek
  * (`?peek=<person id>` on People, `?peek=<provider>:<device id>` on Devices, `?peek=<training id>` on Trainings,
- * `?peek=<departure id>` on Leavers), the Devices tab's standing, the Leavers tab's period and state, and which of the
+ * `?peek=<new hire id>` on New hires, `?peek=<departure id>` on Leavers), the Devices tab's standing, the period and state of the New hires and Leavers tabs, and which of the
  * directory's accounts the Source tab lists (null: what needs an answer, else the people).
  */
 export type PeopleRoute = PeopleQuery & {
@@ -40,6 +49,7 @@ export type PeopleRoute = PeopleQuery & {
   peek: string | null;
   period: LeaverPeriod;
   leaverState: LeaverStateFilter;
+  newHireState: NewHireStateFilter;
   standing: DeviceFilter;
   accounts: SourceView | null;
 };
@@ -54,14 +64,15 @@ export function parsePeopleRoute(search: string): PeopleRoute {
   const peek = params.get("peek");
   const tab = params.get("tab");
   const period = params.get("period");
-  const leaverState = params.get("state");
+  const state = params.get("state");
   const standing = params.get("standing");
   const accounts = params.get("accounts");
   const parsedTab = isPeopleTab(tab) ? tab : "people";
   return {
     tab: parsedTab,
     period: isLeaverPeriod(period) ? period : "all",
-    leaverState: isLeaverState(leaverState) ? leaverState : "all",
+    leaverState: parsedTab === "leavers" && isLeaverState(state) ? state : "all",
+    newHireState: parsedTab === "new-hires" && isNewHireState(state) ? state : "all",
     standing: DEVICE_FILTERS.includes(standing as DeviceFilter) ? standing as DeviceFilter : "all",
     accounts: SOURCE_VIEWS.includes(accounts as SourceView) ? accounts as SourceView : null,
     q: (params.get("q") ?? "").slice(0, TITLE_MAX),
@@ -76,8 +87,9 @@ export function parsePeopleRoute(search: string): PeopleRoute {
 function params(next: Partial<PeopleRoute>): Record<string, string> {
   const result: Record<string, string> = {};
   if (next.tab && next.tab !== "people") result.tab = next.tab;
-  if (next.tab === "leavers" && next.period && next.period !== "all") result.period = next.period;
+  if ((next.tab === "leavers" || next.tab === "new-hires") && next.period && next.period !== "all") result.period = next.period;
   if (next.tab === "leavers" && next.leaverState && next.leaverState !== "all") result.state = next.leaverState;
+  if (next.tab === "new-hires" && next.newHireState && next.newHireState !== "all") result.state = next.newHireState;
   if (next.tab === "devices" && next.standing && next.standing !== "all") result.standing = next.standing;
   if (next.tab === "source" && next.accounts) result.accounts = next.accounts;
   if (next.q?.trim()) result.q = next.q.trim();

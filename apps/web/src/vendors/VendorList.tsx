@@ -5,7 +5,7 @@ import type { SelectAllState } from "../ui/layout/useBulkSelection";
 import { useTranslation } from "react-i18next";
 import { PersonCell } from "../ui/layout/RowFacts";
 import { LevelMark } from "../ui/status/LevelMark";
-import { formatInlineCount, signalCount } from "./labels";
+import { formatInlineCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -59,7 +59,7 @@ import {
   type VendorSort,
 } from "./transport";
 import type { Loaded } from "./useVendors";
-import { CertificateFact, ReviewFact, VendorStatusText } from "./VendorFacts";
+import { CertificateFact, ReviewFact, SignalFact, VendorStatusText } from "./VendorFacts";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 /** A list change (search, filter, list or order) starts again on the first page. */
@@ -173,7 +173,7 @@ export function VendorList({
     { key: "owner", size: "person", content: <PersonCell person={vendor.owner} label={personInSentence(vendor.owner)} /> },
     { key: "review", size: "date", content: <ReviewFact vendor={vendor} inColumn /> },
     // A count of public facts, never a rating; vendors without a listed domain say nothing.
-    { key: "signals", size: "short", content: vendor.publicSignals ? signalCount(vendor.publicSignals) : undefined },
+    { key: "signals", size: "time", content: vendor.publicSignals ? <SignalFact summary={vendor.publicSignals} /> : undefined },
     // A row names a certificate only when there is one; "No certificate" on every row says nothing the peek does not.
     ...(showCertificate ? [{ key: "certificate", size: "time" as const, content: rowCertificate(vendor) }] : []),
     // A place for comments only while a row of the list has one, so no register carries an empty column.
@@ -198,7 +198,7 @@ export function VendorList({
               shown("owner") && personInSentence(vendor.owner),
               shown("tier") && (vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier")),
               // A count of public facts, never a rating; vendors without a listed domain say nothing.
-              shown("signals") && vendor.publicSignals ? signalCount(vendor.publicSignals) : false,
+              shown("signals") && vendor.publicSignals ? <SignalFact key="signals" summary={vendor.publicSignals} /> : false,
             ]}
           />
         )}

@@ -52,7 +52,8 @@ type RecordTitle =
   | "iso27001SoaTitle"
   | "riskSnapshotTitle"
   | "riskTreatmentItemTitle"
-  | "ismsObjectiveTitle";
+  | "ismsObjectiveTitle"
+  | "newHireName";
 type TestSettingDetail = "testRuleId" | "testTitle" | "testSetting" | "testSettingLabel" | "testSettingBefore" | "testSettingAfter";
 type DueDateChange = "previousDueOn" | "dueOn" | "dueChangeReason" | "evidenceRequestPrompt";
 type ScopeFirstDayChange =
@@ -129,6 +130,9 @@ export type ActivityEvent = Omit<
   | "retentionDueAt"
   | "lifecycleEvent"
   | "restoreDrill"
+  | "personChange"
+  | "programRecord"
+  | "accessReviewId"
   | "responsibility"
   | "signInThrottle"
   | "disclosureAcknowledgement"
@@ -201,6 +205,7 @@ export type ActivityEvent = Omit<
   riskSnapshotTitle: string | null;
   riskTreatmentItemTitle: string | null;
   ismsObjectiveTitle: string | null;
+  newHireName: string | null;
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
   serviceGrant?: string | null;
@@ -245,6 +250,10 @@ export type ActivityEvent = Omit<
   signInThrottle: SignInThrottleDetail | null;
   /** Restore drill details for `restore_drill_recorded`. */
   restoreDrill: RestoreDrillDetail | null;
+  /** What a correction changed about a person added by hand; the name and values only for readers of People. */
+  personChange: components["schemas"]["PersonChange"] | null;
+  /** The framework or person a program change is about; a person is named only for readers of People. */
+  programRecord: components["schemas"]["ProgramRecord"] | null;
   /** The responsibility and its holders for `program_responsibility_holder_changed`. */
   responsibility: ResponsibilityChangeDetail | null;
   /** Explicit non-public disclosure acknowledgement for `trust_center_document_published` or version-switching `trust_center_document_updated`. */
@@ -265,6 +274,8 @@ export type ActivityEvent = Omit<
   nonconformityTitle: string | null;
   /** A scope entry first-day correction: the entry, its previous and corrected first days, and the reason given. */
   scopeEntryId: string | null;
+  /** The access review the event is about. */
+  accessReviewId: string | null;
   scopeEntryName: string | null;
   previousInScopeFrom: string | null;
   inScopeFrom: string | null;
@@ -429,6 +440,10 @@ export const reviewerEventKinds: ReadonlySet<string> = new Set(["audit_reviewer_
 export const exampleRoleSwitched = "example_role_switched";
 export const reportFileDownloaded = "external_report_file_downloaded";
 export const scopeFirstDayCorrected = "scope_entry_first_day_corrected";
+/** Every event about one scope entry; only the first day correction carries dates and a reason. */
+export const scopeEntryEvents: ReadonlySet<string> = new Set([
+  scopeFirstDayCorrected, "scope_entry_added", "scope_entry_revised", "scope_entry_retired", "scope_entry_reentered",
+]);
 
 export class ActivityScopeError extends Error {}
 
@@ -598,6 +613,7 @@ function decodeRecordTitles(
     riskSnapshotTitle,
     riskTreatmentItemTitle,
     ismsObjectiveTitle,
+    newHireName,
   }: Record<string, unknown>,
 ) {
   return {
@@ -611,6 +627,7 @@ function decodeRecordTitles(
     riskSnapshotTitle: optionalText(riskSnapshotTitle),
     riskTreatmentItemTitle: optionalText(riskTreatmentItemTitle),
     ismsObjectiveTitle: optionalText(ismsObjectiveTitle),
+    newHireName: optionalText(newHireName),
   };
 }
 
@@ -644,6 +661,38 @@ function decodeResponsibility({ responsibility }: Record<string, unknown>): Resp
     return decodePerson(value, value.id);
   };
   return { name: responsibility.name, holder: person(responsibility.holder), previousHolder: person(responsibility.previousHolder) };
+}
+
+function isPersonDetails(value: unknown): value is components["schemas"]["PersonDetails"] {
+  return isRecord(value) && isNonBlankString(value.displayName)
+    && (value.email === null || isNonBlankString(value.email))
+    && (value.department === null || isNonBlankString(value.department));
+}
+
+function isPersonDetail(value: unknown): value is components["schemas"]["PersonDetail"] {
+  return value === "displayName" || value === "email" || value === "department";
+}
+
+function decodeProgramRecord(value: unknown): components["schemas"]["ProgramRecord"] | null {
+  if (value === undefined || value === null) return null;
+  if (
+    !isRecord(value) || !isPositiveId(value.id) || !(value.displayName === null || isNonBlankString(value.displayName))
+    || !(value.previousName === null || isNonBlankString(value.previousName))
+    || !(value.currentName === null || isNonBlankString(value.currentName))
+  ) throw new Error("Invalid activity program record");
+  return { id: value.id, displayName: value.displayName, previousName: value.previousName, currentName: value.currentName };
+}
+
+function decodePersonChange(value: unknown): components["schemas"]["PersonChange"] | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value)) throw new Error("Invalid activity person change");
+  const { personId, displayName, changedFields, previous, new: current } = value;
+  if (
+    !isPositiveId(personId) || !(displayName === null || isNonBlankString(displayName))
+    || !Array.isArray(changedFields) || !changedFields.every(isPersonDetail)
+    || !(previous === null || isPersonDetails(previous)) || !(current === null || isPersonDetails(current))
+  ) throw new Error("Invalid activity person change");
+  return { personId, displayName, changedFields, previous, new: current };
 }
 
 function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreDrillDetail | null {
@@ -763,6 +812,7 @@ function decodeRecordComment(kind: string, { recordComment }: Record<string, unk
 
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
+  if (value.detailsUnreadable === true) throw new Error("Activity details the server could not read");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
   if (!isPositiveId(id) || !isTimestamp(recordedAt)
     || typeof kind !== "string" || !isActivityMemberId(memberId)
@@ -829,7 +879,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     throw new Error("Invalid activity lifecycle target");
   }
   const scopeFirstDay = decodeScopeFirstDayCorrection(kind, value);
-  if (kind === scopeFirstDayCorrected && otherTargets.some((target) => target !== null)) {
+  if (scopeEntryEvents.has(kind) && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity scope entry target");
   }
   const oktaRoster = decodeTimedRosterDecision(kind, "okta_roster_changed", {
@@ -880,6 +930,9 @@ function decodeEvent(value: unknown): ActivityEvent {
     lifecycleEvent: decodeLifecycleEvent(value.lifecycleEvent),
     signInThrottle: decodeSignInThrottle(kind, value),
     restoreDrill: decodeRestoreDrill(value),
+    personChange: decodePersonChange(value.personChange),
+    programRecord: decodeProgramRecord(value.programRecord),
+    accessReviewId: optionalPositiveId(value.accessReviewId),
     responsibility: decodeResponsibility(value),
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
@@ -892,7 +945,7 @@ function decodeEvent(value: unknown): ActivityEvent {
 const UNREADABLE_EVENT_KIND = "unreadable";
 
 /**
- * One event of a page. Details this version cannot read leave the event in its place with what was done, who did it and
+ * One event of a page. Details the server or this version cannot read leave the event in its place with what was done, who did it and
  * when, and the control it is about, so a single record never takes the whole page down or goes missing from a
  * control's activity. An event without a valid ID, time, kind, member or actor is still refused.
  */
@@ -987,8 +1040,8 @@ function decodeScopeFirstDayCorrection(
   if (dates.some((date) => date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
     throw new Error("Invalid activity detail");
   }
-  if (kind === scopeFirstDayCorrected) {
-    if (id === null) throw new Error("Invalid activity scope entry target");
+  if (scopeEntryEvents.has(kind)) {
+    if (id === null || (kind !== scopeFirstDayCorrected && (dates[0] !== null || dates[1] !== null || reason !== null))) throw new Error("Invalid activity scope entry target");
   } else if (id !== null || name !== null || dates[0] !== null || dates[1] !== null || reason !== null) {
     throw new Error("Invalid activity scope entry target");
   }

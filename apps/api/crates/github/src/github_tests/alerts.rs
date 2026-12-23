@@ -25,7 +25,7 @@ use super::{
 };
 use crate::{
     connector_contract::{
-        CheckResult, CoverageReason, Observation, Outcome, RuleIdentity, Target,
+        CheckResult, Observation, Outcome, RuleIdentity, Target,
         portable::{Judge, Judged},
     },
     test_settings::{self, Kind, Parameter, RuleParameters, Settings},
@@ -96,7 +96,7 @@ impl Family {
                 Err(gap) => Err(*gap),
                 Ok((Some(scanning), _)) if scanning == "enabled" => Ok(true),
                 Ok((Some(scanning), _)) if scanning == "disabled" => Ok(false),
-                Ok(_) => Err(Gap::because(CoverageReason::SourceUnavailable)),
+                Ok(_) => Err(Gap::not_stated("whether secret scanning is on")),
             },
         }
     }

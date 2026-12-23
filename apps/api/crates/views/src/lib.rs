@@ -32,6 +32,7 @@ pub mod test_catalog_view;
 pub mod test_owners;
 pub mod test_selection_routes;
 pub mod test_settings_routes;
+pub mod test_tickets;
 pub mod workspace_activity;
 pub mod workspace_usage;
 

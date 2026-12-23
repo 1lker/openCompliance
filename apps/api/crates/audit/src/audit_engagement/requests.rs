@@ -851,6 +851,27 @@ pub async fn list(
     }))
 }
 
+/// Refuses a day that has passed when the audit team asks for something by it. An operator also
+/// records requests that arrived another way, whose day may have passed.
+async fn require_date_to_come(
+    connection: &mut PgConnection,
+    member: &Member,
+    due_on: Option<NaiveDate>,
+) -> Result<(), AppError> {
+    let Some(due_on) = due_on.filter(|_| member.is_reviewer()) else {
+        return Ok(());
+    };
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if due_on < today {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests", operation_id = "createAuditEngagementRequest",
     params(("id" = String, Path, description = "Audit engagement ID")), request_body = NewAuditRequest,
@@ -884,6 +905,7 @@ pub async fn create(
     };
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
+    require_date_to_come(&mut tx, &member, input.auditor_due_on).await?;
     if let Some(control) = control_id {
         let pinned: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM audit_engagement_controls
@@ -1021,6 +1043,8 @@ pub async fn import(
         .filter(|index| !known.contains(&keys[*index]))
         .collect();
     let adding = i64::try_from(fresh.len()).unwrap_or(i64::MAX);
+    let earliest = fresh.iter().filter_map(|index| dues[*index]).min();
+    require_date_to_come(&mut tx, &member, earliest).await?;
     let last = require_room(&mut tx, &member, &engagement, adding).await?;
     for (offset, index) in fresh.iter().enumerate() {
         let number = last + 1 + i32::try_from(offset).unwrap_or(i32::MAX - last - 1);
@@ -1147,11 +1171,15 @@ pub async fn assign(
     Ok(Json(detail))
 }
 
+/// The same text from the same person right after itself, within this many seconds, is one message sent twice.
+const MESSAGE_RESEND_SECONDS: f64 = 120.0;
+
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests/{request_id}/messages", operation_id = "postAuditEngagementRequestMessage",
     params(("id" = String, Path, description = "Audit engagement ID"), ("request_id" = String, Path, description = "Request ID")),
     request_body = PostAuditRequestMessage,
     responses(
+        (status = 200, description = "The same message sent again within two minutes; nothing was added", body = AuditRequestDetail),
         (status = 201, description = "Message posted", body = AuditRequestDetail),
         (status = 400, description = "Invalid message", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
@@ -1177,6 +1205,33 @@ pub async fn post_message(
     team::require_changeable(&engagement)?;
     let locked = lock_request(&mut tx, &member, &engagement, &request_id).await?;
     let request = locked.id;
+    let thread = match input.thread {
+        AuditRequestThread::Internal => "internal",
+        AuditRequestThread::Shared => "shared",
+    };
+    // The request row is locked, so a repeat of a send whose answer got lost finds the first one.
+    let repeated: bool = sqlx::query_scalar(
+        "SELECT COALESCE((
+             SELECT last.author_member_id = $4 AND last.body = $5
+                    AND last.posted_at > statement_timestamp() - make_interval(secs => $6)
+             FROM audit_engagement_request_messages last
+             WHERE (last.workspace_id, last.request_id, last.thread) = ($1, $2, $3)
+             ORDER BY last.id DESC LIMIT 1), FALSE)",
+    )
+    .bind(&member.workspace_id)
+    .bind(request)
+    .bind(thread)
+    .bind(&member.member_id)
+    .bind(&body)
+    .bind(MESSAGE_RESEND_SECONDS)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if repeated {
+        let detail = load_detail(&mut tx, member, &engagement, &request.to_string()).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok((StatusCode::OK, Json(detail)));
+    }
     let message_id: i64 = sqlx::query_scalar(
         "INSERT INTO audit_engagement_request_messages
              (workspace_id, request_id, thread, body, author_member_id, author_role)
@@ -1185,10 +1240,7 @@ pub async fn post_message(
     )
     .bind(&member.workspace_id)
     .bind(request)
-    .bind(match input.thread {
-        AuditRequestThread::Internal => "internal",
-        AuditRequestThread::Shared => "shared",
-    })
+    .bind(thread)
     .bind(&body)
     .bind(&member.member_id)
     .bind(member.role)

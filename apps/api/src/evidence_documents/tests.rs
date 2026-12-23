@@ -366,6 +366,7 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
         for path in [
             format!("{DOCUMENTS}/{id}"),
             format!("{DOCUMENTS}/{id}/versions/1/download"),
+            format!("{DOCUMENTS}/{id}/uses"),
             DOCUMENTS.to_owned(),
         ] {
             let (status, body) = json_of(get(&app, &path, Some(cookie)).await).await;
@@ -392,7 +393,7 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
         assert_eq!(status, StatusCode::FORBIDDEN);
         assert_eq!(body["error"], "document_access_denied");
     }
-    assert_eq!(denied_events(&pool, &workspace).await, denied_before + 15);
+    assert_eq!(denied_events(&pool, &workspace).await, denied_before + 18);
     assert_eq!(
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM evidence_documents WHERE workspace_id=$1"
@@ -413,7 +414,7 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
         .fetch_one(&pool)
         .await
         .unwrap(),
-        9
+        12
     );
 
     // Another workspace's document is indistinguishable from a missing one.
@@ -422,6 +423,7 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
         for path in [
             format!("{DOCUMENTS}/{target}"),
             format!("{DOCUMENTS}/{target}/versions/1/download"),
+            format!("{DOCUMENTS}/{target}/uses"),
         ] {
             assert_eq!(
                 json_of(get(&app, &path, Some(cookie)).await).await,

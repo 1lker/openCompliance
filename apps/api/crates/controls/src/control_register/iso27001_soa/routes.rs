@@ -142,7 +142,7 @@ pub struct ApproveIso27001Soa {
     #[schema(minimum = 1)]
     expected_revision: i32,
     approval_note: Option<String>,
-    /// Required when the approver is the last draft editor; rejected when the approver is independent.
+    /// Required when the approver created or edited the draft; rejected when the approver is independent.
     #[serde(default)]
     single_operator: bool,
 }
@@ -670,6 +670,7 @@ pub async fn update(
     .await
     .map_err(errors::database_input)?;
 
+    store::record_draft_editor(&mut tx, &member, id).await?;
     record_event(&mut tx, &member, "iso27001_soa_draft_updated", id).await?;
 
     let version = read_header(&mut tx, &member.workspace_id, id).await?;
@@ -806,7 +807,7 @@ pub async fn approve(
         ));
     }
 
-    let own = current.updated_by_member_id == member.member_id;
+    let own = store::wrote_draft(&mut tx, &member, &current).await?;
     if own && !input.single_operator {
         return Err(forbidden(ErrorCode::IndependentApproverRequired));
     }

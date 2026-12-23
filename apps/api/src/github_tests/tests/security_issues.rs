@@ -964,7 +964,7 @@ async fn synthetic_github_handles_missing_permission_disabled_issues_410_401_and
         assert!(!github.requests.iter().any(|path| path.contains("/issues")));
     });
 
-    // HTTP 410 Gone on `/issues` yields SourceUnavailable with documented answer (not MissingPermission).
+    // HTTP 410 Gone on `/issues` yields NotInUse with documented answer (not MissingPermission).
     let gone = Synthetic::new(&EVERY);
     gone.with(|github| {
         github.has_issues = None;
@@ -979,7 +979,7 @@ async fn synthetic_github_handles_missing_permission_disabled_issues_410_401_and
     let Some(Err(gap)) = facts.security_issues else {
         panic!("expected 410 gap, got {:?}", facts.security_issues);
     };
-    assert_eq!(gap.reason, CoverageReason::SourceUnavailable);
+    assert_eq!(gap.reason, CoverageReason::NotInUse);
     assert!(gap.answer.is_some());
     assert_eq!(decided(Ok(&facts), &cfg), Outcome::InsufficientEvidence);
 

@@ -451,6 +451,22 @@
       "open": "Abierto",
       "overdue": "Fuera de plazo"
     },
+    "new_hire": {
+      "in_progress": "En curso",
+      "overdue": "Fuera de plazo",
+      "completed": "Completado",
+      "completed_late": "Completado tarde",
+      "left": "Baja antes de terminar"
+    },
+    "new_hire_step": {
+      "on_time": "Hecho",
+      "late": "Hecho tarde",
+      "open": "Abierto",
+      "overdue": "Fuera de plazo",
+      "left_open": "Sin hacer",
+      "not_required": "No requerido",
+      "done": "Hecho"
+    },
     "offboarding": {
       "on_time": "Retirado a tiempo",
       "late": "Retirado tarde",
@@ -514,5 +530,12 @@
       "docx": "Documento de Word",
       "pptx": "PowerPoint"
     }
+  },
+  "pdfCharacters": {
+    "title": "Faltan algunos caracteres en este PDF",
+    "description": "El PDF imprime una marca en lugar de cada carácter que no puede mostrar: {{characters}}",
+    "download": "Descargar de todos modos",
+    "refused": "El PDF no puede mostrar algunos caracteres. Sustitúyelos e inténtalo de nuevo: {{characters}}",
+    "nameRefused": "El PDF firmado no puede mostrar estos caracteres de tu nombre: {{characters}}. Escribe tu nombre en letras latinas."
   }
 }
