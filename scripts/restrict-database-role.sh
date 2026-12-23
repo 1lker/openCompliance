@@ -14,8 +14,9 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 compose() { docker compose ${options[@]+"${options[@]}"} "$@"; }
 options=("$@")
 
-compose ps --status running --services | grep -qx db || fail 'Start the bundled database first: docker compose up -d db'
-! compose ps --status running --services | grep -qx app || fail 'Stop the app first: docker compose stop app'
+running=$(compose ps --status running --services)
+grep -qx db <<<"$running" || fail 'Start the bundled database first: docker compose up -d db'
+! grep -qx app <<<"$running" || fail 'Stop the app first: docker compose stop app'
 
 # sql ROLE DATABASE, with the statements on standard input: all of them, or none.
 sql() { compose exec -T db psql -X -qAt --no-password -v ON_ERROR_STOP=1 --single-transaction -U "$1" -d "$2" -f -; }
