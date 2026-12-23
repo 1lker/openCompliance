@@ -46680,7 +46680,7 @@ export interface components {
             title: string;
         };
         /** @enum {string} */
-        SubscriptionLanguage: "en" | "tr";
+        SubscriptionLanguage: "en" | "tr" | "de" | "fr" | "es" | "it" | "pt-BR" | "nl" | "ja";
         SubscriptionToken: {
             token: string;
         };
