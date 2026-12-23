@@ -75,7 +75,11 @@ export default function EditFrameworksDialog({
     packIds: group.packIds,
     name: group.name,
     ...(entered[group.key] ?? { status: NONE, certificateId: NONE }),
+    proofEnded: form.read.frameworks.some((part) => group.packIds.includes(part.packId)
+      && published.some((doc) => doc.id === part.certificateId && doc.expired)),
   }));
+  /** An ended proof already took "Compliant" off the page; removing it may not bring the word back without one. */
+  const needsProof = (row: (typeof rows)[number]) => row.proofEnded && row.status === "compliant" && row.certificateId === NONE;
   const certificateOptions = [
     { value: NONE, label: t("framework.none") },
     ...published.map((doc) => ({ value: doc.id, label: doc.publicTitle })),
@@ -93,6 +97,8 @@ export default function EditFrameworksDialog({
       subtitle={t("framework.hint")}
       submitLabel={t("save")}
       isSubmitting={busy}
+      isSubmitDisabled={rows.some(needsProof)}
+      disabledReason={rows.some(needsProof) ? t("framework.proofNeeded") : undefined}
       error={error || form.error || undefined}
       onClose={onClose}
       onSubmit={() => {
@@ -115,6 +121,7 @@ export default function EditFrameworksDialog({
           statusOptions={statusOptions}
           certificateOptions={certificateOptions}
           busy={busy}
+          proofProblem={needsProof(row) ? t("framework.proofNeeded") : undefined}
           onStatus={(status) => update(row.key, { status })}
           onCertificate={(certificateId) => update(row.key, { certificateId })}
         />
@@ -130,6 +137,7 @@ function FrameworkFields({
   statusOptions,
   certificateOptions,
   busy,
+  proofProblem,
   onStatus,
   onCertificate,
 }: {
@@ -139,6 +147,7 @@ function FrameworkFields({
   statusOptions: { value: string; label: string }[];
   certificateOptions: { value: string; label: string }[];
   busy: boolean;
+  proofProblem?: string;
   onStatus: (value: string) => void;
   onCertificate: (value: string) => void;
 }) {
@@ -158,6 +167,7 @@ function FrameworkFields({
         value={certificateId}
         options={certificateOptions}
         isDisabled={busy || certificateOptions.length === 1}
+        status={proofProblem ? { type: "error", message: proofProblem } : undefined}
         onChange={(value) => onCertificate(value ?? NONE)}
       />
     </>

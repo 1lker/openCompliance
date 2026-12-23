@@ -183,6 +183,9 @@ function settingsFailureMessage(error: unknown): TrustCenterFailure {
   if (error instanceof ApiError && error.code === "invalid_request") {
     return { message: translate("failure.validate") };
   }
+  if (error instanceof ApiError && error.code === "framework_status_undecided") {
+    return { message: translate("framework.proofNeeded") };
+  }
   return { message: translate("failure.settings") };
 }
 
