@@ -69,6 +69,10 @@ fn signals(domain: &str) -> DomainSignals {
 }
 
 impl PublicSignalReader for Recorded {
+    fn is_public<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(std::future::ready(!domain.starts_with("internal.")))
+    }
+
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         self.domains.lock().unwrap().push(domain.to_owned());
@@ -87,7 +91,8 @@ impl PublicSignalReader for Recorded {
                 .map(|(title, outcome)| EmailCheck {
                     title: title.to_owned(),
                     outcome: outcome.to_owned(),
-                    summary: String::new(),
+                    // Published by the vendor: PostgreSQL refuses a NUL in a stored read.
+                    summary: format!("redirect=\0{}", "x".repeat(5000)),
                 })
                 .collect();
         }
@@ -264,8 +269,65 @@ async fn the_schedule_tells_of_a_change_once() {
                 .all(|change| change["open"] == false),
             "{again}"
         );
+        only_a_public_website_is_listed(&s).await;
+        a_large_register_does_not_hold_up_another_workspace(&s, &vendor).await;
     })
     .await;
+}
+
+/// The name of a host inside somebody's network never leaves it, and a corrected website takes
+/// the place of the one the server listed.
+async fn only_a_public_website_is_listed(s: &Signals) {
+    let mut vendor =
+        s.fx.create("signals-website", "Fabrikam", "none", "none")
+            .await;
+    for (website, listed) in [
+        ("https://internal.fabrikam.example/", None),
+        ("https://old.example/", Some("old.example")),
+        ("https://www.new.example/", Some("new.example")),
+    ] {
+        let mut fields = s.fx.vendor_body(website, "Fabrikam", "none", "none");
+        fields["website"] = json!(website);
+        vendor = s.fx.changed(&vendor, "revisions", website, fields).await;
+        s.scheduled(&vendor).await;
+        let (_, body) = call(&s.app, &s.path(&vendor, ""), Some(&s.fx.operator), None).await;
+        let domains = body["domains"].as_array().unwrap();
+        assert_eq!(domains.len(), usize::from(listed.is_some()), "{body}");
+        assert_eq!(domains.first().and_then(|d| d["domain"].as_str()), listed);
+    }
+}
+
+async fn a_large_register_does_not_hold_up_another_workspace(s: &Signals, vendor: &Value) {
+    let other = signals_on(fixture_on(s.fx.pool.clone(), None).await);
+    let small = other
+        .fx
+        .create("signals-small", "Litware", "none", "none")
+        .await;
+    let (status, body) = other.add(&small, "litware.example").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query(
+        "INSERT INTO vendor_signal_domains (workspace_id, vendor_id, domain, added_by_member_id, next_read_at)
+         SELECT $1, $2, 'large' || n || '.example', 'priya', now() - interval '1 day'
+         FROM generate_series(1, 50) n",
+    )
+    .bind(&s.fx.workspace)
+    .bind(vendor["id"].as_str().unwrap().parse::<i64>().unwrap())
+    .execute(&s.fx.pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE vendor_signal_domains SET next_read_at = now() WHERE workspace_id = $1")
+        .bind(&other.fx.workspace)
+        .execute(&s.fx.pool)
+        .await
+        .unwrap();
+    s.reader.domains.lock().unwrap().clear();
+    let reader: Arc<dyn PublicSignalReader> = s.reader.clone();
+    signal_schedule::run_once(&s.fx.pool, &reader, SignalSchedule::Daily)
+        .await
+        .unwrap();
+    let read = s.reader.domains.lock().unwrap();
+    assert_eq!(read.len(), 20);
+    assert!(read.iter().any(|domain| domain == "litware.example"));
 }
 
 #[tokio::test]
@@ -327,6 +389,10 @@ async fn another_workspaces_vendor_reads_like_no_vendor_and_an_ended_vendor_is_n
 struct Silent;
 
 impl PublicSignalReader for Silent {
+    fn is_public<'a>(&'a self, _: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(std::future::ready(false))
+    }
+
     fn read<'a>(&'a self, _domain: &'a str) -> BoxFuture<'a, DomainSignals> {
         Box::pin(futures_util::future::pending())
     }

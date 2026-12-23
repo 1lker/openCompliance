@@ -4,9 +4,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::{
     DRAFT_COLUMNS, Draft, VendorChange, VendorResponse, VendorRevisionBinding, at_revision,
-    due_soon_days,
-    signal_schedule::follow_website,
-    today,
+    due_soon_days, signal_schedule::follow_website, today,
 };
 use crate::{
     AppError, ErrorCode,
