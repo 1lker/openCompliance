@@ -6,6 +6,7 @@ import {
   listMyTrainings,
   listPeople,
   listTrainings,
+  readPersonRecord,
   readPersonTrainingRecords,
   readTraining,
   type PeopleQuery,
@@ -23,6 +24,7 @@ export const peopleKeys = {
   chart: (access: WorkspaceAccess) => [...peopleKeys.all(access), "org-chart"] as const,
   people: (access: WorkspaceAccess) => [...peopleKeys.all(access), "people"] as const,
   peoplePage: (access: WorkspaceAccess, query: PeopleQuery) => [...peopleKeys.people(access), query] as const,
+  person: (access: WorkspaceAccess, id: string) => [...peopleKeys.people(access), "record", id] as const,
   trainings: (access: WorkspaceAccess) => [...peopleKeys.all(access), "trainings"] as const,
   training: (access: WorkspaceAccess, id: string) => [...peopleKeys.all(access), "training", id] as const,
   trainingRecords: (access: WorkspaceAccess, personId: string) => [...peopleKeys.all(access), "training-records", personId] as const,
@@ -123,6 +125,13 @@ export function peoplePageQuery(access: WorkspaceAccess, query: PeopleQuery) {
     queryKey: peopleKeys.peoplePage(access, query),
     queryFn: ({ signal }) => listPeople(access, query, withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function personRecordQuery(access: WorkspaceAccess, id: string) {
+  return queryOptions({
+    queryKey: peopleKeys.person(access, id),
+    queryFn: ({ signal }) => readPersonRecord(access, id, withRequestTimeout(signal)),
   });
 }
 

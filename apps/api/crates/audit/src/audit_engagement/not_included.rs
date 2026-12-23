@@ -14,11 +14,7 @@ use crate::{AppError, errors};
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum NotIncludedKind {
-    Vendors,
     DataSubjectRequests,
-    Incidents,
-    Changes,
-    Vulnerabilities,
     ProcessingRecords,
     ImpactAssessments,
     TransferAssessments,
@@ -29,11 +25,7 @@ impl NotIncludedKind {
     /// Singular and plural words of the signed manifest, which is written in English.
     fn words(self) -> (&'static str, &'static str) {
         match self {
-            Self::Vendors => ("vendor", "vendors"),
             Self::DataSubjectRequests => ("data subject request", "data subject requests"),
-            Self::Incidents => ("incident", "incidents"),
-            Self::Changes => ("change record", "change records"),
-            Self::Vulnerabilities => ("vulnerability", "vulnerabilities"),
             Self::ProcessingRecords => (
                 "record of processing activities",
                 "records of processing activities",
@@ -63,17 +55,9 @@ pub(super) async fn count(
     engagement: &AuditEngagement,
 ) -> Result<Vec<NotIncluded>, AppError> {
     use NotIncludedKind as Kind;
-    let counts: [i64; 9] = sqlx::query_as::<_, (i64, i64, i64, i64, i64, i64, i64, i64, i64)>(
+    let counts: [i64; 5] = sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(
         "SELECT
-           (SELECT count(*) FROM audit_engagement_vendors
-             WHERE workspace_id = $1 AND engagement_id = $2),
            (SELECT count(*) FROM audit_engagement_data_subject_requests
-             WHERE workspace_id = $1 AND engagement_id = $2),
-           (SELECT count(*) FROM audit_engagement_incidents
-             WHERE workspace_id = $1 AND engagement_id = $2),
-           (SELECT count(*) FROM audit_engagement_changes
-             WHERE workspace_id = $1 AND engagement_id = $2),
-           (SELECT count(*) FROM vulnerability_reviewer_selections
              WHERE workspace_id = $1 AND engagement_id = $2),
            (SELECT count(*) FROM audit_engagement_processing_exports
              WHERE workspace_id = $1 AND engagement_id = $2),
@@ -91,11 +75,7 @@ pub(super) async fn count(
     .map_err(errors::database_unavailable)?
     .into();
     let kinds = [
-        Kind::Vendors,
         Kind::DataSubjectRequests,
-        Kind::Incidents,
-        Kind::Changes,
-        Kind::Vulnerabilities,
         Kind::ProcessingRecords,
         Kind::ImpactAssessments,
         Kind::TransferAssessments,

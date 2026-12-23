@@ -142,9 +142,10 @@ pub async fn run_now(
         let settings = run::RunSettings::resolve(&mut tx, &member.workspace_id)
             .await
             .map_err(errors::database_unavailable)?;
-        let roster = crate::hr_roster::latest(&mut tx, &member.workspace_id)
-            .await
-            .map_err(errors::database_unavailable)?;
+        let roster =
+            crate::hr_roster::latest_for_checks(&mut tx, &member.workspace_id, chrono::Utc::now())
+                .await
+                .map_err(errors::database_unavailable)?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         (selected, settings, roster)
     };

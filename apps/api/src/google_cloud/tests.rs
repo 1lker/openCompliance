@@ -484,6 +484,11 @@ fn compliant_at(reference: chrono::DateTime<Utc>) -> Recorded {
                 "name": format!("projects/{PROJECT_NUMBER}/locations/global/securityCenterServices/vm-threat-detection"),
                 "intendedEnablementState": "ENABLED",
                 "effectiveEnablementState": "ENABLED"
+            },
+            {
+                "name": format!("projects/{PROJECT_NUMBER}/locations/global/securityCenterServices/vm-manager"),
+                "intendedEnablementState": "ENABLED",
+                "effectiveEnablementState": "ENABLED"
             }
         ] })),
     );

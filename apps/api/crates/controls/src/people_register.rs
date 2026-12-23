@@ -335,19 +335,9 @@ pub async fn training_records(
 ) -> Result<Json<PersonTrainingRecords>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = validation::positive_id(&id)?;
-    let shared_email = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM policy_directory_people other
-                        WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
-                          AND other.active AND lower(other.email) = lower(person.email))
-         FROM policy_directory_people person
-         WHERE person.workspace_id = $1 AND person.id = $2",
-    )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(errors::not_found)?;
+    let shared_email = shares_email(&mut tx, &member.workspace_id, id)
+        .await?
+        .ok_or_else(errors::not_found)?;
     let mut matches = training_matches(&mut tx, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let mut records = matches.by_person.remove(&id).unwrap_or_default();
@@ -481,6 +471,13 @@ struct PersonRow {
     screening: ScreeningState,
     screening_completed_on: Option<NaiveDate>,
     section: PersonSection,
+}
+
+/// A person of a register page, with the counts over every person matching the filters.
+#[derive(FromRow)]
+struct PeoplePageRow {
+    #[sqlx(flatten)]
+    person: PersonRow,
     total: i64,
     section_overdue: i64,
     section_in_progress: i64,
@@ -488,6 +485,45 @@ struct PersonRow {
     section_nothing_assigned: i64,
     section_excluded: i64,
     section_left: i64,
+}
+
+impl From<PersonRow> for RegisterPerson {
+    fn from(row: PersonRow) -> Self {
+        Self {
+            id: row.id.to_string(),
+            display_name: row.display_name,
+            email: row.email,
+            department: row.department,
+            manager: row
+                .manager_id
+                .zip(row.manager_name)
+                .map(|(id, display_name)| DirectoryManager {
+                    id: id.to_string(),
+                    display_name,
+                    email: row.manager_email,
+                }),
+            source: row.source,
+            member_role: row.member_role,
+            active: row.active,
+            joined_on: row.joined_on,
+            left_on: row.left_on,
+            groups: row.groups,
+            excluded_reason: row.excluded_reason,
+            policies: PersonTaskCounts {
+                assigned: row.policies_assigned,
+                done: row.policies_done,
+                overdue: row.policies_overdue,
+            },
+            trainings: PersonTaskCounts {
+                assigned: row.trainings_assigned,
+                done: row.trainings_done,
+                overdue: row.trainings_overdue,
+            },
+            screening: row.screening,
+            screening_completed_on: row.screening_completed_on,
+            section: row.section,
+        }
+    }
 }
 
 /// Every directory person of workspace `$1` with the columns the register shows. The screening
@@ -576,6 +612,46 @@ const PEOPLE_CTE: &str = "WITH latest_screening AS (
          WHERE person.workspace_id = $1
      )";
 
+/// One directory person as the register shows them, or none in this workspace.
+pub async fn person(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<Option<RegisterPerson>, AppError> {
+    let row = sqlx::query_as::<_, PersonRow>(sqlx::AssertSqlSafe(format!(
+        "{PEOPLE_CTE},
+         {SECTIONED}
+         SELECT people.* FROM sectioned people WHERE people.id = $2"
+    )))
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(row.map(RegisterPerson::from))
+}
+
+/// Whether another active person has the same work email as this one; none when the person is not in
+/// this workspace. What is matched by email could then be either person's.
+pub async fn shares_email(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<Option<bool>, AppError> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM policy_directory_people other
+                        WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
+                          AND other.active AND lower(other.email) = lower(person.email))
+         FROM policy_directory_people person
+         WHERE person.workspace_id = $1 AND person.id = $2",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 #[utoipa::path(
     get,
     path = "/api/program/people",
@@ -628,7 +704,7 @@ pub async fn list(
 
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
 
-    let rows = sqlx::query_as::<_, PersonRow>(sqlx::AssertSqlSafe(format!(
+    let rows = sqlx::query_as::<_, PeoplePageRow>(sqlx::AssertSqlSafe(format!(
         "{PEOPLE_CTE},
          {SECTIONED}
          SELECT people.*, count(*) OVER () AS total,
@@ -684,40 +760,7 @@ pub async fn list(
         });
     let people = rows
         .into_iter()
-        .map(|row| RegisterPerson {
-            id: row.id.to_string(),
-            display_name: row.display_name,
-            email: row.email,
-            department: row.department,
-            manager: row
-                .manager_id
-                .zip(row.manager_name)
-                .map(|(id, display_name)| DirectoryManager {
-                    id: id.to_string(),
-                    display_name,
-                    email: row.manager_email,
-                }),
-            source: row.source,
-            member_role: row.member_role,
-            active: row.active,
-            joined_on: row.joined_on,
-            left_on: row.left_on,
-            groups: row.groups,
-            excluded_reason: row.excluded_reason,
-            policies: PersonTaskCounts {
-                assigned: row.policies_assigned,
-                done: row.policies_done,
-                overdue: row.policies_overdue,
-            },
-            trainings: PersonTaskCounts {
-                assigned: row.trainings_assigned,
-                done: row.trainings_done,
-                overdue: row.trainings_overdue,
-            },
-            screening: row.screening,
-            screening_completed_on: row.screening_completed_on,
-            section: row.section,
-        })
+        .map(|row| RegisterPerson::from(row.person))
         .collect();
     Ok(Json(PeopleRegisterPage {
         access: member,

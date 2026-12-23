@@ -404,9 +404,10 @@ async fn load_context(
     workspace: &str,
     claimed: Claimed,
 ) -> Result<ClaimContext, sqlx::Error> {
-    let (roster, hr_roster_conflicts) = hr_roster::latest(&mut *connection, workspace)
-        .await?
-        .into_parts();
+    let (roster, hr_roster_conflicts) =
+        hr_roster::latest_for_checks(&mut *connection, workspace, Utc::now())
+            .await?
+            .into_parts();
     let roster = roster.map(RecordedRoster::from);
     let users_mfa_settings =
         test_settings::resolve(&mut *connection, workspace, &rules::USERS_MFA_PARAMETERS).await?;

@@ -1912,7 +1912,7 @@ async fn isms_registers_snapshots_replay_and_isolation() {
     let presets = &[Preset::ComplianceManager];
     let cookie = sign_in_presets(&pool, &app, &workspace, "cm", Role::Operator, presets).await;
     let foreign = sign_in_presets(&pool, &app, &other, "cm", Role::Operator, presets).await;
-    sign_in_presets(&pool, &app, &workspace, "owner", Role::Operator, presets).await;
+    let owner = sign_in_presets(&pool, &app, &workspace, "owner", Role::Operator, presets).await;
     let (status, control) = req_json(
         &app,
         Method::POST,
@@ -1974,6 +1974,45 @@ async fn isms_registers_snapshots_replay_and_isolation() {
     let (_, page) = req_json(&app, Method::GET, &search, &cookie, None).await;
     assert_eq!(page["records"], json!([]));
 
+    // The record's author cannot approve the register as independent after someone else's edit.
+    let mut last = edit.clone();
+    last["memberId"] = json!("owner");
+    last["requestId"] = json!("small-edit");
+    last["expectedRevision"] = json!(2);
+    last["title"] = json!("Growth plan");
+    let (status, body) = req_json(&app, Method::PUT, &path, &owner, Some(last.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let approvals = format!("{PATH}/approvals?kind=context");
+    let (_, state) = req_json(&app, Method::GET, &approvals, &cookie, None).await;
+    assert_eq!(state["editedByYou"], true);
+    let approve = |single_operator: bool| {
+        let body = json!({
+            "workspaceId": workspace, "memberId": "cm", "requestId": "author-approves",
+            "kind": "context", "expectedDigest": state["currentDigest"],
+            "singleOperator": single_operator
+        });
+        let path = format!("{PATH}/approvals");
+        let (app, cookie) = (&app, &cookie);
+        async move { req_json(app, Method::POST, &path, cookie, Some(body)).await }
+    };
+    let (status, refused) = approve(false).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"], "independent_approver_required");
+    let (status, approved) = approve(true).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    // The next approval looks at what was written after this one.
+    let (_, state) = req_json(&app, Method::GET, &approvals, &cookie, None).await;
+    assert_eq!(state["editedByYou"], false);
+    // Retiring a record that approval holds changes the register, so it counts as an edit.
+    last["memberId"] = json!("cm");
+    last["requestId"] = json!("retire");
+    last["expectedRevision"] = json!(3);
+    last["status"] = json!("retired");
+    let (status, body) = put(last).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, state) = req_json(&app, Method::GET, &approvals, &cookie, None).await;
+    assert_eq!(state["editedByYou"], true);
+
     edit["workspaceId"] = json!(other);
     for (method, url, body) in [
         (Method::GET, history, None),
@@ -2006,5 +2045,5 @@ async fn isms_registers_snapshots_replay_and_isolation() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(events, 2);
+    assert_eq!(events, 4);
 }

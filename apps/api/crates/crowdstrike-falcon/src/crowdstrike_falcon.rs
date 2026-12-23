@@ -507,7 +507,9 @@ pub async fn collect(
     let (settings, roster) = {
         let mut connection = pool.acquire().await?;
         let settings = RuleSettings::resolve(&mut connection, &config.workspace).await?;
-        let roster = device_roster::latest(&mut connection, &config.workspace).await?;
+        let roster =
+            device_roster::latest_for_checks(&mut connection, &config.workspace, Utc::now())
+                .await?;
         (settings, roster)
     };
     Ok(observe_all(config, roster, &settings, deadline).await)

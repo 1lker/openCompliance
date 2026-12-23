@@ -11,6 +11,8 @@ use crate::{
     access::{self, Member, Role},
     config::DueSoonWindow,
     errors::{self, conflict, invalid, not_found},
+    notices,
+    route_guard::READ_VENDORS,
     validation::positive_id,
 };
 
@@ -105,6 +107,14 @@ pub(super) async fn insert_revision(
 ) -> Result<(), AppError> {
     let contact_ids =
         revision_contacts(connection, &member.workspace_id, id, change, draft).await?;
+    let previous_owner: Option<String> = sqlx::query_scalar(
+        "SELECT owner_member_id FROM vendor_current WHERE workspace_id = $1 AND vendor_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO vendor_revisions (workspace_id,vendor_id,revision,change,{DRAFT_COLUMNS},
              reopen_reason,revised_by_member_id,request_id,request_digest)
@@ -157,10 +167,38 @@ pub(super) async fn insert_revision(
     .bind(&member.member_id)
     .bind(request_id)
     .bind(digest.as_slice())
-    .execute(connection)
+    .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
+    if previous_owner.as_deref() != Some(draft.owner_member_id.as_str()) {
+        tell_owner(connection, member, id, &draft.name, &draft.owner_member_id).await?;
+    }
     Ok(())
+}
+
+/// Tells the member who became the owner of the vendor.
+pub async fn tell_owner(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    name: &str,
+    owner: &str,
+) -> Result<(), AppError> {
+    notices::became_owner(
+        connection,
+        notices::Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "vendor",
+            id: &id.to_string(),
+            title: name,
+            link: &format!("/vendors?vendor={id}"),
+        },
+        owner,
+        READ_VENDORS,
+    )
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 /// A revision write after authorization: either the replay of an identical earlier request, or

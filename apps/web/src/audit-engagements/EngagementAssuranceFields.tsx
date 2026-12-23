@@ -121,7 +121,11 @@ export function EngagementAssuranceFields({
       <Selector
         label={auditT("frameworkPack")}
         labelTooltip={registerDescription(packs, auditT("packsThisWorkspaceImportedOrActivated"))}
-        placeholder={packs.items.length > 0 ? auditT("chooseAPackAndEdition") : auditT("noFrameworkPacksRecordedYet")}
+        placeholder={packs.status === "loading"
+          ? auditT("audit-review:loadingFrameworks")
+          : packs.status === "ready" && packs.items.length === 0
+            ? auditT("noFrameworkPacksRecordedYet")
+            : auditT("chooseAPackAndEdition")}
         options={frameworkPickerPacks(packs.items).map((pack) => ({ value: packKey(pack), label: frameworkName(pack), description: auditT("editionEdition", { edition: pack.edition }) }))}
         value={pickerPackValue(packs.items, value.pack)}
         onChange={(pack) => onChange({ ...value, pack: pack ?? undefined })}

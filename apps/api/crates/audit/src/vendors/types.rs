@@ -464,6 +464,18 @@ pub(crate) struct Vendor {
     public_signals: Option<super::public_signals::VendorSignalSummary>,
 }
 
+impl Vendor {
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Leaves out the vendor's contacts, which only the workspace's own managers read.
+    pub(super) fn without_contacts(mut self) -> Self {
+        self.contacts.clear();
+        self
+    }
+}
+
 impl NamesPeople for Vendor {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         let mut people = vec![&mut self.owner, &mut self.revised_by];

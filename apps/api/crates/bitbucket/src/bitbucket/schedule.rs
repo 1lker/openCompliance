@@ -896,7 +896,7 @@ async fn execute_claimed_run(
         let retrospective_approvals =
             store::list_retrospective_approvals(&mut conn, workspace_id).await?;
         let manual_evidence = store::latest_manual_evidence(&mut conn, workspace_id).await?;
-        let hr_roster = hr_roster::latest(&mut conn, workspace_id).await?;
+        let hr_roster = hr_roster::latest_for_checks(&mut conn, workspace_id, Utc::now()).await?;
         let settings = RuleSettings::resolve(&mut conn, workspace_id).await?;
         let bb_workspace = stored.bb_workspace.clone();
         (
