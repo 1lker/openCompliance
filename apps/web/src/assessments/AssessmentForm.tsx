@@ -71,6 +71,9 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
   const approvers = useDpiaApprovers(access, true, onAccessChange);
   const solo = approvers.ready && !approvers.hasOtherOperators;
   const signed = draft.status === "approved";
+  // In review with an approver: they get it as it is, so it must be complete.
+  const sending = draft.status === "in_review" && Boolean(draft.approverId);
+  const isComplete = signed || sending;
   const harms = draft.harms ?? [];
   const data = options.data;
   const existingDpia = !transfer && !previous && activities[0] ? data?.primaryDpias[activities[0]] : undefined;
@@ -90,7 +93,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
     const value = String(draft[key] ?? "");
     const props = {
       label: t(`assessment.${key}`),
-      isOptional: optional || (!signed && key !== "description"),
+      isOptional: optional || (!isComplete && key !== "description"),
       description: help ? t(`assessment.${key}Help`) : undefined,
       value,
       onChange: (v: string) => patch({ [key]: v || null }),
@@ -102,10 +105,10 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
     if (save.isPending || !data || existingDpia) return;
     const fields = {
       ...draft,
-      approverId: signed && solo ? access.memberId : draft.approverId || null,
+      approverId: signed ? access.memberId : draft.approverId || null,
       approvalDate: signed ? draft.approvalDate || null : null,
       reviewDate: draft.reviewDate || null,
-      singleOperator: signed && solo && Boolean(draft.singleOperator),
+      singleOperator: signed && Boolean(draft.singleOperator),
     };
     const required = transfer
       ? [fields.exporter, fields.importer, fields.categories, fields.law, fields.conclusion]
@@ -116,18 +119,18 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
       !activities.length ||
       (transfer && (!vendor || !fields.destination || !fields.mechanism)) ||
       harms.some((h) => !h.harm.trim() || !h.measures.trim()) ||
-      (signed &&
+      (isComplete &&
         ([
           ...required,
           fields.outcome,
           fields.measures,
           fields.residualRisk,
           fields.approverId,
-          fields.approvalDate,
           fields.reviewDate,
+          ...(signed ? [fields.approvalDate] : []),
         ].some((v) => !v?.trim()) ||
           (!transfer && (!harms.length || fields.priorConsultation == null)) ||
-          (solo && !fields.singleOperator)))
+          (signed && !fields.singleOperator)))
     ) {
       setError(t("assessment.required"));
       return;
@@ -143,7 +146,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
     if (body !== retry.current.body) retry.current = { body, id: createRequestId("assessment") };
     try {
       const id = await save.mutateAsync({ ...input, requestId: retry.current.id });
-      toast.done(t("assessment.saved"));
+      toast.done(t(sending ? "approval.sent" : "assessment.saved"));
       saved(id);
     } catch (e) {
       if (e instanceof ApiError && e.code === "dpia_already_exists") {
@@ -176,7 +179,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
       onSubmit={() => void submit()}
       error={existingDpia ? undefined : error || undefined}
       cancelLabel={t("actions.cancel")}
-      submitLabel={t("assessment.save")}
+      submitLabel={t(sending ? "approval.send" : "assessment.save")}
     >
       {options.isError ? (
         <PageFailure
@@ -250,7 +253,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
             <Selector
               label={t("assessment.status")}
               labelTooltip={t("assessment.statusHelp")}
-              options={choices(workflows)}
+              options={choices(solo ? workflows : workflows.filter((state) => state !== "approved"))}
               value={draft.status}
               onChange={(status) => patch({ status: status as Fields["status"] })}
             />
@@ -353,7 +356,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                 <Selector
                   hasClear
                   label={t("assessment.priorConsultation")}
-                  isOptional={!signed}
+                  isOptional={!isComplete}
                   options={choices(["yes", "no"])}
                   value={draft.priorConsultation == null ? null : draft.priorConsultation ? "yes" : "no"}
                   onChange={(v) => patch({ priorConsultation: v == null ? null : v === "yes" })}
@@ -366,7 +369,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
             <Selector
               hasClear
               label={t("assessment.outcome")}
-              isOptional={!signed}
+              isOptional={!isComplete}
               value={draft.outcome ?? null}
               options={choices(
                 transfer
@@ -375,7 +378,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
               )}
               onChange={(outcome) => patch({ outcome })}
             />
-            {signed && solo ? (
+            {signed ? (
               <CheckboxInput
                 label={t("processing.approveAlone")}
                 description={t("processing.approveAloneHint")}
@@ -385,9 +388,9 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
             ) : (
               <DpiaApproverPicker
                 approvers={approvers}
-                label={t(signed ? "assessment.approver" : "assessment.proposedApprover")}
-                isRequired={signed}
-                isOptional={!signed}
+                label={t(sending ? "assessment.approver" : "assessment.proposedApprover")}
+                description={draft.status === "in_review" ? t("approval.sendHint") : undefined}
+                isOptional
                 value={draft.approverId ?? ""}
                 onChange={(approverId) => patch({ approverId })}
               />
@@ -401,7 +404,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
             )}
             <DateField
               label={t("assessment.reviewDate")}
-              isOptional={!signed}
+              isOptional={!isComplete}
               value={toDateValue(draft.reviewDate ?? "")}
               onChange={(reviewDate) => patch({ reviewDate })}
             />

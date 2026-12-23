@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The person named as approver of a data protection impact assessment, a transfer assessment or a decision that no
+  assessment is needed now approves it from their own account. Until then the record waits: it shows the proposed
+  decision, the approver finds it in the Inbox and in My work, and what was decided before stays in force. Records
+  approved under the old rule stay as they are, and each says who entered the approval. A workspace with one program
+  manager keeps the recorded exception for deciding alone. API clients that send an approved assessment with somebody
+  else as approver now get `independent_approver_required`; send it in review instead.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

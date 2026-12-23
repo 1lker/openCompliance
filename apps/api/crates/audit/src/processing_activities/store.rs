@@ -8,6 +8,8 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 
 use super::{
     DPIA_APPROVERS,
+    approvals::{self, ApprovalKind},
+    assessments,
     export::{AsOfCutoff, ExportActivityRow, RenderedExport, render_export},
     normalize_ids, normalize_string_list, optional_text, payload_digest, required_name,
     types::{
@@ -219,11 +221,11 @@ const DPIA_STALE_SQL: &str = "(ls.id IS NOT NULL
     AND r.special_categories AND r.large_scale
     AND (ls.reason IS NULL OR ls.approver_member_id IS NULL))";
 
-/// Lateral joins for latest DPIA screening (`ls`) and latest signed DPIA record for that screening (`ld`).
+/// Lateral joins for latest DPIA screening in effect (`ls`; one that waits for its approver changes nothing yet) and latest signed DPIA record for that screening (`ld`).
 const DPIA_JOINS_SQL: &str = "LEFT JOIN LATERAL (
     SELECT s.id, s.outcome, s.reason, s.approver_member_id
     FROM processing_activity_dpia_screenings s
-    WHERE (s.workspace_id, s.activity_id) = (a.workspace_id, a.id)
+    WHERE (s.workspace_id, s.activity_id) = (a.workspace_id, a.id) AND NOT s.awaiting_approval
     ORDER BY s.id DESC LIMIT 1
 ) ls ON TRUE
 LEFT JOIN LATERAL (
@@ -296,11 +298,17 @@ fn screening_select_fields() -> String {
     format!(
         "s.id::text AS id, s.activity_id::text AS activity_id, s.activity_revision,
          s.answers, s.outcome, s.reason, s.approver_member_id,
-         {approver} AS approver, s.single_operator, s.screened_by_member_id, {screened_by} AS screened_by, s.screened_at",
+         {approver} AS approver, s.single_operator,
+         s.awaiting_approval,
+         {submitted_by} AS submitted_by, s.screened_by_member_id, {screened_by} AS screened_by, s.screened_at",
         approver = person_json("s.workspace_id", "s.approver_member_id"),
+        submitted_by = person_json("s.workspace_id", "s.submitted_by_member_id"),
         screened_by = person_json("s.workspace_id", "s.screened_by_member_id"),
     )
 }
+
+/// The approver of a decision, or the one a waiting version names.
+const DPIA_APPROVER: &str = "COALESCE(d.approver_member_id, d.assessment->>'approverId')";
 
 fn dpia_select_fields() -> String {
     format!(
@@ -317,10 +325,15 @@ fn dpia_select_fields() -> String {
              ) snap ON TRUE
              WHERE (link.workspace_id, link.dpia_id) = (d.workspace_id, d.id)
          ), '[]'::jsonb) AS risks,
-         d.measures, d.residual_risk, d.dpo_advice, d.decision, d.approver_member_id,
-         {approver} AS approver, d.single_operator, d.decided_at, d.recorded_by_member_id,
+         d.measures, d.residual_risk, d.dpo_advice,
+         COALESCE(d.decision, (d.assessment->>'outcome')::dpia_decision) AS decision,
+         {DPIA_APPROVER} AS approver_member_id,
+         {approver} AS approver, d.single_operator,
+         d.awaiting_approval,
+         {submitted_by} AS submitted_by, d.decided_at, d.recorded_by_member_id,
          {recorded_by} AS recorded_by, d.recorded_at",
-        approver = person_json("d.workspace_id", "d.approver_member_id"),
+        approver = person_json("d.workspace_id", DPIA_APPROVER),
+        submitted_by = person_json("d.workspace_id", "d.submitted_by_member_id"),
         recorded_by = person_json("d.workspace_id", "d.recorded_by_member_id"),
     )
 }
@@ -1608,6 +1621,26 @@ pub async fn latest_screening(
     sqlx::query_as::<_, DpiaScreening>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activity_dpia_screenings s
+         WHERE s.workspace_id = $1 AND s.activity_id = $2 AND NOT s.awaiting_approval
+         ORDER BY s.id DESC LIMIT 1"
+    )))
+    .bind(workspace_id)
+    .bind(activity_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// The newest screening while it waits for its approver.
+pub async fn waiting_screening(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    activity_id: i64,
+) -> Result<Option<DpiaScreening>, AppError> {
+    let fields = screening_select_fields();
+    sqlx::query_as::<_, DpiaScreening>(sqlx::AssertSqlSafe(format!(
+        "SELECT {fields}
+         FROM processing_activity_dpia_screenings s
          WHERE s.workspace_id = $1 AND s.activity_id = $2
          ORDER BY s.id DESC LIMIT 1"
     )))
@@ -1616,6 +1649,48 @@ pub async fn latest_screening(
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)
+    .map(|screening| screening.filter(|screening| screening.awaiting_approval))
+}
+
+/// The newest DPIA version while it waits for its approver.
+pub async fn waiting_dpia(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    activity_id: i64,
+) -> Result<Option<DpiaRecord>, AppError> {
+    let fields = dpia_select_fields();
+    sqlx::query_as::<_, DpiaRecord>(sqlx::AssertSqlSafe(format!(
+        "SELECT {fields}
+         FROM processing_activity_dpias d
+         WHERE d.workspace_id = $1 AND d.activity_id = $2
+         ORDER BY d.version DESC LIMIT 1"
+    )))
+    .bind(workspace_id)
+    .bind(activity_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+    .map(|dpia| dpia.filter(|dpia| dpia.awaiting_approval))
+}
+
+/// The screening in effect when it requires a DPIA.
+pub(super) async fn latest_required_screening(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    activity_id: i64,
+) -> Result<Option<i64>, AppError> {
+    Ok(sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT CASE WHEN outcome = 'required' THEN id END
+         FROM processing_activity_dpia_screenings
+         WHERE workspace_id = $1 AND activity_id = $2 AND NOT awaiting_approval
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace_id)
+    .bind(activity_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .flatten())
 }
 
 pub async fn latest_dpia_for_screening(
@@ -1798,6 +1873,14 @@ pub async fn record_dpia_screening(
         ));
     }
 
+    let names_other = approver
+        .as_deref()
+        .is_some_and(|approver| approver != member.member_id);
+    // Nothing is skipped when a DPIA is required, so there is nothing for another person to approve.
+    if names_other && input.outcome == DpiaScreeningOutcome::Required {
+        return Err(invalid());
+    }
+
     if approver.as_deref() == Some(member.member_id.as_str())
         && (!input.single_operator
             || has_other_active_dpia_approver(
@@ -1823,8 +1906,9 @@ pub async fn record_dpia_screening(
     let screening_id: i64 = sqlx::query_scalar(
         "INSERT INTO processing_activity_dpia_screenings (
              workspace_id, activity_id, activity_revision, answers, outcome, reason,
-             approver_member_id, single_operator, screened_by_member_id, request_id, request_digest
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+             approver_member_id, single_operator, screened_by_member_id, request_id, request_digest,
+             awaiting_approval
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -1838,6 +1922,7 @@ pub async fn record_dpia_screening(
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(digest.as_slice())
+    .bind(names_other)
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_input)?;
@@ -1852,6 +1937,17 @@ pub async fn record_dpia_screening(
         Some(&item_id),
     )
     .await?;
+    if let Some(approver) = approver.as_deref().filter(|_| names_other) {
+        approvals::ask(
+            &mut *connection,
+            member,
+            ApprovalKind::Screening,
+            screening_id,
+            activity_id,
+            approver,
+        )
+        .await?;
+    }
 
     let fields = screening_select_fields();
     let screening = sqlx::query_as::<_, DpiaScreening>(sqlx::AssertSqlSafe(format!(
@@ -1978,20 +2074,9 @@ pub async fn record_dpia(
         return Ok((StatusCode::OK, activity, record));
     }
 
-    let screening = sqlx::query_as::<_, (i64, DpiaScreeningOutcome)>(
-        "SELECT id, outcome FROM processing_activity_dpia_screenings
-         WHERE workspace_id = $1 AND activity_id = $2
-         ORDER BY id DESC LIMIT 1",
-    )
-    .bind(&member.workspace_id)
-    .bind(activity_id)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-
-    let Some((screening_id, DpiaScreeningOutcome::Required)) = screening else {
-        return Err(conflict(ErrorCode::DpiaNotRequired));
-    };
+    let screening_id = latest_required_screening(connection, &member.workspace_id, activity_id)
+        .await?
+        .ok_or_else(|| conflict(ErrorCode::DpiaNotRequired))?;
 
     if input.approver_member_id == member.member_id
         && (!input.single_operator
@@ -2014,10 +2099,14 @@ pub async fn record_dpia(
     .await?;
     require_risks(&mut *connection, &member.workspace_id, &risk_ids).await?;
 
-    // Versions count through the activity; a reader sees the latest one of the latest screening.
+    // Versions count through the activity. A reader sees the newest one while it waits for its
+    // approver, and else the latest decided one of the latest screening.
     let (current_version, shown_version): (i32, i32) = sqlx::query_as(
         "SELECT COALESCE(max(version), 0),
-                COALESCE(max(version) FILTER (WHERE screening_id = $3 AND decision IS NOT NULL), 0)
+                COALESCE(
+                    CASE WHEN (array_agg(awaiting_approval ORDER BY version DESC))[1]
+                         THEN max(version) END,
+                    max(version) FILTER (WHERE screening_id = $3 AND decision IS NOT NULL), 0)
          FROM processing_activity_dpias
          WHERE workspace_id = $1 AND activity_id = $2",
     )
@@ -2037,12 +2126,25 @@ pub async fn record_dpia(
         .checked_add(1)
         .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
 
+    // Another person approves from their own account, so the version waits for them without a decision.
+    let waits = !input.single_operator;
+    let proposed = waits.then(|| {
+        DbJson(assessments::waiting_dpia_fields(
+            &member.member_id,
+            input,
+            [&description, &necessity, &measures, &residual_risk],
+            dpo_advice.as_deref(),
+            &risk_ids,
+        ))
+    });
     let dpia_id: i64 = sqlx::query_scalar(
         "INSERT INTO processing_activity_dpias (
              workspace_id, activity_id, version, screening_id, description,
              necessity_and_proportionality, measures, dpo_advice, decision,
-             approver_member_id, single_operator, recorded_by_member_id, request_id, request_digest, residual_risk
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+             approver_member_id, single_operator, recorded_by_member_id, request_id, request_digest,
+             residual_risk, awaiting_approval, assessment, decided_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+                   CASE WHEN $16 THEN NULL ELSE statement_timestamp() END)
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -2053,13 +2155,15 @@ pub async fn record_dpia(
     .bind(&necessity)
     .bind(&measures)
     .bind(&dpo_advice)
-    .bind(input.decision)
-    .bind(&input.approver_member_id)
+    .bind((!waits).then_some(input.decision))
+    .bind((!waits).then_some(&input.approver_member_id))
     .bind(input.single_operator)
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(digest.as_slice())
     .bind(&residual_risk)
+    .bind(waits)
+    .bind(proposed)
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_input)?;
@@ -2077,16 +2181,27 @@ pub async fn record_dpia(
         .map_err(errors::database_input)?;
     }
 
-    let item_id = activity_id.to_string();
-    record_event(
-        &mut *connection,
-        &member.workspace_id,
-        &member.member_id,
-        "processing_dpia_recorded",
-        None,
-        Some(&item_id),
-    )
-    .await?;
+    if waits {
+        approvals::ask(
+            &mut *connection,
+            member,
+            ApprovalKind::Dpia,
+            dpia_id,
+            activity_id,
+            &input.approver_member_id,
+        )
+        .await?;
+    } else {
+        record_event(
+            &mut *connection,
+            &member.workspace_id,
+            &member.member_id,
+            "processing_dpia_recorded",
+            None,
+            Some(&activity_id.to_string()),
+        )
+        .await?;
+    }
 
     let fields = dpia_select_fields();
     let record = sqlx::query_as::<_, DpiaRecord>(sqlx::AssertSqlSafe(format!(
@@ -2201,6 +2316,7 @@ pub async fn build_export(
              SELECT s.id, s.outcome, s.reason, s.approver_member_id
              FROM processing_activity_dpia_screenings s
              WHERE (s.workspace_id, s.activity_id) = (a.workspace_id, a.id)
+               AND NOT s.awaiting_approval
                AND ($3::timestamptz IS NULL OR s.screened_at <= $3)
              ORDER BY s.id DESC LIMIT 1
          ) ls ON TRUE

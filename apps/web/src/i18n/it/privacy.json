@@ -38,7 +38,7 @@
     "vendor": "Fornitore importatore",
     "owner": "Responsabile",
     "status": "Stato del flusso di lavoro",
-    "statusHelp": "Salvare una bozza durante il lavoro. L’approvazione registra una decisione interna.",
+    "statusHelp": "Salvi una bozza durante il lavoro. «In riesame» con un approvatore gli invia la valutazione.",
     "parties": "Dettagli del trasferimento",
     "exporter": "Esportatore dei dati",
     "importer": "Importatore dei dati",
@@ -130,8 +130,26 @@
       "risksHigh_other": "{{value}} rischi per le persone registrati, {{high}} di gravità alta.",
       "risksNoneHigh_one": "{{value}} rischio per le persone registrato, senza gravità alta.",
       "risksNoneHigh_many": "{{value}} rischi per le persone registrati, nessuno di gravità alta.",
-      "risksNoneHigh_other": "{{value}} rischi per le persone registrati, nessuno di gravità alta."
+      "risksNoneHigh_other": "{{value}} rischi per le persone registrati, nessuno di gravità alta.",
+      "waits": "Questa valutazione è in attesa dell’approvazione di {{name}}.",
+      "proposedDecision": "Decisione proposta",
+      "enteredForApprover": "{{name}} ha inserito l’approvazione per conto dell’approvatore."
     }
+  },
+  "approval": {
+    "approve": "Approva",
+    "approved": "Approvazione registrata",
+    "confirmTitle": "Approvare questa decisione?",
+    "confirmHint": "L’approvazione di «{{decision}}» viene registrata a suo nome con la data di oggi. In caso di disaccordo, salvi invece una nuova versione.",
+    "changed": "Questo record è cambiato da quando è stato aperto. Ricarichi la pagina e lo rilegga prima di approvare.",
+    "failed": "Impossibile registrare l’approvazione. Riprovi.",
+    "send": "Invia per l’approvazione",
+    "sent": "Inviato per l’approvazione",
+    "sendHint": "Questa persona approva dal proprio account. La valutazione deve essere completa prima dell’invio.",
+    "submittedBy": "Inviato da",
+    "screeningWaits": "Valutazione preliminare DPIA in attesa di {{name}}",
+    "dpiaWaits": "DPIA in attesa di {{name}}",
+    "screeningSentEvent": "Valutazione preliminare DPIA inviata per l’approvazione · {{outcome}}"
   },
   "aiDraft": {
     "action": "Crea bozza di risposta",
@@ -369,7 +387,6 @@
     "approveAlone": "Approva senza un approvatore indipendente",
     "approveAloneHint": "Nella scheda DPIA è indicata l’assenza di un approvatore indipendente.",
     "approver": "Approvatore",
-    "approverHint": "Altro operatore attivo che approva la decisione sulla DPIA.",
     "outcomeHint": {
       "required": "Completare una valutazione d’impatto sulla protezione dei dati (art. 35 GDPR).",
       "not_required": "Registrare perché è improbabile che il trattamento presenti un rischio elevato."
@@ -395,8 +412,6 @@
     "reasonHint": "Fondamento della decisione preliminare.",
     "askAdminScreening": "Per escludere la necessità di una DPIA in caso di trattamento di dati sensibili su larga scala serve un’approvazione. Chiedere a un amministratore di aggiungere un altro operatore per l’approvazione indipendente o confermare di seguito.",
     "approveScreeningAloneHint": "Nella valutazione preliminare è indicata l’assenza di un approvatore indipendente.",
-    "overrideApproverHint": "Altro operatore attivo che approva la decisione di non effettuare una DPIA.",
-    "screeningApproverHint": "Altro operatore attivo che ha riesaminato o approvato la decisione preliminare.",
     "retiredSuccess": "Attività di trattamento dismessa.",
     "reactivatedSuccess": "Attività di trattamento riattivata.",
     "retireFailed": "Impossibile dismettere l’attività di trattamento. Riprovare.",
@@ -858,6 +873,7 @@
       "stale": "La valutazione preliminare della DPIA non corrisponde più all’attività.",
       "unscreened": "Manca la valutazione preliminare della DPIA.",
       "dpiaRequired": "Una DPIA è necessaria e non è ancora approvata.",
+      "dpiaWaits": "La decisione sulla DPIA è in attesa dell’approvazione di {{name}}.",
       "dpiaRejected": "La DPIA è stata respinta.",
       "dpiaConsult": "La DPIA richiede di consultare l’autorità di controllo.",
       "noLegalBasis": "Non è registrata alcuna base giuridica.",

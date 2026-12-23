@@ -14,6 +14,7 @@ export type Version = Schema["AssessmentVersion"];
 export type Fields = Schema["AssessmentFields"];
 export type Harm = Schema["SubjectRisk"];
 export type Options = Schema["AssessmentOptions"];
+export type Approval = Pick<Schema["ApprovePrivacyAssessment"], "kind" | "id">;
 export const viewOf = (kind: Kind) => (kind === "dpia" ? "dpias" : "transfer-assessments");
 export const canManage = (access: WorkspaceAccess) => !isRoleRestricted(access, "processing-activities");
 
@@ -73,6 +74,25 @@ export function useSaveAssessment(access: WorkspaceAccess, kind: Kind) {
             ]
           : []),
       ]);
+    },
+  });
+}
+
+/** Approves a waiting version as the approver it names. The approved copy is a new version, whose ID comes back. */
+export function useApproveAssessment(access: WorkspaceAccess) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Approval & { requestId: string }) =>
+      request<string>("/approval", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...input, workspaceId: access.workspaceId, memberId: access.memberId }),
+      }),
+    onSuccess: (_, { kind }) => {
+      const stale = kind === "transfer"
+        ? [keys.pages(access, "transfer"), vendorKeys.all(access)]
+        : [keys.pages(access, "dpia"), keys.options(access), processingActivityKeys.all(access)];
+      return Promise.all(stale.map((queryKey) => client.invalidateQueries({ queryKey })));
     },
   });
 }

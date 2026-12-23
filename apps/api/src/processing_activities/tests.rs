@@ -356,7 +356,7 @@ async fn permission_and_cross_workspace_boundaries() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_succeeds() {
     let f = fixture(None).await;
-    let _second = sign_in(&f.pool, &f.app, &f.workspace, "daniel", Role::Operator).await;
+    let second = sign_in(&f.pool, &f.app, &f.workspace, "daniel", Role::Operator).await;
     sqlx::query(
         "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
          VALUES ($1, 'daniel', 'Daniel Okafor') ON CONFLICT DO NOTHING",
@@ -423,7 +423,7 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
     assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
     assert_eq!(err["error"], "independent_approver_required");
 
-    // 3. A different active operator succeeds as approver of the "not_required" override.
+    // 3. Naming another approver of the "not_required" override only asks them: it changes nothing yet.
     let (st, screened) = call(
         &f.app,
         &format!("{ACTIVITIES}/{act_id}/dpia/screenings"),
@@ -442,6 +442,71 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
     assert_eq!(st, StatusCode::CREATED, "{screened}");
     assert_eq!(screened["screening"]["approverMemberId"], "daniel");
     assert_eq!(screened["screening"]["screenedByMemberId"], "priya");
+    assert_eq!(screened["screening"]["awaitingApproval"], true);
+    assert_eq!(screened["activity"]["dpiaStatus"], "unscreened");
+    let screening_id = screened["screening"]["id"].as_str().unwrap().to_owned();
+
+    // Only the named approver approves it, from their own account, and a retry changes nothing.
+    let approval = |member: &str, request: &str, kind: &str, id: &str| {
+        json!({
+            "workspaceId": f.workspace, "memberId": member, "requestId": request,
+            "kind": kind, "id": id
+        })
+    };
+    let approve = |cookie: String, body: Value| {
+        let app = f.app.clone();
+        async move {
+            call(
+                &app,
+                "/api/privacy-assessments/approval",
+                Some(&cookie),
+                Some(body),
+            )
+            .await
+        }
+    };
+    let (st, err) = approve(
+        f.operator.clone(),
+        approval("priya", "ok-scr-1", "screening", &screening_id),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "not_named_approver");
+    let (st, work) = call(&f.app, "/api/my-work", Some(&second), None).await;
+    assert_eq!(st, StatusCode::OK, "{work}");
+    assert!(
+        work["groups"]["waiting"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["kind"] == "privacy_approval"
+                && item["id"] == format!("screening:{screening_id}")),
+        "{work}"
+    );
+    let first = approve(
+        second.clone(),
+        approval("daniel", "ok-scr-2", "screening", &screening_id),
+    )
+    .await;
+    assert_eq!(first.0, StatusCode::OK, "{}", first.1);
+    let retry = approve(
+        second.clone(),
+        approval("daniel", "ok-scr-2", "screening", &screening_id),
+    )
+    .await;
+    assert_eq!(first, retry);
+    let (st, detail) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{detail}");
+    assert_eq!(detail["activity"]["dpiaStatus"], "not_required");
+    assert_eq!(detail["latestScreening"]["screenedByMemberId"], "daniel");
+    assert_eq!(detail["latestScreening"]["submittedBy"]["id"], "priya");
+    assert_eq!(detail["waitingScreening"], Value::Null);
 
     // 4. Re-screen as required, then test DPIA record self-approval refusal vs second operator.
     let (st, req_scr) = call(
@@ -529,6 +594,76 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
         (StatusCode::CONFLICT, Some("revision_changed"))
     );
     assert_eq!(dpia["record"]["singleOperator"], false);
+    assert_eq!(dpia["record"]["awaitingApproval"], true);
+    assert_eq!(dpia["record"]["decidedAt"], Value::Null);
+    assert_eq!(dpia["activity"]["dpiaStatus"], "required");
+    let dpia_id = dpia["record"]["id"].as_str().unwrap();
+    let (st, err) = approve(
+        f.operator.clone(),
+        approval("priya", "ok-dpia-1", "dpia", dpia_id),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    let (st, approved) = approve(
+        second.clone(),
+        approval("daniel", "ok-dpia-2", "dpia", dpia_id),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{approved}");
+    let (_, detail) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(detail["activity"]["dpiaStatus"], "completed");
+    assert_eq!(detail["latestDpia"]["recordedByMemberId"], "daniel");
+
+    // 5. The full form follows the same rule: nobody records a decision in another person's name.
+    let vendor = f.create_vendor("self-vendor", "Fernhill Analytics").await;
+    let mut transfer = json!({
+        "workspaceId": f.workspace, "memberId": "priya", "requestId": "self-tia-1",
+        "kind": "transfer", "activityIds": [act_id], "vendorId": vendor, "vendorRevision": 1,
+        "fields": {
+            "description": "Support tickets", "ownerId": "priya", "approverId": "daniel",
+            "status": "approved", "approvalDate": "2026-01-05", "reviewDate": "2099-01-01",
+            "measures": "Encryption", "residualRisk": "Low", "outcome": "proceed",
+            "exporter": "Northwind", "importer": "Fernhill Analytics", "destination": "US",
+            "mechanism": "scc", "categories": "Contact details", "law": "Access laws reviewed",
+            "conclusion": "The transfer may proceed"
+        }
+    });
+    let save = "/api/privacy-assessments";
+    let (st, err) = call(&f.app, save, Some(&f.operator), Some(transfer.clone())).await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{err}");
+    assert_eq!(err["error"], "independent_approver_required");
+    transfer["fields"]["status"] = json!("in_review");
+    transfer["fields"]["approvalDate"] = Value::Null;
+    let (st, waiting) = call(&f.app, save, Some(&f.operator), Some(transfer)).await;
+    assert_eq!(st, StatusCode::OK, "{waiting}");
+    let (st, approved) = approve(
+        second.clone(),
+        approval("daniel", "ok-tia-1", "transfer", waiting.as_str().unwrap()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{approved}");
+    let (st, stale) = approve(
+        second.clone(),
+        approval("daniel", "ok-tia-2", "transfer", waiting.as_str().unwrap()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CONFLICT, "{stale}");
+    let (_, page) = call(
+        &f.app,
+        &format!("{save}?kind=transfer&id={}", approved.as_str().unwrap()),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(page["records"][0]["fields"]["status"], "approved");
+    assert_eq!(page["records"][0]["recordedBy"]["id"], "daniel");
+    assert_eq!(page["records"][0]["submittedBy"]["id"], "priya");
 }
 
 #[tokio::test]

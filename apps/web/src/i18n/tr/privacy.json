@@ -38,7 +38,7 @@
     "vendor": "Veriyi alan tedarikçi",
     "owner": "Sorumlu",
     "status": "İş akışı durumu",
-    "statusHelp": "Çalışırken taslak kaydedebilirsiniz. Onay, kurum içi bir kararı kayda geçirir.",
+    "statusHelp": "Çalışırken taslak kaydedebilirsiniz. “İncelemede” durumunda bir onaylayan seçerseniz değerlendirme ona gönderilir.",
     "parties": "Aktarım ayrıntıları",
     "exporter": "Veriyi aktaran",
     "importer": "Veriyi alan",
@@ -128,8 +128,26 @@
       "risksHigh_one": "Kişilere yönelik {{value}} risk kayıtlı, {{high}} tanesinin şiddeti yüksek.",
       "risksHigh_other": "Kişilere yönelik {{value}} risk kayıtlı, {{high}} tanesinin şiddeti yüksek.",
       "risksNoneHigh_one": "Kişilere yönelik {{value}} risk kayıtlı, şiddeti yüksek olan yok.",
-      "risksNoneHigh_other": "Kişilere yönelik {{value}} risk kayıtlı, şiddeti yüksek olan yok."
+      "risksNoneHigh_other": "Kişilere yönelik {{value}} risk kayıtlı, şiddeti yüksek olan yok.",
+      "waits": "Bu değerlendirme {{name}} tarafından onaylanmayı bekliyor.",
+      "proposedDecision": "Önerilen karar",
+      "enteredForApprover": "Onayı, onaylayan adına {{name}} girdi."
     }
+  },
+  "approval": {
+    "approve": "Onayla",
+    "approved": "Onay kaydedildi",
+    "confirmTitle": "Bu karar onaylansın mı?",
+    "confirmHint": "“{{decision}}” kararına verdiğiniz onay, adınız ve bugünün tarihiyle kaydedilir. Katılmıyorsanız onaylamak yerine yeni bir sürüm kaydedin.",
+    "changed": "Bu kayıt, siz açtıktan sonra değişti. Onaylamadan önce sayfayı yenileyip kaydı yeniden okuyun.",
+    "failed": "Onayınız kaydedilemedi. Yeniden deneyin.",
+    "send": "Onaya gönder",
+    "sent": "Onaya gönderildi",
+    "sendHint": "Bu kişi onayı kendi hesabından verir. Değerlendirme, ona gitmeden önce eksiksiz olmalıdır.",
+    "submittedBy": "Onaya gönderen",
+    "screeningWaits": "{{name}} onayını bekleyen DPIA ön değerlendirmesi",
+    "dpiaWaits": "{{name}} onayını bekleyen DPIA",
+    "screeningSentEvent": "DPIA ön değerlendirmesi onaya gönderildi · {{outcome}}"
   },
   "aiDraft": {
     "action": "Yanıt taslağı oluştur",
@@ -363,7 +381,6 @@
     "approveAlone": "Bağımsız bir onaylayan olmadan onayla",
     "approveAloneHint": "DPIA kaydında bağımsız bir onaylayan olmadığı belirtilir.",
     "approver": "Onaylayan",
-    "approverHint": "Bu DPIA kararını onaylayan başka bir etkin operatör.",
     "outcomeHint": {
       "required": "Kapsamlı bir veri koruma etki değerlendirmesi yapın (GDPR md. 35).",
       "not_required": "Bu işlemenin yüksek risk oluşturma olasılığının neden düşük olduğunu kaydedin."
@@ -389,8 +406,6 @@
     "reasonHint": "Ön değerlendirme kararının dayanağı.",
     "askAdminScreening": "Hassas verilerin büyük ölçekte işlenmesinde “DPIA gerekmiyor” kararı için onay gerekir. Bağımsız onay için bir yöneticiden başka bir operatör eklemesini isteyin veya aşağıda onay verin.",
     "approveScreeningAloneHint": "Ön değerlendirme kaydında bağımsız bir onaylayan olmadığı belirtilir.",
-    "overrideApproverHint": "DPIA gerekmediği kararını onaylayan başka bir etkin operatör.",
-    "screeningApproverHint": "Bu ön değerlendirme kararını inceleyen veya onaylayan başka bir etkin operatör.",
     "retiredSuccess": "Veri işleme faaliyeti kullanımdan kaldırıldı.",
     "reactivatedSuccess": "Veri işleme faaliyeti yeniden etkinleştirildi.",
     "retireFailed": "Veri işleme faaliyeti kullanımdan kaldırılamadı. Tekrar deneyin.",
@@ -843,6 +858,7 @@
       "stale": "DPIA ön değerlendirmesi faaliyetin güncel haliyle uyuşmuyor.",
       "unscreened": "DPIA ön değerlendirmesi eksik.",
       "dpiaRequired": "DPIA gerekiyor ve henüz onaylanmadı.",
+      "dpiaWaits": "DPIA kararı {{name}} tarafından onaylanmayı bekliyor.",
       "dpiaRejected": "DPIA reddedildi.",
       "dpiaConsult": "DPIA, denetim makamına danışılmasını gerektiriyor.",
       "noLegalBasis": "Kayıtlı bir hukuki dayanak yok.",

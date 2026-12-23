@@ -1,6 +1,8 @@
 //! Both registers read the original version tables. Engagement selections point
 //! to immutable versions, never to a vendor, activity or mutable latest pointer.
-use super::{DPIA_APPROVERS, normalize_ids, payload_digest, store, validate_binding};
+use super::{
+    DPIA_APPROVERS, normalize_ids, payload_digest, store, types::RecordDpia, validate_binding,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -100,6 +102,30 @@ struct AssessmentFields {
     conclusion: Option<String>,
 }
 
+/// The fields of a DPIA that `recorder` saved for another person's approval. `texts` are the
+/// description, the necessity, the measures and the residual risk.
+pub(super) fn waiting_dpia_fields(
+    recorder: &str,
+    input: &RecordDpia,
+    texts: [&str; 4],
+    dpo_advice: Option<&str>,
+    risk_ids: &[i64],
+) -> serde_json::Value {
+    let [description, necessity, measures, residual_risk] = texts;
+    serde_json::json!({
+        "description": description,
+        "ownerId": recorder,
+        "approverId": input.approver_member_id,
+        "status": Workflow::InReview,
+        "necessity": necessity,
+        "measures": measures,
+        "residualRisk": residual_risk,
+        "dpoAdvice": dpo_advice,
+        "riskIds": risk_ids.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        "outcome": input.decision,
+    })
+}
+
 #[derive(Deserialize, utoipa::IntoParams)]
 #[serde(rename_all = "camelCase")]
 pub struct AssessmentFilter {
@@ -125,6 +151,14 @@ pub struct AssessmentVersion {
     owner: PersonRef,
     #[sqlx(json(nullable))]
     approver: Option<PersonRef>,
+    /// Who recorded this version. On an approval by the named person that is the approver.
+    #[sqlx(json)]
+    recorded_by: PersonRef,
+    /// Who submitted the version that the approver approved.
+    #[sqlx(json(nullable))]
+    submitted_by: Option<PersonRef>,
+    /// The version waits for its approver and carries no decision yet.
+    awaiting_approval: bool,
     recorded_at: DateTime<Utc>,
     legacy: bool,
     superseded: bool,
@@ -133,8 +167,9 @@ pub struct AssessmentVersion {
 
 impl NamesPeople for AssessmentVersion {
     fn people(&mut self) -> Vec<&mut PersonRef> {
-        let mut people = vec![&mut self.owner];
+        let mut people = vec![&mut self.owner, &mut self.recorded_by];
         people.extend(self.approver.as_mut());
+        people.extend(self.submitted_by.as_mut());
         people
     }
 }
@@ -173,7 +208,8 @@ pub async fn list(
  FROM privacy_assessment_versions a WHERE a.workspace_id=$1 AND kind=$4 AND ($5::bigint IS NULL OR a.id=$5)
  )
  SELECT a.id::text,version,links::text[] AS activity_ids,vendor_id::text, fields,
- {owner} AS owner, {approver} AS approver,
+ {owner} AS owner, {approver} AS approver, {recorded_by} AS recorded_by, {submitted_by} AS submitted_by,
+ awaiting_approval AND NOT superseded AS awaiting_approval,
  recorded_at,legacy,superseded AND $2 AS superseded,selections
  FROM scoped a WHERE ($2 OR cardinality(selections)>0)
  AND ($6::bigint IS NULL OR $6=ANY(links)) AND ($7::bigint IS NULL OR vendor_id=$7)
@@ -182,7 +218,9 @@ pub async fn list(
  ORDER BY a.id::bigint DESC LIMIT 26 OFFSET $10"#,
         open = team_open!(e),
         owner = person_json("a.workspace_id", "(a.fields->>'ownerId')"),
-        approver = person_json("a.workspace_id", "(a.fields->>'approverId')")
+        approver = person_json("a.workspace_id", "(a.fields->>'approverId')"),
+        recorded_by = person_json("a.workspace_id", "a.recorded_by_member_id"),
+        submitted_by = person_json("a.workspace_id", "a.submitted_by_member_id")
     );
     let mut records = sqlx::query_as::<_, AssessmentVersion>(sqlx::AssertSqlSafe(sql))
         .bind(&member.workspace_id)

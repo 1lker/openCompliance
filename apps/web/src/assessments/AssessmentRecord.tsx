@@ -17,6 +17,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { vendorHref } from "../vendors/route";
 import { mechanisms } from "./AssessmentForm";
 import { ASSESSMENT_RESULT_ID } from "./AssessmentOutcome";
+import { isEnteredForApprover } from "./openingSentence";
 import { type Kind, type Version, type Fields, canManage, useOptions, useSelection } from "./queries";
 
 export function ReviewDate({ fields }: { fields: Fields }) {
@@ -41,13 +42,22 @@ export function AssessmentFacts({ row, peek = false }: { row: Version; peek?: bo
       </MetadataListItem>
       {row.approver && (
         <MetadataListItem
-          label={t(row.legacy || f.status === "approved" ? "assessment.approver" : "assessment.proposedApprover")}
+          label={t(row.legacy || row.awaitingApproval || f.status === "approved" ? "assessment.approver" : "assessment.proposedApprover")}
         >
           <Person
             person={row.approver}
             inline
             secondary={f.singleOperator ? t("processing.noIndependentApprover") : undefined}
           />
+        </MetadataListItem>
+      )}
+      {row.submittedBy ? (
+        <MetadataListItem label={t("approval.submittedBy")}>
+          <Person person={row.submittedBy} inline />
+        </MetadataListItem>
+      ) : (row.awaitingApproval || isEnteredForApprover(row)) && (
+        <MetadataListItem label={t(row.awaitingApproval ? "approval.submittedBy" : "processing.recordedBy")}>
+          <Person person={row.recordedBy} inline />
         </MetadataListItem>
       )}
       {f.approvalDate && (

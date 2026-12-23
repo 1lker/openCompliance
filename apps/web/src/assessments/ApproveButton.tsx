@@ -1,0 +1,64 @@
+import { Button } from "@astryxdesign/core/Button";
+import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { WorkspaceAccess } from "../api";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { useActionToast } from "../ui/feedback";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { OverlayPresence } from "../ui/overlay/OverlayPresence";
+import { type Approval, useApproveAssessment } from "./queries";
+
+/**
+ * Approves what waits for the signed-in member. Nobody else can approve it, so a screen shows this only to the
+ * approver the version names. `decision` is what they approve, in words.
+ */
+export function ApproveButton({ access, approval, decision, variant = "primary", onApproved }: {
+  access: WorkspaceAccess;
+  approval: Approval;
+  decision: string;
+  variant?: "primary" | "secondary";
+  onApproved?: (id: string) => void;
+}) {
+  const { t } = useTranslation("privacy");
+  const [isConfirming, setConfirming] = useState(false);
+  const [error, setError] = useState("");
+  const requestId = useRef("");
+  const approve = useApproveAssessment(access);
+  const toast = useActionToast();
+
+  async function confirm() {
+    requestId.current ||= createRequestId("approval");
+    setError("");
+    try {
+      const id = await approve.mutateAsync({ ...approval, requestId: requestId.current });
+      setConfirming(false);
+      toast.done(t("approval.approved"));
+      onApproved?.(id);
+    } catch (failure) {
+      setError(t(failure instanceof ApiError && (failure.status === 409 || failure.status === 422) ? "approval.changed" : "approval.failed"));
+    }
+  }
+
+  return (
+    <>
+      <Button
+        variant={variant}
+        label={t("approval.approve")}
+        onClick={() => { setError(""); setConfirming(true); }}
+      />
+      <OverlayPresence value={isConfirming}>
+        <ConfirmDialog
+          onClose={() => setConfirming(false)}
+          title={t("approval.confirmTitle")}
+          description={t("approval.confirmHint", { decision })}
+          actionLabel={t("approval.approve")}
+          actionVariant="primary"
+          isBusy={approve.isPending}
+          error={error || undefined}
+          onConfirm={() => void confirm()}
+        />
+      </OverlayPresence>
+    </>
+  );
+}

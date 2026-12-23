@@ -38,7 +38,7 @@
     "vendor": "Proveedor importador",
     "owner": "Responsable",
     "status": "Estado del flujo de trabajo",
-    "statusHelp": "Guarde un borrador mientras trabaja. La aprobación deja constancia de una decisión interna.",
+    "statusHelp": "Guarde un borrador mientras trabaja. «En revisión» con un aprobador le envía la evaluación.",
     "parties": "Datos de la transferencia",
     "exporter": "Exportador de datos",
     "importer": "Importador de datos",
@@ -130,8 +130,26 @@
       "risksHigh_other": "{{value}} riesgos para las personas registrados, {{high}} de gravedad alta.",
       "risksNoneHigh_one": "{{value}} riesgo para las personas registrado, sin gravedad alta.",
       "risksNoneHigh_many": "{{value}} riesgos para las personas registrados, ninguno de gravedad alta.",
-      "risksNoneHigh_other": "{{value}} riesgos para las personas registrados, ninguno de gravedad alta."
+      "risksNoneHigh_other": "{{value}} riesgos para las personas registrados, ninguno de gravedad alta.",
+      "waits": "Esta evaluación está a la espera de la aprobación de {{name}}.",
+      "proposedDecision": "Decisión propuesta",
+      "enteredForApprover": "{{name}} introdujo la aprobación en nombre del aprobador."
     }
+  },
+  "approval": {
+    "approve": "Aprobar",
+    "approved": "Aprobación registrada",
+    "confirmTitle": "¿Aprobar esta decisión?",
+    "confirmHint": "Su aprobación de «{{decision}}» quedará registrada con su nombre y la fecha de hoy. Si no está de acuerdo, guarde una nueva versión.",
+    "changed": "Este registro cambió desde que lo abrió. Vuelva a cargar la página y léalo de nuevo antes de aprobar.",
+    "failed": "No se pudo registrar su aprobación. Inténtelo de nuevo.",
+    "send": "Enviar para aprobación",
+    "sent": "Enviado para aprobación",
+    "sendHint": "Esta persona aprueba desde su propia cuenta. La evaluación debe estar completa antes de enviársela.",
+    "submittedBy": "Enviado por",
+    "screeningWaits": "Análisis previo de la EIPD a la espera de {{name}}",
+    "dpiaWaits": "EIPD a la espera de {{name}}",
+    "screeningSentEvent": "Análisis previo de la EIPD enviado para aprobación · {{outcome}}"
   },
   "aiDraft": {
     "action": "Redactar respuesta",
@@ -369,7 +387,6 @@
     "approveAlone": "Aprobar sin un aprobador independiente",
     "approveAloneHint": "Constará en el registro de la EIPD que no hubo aprobador independiente.",
     "approver": "Persona que aprueba",
-    "approverHint": "Otro operador activo que da el visto bueno a esta decisión sobre la EIPD.",
     "outcomeHint": {
       "required": "Realice una evaluación de impacto relativa a la protección de datos completa (art. 35 del GDPR).",
       "not_required": "Indique por qué es improbable que este tratamiento entrañe un riesgo alto."
@@ -395,8 +412,6 @@
     "reasonHint": "Fundamento de la decisión del análisis previo.",
     "askAdminScreening": "Para marcar «EIPD no necesaria» en el tratamiento de datos sensibles a gran escala se requiere aprobación. Pida a un administrador que añada otro operador para una aprobación independiente o confirme a continuación.",
     "approveScreeningAloneHint": "Constará en el registro del análisis previo que no hubo aprobador independiente.",
-    "overrideApproverHint": "Otro operador activo que aprueba marcar «EIPD no necesaria».",
-    "screeningApproverHint": "Otro operador activo que revisó o aprobó la decisión del análisis previo.",
     "retiredSuccess": "Actividad de tratamiento retirada.",
     "reactivatedSuccess": "Actividad de tratamiento reactivada.",
     "retireFailed": "No se pudo retirar la actividad de tratamiento. Inténtelo de nuevo.",
@@ -858,6 +873,7 @@
       "stale": "El análisis previo de la EIPD ya no coincide con la actividad.",
       "unscreened": "Falta el análisis previo de la EIPD.",
       "dpiaRequired": "Se requiere una EIPD y aún no está aprobada.",
+      "dpiaWaits": "La decisión sobre la EIPD está a la espera de la aprobación de {{name}}.",
       "dpiaRejected": "La EIPD fue rechazada.",
       "dpiaConsult": "La EIPD exige consultar a la autoridad de control.",
       "noLegalBasis": "No hay ninguna base jurídica registrada.",

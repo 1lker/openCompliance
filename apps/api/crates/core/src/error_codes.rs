@@ -524,6 +524,7 @@ define_error_codes! {
     NotAcceptanceProposer => "not_acceptance_proposer",
     NotExceptionProposer => "not_exception_proposer",
     NotFound => "not_found",
+    NotNamedApprover => "not_named_approver",
     NotRiskOwner => "not_risk_owner",
     NoteRequired => "note_required",
     NotificationDeliveryNotFailed => "notification_delivery_not_failed",
