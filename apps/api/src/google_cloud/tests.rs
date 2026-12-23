@@ -3970,12 +3970,25 @@ mod routes {
             .await
             .unwrap()
         };
+        // What the connector is to read, so that a test without a result on one of them does not pass.
+        let to_read = || async {
+            sqlx::query_scalar::<_, String>(
+                "SELECT target_id FROM connector_read_targets
+                 WHERE workspace_id = $1 AND removed_at IS NULL ORDER BY target_id",
+            )
+            .bind(&workspace)
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+        };
         assert!(left().await.is_empty());
+        assert_eq!(to_read().await, [NEW_PROJECT, PROJECT]);
         let summary = run::collect_and_record(&pool, &config, &readable, None)
             .await
             .unwrap();
         finished_run(&pool, &config, &summary).await;
         assert_eq!(left().await, [NEW_PROJECT]);
+        assert_eq!(to_read().await, [PROJECT]);
 
         // An incomplete walk that cannot read the organization records nothing on the project that
         // is gone, and one that reads the project says it is back.
@@ -4044,12 +4057,17 @@ mod routes {
                     .await
                     .unwrap();
                 run::finish(pool, config, id, &summary).await.unwrap();
-                summary
             }
         };
         for (walk, gone) in [(&refused, true), (&incomplete, false)] {
-            let summary = walked(walk, claim().await).await;
+            let id = claim().await;
+            let summary = run::collect_and_record(&pool, &config, walk, Some(id))
+                .await
+                .unwrap();
             assert_eq!(summary.listed, None);
+            // Known before the run ends, which it may never do.
+            assert_eq!(to_read().await.contains(&NEW_PROJECT.to_owned()), !gone);
+            run::finish(&pool, &config, id, &summary).await.unwrap();
             assert_eq!(left().await.is_empty(), !gone);
             assert_eq!(records().await == before, gone);
             assert_eq!(failures_counted().await, !gone);
@@ -4073,6 +4091,7 @@ mod routes {
             );
             walked(late, id).await;
             assert_eq!(left().await.is_empty(), !gone);
+            assert_eq!(to_read().await.len(), reads.len());
             assert!(!failures_counted().await);
         }
     }

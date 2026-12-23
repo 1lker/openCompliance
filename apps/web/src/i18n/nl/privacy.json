@@ -1684,6 +1684,8 @@
     "ratingSaved": "Waardering opgeslagen",
     "saveRatingFailed": "Kan de waardering niet opslaan. Probeer het opnieuw.",
     "added": "Risico toegevoegd aan het register",
+    "alreadyAdded": "Waardering opgeslagen. Deze dreiging heeft al een risico in het register.",
+    "alreadyLinked": "Iemand anders heeft al een risico aan deze dreiging gekoppeld. Je risico staat ook in het register, maar zonder koppeling met de dreiging.",
     "addFailed": "Kan het risico niet toevoegen. Probeer het opnieuw.",
     "saveRating": "Waardering opslaan",
     "saveRisk": "Opslaan in risicoregister",

@@ -88,7 +88,6 @@
     "leavers": "Leavers",
     "leaverPages": "Leaver pages",
     "completed": "{{done}} of {{total}} completed",
-    "noSystem": "No system to check",
     "removed_one": "{{done}} of {{total}} system removed",
     "removed_other": "{{done}} of {{total}} systems removed"
   },
@@ -123,6 +122,8 @@
     "responsible": "Responsible: {{person}}",
     "handOverOrRevoke": "Hand over or revoke",
     "invalidDate": "Enter a day from 2000 up to today.",
+    "beforeStart": "Access cannot end before the person's first day. Check the day.",
+    "beforeLastDay": "This is before their last day, {{date}}.",
     "ownDeparture": "The person who left cannot confirm their own offboarding. Ask someone else.",
     "ownRemoval": "The person who left cannot confirm their own removal. Ask someone else.",
     "confirmedItem": "Someone already confirmed this item. Refresh to see it.",
@@ -1092,13 +1093,15 @@
       "on_time": "Removed on time",
       "late": "Removed late",
       "open": "Open",
-      "overdue": "Overdue"
+      "overdue": "Overdue",
+      "nothing_to_check": "Nothing to check"
     },
     "offboarding_checklist": {
       "on_time": "On time",
       "late": "Late",
       "open": "Open",
-      "overdue": "Overdue"
+      "overdue": "Overdue",
+      "nothing_to_check": "Nothing to check"
     },
     "new_hire": {
       "in_progress": "In progress",

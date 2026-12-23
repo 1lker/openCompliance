@@ -28,6 +28,7 @@ import { questionnaireKeys } from "./queries";
 import {
   answerQuestion, createAnswer, hasCommentPlace, listAnswers, tableNumber, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** The choice an answer opens with, such as "Yes" in "Yes, for every account"; the person sees it before approving. */
 function choiceIn(answer: string, choices: string[]): string | null {
@@ -171,7 +172,7 @@ export default function AnswerQuestionDrawer({
         const code = apiErrorCode(failure);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAuthFailure(failure);
-          onClose();
+          stopUnlessDeferred(onClose);
         } else if (failure instanceof ControlScopeError) {
           onAuthFailure();
           onClose();

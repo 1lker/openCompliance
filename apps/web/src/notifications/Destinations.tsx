@@ -214,6 +214,7 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
         />
         <TextInput
           label={text.address}
+          data-oc-secret
           value={url}
           isDisabled={busy}
           isOptional={editing !== null}

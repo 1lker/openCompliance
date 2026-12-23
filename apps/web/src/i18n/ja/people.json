@@ -88,7 +88,6 @@
     "leavers": "退職者",
     "leaverPages": "退職者のページ",
     "completed": "{{done}} / {{total}}件完了",
-    "noSystem": "確認対象のシステムなし",
     "removed_one": "{{done}} / {{total}}システムで解除済み",
     "removed_other": "{{done}} / {{total}}システムで解除済み"
   },
@@ -123,6 +122,8 @@
     "responsible": "責任者: {{person}}",
     "handOverOrRevoke": "引き継ぎまたは失効",
     "invalidDate": "2000年から本日までの日付を入力してください。",
+    "beforeStart": "アクセス権の解除日を入社日より前にすることはできません。日付を確認してください。",
+    "beforeLastDay": "最終日（{{date}}）より前の日付です。",
     "ownDeparture": "退職者本人は自分の退職手続きを確認できません。他の人に依頼してください。",
     "ownRemoval": "退職者本人は自分のアクセス権の解除を確認できません。他の人に依頼してください。",
     "confirmedItem": "この項目は他の人が確認済みです。更新して確認してください。",
@@ -1092,13 +1093,15 @@
       "on_time": "期限内に解除",
       "late": "期限後に解除",
       "open": "未完了",
-      "overdue": "期限超過"
+      "overdue": "期限超過",
+      "nothing_to_check": "確認対象なし"
     },
     "offboarding_checklist": {
       "on_time": "期限内",
       "late": "期限超過",
       "open": "未完了",
-      "overdue": "期限超過"
+      "overdue": "期限超過",
+      "nothing_to_check": "確認対象なし"
     },
     "new_hire": {
       "in_progress": "進行中",
