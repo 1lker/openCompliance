@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Controls slows a small server down less in a large workspace: a register of more than 300 controls is read one part
+  after another instead of all at once, and filtering by next review is about five times as fast with 2,000 controls.
+- At most two exports of the activity record are read at once, and further ones wait their turn. Several large ones
+  together could leave no database connection for anyone else.
+- The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
+  else out of a log with a size limit.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
