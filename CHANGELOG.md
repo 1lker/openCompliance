@@ -332,8 +332,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - When a connector has read its source but the server cannot save the result, for example because the database had no
   free connection, the next read is due within an hour instead of a whole interval later. A read that a stop or an
   unreachable database cut off is found while the server runs, not only when it starts.
-- When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
-  before it reads the source again. It used to read it again every few minutes for as long as saving failed.
 - A member whom a directory added and nobody invited reads "Not signed in yet" in Members, not "Invitation expired",
   with "Create invitation" and "Deactivate" in the menu. Changing a role or permissions says when it ends a custom role,
   and Settings names the ways members really sign in: a link, a password, a passkey.
@@ -371,8 +369,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   else in the file stays as it was. Only approved answers are written, and never as formulas. A file with macros,
   embedded objects, data connections, links to other files or functions that fetch data is answered as before and
   exported as CSV. **Download email draft** attaches the answered file, and the CSV when something did not fit.
-  Workspaces that receive questionnaires through the Trust Center keep the visitor's workbook until it is declined or
-  the contact details are erased.
+  Workspaces that receive questionnaires through the Trust Center keep the visitor's file until it is declined or the
+  contact details are erased.
+- A PDF questionnaire with form fields can be uploaded too, in the app and through the Trust Center. Its fields are
+  read as questions, and **Download answered file** gives back the same PDF with the approved answers in them. A PDF
+  with scripts or a signature is answered as before and exported as CSV; one without form fields can't be read.
 - A test reads "Insufficient evidence" while a selected repository or project of GitHub, GitLab, Bitbucket or Azure
   DevOps was never read, instead of "Passed" on the strength of the others. An AWS account already worked that way.
   Tests names the repository and says that the next run reads it. After the update, passed tests, control figures and
@@ -420,6 +421,71 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   statements, import reports, evidence requests, external findings and a framework's preview show their facts beside
   the content without a box, as the other records do. A phone shows the two that matter most under the title and the
   rest after the content.
+- A test's page opens with what its last run found, in one sentence. A test that reads several repositories or accounts
+  shows how many failed, passed or have no current result, and lists each with its own state.
+- Tests, connector coverage, the setup checklist and audit request lists load faster in a workspace with many test
+  results, and a long activity export takes about half the time.
+- A two-person team can finish an access review. When no program manager is left who took no part, one who did signs,
+  also when they decided on some of the accounts. Nobody decides on their own access, the review's main reviewer never
+  signs, and somebody else must have decided at least one account and every kept account that matches no member; the page
+  puts those back under To decide for that person. The page says so before the sign-off, and the record,
+  the evidence and the export show an auditor who decided each account and that the signer took part. The record
+  and the evidence also name program managers who had taken no part but lost that role or left while the review was
+  open, with the day. Somebody let in again with `issue-access` counts as working here again; the command refuses it
+  while another member has the same email address.
+- Undoing a departure says when the app membership stays closed, also when it was ended under Members or its custom role
+  was deleted. Policies that waited for the person keep the due date they had. Activity shows when somebody left a
+  leaver's app membership open on purpose (migration 0621). Somebody added again under a new member ID with the same
+  email address no longer signs an access review off as if they had not taken part.
+- When the answer to a change of several records is lost, the dialog says "Not confirmed. Try again." instead of
+  "Nothing was changed", because the change may have been saved. Trying again finishes it without saving it twice, and
+  closing the dialog reads the list again. This covers new owners, vulnerability statuses, evidence requests and the
+  changes in My work. When the server loses its database connection while it saves such a change, it answers `504`
+  instead of `500`, so the app no longer takes that for a change that was refused.
+- One connected system whose stored data cannot be read no longer hides the other systems when an access review starts:
+  it is listed as "Not working".
+- With text at 200% on a phone, lists, records, My work, Inbox, Home, Frameworks, Settings and the organisation chart no
+  longer split words, cut names and dates, or scroll sideways. Owner filters show each person's initials. An AWS
+  asset's history says "Marked as not seen", because the same event is written when its account is no longer read.
+- Keyboard and screen reader use: the focus no longer gets lost after you save an answer in a security questionnaire,
+  fill its answers, or switch between the password and the sign-in link, and first setup moves it to a missing name. A
+  screen reader hears the column name before each fact in a list, and which questionnaire fields are optional.
+- Files downloaded in Safari stay available while it asks whether to allow downloads from the site, also the private key
+  of a new GitHub App and the import templates for changes and vulnerabilities.
+- A new audit engagement for a period that already runs, or is over, no longer starts with a plan that is late: a
+  planning phase that would be over begins on the day the plan is made. A closed engagement no longer
+  says that its report is done, and marks dates it never reached as planned.
+- Only when nobody else may send it can the person who prepared an answer to an audit request send it themselves; a
+  member who has not signed in yet does not count. The audit team list gives a reviewer a new sign-in link, an
+  auditor's email address needs a complete domain, and a handoff package that is too large says what to do next.
+- The setup checklist on Home counts finished training and approved risk acceptances, once a workspace assigns training
+  or accepts a risk. A checklist that read complete can open again for them.
+- Closing the panel of a new GitHub App, or leaving it with **Install the App**, asks first until its
+  private key is saved to the connection or the person says they stored it. A click on **Download key** or **Copy key**
+  no longer counts as stored.
+- A cloud install's update removes the Open Compliance images that earlier updates replaced, except the last
+  one. A server that follows `main` with automatic updates kept all of them until its disk was full and the app
+  stopped.
+- The Activity log says more about each change. Reviews of a control and changes of a member's own notification choices
+  are recorded now, the review on the control's own Activity tab too. A row about a member names that member, and
+  shows the role, the name or the holder before and after where it was recorded. Turning AI assistant access on or
+  off, and creating, editing or completing a task, each has its own entry, and a task's entry opens the task. Events
+  from before the update keep the words they had. A link to one event opens it however many newer events there are.
+- A first setup no longer leaves the administrator without a way back in. Home and My work ask a member who came in
+  with a link, and has no password, passkey or connected sign-in provider, to set a password. The setup form
+  requires the work email that password belongs to, and the sign-in link page names the server command that gives the only administrator a
+  new code.
+- Connectors lists the tools chosen in the setup in an open group of their own, and a list with one group opens it.
+  The setup checklist asks for controls before the program scope and the applicability statement. Without a document
+  to choose, the document form opens on the upload.
+- The public demo prepares the work list Home shows when it starts, so Home no longer says "Could not load the queue"
+  on a small server.
+- The example workspace shows more: a security questionnaire that arrived as a customer's Excel file and is partly
+  answered, a Trust Center with the project's name, two documents about it and the status of SOC 2 (three parts),
+  ISO/IEC 27001 and GDPR, and two failing Google Workspace tests. An example that is already running gets them at its
+  next start; its two earlier Trust Center documents are withdrawn and stay under Evidence.
+- When the server cannot save a scheduled read of GitHub, GitLab, Google Workspace or an email domain, it waits an hour
+  before it reads the source again. It used to read it again every few minutes for as long as saving failed.
 
 ## 0.2.0 (2026-12-23)
 

@@ -215,7 +215,8 @@ function failureMessage(failure: unknown, unconfirmed: boolean, input: BulkInput
     : code === "invalid_due_date" ? evidenceText("evidence.chooseTodayOrALaterUTCDate")
       : failure instanceof ApiError && failure.status === 422 ? evidenceText("evidence.thatMemberMayNotBeAskedFor")
         : null;
-  if (unconfirmed && !reason) {
+  // A refused step ends the run: it was not lost, and no Continue is offered, even if an earlier change lost its answer.
+  if (unconfirmed && !reason && (!done || retryable(failure))) {
     return done
       ? evidenceText("evidence.theAnswerToTheLastStepDid", { done })
       : evidenceText("evidence.theAnswerDidNotArriveSoThe");
@@ -725,7 +726,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               },
               { key: "requirements", size: "reference", content: <CodeTags codes={request.requirements.map(({ identifier }) => identifier)} /> },
               ...(showThreads ? [commentColumn(commentCounts?.get(request.id), "short")] : []),
-              { key: "due", size: hasSubmissions ? "detail" : "person", content: <DueFact request={request} underHeader /> },
+              { key: "due", size: hasSubmissions ? "detail" : "person", content: <DueFact request={request} underHeader />, namesItself: true },
             ]}
           />
         );
@@ -916,7 +917,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     <Page
       type="register"
       toolbar={filterToolbar}
-      primaryAction={canManage ? <Button label={t("evidence.requestEvidence")} variant="primary" onClick={() => setCreating(true)} /> : undefined}
+      primaryAction={canManage ? <Button data-create-action="true" label={t("evidence.requestEvidence")} variant="primary" onClick={() => setCreating(true)} /> : undefined}
       notice={notice}
       overlays={overlays}
     >
@@ -941,7 +942,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               </EmptyState>
             ) : (
               <EmptyState variant="first-use"
-                action={canManage ? <Button label={t("evidence.requestEvidence")} variant="secondary" onClick={() => setCreating(true)} /> : undefined}>
+                action={canManage ? <Button data-create-action="true" label={t("evidence.requestEvidence")} variant="secondary" onClick={() => setCreating(true)} /> : undefined}>
                 {t("evidence.noEvidenceRequestsYet")}
               </EmptyState>
             )

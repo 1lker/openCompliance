@@ -7,6 +7,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { sessionScopeKey } from "../data/queryClient";
+import { notConfirmedMessage, useLostAnswers } from "../data/useLostAnswers";
 import { BULK_SELECTION_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
@@ -20,10 +21,11 @@ import {
   type BulkControlOwnerOutcome,
 } from "./transport";
 import { CONTROL_OWNER } from "../shared/ownerEligibility";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type OwnerField = "owner";
 
-function failureMessage(failure: unknown, { one, many }: RecordNoun): string {
+function failureMessage(failure: unknown, unconfirmed: boolean, { one, many }: RecordNoun): string {
   if (failure instanceof ControlApiError) {
     if (failure.status === 404) {
       return translate("theSelectedOwnerOrOneOfThe1", { value: many });
@@ -38,6 +40,7 @@ function failureMessage(failure: unknown, { one, many }: RecordNoun): string {
       return translate("selectUpTo12AndAnActive", { value: formatCount(BULK_SELECTION_MAX), second: many });
     }
   }
+  if (unconfirmed) return notConfirmedMessage();
   return translate("couldNotReassign1OwnersNothingWasChanged", { value: one });
 }
 
@@ -47,6 +50,8 @@ export type BulkReassignOwnerDialogProps<Outcome> = {
   selectedIds: readonly string[];
   onClose: () => void;
   onSuccess: (outcome: Outcome) => void;
+  /** The dialog closes although a change may have been saved: the register reads its records again. */
+  onUnconfirmed: () => void;
   onAccessChange: (error?: ApiError) => void;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 };
@@ -86,6 +91,7 @@ export function OwnerBatchDialog<Outcome>({
   selectedIds,
   onClose,
   onSuccess,
+  onUnconfirmed,
   onAccessChange,
   returnFocusFallbackRef,
   register,
@@ -101,6 +107,7 @@ export function OwnerBatchDialog<Outcome>({
   const formRef = useRef<HTMLFormElement>(null);
   const scopeKey = sessionScopeKey(access).join("\0");
   const { getRequestId, rotateRequestId } = useStableRequestId(JSON.stringify([selectedIds, ownerMemberId]));
+  const { noteFailure, hasLost, forget } = useLostAnswers();
 
   useEffect(() => {
     if (isOpen) return;
@@ -112,7 +119,8 @@ export function OwnerBatchDialog<Outcome>({
     setError("");
     setBusy(false);
     rotateRequestId();
-  }, [isOpen, rotateRequestId]);
+    forget();
+  }, [isOpen, rotateRequestId, forget]);
 
   useEffect(() => {
     inflight.current?.abort();
@@ -123,7 +131,8 @@ export function OwnerBatchDialog<Outcome>({
     setError("");
     setBusy(false);
     rotateRequestId();
-  }, [scopeKey, rotateRequestId]);
+    forget();
+  }, [scopeKey, rotateRequestId, forget]);
 
   useEffect(() => () => {
     inflight.current?.abort();
@@ -147,12 +156,13 @@ export function OwnerBatchDialog<Outcome>({
     inflight.current = controller;
     pending.current = true;
     setBusy(true);
+    const requestId = getRequestId(register.requestPrefix);
     try {
       const result = await register.reassign(
         access,
         selectedIds,
         ownerMemberId,
-        getRequestId(register.requestPrefix),
+        requestId,
         withRequestTimeout(controller.signal),
       );
       if (controller.signal.aborted) return;
@@ -168,7 +178,7 @@ export function OwnerBatchDialog<Outcome>({
         onAccessChange();
         return;
       }
-      setError(failureMessage(failure, noun));
+      setError(failureMessage(failure, noteFailure(failure, requestId), noun));
     } finally {
       if (inflight.current === controller) {
         inflight.current = null;
@@ -178,20 +188,26 @@ export function OwnerBatchDialog<Outcome>({
     }
   }
 
+  function close() {
+    if (hasLost()) onUnconfirmed();
+    onClose();
+  }
+
   const count = selectedIds.length;
 
   const ownerPicked = isValidMemberId(ownerMemberId);
 
+  const { showMissing, missingStatus } = useMissingInput(ownerPicked ? null : ["owner", t("chooseANewOwner")], isOpen);
   return (
     <FormDialog
       isOpen={isOpen}
       title={t("reassign1Owner", { value: noun.one })}
-      onClose={onClose}
+      onClose={close}
       onSubmit={() => void submit()}
       submitLabel={t("reassignSelected", { count, value: count === 1 ? noun.one : formatCount(count), second: noun.many })}
       isSubmitting={busy}
-      isSubmitDisabled={count === 0 || !ownerPicked}
-      disabledReason={count > 0 && !ownerPicked ? t("chooseANewOwner") : undefined}
+      isSubmitDisabled={count === 0}
+      onMissing={showMissing}
       error={error || undefined}
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
@@ -211,7 +227,7 @@ export function OwnerBatchDialog<Outcome>({
         onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
         isRequired
         isDisabled={busy}
-        status={fieldStatus(problem, "owner")}
+        status={missingStatus("owner") ?? (fieldStatus(problem, "owner"))}
       />
     </FormDialog>
   );

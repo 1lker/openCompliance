@@ -4,6 +4,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 export const MAX_INTERVAL_HOURS = 168;
 /** The interval a schedule that was never set up offers: once a day. */
@@ -49,14 +50,15 @@ export default function ScheduleDrawer({
     if (valid && !busy) onSave(hours);
   }
 
+  const { showMissing, missingStatus } = useMissingInput(valid ? null : ["interval", intervalRule], isOpen);
   return (
     <FormDrawer isOpen={isOpen} title={title}
       onClose={onClose} onSubmit={submit} submitLabel={enabled ? t("connectors.saveSchedule") : t("connectors.enableSchedule")} isSubmitting={busy}
       isDirty={interval !== String(intervalHours)}
-      disabledReason={valid ? undefined : intervalRule} error={error || undefined}>
+      onMissing={showMissing} error={error || undefined}>
       <FormSection title={t("providers.common.schedule")} description={subtitle ?? t("connectors.githubSchedule.scheduleHint")}>
       <TextInput
-        label={t("connectors.intervalHours")}
+        label={t("connectors.intervalHours")} status={missingStatus("interval")}
         type="text"
         inputMode="numeric"
         labelTooltip={intervalRule}
