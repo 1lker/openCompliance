@@ -238,7 +238,8 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const loadMatrix = !route.riskId && Boolean(matrix || requestedMatrix || records.page?.counts);
   const holdsAll = pages?.at(-1)?.hasMore === false;
   const wholeList = useWholeRiskList(access, listFilters, loadMatrix && pages !== undefined && !holdsAll);
-  const allPages = holdsAll ? pages : pages && wholeList.data?.pages;
+  // A failed re-read leaves the figures from before a save, so the matrix offers Retry instead of showing them.
+  const allPages = holdsAll ? pages : pages && !wholeList.isError && wholeList.data?.pages;
   const morePages = pages && !allPages;
 
   const allRisks = useMemo(() => {
