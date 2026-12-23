@@ -31,7 +31,7 @@ import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
 import type { PageGroups } from "../ui/layout/GroupedRegister";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { useIsNarrow } from "../ui/breakpoints";
-import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
 import { clearReturnFocus, pendingReturnFocus } from "./returnFocus";
 import {
   EMPTY_EVIDENCE_FILTERS,
@@ -286,9 +286,6 @@ export function CheckTable({
   const narrow = useIsNarrow();
   const multipleAccounts = providersWithMultipleAccounts(checks);
 
-  // The groups that show a result keep one status width, so their columns line up.
-  const hasLongStatus = checks.some((check) => check.status === "insufficient_evidence");
-
   function renderRow(check: CheckSummary) {
     const selected = check.id === selectedId;
     const account = isAccount(check);
@@ -306,9 +303,6 @@ export function CheckTable({
       ? <Identifier key="subject" value={accountId} label={t("evidence.subject")} isShort />
       : showSubject ? <bdi key="subject">{subject}</bdi> : undefined;
     const selfReported = check.selfReported ? t("evidence.selfReported") : undefined;
-    // The Failed group's heading names the result once for its rows.
-    const result = check.status === "failed" ? undefined
-      : <CheckResultBadge key="result" result={check.status} size="supporting" />;
     const checked = <DateText key="checked" value={check.checkedAt} />;
     const provider = check.provider ? providerDisplay[check.provider].label : undefined;
     return (
@@ -333,11 +327,10 @@ export function CheckTable({
             </Link>
           </CheckTitle>
         )}
-        status={narrow ? undefined : result}
-        statusSize={!result ? "none" : hasLongStatus ? "long" : undefined}
+        statusSize="none"
         factsUnderTitle
-        // A phone keeps the result, source and date on one line under the title.
-        meta={<InlineFacts items={narrow ? [result, subjectFact ?? provider, selfReported, checked] : [subjectFact ?? provider, selfReported]} />}
+        // The group's heading names the result once for its rows. A phone keeps source and date on one line under the title.
+        meta={<InlineFacts items={narrow ? [subjectFact ?? provider, selfReported, checked] : [subjectFact ?? provider, selfReported]} />}
         date={narrow ? undefined : checked}
         columns={[
           { key: "source", size: "detail", content: <InlineFacts items={[subjectFact ?? provider, selfReported]} /> },
@@ -357,11 +350,7 @@ export function CheckTable({
     { key: "source", label: t("evidence.source") },
     { key: "checked", label: t("evidence.checked") },
   ];
-  const resultHeader = { key: "status", label: t("evidence.result") };
-  const isFailed = (section: { rows: CheckSummary[] }) => section.rows[0]!.status === "failed";
-  const open = groups.sections.filter((section) => section.open);
-  // The column names stand over the first open group, and again over the first one that has the Result column too.
-  const namedGroups = new Set([open[0]?.key, open.find((section) => !isFailed(section))?.key]);
+  const firstOpen = groups.sections.find((section) => section.open);
 
   const footer = (
     <InlineRow justify="between">
@@ -418,8 +407,8 @@ export function CheckTable({
                     idKey="id"
                     columns={columns}
                     isOneColumnList
-                    factHeaders={!namedGroups.has(key) ? undefined
-                      : result === "failed" ? factHeaders : [...factHeaders, resultHeader]}
+                    // The column names stand once, over the first open group.
+                    factHeaders={key === firstOpen?.key ? factHeaders : undefined}
                   />
                 </RowSection>
               );
