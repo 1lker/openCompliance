@@ -1831,7 +1831,7 @@ fn assess_sla_from_monitored(
             "high" => high_bucket.record(issue, project, repository, age, &mut open_findings),
             other => {
                 match other {
-                    "medium" => open_medium = open_medium.saturating_add(1),
+                    "medium" | "moderate" => open_medium = open_medium.saturating_add(1),
                     "low" => open_low = open_low.saturating_add(1),
                     "info" => open_info = open_info.saturating_add(1),
                     // It may be critical or high, which count even when ignored in Snyk, so
@@ -2149,6 +2149,18 @@ pub fn scan_complete_for_feed(inputs: &Inputs, failure: Option<Failure>) -> bool
         && inputs.missing_permissions.is_empty()
         && !inputs.orgs.is_empty()
         && !has_orphan_active_project_issues(inputs)
+        // The feed leaves out a severity it cannot place, so closing on it would be wrong.
+        && !has_unplaced_severity(inputs)
+}
+
+/// Whether an open issue the feed reads states a severity it neither records nor knows to leave
+/// out.
+fn has_unplaced_severity(inputs: &Inputs) -> bool {
+    inputs.issues.iter().any(|issue| {
+        is_active_open_security_issue_candidate(issue)
+            && FeedSeverity::parse_snyk(&issue.effective_severity_level).is_none()
+            && issue.effective_severity_level != "info"
+    })
 }
 
 fn best_cvss(issue: &SnykIssue) -> (Option<&'static str>, Option<i16>, Option<String>) {

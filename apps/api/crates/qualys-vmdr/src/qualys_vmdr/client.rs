@@ -380,14 +380,11 @@ enum ParsedDetection {
     Unreadable,
 }
 
-/// Whether an unreadable detection could be an open finding: a fixed, ignored or disabled one
-/// decides nothing.
+/// Whether an unreadable detection could be an open finding. Only a fixed one cannot: ignored
+/// and disabled ones still count against the deadline.
 fn counts_as_open(detection_inner: &str) -> Result<bool, xml::XmlError> {
-    let fixed = xml::direct_text(detection_inner, "STATUS")?
-        .is_some_and(|status| status.trim().eq_ignore_ascii_case("fixed"));
-    let ignored = parse_xml_bool_flag(xml::direct_text(detection_inner, "IS_IGNORED")?);
-    let disabled = parse_xml_bool_flag(xml::direct_text(detection_inner, "IS_DISABLED")?);
-    Ok(!fixed && !ignored && !disabled)
+    Ok(!xml::direct_text(detection_inner, "STATUS")?
+        .is_some_and(|status| status.trim().eq_ignore_ascii_case("fixed")))
 }
 
 fn parse_detection_element(

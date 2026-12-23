@@ -128,6 +128,7 @@ async fn zero_secret_leakage_and_catalog_hygiene() {
         .retain(|issue| issue.effective_severity_level == "info");
     assert!(!unknown.issues.is_empty());
     unknown.issues[0].effective_severity_level = "severe".to_owned();
+    assert!(!super::rules::scan_complete_for_feed(&unknown, None));
     assert_eq!(
         issues(&unknown).outcome(),
         crate::connector_contract::Outcome::InsufficientEvidence
