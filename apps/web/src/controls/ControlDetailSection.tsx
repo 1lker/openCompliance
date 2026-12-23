@@ -6,7 +6,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlReviews, { type ControlSchedule } from "../control-reviews/ControlReviews";
 import ControlEvidenceItems from "../evidence-items/ControlEvidenceItems";
@@ -212,11 +212,9 @@ export default function ControlDetailSection({
   pendingEvidenceAction = null,
   onEvidenceActionHandled,
   evidenceAddInHeader = false,
-  headingRef,
   titleInPageHeader = false,
   tabsInPageHeader = false,
   factsInPageHeader = false,
-  banner,
   stalePins,
   onAccessError,
   onReloadControl,
@@ -239,11 +237,9 @@ export default function ControlDetailSection({
   pendingEvidenceAction?: EvidenceAddKind | null;
   onEvidenceActionHandled?: () => void;
   evidenceAddInHeader?: boolean;
-  headingRef?: RefObject<HTMLHeadingElement | null>;
   titleInPageHeader?: boolean;
   tabsInPageHeader?: boolean;
   factsInPageHeader?: boolean;
-  banner?: ReactNode;
   stalePins: StaleControlPins;
   onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<Control | undefined>;
@@ -522,11 +518,10 @@ export default function ControlDetailSection({
     >
       {!titleInPageHeader && (
         <TightStack>
-          <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
+          <Heading level={2} id="control-detail-heading" tabIndex={-1}>{control.title}</Heading>
           <Text as="p" color="secondary">{t("revisionNumber", { value: control.revision })}</Text>
         </TightStack>
       )}
-      {banner}
       {!factsInPageHeader && <ControlFactsStrip control={control} />}
       {!tabsInPageHeader && (
         <TabList

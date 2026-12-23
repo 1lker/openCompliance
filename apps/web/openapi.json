@@ -23256,7 +23256,7 @@
             }
           },
           "400": {
-            "description": "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field",
+            "description": "Invalid GitLab URL, forbidden address, private CA PEM, scope, or unexpected credential field, or a new address with the token kept from the previous one",
             "content": {
               "application/json": {
                 "schema": {
@@ -147746,7 +147746,7 @@
       },
       "FrameworkSetting": {
         "type": "object",
-        "description": "One framework entry of a settings update.",
+        "description": "One framework entry of a settings update. A part of SOC 2 that names a document without a status is stored as\n`compliant` while another part is.",
         "required": [
           "packId"
         ],
@@ -157340,6 +157340,7 @@
           "description",
           "measurementMethod",
           "targetOn",
+          "overdue",
           "ownerMemberId",
           "owner",
           "ownerActive",
@@ -157378,6 +157379,10 @@
           },
           "measurementMethod": {
             "type": "string"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Active, with a target date before today in UTC."
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
@@ -165791,6 +165796,7 @@
           "deactivatedAt",
           "identityLinked",
           "codeExpiresAt",
+          "invitationIssued",
           "lastSignedInAt",
           "exampleRoster",
           "standing"
@@ -165832,6 +165838,10 @@
           },
           "identityLinked": {
             "type": "boolean"
+          },
+          "invitationIssued": {
+            "type": "boolean",
+            "description": "Whether an invitation or sign-in link was ever issued since the membership began. False for\na member a directory or an identity subject provisioned, whom nobody invited."
           },
           "lastSignedInAt": {
             "type": [
