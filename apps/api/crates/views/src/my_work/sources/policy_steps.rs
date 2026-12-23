@@ -51,7 +51,7 @@ fn reviewed(decision: &str, owner: &str, active: &str, filter: &str) -> String {
         "SELECT policy.id::text AS id,NULL::text AS parent_id,head.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,head.title AS title,
                 NULL::text AS detail,NULL::date AS due_on,
-                (review.reviewed_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                review.reviewed_at AS waiting_since,
                 {owner} AS owner_member_id,{active} AS owner_active,
                 FALSE AS can_move_due_date
          FROM program_policies policy

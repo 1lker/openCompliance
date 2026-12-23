@@ -7,7 +7,10 @@ use utoipa::ToSchema;
 
 use super::client::Identity;
 use crate::{
-    connector_contract::{Outcome, schedule::LEASE_SECONDS},
+    connector_contract::{
+        Outcome,
+        schedule::{LEASE_SECONDS, UNRECORDED_RETRY_HOURS},
+    },
     people::{PersonRef, person_sql},
 };
 
@@ -358,6 +361,26 @@ pub(crate) async fn claim_run(
     .bind(only_due)
     .fetch_optional(connection)
     .await
+}
+
+/// Ends the lease of a run that could not be recorded, and no later one, and makes the next read due
+/// within [`UNRECORDED_RETRY_HOURS`]: the claim had moved it a whole interval ahead.
+pub(crate) async fn release_unrecorded(
+    connection: &mut PgConnection,
+    workspace: &str,
+    lease: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE slack_connections SET lease_until = NULL,
+             next_due_at = LEAST(next_due_at, statement_timestamp() + make_interval(hours => $3))
+         WHERE workspace_id = $1 AND lease_until = $2",
+    )
+    .bind(workspace)
+    .bind(lease)
+    .bind(UNRECORDED_RETRY_HOURS)
+    .execute(connection)
+    .await?;
+    Ok(())
 }
 
 /// Ends the lease this claim took, and no later one.

@@ -31,7 +31,7 @@ fn select(from_where: &str) -> String {
         "SELECT p.id::text AS id,NULL::text AS parent_id,NULL::int AS revision,
                 p.check_id AS check_id,p.evidence_revision_digest AS evidence_revision_digest,
                 COALESCE(receipt.evidence->>'title',p.check_id) AS title,
-                p.reason AS detail,NULL::date AS due_on,(p.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since,
+                p.reason AS detail,NULL::date AS due_on,p.proposed_at AS waiting_since,
                 NULL::text AS owner_member_id,NULL::boolean AS owner_active,
                 FALSE AS can_move_due_date
          {from_where} AND p.id <> ALL($9::bigint[])"

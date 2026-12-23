@@ -590,7 +590,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             );
             if winner == "run-b" && host == "gitlab" {
                 // Until a run reads it again, a pass elsewhere does not speak for the repository.
-                for (statement, held) in [
+                for (statement, waits_for) in [
                     (
                         "WITH records AS (
                              UPDATE connector_check_records SET target_id = '43'
@@ -605,7 +605,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                          WHERE workspace_id = $1 AND check_id = 'run-b'
                          ON CONFLICT (workspace_id, provider, rule_id, target_id, scope)
                          DO UPDATE SET check_id = excluded.check_id",
-                        true,
+                        Some("42"),
                     ),
                     (
                         "WITH read AS (
@@ -614,7 +614,26 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                          )
                          UPDATE live_connector_heads SET checked_at = now()
                          WHERE workspace_id = $1 AND check_id = 'run-a'",
-                        false,
+                        None,
+                    ),
+                    // The same for a selected one that no run has read yet. The catalogue asks by
+                    // the rule's own connector, so the results are a GitLab test's from here.
+                    (
+                        "WITH records AS (
+                             UPDATE connector_check_records SET rule_id = 'gitlab-merged-mr-approved'
+                             WHERE workspace_id = $1 AND check_id IN ('run-a', 'run-b')
+                         ), heads AS (
+                             UPDATE live_connector_heads SET rule_id = 'gitlab-merged-mr-approved'
+                             WHERE workspace_id = $1 AND check_id IN ('run-a', 'run-b')
+                         ), control AS (
+                             UPDATE program_controls
+                             SET automated_rule = 'gitlab-merged-mr-approved@1'
+                             WHERE workspace_id = $1 AND title = 'Tested control'
+                         )
+                         INSERT INTO gitlab_projects (workspace_id, project_id,
+                             path_with_namespace, decision, decided_by_member_id, decided_at)
+                         VALUES ($1, 44, 'fixture/never-read', 'selected', 'operator', now())",
+                        Some("44"),
                     ),
                 ] {
                     sqlx::query(statement)
@@ -624,22 +643,67 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                         .unwrap();
                     let controls = get(&app, "/api/controls", Some(&operator)).await.1;
                     let health = &controls["controls"][0]["health"];
-                    assert_eq!(health["passedChecks"] == 0, held, "{health}");
+                    assert_eq!(health["passedChecks"] == 0, waits_for.is_some(), "{health}");
                     let tests = get(&app, "/api/test-catalog", Some(&operator)).await.1;
                     let unread = tests["entries"]
                         .as_array()
                         .unwrap()
                         .iter()
                         .flat_map(|rule| rule["scopes"].as_array().unwrap())
-                        .any(|scope| {
-                            scope["targetId"] == "42" && scope["result"] == "insufficient_evidence"
-                        });
-                    assert_eq!(unread, held);
+                        .find(|scope| scope["result"] == "insufficient_evidence")
+                        .map(|scope| scope["targetId"].as_str().unwrap());
+                    assert_eq!(unread, waits_for);
+                    // A reviewer is not told the name of a repository without a shared result.
+                    let shared = get(&app, "/api/test-catalog", Some(&ungranted)).await.1;
+                    assert!(!shared.to_string().contains("never-read"), "{shared}");
                 }
+                // Attached to the control, the passed checks don't hide what its test lacks.
+                for statement in [
+                    "INSERT INTO review_evidence_receipts
+                         (workspace_id, check_id, evidence_revision_digest, evidence)
+                     SELECT $1, id, 'sha256:' || repeat('a', 64), '{}' FROM checks
+                     WHERE workspace_id = $1 AND id IN ('run-a', 'run-b')
+                     ON CONFLICT DO NOTHING",
+                    "INSERT INTO control_evidence_links
+                         (workspace_id, control_id, control_revision, check_id,
+                          evidence_revision_digest, check_title, result, checked_at,
+                          linked_by_member_id)
+                     SELECT $1, control.id, 1, checks.id, 'sha256:' || repeat('a', 64), checks.title,
+                            checks.status, checks.checked_at, 'operator'
+                     FROM checks JOIN program_controls control USING (workspace_id)
+                     WHERE workspace_id = $1 AND checks.id IN ('run-a', 'run-b')
+                       AND control.title = 'Tested control'",
+                ] {
+                    sqlx::query(statement)
+                        .bind(&workspace)
+                        .execute(&pool)
+                        .await
+                        .unwrap();
+                }
+                let controls = get(&app, "/api/controls", Some(&operator)).await.1;
+                let health = &controls["controls"][0]["health"];
+                assert_eq!(health["state"], "check_insufficient", "{health}");
+                sqlx::query("DELETE FROM control_evidence_links WHERE workspace_id = $1")
+                    .bind(&workspace)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
                 sqlx::query(
                     "WITH added AS (
                          DELETE FROM live_connector_heads
                          WHERE workspace_id = $1 AND check_id = 'run-a'
+                     ), records AS (
+                         UPDATE connector_check_records
+                         SET rule_id = 'aws-s3-account-public-access-block'
+                         WHERE workspace_id = $1 AND check_id IN ('run-a', 'run-b')
+                     ), heads AS (
+                         UPDATE live_connector_heads
+                         SET rule_id = 'aws-s3-account-public-access-block'
+                         WHERE workspace_id = $1 AND check_id = 'run-b'
+                     ), control AS (
+                         UPDATE program_controls
+                         SET automated_rule = 'aws-s3-account-public-access-block@1'
+                         WHERE workspace_id = $1 AND title = 'Tested control'
                      )
                      UPDATE checks SET status = 'failed', checked_at = tied.checked_at
                      FROM checks tied

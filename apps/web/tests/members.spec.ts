@@ -12,7 +12,7 @@ const operator = { workspaceId: "members-fixture", memberId: "owner", role: "ope
 const owner: Row = {
   memberId: "owner", displayName: "Olivia Operator", contactEmail: "olivia@example.test", role: "operator",
   presets: ["administrator", "compliance_manager"],
-  deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: "2026-12-02T09:15:00Z",
+  deactivatedAt: null, identityLinked: false, codeExpiresAt: null, invitationIssued: true, lastSignedInAt: "2026-12-02T09:15:00Z",
   exampleRoster: false, secondFactor: null,
 };
 const tester: Row = {

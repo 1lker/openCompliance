@@ -116,6 +116,7 @@ const refusals: { who: string; access: WorkspaceAccess; start: string; views: [p
       ["/evidence?section=documents", /\/api\/documents/],
       ["/risk-register", /\/api\/program\/risks/],
       ["/trust-center", /\/api\/trust-center/],
+      ["/github", /\/api\/connectors/],
       ["/settings/members", /\/api\/members/],
     ],
   },
