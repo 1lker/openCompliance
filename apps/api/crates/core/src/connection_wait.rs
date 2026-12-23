@@ -5,6 +5,7 @@
 use std::{
     cell::Cell,
     future::Future,
+    pin::Pin,
     time::{Duration, Instant},
 };
 
@@ -27,17 +28,18 @@ pub(crate) async fn budgeted<T>(request: impl Future<Output = T>) -> T {
 
 /// [`PgPool::acquire`] within what is left of the request's budget.
 pub(crate) async fn acquire(pool: &PgPool) -> Result<PoolConnection<Postgres>, sqlx::Error> {
-    within_budget(pool.acquire()).await
+    within_budget(Box::pin(pool.acquire())).await
 }
 
 /// [`PgPool::begin`] within what is left of the request's budget.
 pub(crate) async fn begin(pool: &PgPool) -> Result<Transaction<'static, Postgres>, sqlx::Error> {
-    within_budget(pool.begin()).await
+    within_budget(Box::pin(pool.begin())).await
 }
 
-/// Outside a request there is no budget, and the pool's own limit applies.
+/// Outside a request there is no budget, and the pool's own limit applies. The connection's future
+/// is boxed because every handler holds this one: inline, it made a handler overflow its stack.
 async fn within_budget<T>(
-    connection: impl Future<Output = Result<T, sqlx::Error>>,
+    connection: Pin<Box<impl Future<Output = Result<T, sqlx::Error>>>>,
 ) -> Result<T, sqlx::Error> {
     let Ok(waited) = WAITED.try_with(Cell::get) else {
         return connection.await;
