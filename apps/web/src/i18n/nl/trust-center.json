@@ -501,7 +501,8 @@
     "withdrawn": "De met jou gedeelde documenten zijn teruggetrokken. Vraag de organisatie om een nieuwe link.",
     "after": "Na je akkoord",
     "error": "Kan je akkoord niet vastleggen. Probeer het opnieuw.",
-    "pageTitle": "{{title}}: gedeelde documenten"
+    "pageTitle": "{{title}}: gedeelde documenten",
+    "nameCharacters": "Het pdf-bewijs kan deze tekens van uw naam niet weergeven: {{characters}}. Schrijf uw naam in Latijnse letters."
   },
   "fullName": "Volledige naam",
   "downloadTitle": "{{title}} downloaden",

@@ -75,6 +75,7 @@ mod tests {
             &crate::document_files::Document {
                 title: "Evidence".into(),
                 blocks: vec![],
+                footer: None,
             },
             None,
         )

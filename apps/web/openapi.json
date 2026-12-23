@@ -42067,6 +42067,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The signed PDF could not show some characters of the text or the name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
@@ -52897,6 +52907,16 @@
               }
             }
           },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Export unavailable",
             "content": {
@@ -61721,6 +61741,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "allowMissingCharacters",
+            "in": "path",
+            "description": "Take the file with a mark in the place of each character it cannot show. Without it such a\nfile is refused with those characters named.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -61775,6 +61804,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -66242,6 +66281,17 @@
           "control_register::policies::pdf"
         ],
         "operationId": "downloadPoliciesInForcePdf",
+        "parameters": [
+          {
+            "name": "allowMissingCharacters",
+            "in": "path",
+            "description": "Take the file with a mark in the place of each character it cannot show. Without it such a\nfile is refused with those characters named.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "One PDF with the revision in force of every policy that is not retired, each from a new page, in title order",
@@ -66284,6 +66334,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the texts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -69175,6 +69235,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "allowMissingCharacters",
+            "in": "path",
+            "description": "Take the file with a mark in the place of each character it cannot show. Without it such a\nfile is refused with those characters named.",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -69239,6 +69308,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -78037,6 +78116,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The PDF record could not show some characters of the name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "public"
@@ -84132,6 +84221,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "The signed PDF could not show some characters of the text or the title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -84198,6 +84297,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The certificate could not show some characters of the name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -84950,6 +85059,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF cannot show some characters of the text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -88018,6 +88137,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The PDF record of accepted terms could not show some characters of the new terms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -138646,6 +138775,7 @@
           "false_positive_already_decided",
           "false_positive_pending",
           "fleet_run_in_progress",
+          "pdf_characters_missing",
           "people_source_changed",
           "people_source_not_connected",
           "personio_run_in_progress",
@@ -142168,6 +142298,10 @@
           "format"
         ],
         "properties": {
+          "allowMissingCharacters": {
+            "type": "boolean",
+            "description": "Take a PDF with a mark in the place of each character it cannot show. Without it such a file\nis refused with those characters named."
+          },
           "approvalId": {
             "type": [
               "string",
@@ -142242,6 +142376,10 @@
           "format"
         ],
         "properties": {
+          "allowMissingCharacters": {
+            "type": "boolean",
+            "description": "Take a PDF with a mark in the place of each character it cannot show. Without it such a file\nis refused with those characters named."
+          },
           "format": {
             "$ref": "#/components/schemas/Soc2DocumentFormat"
           },
@@ -163732,6 +163870,26 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "MissingCharacters": {
+        "type": "object",
+        "description": "Why a PDF was not written: characters of its text that it cannot show.",
+        "required": [
+          "error",
+          "characters"
+        ],
+        "properties": {
+          "characters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each character once, in the order they appear; a long list ends early."
+          },
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
           }
         }
       },

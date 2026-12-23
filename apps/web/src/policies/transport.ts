@@ -6,6 +6,7 @@ import { ControlScopeError, isControlDate, requestControlResponse } from "../con
 import type { components, paths } from "../generated/schema";
 import { peopleOf, personOf, type OptionalPeople } from "../people/personRecord";
 import { decodeDescendingCursorPage, isProgramRecordId, listProgramRecords, type ScopePage } from "../program-scope/transport";
+import { ALLOW_MISSING_CHARACTERS } from "../pdf-characters/missingCharacters";
 import { readApiError } from "../shared/apiError";
 import {
   codePointLength,
@@ -572,9 +573,11 @@ export async function downloadPolicyRevision(
   revision: PolicyRevision,
   format: PolicyDownloadFormat,
   signal: AbortSignal,
+  allowMissingCharacters = false,
 ): Promise<DownloadedExport> {
   const { path, fallback } = DOWNLOADS[format];
-  const response = await fetch(path(revision), { method: "GET", cache: "no-store", signal });
+  const query = allowMissingCharacters ? `?${ALLOW_MISSING_CHARACTERS}` : "";
+  const response = await fetch(path(revision) + query, { method: "GET", cache: "no-store", signal });
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   const blob = await response.blob();
   return { blob, filename: parseContentDispositionFilename(response.headers.get("content-disposition"), fallback) };
@@ -657,8 +660,12 @@ async function base64Of(file: Blob): Promise<string> {
 }
 
 /** One PDF of every policy in force, or `undefined` when no policy is in force yet. */
-export async function downloadPoliciesInForce(signal: AbortSignal): Promise<DownloadedExport | undefined> {
-  const response = await fetch(policiesInForcePdfPath, { method: "GET", cache: "no-store", signal });
+export async function downloadPoliciesInForce(
+  signal: AbortSignal,
+  allowMissingCharacters = false,
+): Promise<DownloadedExport | undefined> {
+  const query = allowMissingCharacters ? `?${ALLOW_MISSING_CHARACTERS}` : "";
+  const response = await fetch(policiesInForcePdfPath + query, { method: "GET", cache: "no-store", signal });
   if (response.status === 409) return undefined;
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   const blob = await response.blob();

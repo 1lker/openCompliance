@@ -25,6 +25,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in that of the members who can assign them, and such assets count as assets without an owner. A corrective
   action leaves its owner's queue once they report it completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
+- PDFs print Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi, Armenian and Georgian, in names too: policies,
+  signature documents and their certificates, ISMS registers, SOC 2 documents, and the record of accepted Trust Center
+  terms, which also prints Greek, Cyrillic and every Turkish letter now. The app names the characters a PDF still
+  cannot show, such as Tamil, Khmer or emoji, before the download, and refuses them in a document that is signed.
+  Records of terms accepted before the update stay as they were written.
 
 ## 0.2.0 (2026-12-23)
 
