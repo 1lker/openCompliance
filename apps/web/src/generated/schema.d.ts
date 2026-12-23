@@ -40887,6 +40887,11 @@ export interface components {
             readByDefault: boolean;
             /** Format: int32 */
             sectionColumn: number | null;
+            /**
+             * Format: int32
+             * @description The number of a Word document's table, when no line above names it.
+             */
+            tableNumber: number | null;
             /** @description How many of them have no cell for their answer in the file, when it can be given back. */
             withoutCell: number;
         };
