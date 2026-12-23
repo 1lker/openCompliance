@@ -455,6 +455,7 @@
     "everyCheckPasses": "Every check passes",
     "checks": "Checks",
     "checked": "Checked",
+    "oldestResult": "Oldest result",
     "openEvidence": "Open Evidence",
     "frameworkCountsLoaded": "Framework counts loaded",
     "frameworkCountsNotAvailable": "Framework counts not available",
@@ -2037,5 +2038,6 @@
     "stay": "Stay signed in"
   },
   "showMoreRows": "Show {{value}} more",
-  "stepLate": "Late"
+  "stepLate": "Late",
+  "rowDetails": "Details"
 }

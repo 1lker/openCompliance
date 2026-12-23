@@ -54,6 +54,8 @@ import PolicyRosterDrawer from "./PolicyRosterDrawer";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import { shippedPlaceholders } from "./templatePlaceholders";
 import { listPolicyTemplates } from "./templatesTransport";
+import { AwaitingAcknowledgements } from "./AwaitingAcknowledgements";
+import { inForceAcknowledgements, PolicyOutcome } from "./PolicyOutcome";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
 import {
@@ -234,10 +236,13 @@ export default function PolicyRecord({
     policyLinkKeys.policyControls(access, policy.id),
     (signal) => listPolicyControls(access, policy.id, signal),
   );
-  const distribution = useLinkQuery(
+  const distributionRead = useLinkQuery(
     [...policyLinkKeys.all(access), "distribution", policy.id, distributionVersion],
     (signal) => getPolicyDistribution(access, policy.id, signal),
-  ).data;
+  );
+  const distribution = distributionRead.data;
+  const acknowledgements = inForceAcknowledgements(policy.inForceRevision, distributionRead);
+  const waitingPeople = acknowledgements.status === "ready" ? acknowledgements.counts.overdue + acknowledgements.counts.pending : 0;
   const recipients = distribution?.latestOpenCounts?.requiredTotal
     ?? distribution?.rounds[0]?.counts.requiredTotal
     ?? distribution?.legacyAssignmentsCount;
@@ -700,9 +705,18 @@ export default function PolicyRecord({
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       facts={facts}
+      plainFacts
+      leadFacts={[t("policies.owner"), t("policies.nextReview")]}
       notice={historical ? undefined : pageNotice}
       overlays={overlays}
     >
+      {tab === "revision" && !historical && (
+        <PolicyOutcome detail={detail} acknowledgements={acknowledgements} onOpenHistory={() => selectTab("history")} />
+      )}
+      {tab === "revision" && !historical && !retired && waitingPeople > 0 && distribution?.latestOpenRoundId && (
+        <AwaitingAcknowledgements access={access} policyId={policy.id} roundId={distribution.latestOpenRoundId} waiting={waitingPeople}
+          version={distributionVersion} onOpenAll={() => selectTab("acknowledgements")} />
+      )}
       {tab === "revision" && (
         <ContentStack as="section" aria-label={historical ? t("policies.earlierRevision") : t("policies.currentRevision")}>
           {/* One revision needs no "Revision 1" heading of its own: the page title already names the document. */}

@@ -1,4 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -10,7 +11,7 @@ import { testRecordHref } from "../test-catalog/route";
 import { useActionToast } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
-  draftedTicket, TICKET_DESCRIPTION_MAX, TICKET_PROVIDER_NAMES, TICKET_TITLE_MAX, ticketFailure,
+  draftedTicket, mayIdentify, TICKET_DESCRIPTION_MAX, TICKET_PROVIDER_NAMES, TICKET_TITLE_MAX, ticketFailure,
 } from "./text";
 import { openTestTicket, ticketKeys, type TicketDraft } from "./transport";
 
@@ -43,7 +44,16 @@ export function TicketDrawer({ access, ruleId, custom, draft, onClose }: {
   ));
   const [title, setTitle] = useState(drafted.title);
   const [description, setDescription] = useState(drafted.description);
+  const [named, setNamed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+
+  // The checkbox swaps the drafted list for the other one. Once the person edited that list, the text is theirs.
+  const current = named ? drafted.failing.named : drafted.failing.counted;
+  const listEdited = !description.includes(current);
+  const include = (names: boolean) => {
+    setNamed(names);
+    setDescription(description.replace(current, () => (names ? drafted.failing.named : drafted.failing.counted)));
+  };
 
   const open = useMutation({
     mutationFn: () => openTestTicket(access, ruleId, { title: title.trim(), description: description.trim() }),
@@ -84,6 +94,15 @@ export function TicketDrawer({ access, ruleId, custom, draft, onClose }: {
         status={problem(title, TICKET_TITLE_MAX, t("tickets.titleRequired"))} />
       <TextArea label={t("tickets.description")} value={description} onChange={setDescription} rows={DESCRIPTION_ROWS}
         isDisabled={open.isPending} status={problem(description, TICKET_DESCRIPTION_MAX, t("tickets.descriptionRequired"))} />
+      {mayIdentify(draft) && (
+        <CheckboxInput
+          label={t("tickets.names")}
+          description={listEdited ? t("tickets.namesEdited") : t("tickets.namesHint", { name })}
+          value={named}
+          isDisabled={open.isPending || listEdited}
+          onChange={include}
+        />
+      )}
     </FormDrawer>
   );
 }

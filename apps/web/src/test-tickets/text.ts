@@ -19,18 +19,29 @@ function clipped(text: string, max: number): string {
   return characters.length <= max ? text : `${characters.slice(0, max - 1).join("")}…`;
 }
 
-/** The text the person starts from, in their language. They read and change it before anything is sent. */
-export function draftedTicket(draft: TicketDraft, testUrl: string): { title: string; description: string } {
-  const after = [ticketText("tickets.body.howToFix"), draft.howToFix, "", ticketText("tickets.body.test", { url: testUrl })].join("\n");
-  const before = [draft.checks, "", ticketText("tickets.body.failing")].join("\n");
-  let room = TICKET_DESCRIPTION_MAX - [...before, ...after].length;
+/** Whether the draft holds a name or detail that may identify a person. */
+export function mayIdentify(draft: TicketDraft): boolean {
+  return draft.failing.some((result) => result.nameMayIdentify || result.mayIdentify.length > 0 || Boolean(result.detail));
+}
+
+/** What fails, one result to a line, in at most `room` characters. Without `names` it only counts whoever may be a person. */
+function failingText(draft: TicketDraft, names: boolean, room: number): string {
   const rows: string[] = [];
   let left = draft.moreResults;
+  let unnamed = 0;
   for (const result of draft.failing) {
-    const more = result.more > 0 ? ticketText("tickets.body.more", { amount: formatCount(result.more) }) : undefined;
-    const found = [...result.resources, ...(more ? [more] : []), ...(result.detail ? [result.detail] : [])].join(", ");
-    const row = `- ${result.name}${found ? `: ${found}` : ""}`;
-    // The last lines and the count of what was left out always fit.
+    const named = names ? [...result.resources, ...result.mayIdentify] : result.resources;
+    const uncounted = result.more + (names ? 0 : result.mayIdentify.length);
+    const label = names || !result.nameMayIdentify ? result.name : undefined;
+    const rest = uncounted === 0 ? undefined
+      : ticketText(named.length > 0 ? "tickets.body.more" : "tickets.body.affected", { count: uncounted, amount: formatCount(uncounted) });
+    const found = [...named, ...(rest ? [rest] : []), ...(names && result.detail ? [result.detail] : [])].join(", ");
+    if (!label && !found) {
+      unnamed += 1;
+      continue;
+    }
+    const row = `- ${[label, found].filter(Boolean).join(": ")}`;
+    // The last lines and the counts of what was left out always fit.
     if ([...row].length + ROOM_KEPT > room) {
       left += 1;
       continue;
@@ -38,15 +49,31 @@ export function draftedTicket(draft: TicketDraft, testUrl: string): { title: str
     room -= [...row].length + 1;
     rows.push(row);
   }
+  if (unnamed > 0) rows.push(`- ${ticketText("tickets.body.unnamedResults", { count: unnamed, amount: formatCount(unnamed) })}`);
   if (left > 0) rows.push(`- ${ticketText("tickets.body.moreResults", { count: left, amount: formatCount(left) })}`);
+  if (!names && mayIdentify(draft)) rows.push("", ticketText("tickets.body.namesLeftOut"));
+  return rows.join("\n");
+}
+
+/**
+ * The text the person starts from, in their language. They read and change it before anything is sent. It leaves out
+ * what may identify a person; `failing` is the part of the description that says who, in both forms, so the drawer can
+ * put one in place of the other.
+ */
+export function draftedTicket(draft: TicketDraft, testUrl: string) {
+  const after = [ticketText("tickets.body.howToFix"), draft.howToFix, "", ticketText("tickets.body.test", { url: testUrl })].join("\n");
+  const before = [draft.checks, "", ticketText("tickets.body.failing")].join("\n");
+  const room = TICKET_DESCRIPTION_MAX - [...before, ...after].length;
+  const failing = { counted: failingText(draft, false, room), named: failingText(draft, true, room) };
   return {
     title: clipped(ticketText("tickets.body.title", { test: draft.title }), TICKET_TITLE_MAX),
-    description: clipped([before, ...rows, "", after].join("\n"), TICKET_DESCRIPTION_MAX),
+    description: clipped([before, failing.counted, "", after].join("\n"), TICKET_DESCRIPTION_MAX),
+    failing,
   };
 }
 
-/** Characters kept free for the line that counts the results left out. */
-const ROOM_KEPT = 200;
+/** Characters kept free for the lines that count or explain what was left out. */
+const ROOM_KEPT = 500;
 
 /** What a refused request says, by the server's error code. */
 export function ticketFailure(failure: unknown, provider: TicketProvider, fallback: "save" | "open"): string {

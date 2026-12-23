@@ -23,6 +23,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    connector_contract::{FailingResource, FindingUnit},
     errors,
     people::{PersonRef, person_json},
     secret_wipe::WipedString,
@@ -30,8 +31,11 @@ use crate::{
     test_catalog,
     test_catalog_view::{self, Viewer},
 };
-use open_compliance_controls::custom_tests::{conditions::Verdict, evaluate::Evaluation};
+use open_compliance_controls::custom_tests::{
+    conditions::Verdict, evaluate::Evaluation, source::Source,
+};
 
+mod names;
 mod text;
 mod tracker;
 
@@ -52,6 +56,8 @@ pub const DESCRIPTION_MAX: usize = 10_000;
 const TOKEN_MAX: usize = 4096;
 /// Failing results one draft names; the rest are counted.
 const DRAFT_RESULTS: usize = 20;
+/// Resources one failing result names in a draft, of each kind; the rest are counted.
+const DRAFT_NAMES: usize = 20;
 /// A reservation older than this belongs to a server that stopped while it was sending.
 const SENDING_SECONDS: f64 = 120.0;
 /// How often the job reads the status of the tickets it follows.
@@ -778,11 +784,16 @@ async fn ticket_view(
 pub struct Failing {
     /// The account, repository or subject the test read.
     name: String,
-    /// The failing resources the result names.
+    /// Whether `name` may identify a person, so a ticket leaves it out unless the member adds it.
+    name_may_identify: bool,
+    /// The failing resources the result names that are known not to be people.
     resources: Vec<String>,
+    /// Those that are, or may be, people, accounts or a person's devices. A ticket counts them and
+    /// leaves their names out unless the member adds them.
+    may_identify: Vec<String>,
     /// Failing resources beyond those named.
     more: usize,
-    /// What the result says, when it names no resource.
+    /// What the result says, when it names no resource. It may name people, too.
     #[serde(skip_serializing_if = "Option::is_none")]
     detail: Option<String>,
     checked_at: DateTime<Utc>,
@@ -810,6 +821,7 @@ pub struct Draft {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Finding {
+    unit: FindingUnit,
     failing: usize,
     item_labels: Vec<String>,
 }
@@ -819,34 +831,62 @@ struct FailingRow {
     name: String,
     description: String,
     finding: Option<DbJson<Finding>>,
+    failing_resources: Option<DbJson<Vec<FailingResource>>>,
+    /// A result reported by the team's own script, about whatever it calls its subject.
+    reported: bool,
     evaluation: Option<DbJson<Evaluation>>,
+    source: Option<DbJson<Source>>,
     checked_at: DateTime<Utc>,
 }
 
 impl From<FailingRow> for Failing {
     fn from(row: FailingRow) -> Self {
-        let (resources, more) = match (&row.finding, &row.evaluation) {
-            (_, Some(DbJson(evaluation))) => {
+        let listed = row.failing_resources.map_or_else(Vec::new, |json| json.0);
+        let (mut resources, mut may_identify, mut more) = match (row.evaluation, row.finding) {
+            (Some(DbJson(evaluation)), _) => {
                 let named: Vec<String> = evaluation
                     .resources
-                    .iter()
+                    .into_iter()
                     .filter(|resource| resource.verdict == Verdict::Failed)
-                    .map(|resource| resource.name.clone())
+                    .map(|resource| resource.name)
                     .collect();
                 let more = evaluation.failed.saturating_sub(named.len());
-                (named, more)
+                let harmless = row
+                    .source
+                    .is_some_and(|DbJson(source)| names::harmless_source(source));
+                let (resources, may_identify) = names::split(named, harmless);
+                (resources, may_identify, more)
             }
-            (Some(DbJson(finding)), None) => {
+            // The complete list says what each resource is; a finding only names a sample.
+            (None, _) if !listed.is_empty() => {
+                let (harmless, held): (Vec<_>, Vec<_>) =
+                    listed.into_iter().partition(names::harmless);
+                let named = |list: Vec<FailingResource>| {
+                    list.into_iter().map(|resource| resource.name).collect()
+                };
+                (named(harmless), named(held), 0)
+            }
+            (None, Some(DbJson(finding))) => {
                 let more = finding.failing.saturating_sub(finding.item_labels.len());
-                (finding.item_labels.clone(), more)
+                let (resources, may_identify) =
+                    names::split(finding.item_labels, names::harmless_unit(finding.unit));
+                (resources, may_identify, more)
             }
-            (None, None) => (Vec::new(), 0),
+            (None, None) => (Vec::new(), Vec::new(), 0),
         };
+        for named in [&mut resources, &mut may_identify] {
+            more += named.len().saturating_sub(DRAFT_NAMES);
+            named.truncate(DRAFT_NAMES);
+        }
         Self {
+            name_may_identify: row.reported || row.name.contains('@'),
+            detail: (resources.is_empty()
+                && may_identify.is_empty()
+                && !row.description.trim().is_empty())
+            .then(|| row.description.trim().to_owned()),
             name: row.name,
-            detail: (resources.is_empty() && !row.description.trim().is_empty())
-                .then(|| row.description.trim().to_owned()),
             resources,
+            may_identify,
             more,
             checked_at: row.checked_at,
         }
@@ -902,13 +942,18 @@ async fn failing(
     };
     let rows: Vec<FailingRow> = sqlx::query_as(
         "SELECT COALESCE(custom.subject, record.target_name, checks.repository) AS name,
-                checks.description, record.record->'finding' AS finding, custom.evaluation,
-                checks.checked_at
+                checks.description, record.record->'finding' AS finding,
+                record.record->'failingResources' AS failing_resources,
+                custom.check_id IS NOT NULL AND custom.evaluation IS NULL AS reported,
+                custom.evaluation, version.conditions->'source' AS source, checks.checked_at
          FROM checks
          LEFT JOIN connector_check_records record
            ON (record.workspace_id, record.check_id) = (checks.workspace_id, checks.id)
          LEFT JOIN custom_rule_results custom
            ON (custom.workspace_id, custom.check_id) = (checks.workspace_id, checks.id)
+         LEFT JOIN custom_rule_versions version
+           ON (version.workspace_id, version.rule_id, version.version)
+            = (custom.workspace_id, custom.rule_id, custom.rule_version)
          WHERE checks.workspace_id = $1 AND checks.id = ANY($2)
          ORDER BY name, checks.id",
     )

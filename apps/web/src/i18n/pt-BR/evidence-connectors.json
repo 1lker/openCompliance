@@ -893,6 +893,7 @@
     "configuredNotSelected": "O repositório configurado não está selecionado",
     "leftOut": "ficou fora da seleção em Conectores. Não há execução agendada e a coleta manual está bloqueada.",
     "theServerSetsOneOfTheseSettings": "Uma dessas configurações é definida pelo servidor e deve ser alterada nele.",
+    "enterTheSecretAgainForTheNewAddress": "O endereço mudou. Insira novamente o token ou a chave para o novo endereço.",
     "theServerHasNoEncryptionSecretSo": "O servidor não tem um segredo de criptografia e não pode armazenar chaves. Primeiro, defina um segredo no servidor.",
     "thisServerDoesNotConnectRealAccounts": "Este servidor não permite conectar contas reais.",
     "aValueIsEmptyTooLongOr": "Há um valor vazio, muito longo ou com mais de uma linha.",
@@ -6243,7 +6244,7 @@
     "opened": "Ticket {{key}} aberto",
     "setUp": "Configurar tickets",
     "leaves": "Este texto é enviado ao {{name}}",
-    "leavesHint": "Ele pode citar pessoas e recursos. Remova o que não deve ficar na sua ferramenta de acompanhamento.",
+    "leavesHint": "Remova o que não deve ficar na sua ferramenta de acompanhamento.",
     "title": "Título",
     "titleRequired": "Insira um título.",
     "description": "Descrição",
@@ -6258,7 +6259,14 @@
       "moreResults_other": "mais {{amount}} resultados com falha",
       "moreResults_many": "mais {{amount}} resultados com falha",
       "howToFix": "Como corrigir:",
-      "test": "Teste no Open Compliance: {{url}}"
+      "test": "Teste no Open Compliance: {{url}}",
+      "affected_one": "{{amount}} afetado",
+      "affected_other": "{{amount}} afetados",
+      "unnamedResults_one": "{{amount}} resultado com falha, nome omitido",
+      "unnamedResults_other": "{{amount}} resultados com falha, nomes omitidos",
+      "namesLeftOut": "Nomes e detalhes que podem identificar pessoas foram omitidos. Quem tem acesso pode vê-los na página do teste no Open Compliance.",
+      "affected_many": "{{amount}} afetados",
+      "unnamedResults_many": "{{amount}} resultados com falha, nomes omitidos"
     },
     "failure": {
       "key": "O {{name}} recusou a chave. Um administrador pode verificar as permissões em Sincronização de tarefas, em Tickets.",
@@ -6311,6 +6319,10 @@
     "tokenHint": {
       "linear": "Dê à chave apenas leitura e criação de issues e limite-a à única equipe que recebe os tickets.",
       "jira": "Crie um token apenas com os escopos read:jira-work e write:jira-work."
-    }
+    },
+    "names": "Incluir nomes e detalhes que podem identificar pessoas",
+    "namesHint": "Qualquer pessoa que possa abrir o ticket no {{name}} verá esses dados. Caso contrário, o ticket informa apenas quantos foram afetados.",
+    "namesEdited": "Você alterou esta parte do texto; edite os nomes nela.",
+    "statusLastRead": "Última leitura do status"
   }
 }

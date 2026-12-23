@@ -668,5 +668,32 @@
   "impact5": "Grave",
   "tierScopeHint": "Le niveau détermine la fréquence des examens de ce fournisseur et les éléments à examiner.",
   "treatmentAndResidualRisk": "Traitement et risque résiduel",
-  "result": "Résultat"
+  "result": "Résultat",
+  "opening": {
+    "reviewOverdue": "Son examen était prévu pour le {{date}}.",
+    "reviewDueSoon": "Son prochain examen est prévu pour le {{date}}.",
+    "certificateExpired": "Son certificat a expiré le {{date}}.",
+    "noAgreement": "Il reçoit des données personnelles et aucun accord de traitement des données n’est enregistré.",
+    "reviewedContinue": "Le dernier examen, le {{date}}, a conclu de continuer avec ce fournisseur.",
+    "reviewedConditions": "Le dernier examen, le {{date}}, a conclu de continuer sous conditions.",
+    "reviewedEnd": "Le dernier examen, le {{date}}, a conclu de mettre fin à la relation.",
+    "reviewed": "Ce fournisseur a été examiné pour la dernière fois le {{date}}.",
+    "notReviewed": "Ce fournisseur n’a pas encore été examiné.",
+    "ended": "La relation avec ce fournisseur a pris fin le {{date}}.",
+    "endedUndated": "La relation avec ce fournisseur a pris fin.",
+    "dataUnknown": "Le devenir de vos données n’est pas renseigné.",
+    "noTier": "Ce fournisseur n’a pas encore de niveau.",
+    "tierWhy": "Le niveau détermine la fréquence de ses examens.",
+    "findingsOverdue_one": "{{value}} constat de ses derniers examens est en retard.",
+    "findingsOverdue_many": "{{value}} constats de ses derniers examens sont en retard.",
+    "findingsOverdue_other": "{{value}} constats de ses derniers examens sont en retard.",
+    "findingsOpen_one": "{{value}} constat de ses derniers examens est encore ouvert.",
+    "findingsOpen_many": "{{value}} constats de ses derniers examens sont encore ouverts.",
+    "findingsOpen_other": "{{value}} constats de ses derniers examens sont encore ouverts.",
+    "steps": "Parcours à ce jour",
+    "overdueFindings": "Constats en retard",
+    "openFindings": "Constats ouverts",
+    "closedFindings": "Constats clos",
+    "late": "En retard"
+  }
 }

@@ -1545,6 +1545,13 @@ pub async fn upsert_breach(
 
     let digest = request_digest("upsert_breach", &input)?;
     let now = db_now(&mut tx).await?;
+    // A notification that is still to come would end the 72 hours before anyone was told.
+    if authority_notified_at.is_some_and(|at| at > now) {
+        return Err(invalid_code(ErrorCode::InvalidTimestampOrder));
+    }
+    if data_subjects_notified_at.is_some_and(|at| at > now) {
+        return Err(invalid());
+    }
     let target = incident_id.to_string();
 
     if record_idempotency(

@@ -1263,6 +1263,7 @@
     "invalidMonths": "Süre 1 veya 2 takvim ayı uzatılabilir.",
     "alreadyExtended": "Bu başvuru için süre uzatımı zaten kaydedildi.",
     "responseBeforeReceipt": "Yanıt tarihi başvurunun alındığı tarihten önce olamaz.",
+    "dateAfterToday": "Tarih bugünden sonra olamaz (UTC).",
     "resumeFirst": "Devam etmeden önce kimlik doğrulaması için duraklatılan süreyi yeniden başlatın.",
     "alreadyClosed": "Başvuru zaten kapatıldı.",
     "onlyClosed": "Yalnızca kapatılan başvurular anonimleştirilebilir.",

@@ -882,6 +882,7 @@
     "configuredNotSelected": "De ingestelde repository is niet geselecteerd",
     "leftOut": "ontbreekt in de selectie op de pagina Connectors. Er is geen uitvoering gepland en je kunt geen gegevens handmatig verzamelen.",
     "theServerSetsOneOfTheseSettings": "Een van deze instellingen beheer je op de server. Wijzig die instelling daar.",
+    "enterTheSecretAgainForTheNewAddress": "Het adres is gewijzigd. Voer het token of de sleutel voor het nieuwe adres opnieuw in.",
     "theServerHasNoEncryptionSecretSo": "De server heeft geen versleutelingsgeheim en kan daardoor geen sleutels bewaren. Stel eerst een geheim in op de server.",
     "thisServerDoesNotConnectRealAccounts": "Deze server maakt geen verbinding met echte accounts.",
     "aValueIsEmptyTooLongOr": "Een waarde is leeg, te lang of staat op meerdere regels.",
@@ -6132,7 +6133,7 @@
     "opened": "Ticket {{key}} geopend",
     "setUp": "Tickets instellen",
     "leaves": "Deze tekst wordt naar {{name}} gestuurd",
-    "leavesHint": "De tekst kan personen en bronnen noemen. Verwijder wat niet in uw tracker hoort.",
+    "leavesHint": "Verwijder wat niet in uw tracker hoort.",
     "title": "Titel",
     "titleRequired": "Voer een titel in.",
     "description": "Beschrijving",
@@ -6146,7 +6147,12 @@
       "moreResults_one": "nog {{amount}} mislukt resultaat",
       "moreResults_other": "nog {{amount}} mislukte resultaten",
       "howToFix": "Zo lost u het op:",
-      "test": "Test in Open Compliance: {{url}}"
+      "test": "Test in Open Compliance: {{url}}",
+      "affected_one": "{{amount}} getroffen",
+      "affected_other": "{{amount}} getroffen",
+      "unnamedResults_one": "{{amount}} mislukt resultaat, naam weggelaten",
+      "unnamedResults_other": "{{amount}} mislukte resultaten, namen weggelaten",
+      "namesLeftOut": "Namen en details die personen herkenbaar kunnen maken, zijn weggelaten. Wie toegang heeft, ziet ze op de pagina van de test in Open Compliance."
     },
     "failure": {
       "key": "{{name}} heeft de sleutel geweigerd. Een beheerder kan de rechten controleren in Taaksynchronisatie, onder Tickets.",
@@ -6198,6 +6204,10 @@
     "tokenHint": {
       "linear": "Geef de sleutel alleen lezen en issues maken, en beperk hem tot het ene team dat de tickets krijgt.",
       "jira": "Maak een token met alleen de scopes read:jira-work en write:jira-work."
-    }
+    },
+    "names": "Namen en details opnemen die personen herkenbaar kunnen maken",
+    "namesHint": "Iedereen die het ticket in {{name}} kan openen, ziet ze. Anders vermeldt het ticket alleen hoeveel er zijn getroffen.",
+    "namesEdited": "U hebt dit deel van de tekst gewijzigd. Bewerk de namen daar.",
+    "statusLastRead": "Status laatst gelezen"
   }
 }

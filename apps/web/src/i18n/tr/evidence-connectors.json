@@ -882,6 +882,7 @@
     "configuredNotSelected": "Yapılandırılan kod deposu seçilmedi",
     "leftOut": "Entegrasyonlar sayfasındaki seçime dâhil değil. Çalıştırma planlanmaz ve elle veri toplamaya izin verilmez.",
     "theServerSetsOneOfTheseSettings": "Bu ayarlardan birini sunucu belirlediği için değişiklik sunucuda yapılmalıdır.",
+    "enterTheSecretAgainForTheNewAddress": "Adres değişti. Yeni adres için belirteci veya anahtarı yeniden girin.",
     "theServerHasNoEncryptionSecretSo": "Sunucuda şifreleme anahtarı olmadığından anahtarlar saklanamıyor. Önce sunucuda bir şifreleme anahtarı belirleyin.",
     "thisServerDoesNotConnectRealAccounts": "Bu sunucu gerçek hesaplara bağlanmaz.",
     "aValueIsEmptyTooLongOr": "Bir değer boş, çok uzun veya birden fazla satır içeriyor.",
@@ -6132,7 +6133,7 @@
     "opened": "{{key}} iş kaydı açıldı",
     "setUp": "İş kayıtlarını kur",
     "leaves": "Bu metin {{name}} hizmetine gönderilir",
-    "leavesHint": "Kişi ve kaynak adları içerebilir. İzleme aracınızda bulunmaması gerekenleri silin.",
+    "leavesHint": "İzleme aracınızda bulunmaması gerekenleri silin.",
     "title": "Başlık",
     "titleRequired": "Bir başlık girin.",
     "description": "Açıklama",
@@ -6146,7 +6147,12 @@
       "moreResults_one": "{{amount}} başarısız sonuç daha",
       "moreResults_other": "{{amount}} başarısız sonuç daha",
       "howToFix": "Nasıl düzeltilir:",
-      "test": "Open Compliance içindeki test: {{url}}"
+      "test": "Open Compliance içindeki test: {{url}}",
+      "affected_one": "{{amount}} tanesi etkilendi",
+      "affected_other": "{{amount}} tanesi etkilendi",
+      "unnamedResults_one": "{{amount}} başarısız sonuç, adı yazılmadı",
+      "unnamedResults_other": "{{amount}} başarısız sonuç, adları yazılmadı",
+      "namesLeftOut": "Kişileri belli edebilecek adlar ve ayrıntılar yazılmadı. Erişimi olanlar bunları testin Open Compliance sayfasında görebilir."
     },
     "failure": {
       "key": "{{name}} anahtarı reddetti. Bir yönetici, izinlerini Görev eşitleme içindeki İş kayıtları sekmesinden denetleyebilir.",
@@ -6198,6 +6204,10 @@
     "tokenHint": {
       "linear": "Anahtara yalnızca okuma ve kayıt oluşturma izni verin ve onu iş kayıtlarının gideceği tek ekiple sınırlayın.",
       "jira": "Yalnızca read:jira-work ve write:jira-work kapsamlarına sahip bir jeton oluşturun."
-    }
+    },
+    "names": "Kişileri belli edebilecek adları ve ayrıntıları ekle",
+    "namesHint": "{{name}} içinde bu kaydı açabilen herkes bunları görür. Eklemezseniz yalnızca kaç tanesinin etkilendiği yazılır.",
+    "namesEdited": "Metnin bu bölümünü değiştirdiniz; adları orada düzenleyin.",
+    "statusLastRead": "Durumun son okunması"
   }
 }

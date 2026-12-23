@@ -8,11 +8,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - Open a Linear or Jira ticket from a failed test: **Open ticket** shows the text with what fails and how to fix it,
-  and sends it only after you have read and confirmed it. The test keeps the ticket's link and shows its status, and
+  and sends it only after you have read and confirmed it. Names of people and accounts stay out unless you add them. The test keeps the ticket's link and shows its status, and
   passes only when a new collection shows the fix. An administrator connects one team or project, with its own key,
   under **Connectors**, **Task sync**, **Tickets**
   ([Open a ticket from a failed test](docs/task-sync.md#open-a-ticket-from-a-failed-test)). Upgrade applies migration
   `0593_test_tickets`.
+- Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
+  address it was entered for.
+- A file attached to an answer in an open audit is no longer deleted when its retention period ends.
+- Offboarding no longer counts an account as removed when a later run finds it active again.
+- The answer to a data subject request and a breach notice can no longer be dated in the future.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.

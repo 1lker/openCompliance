@@ -38,6 +38,7 @@ import {
   TabPanel,
   TechnicalDetails,
 } from "../ui/layout";
+import { OutcomeSection } from "../ui/layout/OutcomePanel";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { Person, personName } from "../ui/Person";
@@ -70,6 +71,7 @@ import {
 } from "./ChangeApprovalDialogs";
 import { ChangeDocumentPeek } from "./ChangeDocumentPeek";
 import { ChangeImplementationDrawer } from "./ChangeImplementationDrawer";
+import { CHANGE_APPROVAL_ID, ChangeOutcome } from "./ChangeOutcome";
 import { ChangeRecordFormDrawer } from "./ChangeRecordFormDrawer";
 import { NoOtherApprover } from "./NoOtherApprover";
 import { ChangeOutcomeText, ChangeStateText, EmergencyApprovalStatusText } from "./ChangeStatusText";
@@ -534,7 +536,7 @@ export default function ChangeRecordPage({
             areaBreadcrumbs={host?.areaBreadcrumbs}
             screenBreadcrumbs={breadcrumbs(t("changes.loading"))}
           />
-          <PageSkeleton kind="record" label={t("changes.loadingRecord")} />
+          <PageSkeleton kind="record" label={t("changes.loadingRecord")} hasSummary hasOutcome hasTabs />
         </ContentStack>
       </Page>
     );
@@ -758,10 +760,13 @@ export default function ChangeRecordPage({
           </MetadataListItem>
         </Facts>
       )}
+      plainFacts
+      leadFacts={[t("changes.state"), t("changes.requester")]}
       overlays={overlays}
     >
       {tab === "overview" && (
         <TabPanel id="change-tab-overview" aria-label={t("changes.overview")}>
+          <ChangeOutcome record={record} hasNoApprover={otherApprover === "none"} onSelectTab={handleTabChange} />
           {/* Read the way an approver reads a change: what changes, its risk, how it was tested, how to undo it, then
               who approved it. The source is in the facts strip. */}
           <Region
@@ -827,7 +832,7 @@ export default function ChangeRecordPage({
               : <Text color="secondary">{t("changes.notRecorded")}</Text>}
           </DetailRegion>
 
-          <DetailRegion title={record.closedAt ? t("changes.approvalAndClosure") : t("changes.approval")}>
+          <OutcomeSection id={CHANGE_APPROVAL_ID} title={record.closedAt ? t("changes.approvalAndClosure") : t("changes.approval")}>
             {renderApprovalDetail(access, record, blockedSelfApproval, soloEmergencyClose)}
             {record.closedAt && (
               <ItemLines>
@@ -836,7 +841,7 @@ export default function ChangeRecordPage({
                 {record.closureNote && <WrittenText>{record.closureNote}</WrittenText>}
               </ItemLines>
             )}
-          </DetailRegion>
+          </OutcomeSection>
 
           <Region
             title={t("changes.approvalChecklist")}

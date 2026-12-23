@@ -882,6 +882,7 @@
     "configuredNotSelected": "The configured repository is not selected",
     "leftOut": "is left out of the selection on Connectors. No run is scheduled and manual collection is refused.",
     "theServerSetsOneOfTheseSettings": "The server sets one of these settings, so it is changed on the server.",
+    "enterTheSecretAgainForTheNewAddress": "The address changed. Enter the token or key for the new address again.",
     "theServerHasNoEncryptionSecretSo": "The server has no encryption secret, so it cannot keep keys. Set one on the server first.",
     "thisServerDoesNotConnectRealAccounts": "This server does not connect real accounts.",
     "aValueIsEmptyTooLongOr": "A value is empty, too long, or not on one line.",
@@ -6132,7 +6133,7 @@
     "opened": "Ticket {{key}} opened",
     "setUp": "Set up tickets",
     "leaves": "This text is sent to {{name}}",
-    "leavesHint": "It can name people and resources. Remove anything your tracker should not hold.",
+    "leavesHint": "Remove anything your tracker should not hold.",
     "title": "Title",
     "titleRequired": "Enter a title.",
     "description": "Description",
@@ -6146,7 +6147,12 @@
       "moreResults_one": "{{amount}} more failing result",
       "moreResults_other": "{{amount}} more failing results",
       "howToFix": "How to fix it:",
-      "test": "Test in Open Compliance: {{url}}"
+      "test": "Test in Open Compliance: {{url}}",
+      "affected_one": "{{amount}} affected",
+      "affected_other": "{{amount}} affected",
+      "unnamedResults_one": "{{amount}} failing result, name left out",
+      "unnamedResults_other": "{{amount}} failing results, names left out",
+      "namesLeftOut": "Names and details that may identify people are left out. Anyone with access can see them on the test's page in Open Compliance."
     },
     "failure": {
       "key": "{{name}} refused the key. An administrator can check its permissions in Task sync, under Tickets.",
@@ -6198,6 +6204,10 @@
     "tokenHint": {
       "linear": "Give the key only Read and Create issues, and limit it to the one team that gets the tickets.",
       "jira": "Create a token with only the scopes read:jira-work and write:jira-work."
-    }
+    },
+    "names": "Include names and details that may identify people",
+    "namesHint": "Everyone who can open the ticket in {{name}} will see them. Otherwise the ticket says only how many are affected.",
+    "namesEdited": "You changed this part of the text, so edit the names there.",
+    "statusLastRead": "Status last read"
   }
 }

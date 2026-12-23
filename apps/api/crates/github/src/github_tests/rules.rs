@@ -215,7 +215,7 @@ pub const CODE_SCANNING_CRITICAL_HIGH: RuleIdentity = rule(
 
 pub const SECRET_ALERTS_RESOLVED: RuleIdentity = rule(
     "github.secret-alerts-resolved",
-    "github.secret-alerts-resolved@1",
+    "github.secret-alerts-resolved@2",
     &[
         "metadata:read",
         "administration:read",
@@ -224,6 +224,12 @@ pub const SECRET_ALERTS_RESOLVED: RuleIdentity = rule(
     "Secret scanning alerts resolved in time",
     "No secret scanning alert stays open longer than the days the operator set.",
 );
+
+/// Historical receipts judged only the secret types GitHub lists by default.
+pub const SECRET_ALERTS_RESOLVED_V1: RuleIdentity = RuleIdentity {
+    version: "github.secret-alerts-resolved@1",
+    ..SECRET_ALERTS_RESOLVED
+};
 
 pub const REPOSITORY_VISIBILITY: RuleIdentity = rule(
     "github.repository-visibility-approved",
@@ -571,16 +577,28 @@ pub const CATALOG: [CatalogRule; 22] = [
         rule: SECRET_ALERTS_RESOLVED,
         resource_scope: "Every repository selected for the GitHub connection.",
         how_to_fix: "Revoke and rotate the exposed secret, then close the alert, for each secret scanning alert open longer than the days set. Set the days on this test's page. When evidence is insufficient, turn on secret scanning and accept the Administration (read) and Secret scanning alerts (read) permissions for the GitHub App.",
-        versions: &[RuleVersion {
-            version: SECRET_ALERTS_RESOLVED.version,
-            why_it_matters: Some(
-                "An exposed key may still give someone access while the alert goes unresolved.",
-            ),
-            checks: "Whether secret scanning is on, read as the Secret scanning and push protection on test reads it, and every open secret scanning alert of the repository, listed through every page with Secret scanning alerts (read) and with the secrets hidden. Each alert is aged from when GitHub opened it to the end of the run. The record names each alert open longer than the days set, or open while they are not set, with its number, opening time, secret type and validity, never the secret.",
-            passes_when: "Secret scanning is on, every open alert was listed, and no alert is open longer than the days set. With no alert open the test passes even while the days are not set.",
-            fails_when: "Every open alert was listed and an alert has been open longer than the days set.",
-            insufficient_when: ALERTS_INSUFFICIENT,
-        }],
+        versions: &[
+            RuleVersion {
+                version: SECRET_ALERTS_RESOLVED.version,
+                why_it_matters: Some(
+                    "An exposed key may still give someone access while the alert goes unresolved.",
+                ),
+                checks: "Whether secret scanning is on, read as the Secret scanning and push protection on test reads it, and every open secret scanning alert of the repository, including generic patterns and passwords, listed through every page with Secret scanning alerts (read) and with the secrets hidden. Each alert is aged from when GitHub opened it to the end of the run. The record names each alert open longer than the days set, or open while they are not set, with its number, opening time, secret type and validity, never the secret.",
+                passes_when: "Secret scanning is on, every open alert was listed, and no alert is open longer than the days set. With no alert open the test passes even while the days are not set.",
+                fails_when: "Every open alert was listed and an alert has been open longer than the days set.",
+                insufficient_when: ALERTS_INSUFFICIENT,
+            },
+            RuleVersion {
+                version: SECRET_ALERTS_RESOLVED_V1.version,
+                why_it_matters: Some(
+                    "An exposed key may still give someone access while the alert goes unresolved.",
+                ),
+                checks: "Whether secret scanning is on, read as the Secret scanning and push protection on test reads it, and every open secret scanning alert of the repository, listed through every page with Secret scanning alerts (read) and with the secrets hidden. Each alert is aged from when GitHub opened it to the end of the run. The record names each alert open longer than the days set, or open while they are not set, with its number, opening time, secret type and validity, never the secret.",
+                passes_when: "Secret scanning is on, every open alert was listed, and no alert is open longer than the days set. With no alert open the test passes even while the days are not set.",
+                fails_when: "Every open alert was listed and an alert has been open longer than the days set.",
+                insufficient_when: ALERTS_INSUFFICIENT,
+            },
+        ],
     },
     CatalogRule {
         rule: REPOSITORY_VISIBILITY,
@@ -618,12 +636,13 @@ pub const PARAMETERS: [RuleParameters; 10] = [
 ];
 
 /// The GitHub rules whose replay judges their recorded inputs again with the recorded settings.
-pub const JUDGES: [Judge; 10] = [
+pub const JUDGES: [Judge; 11] = [
     alerts::JUDGES[0],
     alerts::JUDGES[1],
     alerts::JUDGES[2],
     alerts::JUDGES[3],
     alerts::JUDGES[4],
+    alerts::JUDGES[5],
     visibility::JUDGE,
     owners::JUDGE,
     linked_people::JUDGE,

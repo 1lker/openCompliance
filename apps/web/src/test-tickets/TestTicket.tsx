@@ -17,6 +17,9 @@ import { ticketFailure } from "./text";
 import { TicketDrawer } from "./TicketDrawer";
 import { readTicketDraft, testTicketQuery, type TicketDraft } from "./transport";
 
+/** A status older than this is shown with the time it was read: the server reads it every 15 minutes. */
+const STATUS_STALE_MS = 60 * 60 * 1000;
+
 function useTestTicket(access: WorkspaceAccess, ruleId: string) {
   return useQuery({
     ...testTicketQuery(access, ruleId),
@@ -38,6 +41,8 @@ export function TestTicketLine({ access, ruleId, failing }: {
   const { t } = useTranslation("evidence-connectors");
   const ticket = useTestTicket(access, ruleId)?.ticket;
   if (!ticket) return null;
+  // The tracker did not answer, or is no longer connected: what stands here is the last answer, not the state now.
+  const lastRead = ticket.statusReadAt && Date.now() - Date.parse(ticket.statusReadAt) > STATUS_STALE_MS ? ticket.statusReadAt : undefined;
   const facts = (
     <InlineFacts
       separator="space"
@@ -46,6 +51,7 @@ export function TestTicketLine({ access, ruleId, failing }: {
         <LifecycleText key="state" kind="test_ticket" state={ticket.state} size="supporting" />,
         // The tracker's own name for the status says more than open or closed, while it is still read.
         ...(ticket.statusName && ticket.state !== "removed" ? [<Text key="status" type="supporting"><bdi>{ticket.statusName}</bdi></Text>] : []),
+        ...(lastRead ? [<Text key="read" type="supporting" color="secondary">{t("tickets.statusLastRead")} <DateText value={lastRead} withTime /></Text>] : []),
         <Person key="person" person={ticket.openedBy} secondary={<DateText value={ticket.openedAt} />} inline />,
       ]}
     />

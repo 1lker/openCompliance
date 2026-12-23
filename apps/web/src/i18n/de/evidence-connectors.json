@@ -882,6 +882,7 @@
     "configuredNotSelected": "Das konfigurierte Repository ist nicht ausgewählt",
     "leftOut": "ist unter „Konnektoren“ nicht ausgewählt. Es wird kein Lauf geplant und eine manuelle Erfassung ist nicht möglich.",
     "theServerSetsOneOfTheseSettings": "Der Server gibt eine dieser Einstellungen vor. Ändern Sie sie dort.",
+    "enterTheSecretAgainForTheNewAddress": "Die Adresse hat sich geändert. Geben Sie das Token oder den Schlüssel für die neue Adresse erneut ein.",
     "theServerHasNoEncryptionSecretSo": "Der Server kann ohne Verschlüsselungsgeheimnis keine Schlüssel speichern. Legen Sie zuerst eines auf dem Server fest.",
     "thisServerDoesNotConnectRealAccounts": "Dieser Server stellt keine Verbindung zu echten Konten her.",
     "aValueIsEmptyTooLongOr": "Ein Wert ist leer, zu lang oder mehrzeilig.",
@@ -6132,7 +6133,7 @@
     "opened": "Ticket {{key}} geöffnet",
     "setUp": "Tickets einrichten",
     "leaves": "Dieser Text wird an {{name}} gesendet",
-    "leavesHint": "Er kann Personen und Ressourcen nennen. Entfernen Sie alles, was nicht in Ihren Tracker gehört.",
+    "leavesHint": "Entfernen Sie alles, was nicht in Ihren Tracker gehört.",
     "title": "Titel",
     "titleRequired": "Geben Sie einen Titel ein.",
     "description": "Beschreibung",
@@ -6146,7 +6147,12 @@
       "moreResults_one": "{{amount}} weiteres fehlgeschlagenes Ergebnis",
       "moreResults_other": "{{amount}} weitere fehlgeschlagene Ergebnisse",
       "howToFix": "So beheben Sie es:",
-      "test": "Test in Open Compliance: {{url}}"
+      "test": "Test in Open Compliance: {{url}}",
+      "affected_one": "{{amount}} betroffen",
+      "affected_other": "{{amount}} betroffen",
+      "unnamedResults_one": "{{amount}} fehlgeschlagenes Ergebnis, Name weggelassen",
+      "unnamedResults_other": "{{amount}} fehlgeschlagene Ergebnisse, Namen weggelassen",
+      "namesLeftOut": "Namen und Angaben, die Personen erkennbar machen können, sind weggelassen. Wer Zugriff hat, sieht sie auf der Seite des Tests in Open Compliance."
     },
     "failure": {
       "key": "{{name}} hat den Schlüssel abgelehnt. Ein Administrator kann seine Berechtigungen im Aufgabenabgleich unter Tickets prüfen.",
@@ -6198,6 +6204,10 @@
     "tokenHint": {
       "linear": "Geben Sie dem Schlüssel nur Leserechte und das Recht, Issues zu erstellen, und beschränken Sie ihn auf das eine Team, das die Tickets erhält.",
       "jira": "Erstellen Sie ein Token nur mit den Berechtigungen read:jira-work und write:jira-work."
-    }
+    },
+    "names": "Namen und Angaben aufnehmen, die Personen erkennbar machen können",
+    "namesHint": "Alle, die das Ticket in {{name}} öffnen können, sehen sie. Sonst steht im Ticket nur, wie viele betroffen sind.",
+    "namesEdited": "Sie haben diesen Teil des Textes geändert. Bearbeiten Sie die Namen dort.",
+    "statusLastRead": "Status zuletzt gelesen"
   }
 }

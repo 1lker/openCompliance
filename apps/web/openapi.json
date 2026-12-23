@@ -33129,7 +33129,7 @@
             }
           },
           "400": {
-            "description": "A value is empty, too long or not one line, or the request is malformed",
+            "description": "A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed",
             "content": {
               "application/json": {
                 "schema": {
@@ -40967,7 +40967,7 @@
             }
           },
           "400": {
-            "description": "Invalid response date or missing refusal reason",
+            "description": "Response date before the receipt or after today, or missing refusal reason",
             "content": {
               "application/json": {
                 "schema": {
@@ -137064,6 +137064,7 @@
           "connector_repository_not_selected",
           "connector_scope_changed",
           "connector_scope_set_by_repository_selection",
+          "connector_secret_required",
           "connector_setting_set_by_environment",
           "connector_unavailable",
           "control_already_linked",
@@ -207355,7 +207356,9 @@
         "description": "One failing result of a test: an account, repository or subject, and what fails in it.",
         "required": [
           "name",
+          "nameMayIdentify",
           "resources",
+          "mayIdentify",
           "more",
           "checkedAt"
         ],
@@ -207369,7 +207372,14 @@
               "string",
               "null"
             ],
-            "description": "What the result says, when it names no resource."
+            "description": "What the result says, when it names no resource. It may name people, too."
+          },
+          "mayIdentify": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Those that are, or may be, people, accounts or a person's devices. A ticket counts them and\nleaves their names out unless the member adds them."
           },
           "more": {
             "type": "integer",
@@ -207380,12 +207390,16 @@
             "type": "string",
             "description": "The account, repository or subject the test read."
           },
+          "nameMayIdentify": {
+            "type": "boolean",
+            "description": "Whether `name` may identify a person, so a ticket leaves it out unless the member adds it."
+          },
           "resources": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The failing resources the result names."
+            "description": "The failing resources the result names that are known not to be people."
           }
         }
       },

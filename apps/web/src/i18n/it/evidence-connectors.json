@@ -893,6 +893,7 @@
     "configuredNotSelected": "Il repository configurato non è selezionato",
     "leftOut": "non è tra i repository selezionati in Connettori. Nessuna esecuzione è pianificata e la raccolta manuale non è consentita.",
     "theServerSetsOneOfTheseSettings": "Una di queste impostazioni è gestita dal server e va modificata sul server.",
+    "enterTheSecretAgainForTheNewAddress": "L’indirizzo è cambiato. Inserisci di nuovo il token o la chiave per il nuovo indirizzo.",
     "theServerHasNoEncryptionSecretSo": "Il server non dispone di un segreto di crittografia e non può conservare le chiavi. Configurare prima un segreto sul server.",
     "thisServerDoesNotConnectRealAccounts": "Questo server non consente di connettere account reali.",
     "aValueIsEmptyTooLongOr": "Un valore è vuoto, troppo lungo o su più righe.",
@@ -6243,7 +6244,7 @@
     "opened": "Ticket {{key}} aperto",
     "setUp": "Configura i ticket",
     "leaves": "Questo testo viene inviato a {{name}}",
-    "leavesHint": "Può nominare persone e risorse. Rimuovi ciò che non deve stare nel tuo strumento di tracciamento.",
+    "leavesHint": "Rimuovi ciò che non deve stare nel tuo strumento di tracciamento.",
     "title": "Titolo",
     "titleRequired": "Inserisci un titolo.",
     "description": "Descrizione",
@@ -6258,7 +6259,14 @@
       "moreResults_other": "altri {{amount}} risultati non superati",
       "moreResults_many": "altri {{amount}} risultati non superati",
       "howToFix": "Come correggere:",
-      "test": "Test in Open Compliance: {{url}}"
+      "test": "Test in Open Compliance: {{url}}",
+      "affected_one": "{{amount}} interessato",
+      "affected_other": "{{amount}} interessati",
+      "unnamedResults_one": "{{amount}} risultato non superato, nome omesso",
+      "unnamedResults_other": "{{amount}} risultati non superati, nomi omessi",
+      "namesLeftOut": "I nomi e i dettagli che possono identificare persone sono omessi. Chi ha accesso può vederli nella pagina del test in Open Compliance.",
+      "affected_many": "{{amount}} interessati",
+      "unnamedResults_many": "{{amount}} risultati non superati, nomi omessi"
     },
     "failure": {
       "key": "{{name}} ha rifiutato la chiave. Un amministratore può controllarne i permessi in Sincronizzazione attività, sotto Ticket.",
@@ -6311,6 +6319,10 @@
     "tokenHint": {
       "linear": "Dai alla chiave solo la lettura e la creazione di issue e limitala all'unico team che riceve i ticket.",
       "jira": "Crea un token con i soli ambiti read:jira-work e write:jira-work."
-    }
+    },
+    "names": "Includi nomi e dettagli che possono identificare persone",
+    "namesHint": "Li vedrà chiunque possa aprire il ticket in {{name}}. Altrimenti il ticket indica solo quanti sono interessati.",
+    "namesEdited": "Hai modificato questa parte del testo: modifica i nomi lì.",
+    "statusLastRead": "Ultima lettura dello stato"
   }
 }

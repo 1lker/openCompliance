@@ -893,6 +893,7 @@
     "configuredNotSelected": "Le dépôt configuré n’est pas sélectionné",
     "leftOut": "ne figure pas dans la sélection de la page Connecteurs. Aucune exécution n’est planifiée et la collecte manuelle est refusée.",
     "theServerSetsOneOfTheseSettings": "Un de ces paramètres est défini sur le serveur. Modifiez-le sur le serveur.",
+    "enterTheSecretAgainForTheNewAddress": "L’adresse a changé. Saisissez de nouveau le jeton ou la clé pour la nouvelle adresse.",
     "theServerHasNoEncryptionSecretSo": "Le serveur ne peut pas conserver de clés sans secret de chiffrement. Définissez-en d’abord un sur le serveur.",
     "thisServerDoesNotConnectRealAccounts": "Ce serveur ne permet pas de connecter de comptes réels.",
     "aValueIsEmptyTooLongOr": "Une valeur est vide, trop longue ou sur plusieurs lignes.",
@@ -6243,7 +6244,7 @@
     "opened": "Ticket {{key}} ouvert",
     "setUp": "Configurer les tickets",
     "leaves": "Ce texte est envoyé à {{name}}",
-    "leavesHint": "Il peut nommer des personnes et des ressources. Retirez ce qui ne doit pas figurer dans votre outil de suivi.",
+    "leavesHint": "Retirez ce qui ne doit pas figurer dans votre outil de suivi.",
     "title": "Titre",
     "titleRequired": "Saisissez un titre.",
     "description": "Description",
@@ -6258,7 +6259,14 @@
       "moreResults_other": "{{amount}} autres résultats en échec",
       "moreResults_many": "{{amount}} autres résultats en échec",
       "howToFix": "Comment corriger :",
-      "test": "Test dans Open Compliance : {{url}}"
+      "test": "Test dans Open Compliance : {{url}}",
+      "affected_one": "{{amount}} concerné",
+      "affected_other": "{{amount}} concernés",
+      "unnamedResults_one": "{{amount}} résultat en échec, nom omis",
+      "unnamedResults_other": "{{amount}} résultats en échec, noms omis",
+      "namesLeftOut": "Les noms et les détails pouvant identifier des personnes sont omis. Toute personne ayant accès les voit sur la page du test dans Open Compliance.",
+      "affected_many": "{{amount}} concernés",
+      "unnamedResults_many": "{{amount}} résultats en échec, noms omis"
     },
     "failure": {
       "key": "{{name}} a refusé la clé. Un administrateur peut vérifier ses autorisations dans Synchronisation des tâches, sous Tickets.",
@@ -6311,6 +6319,10 @@
     "tokenHint": {
       "linear": "Donnez à la clé uniquement la lecture et la création de tickets, et limitez-la à l'équipe qui reçoit les tickets.",
       "jira": "Créez un jeton avec les seules portées read:jira-work et write:jira-work."
-    }
+    },
+    "names": "Inclure les noms et les détails pouvant identifier des personnes",
+    "namesHint": "Toute personne pouvant ouvrir le ticket dans {{name}} les verra. Sinon, le ticket indique seulement combien sont concernés.",
+    "namesEdited": "Vous avez modifié cette partie du texte : modifiez les noms à cet endroit.",
+    "statusLastRead": "Statut lu pour la dernière fois"
   }
 }

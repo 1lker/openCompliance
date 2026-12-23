@@ -455,6 +455,7 @@
     "everyCheckPasses": "Alle Prüfungen bestanden",
     "checks": "Prüfungen",
     "checked": "Geprüft",
+    "oldestResult": "Ältestes Ergebnis",
     "openEvidence": "Nachweise öffnen",
     "frameworkCountsLoaded": "Anzahl der Regelwerke geladen",
     "frameworkCountsNotAvailable": "Anzahl der Regelwerke nicht verfügbar",
@@ -2037,5 +2038,6 @@
     "stay": "Angemeldet bleiben"
   },
   "showMoreRows": "{{value}} weitere anzeigen",
-  "stepLate": "Verspätet"
+  "stepLate": "Verspätet",
+  "rowDetails": "Details"
 }

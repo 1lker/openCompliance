@@ -197,6 +197,23 @@ async fn late_response_stays_permanently_late_after_close_and_anonymisation() {
     assert_eq!(st, StatusCode::BAD_REQUEST, "{no_reason}");
     assert_eq!(no_reason["error"], "refusal_reason_required");
 
+    // An answer cannot be dated after today: it would close the request before anyone answered.
+    let (st, not_yet) = send_json(
+        &app,
+        Method::POST,
+        &format!("{BASE}/{dsr_id}/response"),
+        Some(&cookie),
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "priya",
+            "outcome": "fulfilled",
+            "respondedOn": "2999-01-01"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{not_yet}");
+    assert_eq!(not_yet["error"], "invalid_response_date");
+
     // Record response 5 days after 2026-02-15 deadline
     let (st, closed) = send_json(
         &app,

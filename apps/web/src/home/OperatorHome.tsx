@@ -78,7 +78,7 @@ export default function OperatorHome({
             programLabel={t("home.coverage")}
             program={(
               <>
-                <HomeTests access={access} overview={overview} />
+                <HomeTests access={access} />
                 <HomeFrameworks access={access} onAccessChange={onAccessChange} />
               </>
             )}

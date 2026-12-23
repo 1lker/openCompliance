@@ -192,6 +192,14 @@ pub(crate) async fn tickets_leave_once_as_approved_and_never_change_a_result() {
     let (status, body) = get(&app, &draft, &operator).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["failing"].as_array().unwrap().len(), 1, "{body}");
+    // An account is a person: the draft keeps it apart from the names a ticket carries.
+    let failing = &body["failing"][0];
+    assert_eq!(failing["resources"], json!([]), "{body}");
+    assert_eq!(
+        failing["mayIdentify"].as_array().unwrap().len(),
+        1,
+        "{body}"
+    );
     assert!(shared.lock().unwrap().created.is_empty());
     let (status, body) = send(&app, Method::POST, &path, &foreign_operator, text.clone()).await;
     assert_eq!(
