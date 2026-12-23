@@ -85,10 +85,11 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
 }) {
   const { t } = useTranslation("evidence-connectors");
   const [file, setFile] = useState<File | null>(null);
+  // The file field drops a type it does not accept and reports no file, so the drawer remembers that one was tried.
+  const [typeRefused, setTypeRefused] = useState(false);
   const [title, setTitle] = useState("");
   const [classification, setClassification] = useState<Classification>("internal");
   const [ownerMemberId, setOwnerMemberId] = useState(access.memberId);
-  const [controlsRequested, setControlsRequested] = useState(false);
   const [selectedControlIds, setSelectedControlIds] = useState<string[]>([]);
   const [evidenceOn, setEvidenceOn] = useState<ISODateString | undefined>(undefined);
   const [storedUpload, setStoredUpload] = useState<StoredUpload | null>(null);
@@ -101,7 +102,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   const isOpen = target !== null;
   const canPin = canPinDocumentToControl(access);
 
-  const controlChoices = usePinControlChoices(access, isOpen && canPin && controlsRequested, onAccessChange);
+  const controlChoices = usePinControlChoices(access, onAccessChange);
   const pinAction = useDocumentPinAction({
     access,
     onAccessError: pinAccessError(onAccessChange),
@@ -112,10 +113,10 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   useEffect(() => {
     if (!isOpen) return;
     setFile(null);
+    setTypeRefused(false);
     setTitle(item?.name ?? "");
     setClassification("internal");
     setOwnerMemberId(access.memberId);
-    setControlsRequested(false);
     setSelectedControlIds([]);
     setEvidenceOn(item ? todayUtcIso() : undefined);
     setStoredUpload(null);
@@ -129,7 +130,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   const fileProblem = storedUpload !== null
     ? null
     : file === null
-      ? t("evidence.chooseAFileToUpload")
+      ? typeRefused && limits ? t("evidence.upload", { value: allowedTypesText(limits) }) : t("evidence.chooseAFileToUpload")
       : file.size === 0
         ? t("evidence.thisFileIsEmpty")
         : limits !== null && file.size > limits.maxBytes
@@ -279,6 +280,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         value={file}
         onChange={(next) => {
           const chosen = Array.isArray(next) ? next[0] ?? null : next;
+          setTypeRefused(chosen === null && file === null);
           setFile(chosen);
           if (chosen && target?.kind === "new" && !title.trim()) setTitle(titleFromFile(chosen.name));
         }}
@@ -335,15 +337,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         <ControlPinFields
           label={t("evidence.pinToControls")}
           isOptional
-          controls={controlChoices.controls}
-          isLoading={controlChoices.isLoading}
-          isDenied={controlChoices.isDenied}
-          isLoadError={controlChoices.isLoadError}
-          hasNextPage={controlChoices.hasNextPage}
-          isFetchingNextPage={controlChoices.isFetchingNextPage}
-          onOpenMenu={() => setControlsRequested(true)}
-          onFetchNextPage={() => void controlChoices.fetchNextPage()}
-          onRetryLoad={() => void controlChoices.refetch()}
+          choices={controlChoices}
           selectedIds={selectedControlIds}
           onSelectIds={handleSelectControls}
           evidenceOn={evidenceOn}

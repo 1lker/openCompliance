@@ -58,6 +58,7 @@ import { EffectivenessOutcomeText, NonconformityStatusText } from "./StatusBadge
 import { listNonconformityRevisions } from "./transport";
 import type { EffectivenessReview, Nonconformity, NonconformityDetail, PinnedGovernanceRead } from "./types";
 import { Pager, RecordNotFound } from "../ui/states";
+import { TASK_OWNER } from "../shared/ownerEligibility";
 
 const TABS: readonly NonconformityRecordTab[] = ["details", "effectiveness", "history"];
 
@@ -321,6 +322,7 @@ export default function NonconformityRecord({
         <OwnerField
           access={access}
           owner={nc.owner}
+          eligible={TASK_OWNER}
           canChange={!isPinned && open && canManageProgram}
           onSave={(memberId, requestId) => ownerSave.save(nc, memberId, requestId)}
           onReload={() => ownerSave.reload(nc.id)}

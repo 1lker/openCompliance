@@ -10,6 +10,7 @@ import { cloneElement, useCallback, useEffect, useId, useRef, useState, type For
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
 import { connectionHeaderLinks } from "./connectors/connectionMenu";
+import { useConnectionRemoval } from "./connectors/useConnectionRemoval";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { onConnectorsReloaded } from "./connectors/connectorSettings";
 import { providerDisplay } from "./connectors/providerDisplay";
@@ -266,6 +267,7 @@ function ConfiguredView({
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [disconnectError, setDisconnectError] = useState("");
+  const removal = useConnectionRemoval(access, "github");
   const selected = selectedRepositories(repositories.state);
   // The deployment's configured repository is read only until a repository is decided.
   const bootstrapRead = repositories.state.kind === "ready"
@@ -297,6 +299,7 @@ function ConfiguredView({
     }
   }
 
+  const connected = Boolean(connector && connector.collection !== "disconnected");
   const headerActions: ConnectorActions = {
     label: t("providers.github.moreGitHubConnectionActions"),
     secondary: <EnableGitHubSchedule state={schedule} />,
@@ -308,7 +311,7 @@ function ConfiguredView({
     },
     items: [
       ...connectionHeaderLinks,
-      ...(connector && connector.collection !== "disconnected"
+      ...(connected
         ? [
           { type: "divider" as const },
           {
@@ -322,10 +325,10 @@ function ConfiguredView({
           },
         ]
         : []),
+      ...(removal.items(disconnected, !connected) ?? []),
     ],
   };
 
-  const connected = Boolean(connector && connector.collection !== "disconnected");
   const scheduleShown = showsGitHubSchedule(schedule);
   const fromSchedule = scheduleNextRun(schedule);
   const nextRunAt = fromSchedule !== undefined ? fromSchedule : connector?.nextRunAt ?? null;
@@ -389,6 +392,7 @@ function ConfiguredView({
         onAccessFailure={onAccessFailure}
         onClose={() => setDecidingRepositoryId(undefined)}
       />
+      {removal.dialog}
       <SettingsTestsDrawer tests={settingsTests} />
       <GitHubScheduleDialog state={schedule} />
     </>

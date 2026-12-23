@@ -131,6 +131,7 @@ pub async fn collect_and_record(
         .map(|project| project.id.clone())
         .collect();
     let mut ancestors = AncestorPolicies::default();
+    ancestors.walked(&listed);
     for project in listed.projects {
         let snapshot =
             collect::snapshot(fetch, project, &mut ancestors, log_window_hours, started_at).await;

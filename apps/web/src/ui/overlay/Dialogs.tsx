@@ -348,6 +348,8 @@ export type ConfirmDialogProps = {
   cancelLabel?: string;
   cancelIsBack?: boolean;
   isBusy?: boolean;
+  /** What the description depends on is still being read: the action waits, and closing stays possible. */
+  isChecking?: boolean;
   /** Optional error message displayed in an error Banner above the actions when a confirm action fails. */
   error?: string;
   /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
@@ -370,6 +372,7 @@ export function ConfirmDialog({
   cancelIsBack,
   cancelLabel = i18n.t("shell-home:dialog.cancel"),
   isBusy = false,
+  isChecking = false,
   error,
   returnFocusFallbackRef,
   onConfirm,
@@ -407,9 +410,9 @@ export function ConfirmDialog({
     <Button
       label={retained.actionLabel}
       variant={retained.actionVariant ?? "destructive"}
-      isLoading={isBusy}
+      isLoading={isBusy || isChecking}
       isDisabled={isClosing}
-      onClick={() => { if (!isBusy && !isClosing) onConfirm(); }}
+      onClick={() => { if (!isBusy && !isChecking && !isClosing) onConfirm(); }}
     />
   );
 

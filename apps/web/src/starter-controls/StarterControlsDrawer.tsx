@@ -40,6 +40,7 @@ import {
   adopt, applyMappingUpdate, importControlList, libraryPackKey, offeredEntries,
   type ControlListFormat, type ControlListProblem, type MappingUpdate, type OfferedEntry, type StarterLibrary,
 } from "./transport";
+import { CONTROL_OWNER } from "../shared/ownerEligibility";
 
 type Mode = "starter" | "import";
 
@@ -465,7 +466,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
   const busy = activate.isPending || create.isPending || addMappings.isPending || runImport.isPending;
 
   const ownerPicker = (
-    <PersonPicker access={access} role="operator" label={t("owner")} value={owner}
+    <PersonPicker access={access} role="operator" {...CONTROL_OWNER} label={t("owner")} value={owner}
       labelTooltip={t("ownsEveryCreatedControl")}
       knownPeople={ownerRead.data ? [ownerRead.data] : undefined}
       onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
