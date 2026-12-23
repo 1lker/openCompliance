@@ -26,6 +26,8 @@ import "./layout/phase-plan.css";
 import "./forms/fields.css";
 import "./overlay/panel.css";
 import "./layout/outcome-panel.css";
+import "./layout/decision-rows.css";
+import "./layout/proof-rows.css";
 import "./settings-dialog.css";
 import "./person-avatar.css";
 import "./layout/row-facts.css";
