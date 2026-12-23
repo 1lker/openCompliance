@@ -201,6 +201,16 @@ fn writers() -> [Writer; 276] {
             event: None,
         },
         Writer {
+            name: "upload a security questionnaire",
+            method: Method::POST,
+            path: "/api/security-questionnaires",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,"requestId":"lock","title":"Lock",
+                       "requester":"Northwind","file":"UXVlc3Rpb24KQmFja3Vwcz8K"})
+            },
+            event: None,
+        },
+        Writer {
             name: "decline a visitor questionnaire",
             method: Method::POST,
             path: "/api/security-questionnaires/1/visitor-action",

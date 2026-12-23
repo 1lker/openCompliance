@@ -1269,6 +1269,14 @@ pub async fn export(
     ))
 }
 
+/// Whether an answer already says the choice first, as "Yes, every day" does and "Nothing" does
+/// not for "No".
+fn opens_with(answer: &str, choice: &str) -> bool {
+    answer.strip_prefix(choice).is_some_and(|rest| {
+        rest.is_empty() || rest.starts_with([',', '.', ';', ':', '!', '\n', '。', '、', '，'])
+    })
+}
+
 fn render_csv(questions: &[SecurityQuestion]) -> Result<Vec<u8>, AppError> {
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
     let mut writer = csv::Writer::from_writer(Vec::new());
@@ -1279,7 +1287,7 @@ fn render_csv(questions: &[SecurityQuestion]) -> Result<Vec<u8>, AppError> {
         let answer = match (question.state, question.answer.as_deref()) {
             (SecurityQuestionState::Approved, Some(answer)) => match question.choice.as_deref() {
                 // The choice for the customer's dropdown is part of the answer.
-                Some(choice) if !answer.starts_with(choice) => {
+                Some(choice) if !opens_with(answer, choice) => {
                     csv_safe_cell(&format!("{choice}\n{answer}"))
                 }
                 _ => csv_safe_cell(answer),

@@ -462,22 +462,31 @@ fn layout(rows: &[(u32, Row)]) -> Layout {
             .map(|(column, _)| *column);
         // The customer's own text in a question's row is never taken for a place to write, unless
         // the header says nothing but "Answer": "Response type" and "Details" may hold guidance.
-        // The person can still choose such a column. Of several columns the empty one is left for
-        // the answers, then the one with the plainer name. A hint in brackets is no part of it.
+        // The person can still choose such a column. The plainer name goes first; when that column
+        // has text and another is empty, neither is taken. A hint in brackets is no part of a name.
         let has_text = |column: u32| {
             rows.iter()
                 .filter(|(below, row)| below > number && row.contains_key(&question))
                 .any(|(_, row)| row.contains_key(&column))
         };
         let to_fill = |names: &[String], over_text: bool, taken: &[Option<u32>]| {
-            row.iter()
+            let (plain, longer): (Vec<_>, Vec<_>) = row
+                .iter()
                 .filter(|(column, _)| !taken.contains(&Some(**column)))
                 .map(|(column, cell)| (*column, without_brackets(cell)))
                 .filter(|(_, name)| header_names(name, names, false))
-                .map(|(column, name)| (has_text(column), !names.contains(&fold(name)), column))
-                .filter(|(has_text, longer, _)| !has_text || (over_text && !longer))
-                .min()
-                .map(|(.., column)| column)
+                .partition(|(_, name)| names.contains(&fold(name)));
+            let empty = |columns: &[(u32, &str)]| {
+                columns
+                    .iter()
+                    .map(|(column, _)| *column)
+                    .find(|column| !has_text(*column))
+            };
+            empty(&plain).or_else(|| match (plain.first(), empty(&longer)) {
+                (None, empty) => empty,
+                (Some((column, _)), None) if over_text => Some(*column),
+                (Some(_), _) => None,
+            })
         };
         let answer = to_fill(&words.answer, true, &[Some(question), section]);
         let comment =
@@ -848,6 +857,9 @@ mod tests {
             (guided.answer_column, guided.comment_column),
             (Some(3), None)
         );
+        let unclear = "Question,Response,Response date\nBackups?,Select,\n";
+        let unclear = preview(unclear.into()).unwrap()[0].layout;
+        assert_eq!(unclear.answer_column, None);
         let choose = |name: &str, layout| SheetChoice {
             name: name.into(),
             layout,

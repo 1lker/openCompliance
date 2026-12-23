@@ -27,6 +27,8 @@ const CHOICES_MAX: usize = 100;
 const CHOICE_TEXT_MAX: usize = TITLE_MAX;
 /// Most bytes of choices kept for one questionnaire; each question holds its own copy.
 const CHOICES_BYTES_MAX: usize = 1024 * 1024;
+/// Most cells looked at for the choices of one questionnaire's dropdowns.
+const LIST_CELLS_MAX: usize = 1_000_000;
 /// The longest list, reference or name read from a dropdown. Excel allows 255 characters in a list.
 const LIST_LENGTH_MAX: usize = 1024;
 /// Most merged areas, validations and array formulas looked at in one sheet. A sheet with more is
@@ -301,7 +303,7 @@ fn corner(text: &str, (down, right): (u32, u32)) -> Option<(u32, u32)> {
 fn list_area(cells: &str, moved: (u32, u32)) -> Option<Area> {
     let (from, to) = cells.split_once(':').unwrap_or((cells, cells));
     let is_column = |text: &str| !text.contains(|character: char| character.is_ascii_digit());
-    let ((top, left), (bottom, right)) = if is_column(from) && is_column(to) {
+    let ((top, left), (bottom, right)) = if from != cells && is_column(from) && is_column(to) {
         (
             corner(&format!("{from}$1"), moved)?,
             corner(&format!("{to}${ROWS_MAX}"), moved)?,
@@ -321,6 +323,8 @@ struct Lists<'a> {
     names: HashMap<String, String>,
     sheets: HashMap<String, Option<Cells>>,
     read: HashMap<(String, Area), Option<Vec<String>>>,
+    /// Cells still to be looked at.
+    left: usize,
 }
 
 impl Lists<'_> {
@@ -358,14 +362,19 @@ impl Lists<'_> {
             let cells = self.book.cells(&key.0);
             self.sheets.insert(key.0.clone(), cells);
         }
+        let left = &mut self.left;
         let found = self.sheets.get(&key.0)?.as_ref().and_then(|cells| {
-            usable(
-                cells
-                    .range(area.rows.0..=area.rows.1)
-                    .flat_map(|(_, row)| row.range(area.columns.0..=area.columns.1))
-                    .map(|(_, choice)| choice.clone()),
-            )
+            let rows = cells.range(area.rows.0..=area.rows.1);
+            // Each row counts, whether or not it has a cell in the list.
+            usable(rows.flat_map(|(_, row)| {
+                *left = left.saturating_sub(1);
+                row.range(area.columns.0..=area.columns.1)
+                    .map(|(_, choice)| choice.clone())
+            }))
         });
+        if self.left == 0 {
+            return None;
+        }
         self.read.insert(key, found.clone());
         found
     }
@@ -374,9 +383,10 @@ impl Lists<'_> {
 /// The choices without blanks and repeats, or `None` when there are none or too many.
 fn usable(choices: impl Iterator<Item = String>) -> Option<Vec<String>> {
     let mut found: Vec<String> = Vec::new();
+    let mut known = HashSet::new();
     for choice in choices {
         let choice = choice.trim();
-        if choice.is_empty() || found.iter().any(|known| known == choice) {
+        if choice.is_empty() || known.contains(choice) {
             continue;
         }
         if found.len() == CHOICES_MAX
@@ -385,6 +395,7 @@ fn usable(choices: impl Iterator<Item = String>) -> Option<Vec<String>> {
         {
             return None;
         }
+        known.insert(choice.to_owned());
         found.push(choice.to_owned());
     }
     (!found.is_empty()).then_some(found)
@@ -422,6 +433,7 @@ pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Ve
         names,
         sheets: HashMap::new(),
         read: HashMap::new(),
+        left: LIST_CELLS_MAX,
     };
     let mut kept = 0;
     let mut sheets: BTreeMap<&str, Vec<(usize, &Spot)>> = BTreeMap::new();
