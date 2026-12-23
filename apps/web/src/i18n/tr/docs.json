@@ -3,6 +3,7 @@
   "README": "Genel bakış",
   "install": "Kurulum",
   "self-hosting": "Kendi sunucunuzda çalıştırma",
+  "hardening": "Güvenlik kontrol listesi",
   "helm": "Helm ile Kubernetes",
   "updates": "Güncelleme",
   "concepts": "Kavramlar",
