@@ -252,6 +252,34 @@ fn is_page_setup(name: &str, kind: &str) -> bool {
         && !kind.contains('[')
 }
 
+/// The function whose text is a formula of Google Sheets, in lower case.
+const KEPT_FORMULA: &str = "dummyfunction";
+
+/// The text in `("…")`, which may be joined from several (`"…"&"…"`), or `None` when there is
+/// anything else in the brackets.
+fn kept_text(call: &str) -> Option<String> {
+    let mut rest = call.trim_start().strip_prefix('(')?;
+    let mut text = String::new();
+    loop {
+        rest = rest.trim_start().strip_prefix('"')?;
+        loop {
+            let (part, after) = rest.split_once('"')?;
+            text.push_str(part);
+            // Two quotes are one in the text.
+            let Some(more) = after.strip_prefix('"') else {
+                rest = after.trim_start();
+                break;
+            };
+            text.push('"');
+            rest = more;
+        }
+        match rest.strip_prefix('&') {
+            Some(next) => rest = next,
+            None => return rest.starts_with(')').then_some(text),
+        }
+    }
+}
+
 /// Whether the text has a character written as Excel writes one, `_x0053_` for S, which could
 /// spell a function that is not read here.
 fn has_escape(formula: &str) -> bool {
@@ -266,10 +294,14 @@ fn stays_inside(formula: &str) -> bool {
     if has_escape(formula) {
         return false;
     }
-    // Google Sheets keeps a function Excel does not have as a text, and runs it again when it
+    // Google Sheets keeps a formula Excel cannot work out as a text, and runs it again when it
     // opens the file: `IFERROR(__xludf.DUMMYFUNCTION("IMPORTXML(""https…"")"),"")`.
-    if formula.contains('"') && formula.to_ascii_lowercase().contains("dummyfunction") {
-        return stays_inside(&formula.replace('"', ""));
+    let lower = formula.to_ascii_lowercase();
+    let kept = lower.match_indices(KEPT_FORMULA).all(|(at, name)| {
+        kept_text(&formula[at + name.len()..]).is_some_and(|kept| stays_inside(&kept))
+    });
+    if !kept {
+        return false;
     }
     let mut characters = formula.chars().peekable();
     let mut word = String::new();
