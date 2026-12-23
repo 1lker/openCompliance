@@ -12,6 +12,7 @@ import {
 } from "../shared/savedChanges";
 import { FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useMissingInput, type MissingInput } from "../ui/forms/useMissingInput";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   readRiskAssessmentMethod,
@@ -72,7 +73,6 @@ export default function RiskMethodDrawer({
   const [opened, setOpened] = useState(() => draftOf(current));
   const [draft, setDraft] = useState(opened);
   const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
-  const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const controllerRef = useRef<AbortController | null>(null);
@@ -101,28 +101,29 @@ export default function RiskMethodDrawer({
     reviewCadenceNote: t("reviewCadence"),
   };
 
-  const missingReason = (() => {
-    const trimmedTitle = trimProgramText(draft.title);
-    if (!trimmedTitle) return t("enterAMethodTitle");
-    if (codePointLength(trimmedTitle) > TITLE_MAX) return t("keepTheTitleWithinCharacters", { limit: formatCount(TITLE_MAX) });
-    const requiredText: [string, string][] = [
-      [draft.likelihoodLow, t("describeTheLowLikelihoodLevel")],
-      [draft.likelihoodMedium, t("describeTheMediumLikelihoodLevel")],
-      [draft.likelihoodHigh, t("describeTheHighLikelihoodLevel")],
-      [draft.impactLow, t("describeTheLowImpactLevel")],
-      [draft.impactMedium, t("describeTheMediumImpactLevel")],
-      [draft.impactHigh, t("describeTheHighImpactLevel")],
-      [draft.ratingMatrixNote, t("explainHowLikelihoodAndImpactCombine")],
-      [draft.acceptanceCriteria, t("documentRiskAcceptanceCriteria")],
-      [draft.reviewCadenceNote, t("documentTheReviewCadence")],
-    ];
-    for (const [value, message] of requiredText) {
-      const trimmed = trimProgramText(value);
-      if (!trimmed) return message;
-      if (codePointLength(trimmed) > TEXT_MAX) return t("keepEveryCriteriaFieldWithinCharacters", { limit: formatCount(TEXT_MAX) });
-    }
-    return null;
-  })();
+  const messages: Record<keyof MethodDraft, string> = {
+    title: t("enterAMethodTitle"),
+    likelihoodLow: t("describeTheLowLikelihoodLevel"),
+    likelihoodMedium: t("describeTheMediumLikelihoodLevel"),
+    likelihoodHigh: t("describeTheHighLikelihoodLevel"),
+    impactLow: t("describeTheLowImpactLevel"),
+    impactMedium: t("describeTheMediumImpactLevel"),
+    impactHigh: t("describeTheHighImpactLevel"),
+    ratingMatrixNote: t("explainHowLikelihoodAndImpactCombine"),
+    acceptanceCriteria: t("documentRiskAcceptanceCriteria"),
+    reviewCadenceNote: t("documentTheReviewCadence"),
+  };
+
+  function problemOf(key: keyof MethodDraft): string | undefined {
+    const trimmed = trimProgramText(draft[key]);
+    const max = key === "title" ? TITLE_MAX : TEXT_MAX;
+    if (!trimmed) return messages[key];
+    return codePointLength(trimmed) > max ? t("maxCharacters", { max: formatCount(max) }) : undefined;
+  }
+
+  const firstProblem = METHOD_FIELDS.find((key) => problemOf(key));
+  const missing: MissingInput<keyof MethodDraft> | null = firstProblem ? [firstProblem, problemOf(firstProblem)!] : null;
+  const { showMissing, missingStatus } = useMissingInput(missing);
 
   /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
   function showSavedChanges(saved: RiskAssessmentMethod | null) {
@@ -136,8 +137,7 @@ export default function RiskMethodDrawer({
   }
 
   async function handleSubmit() {
-    setSubmitted(true);
-    if (missingReason || busy) return;
+    if (missing || busy) return;
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -194,16 +194,14 @@ export default function RiskMethodDrawer({
     }
   }
 
-  function field(key: keyof MethodDraft, errorLabel = labels[key], max: number = TEXT_MAX) {
-    const trimmed = trimProgramText(draft[key]);
-    const message = submitted && !trimmed ? t("isRequired", { label: errorLabel })
-      : codePointLength(trimmed) > max ? t("maxCharacters", { max: formatCount(max) }) : undefined;
+  function field(key: keyof MethodDraft) {
+    const problem = trimProgramText(draft[key]) ? problemOf(key) : undefined;
     return {
       label: labels[key],
       value: draft[key],
       isDisabled: busy,
       onChange: (value: string) => { setDraft((previous) => ({ ...previous, [key]: value })); setError(""); },
-      status: message ? { type: "error" as const, message } : undefined,
+      status: missingStatus(key) ?? (problem ? { type: "error" as const, message: problem } : undefined),
     };
   }
 
@@ -219,6 +217,7 @@ export default function RiskMethodDrawer({
       submitLabel={t("saveMethod")}
       isSubmitting={busy}
       isDirty={isDirty}
+      onMissing={showMissing}
       error={error || undefined}
     >
       {existing && savedChanges.length > 0 && (
@@ -229,7 +228,7 @@ export default function RiskMethodDrawer({
         title={t("basics")}
         description={existing ? undefined : t("recordsYourOrganisationSISO27001Clause")}
       >
-        <TextInput {...field("title", labels.title, TITLE_MAX)} />
+        <TextInput {...field("title")} />
       </FormSection>
 
       <FormSection title={t("likelihoodScale")}>
@@ -245,9 +244,9 @@ export default function RiskMethodDrawer({
       </FormSection>
 
       <FormSection title={t("evaluationAcceptanceAndCadence")}>
-        <TextArea {...field("ratingMatrixNote", t("ratingMatrixNote"))} rows={3} maxLength={TEXT_MAX}
+        <TextArea {...field("ratingMatrixNote")} rows={3} maxLength={TEXT_MAX}
           labelTooltip={t("howInherentAndResidualLikelihoodAndImpact")} />
-        <TextArea {...field("acceptanceCriteria", t("acceptanceCriteria"))} rows={3} maxLength={TEXT_MAX}
+        <TextArea {...field("acceptanceCriteria")} rows={3} maxLength={TEXT_MAX}
           labelTooltip={t("thresholdAndApprovalRuleForAcceptingResidual")} />
         <TextArea {...field("reviewCadenceNote")} rows={2} maxLength={TEXT_MAX}
           labelTooltip={t("howOftenRiskAssessmentsAndTreatmentPlans")} />

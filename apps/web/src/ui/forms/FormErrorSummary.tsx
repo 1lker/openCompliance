@@ -195,6 +195,11 @@ export function sameErrorSummary(
   );
 }
 
+/** The message already says which field it is about, so its label in front would say the same thing twice. */
+function namesField({ label, message }: FormErrorSummaryItem): boolean {
+  return message.toLocaleLowerCase().includes(label.toLocaleLowerCase());
+}
+
 /**
  * Shared validation error summary shown at the top of a form when a submit fails with multiple invalid fields.
  * Built on the shared `Notice` (error, not live) inside a programmatically focused region so screen
@@ -223,7 +228,7 @@ export function FormErrorSummary({
       >
         <List density="compact" edge="flush">
           {items.map((item) => {
-            const text = item.label ? `${item.label}: ${item.message}` : item.message;
+            const text = !item.label || namesField(item) ? item.message : `${item.label}: ${item.message}`;
             return (
               <ListItem
                 key={item.key}
