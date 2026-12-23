@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { enteredSettingsText, reasonText, testHref } from "../test-catalog/display";
+import type { CoverageReason } from "../test-catalog/transport";
 import { translate } from "../i18n/securityOperations";
 import { testTitle } from "../i18n/testTitles";
 import { gapSteps } from "../test-catalog/gapSteps";
@@ -42,11 +43,15 @@ export type ConnectorReads = {
   nextRunAt?: string | null;
 };
 
+/** Whether the page's notice already says why this test is short of decided, with the step that settles it. */
+export type IsReasonNamed = (row: ConnectorTestRow, reason: CoverageReason) => boolean;
+
 /** What a connection's page gives to have its results shown. */
 export type ConnectorPageResults = {
   rows: readonly ConnectorTestRow[];
   reasonOf?: (row: ConnectorTestRow) => string | null;
   settingsNamed?: ReadonlySet<string>;
+  isReasonNamed?: IsReasonNamed;
   /** Each result's time of day stands beside its day. */
   withTime?: boolean;
   connection: {
@@ -173,6 +178,7 @@ type TestRowsProps = {
   reasonOf?: (row: ConnectorTestRow) => string | null;
   /** The tests whose missing settings the page's notice names. */
   settingsNamed?: ReadonlySet<string>;
+  isReasonNamed?: IsReasonNamed;
   withTime?: boolean;
 };
 
@@ -180,7 +186,7 @@ type TestRowsProps = {
 export const rowReason = (row: ConnectorTestRow) => row.reason ?? null;
 
 /** One test as a row, and why its result is short of decided. */
-function useTestRow({ rows, reasonOf, settingsNamed, withTime }: TestRowsProps) {
+function useTestRow({ rows, reasonOf, settingsNamed, isReasonNamed, withTime }: TestRowsProps) {
   const { t } = useTranslation("evidence-connectors");
   const { t: steps } = useTranslation("security-operations");
   const findings = useRowFindings(rows);
@@ -189,7 +195,8 @@ function useTestRow({ rows, reasonOf, settingsNamed, withTime }: TestRowsProps) 
   const gap = (row: ConnectorTestRow): string => {
     if (row.result === null) return "";
     const isNamed = settingsNamed?.has(row.ruleId) ?? false;
-    const reasons = (row.coverageReasons ?? []).filter((reason) => !isNamed || (reason !== "setting_not_set" && reason !== "overlapping_settings"));
+    const reasons = (row.coverageReasons ?? []).filter((reason) =>
+      !(isNamed && (reason === "setting_not_set" || reason === "overlapping_settings")) && !isReasonNamed?.(row, reason));
     if (reasonOf && !reasonOf(row)) return "";
     const why = reasonOf ? reasonOf(row)
       : reasons.length > 0 ? reasonText([...reasons], row.unsetSettings, row.overlappingSettings)
@@ -286,7 +293,7 @@ export function ConnectorTestList({ label, ...props }: TestRowsProps & { label: 
 }
 
 /** A connection page's body: what its tests say, the tests by result, then what else the page shows. */
-export function ConnectorResults({ name, rows, reasonOf, settingsNamed, withTime, connection, gap, isCounted, completeFor, children }: ConnectorPageResults & {
+export function ConnectorResults({ name, rows, reasonOf, settingsNamed, isReasonNamed, withTime, connection, gap, isCounted, completeFor, children }: ConnectorPageResults & {
   name: string;
   children?: ReactNode;
 }) {
@@ -298,7 +305,7 @@ export function ConnectorResults({ name, rows, reasonOf, settingsNamed, withTime
         reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), isAnyAttempt: latestRun?.isAnyAttempt, nextRunAt }}
       />
       <OutcomeBody>
-        <ConnectorTestGroups rows={shown} reasonOf={reasonOf} settingsNamed={settingsNamed} withTime={withTime} />
+        <ConnectorTestGroups rows={shown} reasonOf={reasonOf} settingsNamed={settingsNamed} isReasonNamed={isReasonNamed} withTime={withTime} />
         {children}
       </OutcomeBody>
     </>
