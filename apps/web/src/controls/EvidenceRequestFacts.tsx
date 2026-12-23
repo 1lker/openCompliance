@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
 import { useId } from "react";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { awaitsSubmission, coveredBeforeAnswer, type EvidenceRequest, type RequestAttempt } from "./evidenceRequestTransport";
@@ -109,7 +110,7 @@ export function RequestHistory({ request, canDownload, level, bare = false }: {
     <Rows kind="log" aria-label={t("requestHistory")}>
       {history.map(({ submission, review }) => (
         <ListItem key={`attempt-${submission.attempt}`}
-          label={submission.evidence.title}
+          label={<Text dir="auto">{submission.evidence.title}</Text>}
           description={(
             <TightStack>
               <SubmittedBy submission={submission} />
@@ -120,7 +121,7 @@ export function RequestHistory({ request, canDownload, level, bare = false }: {
       ))}
       {changes.map((entry, index) => entry.kind === "reassigned" ? (
         <ListItem key={`reassigned-${index}`}
-          label={t("reassignedFrom1To2", { value: entry.change.from.displayName, second: entry.change.to.displayName })}
+          label={<Text dir="auto">{t("reassignedFrom1To2", { value: entry.change.from.displayName, second: entry.change.to.displayName })}</Text>}
           description={(
             <TightStack>
               <Person person={entry.change.reassignedBy} secondary={t("reassigned1", { value: formatDateTime(entry.change.reassignedAt) })} inline />

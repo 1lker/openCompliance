@@ -2304,7 +2304,7 @@ export function EngagementDetailSheet({
                   {engagement.scopeEntries.map((entry) => (
                     <ListItem
                       key={entry.id}
-                      label={entry.name}
+                      label={<Text dir="auto">{entry.name}</Text>}
                       description={entry.inScope && entry.inScope.length > 0 ? (
                         <Text type="supporting" color="secondary" hasTabularNumbers>
                           <ScopeEntryDates inScope={entry.inScope} />

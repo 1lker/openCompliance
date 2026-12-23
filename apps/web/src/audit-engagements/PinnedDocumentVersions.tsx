@@ -215,7 +215,7 @@ export default function PinnedDocumentVersions({
                   <ListItem
                     key={`${item.documentId}:${item.version}`}
                     align="start"
-                    label={item.documentTitle}
+                    label={<Text dir="auto">{item.documentTitle}</Text>}
                     description={<SelectedVersionFacts item={item} disposition={disposition} />}
                     endContent={(canDownload || menuItems.length > 0) ? (
                       <InlineRow>

@@ -22,7 +22,7 @@ export function BulkSkippedList({ items }: { items: readonly BulkSkippedEntry[] 
         {items.map((entry) => (
           <ListItem
             key={entry.key}
-            label={entry.title}
+            label={<Text dir="auto">{entry.title}</Text>}
             description={<Text type="supporting" color="secondary">{entry.reason}</Text>}
           />
         ))}

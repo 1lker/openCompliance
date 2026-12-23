@@ -61,7 +61,7 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
       {choices.length ? (
         <Rows kind="log" aria-label={t("existingEvidenceForThisRevision")}>
           {choices.map((item) => (
-            <ListItem key={item.id} label={item.title} description={(
+            <ListItem key={item.id} label={<Text dir="auto">{item.title}</Text>} description={(
               <TightStack>
                 <EvidenceDates evidence={item} />
                 <MachineText type="supporting">{item.documentReference}</MachineText>

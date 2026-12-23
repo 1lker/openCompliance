@@ -675,7 +675,7 @@ export default function ManagementReviewRecord({
                   {review.attendees.map((attendee, index) => (
                     <ListItem
                       key={`${attendee.name}:${index}`}
-                      label={attendee.name}
+                      label={<Text dir="auto">{attendee.name}</Text>}
                       description={attendee.roleTitle}
                     />
                   ))}
