@@ -1,6 +1,6 @@
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
-import { failingFinding } from "../evidence/checkFinding";
+import { emailDomainFinding } from "../evidence/checkFinding";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorText } from "../connectors/connectorText";
 import { CountedResult, useCountedRow, worstResult } from "../connectors/countedRows";
@@ -170,7 +170,7 @@ function domainTestRows(
     checkId: null,
     openRecords: () => onOpen(domain, result),
     finding: result.outcome === "failed" && !result.description.endsWith(result.statement)
-      ? failingFinding({ ...result, rule: result.statement })?.text
+      ? emailDomainFinding({ ...result, rule: result.statement })?.text
       : undefined,
     menu: (
       <MoreMenu

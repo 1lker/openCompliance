@@ -28,11 +28,12 @@ import { isSharedByAll } from "../ui/listDisplay";
 import { identifierEnding } from "../ui/truncate";
 import { Mark } from "../ui/marks/Mark";
 import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, NarrowFilters, RegisterTable, RowSection, RowSections, RowSummary } from "../ui/layout";
-import { GroupMark, type GroupTone } from "../ui/layout/GroupMark";
+import { GroupMark } from "../ui/layout/GroupMark";
 import type { PageGroups } from "../ui/layout/GroupedRegister";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { useIsNarrow } from "../ui/breakpoints";
 import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
+import { RESULT_TONES } from "../ui/status/resultTones";
 import { clearReturnFocus, pendingReturnFocus } from "./returnFocus";
 import {
   EMPTY_EVIDENCE_FILTERS,
@@ -80,14 +81,6 @@ function CheckTitle({ check, children }: { check: CheckSummary; children: ReactN
     ? <Mark kind="connector" id={check.provider} label={providerDisplay[check.provider].label}>{children}</Mark>
     : children;
 }
-
-/** The mark each result group's heading carries. */
-const RESULT_TONES: Record<CheckStatus, GroupTone> = {
-  failed: "danger",
-  insufficient_evidence: "gap",
-  passed: "good",
-  not_applicable: "idle",
-};
 
 export type CheckSearch = ReturnType<typeof useCheckSearch>;
 

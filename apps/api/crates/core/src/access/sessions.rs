@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 use super::{
     Role, SESSION_MAX_AGE_SECONDS, digest_token,
     ended::{self, AccessEndedRefusal},
-    event, random_token, unauthorized,
+    event, lock_workspace, random_token, unauthorized,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, errors, oidc_store,
@@ -700,6 +700,31 @@ pub async fn end_session(
     Ok(ended)
 }
 
+/// Whether another open membership has the address kept for this member. One live membership has an
+/// address: sign-in finds the member by it and refuses both when two match.
+pub async fn is_address_taken(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM workspace_member_profiles closed
+             JOIN workspace_member_profiles other
+               ON other.workspace_id = closed.workspace_id AND other.member_id <> closed.member_id
+              AND lower(btrim(other.contact_email)) = lower(btrim(closed.contact_email))
+             JOIN workspace_members member
+               ON (member.workspace_id, member.member_id) = (other.workspace_id, other.member_id)
+             WHERE closed.workspace_id = $1 AND closed.member_id = $2)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(connection)
+    .await
+}
+
+/// Lets a member in from the host: a new one, or one whose membership ended and who is then back as
+/// when they are added again under Members. Refuses the latter while somebody else has their address.
 pub async fn grant(
     connection: &mut PgConnection,
     workspace: &str,
@@ -714,6 +739,30 @@ pub async fn grant(
         .bind(workspace)
         .execute(&mut *connection)
         .await?;
+    lock_workspace(&mut *connection, workspace).await?;
+    let ended: Option<bool> = sqlx::query_scalar(
+        "SELECT profile.tombstoned_at IS NOT NULL FROM workspace_member_profiles profile
+             WHERE profile.workspace_id = $1 AND profile.member_id = $2
+               AND (profile.deactivated_at IS NOT NULL OR NOT EXISTS (
+                   SELECT 1 FROM workspace_members member
+                   WHERE (member.workspace_id, member.member_id) = (profile.workspace_id, profile.member_id)))",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(&mut *connection)
+    .await?;
+    if ended == Some(true) {
+        return Err(io::Error::other(
+            "this member's details were erased; use a new member ID for the person",
+        )
+        .into());
+    }
+    if ended.is_some() && is_address_taken(&mut *connection, workspace, member).await? {
+        return Err(io::Error::other(
+            "another member has this member's email address; end the other membership first",
+        )
+        .into());
+    }
     sqlx::query(
         "INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ($1, $2, $3)
          ON CONFLICT DO NOTHING",
@@ -735,6 +784,15 @@ pub async fn grant(
             io::Error::other("existing membership has a different role; revoke it first").into(),
         );
     }
+    sqlx::query(
+        "UPDATE workspace_member_profiles
+         SET deactivated_by_member_id = NULL, deactivated_at = NULL, retention_due_at = NULL
+         WHERE workspace_id = $1 AND member_id = $2 AND deactivated_at IS NOT NULL",
+    )
+    .bind(workspace)
+    .bind(member)
+    .execute(&mut *connection)
+    .await?;
     if let Some(check_id) = check {
         sqlx::query(
             "INSERT INTO review_grants (workspace_id, member_id, check_id)

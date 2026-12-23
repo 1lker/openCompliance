@@ -845,6 +845,7 @@ export default function PolicyLibrary({
                 selectedIds={activeTargetIds}
                 onClose={() => setBulkTargets(null)}
                 onSuccess={handleBulkReassignSuccess}
+                onUnconfirmed={vm.refreshAfterBulk}
                 onAccessChange={onAccessChange}
                 returnFocusFallbackRef={policiesTableRef}
               />
