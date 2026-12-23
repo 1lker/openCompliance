@@ -38,7 +38,7 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
   const { onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const client = useQueryClient();
   const toast = useActionToast();
-  const choices = usePinControlChoices(access, true, onAccessChange);
+  const choices = usePinControlChoices(access, onAccessChange);
   const [kind, setKind] = useState<Kind>("board_minutes");
   const [drafts, setDrafts] = useState<Partial<Record<Kind, Record<string, string>>>>({});
   const [marks, setMarks] = useState<Partial<Record<Kind, boolean>>>({});
@@ -57,20 +57,15 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
     onError: (error) => {
       if (error instanceof ApiError && error.code === "request_id_reused") retry.current = null;
       if (isAuthError(error)) onAccessChange(error);
-      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) void choices.refetch();
+      if (error instanceof ApiError && (error.status === 404 || error.status === 409)) void choices.recheck(ids);
     },
   });
   const busy = save.isPending;
   const values = drafts[kind] ?? {};
   const na = marks[kind] ?? false;
   const controls = choices.controls.filter((control) => ids.includes(control.id)).map(({ id, revision }) => ({ id, revision }));
-  const controlsProblem = !ids.length || ids.length > 50 ? t("evidence.chooseBetween1And50Controls")
-    : controls.length !== ids.length ? t("evidence.chooseAvailableControls") : null;
-  const disabledReason = choices.isDenied ? t("evidence.youCannotSelectControls")
-    : choices.isLoading ? t("evidence.loadingControls")
-    : choices.isLoadError ? t("evidence.retryLoadingControlsBeforeSaving")
-    : !choices.controls.length ? (choices.hasNextPage ? t("evidence.loadMoreControlsToFindOneYou") : t("evidence.youNeedAnAvailableControlToSave"))
-    : undefined;
+  const controlsProblem = !controls.length || controls.length > 50 ? t("evidence.chooseBetween1And50Controls") : null;
+  const disabledReason = choices.isDenied ? t("evidence.youCannotSelectControls") : undefined;
   const dateProblem = !date || !isControlDate(date) || date > todayUtcIso() ? t("evidence.chooseTodayOrAnEarlierDate") : null;
 
   function submit() {
@@ -101,8 +96,7 @@ export default function EvidenceFormDrawer({ access, onClose }: { access: Worksp
             save.reset();
           }
         }} />
-      <ControlPinFields label={t("evidence.controls")} {...choices}
-        onFetchNextPage={() => void choices.fetchNextPage()} onRetryLoad={() => void choices.refetch()}
+      <ControlPinFields label={t("evidence.controls")} choices={choices}
         selectedIds={ids} onSelectIds={(next) => { setIds(next); setDirty(true); }}
         evidenceOn={date} onEvidenceOnChange={(next) => { setDate(next); setDirty(true); }}
         controlsProblem={submitted ? controlsProblem : null} evidenceOnProblem={submitted ? dateProblem : null}

@@ -934,15 +934,20 @@ pub(crate) async fn ssm_windows_feature_inventory<S: Source>(
                         None
                     }
                 };
-                if let (Some(r), Some(a)) = (&roles, &apps)
-                    && r.is_empty()
-                    && a.is_empty()
-                {
+                // PowerShell 2.0 and .NET Framework 3.5 are looked for among the roles only, so a
+                // server without them proves nothing, whatever its application list holds.
+                if roles.as_ref().is_some_and(Vec::is_empty) {
                     unproven.push(format!(
-                        "Windows managed instance {} has no SSM WindowsRole or Application inventory collected.",
+                        "Windows managed instance {} has no SSM WindowsRole inventory collected.",
                         inst.id
                     ));
-                    continue;
+                }
+                // Internet Explorer 11 is looked for among the applications only.
+                if apps.as_ref().is_some_and(Vec::is_empty) {
+                    unproven.push(format!(
+                        "Windows managed instance {} has no SSM Application inventory collected.",
+                        inst.id
+                    ));
                 }
                 if let Some(role_entries) = roles {
                     for entry in &role_entries {

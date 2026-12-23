@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A GitHub or Slack connection saved with the wrong key can be removed from its page and set up again.
+- A connector reads again as soon as its credentials are changed, instead of showing the old refusal until the next
+  scheduled run.
+- The Slack page says when Slack refused the token or could not be read, and its tests no longer report that nobody
+  was found when the member list was not read. The Okta page says when the sign-in policies could not be read.
 - Two people editing the same policy draft no longer overwrite each other without notice: the second save is
   refused, says that the policy changed and keeps the typed text. An entry of the Statement of Applicability closes
   after it is saved, and the name and description of a program scope entry can be changed again.
@@ -14,6 +19,24 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   state enough to decide" instead of "The source was unavailable", and its guidance no longer sends you to look for a
   connection fault. It applies to Okta, JumpCloud, Cloudflare and Datadog; earlier results keep their recorded
   reason. Upgrade applies migration `0589_not_stated_coverage_reason`.
+- The Google Cloud firewall tests (no public SSH, RDP or other ports) now look for firewall policies. After the
+  update they can turn from passed to insufficient evidence: where a firewall policy is attached, because the rules
+  inside it are not judged yet, or where the policies cannot be listed. If you made the custom role with the
+  commands shown in the app, add `compute.firewallPolicies.list` to it; Security Reviewer already has it. In
+  organization scope the Compute Engine API must also be on in the service account's own project.
+- Owner choices for controls, tests, corrective actions and remediation tasks list only people who may own them, so
+  the save is no longer refused.
+- A control's next review date set by its last review is shown as such in the edit form, instead of an older date
+  whose change did nothing.
+- Submitting evidence says why a file was refused, and the control choice for a document or an evidence form searches
+  the whole register.
+- Once a Statement of Applicability is approved, starting again from the adopted controls asks first and says that
+  the approved exclusions and justifications are not carried over.
+- Audits ask before a typed reply, message or note is thrown away, and name open requests before an engagement is
+  completed and a missing audit team before it is released.
+- An auditor who completes an audit is told why the access ended, and the People register samples
+  leave out an auditor whom the register knows only from signing in, and say how many were left out.
+- The offline check of a handoff package prints the last day of the period, not the day after it.
 - Changing the server address of a connector asks for its token or key again: the saved one is kept only for the
   address it was entered for.
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.
@@ -24,6 +47,18 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the member reads it and sends it from their own GitHub account. Internal members see it.
   `OPEN_COMPLIANCE_FEEDBACK` points it at your own address, for every member, or turns it off
   ([Send feedback](docs/self-hosting.md#send-feedback)).
+- Checks no longer pass on what a source did not show. This covers Tenable servers scanned more than 30 days ago,
+  DigitalOcean and Render checks whose chosen scope matches nothing, CrowdStrike hosts that never state whether they
+  face the internet and were not seen lately, AWS Windows servers without a role or application inventory, Azure
+  servers whose last update assessment did not finish, Azure storage that never states its anonymous access setting,
+  and Snowflake users without an email address when someone has left. Some of these can now read as insufficient
+  evidence.
+- Controls, scope and ISO 27001 traceability no longer count a control as evidenced while its own connector test
+  fails, or while a required evidence item is missing, out of date or its document was deleted.
+- Manual evidence for a period that ends in the future is refused.
+- In an audit, the time after a member disconnected GitHub reads as not connected, in the continuity of its checks and
+  in the gaps of a change population.
+- A connector that a member disconnected no longer asks to be repaired.
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.
@@ -89,6 +124,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
   account from Connectors, with its own organization audit log key if it has one, its own MongoDB Atlas
   organization and its own Cloudflare account.
+- The Trust Center's public forms limit each visitor as well as the whole workspace, so one visitor cannot use up
+  a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
+  records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
+  it. Upgrade applies migration `0587_trust_access_intake`.
 
 ## 0.1.5 (2026-12-20)
 

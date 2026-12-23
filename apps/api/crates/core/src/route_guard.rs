@@ -231,6 +231,26 @@ pub const READ_VENDORS: Admits = Admits {
     ]),
     external: &[Role::Reviewer],
 };
+/// Reads of the change register: program management, approval (narrowed to changes that wait for a
+/// decision or carry one), participants (their own requests) and external reviewers (changes
+/// sampled in their open audit engagements).
+pub const READ_CHANGES: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::ProgramManagement, Reach::Workspace),
+        (Capability::Approval, Reach::Workspace),
+    ]),
+    external: &[Role::Participant, Role::Reviewer],
+};
+/// Reads of the vulnerability register: program management, approval (narrowed to vulnerabilities
+/// with an acceptance proposal) and external reviewers (vulnerabilities selected in their open
+/// audit engagements).
+pub const READ_VULNERABILITIES: Admits = Admits {
+    internal: Internal::HoldingAny(&[
+        (Capability::ProgramManagement, Reach::Workspace),
+        (Capability::Approval, Reach::Workspace),
+    ]),
+    external: &[Role::Reviewer],
+};
 /// Reads of checks and their exceptions: contribution reaching at least assigned work (narrowed to
 /// checks named by an assignee's open remediation tasks), and approval (narrowed to checks with an
 /// exception proposal). Compose with `.or(&[Role::Reviewer, ...])` for external roles.

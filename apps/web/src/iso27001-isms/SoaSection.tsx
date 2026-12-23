@@ -35,7 +35,7 @@ import {
   RequirementCode,
   TightStack,
 } from "../ui/layout";
-import { FormDialog } from "../ui/overlay/Dialogs";
+import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -240,6 +240,7 @@ export default function SoaSection({
   const toast = useActionToast();
   const [entryFilter, setEntryFilter] = useState<EntryFilter>("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [startAgainOpen, setStartAgainOpen] = useState(false);
   const [newDraftOpen, setNewDraftOpen] = useState(false);
   const [approveOpen, setApproveOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -750,10 +751,10 @@ export default function SoaSection({
                 <Actions>
                   {canManageSoa && !activeDraft && soaSummary.canSeedFromAdopted && (
                     <Button
-                      label={t("startFirstSoAFromAdoptedISOControls")}
+                      label={t("startSoAAgainFromAdoptedISOControls")}
                       variant="secondary"
                       isLoading={seeding}
-                      onClick={() => void handleSeedFromAdopted()}
+                      onClick={() => setStartAgainOpen(true)}
                     />
                   )}
                   {currentVersion?.status === "approved" && (
@@ -935,6 +936,18 @@ export default function SoaSection({
           )}
         </>
       )}
+
+      <ConfirmDialog
+        isOpen={startAgainOpen}
+        title={t("startSoAAgainTitle")}
+        description={t("startSoAAgainConsequence")}
+        actionLabel={t("startSoAAgain")}
+        onClose={() => setStartAgainOpen(false)}
+        onConfirm={() => {
+          setStartAgainOpen(false);
+          void handleSeedFromAdopted();
+        }}
+      />
 
       <OverlayPresence value={newDraftOpen}>
         <NewDraftDialog

@@ -13,8 +13,9 @@ use crate::{
     control_register::{
         LATEST_CONTROL_REVISION,
         evidence_items::{
-            EvidenceItemDefinition, EvidenceItemStatus, current_control_revision_join_sql,
-            item_state, latest_covering_evidence_on_sql,
+            CONTROL_INTERVAL_JOIN, EvidenceItemDefinition, EvidenceItemStatus,
+            current_control_revision_join_sql, item_state_with_fallback,
+            latest_covering_evidence_on_sql, parse_interval,
         },
         iso27001_soa,
     },
@@ -45,6 +46,8 @@ struct ControlItemRow {
     name: String,
     definition: DbJson<EvidenceItemDefinition>,
     latest_on: Option<NaiveDate>,
+    /// The control's collection interval, for a periodic item that sets none of its own.
+    control_interval: Option<String>,
 }
 
 #[derive(FromRow)]
@@ -212,9 +215,11 @@ pub(super) async fn load_control_evidence(
                 i.id,
                 latest.definition->>'name' AS name,
                 latest.definition,
-                {latest_on} AS latest_on
+                {latest_on} AS latest_on,
+                control_interval.value AS control_interval
          FROM control_evidence_items i
          {current_rev}
+         {CONTROL_INTERVAL_JOIN}
          CROSS JOIN LATERAL (
              SELECT r.definition, r.status FROM control_evidence_item_revisions r
              WHERE (r.workspace_id, r.item_id) = (i.workspace_id, i.id)
@@ -232,8 +237,9 @@ pub(super) async fn load_control_evidence(
     .await
     .map_err(database_unavailable)?;
     for row in item_rows {
-        let (state, _) = item_state(
+        let (state, _) = item_state_with_fallback(
             &row.definition.0,
+            row.control_interval.as_deref().and_then(parse_interval),
             EvidenceItemStatus::Active,
             row.latest_on,
             today,

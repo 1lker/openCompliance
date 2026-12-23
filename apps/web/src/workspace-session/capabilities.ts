@@ -106,7 +106,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   people: { route: "GET /api/program/people", requires: "program_management:workspace" },
   incidents: { route: "GET /api/incidents", requires: "program_management:workspace | reviewer" },
   vendors: { route: "GET /api/vendors", requires: "program_management:workspace | approval:workspace | reviewer" },
-  changes: { route: "GET /api/changes", requires: "program_management:workspace | participant | reviewer" },
+  changes: { route: "GET /api/changes", requires: "program_management:workspace | approval:workspace | participant | reviewer" },
   "applicability-statements": { route: "GET /api/program/applicability-statements", requires: "program_management:workspace" },
   policies: { route: "GET /api/program/policies", requires: "program_management:workspace | approval:workspace" },
   frameworks: { route: "GET /api/framework-packs", requires: "program_management:workspace" },
@@ -130,7 +130,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
     route: "GET /api/data-subject-requests",
     requires: "privacy:workspace | program_management:workspace | workspace_administration:workspace | contribution:own_controls | reviewer",
   },
-  vulnerabilities: { route: "GET /api/vulnerabilities", requires: "program_management:workspace | reviewer" },
+  vulnerabilities: { route: "GET /api/vulnerabilities", requires: "program_management:workspace | approval:workspace | reviewer" },
   "trust-center": { route: "GET /api/trust-center", requires: "program_management:workspace" },
 };
 
@@ -224,6 +224,7 @@ export const sectionRequirements = {
   manageRisks: { route: "POST /api/program/risks", requires: "program_management:workspace" },
   riskVendorFindings: { route: "GET /api/program/risks/{id}/vendor-findings", requires: "program_management:workspace" },
   riskHistory: { route: "GET /api/program/risks/{id}/revisions", requires: "program_management:workspace" },
+  manageVulnerabilities: { route: "POST /api/vulnerabilities", requires: "program_management:workspace" },
   decideVulnerabilityAcceptance: {
     route: "POST /api/vulnerabilities/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
   },
@@ -394,8 +395,13 @@ export function lacksViewCapability(access: WorkspaceAccess, view: WorkspaceView
  */
 export function changesControl(access: WorkspaceAccess, control: { ownerMemberId: string }): boolean {
   if (!meets(access, CHANGE_CONTROL_REQUIRES)) return false;
+  return changesEveryControl(access) || control.ownerMemberId === access.memberId;
+}
+
+/** Whether the member may change every control of the workspace, not only the ones they own. */
+export function changesEveryControl(access: WorkspaceAccess): boolean {
   const [capability] = CHANGE_CONTROL_REQUIRES.split(":");
-  return meets(access, `${capability}:workspace`) || control.ownerMemberId === access.memberId;
+  return meets(access, `${capability}:workspace`);
 }
 
 /**
