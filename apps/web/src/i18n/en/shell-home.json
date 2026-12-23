@@ -803,7 +803,9 @@
     "auditRequestAnswered": "Audit request answered",
     "auditRequestReturned": "Audit answer returned",
     "auditRequestMessage": "Audit request message",
-    "auditCompleted": "Audit completed"
+    "auditCompleted": "Audit completed",
+    "trustCenterProofExpiring": "Trust Center proof ends soon",
+    "trustCenterProofExpired": "Trust Center proof expired"
   },
   "inbox": {
     "accessEnded": "You no longer have access to this record",
@@ -1982,7 +1984,9 @@
     "audit_request_answered": "Your audit request {{title}} was answered",
     "audit_request_returned": "An auditor returned the answer to {{title}}",
     "audit_request_message": "There is a new message on the audit request {{title}}",
-    "audit_completed": "The auditor completed the audit {{title}}"
+    "audit_completed": "The auditor completed the audit {{title}}",
+    "trust_center_proof_expiring": "{{title}} is valid until {{date}}. After that day your Trust Center shows only the framework’s name, without “Compliant”.",
+    "trust_center_proof_expired": "{{title}} was valid until {{date}}. Your Trust Center now shows only the framework’s name, without “Compliant”."
   },
   "mention": {
     "control": "{{author}} mentioned you in a comment on the control {{title}}.",

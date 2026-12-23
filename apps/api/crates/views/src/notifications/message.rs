@@ -184,6 +184,29 @@ fn without_name(text: &str) -> &str {
         .unwrap_or(text)
 }
 
+/// What follows from an event, for one whose headline alone does not say it: a sentence of its own, so the
+/// headline stays short enough for a subject line.
+fn consequence(kind: NotificationEventKind) -> Option<&'static str> {
+    match kind {
+        NotificationEventKind::TrustCenterProofExpiring => Some(
+            "After that day your Trust Center shows only the framework's name, without \"Compliant\"",
+        ),
+        NotificationEventKind::TrustCenterProofExpired => {
+            Some("Your Trust Center now shows only the framework's name, without \"Compliant\"")
+        }
+        _ => None,
+    }
+}
+
+/// The headline of an event with what follows from it, without the last full stop. A title may bring its own.
+fn full_line(kind: NotificationEventKind, headline: &str) -> String {
+    let headline = headline.trim_end_matches('.');
+    match consequence(kind) {
+        Some(sentence) => format!("{headline}. {sentence}"),
+        None => headline.to_owned(),
+    }
+}
+
 /// One update a member chose to get in their digest: what happened, and where to see it.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -351,7 +374,7 @@ impl Message {
     /// The line a digest lists for this message when the member chose to get it there.
     pub(crate) fn digest_line(&self) -> String {
         match self {
-            Self::Update { headline, .. } => headline.clone(),
+            Self::Update { kind, headline, .. } => full_line(*kind, headline),
             _ => self.summary(),
         }
     }
@@ -522,13 +545,14 @@ impl Message {
             }
             Self::Mention { .. } => self.mention_line(),
             Self::Update {
+                kind,
                 headline,
                 items,
                 more,
                 ..
             } => {
                 if items.is_empty() {
-                    format!("{headline}.")
+                    format!("{}.", full_line(*kind, headline))
                 } else {
                     let mut listed = items.join(", ");
                     if *more > 0 {
@@ -633,12 +657,13 @@ impl Message {
                 body.push('\n');
             }
             Self::Update {
+                kind,
                 headline,
                 items,
                 more,
                 ..
             } => {
-                body.push_str(&format!("{headline}.\n"));
+                body.push_str(&format!("{}.\n", full_line(*kind, headline)));
                 if !items.is_empty() {
                     body.push('\n');
                     for item in items {
@@ -949,7 +974,7 @@ fn plural(count: i64, noun: &str) -> String {
 }
 
 /// `3 Dec 2026`, the format the web uses for dates.
-fn format_date(date: NaiveDate) -> String {
+pub(super) fn format_date(date: NaiveDate) -> String {
     date.format("%-d %b %Y").to_string()
 }
 

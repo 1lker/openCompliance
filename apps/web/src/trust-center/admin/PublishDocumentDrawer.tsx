@@ -28,6 +28,7 @@ import { sameMemberScope, sessionScopeKey } from "../../shared/access";
 import { isAuthError } from "../../shared/apiError";
 import { SEARCH_DEBOUNCE_MS } from "../../shared/limits";
 import { fieldStatus, useServerError, type FieldProblem } from "../../ui/feedback";
+import { DateField, toDateValue } from "../../ui/DateField";
 import { formatCount, formatDate } from "../../ui/format";
 import { PageFailure, TightStack } from "../../ui/layout";
 import { ConfirmDialog } from "../../ui/overlay/Dialogs";
@@ -38,6 +39,7 @@ import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { reachesSection } from "../../workspace-session/capabilities";
 import { trustCenterKeys } from "../queries";
 import { TrustCenterScopeError } from "../transport";
+import { endedDayStatus } from "./endedDay";
 import {
   TRUST_CENTER_SUMMARY_MAX_CHARS,
   TRUST_CENTER_TITLE_MAX_CHARS,
@@ -141,6 +143,7 @@ export default function PublishDocumentDrawer({
   const [publicTitle, setPublicTitle] = useState("");
   const [publicSummary, setPublicSummary] = useState("");
   const [accessChoice, setAccessChoice] = useState<TrustCenterDocumentAccess | null>(null);
+  const [validUntil, setValidUntil] = useState("");
   const [searchHasMore, setSearchHasMore] = useState<boolean | null>(null);
   const [searchError, setSearchError] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
@@ -181,6 +184,7 @@ export default function PublishDocumentDrawer({
     setPublicTitle("");
     setPublicSummary("");
     setAccessChoice(null);
+    setValidUntil("");
     setSearchHasMore(null);
     setSearchError(false);
     setProblem(null);
@@ -402,6 +406,7 @@ export default function PublishDocumentDrawer({
       access: effectiveAccess,
       ...(trimmedTitle ? { publicTitle: trimmedTitle } : {}),
       ...(trimmedSummary ? { publicSummary: trimmedSummary } : {}),
+      ...(validUntil ? { validUntil } : {}),
     };
     if (requiresDisclosureConfirm(chosen.classification)) {
       setPendingConfirm({
@@ -415,7 +420,7 @@ export default function PublishDocumentDrawer({
     onSubmit(publishInput);
   }
 
-  const isDirty = chosen !== undefined || publicTitle !== "" || publicSummary !== "" || accessChoice !== null;
+  const isDirty = chosen !== undefined || publicTitle !== "" || publicSummary !== "" || accessChoice !== null || validUntil !== "";
 
   return (
     <>
@@ -572,6 +577,16 @@ export default function PublishDocumentDrawer({
                 description={t("publish.byRequest")}
               />
             </RadioList>
+            <DateField
+              label={t("document.validUntil")}
+              description={t("document.validUntilHint")}
+              value={toDateValue(validUntil)}
+              status={endedDayStatus(validUntil, t)}
+              onChange={(value) => setValidUntil(value ?? "")}
+              hasClear
+              isOptional
+              isDisabled={busy}
+            />
             <TextArea
               label={t("document.summary")}
               value={publicSummary}

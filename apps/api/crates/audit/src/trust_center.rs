@@ -13,7 +13,7 @@ use axum::{
     http::{HeaderMap, StatusCode, request::Parts},
     response::Response,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use open_compliance_core::signin_throttle::{FormShare, PeerAddr, SignInThrottle};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
@@ -41,6 +41,7 @@ pub mod mail;
 pub mod nda_pdf;
 pub mod pages;
 pub mod privacy;
+pub mod proof_expiry;
 pub mod questionnaires;
 pub mod subscriptions;
 pub mod updates;
@@ -71,6 +72,9 @@ pub const NDA_TEXT_MAX: usize = 10_000;
 /// Default and bounds of how many days an approved access request stays open.
 pub const DEFAULT_ACCESS_DAYS: i32 = 30;
 pub const MAX_ACCESS_DAYS: i32 = 365;
+
+/// The years a document's last valid day may lie in: one that a date field can show again.
+const VALID_UNTIL_YEARS: std::ops::RangeInclusive<i32> = 1..=9999;
 
 const DEFAULT_TITLE: &str = "Trust Center";
 const DIGEST_PREFIX: &str = "sha256:";
@@ -192,6 +196,12 @@ pub(crate) struct TrustCenterDocument {
     #[schema(required = true)]
     public_summary: Option<String>,
     access: TrustCenterDocumentAccess,
+    /// The last day the document is valid; null when it has no end. After it, a framework that
+    /// names the document as its proof is listed by name only on the public page.
+    #[schema(required = true)]
+    valid_until: Option<NaiveDate>,
+    /// `validUntil` has passed, in UTC.
+    expired: bool,
     /// Downloads recorded since publication, anonymous and through access requests.
     download_count: i64,
     status: TrustCenterDocumentStatus,
@@ -380,6 +390,9 @@ pub struct PublishTrustCenterDocument {
     /// Who may download it; defaults to anyone.
     #[serde(default)]
     access: TrustCenterDocumentAccess,
+    /// The last day the document is valid, such as the end of a certificate; omitted for no end.
+    #[serde(default)]
+    valid_until: Option<NaiveDate>,
 }
 
 /// Response after publishing or withdrawing a Trust Center document.
@@ -415,6 +428,10 @@ pub struct UpdateTrustCenterDocument {
     /// Who may download it; omitted preserves the current choice.
     #[serde(default)]
     access: Option<TrustCenterDocumentAccess>,
+    /// The last day the document is valid; null clears it, omitted preserves it.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<NaiveDate>)]
+    valid_until: Option<Option<NaiveDate>>,
     /// The publication's `updatedAt` as the editor read it, or its `publishedAt` when it had none.
     /// An update of a publication that changed since is refused with `revision_changed`. Required
     /// with a non-public disclosure acknowledgement, which confirms what the editor read.
@@ -433,6 +450,16 @@ pub(crate) enum UnprovenStatus {
     Unset,
 }
 
+impl UnprovenStatus {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::InProgress => "in_progress",
+            Self::Unset => "unset",
+        }
+    }
+}
+
 /// Request body to withdraw a published Trust Center document immediately.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -440,7 +467,8 @@ pub struct WithdrawTrustCenterDocument {
     workspace_id: String,
     member_id: String,
     /// What the frameworks shown as compliant with this document as their proof read from now on.
-    /// Required while there is one.
+    /// Required while there is one. `keep` is refused once the document's last valid day has passed.
+    /// From then on the answer covers every part of such a framework, not only the part this document proves.
     framework_status: Option<UnprovenStatus>,
 }
 
@@ -553,6 +581,8 @@ struct StoredDocument {
     public_title: String,
     public_summary: Option<String>,
     access: TrustCenterDocumentAccess,
+    valid_until: Option<NaiveDate>,
+    expired: bool,
     download_count: i64,
     published_at: DateTime<Utc>,
     #[sqlx(json)]
@@ -584,6 +614,8 @@ impl From<StoredDocument> for TrustCenterDocument {
             public_title: row.public_title,
             public_summary: row.public_summary,
             access: row.access,
+            valid_until: row.valid_until,
+            expired: row.expired,
             download_count: row.download_count,
             status,
             published_at: row.published_at,
@@ -817,7 +849,8 @@ fn document_select_sql() -> String {
         "SELECT t.id, t.document_id::text AS document_id, d.title AS document_title,
                 t.document_version, v.file_name, v.content_type, v.size_bytes,
                 '{DIGEST_PREFIX}' || t.content_digest AS digest,
-                t.public_title, t.public_summary, t.access,
+                t.public_title, t.public_summary, t.access, t.valid_until,
+                {expired} AS expired,
                 (SELECT coalesce(sum(dl.downloads), 0) FROM trust_center_document_downloads dl
                  WHERE (dl.workspace_id, dl.trust_center_document_id) = (t.workspace_id, t.id))
                     AS download_count,
@@ -831,6 +864,7 @@ fn document_select_sql() -> String {
          JOIN evidence_document_versions v
            ON (v.workspace_id, v.document_id, v.version, v.content_digest)
             = (t.workspace_id, t.document_id, t.document_version, t.content_digest)",
+        expired = proof_expiry::EXPIRED,
         published_by = person_json("t.workspace_id", "t.published_by_member_id"),
         updated_by = person_json("t.workspace_id", "t.updated_by_member_id"),
         withdrawn_by = person_json("t.workspace_id", "t.withdrawn_by_member_id"),
@@ -1413,19 +1447,24 @@ fn check_disclosure_confirmation(
     Ok(DisclosureCheck::ConfirmedNonPublic)
 }
 
+fn valid_until_in_range(day: Option<NaiveDate>) -> bool {
+    day.is_none_or(|day| VALID_UNTIL_YEARS.contains(&day.year()))
+}
+
 fn matches_publish_request(
     existing: &TrustCenterDocument,
-    document_id: i64,
-    requested_version: Option<i32>,
+    input: &PublishTrustCenterDocument,
+    request: &PublishRequest,
     final_title: &str,
-    requested_summary: Option<&str>,
-    requested_access: TrustCenterDocumentAccess,
 ) -> bool {
-    existing.document_id == document_id.to_string()
-        && requested_version.is_none_or(|version| version == existing.document_version)
+    existing.document_id == request.document_id.to_string()
+        && input
+            .version
+            .is_none_or(|version| version == existing.document_version)
         && existing.public_title == final_title
-        && existing.public_summary.as_deref() == requested_summary
-        && existing.access == requested_access
+        && existing.public_summary == request.summary
+        && existing.access == input.access
+        && existing.valid_until == input.valid_until
 }
 
 /// A version a publication would share on request, with its file.
@@ -1502,7 +1541,8 @@ pub async fn publish_document(
         return Err(invalid());
     }
     let document_id = positive_id(&input.document_id)?;
-    if input.version.is_some_and(|version| version <= 0) {
+    if input.version.is_some_and(|version| version <= 0) || !valid_until_in_range(input.valid_until)
+    {
         return Err(invalid());
     }
     let request = PublishRequest {
@@ -1562,14 +1602,7 @@ async fn publish_pass(
     let final_title = request.title.clone().unwrap_or(doc_title);
 
     if let Some(existing) = load_document_by_request(&mut tx, &member, &input.request_id).await? {
-        if !matches_publish_request(
-            &existing,
-            document_id,
-            input.version,
-            &final_title,
-            request.summary.as_deref(),
-            input.access,
-        ) {
+        if !matches_publish_request(&existing, input, request, &final_title) {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(errors::database_unavailable)?;
@@ -1678,8 +1711,9 @@ async fn publish_pass(
         "INSERT INTO trust_center_documents
              (workspace_id, id, document_id, document_version, content_digest,
               public_title, public_summary, published_by_member_id, request_id,
-              published_document_classification, disclosure_confirmed_by_member_id, access)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+              published_document_classification, disclosure_confirmed_by_member_id, access,
+              valid_until)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          ON CONFLICT (workspace_id, published_by_member_id, request_id) DO NOTHING
          RETURNING id",
     )
@@ -1695,6 +1729,7 @@ async fn publish_pass(
     .bind(&doc_classification)
     .bind(confirmed_by)
     .bind(input.access.as_str())
+    .bind(input.valid_until)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -1703,14 +1738,7 @@ async fn publish_pass(
         let existing = load_document_by_request(&mut tx, &member, &input.request_id)
             .await?
             .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
-        if !matches_publish_request(
-            &existing,
-            document_id,
-            input.version,
-            &final_title,
-            request.summary.as_deref(),
-            input.access,
-        ) {
+        if !matches_publish_request(&existing, input, request, &final_title) {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         tx.commit().await.map_err(errors::database_unavailable)?;
@@ -1788,7 +1816,9 @@ pub async fn update_document(
     if !valid_id(&id) {
         return Err(not_found());
     }
-    if input.version.is_some_and(|version| version <= 0) {
+    if input.version.is_some_and(|version| version <= 0)
+        || !valid_until_in_range(input.valid_until.flatten())
+    {
         return Err(invalid());
     }
     let request = UpdateRequest {
@@ -1859,13 +1889,14 @@ async fn update_pass(
         public_title: String,
         public_summary: Option<String>,
         access: TrustCenterDocumentAccess,
+        valid_until: Option<NaiveDate>,
         /// When it last changed: its latest update, or its publication.
         changed_at: DateTime<Utc>,
         withdrawn_at: Option<DateTime<Utc>>,
     }
     let existing: LockedPublication = sqlx::query_as(
         "SELECT document_id, document_version, public_title, public_summary, access,
-                coalesce(updated_at, published_at) AS changed_at, withdrawn_at
+                valid_until, coalesce(updated_at, published_at) AS changed_at, withdrawn_at
          FROM trust_center_documents
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -1910,6 +1941,10 @@ async fn update_pass(
     }
     if access_changed {
         changed_fields.push("access");
+    }
+    let next_valid_until = input.valid_until.unwrap_or(existing.valid_until);
+    if next_valid_until != existing.valid_until {
+        changed_fields.push("valid_until");
     }
 
     if changed_fields.is_empty() {
@@ -2018,7 +2053,8 @@ async fn update_pass(
                  updated_by_member_id = $7,
                  published_document_classification = $8,
                  disclosure_confirmed_by_member_id = $9,
-                 access = $10
+                 access = $10,
+                 valid_until = $11
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
@@ -2031,6 +2067,7 @@ async fn update_pass(
         .bind(&doc_classification)
         .bind(confirmed_by)
         .bind(next_access.as_str())
+        .bind(next_valid_until)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -2088,7 +2125,8 @@ async fn update_pass(
                  published_document_classification =
                      CASE WHEN $7 THEN $8 ELSE published_document_classification END,
                  disclosure_confirmed_by_member_id =
-                     CASE WHEN $7 THEN $9 ELSE disclosure_confirmed_by_member_id END
+                     CASE WHEN $7 THEN $9 ELSE disclosure_confirmed_by_member_id END,
+                 valid_until = $10
              WHERE workspace_id = $1 AND id = $2 AND withdrawn_at IS NULL",
         )
         .bind(&member.workspace_id)
@@ -2100,6 +2138,7 @@ async fn update_pass(
         .bind(discloses)
         .bind(&doc_classification)
         .bind(confirmed_by)
+        .bind(next_valid_until)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -2144,7 +2183,7 @@ async fn update_pass(
         (status = 200, description = "Document withdrawn immediately from public Trust Center access and recorded in Activity", body = TrustCenterDocumentResponse),
         (status = 400, description = "Invalid withdrawal request", body = ApiError),
         (status = 404, description = "Published Trust Center document not found in this workspace", body = ApiError),
-        (status = 409, description = "A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on (framework_status_undecided)", body = ApiError),
+        (status = 409, description = "A framework shown as compliant names this document as its proof, and frameworkStatus does not say what it reads from now on, or keeps it for a document past its last valid day (framework_status_undecided)", body = ApiError),
         (status = 500, description = "Document could not be withdrawn", body = ApiError)
     )
 )]
@@ -2176,10 +2215,19 @@ pub async fn withdraw_document(
     .map_err(errors::database_input)?;
 
     if let Some((document_id, document_version)) = withdrawn {
+        let restated = extras::restate_unproven(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            &id,
+            input.framework_status,
+        )
+        .await?;
         sqlx::query(
             "INSERT INTO access_events
-                 (workspace_id, member_id, kind, document_id, document_version, trust_center_document_id)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+                 (workspace_id, member_id, kind, document_id, document_version,
+                  trust_center_document_id, trust_center_unproven_status)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -2187,19 +2235,11 @@ pub async fn withdraw_document(
         .bind(document_id)
         .bind(document_version)
         .bind(&id)
+        .bind(restated.decided.map(UnprovenStatus::as_str))
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-
-        if extras::restate_unproven(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            &id,
-            input.framework_status,
-        )
-        .await?
-        {
+        if restated.changed {
             access::event(
                 &mut tx,
                 &member.workspace_id,
