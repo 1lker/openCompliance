@@ -245,6 +245,15 @@ export function DecideSeveralDialog({ access, review, accounts: selected, decisi
         else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 409)) {
           const current = await onRefused();
           if (controller.signal.aborted) return;
+          // An earlier press may have saved while its answer was lost. The server saves all or none, so this decision
+          // on every account is that one.
+          const mine = new Set(current?.accounts.filter((row) => row.decidedBy?.id === access.memberId
+            && row.decision === decision && (row.reason ?? "") === text).map(({ id }) => id));
+          if (current && accounts.every(({ id }) => mine.has(id))) {
+            toast.done(t(SEVERAL_SAVED[decision], total));
+            onSaved(current);
+            return;
+          }
           const waiting = new Set(current?.review.status === "in_review"
             ? current.accounts.filter(({ state }) => state === "to_decide").map(({ id }) => id) : []);
           const rest = current ? accounts.filter(({ id }) => waiting.has(id)) : accounts;

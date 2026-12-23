@@ -30,7 +30,6 @@ export function DecisionGroup({ id, title, count, hint, note, action, preview, e
   children?: ReactNode;
 }) {
   const { t } = useTranslation("shell-home");
-  useListKeyboard();
   const headingId = useId();
   const [showsAll, setShowsAll] = useState(false);
   const rows = Children.toArray(children);
@@ -110,6 +109,8 @@ export function DecisionRow({ id, person, isService = false, title, detail, hold
   isBusy?: boolean;
 }) {
   const { t } = useTranslation("shell-home");
+  // Here and not in the group: a group may hold other rows, which these keys do not reach.
+  useListKeyboard();
   const titleId = useId();
   const detailsId = useId();
   const [isOpen, setIsOpen] = useState(false);
