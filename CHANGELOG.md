@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Every connector's page counts the same tests as the Tests screen, Home and the controls, so its totals can be lower
+  after the update. Tests that no active framework needs are listed in a group of their own.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
