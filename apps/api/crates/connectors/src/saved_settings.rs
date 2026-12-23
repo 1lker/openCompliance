@@ -819,6 +819,7 @@ fn configured(fields: &[Current]) -> bool {
 /// Records what a save did to the settings the connector needs, given whether it had them before:
 /// since when it lacks them, or since when it has them again. The results read in between count no
 /// more (`connector_result_counts`). A connector that never had them all is left alone.
+/// True when this save took them away.
 pub async fn record_removal(
     tx: &mut sqlx::PgConnection,
     scope: Scope<'_>,
@@ -826,7 +827,7 @@ pub async fn record_removal(
     workspace: &str,
     member_id: &str,
     before: bool,
-) -> Result<(), sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
     let provider = connection.provider.as_str();
     let after = is_configured(&mut *tx, scope, connection).await?;
     if after {
@@ -838,7 +839,7 @@ pub async fn record_removal(
         .bind(provider)
         .execute(tx)
         .await
-        .map(|_| ());
+        .map(|_| false);
     }
     if before {
         sqlx::query(
@@ -852,7 +853,7 @@ pub async fn record_removal(
         .execute(tx)
         .await?;
     }
-    Ok(())
+    Ok(before)
 }
 
 /// Ends the removals of connectors that have their settings again without a save in the app: the

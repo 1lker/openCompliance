@@ -132,4 +132,25 @@ async fn work_whose_owner_lost_the_capability_for_it_goes_only_to_members_who_ho
             assert_eq!(flat(&body), [], "{name}");
         }
     }
+
+    // Dan owns a vulnerability but may not open one, so it is asked of Priya and not of Dan.
+    super::registers::seed_vulnerability(
+        &pool,
+        &workspace,
+        "dan-okafor",
+        "Outdated TLS library",
+        "open",
+        today,
+        ahead(today, 5),
+        None,
+        None,
+    )
+    .await;
+    for (member, sees) in [(&priya, true), (&dan, false)] {
+        let (_, body) = call(&app, MY_WORK, Some(member), None).await;
+        let listed = flat(&body)
+            .iter()
+            .any(|(_, _, title)| title == "Outdated TLS library");
+        assert_eq!(listed, sees, "{body}");
+    }
 }

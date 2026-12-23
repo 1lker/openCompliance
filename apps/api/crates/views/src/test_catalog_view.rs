@@ -730,6 +730,29 @@ async fn scheduled_results(
     Ok(rows.into_iter().map(|row| row.scope(rules)).collect())
 }
 
+/// The latest result of the rule in each place it reads, where that result failed.
+pub(crate) async fn failed_checks(
+    connection: &mut PgConnection,
+    viewer: Viewer<'_>,
+    github_installation: Option<NonZeroU64>,
+    rule: &CatalogRule,
+) -> Result<Vec<String>, sqlx::Error> {
+    if rule.scheduled() {
+        let scopes = scheduled_results(connection, viewer, crate::test_catalog::SHIPPED).await?;
+        return Ok(scopes
+            .into_iter()
+            .filter(|scope| scope.result == CheckStatus::Failed)
+            .filter_map(|scope| scope.check_id)
+            .collect());
+    }
+    let rows = latest_results(connection, viewer, github_installation, Some(rule.rule.id)).await?;
+    Ok(rows
+        .into_iter()
+        .filter(|row| row.result == CheckStatus::Failed)
+        .map(|row| row.check_id)
+        .collect())
+}
+
 /// The rules of which the viewer may read any record, however old and whichever installation read
 /// it.
 async fn visible_rules(

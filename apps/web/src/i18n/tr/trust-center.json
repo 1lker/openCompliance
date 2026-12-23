@@ -501,7 +501,8 @@
     "withdrawn": "Sizinle paylaşılan belgeler yayından kaldırıldı. Kuruluştan yeni bir bağlantı isteyin.",
     "after": "Kabul ettikten sonra",
     "error": "Onayınız kaydedilemedi. Tekrar deneyin.",
-    "pageTitle": "{{title}} için paylaşılan belgeler"
+    "pageTitle": "{{title}} için paylaşılan belgeler",
+    "nameCharacters": "PDF kaydı adınızdaki şu karakterleri gösteremiyor: {{characters}}. Adınızı Latin harfleriyle yazın."
   },
   "fullName": "Ad ve soyad",
   "downloadTitle": "{{title}} belgesini indir",

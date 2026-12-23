@@ -60,3 +60,28 @@ Run `/compliance what is due for me` or `/compliance due`. Slack shows up to six
 For a linked pair, wait for the first sync cycle before making edits. The worker checks local changes every minute after the previous pass. A webhook can apply a change only when its actor maps to a member allowed to make that change in the app. Completing an action sets `action_completed`. Independent effectiveness review still controls closure. A completed free-form task cannot be reopened from the tracker.
 
 In **Activity**, filter by Linear, Asana or Slack to see the source, actor and record. An unmapped actor appears as System with a sync conflict. A conflict pauses writes for that pair. Check the member mapping, permission, workflow state and assignee. Restore agreement in the two systems using authorized accounts. The next pass resumes sync automatically. A skipped or expired delivery can be reconciled manually the same way. Removing a link stops sync and keeps its history in Activity. A link removed in the app forgets what the pair last agreed on, so linking the record again starts from a fresh comparison. With a file, do not reuse a paired remote ID for a different record.
+
+## Open a ticket from a failed test
+
+A member who manages the program can open one Linear issue or Jira issue from a failed test. This goes one way and is separate from the sync above: it has its own key, needs no webhook, and never changes a read-only connector.
+
+An administrator connects it under **Connectors**, **Task sync**, **Tickets**: enter the account, then choose the one team or project every ticket goes to. The server needs its encryption secret, seals the key with it and never shows the key again. Give the key only what it needs:
+
+- **Linear** — Create a personal API key with **Read** and **Create issues** only, and limit it to the one team.
+- **Jira Cloud** — Create an [API token with scopes](https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/) `read:jira-work` and `write:jira-work` only, for an account that can reach just the one project. Jira Data Center is not supported.
+
+On a failed test or custom test, **Open ticket** shows the title and description first. The text names the test, how many resources fail, those that are not people (buckets, repositories, servers) and how to fix it. Names of people, accounts and devices, lists of IP addresses, and anything else that may identify a person, are left out: the text says so and links to the test, where someone with access can see them. A checkbox, off by default, adds them. Edit the text as needed. Only the text shown is sent, after the member confirms, and only to the team or project shown above it: if an administrator changed the connection meanwhile, nothing is sent and the form has to be opened again. Activity records who sent a ticket and from which test, without its text.
+
+The test then shows the ticket's link and status. If the status could not be read for an hour, the line says when it was last read. The server reads the status about every 15 minutes, and once more before another ticket is opened. While the ticket is open, no second one can be opened from the same test. Closing the ticket never passes the test: only a new collection that shows the fix does.
+
+Sometimes nobody here can know whether the last ticket is still open. **Open ticket** then asks you to confirm that you want another one:
+
+- **Not visible to the saved key** — The tracker does not show the ticket. It may be deleted, moved or hidden from the key's account. The server keeps reading it, so it shows as open again if it comes back.
+- **May exist in the tracker** — The tracker never answered when the ticket was created, or the server stopped while sending it. The server looks a Linear ticket up again and adds the link when it finds it. Jira offers no way to do that, so check the project yourself.
+- **Status no longer read** — Tickets now go to another team, project or account.
+
+Disconnecting deletes the key. Tickets already opened stay in the tracker and keep their link here, and their status is no longer read. Choosing another team, project or account does the same for the earlier tickets.
+
+Keys end. An Atlassian API token lasts at most one year. When the tracker refuses the saved key, or the key can no longer create issues in the chosen place, the **Tickets** tab says so, and the status of the tickets stays as it was last read. Edit the connection and enter a new key.
+
+Example, demo and `multi` servers do not open tickets.

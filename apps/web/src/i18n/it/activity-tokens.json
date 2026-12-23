@@ -568,6 +568,7 @@
     "tenable_vm_collected": "Verifica Tenable VM eseguita",
     "tenable_vm_schedule_configured": "Pianificazione Tenable VM aggiornata",
     "test_setting_changed": "Impostazione del test modificata",
+    "test_ticket_requested": "Ticket inviato da un test",
     "trust_center_access_approved": "Richiesta di accesso al Trust Center approvata",
     "trust_center_access_declined": "Richiesta di accesso al Trust Center respinta",
     "trust_center_access_link_reissued": "Link di accesso al Trust Center emesso di nuovo",

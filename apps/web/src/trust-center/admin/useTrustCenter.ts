@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { i18n } from "../../i18n";
+import { missingCharactersRefusal } from "../../pdf-characters/missingCharacters";
 import { ApiError, isAuthError } from "../../shared/apiError";
 import { createRequestId } from "../../shared/requestId";
 import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
@@ -34,6 +35,16 @@ export type TrustCenterStatus = "loading" | "ready" | "error" | "unavailable";
 export interface TrustCenterFailure {
   message: string;
   changed?: true;
+  /** The publication as it is saved now, when it changed since the operator read it and is still published. */
+  saved?: TrustCenterDocument;
+}
+
+/** An update refused because the publication changed, with the answer for the dialog after the list was read again. */
+class PublicationChangedError extends Error {
+  constructor(readonly failure: TrustCenterFailure) {
+    super("The publication changed since the dialog opened");
+    this.name = "PublicationChangedError";
+  }
 }
 
 function isScopeError(error: unknown): boolean {
@@ -151,6 +162,8 @@ function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
 }
 
 function settingsFailureMessage(error: unknown): TrustCenterFailure {
+  const characters = missingCharactersRefusal(error);
+  if (characters) return { message: characters };
   if (error instanceof ApiError && error.code === "payload_too_large") {
     return { message: translate("failure.size") };
   }
@@ -238,9 +251,24 @@ export function useTrustCenter(access: WorkspaceAccess) {
   });
 
   const updateDocumentMutation = useMutation({
-    mutationFn: (input: UpdatePublishedDocumentInput) => {
+    mutationFn: async (input: UpdatePublishedDocumentInput) => {
       const controller = new AbortController();
-      return updateTrustCenterDocument(access, input, controller.signal);
+      try {
+        return await updateTrustCenterDocument(access, input, controller.signal);
+      } catch (error) {
+        const failure = updateDocumentFailureMessage(error);
+        if (!failure.changed) throw error;
+        // Part of the save, so the dialog stays busy, and nothing is typed or closed, until the newer state is read.
+        const readBefore = queryClient.getQueryState(overviewKey)?.dataUpdateCount;
+        await queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+        const reading = queryClient.getQueryState<TrustCenterOverview>(overviewKey);
+        // Without the newer state there is nothing to go on with, so the dialog keeps the text and can save again.
+        if (!reading?.data || reading.dataUpdateCount === readBefore) {
+          throw new PublicationChangedError({ message: translate("failure.changedSince") });
+        }
+        const saved = reading.data.documents.find((candidate) => candidate.id === input.id);
+        throw new PublicationChangedError(saved?.status === "published" ? { ...failure, saved } : failure);
+      }
     },
     onSuccess: (document) => {
       let slug: string | undefined;
@@ -313,13 +341,12 @@ export function useTrustCenter(access: WorkspaceAccess) {
       try {
         return await updateDocumentMutation.mutateAsync(input);
       } catch (error) {
+        if (error instanceof PublicationChangedError) return error.failure;
         if (rejectScope(error)) return { message: "" };
-        const failure = updateDocumentFailureMessage(error);
-        if (failure.changed) void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
-        return failure;
+        return updateDocumentFailureMessage(error);
       }
     },
-    [overviewKey, queryClient, rejectScope, updateDocumentMutation],
+    [rejectScope, updateDocumentMutation],
   );
 
   const withdraw = useCallback(async (id: string): Promise<TrustCenterDocument | TrustCenterFailure> => {
