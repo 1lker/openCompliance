@@ -99,6 +99,13 @@ function WorkspaceApp({
     else if (signedOut) rememberSignedIn(undefined);
   }, [accessRole, signedOut]);
   useQuerySessionScope(sessionKey, onAccessChange);
+  // The session check that failed without a connection runs again once the browser has one.
+  const checkFailed = state.kind === "error";
+  useEffect(() => {
+    if (!checkFailed) return;
+    window.addEventListener("online", refresh);
+    return () => window.removeEventListener("online", refresh);
+  }, [checkFailed, refresh]);
   useSessionActivity(!!access && !publicDemo && access.workspaceId !== "demo", sessionKey);
   useSessionLanguage(publicDemo ? "demo" : access, sessionResolved && state.kind !== "loading");
   // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
