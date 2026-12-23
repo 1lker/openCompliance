@@ -1398,27 +1398,32 @@ fn service_observation(row: &ServiceCoverageRow, observed_at: DateTime<Utc>) -> 
     }
 }
 
-// Use the service or incident the rule judged, never a responder or a mutable title.
+// The service or incident the rule judged, matched by ID and named by its title, never by a responder.
 fn failing_resources<'a>(
     outcome: Outcome,
     coverage: CoverageState,
     kind: &str,
-    ids: impl Iterator<Item = &'a str>,
+    failures: impl Iterator<Item = (&'a str, &'a str)>,
 ) -> Option<Vec<FailingResource>> {
     if outcome != Outcome::Failed || coverage != CoverageState::Complete {
         return None;
     }
-    ids.map(|id| {
-        if id.is_empty()
-            || !id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-        {
-            return None;
-        }
-        Some(FailingResource::new(format!("{kind}/{id}"), id))
-    })
-    .collect()
+    failures
+        .map(|(id, name)| {
+            if id.is_empty()
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            {
+                return None;
+            }
+            Some(FailingResource::named_or_id(
+                format!("{kind}/{id}"),
+                Some(name),
+                id,
+            ))
+        })
+        .collect()
 }
 
 /// Builds the portable [`CheckResult`] for Rule 1 (`pagerduty-service-oncall-coverage`), attaching
@@ -1444,7 +1449,7 @@ pub fn service_coverage_result(
             .services
             .iter()
             .filter(|row| row.status != ServiceCoverageStatus::Covered)
-            .map(|row| row.service_id.as_str()),
+            .map(|row| (row.service_id.as_str(), row.service_name.as_str())),
     );
 
     let summary_detail = if !judged_inputs.complete {
@@ -2262,7 +2267,7 @@ pub fn incident_timings_result(
             .incidents
             .iter()
             .filter(|row| row.timing_status == IncidentTimingStatus::MissingLifecycleTimestamps)
-            .map(|row| row.incident_id.as_str()),
+            .map(|row| (row.incident_id.as_str(), row.title.as_str())),
     );
 
     let summary_detail = if !judged_inputs.complete {
@@ -3031,7 +3036,7 @@ pub fn post_incident_reviews_result(
             .incidents
             .iter()
             .filter(|row| row.status != ReviewCheckStatus::Completed)
-            .map(|row| row.incident_id.as_str()),
+            .map(|row| (row.incident_id.as_str(), row.title.as_str())),
     );
 
     let summary_detail = if !judged_inputs.complete {

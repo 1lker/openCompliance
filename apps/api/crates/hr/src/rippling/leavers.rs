@@ -192,8 +192,10 @@ pub fn end_date_result(workspace: &str, inputs: &Inputs, started_at: DateTime<Ut
         )
     };
     let finish = |result| {
-        let ids = leavers[..missing].iter().map(|worker| worker.id.as_str());
-        crate::with_failures(workspace, result, "worker", ids)
+        let failures = leavers[..missing]
+            .iter()
+            .map(|worker| (worker.id.as_str(), worker.work_email.as_deref()));
+        crate::with_failures(workspace, result, "worker", failures)
     };
     let whole = keeping(leavers.len());
     if leavers.is_empty() || portable::fits(workspace, &whole) {
