@@ -414,6 +414,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   text their language lacks still shows in English.
 - Vulnerabilities, incidents and corrective actions show their severity as the same level chip as risks: bars for low,
   medium and high, and a filled square for critical. Incidents keep their columns when a severity has a long name.
+- Custom rules, HIPAA risk assessments, Prowler scans, security questionnaires, SOC 2 documents, applicability
+  statements, import reports, evidence requests, external findings and a framework's preview show their facts beside
+  the content without a box, as the other records do. A phone shows the two that matter most under the title and the
+  rest after the content.
 
 ## 0.2.0 (2026-12-23)
 
