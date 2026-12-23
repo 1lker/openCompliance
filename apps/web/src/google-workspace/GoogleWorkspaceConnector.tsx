@@ -220,18 +220,24 @@ function PageNotice({
           description={project
             ? t("providers.googleWorkspace.enableTheseApisInProjectThenRunAgain", { project })
             : t("providers.googleWorkspace.enableTheseApisThenRunAgain")}
-          action={isUnauthorized ? reconnectAccount : undefined}
         >
-          <TightStack>
-            {REQUIRED_APIS.map((api) => (
-              <Text as="p" key={api.service}>
-                <TextLink href={enableApiHref(api.service, project)} isExternalLink type="inherit" color="inherit">
-                  {t("providers.googleWorkspace.enableApi", { api: api.name })}
-                </TextLink>
-              </Text>
-            ))}
-            {isUnauthorized && <Text as="p">{t("providers.googleWorkspace.connectAgainAsASuperAdmin")}</Text>}
-          </TightStack>
+          <ContentStack>
+            <TightStack>
+              {REQUIRED_APIS.map((api) => (
+                <Text as="p" key={api.service}>
+                  <TextLink href={enableApiHref(api.service, project)} isExternalLink type="inherit" color="inherit">
+                    {t("providers.googleWorkspace.enableApi", { api: api.name })}
+                  </TextLink>
+                </Text>
+              ))}
+            </TightStack>
+            {isUnauthorized && (
+              <TightStack>
+                <Text as="p">{t("providers.googleWorkspace.connectAgainAsASuperAdmin")}</Text>
+                {reconnectAccount && <InlineRow>{reconnectAccount}</InlineRow>}
+              </TightStack>
+            )}
+          </ContentStack>
         </Notice>
       );
     }
