@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Trust Center: Edit details keeps what was typed when someone else changed the document meanwhile, and shows the
+  newer values beside it.
+- The server log gives a reason of its own when the shared OIDC provider could not be reached during a sign-in.
+
 ## 0.2.0 (2026-12-23)
 
 Open Compliance is in **alpha**: screens and features still change quickly from one release to the next. From this
