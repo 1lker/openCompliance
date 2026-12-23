@@ -23,7 +23,7 @@ import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { REQUIRED_APPROVALS_KEY } from "./transport";
 import type { GitlabSettingEntry } from "./useGitlabConnection";
-import { MissingInput, useMissingInput } from "../ui/forms/useMissingInput";
+import { type MissingInput, useMissingInput } from "../ui/forms/useMissingInput";
 
 const MAX_GITLAB_APPROVALS = 100;
 const daysRuleText = () => connectorText("providers.gitlab.enterAWholeNumberOfDaysFrom0", { v0: MAX_WHOLE_NUMBER });

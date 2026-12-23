@@ -143,6 +143,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
         <Button label={t("risks.clear")} variant="ghost" isDisabled={busy || selected.length === 0}
           onClick={() => { setSelected([]); changed(); }} />
       </InlineRow>
+      <MissingNote status={missingStatus("risks")} />
       {adoptedCount > 0 && (
         <Text color="secondary">
           {t("risks.commonInRegister", { count: adoptedCount, value: formatInlineCount(adoptedCount) })}
@@ -183,7 +184,6 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
           </ContentStack>
         );
       })}
-      <MissingNote status={missingStatus("risks")} />
     </FormSection>
   );
 

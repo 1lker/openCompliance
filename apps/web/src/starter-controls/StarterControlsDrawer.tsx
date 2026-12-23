@@ -41,7 +41,7 @@ import {
   type ControlListFormat, type ControlListProblem, type MappingUpdate, type OfferedEntry, type StarterLibrary,
 } from "./transport";
 import { CONTROL_OWNER } from "../shared/ownerEligibility";
-import { useMissingInput } from "../ui/forms/useMissingInput";
+import { MissingNote, useMissingInput } from "../ui/forms/useMissingInput";
 
 type Mode = "starter" | "import";
 
@@ -514,7 +514,8 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
           tooltip={!busy && updateIds.length === 0 ? t("noControlsAreSelected") : undefined}
           onClick={() => setUpdateIds([])} />
       </InlineRow>
-      <CheckboxList label={t("controlsAlreadyInThisWorkspace")} status={missingStatus("mappings")} isLabelHidden value={updateIds} isDisabled={busy}
+      <MissingNote status={missingStatus("mappings")} />
+      <CheckboxList label={t("controlsAlreadyInThisWorkspace")} isLabelHidden value={updateIds} isDisabled={busy}
         onChange={setUpdateIds}>
         {mappingUpdates.map((update: MappingUpdate) => (
           <CheckboxListItem key={update.controlId} value={update.controlId} label={update.title}
@@ -589,12 +590,13 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
                   tooltip={!busy && selectedIds.length === 0 ? t("noControlsAreSelected") : undefined}
                   onClick={() => { setEntryIds([]); changed(); }} />
               </InlineRow>
+              <MissingNote status={missingStatus("controls")} />
               {entryId === undefined && adoptedCount > 0 && (
                 <Text color="secondary">
                   {t("alreadyAdopted", { count: adoptedCount, value: formatCount(adoptedCount) })}
                 </Text>
               )}
-              <CheckboxList label={t("starterControls")} status={missingStatus("controls")} isLabelHidden value={selectedIds} isDisabled={busy}
+              <CheckboxList label={t("starterControls")} isLabelHidden value={selectedIds} isDisabled={busy}
                 onChange={(value) => { setEntryIds(value); changed(); }}>
                 {offered.map((entry) => (
                   <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}

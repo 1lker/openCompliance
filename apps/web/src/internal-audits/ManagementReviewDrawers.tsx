@@ -51,7 +51,7 @@ import {
   type SaveManagementReviewInput,
 } from "./types";
 import { Notice } from "../ui/states";
-import { MissingInput, useMissingInput } from "../ui/forms/useMissingInput";
+import { type MissingInput, useMissingInput } from "../ui/forms/useMissingInput";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
