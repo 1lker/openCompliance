@@ -328,12 +328,14 @@
   "itRecordsWhatTheAuditTeamWas": "監査チームに提示した内容の記録です。認証の判断や監査意見は含まれません。",
   "selectedNotInPackage": "選択済み・パッケージ対象外",
   "selectedNotInPackageHelp": "このパッケージには次の種類の記録は含まれません。",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "ベンダー",
-    "dataSubjectRequests": "データ主体からの請求",
     "incidents": "インシデント",
     "changes": "変更記録",
-    "vulnerabilities": "脆弱性",
+    "vulnerabilities": "脆弱性"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "データ主体からの請求",
     "processingRecords": "処理活動の記録",
     "impactAssessments": "データ保護影響評価",
     "transferAssessments": "移転影響評価",

@@ -328,12 +328,14 @@
   "itRecordsWhatTheAuditTeamWas": "Es dokumentiert, was dem Auditteam gezeigt wurde. Es enthält weder eine Zertifizierungsentscheidung noch ein Prüfungsurteil.",
   "selectedNotInPackage": "Ausgewählt, nicht im Paket",
   "selectedNotInPackageHelp": "Dieses Paket enthält diese Datensatztypen nicht.",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "Anbieter",
-    "dataSubjectRequests": "Betroffenenanfragen",
     "incidents": "Vorfälle",
     "changes": "Änderungsdatensätze",
-    "vulnerabilities": "Schwachstellen",
+    "vulnerabilities": "Schwachstellen"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "Betroffenenanfragen",
     "processingRecords": "Verzeichnisse von Verarbeitungstätigkeiten",
     "impactAssessments": "Datenschutz-Folgenabschätzungen",
     "transferAssessments": "Transferbewertungen",

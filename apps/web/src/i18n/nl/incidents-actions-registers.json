@@ -328,12 +328,14 @@
   "itRecordsWhatTheAuditTeamWas": "Het pakket legt vast wat het auditteam te zien kreeg. Het bevat geen certificeringsbesluit of auditoordeel.",
   "selectedNotInPackage": "Geselecteerd, niet in het pakket",
   "selectedNotInPackageHelp": "Dit pakket bevat deze recordtypen niet.",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "Leveranciers",
-    "dataSubjectRequests": "Verzoeken van betrokkenen",
     "incidents": "Incidenten",
     "changes": "Wijzigingsrecords",
-    "vulnerabilities": "Kwetsbaarheden",
+    "vulnerabilities": "Kwetsbaarheden"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "Verzoeken van betrokkenen",
     "processingRecords": "Verwerkingsregisters",
     "impactAssessments": "Gegevensbeschermingseffectbeoordelingen",
     "transferAssessments": "Doorgiftebeoordelingen",

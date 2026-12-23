@@ -25,6 +25,7 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, not_found},
     people::{self, PersonRef, person_sql},
     route_guard, valid_id,
+    validation::positive_id,
 };
 
 /// How the signed-in member may read the vulnerability register.
@@ -767,6 +768,54 @@ pub async fn load_detail(
         history,
         history_next_before,
         reviewer_selections,
+    })
+}
+
+/// A vulnerability with its acceptances, false-positive proposals and whole history, as an audit
+/// handoff package carries it. People are named without their membership status.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VulnerabilityForHandoff {
+    pub vulnerability: Vulnerability,
+    pub acceptances: Vec<VulnerabilityAcceptance>,
+    pub false_positive_proposals: Vec<FalsePositiveProposal>,
+    pub history: Vec<VulnerabilityHistoryEntry>,
+}
+
+/// Reads vulnerability `id` for a handoff package. The caller has checked that the engagement
+/// selects it; the engagements that select it are left out.
+pub async fn for_handoff(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<VulnerabilityForHandoff, AppError> {
+    let detail = load_detail(connection, member, Reader::Operator, id, None).await?;
+    let mut vulnerability = detail.vulnerability;
+    vulnerability.owner_active = None;
+    let mut acceptances = detail.acceptances;
+    let mut false_positive_proposals = detail.false_positive_proposals;
+    let mut history = detail.history;
+    let mut next = detail.history_next_before;
+    while let Some(before) = next {
+        let (page, older) = load_history_page(
+            connection,
+            &member.workspace_id,
+            id,
+            Some(positive_id(&before)?),
+        )
+        .await?;
+        history.extend(page);
+        next = older;
+    }
+    people::as_seen_by(access::Role::Reviewer, [&mut vulnerability]);
+    people::as_seen_by(access::Role::Reviewer, &mut acceptances);
+    people::as_seen_by(access::Role::Reviewer, &mut false_positive_proposals);
+    people::as_seen_by(access::Role::Reviewer, &mut history);
+    Ok(VulnerabilityForHandoff {
+        vulnerability,
+        acceptances,
+        false_positive_proposals,
+        history,
     })
 }
 

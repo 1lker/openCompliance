@@ -150891,6 +150891,13 @@
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
           },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffRecord"
+            },
+            "description": "Selected vendors, incidents, change records and vulnerabilities as they stood when the\npackage was exported, each with the package path of its JSON file."
+          },
           "redactions": {
             "type": "array",
             "items": {
@@ -151355,7 +151362,11 @@
           "auditTeam",
           "populations",
           "populationSamples",
-          "requests"
+          "requests",
+          "vendors",
+          "incidents",
+          "changes",
+          "vulnerabilities"
         ],
         "properties": {
           "applicabilityStatement": {
@@ -151364,6 +151375,11 @@
             "minimum": 0
           },
           "auditTeam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "changes": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -151399,6 +151415,11 @@
             "minimum": 0
           },
           "governanceRecords": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "incidents": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -151480,8 +151501,58 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "vendors": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "vulnerabilities": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
+      },
+      "HandoffRecord": {
+        "type": "object",
+        "description": "A selected record and the package file that holds it.",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "digest",
+          "file"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of the record's file."
+          },
+          "file": {
+            "type": "string",
+            "description": "Path of the record's JSON file inside the package."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HandoffRecordKind"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "HandoffRecordKind": {
+        "type": "string",
+        "description": "The kind of a record the package carries as a file of its own.",
+        "enum": [
+          "vendor",
+          "incident",
+          "change",
+          "vulnerability"
+        ]
       },
       "HandoffRedactionEntry": {
         "type": "object",
@@ -170967,11 +171038,7 @@
         "type": "string",
         "description": "A kind of record an engagement can select and a handoff package does not carry.",
         "enum": [
-          "vendors",
           "dataSubjectRequests",
-          "incidents",
-          "changes",
-          "vulnerabilities",
           "processingRecords",
           "impactAssessments",
           "transferAssessments",

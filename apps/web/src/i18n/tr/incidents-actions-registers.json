@@ -328,12 +328,14 @@
   "itRecordsWhatTheAuditTeamWas": "Denetim ekibine gösterilenleri kaydeder. Belgelendirme kararı veya denetim görüşü içermez.",
   "selectedNotInPackage": "Seçildi, pakette yok",
   "selectedNotInPackageHelp": "Bu paket bu kayıt türlerini içermez.",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "Tedarikçiler",
-    "dataSubjectRequests": "İlgili kişi başvuruları",
     "incidents": "Olaylar",
     "changes": "Değişiklik kayıtları",
-    "vulnerabilities": "Güvenlik açıkları",
+    "vulnerabilities": "Güvenlik açıkları"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "İlgili kişi başvuruları",
     "processingRecords": "Veri işleme faaliyetleri kayıtları",
     "impactAssessments": "Veri koruma etki değerlendirmeleri",
     "transferAssessments": "Aktarım değerlendirmeleri",
