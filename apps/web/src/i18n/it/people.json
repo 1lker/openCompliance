@@ -204,7 +204,7 @@
     "changed": "Qualcun altro ha modificato questi dati. Chiudere il modulo e riaprirlo per vederli.",
     "managedElsewhere": "Questa persona proviene da un’origine collegata o da un account dell’area di lavoro. Correggerla lì.",
     "unavailable": "Questa persona non è più disponibile. Aggiornare il registro.",
-    "invalid": "Controllare il nome e l’indirizzo email.",
+    "invalid": "Controllare il nome e l’indirizzo email. Il nome e il reparto possono avere fino a 160 caratteri ciascuno.",
     "couldNotSave": "Impossibile salvare i dati. Riprovare.",
     "fromAccount": "Proviene dal suo account dell’area di lavoro.",
     "fromSource": "Origine: {{source}}. Correggere lì."

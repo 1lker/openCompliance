@@ -810,6 +810,7 @@
   "personEmail": "E-Mail",
   "personDepartment": "Abteilung",
   "personNoValue": "keine Angabe",
+  "personCorrected": "Korrigiert: {{details}}",
   "settingChange": "{{before}} → {{after}}",
   "shownOnce": "Der Wert wird nur einmal bei der Erstellung angezeigt",
   "signInThrottling": "Begrenzung der Anmeldeversuche",

@@ -4,6 +4,7 @@ use crate::{
     access::Member,
     errors::{self, AppError},
 };
+use serde::Serialize;
 use sqlx::PgConnection;
 
 /// Records what happened to a scope entry; the event reads the entry's current name.
@@ -27,33 +28,47 @@ pub(crate) async fn scope_entry(
     Ok(())
 }
 
-/// What one event says about a framework or a person, as it was at that moment.
-pub(crate) struct ProgramRecord<'a> {
-    pub(crate) kind: &'static str,
-    pub(crate) id: i64,
-    pub(crate) name: &'a str,
-    pub(crate) previous: Option<&'a str>,
-    pub(crate) current: Option<&'a str>,
+/// What one event says about a framework, by its name at that moment, or about a person, by IDs
+/// only: the reader names people from the register, where a name is corrected and erased.
+#[derive(Serialize)]
+#[serde(untagged, rename_all_fields = "camelCase")]
+pub(crate) enum ProgramRecord<'a> {
+    Framework {
+        id: String,
+        display_name: &'a str,
+    },
+    Person {
+        id: String,
+        /// Their manager before and after the change; both absent when it is about nothing else.
+        previous_id: Option<String>,
+        current_id: Option<String>,
+    },
+}
+
+impl ProgramRecord<'_> {
+    pub(crate) fn person(id: i64) -> Self {
+        Self::Person {
+            id: id.to_string(),
+            previous_id: None,
+            current_id: None,
+        }
+    }
 }
 
 pub(crate) async fn program_record(
     connection: &mut PgConnection,
     member: &Member,
+    kind: &'static str,
     record: ProgramRecord<'_>,
 ) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, program_record)
-         VALUES ($1, $2, $3, jsonb_build_object(
-             'id', $4::bigint::text, 'displayName', $5::text,
-             'previousName', $6::text, 'currentName', $7::text))",
+         VALUES ($1, $2, $3, $4)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
-    .bind(record.kind)
-    .bind(record.id)
-    .bind(record.name)
-    .bind(record.previous)
-    .bind(record.current)
+    .bind(kind)
+    .bind(sqlx::types::Json(record))
     .execute(connection)
     .await
     .map_err(errors::database_unavailable)?;

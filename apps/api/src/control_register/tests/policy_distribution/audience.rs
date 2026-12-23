@@ -563,8 +563,53 @@ async fn audience_and_round_post_idempotency_pagination_and_uncapped_windows() {
     .unwrap();
     assert_eq!(
         change,
-        json!({"personId": dana_id, "previous": before, "new": after})
+        json!({"personId": dana_id, "changedFields": ["email"], "previous": before, "new": after})
     );
+    // An administrator who may not open People reads in Activity which detail was corrected, but
+    // finds and sees neither the person's name nor their addresses.
+    let presets = async |presets: &str| {
+        sqlx::query(
+            "UPDATE workspace_members SET presets = $2::member_preset[]
+             WHERE workspace_id = $1 AND member_id = 'operator'",
+        )
+        .bind(&f.workspace)
+        .bind(presets)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    };
+    let found = async |search: &str| {
+        let path = format!("/api/workspace/activity?q={search}");
+        let (status, page) = call(&f.app, &path, Some(&f.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        page["events"].clone()
+    };
+    let held: String = sqlx::query_scalar(
+        "SELECT presets::text FROM workspace_members WHERE workspace_id = $1 AND member_id = 'operator'",
+    )
+    .bind(&f.workspace)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    presets("{administrator}").await;
+    for text in ["northwind.example", "Dana"] {
+        assert_eq!(found(text).await, json!([]));
+    }
+    let corrected = found("people_person_corrected").await;
+    assert_eq!(
+        corrected[0]["personChange"],
+        json!({"personId": dana_id, "displayName": null, "changedFields": ["email"],
+               "previous": null, "new": null})
+    );
+    let added = found("people_person_added").await;
+    assert_eq!(added[0]["programRecord"]["displayName"], Value::Null);
+    presets("{administrator,compliance_manager}").await;
+    assert_eq!(
+        found("dana@northwind.example").await[0]["personChange"],
+        json!({"personId": dana_id, "displayName": "Dana Contractor", "changedFields": ["email"],
+               "previous": before, "new": after})
+    );
+    presets(&held).await;
     let from_directory: i64 = sqlx::query_scalar(
         "INSERT INTO policy_directory_people (workspace_id, external_ref, display_name)
          VALUES ($1, 'okta:00u1', 'Dana Contractor') RETURNING id",

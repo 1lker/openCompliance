@@ -952,16 +952,14 @@ pub(super) async fn record_activation(
     crate::program_activity::program_record(
         connection,
         member,
-        crate::program_activity::ProgramRecord {
-            kind: if active {
-                "framework_activated"
-            } else {
-                "framework_deactivated"
-            },
-            id: pack_id,
-            name: &name,
-            previous: None,
-            current: None,
+        if active {
+            "framework_activated"
+        } else {
+            "framework_deactivated"
+        },
+        crate::program_activity::ProgramRecord::Framework {
+            id: pack_id.to_string(),
+            display_name: &name,
         },
     )
     .await

@@ -199,7 +199,7 @@
     "changed": "Somebody else changed these details. Close this form and open it again to see them.",
     "managedElsewhere": "This person comes from a connected source or a workspace account. Correct them there.",
     "unavailable": "This person is no longer available. Refresh the register.",
-    "invalid": "Check the name and the email address.",
+    "invalid": "Check the name and the email address. The name and the department can each have up to 160 characters.",
     "couldNotSave": "Could not save the details. Try again.",
     "fromAccount": "Taken from their workspace account.",
     "fromSource": "Comes from {{source}}. Correct it there."

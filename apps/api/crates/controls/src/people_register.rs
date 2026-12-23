@@ -885,12 +885,8 @@ pub async fn set_manager(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    let before = sqlx::query_as::<_, (String, Option<i64>, Option<String>)>(
-        "SELECT person.display_name, person.manager_id, manager.display_name
-         FROM policy_directory_people person
-         LEFT JOIN policy_directory_people manager
-             ON (manager.workspace_id, manager.id) = (person.workspace_id, person.manager_id)
-         WHERE person.workspace_id = $1 AND person.id = $2",
+    let before = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT manager_id FROM policy_directory_people WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -923,26 +919,17 @@ pub async fn set_manager(
     if changed.rows_affected() == 0 {
         return Err(errors::not_found());
     }
-    if let Some((name, previous_id, previous)) = before
-        && previous_id != manager
+    if let Some(previous) = before
+        && previous != manager
     {
-        let current = sqlx::query_scalar::<_, String>(
-            "SELECT display_name FROM policy_directory_people WHERE workspace_id = $1 AND id = $2",
-        )
-        .bind(&member.workspace_id)
-        .bind(manager)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
         program_activity::program_record(
             &mut tx,
             &member,
-            program_activity::ProgramRecord {
-                kind: "people_manager_changed",
-                id,
-                name: &name,
-                previous: previous.as_deref(),
-                current: current.as_deref(),
+            "people_manager_changed",
+            program_activity::ProgramRecord::Person {
+                id: id.to_string(),
+                previous_id: previous.map(|id| id.to_string()),
+                current_id: manager.map(|id| id.to_string()),
             },
         )
         .await?;

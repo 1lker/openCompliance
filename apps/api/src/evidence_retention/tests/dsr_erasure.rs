@@ -713,6 +713,24 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{deact}");
+    // Their name was corrected in People before they became a member.
+    sqlx::query(
+        "WITH person AS (
+             INSERT INTO policy_directory_people (workspace_id, member_id, display_name, email, active, left_on, left_at)
+             VALUES ($1, 'erased-person', 'Secret Person Name', 'secret.person@example.test', false, now(), now())
+             ON CONFLICT (workspace_id, member_id) WHERE member_id IS NOT NULL DO UPDATE SET email = EXCLUDED.email
+             RETURNING id)
+         INSERT INTO access_events (workspace_id, member_id, kind, person_change)
+         SELECT $1, 'operator', 'people_person_corrected', jsonb_build_object(
+             'personId', id::text, 'changedFields', jsonb_build_array('displayName'),
+             'previous', jsonb_build_object('displayName', 'Secret Persn Name', 'email', 'secret.person@example.test', 'department', null),
+             'new', jsonb_build_object('displayName', 'Secret Person Name', 'email', 'secret.person@example.test', 'department', null))
+         FROM person",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let (status, dsr) = send_json(
         &app,
@@ -776,6 +794,20 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             .is_some_and(|d| d.starts_with("sha256:")),
         "{stored_req}"
     );
+
+    // Activity still says which detail was corrected, without the name or address.
+    let (status, activity) = send_json(
+        &app,
+        Method::GET,
+        "/api/workspace/activity?kind=people_person_corrected",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let change = &activity["events"][0]["personChange"];
+    assert_eq!(change["changedFields"], json!(["displayName"]));
+    assert!(!change.to_string().contains("ecret"), "{change}");
 
     // Exact replay succeeds; modified replay with same requestId returns 409 request_id_reused.
     let (status, replay_ok) = send_json(

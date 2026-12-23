@@ -199,7 +199,7 @@
     "changed": "Jemand anderes hat diese Angaben geändert. Schließen Sie das Formular und öffnen Sie es erneut, um sie zu sehen.",
     "managedElsewhere": "Diese Person stammt aus einer verbundenen Quelle oder einem Arbeitsbereichskonto. Korrigieren Sie sie dort.",
     "unavailable": "Diese Person ist nicht mehr verfügbar. Aktualisieren Sie das Verzeichnis.",
-    "invalid": "Prüfen Sie den Namen und die E-Mail-Adresse.",
+    "invalid": "Prüfen Sie den Namen und die E-Mail-Adresse. Name und Abteilung dürfen jeweils höchstens 160 Zeichen lang sein.",
     "couldNotSave": "Die Angaben konnten nicht gespeichert werden. Versuchen Sie es erneut.",
     "fromAccount": "Stammt aus dem Arbeitsbereichskonto.",
     "fromSource": "Quelle: {{source}}. Korrigieren Sie es dort."

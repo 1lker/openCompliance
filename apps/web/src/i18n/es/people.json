@@ -204,7 +204,7 @@
     "changed": "Otra persona cambió estos datos. Cierre el formulario y vuelva a abrirlo para verlos.",
     "managedElsewhere": "Esta persona procede de un origen conectado o de una cuenta del espacio de trabajo. Corríjala allí.",
     "unavailable": "Esta persona ya no está disponible. Actualice el registro.",
-    "invalid": "Compruebe el nombre y el correo.",
+    "invalid": "Compruebe el nombre y el correo. El nombre y el departamento pueden tener hasta 160 caracteres cada uno.",
     "couldNotSave": "No se pudieron guardar los datos. Inténtelo de nuevo.",
     "fromAccount": "Procede de su cuenta del espacio de trabajo.",
     "fromSource": "Origen: {{source}}. Corríjalo allí."

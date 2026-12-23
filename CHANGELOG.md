@@ -45,10 +45,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   shows the auditor's latest answer however long the feedback is, the handoff package carries up to 6,000 feedback
   entries instead of 1,000, and its preview says when the package would be too large to download.
 - The name, email and department of a person added by hand or by file can be corrected from the People list. The
-  Activity page keeps the old and the new value. People read from a directory are still corrected in that directory.
+  Activity page names the corrected details, and shows the old and the new value to people who may open People. People
+  read from a directory are still corrected in that directory.
+- A policy link sent by email follows the person's current address: when the address changes, by hand or from a
+  directory, the open links end and the policies are sent to the new one.
 - The Activity page records a scope entry added, changed, retired or put back in scope, a framework turned on or off,
-  a person added, marked as left or given another manager, and an access review started, signed off, set to repeat or
-  no longer repeated. An access review is named by its number only.
+  a person added by hand, marked as left or given another manager, and an access review started, signed off, set to
+  repeat or no longer repeated. People that a file import or a directory adds are not listed one by one. An access
+  review is named by its number only.
 - An AI assistant can read an audit of any size: `get_audit` returns the records 50 at a time, with the total and the
   offset of the next ones.
 - An Okta private key that cannot be used is refused when it is saved, instead of being saved and failing at the first

@@ -810,6 +810,7 @@
   "personEmail": "E-mail",
   "personDepartment": "Afdeling",
   "personNoValue": "geen",
+  "personCorrected": "Gecorrigeerd: {{details}}",
   "settingChange": "{{before}} → {{after}}",
   "shownOnce": "Je ziet de waarde maar één keer, bij het aanmaken",
   "signInThrottling": "Beperking van aanmeldpogingen",

@@ -1113,6 +1113,15 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
             body["review"]["systemName"].as_str().unwrap(),
         )
         .await;
+    // The export is recorded with the review it exported.
+    let (status, exported) = call(
+        &fixture.app,
+        &format!("{REVIEWS}/{review}/export"),
+        Some(&lena),
+        Some(json!({"workspaceId": fixture.workspace, "memberId": "lena"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
     assert_eq!(body["review"]["status"], "completed");
     assert_eq!(body["review"]["signedOffBy"]["id"], "lena");
     assert_eq!(body["canDecide"], false);

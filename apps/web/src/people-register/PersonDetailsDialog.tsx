@@ -35,7 +35,11 @@ export default function PersonDetailsDialog({ access, person, onClose, onScopeEr
       toast.done(t("detailsDialog.saved"));
       onClose();
     },
-    onError: (error) => { if (isAuthError(error)) onScopeError(error); },
+    onError: (error) => {
+      if (isAuthError(error)) onScopeError(error);
+      // The form is opened again to see what somebody else saved, so the list must hold it by then.
+      if (apiErrorCode(error) === "person_changed") void client.invalidateQueries({ queryKey: peopleKeys.all(access) });
+    },
   });
   const { error } = save;
   const code = error ? apiErrorCode(error) : undefined;

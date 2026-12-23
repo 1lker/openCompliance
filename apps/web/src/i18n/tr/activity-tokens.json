@@ -810,6 +810,7 @@
   "personEmail": "E-posta",
   "personDepartment": "Departman",
   "personNoValue": "yok",
+  "personCorrected": "Düzeltilen: {{details}}",
   "settingChange": "{{before}} → {{after}}",
   "shownOnce": "Anahtarın değeri yalnızca oluşturulduğu anda gösterilir",
   "signInThrottling": "Giriş denemelerini sınırlama",

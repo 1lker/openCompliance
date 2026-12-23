@@ -248,9 +248,9 @@ export type ActivityEvent = Omit<
   signInThrottle: SignInThrottleDetail | null;
   /** Restore drill details for `restore_drill_recorded`. */
   restoreDrill: RestoreDrillDetail | null;
-  /** What a correction changed about a person added by hand. */
+  /** What a correction changed about a person added by hand; the name and values only for readers of People. */
   personChange: components["schemas"]["PersonChange"] | null;
-  /** The framework or person a program change is about, named as it was then. */
+  /** The framework or person a program change is about; a person is named only for readers of People. */
   programRecord: components["schemas"]["ProgramRecord"] | null;
   /** The responsibility and its holders for `program_responsibility_holder_changed`. */
   responsibility: ResponsibilityChangeDetail | null;
@@ -665,10 +665,14 @@ function isPersonDetails(value: unknown): value is components["schemas"]["Person
     && (value.department === null || isNonBlankString(value.department));
 }
 
+function isPersonDetail(value: unknown): value is components["schemas"]["PersonDetail"] {
+  return value === "displayName" || value === "email" || value === "department";
+}
+
 function decodeProgramRecord(value: unknown): components["schemas"]["ProgramRecord"] | null {
   if (value === undefined || value === null) return null;
   if (
-    !isRecord(value) || !isPositiveId(value.id) || !isNonBlankString(value.displayName)
+    !isRecord(value) || !isPositiveId(value.id) || !(value.displayName === null || isNonBlankString(value.displayName))
     || !(value.previousName === null || isNonBlankString(value.previousName))
     || !(value.currentName === null || isNonBlankString(value.currentName))
   ) throw new Error("Invalid activity program record");
@@ -677,10 +681,14 @@ function decodeProgramRecord(value: unknown): components["schemas"]["ProgramReco
 
 function decodePersonChange(value: unknown): components["schemas"]["PersonChange"] | null {
   if (value === undefined || value === null) return null;
-  if (!isRecord(value) || !isPositiveId(value.personId) || !isPersonDetails(value.previous) || !isPersonDetails(value.new)) {
-    throw new Error("Invalid activity person change");
-  }
-  return { personId: value.personId, previous: value.previous, new: value.new };
+  if (!isRecord(value)) throw new Error("Invalid activity person change");
+  const { personId, displayName, changedFields, previous, new: current } = value;
+  if (
+    !isPositiveId(personId) || !(displayName === null || isNonBlankString(displayName))
+    || !Array.isArray(changedFields) || !changedFields.every(isPersonDetail)
+    || !(previous === null || isPersonDetails(previous)) || !(current === null || isPersonDetails(current))
+  ) throw new Error("Invalid activity person change");
+  return { personId, displayName, changedFields, previous, new: current };
 }
 
 function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreDrillDetail | null {

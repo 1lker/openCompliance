@@ -199,7 +199,7 @@
     "changed": "Iemand anders heeft deze gegevens gewijzigd. Sluit dit formulier en open het opnieuw om ze te zien.",
     "managedElsewhere": "Deze persoon komt uit een gekoppelde bron of een werkruimteaccount. Corrigeer de gegevens daar.",
     "unavailable": "Deze persoon is niet meer beschikbaar. Vernieuw het register.",
-    "invalid": "Controleer de naam en het e-mailadres.",
+    "invalid": "Controleer de naam en het e-mailadres. De naam en de afdeling mogen elk maximaal 160 tekens lang zijn.",
     "couldNotSave": "De gegevens konden niet worden opgeslagen. Probeer het opnieuw.",
     "fromAccount": "Komt uit het werkruimteaccount.",
     "fromSource": "Bron: {{source}}. Corrigeer het daar."

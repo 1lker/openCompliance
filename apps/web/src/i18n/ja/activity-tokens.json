@@ -810,6 +810,7 @@
   "personEmail": "メールアドレス",
   "personDepartment": "部署",
   "personNoValue": "なし",
+  "personCorrected": "訂正した項目: {{details}}",
   "settingChange": "{{before}} → {{after}}",
   "shownOnce": "トークンの値は作成時に一度だけ表示されます",
   "signInThrottling": "サインインの回数制限",

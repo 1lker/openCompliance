@@ -36851,12 +36851,24 @@ export interface components {
         PeriodState: "not_started" | "in_progress" | "ended";
         /** @enum {string} */
         PeriodStatus: "in_period" | "outside_period" | "unavailable";
-        /** @description What a correction changed about a person added by hand. */
+        /**
+         * @description What a correction changed about a person added by hand. Everybody who reads Activity sees which
+         *     details were corrected; the name and the values only those who may open People, until the person
+         *     is erased.
+         */
         PersonChange: {
-            new: components["schemas"]["PersonDetails"];
+            changedFields: components["schemas"]["PersonDetail"][];
+            /** @description The name they have now. */
+            displayName: string | null;
+            new: components["schemas"]["PersonDetails"] | null;
             personId: string;
-            previous: components["schemas"]["PersonDetails"];
+            previous: components["schemas"]["PersonDetails"] | null;
         };
+        /**
+         * @description One of a person's details, as an activity event names what was corrected.
+         * @enum {string}
+         */
+        PersonDetail: "displayName" | "email" | "department";
         /** @description What a manager may correct on a person added by hand. */
         PersonDetails: {
             department: string | null;
@@ -38538,12 +38550,13 @@ export interface components {
             profile: components["schemas"]["ProgramProfile"] | null;
         };
         /**
-         * @description The framework or person an event is about, named as it was then, and what changed when the event
-         *     says so. The three names can be people's names, which AI assistants never receive.
+         * @description The framework an event is about, named as it was then, or the person, by the name they have now.
+         *     The three names can be people's names, which AI assistants never receive. A person has none for a
+         *     reader who may not open People, or once they were erased.
          */
         ProgramRecord: {
             currentName: string | null;
-            displayName: string;
+            displayName: string | null;
             id: string;
             previousName: string | null;
         };

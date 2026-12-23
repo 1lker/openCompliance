@@ -204,7 +204,7 @@
     "changed": "Quelqu’un d’autre a modifié ces informations. Fermez ce formulaire et rouvrez-le pour les voir.",
     "managedElsewhere": "Cette personne provient d’une source connectée ou d’un compte de l’espace de travail. Corrigez-la à cet endroit.",
     "unavailable": "Cette personne n’est plus disponible. Actualisez le registre.",
-    "invalid": "Vérifiez le nom et l’adresse e-mail.",
+    "invalid": "Vérifiez le nom et l’adresse e-mail. Le nom et le service peuvent compter 160 caractères chacun au maximum.",
     "couldNotSave": "Impossible d’enregistrer les informations. Réessayez.",
     "fromAccount": "Provient de son compte de l’espace de travail.",
     "fromSource": "Source : {{source}}. Corrigez-la à cet endroit."

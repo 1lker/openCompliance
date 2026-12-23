@@ -818,6 +818,7 @@
   "personEmail": "Correo",
   "personDepartment": "Departamento",
   "personNoValue": "ninguno",
+  "personCorrected": "Corregido: {{details}}",
   "settingChange": "{{before}} → {{after}}",
   "shownOnce": "El valor solo se muestra una vez, al crear el token",
   "signInThrottling": "Limitación de intentos de inicio de sesión",

@@ -199,7 +199,7 @@
     "changed": "Bu bilgileri başka biri değiştirdi. Görmek için formu kapatıp yeniden açın.",
     "managedElsewhere": "Bu kişi bağlı bir kaynaktan veya çalışma alanı hesabından geliyor. Orada düzeltin.",
     "unavailable": "Bu kişiye artık ulaşılamıyor. Listeyi yenileyin.",
-    "invalid": "Adı ve e-posta adresini kontrol edin.",
+    "invalid": "Adı ve e-posta adresini kontrol edin. Ad ve departman en fazla 160 karakter olabilir.",
     "couldNotSave": "Bilgiler kaydedilemedi. Yeniden deneyin.",
     "fromAccount": "Çalışma alanı hesabından alınır.",
     "fromSource": "Kaynağı: {{source}}. Orada düzeltin."

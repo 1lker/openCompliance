@@ -1356,13 +1356,8 @@ pub async fn create_person(
     crate::program_activity::program_record(
         &mut tx,
         &member,
-        crate::program_activity::ProgramRecord {
-            kind: "people_person_added",
-            id: person_id,
-            name: &display_name,
-            previous: None,
-            current: None,
-        },
+        "people_person_added",
+        crate::program_activity::ProgramRecord::person(person_id),
     )
     .await?;
 
@@ -1979,13 +1974,8 @@ pub async fn mark_person_left(
         crate::program_activity::program_record(
             &mut tx,
             &member,
-            crate::program_activity::ProgramRecord {
-                kind: "people_person_left",
-                id: person_id,
-                name: &person.display_name,
-                previous: None,
-                current: None,
-            },
+            "people_person_left",
+            crate::program_activity::ProgramRecord::person(person_id),
         )
         .await?;
     }

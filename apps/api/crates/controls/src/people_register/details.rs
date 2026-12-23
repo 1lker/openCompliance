@@ -1,6 +1,7 @@
 //! Correcting the name, email and department of a person who was added by hand. A person who came
 //! from a directory, an HR roster or their workspace account is corrected there instead, because
-//! the next read would bring the old value back. The activity event keeps both values.
+//! the next read would bring the old value back. The activity event keeps both values,
+//! for those who may open People.
 
 use axum::{
     Json,
@@ -42,6 +43,31 @@ impl PersonDetails {
                 limits::TITLE_MAX,
             )?,
         })
+    }
+}
+
+/// One of a person's details, as an activity event names what was corrected.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PersonDetail {
+    DisplayName,
+    Email,
+    Department,
+}
+
+impl PersonDetails {
+    fn changed_fields(&self, new: &Self) -> Vec<PersonDetail> {
+        [
+            (
+                PersonDetail::DisplayName,
+                self.display_name != new.display_name,
+            ),
+            (PersonDetail::Email, self.email != new.email),
+            (PersonDetail::Department, self.department != new.department),
+        ]
+        .into_iter()
+        .filter_map(|(field, changed)| changed.then_some(field))
+        .collect()
     }
 }
 
@@ -173,13 +199,15 @@ pub async fn correct(
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, person_change)
          VALUES ($1, $2, 'people_person_corrected',
-                 jsonb_build_object('personId', $3::bigint::text, 'previous', $4::jsonb, 'new', $5::jsonb))",
+                 jsonb_build_object('personId', $3::bigint::text, 'changedFields', $6::jsonb,
+                                    'previous', $4::jsonb, 'new', $5::jsonb))",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(id)
     .bind(sqlx::types::Json(&saved))
     .bind(sqlx::types::Json(&details))
+    .bind(sqlx::types::Json(saved.changed_fields(&details)))
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;

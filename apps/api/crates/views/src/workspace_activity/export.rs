@@ -8,6 +8,7 @@ use std::{
 use chrono::NaiveDate;
 use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
 use open_compliance_connectors::admin_roster::timed_decision_label;
+use open_compliance_controls::people_register::details::{PersonDetail, PersonDetails};
 use open_compliance_core::{
     AppError, ErrorCode, canonical_json::sha256_prefixed, errors::unprocessable,
 };
@@ -685,7 +686,10 @@ fn event_summary(event: &ActivityEvent) -> String {
         ));
     }
     if let Some(record) = &event.program_record {
-        parts.push(format!("Record: {}", record.display_name));
+        parts.push(match &record.display_name {
+            Some(name) => format!("Record: {name}"),
+            None => format!("Record: person {}", record.id),
+        });
         if record.previous_name.is_some() || record.current_name.is_some() {
             parts.push(format!(
                 "{} -> {}",
@@ -695,12 +699,24 @@ fn event_summary(event: &ActivityEvent) -> String {
         }
     }
     if let Some(change) = &event.person_change {
-        for (field, previous, new) in change.corrections() {
-            parts.push(format!(
-                "{field}: {} -> {}",
-                previous.unwrap_or("none"),
-                new.unwrap_or("none")
-            ));
+        parts.push(match &change.display_name {
+            Some(name) => format!("Record: {name}"),
+            None => format!("Record: person {}", change.person_id),
+        });
+        for field in &change.changed_fields {
+            let (label, value): (_, fn(&PersonDetails) -> Option<&str>) = match field {
+                PersonDetail::DisplayName => ("Name", |details| Some(&details.display_name)),
+                PersonDetail::Email => ("Email", |details| details.email.as_deref()),
+                PersonDetail::Department => ("Department", |details| details.department.as_deref()),
+            };
+            parts.push(match (&change.previous, &change.new) {
+                (Some(previous), Some(new)) => format!(
+                    "{label}: {} -> {}",
+                    value(previous).unwrap_or("none"),
+                    value(new).unwrap_or("none")
+                ),
+                _ => format!("{label} corrected"),
+            });
         }
     }
     if let Some(item) = &event.audit_feedback_item_title {

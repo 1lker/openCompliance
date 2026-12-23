@@ -810,6 +810,7 @@
   "personEmail": "Email",
   "personDepartment": "Department",
   "personNoValue": "none",
+  "personCorrected": "Corrected: {{details}}",
   "settingChange": "{{before}} → {{after}}",
   "shownOnce": "Its value is shown once, when it is created",
   "signInThrottling": "Sign-in throttling",

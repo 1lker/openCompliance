@@ -8,6 +8,7 @@ import {
   formatRetentionDays,
   SYSTEM_RETENTION_ACTOR,
 } from "../evidence-retention/types";
+import type { components } from "../generated/schema";
 import { accessReviewsHref } from "../access-reviews/route";
 import { peopleHref } from "../people-register/route";
 import { workspaceHref } from "../routes/paths";
@@ -781,7 +782,16 @@ export function responsibilitySummary(event: ActivityEvent): string | null {
     : translate("responsibilityNoHolder", { responsibility: change.name });
 }
 
-/** What a program change replaced (`old → new`), or each detail somebody corrected on a person: `Email: old → new`. */
+const personDetailLabels: Record<components["schemas"]["PersonDetail"], string> = {
+  get displayName() { return translate("name"); },
+  get email() { return translate("personEmail"); },
+  get department() { return translate("personDepartment"); },
+};
+
+/**
+ * What a program change replaced (`old → new`), or each detail somebody corrected on a person: `Email: old → new`.
+ * A reader who may not open People reads only which details were corrected.
+ */
 export function personChangeLines(event: ActivityEvent): string[] {
   const record = event.programRecord;
   if (record) {
@@ -792,15 +802,15 @@ export function personChangeLines(event: ActivityEvent): string[] {
   }
   const change = event.personChange;
   if (!change) return [];
-  const fields = [
-    [translate("name"), change.previous.displayName, change.new.displayName],
-    [translate("personEmail"), change.previous.email, change.new.email],
-    [translate("personDepartment"), change.previous.department, change.new.department],
-  ] as const;
-  return fields.filter(([, previous, current]) => previous !== current)
-    .map(([label, previous, current]) => `${label}: ${translate("settingChange", {
-      before: previous ?? translate("personNoValue"), after: current ?? translate("personNoValue"),
-    })}`);
+  const { previous, new: current } = change;
+  if (!previous || !current) {
+    return [translate("personCorrected", {
+      details: change.changedFields.map((field) => personDetailLabels[field]).join(", "),
+    })];
+  }
+  return change.changedFields.map((field) => `${personDetailLabels[field]}: ${translate("settingChange", {
+    before: previous[field] ?? translate("personNoValue"), after: current[field] ?? translate("personNoValue"),
+  })}`);
 }
 
 export function restoreDrillSummary(event: ActivityEvent): string | null {
@@ -812,6 +822,11 @@ export function restoreDrillSummary(event: ActivityEvent): string | null {
 /** The person's panel over People. The panel opens on the page of the list the person is on, so the name narrows it. */
 function personHref(id: string, name: string): string {
   return peopleHref({ status: "all", q: name, peek: id });
+}
+
+/** A person without a name was erased, or the reader may not open People: only the number is left. */
+function personTarget(id: string, name: string | null): NamedTarget {
+  return { label: translate("person"), value: name ?? `#${id}`, link: name === null ? null : { href: personHref(id, name) } };
 }
 
 export type NamedTarget = {
@@ -1012,17 +1027,13 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.programRecord) {
     const { id, displayName: name } = event.programRecord;
     if (event.kind.startsWith("framework_")) {
-      named.push({ label: translate("framework"), value: name, link: { href: workspaceHref("frameworks") } });
+      named.push({ label: translate("framework"), value: name ?? `#${id}`, link: { href: workspaceHref("frameworks") } });
     } else {
-      named.push({ label: translate("person"), value: name, link: { href: personHref(id, name) } });
+      named.push(personTarget(id, name));
     }
   }
   if (event.personChange) {
-    named.push({
-      label: translate("person"),
-      value: event.personChange.new.displayName,
-      link: { href: personHref(event.personChange.personId, event.personChange.new.displayName) },
-    });
+    named.push(personTarget(event.personChange.personId, event.personChange.displayName));
   }
   if (event.scopeEntryName !== null) {
     named.push({

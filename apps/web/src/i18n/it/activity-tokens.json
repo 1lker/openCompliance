@@ -818,6 +818,7 @@
   "personEmail": "Email",
   "personDepartment": "Reparto",
   "personNoValue": "nessuno",
+  "personCorrected": "Corretto: {{details}}",
   "settingChange": "{{before}} → {{after}}",
   "shownOnce": "Il valore viene mostrato una sola volta, alla creazione",
   "signInThrottling": "Limitazione dei tentativi di accesso",
