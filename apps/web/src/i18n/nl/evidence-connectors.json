@@ -616,6 +616,60 @@
       "controlRetired": "Maatregel buiten gebruik",
       "fileDeletedHere": "Bestand verwijderd",
       "couldNotLoadVersions": "Meer versies konden niet worden geladen"
+    },
+    "precheck": {
+      "title": "AI-notitie",
+      "canBeWrong": "Een AI-model schreef deze notitie op basis van het bestand. De notitie kan fout zijn en beslist niets.",
+      "notAsked": "Er is geen AI-model over dit bestand geraadpleegd.",
+      "readBy": "{{model}} las het bestand op <date/>.",
+      "forControl": "Voor <control>{{control}}</control>",
+      "forItem": "Voor <control>{{control}}</control>: {{item}}",
+      "couldNotLoad": "De AI-notitie kon niet worden geladen",
+      "state": {
+        "waiting": "Het AI-model heeft dit bestand nog niet gelezen.",
+        "failed": "Het AI-model kon dit bestand niet bekijken.",
+        "not_sent": "Dit document is beperkt toegankelijk en is daarom niet naar het AI-model gestuurd."
+      },
+      "needsALook": "Nakijken",
+      "nothingToLookAt": "De notitie wijst op niets dat extra aandacht vraagt.",
+      "moreLines_one": "Nog {{length}} regel",
+      "moreLines_other": "Nog {{length}} regels",
+      "aspect": {
+        "readable": "Tekst",
+        "subject": "Onderwerp",
+        "date": "Datum",
+        "period": "Periode",
+        "missing": "Gevraagd",
+        "steering": "Tekst voor AI-modellen"
+      },
+      "reason": {
+        "text_partly_read": "Slechts een deel van de tekst kon worden gelezen.",
+        "no_text": "Het bestand bevat geen leesbare tekst. Het is misschien een scan of een afbeelding.",
+        "file_unreadable": "Het bestand kon niet worden geopend. Het is misschien vergrendeld of beschadigd.",
+        "subject_fits": "Het bestand lijkt te gaan over wat is gevraagd.",
+        "subject_differs": "Het bestand lijkt over iets anders te gaan.",
+        "subject_unclear": "De notitie kan niet zeggen of het bestand gaat over wat is gevraagd.",
+        "date_found": "Het bestand is gedateerd op {{date}}.",
+        "date_in_future": "Het bestand is gedateerd op {{date}}, en die dag ligt in de toekomst.",
+        "date_not_found": "Er is geen datum in het bestand gevonden.",
+        "date_unclear": "De notitie kan niet zeggen wanneer het bestand is gemaakt.",
+        "period_found": "Het bestand beslaat {{from}} tot en met {{to}}.",
+        "period_covered": "Het bestand beslaat {{from}} tot en met {{to}}. Daar vallen de datums van dit bewijs onder.",
+        "period_partly_covered": "Het bestand beslaat {{from}} tot en met {{to}}. Dat is maar een deel van de datums van dit bewijs.",
+        "period_outside": "Het bestand beslaat {{from}} tot en met {{to}}. De datums van dit bewijs vallen daarbuiten.",
+        "period_not_stated": "De notitie kan niet zeggen welke periode het bestand beslaat.",
+        "asked_part_not_found": "Niet gevonden in het bestand: “{{asked}}”",
+        "text_addresses_model": "Het bestand bevat tekst voor een AI-model. Daarom zegt deze notitie er verder niets over."
+      },
+      "place": {
+        "page": "Pagina {{number}}",
+        "slide": "Dia {{number}}",
+        "row": "{{sheet}}, rij {{number}}",
+        "paragraph": "Alinea {{number}}",
+        "line": "Regel {{number}}",
+        "margin": "Kop- of voettekst"
+      },
+      "source": "{{place}}: “{{quote}}”"
     }
   },
   "connectors": {

@@ -206,6 +206,141 @@ impl ValidatedHttpTarget {
     }
 }
 
+/// The setting that names the addresses inside the operator's own network a workspace's AI model
+/// may have.
+pub const PRIVATE_MODEL_SETTING: &str = "OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS";
+
+/// Addresses inside the ranges private networks use where a cloud serves a machine's credentials:
+/// Alibaba Cloud, then AWS and Google Cloud.
+const METADATA_V4: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 200);
+const METADATA_V6: [Ipv6Addr; 2] = [
+    Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254),
+    Ipv6Addr::new(0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254),
+];
+
+/// Origins inside the operator's own network that a request may go to although the guard refuses
+/// every other private address. Only the person who runs the server names them, each with its
+/// scheme, host and port, so nobody signed in to the app can point the server at another
+/// internal address.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PrivateOrigins(Vec<(String, String, u16)>);
+
+impl PrivateOrigins {
+    /// Reads a comma-separated list such as `http://ollama:11434,https://models.corp.example`.
+    pub fn parse(list: &str) -> Result<Self, NetGuardError> {
+        list.split(',')
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(|entry| {
+                let url = Url::parse(entry).map_err(|_| NetGuardError::InvalidUrl)?;
+                if !url.username().is_empty() || url.password().is_some() {
+                    return Err(NetGuardError::EmbeddedCredentials);
+                }
+                if url.path() != "/" || url.query().is_some() || url.fragment().is_some() {
+                    return Err(NetGuardError::InvalidUrl);
+                }
+                Self::origin(&url)
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+
+    /// The origins the server's environment names. A list that cannot be read admits none.
+    pub fn from_env() -> Self {
+        crate::config::environment(PRIVATE_MODEL_SETTING).map_or_else(Self::default, |list| {
+            Self::parse(&list).unwrap_or_else(|error| {
+                tracing::error!(%error, "{PRIVATE_MODEL_SETTING} is invalid, so no private address is allowed");
+                Self::default()
+            })
+        })
+    }
+
+    fn origin(url: &Url) -> Result<(String, String, u16), NetGuardError> {
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err(NetGuardError::DisallowedScheme);
+        }
+        let host = url.host_str().ok_or(NetGuardError::MissingHost)?;
+        let port = url
+            .port_or_known_default()
+            .filter(|port| *port > 0)
+            .ok_or(NetGuardError::MissingPort)?;
+        Ok((url.scheme().to_owned(), host.to_ascii_lowercase(), port))
+    }
+
+    /// The parsed URL when its scheme, host and port are exactly one of the named origins.
+    pub fn admitted(&self, raw_url: &str) -> Option<Url> {
+        if raw_url.chars().any(char::is_control) {
+            return None;
+        }
+        let url = Url::parse(raw_url.trim()).ok()?;
+        let named = url.username().is_empty()
+            && url.password().is_none()
+            && url.fragment().is_none()
+            && Self::origin(&url).is_ok_and(|origin| self.0.contains(&origin));
+        named.then_some(url)
+    }
+
+    /// Resolves an [`admitted`](Self::admitted) URL and pins its addresses. A named host still never
+    /// leads to a cloud metadata or other link-local address, and plain HTTP never leaves the
+    /// private network.
+    pub async fn resolve(url: Url) -> Result<ValidatedHttpTarget, NetGuardError> {
+        let port = url
+            .port_or_known_default()
+            .ok_or(NetGuardError::MissingPort)?;
+        let is_encrypted = url.scheme() == "https";
+        let allowed = |ip: IpAddr| is_own_network_ip(ip) || (is_encrypted && !is_non_public_ip(ip));
+        let literal = match url.host() {
+            Some(Host::Ipv4(ip)) => Some(IpAddr::V4(ip)),
+            Some(Host::Ipv6(ip)) => Some(IpAddr::V6(ip)),
+            Some(Host::Domain(_)) => None,
+            None => return Err(NetGuardError::MissingHost),
+        };
+        if let Some(ip) = literal {
+            return if allowed(ip) {
+                Ok(ValidatedHttpTarget {
+                    url,
+                    pinned_addrs: None,
+                })
+            } else {
+                Err(NetGuardError::NonPublicIp)
+            };
+        }
+        let host = url.host_str().ok_or(NetGuardError::MissingHost)?.to_owned();
+        let resolved = lookup_host_addrs(host.clone(), port)
+            .await
+            .map_err(|_| NetGuardError::DnsLookupFailed)?;
+        if resolved.is_empty() {
+            return Err(NetGuardError::NoResolvedAddresses);
+        }
+        if !resolved.iter().all(|address| allowed(address.ip())) {
+            return Err(NetGuardError::ResolvedToNonPublicIp);
+        }
+        Ok(ValidatedHttpTarget {
+            url,
+            pinned_addrs: Some((host, resolved)),
+        })
+    }
+}
+
+/// Whether `ip` is this machine or an address private networks use, and no link-local one.
+fn is_own_network_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || (octets[0] == 100 && (octets[1] & 0b1100_0000) == 64 && v4 != METADATA_V4)
+        }
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => is_own_network_ip(IpAddr::V4(v4)),
+            None => {
+                v6.is_loopback()
+                    || ((v6.segments()[0] & 0xfe00) == 0xfc00 && !METADATA_V6.contains(&v6))
+            }
+        },
+    }
+}
+
 /// Validated workspace UI-configured SMTP target separating the TLS server name (for SNI and
 /// certificate verification) from the pinned dial addresses (to connect without a second DNS
 /// lookup).
@@ -1249,6 +1384,41 @@ mod tests {
 
     #[tokio::test]
     async fn destination_dns_validation_rejects_empty_failed_and_any_non_public_ip() {
+        // A private address is reached only when the server's operator named that exact origin,
+        // and a named one still never leads to a metadata address or over plain HTTP to the internet.
+        let named = PrivateOrigins::parse(
+            "http://127.0.0.1:11434, http://10.0.0.5:8000,http://169.254.169.254,http://203.0.114.9",
+        )
+        .unwrap();
+        for (url, is_admitted) in [
+            ("http://10.0.0.5:8000/v1", true),
+            ("http://10.0.0.5:8001/v1", false),
+            ("https://10.0.0.5:8000/v1", false),
+            ("http://10.0.0.6:8000/v1", false),
+            ("http://user@10.0.0.5:8000/v1", false),
+            ("http://10.0.0.5:8000@10.0.0.6/v1", false),
+        ] {
+            assert_eq!(named.admitted(url).is_some(), is_admitted, "{url}");
+        }
+        for (url, is_reached) in [
+            ("http://127.0.0.1:11434/v1", true),
+            ("http://169.254.169.254/latest", false),
+            ("http://203.0.114.9/v1", false),
+        ] {
+            let url = named.admitted(url).unwrap();
+            assert_eq!(
+                PrivateOrigins::resolve(url.clone()).await.is_ok(),
+                is_reached,
+                "{url}"
+            );
+        }
+        assert!(PrivateOrigins::parse("http://10.0.0.5/v1").is_err());
+        assert!(
+            PrivateOrigins::default()
+                .admitted("http://10.0.0.5:8000")
+                .is_none()
+        );
+
         // Static rejections must short-circuit before DNS lookup runs.
         for (kind, bad_url) in [
             (DestinationKind::Webhook, "http://hooks.acme.example/notify"),

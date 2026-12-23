@@ -14,7 +14,9 @@ use std::{
 
 use open_compliance_audit::trust_center::access_requests::watermark;
 use open_compliance_connectors::saved_settings;
-use open_compliance_controls::control_register::policies::requests as signature_requests;
+use open_compliance_controls::{
+    control_register::policies::requests as signature_requests, evidence_prechecks,
+};
 use open_compliance_core::release;
 use sqlx::PgPool;
 
@@ -39,6 +41,9 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     }
     if arguments == [signature_requests::PDF_COMMAND] {
         std::process::exit(signature_requests::pdf_command());
+    }
+    if arguments == [evidence_prechecks::TEXT_COMMAND] {
+        std::process::exit(evidence_prechecks::text_command());
     }
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()

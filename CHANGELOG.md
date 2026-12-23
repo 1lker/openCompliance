@@ -213,7 +213,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `GET /api/framework-packs?readiness=false` answers without those figures. The job that opens tasks for failing tests
   asks the database for less too.
 - Evidence requests and accepted evidence show the size, fingerprint and download of a file made from an access review
-  only to people who may open that file, as the list of pinned documents already did.
+  only to people who may open that file, as the list of pinned documents already did. A change record gives a linked
+  document's fingerprint only to people who can open the document. The download link of a stored file, on evidence
+  requests, on accepted evidence and in an audit's manual evidence, no longer shows to people who cannot open the
+  document library, for whom it never worked.
 - Withdrawing a Trust Center document that stands behind a framework shown as "Compliant" now asks what visitors read
   from then on: "In progress", only the framework's name, or still "Compliant". The list of frameworks marks each one
   that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
@@ -235,6 +238,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   be decided, and the rest can be saved again. The list keys (J, K, X, Enter and Escape) now work on the accounts of a
   review.
 - Home and Frameworks load faster in a workspace whose controls share tests with many results.
+- An AI model can read new evidence before a person does and leave a note for the reviewer: whether the file seems to
+  be about what was asked, its date and period, and what seems to be missing, each with its place in the file. It is off
+  until an administrator turns it on in Settings, uses the workspace's own AI model, decides nothing, and never sends
+  restricted documents. A model on your own network works once the server's `OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS`
+  names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
 
 ## 0.2.0 (2026-12-23)
 

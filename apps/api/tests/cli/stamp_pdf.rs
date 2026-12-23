@@ -261,7 +261,7 @@ fn a_pdf_that_takes_unbounded_memory_stops_its_child_and_is_refused() {
         ("chained cross-reference streams", chained_xref_streams(100)),
     ] {
         let (stamped, took) = stamp(&pdf);
-        assert_eq!(stamped, Err(Unstampable::Unreadable), "{name}");
+        assert_eq!(stamped, Err(Unstampable::Stopped), "{name}");
         assert!(
             took < STAMP_TIME + Duration::from_secs(5),
             "{name}: {took:?}"
