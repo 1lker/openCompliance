@@ -102,8 +102,8 @@ pub struct IsmsRegisterApproval {
     #[schema(required = true)]
     note: Option<String>,
     approved_by: PersonRef,
-    /// The approver recorded the current revision of a record the approval froze, so no
-    /// independent approver signed the register off.
+    /// The approver wrote or edited a record the approval froze, so no independent approver signed
+    /// the register off.
     single_operator: bool,
     approved_at: DateTime<Utc>,
 }
@@ -287,24 +287,16 @@ fn changes_since(approved: &[FrozenRecord], current: &[FrozenRecord]) -> Vec<Ism
     found.into_values().collect()
 }
 
-/// A record's current revision and the member who recorded it.
-#[derive(FromRow)]
-struct CurrentRecord {
-    #[sqlx(flatten)]
-    record: FrozenRecord,
-    actor_member_id: String,
-}
-
 /// The current revision of every record of the register, retired ones included, by record ID.
 async fn current_records(
     db: &mut PgConnection,
     workspace: &str,
     kind: IsmsRegisterKind,
-) -> Result<Vec<CurrentRecord>, AppError> {
-    sqlx::query_as::<_, CurrentRecord>(
+) -> Result<Vec<FrozenRecord>, AppError> {
+    sqlx::query_as::<_, FrozenRecord>(
         "SELECT DISTINCT ON (record_id)
                 record_id::text AS id, revision, title, details, response, owner_member_id,
-                status, review_on, controls, actor_member_id
+                status, review_on, controls
          FROM isms_register_revisions
          WHERE workspace_id = $1 AND kind = $2
          ORDER BY record_id, revision DESC",
@@ -316,20 +308,57 @@ async fn current_records(
     .map_err(database_unavailable)
 }
 
-fn in_register(records: &[CurrentRecord]) -> Vec<FrozenRecord> {
+fn in_register(records: &[FrozenRecord]) -> Vec<FrozenRecord> {
     records
         .iter()
-        .filter(|current| current.record.status != IsmsRegisterStatus::Retired)
-        .map(|current| current.record.clone())
+        .filter(|record| record.status != IsmsRegisterStatus::Retired)
+        .cloned()
         .collect()
 }
 
-/// Whether `member_id` recorded the current revision of a record the register holds: the member
-/// made its latest edit, so their approval is not independent.
-fn edited_by(records: &[CurrentRecord], member_id: &str) -> bool {
-    records.iter().any(|current| {
-        current.record.status != IsmsRegisterStatus::Retired && current.actor_member_id == member_id
-    })
+/// Whether `member`, themselves or through a service account they issued, recorded the current
+/// revision of a record the register holds, or any revision of one since the latest approval.
+/// Their approval is then not independent.
+async fn edited_by(
+    db: &mut PgConnection,
+    member: &Member,
+    kind: IsmsRegisterKind,
+) -> Result<bool, AppError> {
+    let independent =
+        crate::independence::predicate("$1::text", "written.actor_member_id", "$3::text");
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "WITH current AS (
+             SELECT DISTINCT ON (record_id) record_id, revision, status
+             FROM isms_register_revisions
+             WHERE workspace_id = $1 AND kind = $2
+             ORDER BY record_id, revision DESC
+         ), approved AS (
+             SELECT (record ->> 'id')::bigint AS record_id, (record ->> 'revision')::int AS revision
+             FROM jsonb_array_elements((
+                 SELECT records FROM isms_register_approvals
+                 WHERE workspace_id = $1 AND kind = $2
+                 ORDER BY sequence DESC
+                 LIMIT 1
+             )) record
+         )
+         SELECT EXISTS (
+             SELECT 1
+             FROM current
+             JOIN isms_register_revisions written
+               ON written.workspace_id = $1 AND written.record_id = current.record_id
+             LEFT JOIN approved ON approved.record_id = current.record_id
+             WHERE current.status <> 'retired'
+               AND (written.revision = current.revision
+                    OR written.revision > COALESCE(approved.revision, 0))
+               AND NOT {independent}
+         )"
+    )))
+    .bind(&member.workspace_id)
+    .bind(kind)
+    .bind(&member.member_id)
+    .fetch_one(db)
+    .await
+    .map_err(database_unavailable)
 }
 
 /// The register's latest approval, or the approval `id` of this register.
@@ -388,8 +417,8 @@ pub struct IsmsRegisterApprovalState {
     next_after: Option<String>,
     /// Records the register holds now, retired ones left out. An approval needs at least one.
     record_count: i32,
-    /// You recorded the current revision of a record the register holds, so you made its latest
-    /// edit: your approval then needs `singleOperator`.
+    /// You recorded the current revision of a record the register holds, or one since the latest
+    /// approval: your approval then needs `singleOperator`.
     edited_by_you: bool,
     /// SHA-256 of the register's canonical JSON as it is now. An approval sends it back as
     /// `expectedDigest`, so it approves exactly what was read.
@@ -424,12 +453,10 @@ pub async fn read(
     let current = current_records(&mut tx, &member.workspace_id, kind).await?;
     let in_force = in_register(&current);
     let current_digest = content_digest(kind, &in_force)?;
-    let edited_by_you = edited_by(&current, &member.member_id);
+    let edited_by_you = edited_by(&mut tx, &member, kind).await?;
     let (drift, approval, changes) = match read_approval(&mut tx, &member, kind, None).await? {
         None => (IsmsRegisterDrift::NotApproved, None, Vec::new()),
         Some((approval, approved)) => {
-            let current: Vec<FrozenRecord> =
-                current.into_iter().map(|current| current.record).collect();
             let changes = changes_since(&approved, &current);
             let drift = if changes.is_empty() {
                 IsmsRegisterDrift::Unchanged
@@ -469,7 +496,7 @@ pub struct ApproveIsmsRegister {
     #[schema(pattern = "^[0-9a-f]{64}$")]
     expected_digest: String,
     note: Option<String>,
-    /// Required when you made the latest edit to a record the register holds (`editedByYou`);
+    /// Required when you wrote or edited a record the register holds (`editedByYou`);
     /// rejected when the approver is independent.
     #[serde(default)]
     single_operator: bool,
@@ -501,7 +528,7 @@ fn bind(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppE
         (status = 201, description = "Register approved", body = IsmsRegisterApprovalReceipt),
         (status = 400, description = "Invalid approval, or a singleOperator mark from an independent approver", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 403, description = "Access denied, or an approver who made the latest edit to a record of the register without singleOperator (independent_approver_required)", body = ApiError),
+        (status = 403, description = "Access denied, or an approver who wrote or edited a record of the register without singleOperator (independent_approver_required)", body = ApiError),
         (status = 404, description = "Workspace unavailable", body = ApiError),
         (status = 409, description = "The register changed since it was read (revision_changed), holds no record (isms_register_empty), or the request ID was reused", body = ApiError),
         (status = 500, description = "Register unavailable", body = ApiError)
@@ -547,7 +574,7 @@ pub async fn approve(
     if digest != input.expected_digest {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
-    let own = edited_by(&current, &member.member_id);
+    let own = edited_by(&mut tx, &member, kind).await?;
     if own && !input.single_operator {
         return Err(forbidden(ErrorCode::IndependentApproverRequired));
     }
