@@ -15,6 +15,7 @@ import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import { dueDateChanged } from "./controlEventLabels";
 import {
+  changedValue,
   eventPerson,
   namesAffectedMember,
   exceptionDecisionRule,
@@ -637,6 +638,7 @@ export function ActivityRecordDetails({
   const drillText = restoreDrillSummary(event);
   const responsibilityText = responsibilitySummary(event);
   const personLines = personChangeLines(event);
+  const changed = changedValue(event);
   const fallbackLink = named.length === 0 && ids.length === 0 && feedbackItemTitle === null ? registerFallbackLink(event) : null;
   const oktaRoster: TimedRosterFields = {
     administrator: event.oktaAdministrator,
@@ -660,6 +662,7 @@ export function ActivityRecordDetails({
     || responsibilityText !== null
     || namesAffectedMember(event)
     || personLines.length > 0
+    || changed !== null
     || event.previousMemberId !== null
     || hasReviewer
     || event.githubRepositoryName !== null
@@ -723,6 +726,7 @@ export function ActivityRecordDetails({
     if (responsibilityText !== null) {
       primaryFacts.push({ key: "responsibility", content: <bdi>{responsibilityText}</bdi> });
     }
+    if (changed !== null) primaryFacts.push({ key: "changed", content: <>{changed.label}: <bdi>{changed.value}</bdi></> });
     for (const line of personLines) primaryFacts.push({ key: `person-${line}`, content: <bdi>{line}</bdi> });
     const orderedNamed = event.lifecycleEvent !== null
       ? [
@@ -935,6 +939,7 @@ export function ActivityRecordDetails({
       {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
       {responsibilityText !== null && <WrittenText><bdi>{responsibilityText}</bdi></WrittenText>}
+      {changed !== null && <ActivityText label={changed.label} value={changed.value} />}
       {personLines.map((line) => <WrittenText key={line}><bdi>{line}</bdi></WrittenText>)}
       {fallbackLink && (
         <WrittenText>

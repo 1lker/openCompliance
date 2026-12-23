@@ -41,13 +41,14 @@ import { ActivityRecordFilter, useActivityRecordFilter } from "./ActivityRecordF
 import {
   actionLabel,
   activityEventTypeOptions,
+  affectedPerson,
   ALL_ACTIVITY_EVENT_KINDS,
+  changedValue,
   eventActor,
   eventKindLabel,
-  eventPerson,
-  isServerAccessCommand,
   isSystemActor,
   namedTargets,
+  responsibilitySummary,
   systemActorLabel,
 } from "./eventLabels";
 import {
@@ -66,7 +67,7 @@ import {
   type ActivityReadFilter,
 } from "./filters";
 import type { ActivityEvent } from "./transport";
-import { canReadRecordChoices, useActivityActors, useWorkspaceActivity } from "./useWorkspaceActivity";
+import { canReadRecordChoices, useActivityActors, useLinkedActivityEvent, useWorkspaceActivity } from "./useWorkspaceActivity";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
 type NavigateOptions = {
@@ -213,6 +214,11 @@ export default function WorkspaceActivity({
       : people(member, relationship);
 
   const events = useMemo(() => activity.data?.events ?? [], [activity.data]);
+  const listSettled = activity.settled && Boolean(activity.data) && activity.failure === null;
+  const linkedId = parsed.peekId !== null && listSettled && !events.some((event) => event.id === parsed.peekId)
+    ? parsed.peekId
+    : null;
+  const linked = useLinkedActivityEvent(access, linkedId);
   const actorChoices = useActivityActors(access, events, parsed.actors, Boolean(activity.data));
   const actorLabelMap = useMemo(
     () => new Map(actorChoices.map((choice) => [choice.value, choice.label])),
@@ -476,7 +482,7 @@ export default function WorkspaceActivity({
   );
 
   const peekIndex = parsed.peekId ? events.findIndex((item) => item.id === parsed.peekId) : -1;
-  const peekEvent = peekIndex >= 0 ? (events[peekIndex] ?? null) : null;
+  const peekEvent = events[peekIndex] ?? linked.data ?? null;
   const previousPeekEvent = peekIndex > 0 ? events[peekIndex - 1] : undefined;
   const nextPeekEvent = peekIndex >= 0 && peekIndex < events.length - 1 ? events[peekIndex + 1] : undefined;
 
@@ -495,10 +501,11 @@ export default function WorkspaceActivity({
         const actor = typeof source === "string" && source === access.memberId && access.displayName
           ? { id: source, displayName: access.displayName }
           : source;
-        const affected = isServerAccessCommand(event) ? eventPerson(event.member, event.memberId) : undefined;
+        const affected = affectedPerson(event);
         const action = actionLabel(event);
         // On phones the peek carries the record links so the action keeps the available width.
         const records = narrow ? [] : namedTargets(event);
+        const changed = narrow ? undefined : responsibilitySummary(event) ?? changedValue(event)?.value;
         return (
           <ActivityLine
             actor={isSystemActor(actor)
@@ -523,7 +530,7 @@ export default function WorkspaceActivity({
             >
               {action}
             </Link>
-            {/* A command on the server has no person as its actor, so the row names whose access it changed; on phones the peek says whether they left. */}
+            {/* The row names whom it was done to beside who did it; on phones the peek says whether they left. */}
             {affected !== undefined && (typeof affected === "string"
               ? people(affected)
               : <Person person={narrow ? { id: affected.id, displayName: affected.displayName } : affected} inline size="supporting" nameContent={affected.id === access.memberId ? t("you") : undefined} />)}
@@ -539,6 +546,7 @@ export default function WorkspaceActivity({
                 <bdi>{value}</bdi>
               </TextLink>
             ))}
+            {changed !== undefined && <Text type="supporting" color="secondary" maxLines={1}><bdi>{changed}</bdi></Text>}
           </ActivityLine>
         );
       },
@@ -621,7 +629,8 @@ export default function WorkspaceActivity({
       <ActivityEventPeek
         peekId={parsed.peekId}
         event={peekEvent}
-        isSettled={activity.settled && Boolean(activity.data) && activity.failure === null}
+        isSettled={linkedId !== null && !linked.isPending}
+        failure={linked.isError ? { isRetrying: linked.isFetching, onRetry: () => void linked.refetch() } : null}
         onClose={() => {
           cancelPendingSearch();
           commitFilters({ ...parsed, peekId: null }, { unwindPeek: true, settled: true });

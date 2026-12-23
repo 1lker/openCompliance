@@ -21,7 +21,7 @@ import {
   type ActivityQueryFilters,
   type ActivityRecordType,
 } from "./filters";
-import { ActivityScopeError, listActivity, type ActivityEvent } from "./transport";
+import { ActivityScopeError, listActivity, readActivityEvent, type ActivityEvent } from "./transport";
 import { STALE_TIME } from "../shared/queryTiming";
 
 export type ActivityPageData = {
@@ -42,6 +42,7 @@ export const activityKeys = {
     before: string | null,
     filters: ActivityQueryFilters = DEFAULT_ACTIVITY_FILTERS,
   ) => [...activityKeys.all(access), activityFilterScopeKey(filters), before] as const,
+  event: (access: WorkspaceAccess, id: string | null) => [...activityKeys.all(access), "event", id] as const,
   actors: (access: WorkspaceAccess) => ["workspace-activity-actors", ...sessionScopeKey(access)] as const,
   record: (access: WorkspaceAccess, recordType: ActivityRecordType | null, recordId: string | null) =>
     ["workspace-activity-record", ...sessionScopeKey(access), recordType, recordId] as const,
@@ -149,6 +150,20 @@ export function useWorkspaceActivity(
     unavailable: outOfScope,
     retry,
   };
+}
+
+/**
+ * The event a link opens when the page of the list on screen does not hold it, so that the link keeps working once
+ * newer events have pushed it to a later page. `id` is null while the list holds the event or no event is open.
+ */
+export function useLinkedActivityEvent(access: WorkspaceAccess, id: string | null) {
+  return useQuery({
+    queryKey: activityKeys.event(access, id),
+    queryFn: ({ signal }) => readActivityEvent(access, id!, withRequestTimeout(signal)),
+    enabled: id !== null,
+    // An event never changes once recorded.
+    staleTime: STALE_TIME.standard,
+  });
 }
 
 /**

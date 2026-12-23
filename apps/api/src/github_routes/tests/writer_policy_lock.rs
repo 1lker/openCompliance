@@ -1403,7 +1403,7 @@ fn writers() -> [Writer; 279] {
                     "expectedRevision": 1, "outcome": "confirmed_unchanged", "note": "Checked with the owner.",
                 })
             },
-            event: None,
+            event: Some("control_reviewed"),
         },
         Writer {
             name: "set a control's review interval",
@@ -1554,7 +1554,7 @@ fn writers() -> [Writer; 279] {
                     "dueOn": "2099-01-10", "repeat": "none",
                 })
             },
-            event: Some("ad_hoc_task_recorded"),
+            event: Some("ad_hoc_task_created"),
         },
         Writer {
             name: "edit a free-form task",
@@ -1567,14 +1567,14 @@ fn writers() -> [Writer; 279] {
                     "dueOn": "2099-01-10", "repeat": "none",
                 })
             },
-            event: Some("ad_hoc_task_recorded"),
+            event: Some("ad_hoc_task_updated"),
         },
         Writer {
             name: "complete a free-form task",
             method: Method::POST,
             path: "/api/work-items/ad-hoc/1/complete",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
-            event: Some("ad_hoc_task_recorded"),
+            event: Some("ad_hoc_task_completed"),
         },
         Writer {
             name: "mark a free-form task not relevant",

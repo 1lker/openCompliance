@@ -1599,6 +1599,7 @@
   "moreControlsMatchTypeMoreOfTheTitle": "タイトルをさらに入力して絞り込んでください。",
   "controlCreated": "管理策を作成",
   "controlRevised": "管理策を改訂",
+  "controlReviewed": "管理策をレビュー",
   "controlRetiredText": "管理策を廃止",
   "evidenceLinkedToControl": "管理策に証拠を関連付け",
   "manualEvidenceRecordedForControl": "管理策の証拠を手動で記録",
