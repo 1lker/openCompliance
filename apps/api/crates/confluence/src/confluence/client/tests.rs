@@ -36,7 +36,7 @@ async fn access(
     ];
     let site = Router::new()
         .fallback(
-            |State(answers): State<[(String, Option<Value>); 4]>, uri: Uri| async move {
+            move |State(answers): State<[(String, Option<Value>); 4]>, uri: Uri| async move {
                 if unanswered && uri.path().ends_with("/permissions") {
                     std::future::pending::<()>().await;
                 }
