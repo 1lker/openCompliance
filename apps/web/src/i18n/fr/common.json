@@ -519,6 +519,7 @@
     "title": "Il manque des caractères dans ce PDF",
     "description": "Le PDF imprime une marque à la place de chaque caractère qu’il ne peut pas afficher : {{characters}}",
     "download": "Télécharger quand même",
-    "refused": "Le PDF ne peut pas afficher certains caractères. Remplacez-les, puis réessayez : {{characters}}"
+    "refused": "Le PDF ne peut pas afficher certains caractères. Remplacez-les, puis réessayez : {{characters}}",
+    "nameRefused": "Le PDF signé ne peut pas afficher ces caractères de votre nom : {{characters}}. Écrivez votre nom en lettres latines."
   }
 }

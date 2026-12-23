@@ -126,7 +126,7 @@ function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () =
   return (
     <FormDrawer title={t("policies.reviewAndSign")} size="wide" cancelLabel={t("policies.cancel")} submitLabel={t("seals.sign")}
       isSubmitting={sign.isPending} isDirty={Boolean(name || consent)} onClose={close} onSubmit={() => sign.mutate()}
-      disabledReason={reason} error={blocked ? t("seals.blocked") : preview.isError ? t("seals.previewFailed") : sign.isError ? missingCharactersRefusal(sign.error) ?? t("policies.signatureNotConfirmed") : undefined}>
+      disabledReason={reason} error={blocked ? t("seals.blocked") : preview.isError ? t("seals.previewFailed") : sign.isError ? missingCharactersRefusal(sign.error, name) ?? t("policies.signatureNotConfirmed") : undefined}>
       <FormSection title={t("document")}>
         <Text weight="semibold">{item.title}</Text>
         <InlineRow>

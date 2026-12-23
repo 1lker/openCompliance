@@ -519,6 +519,7 @@
     "title": "In questo PDF mancano alcuni caratteri",
     "description": "Il PDF stampa un segno al posto di ogni carattere che non può mostrare: {{characters}}",
     "download": "Scarica comunque",
-    "refused": "Il PDF non può mostrare alcuni caratteri. Sostituiscili e riprova: {{characters}}"
+    "refused": "Il PDF non può mostrare alcuni caratteri. Sostituiscili e riprova: {{characters}}",
+    "nameRefused": "Il PDF firmato non può mostrare questi caratteri del tuo nome: {{characters}}. Scrivi il tuo nome in lettere latine."
   }
 }

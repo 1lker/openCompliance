@@ -13,12 +13,20 @@ export function missingCharacters(error: unknown): string | undefined {
   if (!(error instanceof ApiError) || error.code !== "pdf_characters_missing" || !isRecord(error.payload)) return undefined;
   const { characters } = error.payload;
   if (!Array.isArray(characters) || characters.length === 0) return undefined;
-  const named = characters.filter((character) => typeof character === "string").join(" ");
+  const texts = characters.filter((character) => typeof character === "string");
+  // A vowel sign or an accent says nothing without its letter, which is in the list too.
+  const letters = texts.filter((character) => !/^\p{M}$/u.test(character));
+  const named = (letters.length > 0 ? letters : texts).join(" ");
   return characters.length < NAMED_CHARACTERS ? named : `${named} …`;
 }
 
-/** What to tell a person whose text or name goes into a document that is signed, when its PDF cannot show it. */
-export function missingCharactersRefusal(error: unknown): string | undefined {
+/**
+ * What to tell a person whose text goes into a document that is signed, when its PDF cannot show it.
+ * With the `name` they signed with, the message asks for another spelling if the characters come from it.
+ */
+export function missingCharactersRefusal(error: unknown, name?: string): string | undefined {
   const characters = missingCharacters(error);
-  return characters && translate("pdfCharacters.refused", { characters });
+  if (!characters) return undefined;
+  const isFromName = name !== undefined && characters.split(" ").every((character) => character === "…" || name.includes(character));
+  return translate(isFromName ? "pdfCharacters.nameRefused" : "pdfCharacters.refused", { characters });
 }
