@@ -38539,12 +38539,12 @@ export interface components {
         };
         /**
          * @description The framework or person an event is about, named as it was then, and what changed when the event
-         *     says so.
+         *     says so. The three names can be people's names, which AI assistants never receive.
          */
         ProgramRecord: {
             currentName: string | null;
-            id: string;
             displayName: string;
+            id: string;
             previousName: string | null;
         };
         ProgramResponsibilities: {

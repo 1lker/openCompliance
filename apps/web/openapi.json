@@ -181969,7 +181969,7 @@
       },
       "ProgramRecord": {
         "type": "object",
-        "description": "The framework or person an event is about, named as it was then, and what changed when the event\nsays so.",
+        "description": "The framework or person an event is about, named as it was then, and what changed when the event\nsays so. The three names can be people's names, which AI assistants never receive.",
         "required": [
           "id",
           "displayName",
@@ -181983,10 +181983,10 @@
               "null"
             ]
           },
-          "id": {
+          "displayName": {
             "type": "string"
           },
-          "displayName": {
+          "id": {
             "type": "string"
           },
           "previousName": {
