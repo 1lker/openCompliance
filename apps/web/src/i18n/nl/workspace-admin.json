@@ -866,7 +866,7 @@
     "unreachableHint": "Er is niets gelezen. Controleer of deze server {{label}} kan bereiken en voer opnieuw uit.",
     "notionUnset": "Tot dit is ingesteld blijven leden onbeslist en legt de test onvoldoende bewijs vast.",
     "posthogRule0": "Accounts met verhoogde rechten gebruiken tweestapsverificatie",
-    "posthogRule1": "Organisatie vereist tweestapsverificatie",
+    "posthogRule1": "Organisatie vereist tweefactorauthenticatie",
     "posthogRule2": "Alleen beheerders en eigenaars kunnen leden uitnodigen",
     "posthogRule3": "Geverifieerde domeinen vereisen single sign-on",
     "posthogRule4": "Project verwijdert IP-adressen van clients",
