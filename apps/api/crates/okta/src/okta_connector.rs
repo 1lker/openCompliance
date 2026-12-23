@@ -34,7 +34,7 @@ use crate::{
     connector_contract::{
         CheckResult, CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store,
     },
     connector_inventory,
@@ -549,8 +549,8 @@ pub fn deadline() -> tokio::time::Instant {
 /// A run's hold on the workspace's schedule row: only the newest claim may record.
 #[derive(Clone, Debug)]
 pub struct Claim {
-    workspace: String,
-    fence: i64,
+    pub(crate) workspace: String,
+    pub(crate) fence: i64,
 }
 
 /// Stores a run in the caller's transaction: its checks through the connector contract, health,
@@ -660,13 +660,7 @@ pub async fn run(
     }
     .await;
     if recorded.is_err() {
-        let released = match pool.acquire().await {
-            Ok(mut connection) => release(&mut connection, claim).await,
-            Err(error) => Err(error),
-        };
-        if released.is_err() {
-            tracing::error!("Okta run lease could not be released");
-        }
+        release_unrecorded(pool, Provider::Okta, &claim.workspace, claim.fence).await;
     }
     recorded
 }

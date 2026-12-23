@@ -37,7 +37,7 @@ use crate::{
     connector_contract::{
         CoverageReason, CoverageState, LiveProbeOutcome, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL},
+        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
         store as contract_store,
     },
     connector_inventory::{
@@ -870,7 +870,9 @@ pub(crate) async fn run_scheduled_once(pool: &PgPool, config: &Config) -> Result
 
     if let Err(error) = &outcome {
         log_unrecorded(workspace, error);
-        if let Ok(mut conn) = pool.acquire().await {
+        if matches!(error, RunError::Store) {
+            release_unrecorded(pool, Provider::Digitalocean, &claim.workspace, claim.fence).await;
+        } else if let Ok(mut conn) = pool.acquire().await {
             let _ = store::release(&mut conn, &claim).await;
         }
     }

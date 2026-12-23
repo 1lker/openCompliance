@@ -195,7 +195,8 @@ function factsAreCut(container: HTMLElement): boolean {
     }
     return fact.scrollWidth > fact.clientWidth + 1;
   };
-  const places = ".oc-list-row-column > *, .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status";
+  // An owner selector clips its own text, so its name is measured inside the trigger.
+  const places = ".oc-list-row-column > *, .oc-list-row-column[data-size=\"owner\"] .oc-person-text, .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status";
   return Array.from(container.querySelectorAll<HTMLElement>(places)).some(isCut);
 }
 

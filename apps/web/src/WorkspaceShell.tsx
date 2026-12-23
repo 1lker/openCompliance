@@ -49,7 +49,6 @@ import {
   viewIcons,
   viewLabel,
   views,
-  workflowNavGroups,
   type View,
 } from "./workspace-nav";
 import { reachesSection } from "./workspace-session/capabilities";
@@ -60,7 +59,7 @@ import { STALE_TIME } from "./shared/queryTiming";
 
 const t = i18n.getFixedT(null, "shell-home");
 
-export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views, workflowNavGroups };
+export { resolvePinnedSettingsItem, resolveWorkflowNavGroups, views };
 
 function readCachedPrivacyRecords(queryClient: QueryClient, access: WorkspaceAccess | undefined): boolean {
   if (!access) return false;
