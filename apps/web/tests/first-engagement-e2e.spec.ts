@@ -373,7 +373,7 @@ test(
       await importDrawer.getByLabel(/^Framework name/i).fill("Internal operations");
       await importDrawer.getByLabel(/^Edition/i).fill("2026");
       await importDrawer.getByLabel(/^Source note/i).fill("Workspace operations baseline");
-      await importDrawer.getByLabel(/^Licence note/i).fill("Internal use");
+      await importDrawer.getByLabel(/^License note/i).fill("Internal use");
       await importDrawer.getByRole("button", { name: "Check file", exact: true }).click();
       const importSubmit = importDrawer.getByRole("button", { name: "Import and activate", exact: true });
       await expect(importSubmit).toBeVisible();
