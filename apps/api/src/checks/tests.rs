@@ -65,10 +65,10 @@ async fn counted_everywhere(
         let totals = get(app, "/api/overview", Some(cookie)).await.1;
         counted.push(("overview", totals["total"].as_i64().unwrap()));
         let tests = get(app, "/api/test-catalog", Some(cookie)).await.1;
-        let scopes = tests["unknown"].as_array().unwrap().iter();
+        let entries = tests["entries"].as_array().unwrap().iter();
         counted.push((
             "tests",
-            scopes
+            entries
                 .flat_map(|rule| rule["scopes"].as_array().unwrap())
                 .filter(|scope| scope["lapsed"] != true)
                 .count() as i64,
@@ -95,7 +95,10 @@ async fn get(app: &Router, path: &str, cookie: Option<&str>) -> (StatusCode, Val
         .unwrap();
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+    // The test catalog is the largest of the responses read here.
+    let bytes = to_bytes(response.into_body(), 8 * 1024 * 1024)
+        .await
+        .unwrap();
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
@@ -363,7 +366,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
          )
          INSERT INTO connector_check_records (workspace_id, check_id, provider, rule_id,
              rule_version, target_id, target_name, coverage, coverage_reasons, record)
-         SELECT workspace_id, id, 'github', 'fixture', '1', 'target', 'Target', 'complete', '{}', '{}'
+         SELECT workspace_id, id, 'aws', 'aws-s3-account-public-access-block', '1', 'target', 'Target', 'complete', '{}', '{}'
          FROM runs",
     )
     .bind(&workspace)
@@ -375,7 +378,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
              applicability, next_review_on, created_by_member_id, request_id, evidence_cadence,
              automated_rule)
          VALUES ($1, 'Tested control', 'Fixture', 'Fixture', 'operator', 'applicable', '2027-03-01',
-                 'operator', 'tested-control', 'continuous_automated', 'fixture@1')",
+                 'operator', 'tested-control', 'continuous_automated', 'aws-s3-account-public-access-block@1')",
     )
     .bind(&workspace)
     .execute(&pool)
@@ -418,26 +421,26 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             (
                 "INSERT INTO connector_inventory (workspace_id, provider, resources,
                      updated_by_member_id, disconnected_by_member_id, disconnected_at)
-                 VALUES ($1, 'github', '{}', 'operator', 'operator', now())",
+                 VALUES ($1, 'aws', '{}', 'operator', 'operator', now())",
                 "DELETE FROM connector_inventory WHERE workspace_id = $1",
             ),
             (
                 "INSERT INTO connector_switches (workspace_id, provider, updated_by_member_id)
-                 VALUES ($1, 'github', 'operator')",
+                 VALUES ($1, 'aws', 'operator')",
                 "DELETE FROM connector_switches WHERE workspace_id = $1",
             ),
             // A run that ends after the removal read with settings that are gone.
             (
                 "INSERT INTO connector_settings_removals
                      (workspace_id, provider, removed_at, removed_by_member_id)
-                 VALUES ($1, 'github', now() - interval '1 day', 'operator')",
+                 VALUES ($1, 'aws', now() - interval '1 day', 'operator')",
                 removals,
             ),
             // Saving settings again does not bring back what the removed ones read.
             (
                 "INSERT INTO connector_settings_removals
                      (workspace_id, provider, removed_at, removed_by_member_id, restored_at)
-                 VALUES ($1, 'github', now() - interval '1 day', 'operator', now())",
+                 VALUES ($1, 'aws', now() - interval '1 day', 'operator', now())",
                 removals,
             ),
             (
