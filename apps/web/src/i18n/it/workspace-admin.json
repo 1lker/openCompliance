@@ -19,7 +19,7 @@
     "loadingDraft": "Caricamento delle impostazioni delle bozze",
     "unavailable": "Non disponibile",
     "connected": "Modello connesso",
-    "testPaused": "Questa installazione è sospesa. Non viene inviato nulla al provider di IA finché non viene confermata.",
+    "testPaused": "Questa installazione è sospesa. Non viene inviato nulla al provider di IA finché non viene confermata come produzione.",
     "testFailed": "Connessione non riuscita. Verificare endpoint, modello e chiave salvati.",
     "removedKey": "Chiave rimossa",
     "on": "Attivo",

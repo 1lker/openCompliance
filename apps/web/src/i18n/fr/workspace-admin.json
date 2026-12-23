@@ -19,7 +19,7 @@
     "loadingDraft": "Chargement des paramètres de rédaction",
     "unavailable": "Non disponible",
     "connected": "Modèle connecté",
-    "testPaused": "Cette installation est suspendue. Rien n’est envoyé au fournisseur d’IA tant qu’elle n’est pas confirmée.",
+    "testPaused": "Cette installation est suspendue. Rien n’est envoyé au fournisseur d’IA tant qu’elle n’est pas confirmée comme production.",
     "testFailed": "Échec de la connexion. Vérifiez le point de terminaison, le modèle et la clé enregistrés.",
     "removedKey": "Clé retirée",
     "on": "Activé",
