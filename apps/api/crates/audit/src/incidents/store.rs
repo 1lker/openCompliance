@@ -17,7 +17,10 @@ use crate::{
 
 use super::{
     clock::compute_clock_state,
-    constants::{GDPR_AUTHORITY_DEADLINE_HOURS, PAGE_SIZE, art33_checklist_steps, art34_checklist_steps, default_severity_tiers},
+    constants::{
+        GDPR_AUTHORITY_DEADLINE_HOURS, PAGE_SIZE, art33_checklist_steps, art34_checklist_steps,
+        default_severity_tiers,
+    },
     exercise::{ExerciseType, load_exercise, load_intervals, schedule_settings},
     reporting::{
         store::{NEXT_REPORT_SQL, first_due, load_duties, next_report},

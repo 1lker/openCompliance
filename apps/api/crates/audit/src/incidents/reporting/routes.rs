@@ -321,7 +321,10 @@ fn report_before(rule: &ReportRule) -> Option<AuthorityReport> {
     })
 }
 
-fn report_rule(law: &'static LawRule, report: AuthorityReport) -> Result<&'static ReportRule, AppError> {
+fn report_rule(
+    law: &'static LawRule,
+    report: AuthorityReport,
+) -> Result<&'static ReportRule, AppError> {
     law.reports
         .iter()
         .find(|rule| rule.report == report)

@@ -774,17 +774,26 @@ async fn reports_of_nis2_and_dora_count_from_the_moment_their_article_names(
     let mut stale = nis2.clone();
     stale["expectedUpdatedAt"] = json!("2026-01-01T00:00:00Z");
     let (st, err) = save("nis2", stale).await;
-    assert_eq!((st, &err["error"]), (StatusCode::CONFLICT, &json!("revision_changed")));
+    assert_eq!(
+        (st, &err["error"]),
+        (StatusCode::CONFLICT, &json!("revision_changed"))
+    );
     let (st, body) = save("nis2", nis2.clone()).await;
     assert_eq!(st, StatusCode::OK, "{body}");
     assert_eq!(due(&body, 0, "early_warning"), "2026-01-30T22:00:00Z");
-    assert_eq!(due(&body, 0, "incident_notification"), "2026-02-01T22:00:00Z");
+    assert_eq!(
+        due(&body, 0, "incident_notification"),
+        "2026-02-01T22:00:00Z"
+    );
     assert_eq!(due(&body, 0, "final_report"), Value::Null);
     assert_eq!(body["incident"]["nextReport"]["report"], "early_warning");
     let mut trust = nis2.clone();
     trust["trustService"] = json!(true);
     let (_, body) = save("nis2", trust).await;
-    assert_eq!(due(&body, 0, "incident_notification"), "2026-01-30T22:00:00Z");
+    assert_eq!(
+        due(&body, 0, "incident_notification"),
+        "2026-01-30T22:00:00Z"
+    );
     save("nis2", nis2.clone()).await;
 
     let (st, err) = save("nis2/reports/final_report", sent).await;
@@ -804,7 +813,11 @@ async fn reports_of_nis2_and_dora_count_from_the_moment_their_article_names(
     handled["handledAt"] = json!("2026-04-10T09:00:00Z");
     let (_, body) = save("nis2", handled).await;
     assert_eq!(due(&body, 0, "final_report"), "2026-05-10T09:00:00Z");
-    let (st, err) = save("nis2/reports/incident_notification", json!({"submittedAt": null})).await;
+    let (st, err) = save(
+        "nis2/reports/incident_notification",
+        json!({"submittedAt": null}),
+    )
+    .await;
     assert_eq!(
         (st, &err["error"]),
         (StatusCode::BAD_REQUEST, &json!("earlier_report_required"))
@@ -833,7 +846,8 @@ async fn reports_of_nis2_and_dora_count_from_the_moment_their_article_names(
     late["delayReason"] = json!("The authority's portal was down.");
     let (_, body) = save("dora/reports/initial_notification", late).await;
     assert_eq!(due(&body, 1, "intermediate_report"), "2026-03-06T12:00:00Z");
-    let updated = json!({"submittedAt": "2026-03-05T12:00:00Z", "latestUpdateAt": "2026-03-10T12:00:00Z"});
+    let updated =
+        json!({"submittedAt": "2026-03-05T12:00:00Z", "latestUpdateAt": "2026-03-10T12:00:00Z"});
     let (_, body) = save("dora/reports/intermediate_report", updated).await;
     assert_eq!(due(&body, 1, "final_report"), "2026-04-10T12:00:00Z");
 
