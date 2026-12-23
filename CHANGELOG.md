@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The Vulnerabilities list keeps its named columns on a wide screen for people who can change an owner. The owner
+  selector was wider than its column, so the whole list fell back to two-line rows without column names. An overdue
+  deadline now puts its date under the "Overdue" chip.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

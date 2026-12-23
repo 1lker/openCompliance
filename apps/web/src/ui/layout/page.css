@@ -2004,8 +2004,10 @@ ol.oc-rows {
   --oc-row-column-size: 10.5rem;
 }
 
-/* Beside it a short fact keeps its place, so the name of its column stays whole. */
-.oc-list-row-columns:has(> [data-size="owner"]) > [data-size="short"] {
+/* One word on a scale (High). Its sortable heading is the longer text, so the place never shrinks: `Schweregrad` and the sort arrows. */
+.oc-list-row-column[data-size="level"] {
+  --oc-row-column-size: 8rem;
+
   flex-shrink: 0;
 }
 
@@ -2030,7 +2032,7 @@ ol.oc-rows {
 
 /* A day with its state, `Overdue · due 14 Dec 2026`: the day takes a second line in the place, and is never cut. */
 .oc-list-row-column[data-size="due"] {
-  --oc-row-column-size: 8.5rem;
+  --oc-row-column-size: 9.5rem;
 
   flex-shrink: 0;
 }
