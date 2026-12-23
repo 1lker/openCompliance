@@ -153,18 +153,13 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   await expect(objective).toHaveValue(original.objective);
   await objective.fill("My stale draft");
   await save.click();
-  await expect(form.getByRole("alert").filter({ hasText: "This control has a newer revision" })).toBeVisible();
-  await expect(save).toHaveCount(0);
-  await expect(objective).toBeDisabled();
-  expect(historyReads).toBe(0);
-
-  await form.getByRole("button", { name: "Load latest revision" }).click();
-  await expect(objective).toHaveValue(latest.objective);
+  // What was typed stays, and the form names what someone else saved in the meantime.
+  await expect(form.getByRole("region", { name: "The record changed since you opened it" })).toContainText(latest.objective);
+  await expect(objective).toHaveValue("My stale draft");
   expect(historyReads).toBe(1);
   await objective.fill("My updated draft");
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "This request conflicts with an existing control" })).toBeVisible();
-  await expect(form.getByRole("button", { name: "Load latest revision" })).toHaveCount(0);
 
   await objective.fill(saved.objective);
   await save.click();
