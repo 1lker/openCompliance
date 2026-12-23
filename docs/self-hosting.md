@@ -247,6 +247,10 @@ Every member opens **My work** from the navigation to see only the work assigned
 
 Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero to show dated work that falls within that many days under **Due soon**. When it is unset, dated work that is not overdue is listed as upcoming. An invalid value stops the server at startup and fails `check-deployment`.
 
+### Optional areas
+
+A workspace that does not use **Vulnerabilities**, **Governance**, **Privacy** or **Trust Center** can take each off the menu for every member under **Settings → Workspace → Optional areas**. The pages still open from a link, their records stay, and an administrator can turn an area on again at any time. A published Trust Center stays public.
+
 ### Starter controls
 
 Operators open **Add starter controls** from the empty Controls page, the Frameworks screen or a framework's requirements to create controls from the shipped starter library, mapped to the frameworks they choose, or to import their own control list as CSV or JSON. The flow has four steps: frameworks (any chosen framework that is not active yet is activated after a confirmation), controls, one owner for the set, and a review that shows how many requirements of each framework now have a control and ends on the Controls list. A link with `starter=` (`frameworks`, `controls`, `owner` or `review`) opens the flow on that step on arrival; the flow itself changes no address. The server validates the shipped library at startup and refuses to start when it is invalid. When a framework is activated after adoption, the same drawer offers the library entries not adopted yet and, for controls already adopted, the new framework's mappings as an update the operator applies as a new revision.

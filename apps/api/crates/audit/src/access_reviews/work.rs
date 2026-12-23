@@ -484,7 +484,7 @@ pub async fn run_overdue_sweep(pool: PgPool) {
 /// once: to the reviewers it waits on, once it is finished to the members who may sign it off, and to
 /// program management when there is none of them. A review that was already long overdue when the sweep first saw it stays work but is not announced.
 pub async fn sweep_overdue(pool: &PgPool, workspace: Option<&str>) -> Result<(), sqlx::Error> {
-    let mut tx = pool.begin().await?;
+    let mut connection = pool.acquire().await?;
     let overdue: Vec<(String, i64, String, Vec<String>)> =
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT review.workspace_id,review.id,review.system_name,
@@ -510,7 +510,7 @@ pub async fn sweep_overdue(pool: &PgPool, workspace: Option<&str>) -> Result<(),
         )))
         .bind(workspace)
         .bind(ANNOUNCE_WITHIN_DAYS as i32)
-        .fetch_all(&mut *tx)
+        .fetch_all(&mut *connection)
         .await?;
     for (workspace, review, system_name, waits_on) in overdue {
         let recipients = if waits_on.is_empty() {
@@ -525,7 +525,10 @@ pub async fn sweep_overdue(pool: &PgPool, workspace: Option<&str>) -> Result<(),
             &system_name,
             recipients,
         );
-        notification_events::emit(&mut tx, event).await?;
+        // One review that cannot be announced must not hold back the others.
+        if let Err(error) = notification_events::emit_in_connection(&mut connection, event).await {
+            tracing::warn!(%error, workspace, review, "An overdue access review could not be announced");
+        }
     }
-    tx.commit().await
+    Ok(())
 }

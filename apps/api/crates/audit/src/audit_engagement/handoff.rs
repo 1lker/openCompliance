@@ -722,7 +722,14 @@ async fn collect_handoff(
                 )
                 .await
                 .map_err(errors::database_unavailable)?
-                .map(check_review::exceptions::CheckException::for_handoff);
+                .map(check_review::exceptions::CheckException::for_handoff)
+                .map(|exception| {
+                    if is_redacted {
+                        exception.without_resource_names()
+                    } else {
+                        exception
+                    }
+                });
                 let covered_by = check_review::exceptions::coverage::covering_selected(
                     tx,
                     &member.workspace_id,

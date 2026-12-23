@@ -618,47 +618,6 @@ impl FakeFalcon {
         );
     }
 
-    /// Serves the Northwind hosts fixture matching `COVERED` (recent), `STALE` (30 days old),
-    /// `NO_SERIAL` (by hostname, recent), plus one unmatched Falcon host.
-    pub fn serve_northwind(&self, as_of: DateTime<Utc>) {
-        self.serve_extra_endpoints_empty();
-        self.set(
-            HOSTS_FIRST_PAGE,
-            vec![Page::ok(hosts_page(
-                vec![
-                    host(
-                        "aid-covered-1",
-                        Some("sn-covered-01"),
-                        Some("covered.northwind.example"),
-                        Some(as_of - Duration::hours(2)),
-                    ),
-                    host(
-                        "aid-stale-2",
-                        Some("SN-STALE-02"),
-                        Some("stale.northwind.example"),
-                        Some(as_of - Duration::days(30)),
-                    ),
-                    host(
-                        "aid-noserial-4",
-                        Some("SN-FALCON-ONLY-4"),
-                        Some("NOSERIAL.NORTHWIND.EXAMPLE."),
-                        Some(as_of - Duration::hours(1)),
-                    ),
-                    host(
-                        "aid-extra-99",
-                        Some("SN-EXTRA-99"),
-                        Some("extra.northwind.example"),
-                        Some(as_of - Duration::hours(1)),
-                    ),
-                ],
-                None,
-                None,
-                Some(4),
-                Vec::new(),
-            ))],
-        );
-    }
-
     /// Serves recent Falcon hosts for every non-excluded computer in [`northwind_roster`].
     pub fn serve_all_covered(&self, as_of: DateTime<Utc>) {
         self.serve_extra_endpoints_empty();

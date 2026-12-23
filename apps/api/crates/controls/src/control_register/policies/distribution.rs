@@ -2114,6 +2114,9 @@ pub async fn open_due_renewals_in_tx(
 /// Executes one serialized, idempotent policy distribution scheduling tick using a single shared
 /// UTC date: activates due future-dated material revisions first, then opens due periodic
 /// renewals. Returns `(material_rounds_opened, renewal_rounds_opened)`.
+///
+/// All workspaces go in one pass. When it fails, each workspace gets a pass of its own, so one
+/// workspace's error does not keep the others' policies from going out.
 pub async fn run_once(
     pool: &sqlx::PgPool,
     workspace_id: Option<&str>,
@@ -2121,14 +2124,49 @@ pub async fn run_once(
     if open_compliance_core::installation_identity::is_paused(pool).await? {
         return Ok((0, 0));
     }
+    let failed = match run_pass(pool, workspace_id).await {
+        Err(error) if workspace_id.is_none() => error,
+        done => return done,
+    };
+    let workspaces: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT workspace_id FROM program_policies
+         WHERE retired_at IS NULL ORDER BY workspace_id",
+    )
+    .fetch_all(pool)
+    .await?;
+    if workspaces.len() < 2 {
+        return Err(failed);
+    }
+    let (mut activated, mut renewed) = (0, 0);
+    for workspace in workspaces {
+        match run_pass(pool, Some(&workspace)).await {
+            Ok((material, renewals)) => {
+                activated += material;
+                renewed += renewals;
+            }
+            Err(error) => tracing::warn!(
+                %error,
+                workspace,
+                "A workspace's due policies could not be sent out"
+            ),
+        }
+    }
+    Ok((activated, renewed))
+}
+
+/// One transaction of [`run_once`], for one workspace when it is given. Every pass takes the same
+/// lock, so a pass over all workspaces never overlaps one over a single workspace.
+async fn run_pass(
+    pool: &sqlx::PgPool,
+    workspace_id: Option<&str>,
+) -> Result<(usize, usize), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query(
         "SELECT pg_advisory_xact_lock(
              hashtext('oc:policy_distribution_schedule'),
-             hashtext(COALESCE($1, '*'))
+             hashtext('*')
          )",
     )
-    .bind(workspace_id)
     .execute(&mut *tx)
     .await?;
     let today: NaiveDate =
