@@ -400,7 +400,7 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       disabledReason={submitted ? missing : undefined}
       error={write.error || undefined}
     >
-      <Text as="p" color="secondary">{auditT("theAuditTeamSeesTheAnswerOnlyAfterAnother")}</Text>
+      <Text as="p" color="secondary">{auditT("theAuditTeamSeesTheAnswerOnlyOnceSent")}</Text>
       <TextArea label={auditT("answer")} value={note} isRequired isDisabled={write.busy}
         status={submitted && missing ? { type: "error", message: missing } : undefined} onChange={setNote} />
       <TextInput label={auditT("linkOrReference")} value={reference} isOptional isDisabled={write.busy}
