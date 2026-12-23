@@ -1,4 +1,7 @@
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    current_owner,
+};
 use crate::{control_register::member_admitted, route_guard::MANAGE_PROGRAM};
 
 /// Policies in force, governed by the day their periodic review is due. The policy's owner is asked; a
@@ -32,7 +35,7 @@ fn scheduled(filter: &str) -> String {
               =(policy.workspace_id,policy.id,schedule.in_force_revision)
          WHERE policy.workspace_id=$1 AND policy.retired_at IS NULL
            AND schedule.next_review_on IS NOT NULL AND {filter}",
-        active = owner_admitted(),
+        active = current_owner("policy.owner_member_id"),
     )
 }
 
@@ -48,5 +51,5 @@ fn everyone() -> String {
 }
 
 fn no_owner() -> String {
-    scheduled(&format!("NOT {}", owner_admitted()))
+    scheduled(&format!("NOT {}", current_owner("policy.owner_member_id")))
 }

@@ -1,4 +1,7 @@
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    current_owner,
+};
 use crate::{control_register::member_admitted, route_guard::MANAGE_PROGRAM};
 
 /// Unfinished actions of an open risk's treatment plan, governed by their due date. The action's owner
@@ -34,7 +37,7 @@ fn unfinished(filter: &str) -> String {
          ) risk ON TRUE
          WHERE item.workspace_id=$1 AND item.status<>'completed' AND item.cancelled_at IS NULL
            AND register.closed_at IS NULL AND {filter}",
-        active = owner_admitted(),
+        active = current_owner("item.owner_member_id"),
     )
 }
 
@@ -50,5 +53,5 @@ fn everyone() -> String {
 }
 
 fn no_owner() -> String {
-    unfinished(&format!("NOT {}", owner_admitted()))
+    unfinished(&format!("NOT {}", current_owner("item.owner_member_id")))
 }

@@ -1,4 +1,7 @@
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    current_owner,
+};
 use crate::{
     control_register::member_admitted,
     route_guard::{APPROVE, MANAGE_PROGRAM},
@@ -27,6 +30,16 @@ pub(super) const CHANGES: Source = Source {
     everyone_items: Some(everyone_changes),
     no_owner_items: Some(no_owner_changes),
 };
+
+/// SQL query of the policies this module lists, by ID. The setup source leaves these out, so that one
+/// policy is not asked for twice.
+pub(super) fn listed_policy_ids() -> String {
+    format!(
+        "SELECT step.id FROM ({} UNION ALL {}) step",
+        publications(),
+        everyone_changes()
+    )
+}
 
 fn owner_admitted() -> String {
     member_admitted(MANAGE_PROGRAM).replace("owner_member_id", "policy.owner_member_id")
@@ -80,7 +93,7 @@ fn sent_back(filter: &str) -> String {
     reviewed(
         "changes_requested",
         "policy.owner_member_id",
-        &owner_admitted(),
+        &current_owner("policy.owner_member_id"),
         filter,
     )
 }
@@ -97,5 +110,5 @@ fn everyone_changes() -> String {
 }
 
 fn no_owner_changes() -> String {
-    sent_back(&format!("NOT {}", owner_admitted()))
+    sent_back(&format!("NOT {}", current_owner("policy.owner_member_id")))
 }

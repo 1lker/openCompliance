@@ -57129,6 +57129,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The same message sent again within two minutes; nothing was added */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRequestDetail"];
+                };
+            };
             /** @description Message posted */
             201: {
                 headers: {

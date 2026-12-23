@@ -202,10 +202,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   administrator whose role cannot open any check is no longer told about failed checks. An auditor invited before
   their access starts is told the date it opens, without the audit's name.
   Upgrade applies migration `0589_notification_no_access`.
-  delivery log says "The member can no longer open it" for one that was held back. An administrator who does not
-  manage the program is no longer told about failed checks, which they cannot open. An auditor invited before their
-  access starts is told the date it opens, without the audit's name.
-  Upgrade applies migration `0588_notification_no_access`.
 - My work lists what it left out: evidence submitted for review, changes waiting for an approver, proposed
   acceptances and false positives of vulnerabilities, unfinished actions of a risk's treatment plan, policies whose
   periodic review is due, policies approved but not published or sent back for changes, documents that wait for
@@ -214,8 +210,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   evidence requests on one control show what each asks for, and a mention in a request's comments opens in My
   work, where its assignee can answer.
 - Records whose owner left, or cannot open them, no longer wait on nobody: vendors, vulnerabilities, processing
-  activities, incident follow-ups, breach deadlines and data subject requests are in the program managers' My work,
-  and such assets count as assets without an owner. A corrective action leaves its owner's queue once they report it
+  activities, incident follow-ups and breach deadlines are in the program managers' My work, data subject requests
+  in that of the members who can assign them, and such assets count as assets without an owner. A corrective action leaves its owner's queue once they report it
   completed, because only someone else may verify it.
 - A message on an audit request that is sent twice, for example after a lost connection, is stored once.
 - Offboarding: a leaver's record lists the service accounts the person answered for on their end date that still

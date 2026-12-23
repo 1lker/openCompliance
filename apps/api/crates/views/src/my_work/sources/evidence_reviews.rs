@@ -1,4 +1,6 @@
 use super::super::{Source, WorkAction, WorkKind};
+use open_compliance_controls::independence;
+
 use crate::{
     control_register::current_control_definitions,
     control_register::evidence_requests::{
@@ -67,11 +69,12 @@ fn waiting(filter: &str) -> String {
 
 fn items() -> String {
     waiting(&format!(
-        "{mine} AND (waiting.submitted_by_member_id<>$2 OR NOT EXISTS (
+        "{mine} AND ({independent} OR NOT EXISTS (
              SELECT 1 FROM workspace_members other
              WHERE other.workspace_id=$1 AND other.member_id<>$2 AND {another}
          ))",
         mine = may_review("$2"),
+        independent = independence::predicate("$1", "waiting.submitted_by_member_id", "$2"),
         another = may_review("other.member_id"),
     ))
 }

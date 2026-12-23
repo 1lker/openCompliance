@@ -9844,6 +9844,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The same message sent again within two minutes; nothing was added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRequestDetail"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Message posted",
             "content": {

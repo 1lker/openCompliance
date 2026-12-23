@@ -902,7 +902,7 @@ pub(crate) fn queue_sql_for(
                 } else {
                     "NULL::timestamptz"
                 },
-                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::SecurityIncident) {
+                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::ChangeApproval | WorkKind::SecurityIncident) {
                     "item.state_override"
                 } else {
                     "NULL::text"

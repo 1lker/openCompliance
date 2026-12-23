@@ -92,32 +92,58 @@ fn governance(kind: &str, filter: &str) -> String {
     )
 }
 
+/// SQL rank of an assessment version: one that was approved or marked for an update keeps its review
+/// date until the next such version, so a saved draft does not hide a review that is due.
+const DECIDED: &str = "(assessment.fields->>'status' NOT IN ('draft','in_review'))";
+
 fn dpias(filter: &str) -> String {
     dated(
-        "SELECT assessment.id,NULL::text AS parent_id,activity.name AS title,NULL::text AS detail,
-                (assessment.fields->>'reviewDate')::date AS due_on,
-                assessment.fields->>'ownerId' AS owner_member_id
-         FROM privacy_assessment_versions assessment
-         JOIN LATERAL (
-             SELECT r.name,r.status FROM processing_activity_revisions r
-             WHERE (r.workspace_id,r.activity_id)=(assessment.workspace_id,assessment.activity_id)
-             ORDER BY r.revision DESC LIMIT 1
-         ) activity ON activity.status='active'
-         WHERE assessment.workspace_id=$1 AND assessment.kind='dpia' AND NOT assessment.superseded",
+        &format!(
+            "SELECT DISTINCT ON (assessment.activity_id)
+                    first_value(assessment.id) OVER (
+                        PARTITION BY assessment.activity_id ORDER BY assessment.version DESC) AS id,
+                    NULL::text AS parent_id,activity.name AS title,NULL::text AS detail,
+                    (assessment.fields->>'reviewDate')::date AS due_on,
+                    assessment.fields->>'ownerId' AS owner_member_id
+             FROM privacy_assessment_versions assessment
+             JOIN LATERAL (
+                 SELECT r.name,r.status FROM processing_activity_revisions r
+                 WHERE (r.workspace_id,r.activity_id)=(assessment.workspace_id,assessment.activity_id)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) activity ON activity.status='active'
+             WHERE assessment.workspace_id=$1 AND assessment.kind='dpia'
+             ORDER BY assessment.activity_id,{DECIDED} DESC,assessment.version DESC"
+        ),
         filter,
     )
 }
 
 fn transfers(filter: &str) -> String {
     dated(
-        "SELECT assessment.id,NULL::text AS parent_id,vendor.name AS title,NULL::text AS detail,
-                (assessment.fields->>'reviewDate')::date AS due_on,
-                assessment.fields->>'ownerId' AS owner_member_id
-         FROM privacy_assessment_versions assessment
-         JOIN vendor_current vendor
-           ON (vendor.workspace_id,vendor.vendor_id)=(assessment.workspace_id,assessment.vendor_id)
-          AND vendor.status<>'ended'
-         WHERE assessment.workspace_id=$1 AND assessment.kind='transfer' AND NOT assessment.superseded",
+        &format!(
+            "SELECT DISTINCT ON (version.first_id)
+                    first_value(assessment.id) OVER (
+                        PARTITION BY version.first_id ORDER BY assessment.id DESC) AS id,
+                    NULL::text AS parent_id,vendor.name AS title,NULL::text AS detail,
+                    (assessment.fields->>'reviewDate')::date AS due_on,
+                    assessment.fields->>'ownerId' AS owner_member_id
+             FROM (
+                 WITH RECURSIVE versions AS (
+                     SELECT t.id,t.id AS first_id FROM vendor_transfer_assessments t
+                     WHERE t.workspace_id=$1 AND t.previous_id IS NULL
+                     UNION ALL
+                     SELECT next.id,versions.first_id FROM vendor_transfer_assessments next
+                     JOIN versions ON (next.workspace_id,next.previous_id)=($1,versions.id)
+                 )
+                 SELECT id,first_id FROM versions
+             ) version
+             JOIN privacy_assessment_versions assessment
+               ON (assessment.workspace_id,assessment.kind,assessment.id)=($1,'transfer',version.id)
+             JOIN vendor_current vendor
+               ON (vendor.workspace_id,vendor.vendor_id)=(assessment.workspace_id,assessment.vendor_id)
+              AND vendor.status<>'ended'
+             ORDER BY version.first_id,{DECIDED} DESC,assessment.id DESC"
+        ),
         filter,
     )
 }
