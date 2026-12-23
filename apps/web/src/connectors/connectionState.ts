@@ -17,6 +17,7 @@ export type ConnectorRowHealth = ConnectionHealthState | "loading" | "failed";
 const reasonDetails: Record<HealthReason, { failing: string; degraded: string }> = {
   missing_permission: { get failing() { return connectorText("connectors.accessRefusedOrRevoked"); }, get degraded() { return connectorText("connectors.aPermissionIsMissing"); } },
   source_unavailable: { get failing() { return connectorText("connectors.sourceUnreachable"); }, get degraded() { return connectorText("connectors.sourceUnreachable"); } },
+  credential_refused: { get failing() { return connectorText("connectors.credentialsRefused"); }, get degraded() { return connectorText("connectors.credentialsRefused"); } },
   rate_limit: { get failing() { return connectorText("connectors.rateLimited"); }, get degraded() { return connectorText("connectors.rateLimited"); } },
   pagination_gap: { get failing() { return connectorText("connectors.incompleteListing"); }, get degraded() { return connectorText("connectors.incompleteListing"); } },
   out_of_licence: { get failing() { return connectorText("connectors.outsideTheLicence"); }, get degraded() { return connectorText("connectors.outsideTheLicence"); } },
@@ -29,6 +30,11 @@ const reasonDetails: Record<HealthReason, { failing: string; degraded: string }>
   too_early: { get failing() { return connectorText("connectors.tooEarly"); }, get degraded() { return connectorText("connectors.tooEarly"); } },
   contradictory: { get failing() { return connectorText("connectors.contradictory"); }, get degraded() { return connectorText("connectors.contradictory"); } },
 };
+
+/** Whether a read ended without an answer: the source could not be reached, or it refused the saved credentials. */
+export function sourceNotRead(reasons: readonly string[]): boolean {
+  return reasons.includes("source_unavailable") || reasons.includes("credential_refused");
+}
 
 /** Why the secret the connector signs in with cannot serve it: the server reports this in place of a reason. */
 const secretProblemTexts: Record<SecretProblem, string> = {

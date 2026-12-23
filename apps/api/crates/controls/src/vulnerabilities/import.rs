@@ -1064,6 +1064,7 @@ pub async fn apply(
                     None,
                 )
                 .await?;
+                super::tell_owner(&mut tx, &member, vuln_id).await?;
                 checked_inc(&mut created_count)?;
             }
             PlannedRow::Updated { existing_id, row } => {
@@ -1113,6 +1114,9 @@ pub async fn apply(
                 .execute(&mut *tx)
                 .await
                 .map_err(errors::database_input)?;
+                if locked.owner_member_id != row.owner_member_id {
+                    super::tell_owner(&mut tx, &member, existing_id).await?;
+                }
 
                 let summary = format!(
                     "Updated metadata from '{}' import batch #{batch_id} (due date unchanged).",

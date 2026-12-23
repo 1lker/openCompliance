@@ -25,6 +25,7 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, not_found},
     people::{self, PersonRef, person_sql},
     route_guard, valid_id,
+    validation::positive_id,
 };
 
 /// How the signed-in member may read the vulnerability register.
@@ -171,6 +172,45 @@ pub fn reviewer_visible_sql(reviewer_param: &str) -> String {
     )
 }
 
+/// SQL predicate: `reader` may see which document proves the closure of vulnerability `v`. The audit
+/// team bound at `member_param` sees one that an open engagement of theirs selects, under the rule
+/// of a document linked to an incident.
+fn closure_document_visible_sql(reader: Reader, member_param: &str) -> String {
+    match reader {
+        Reader::Operator => "true".to_owned(),
+        // An approver decides an acceptance without the evidence that a fix was made.
+        Reader::Approver => "false".to_owned(),
+        Reader::Reviewer => format!(
+            "EXISTS (
+                SELECT 1 FROM audit_engagement_document_versions selected
+                JOIN audit_engagements e
+                  ON (e.workspace_id, e.id) = (selected.workspace_id, selected.engagement_id)
+                JOIN audit_engagement_reviewers r
+                  ON (r.workspace_id, r.engagement_id) = (e.workspace_id, e.id)
+                WHERE (selected.workspace_id, selected.document_id)
+                    = (v.workspace_id, v.closure_evidence_document_id)
+                  AND selected.withdrawn_at IS NULL
+                  AND {ENGAGEMENT_OPEN_SQL}
+                  AND r.member_id = {member_param}
+                  AND r.removed_at IS NULL
+                  AND (
+                      NOT ('document_versions' = ANY(e.restricted_export_classes)
+                           OR selected.redaction_id IS NOT NULL)
+                      OR EXISTS (
+                          SELECT 1 FROM evidence_redactions red
+                          WHERE red.workspace_id = selected.workspace_id
+                            AND red.target_kind = 'document_version'
+                            AND red.document_id = selected.document_id
+                            AND red.document_version = selected.document_version
+                            AND red.tombstoned_at IS NULL
+                            AND (selected.redaction_id IS NULL OR red.id = selected.redaction_id)
+                      )
+                  )
+            )"
+        ),
+    }
+}
+
 /// SQL JSONB object for one row `a` of `vulnerability_acceptances`.
 pub const ACCEPTANCE_OBJECT_SQL: &str = concat!(
     "jsonb_build_object(
@@ -228,9 +268,11 @@ pub const FALSE_POSITIVE_OBJECT_SQL: &str = concat!(
     )"
 );
 
-/// SELECT projection for `VulnerabilityRow` over `vulnerabilities v`.
-pub fn vulnerability_fields(window_param: &str) -> String {
+/// SELECT projection for `VulnerabilityRow` over `vulnerabilities v`, for `reader` bound at
+/// `member_param`.
+pub fn vulnerability_fields(window_param: &str, reader: Reader, member_param: &str) -> String {
     let timeliness = timeliness_sql(window_param);
+    let closure_document_visible = closure_document_visible_sql(reader, member_param);
     format!(
         concat!(
             "v.id::text AS id,
@@ -265,9 +307,11 @@ pub fn vulnerability_fields(window_param: &str) -> String {
             " AS closed_by,
              v.closure_evidence_note,
              v.closure_evidence_reference,
-             v.closure_evidence_document_id::text AS closure_evidence_document_id,
+             CASE WHEN {closure_document_visible}
+                  THEN v.closure_evidence_document_id::text END AS closure_evidence_document_id,
              (SELECT doc.title FROM evidence_documents doc
-              WHERE (doc.workspace_id, doc.id) = (v.workspace_id, v.closure_evidence_document_id)) AS closure_evidence_document_title,
+              WHERE (doc.workspace_id, doc.id) = (v.workspace_id, v.closure_evidence_document_id)
+                AND {closure_document_visible}) AS closure_evidence_document_title,
              v.closure_scan_batch_id::text AS closure_scan_batch_id,
              v.references_json,
              v.scanner_name,
@@ -293,6 +337,7 @@ pub fn vulnerability_fields(window_param: &str) -> String {
         ),
         effective_status = EFFECTIVE_STATUS_SQL,
         timeliness = timeliness,
+        closure_document_visible = closure_document_visible,
         acceptance_obj = ACCEPTANCE_OBJECT_SQL,
         acceptance_expired = ACCEPTANCE_EXPIRED_SQL,
         fp_obj = FALSE_POSITIVE_OBJECT_SQL,
@@ -431,12 +476,8 @@ impl VulnerabilityRow {
             closure_evidence_reference: self
                 .closure_evidence_reference
                 .filter(|_| reads_closure_evidence),
-            closure_evidence_document_id: self
-                .closure_evidence_document_id
-                .filter(|_| reads_closure_evidence),
-            closure_evidence_document_title: self
-                .closure_evidence_document_title
-                .filter(|_| reads_closure_evidence),
+            closure_evidence_document_id: self.closure_evidence_document_id,
+            closure_evidence_document_title: self.closure_evidence_document_title,
             closure_scan_batch_id: self.closure_scan_batch_id,
             references: self.references_json,
             scanner_name: self.scanner_name,
@@ -558,7 +599,7 @@ pub async fn load_vulnerabilities(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let fields = vulnerability_fields("$3");
+    let fields = vulnerability_fields("$3", Reader::Operator, "NULL");
     let rows = sqlx::query_as::<_, VulnerabilityRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM vulnerabilities v
@@ -591,7 +632,7 @@ pub async fn load_vulnerability(
     id: i64,
     due_soon: Option<i32>,
 ) -> Result<Vulnerability, AppError> {
-    let fields = vulnerability_fields("$4");
+    let fields = vulnerability_fields("$4", reader, "$3");
     let visible = reader.visible_sql("$3");
     let row = sqlx::query_as::<_, VulnerabilityRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
@@ -638,10 +679,16 @@ pub async fn require_readable_vulnerability(
     Ok(())
 }
 
-/// Loads one page of a vulnerability's history older than `before`, newest first, with the next cursor.
+/// History entries that name the audit engagement a vulnerability was selected for or taken from.
+const SELECTION_HISTORY_KINDS: [&str; 2] = ["reviewer_selected", "reviewer_unselected"];
+
+/// Loads one page of a vulnerability's history older than `before`, newest first, with the next
+/// cursor. Only program management reads which engagements selected it: an audit team finds its own
+/// under the reviewer selections.
 pub async fn load_history_page(
     connection: &mut PgConnection,
     workspace_id: &str,
+    reader: Reader,
     vulnerability_id: i64,
     before: Option<i64>,
 ) -> Result<(Vec<VulnerabilityHistoryEntry>, Option<String>), AppError> {
@@ -653,6 +700,7 @@ pub async fn load_history_page(
          WHERE h.workspace_id = $1
            AND h.vulnerability_id = $2
            AND ($3::bigint IS NULL OR h.id < $3)
+           AND ($5 OR h.kind <> ALL($6))
          ORDER BY h.id DESC
          LIMIT $4"
     ))
@@ -660,6 +708,8 @@ pub async fn load_history_page(
     .bind(vulnerability_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(reader == Reader::Operator)
+    .bind(SELECTION_HISTORY_KINDS)
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -719,7 +769,7 @@ pub async fn load_detail(
         .collect();
 
     let (mut history, history_next_before) =
-        load_history_page(&mut *connection, &member.workspace_id, id, None).await?;
+        load_history_page(&mut *connection, &member.workspace_id, reader, id, None).await?;
 
     // Reviewers see only their own active open audit engagements, never other engagements' titles.
     let mut reviewer_selections =
@@ -767,6 +817,57 @@ pub async fn load_detail(
         history,
         history_next_before,
         reviewer_selections,
+    })
+}
+
+/// A vulnerability with its acceptances, false-positive proposals and whole history, as an audit
+/// handoff package carries it. People are named without their membership status.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VulnerabilityForHandoff {
+    pub vulnerability: Vulnerability,
+    pub acceptances: Vec<VulnerabilityAcceptance>,
+    pub false_positive_proposals: Vec<FalsePositiveProposal>,
+    pub history: Vec<VulnerabilityHistoryEntry>,
+}
+
+/// Reads vulnerability `id` for a handoff package. The caller has checked that the engagement
+/// selects it, and clears the closure document unless the package carries it. The engagements that
+/// select it are left out, in the history too.
+pub async fn for_handoff(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<VulnerabilityForHandoff, AppError> {
+    let detail = load_detail(connection, member, Reader::Operator, id, None).await?;
+    let mut vulnerability = detail.vulnerability;
+    vulnerability.owner_active = None;
+    let mut acceptances = detail.acceptances;
+    let mut false_positive_proposals = detail.false_positive_proposals;
+    let mut history = detail.history;
+    let mut next = detail.history_next_before;
+    while let Some(before) = next {
+        let (page, older) = load_history_page(
+            connection,
+            &member.workspace_id,
+            Reader::Operator,
+            id,
+            Some(positive_id(&before)?),
+        )
+        .await?;
+        history.extend(page);
+        next = older;
+    }
+    history.retain(|entry| !SELECTION_HISTORY_KINDS.contains(&entry.kind.as_str()));
+    people::as_seen_by(access::Role::Reviewer, [&mut vulnerability]);
+    people::as_seen_by(access::Role::Reviewer, &mut acceptances);
+    people::as_seen_by(access::Role::Reviewer, &mut false_positive_proposals);
+    people::as_seen_by(access::Role::Reviewer, &mut history);
+    Ok(VulnerabilityForHandoff {
+        vulnerability,
+        acceptances,
+        false_positive_proposals,
+        history,
     })
 }
 

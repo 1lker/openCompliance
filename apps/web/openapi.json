@@ -52940,7 +52940,7 @@
             }
           },
           "403": {
-            "description": "Access denied, or an approver who made the latest edit to a record of the register without singleOperator (independent_approver_required); or the route does not admit the member's role",
+            "description": "Access denied, or an approver who wrote or edited a record of the register without singleOperator (independent_approver_required); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -109393,7 +109393,7 @@
           },
           "singleOperator": {
             "type": "boolean",
-            "description": "Required when you made the latest edit to a record the register holds (`editedByYou`);\nrejected when the approver is independent."
+            "description": "Required when you wrote or edited a record the register holds (`editedByYou`);\nrejected when the approver is independent."
           },
           "workspaceId": {
             "type": "string"
@@ -111045,7 +111045,7 @@
           },
           "policyReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Latest policy revisions not yet reviewed."
+            "description": "Latest revisions not yet reviewed of policies that are not retired."
           },
           "scopeEvidenceGaps": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -122472,6 +122472,7 @@
           "pagination_gap",
           "rate_limit",
           "source_unavailable",
+          "credential_refused",
           "out_of_licence",
           "unconfirmed_roster",
           "setting_not_set",
@@ -150973,6 +150974,13 @@
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
           },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffRecord"
+            },
+            "description": "Selected vendors, incidents, change records and vulnerabilities as they stood when the\npackage was exported, each with the package path of its JSON file."
+          },
           "redactions": {
             "type": "array",
             "items": {
@@ -151437,7 +151445,11 @@
           "auditTeam",
           "populations",
           "populationSamples",
-          "requests"
+          "requests",
+          "vendors",
+          "incidents",
+          "changes",
+          "vulnerabilities"
         ],
         "properties": {
           "applicabilityStatement": {
@@ -151446,6 +151458,11 @@
             "minimum": 0
           },
           "auditTeam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "changes": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -151481,6 +151498,11 @@
             "minimum": 0
           },
           "governanceRecords": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "incidents": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -151562,8 +151584,58 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "vendors": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "vulnerabilities": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
+      },
+      "HandoffRecord": {
+        "type": "object",
+        "description": "A selected record and the package file that holds it.",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "digest",
+          "file"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of the record's file."
+          },
+          "file": {
+            "type": "string",
+            "description": "Path of the record's JSON file inside the package."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HandoffRecordKind"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "HandoffRecordKind": {
+        "type": "string",
+        "description": "The kind of a record the package carries as a file of its own.",
+        "enum": [
+          "vendor",
+          "incident",
+          "change",
+          "vulnerability"
+        ]
       },
       "HandoffRedactionEntry": {
         "type": "object",
@@ -152788,9 +152860,14 @@
           "event",
           "title",
           "linkPath",
-          "createdAt"
+          "createdAt",
+          "accessEnded"
         ],
         "properties": {
+          "accessEnded": {
+            "type": "boolean",
+            "description": "The member may no longer open the record: the title is empty and the link is the inbox itself."
+          },
           "category": {
             "type": "string"
           },
@@ -156331,7 +156408,7 @@
           },
           "singleOperator": {
             "type": "boolean",
-            "description": "The approver recorded the current revision of a record the approval froze, so no\nindependent approver signed the register off."
+            "description": "The approver wrote or edited a record the approval froze, so no independent approver signed\nthe register off."
           }
         }
       },
@@ -156397,7 +156474,7 @@
           },
           "editedByYou": {
             "type": "boolean",
-            "description": "You recorded the current revision of a record the register holds, so you made its latest\nedit: your approval then needs `singleOperator`."
+            "description": "You recorded the current revision of a record the register holds, or one since the latest\napproval: your approval then needs `singleOperator`."
           },
           "kind": {
             "$ref": "#/components/schemas/IsmsRegisterKind"
@@ -171049,11 +171126,7 @@
         "type": "string",
         "description": "A kind of record an engagement can select and a handoff package does not carry.",
         "enum": [
-          "vendors",
           "dataSubjectRequests",
-          "incidents",
-          "changes",
-          "vulnerabilities",
           "processingRecords",
           "impactAssessments",
           "transferAssessments",

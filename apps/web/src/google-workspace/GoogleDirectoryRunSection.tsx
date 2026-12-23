@@ -82,6 +82,7 @@ export const COVERAGE_REASONS: Record<GoogleAdminCoverageReason, string> = {
   get pagination_gap() { return connectorText("providers.googleWorkspace.notEveryPageOfRoleAssignmentsCouldBe"); },
   get rate_limit() { return connectorText("providers.googleWorkspace.googleLimitedRequestsSoTheCollectionStopped"); },
   get source_unavailable() { return connectorText("providers.googleWorkspace.googleDirectoryCouldNotBeReachedOrAn"); },
+  get credential_refused() { return connectorText("connectors.savedCredentialRefused"); },
   get out_of_licence() { return connectorText("providers.googleWorkspace.theGoogleWorkspaceEditionDoesNotAllowThis"); },
   get unconfirmed_roster() { return connectorText("providers.googleWorkspace.anAdministratorDifferenceIsNotYetAcceptedOr"); },
   get setting_not_set() { return connectorText("providers.googleWorkspace.aRequiredTestSettingIsNotSet"); },

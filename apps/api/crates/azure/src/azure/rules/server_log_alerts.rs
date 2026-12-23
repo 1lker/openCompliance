@@ -2392,7 +2392,7 @@ mod tests {
                 .contains(&CoverageReason::RateLimit)
         );
 
-        // Expired credential on networkInterfaces -> SourceUnavailable (NEVER MissingPermission!)
+        // Expired credential on networkInterfaces -> CredentialRefused (NEVER MissingPermission!)
         let mut snap_401 = compliant_snapshot();
         snap_401.network_interfaces.gap = Some(SourceError::CredentialExpired);
         let check_401 = run_check(&snap_401, &settings);
@@ -2402,7 +2402,7 @@ mod tests {
                 .collection()
                 .coverage
                 .reasons()
-                .contains(&CoverageReason::SourceUnavailable)
+                .contains(&CoverageReason::CredentialRefused)
         );
         assert!(
             !check_401

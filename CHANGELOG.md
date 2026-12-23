@@ -7,10 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- A person in People has their own page, opened with "Open full record" in the side panel. It says which policies and
-  trainings they still owe and which accounts the newest access review of each system lists for them, also after they
-  left, and shows a new hire's onboarding steps. It says so when their accounts are not known. Scripts can read the
-  same with `GET /api/program/people/{id}`.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -120,6 +116,33 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   else saved the same part keeps what was typed and shows both values. Scripts that change it with
   `PUT /api/trust-center/settings` must send the settings' `updatedAt` as `expectedUpdatedAt`, or `null` when they were
   never saved.
+- When the saved key or token of a source no longer works, the test result, the evidence record and the connector's
+  page say so and ask for a current one. They used to say that the source could not be reached. In `/api` answers this
+  is the new coverage reason `credential_refused`; results recorded before keep `source_unavailable`.
+- A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
+  link, instead of one mail per policy.
+- An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
+  edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
+  stays possible.
+- A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
+  export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
+- An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
+  longer lists selections for audits, and the document that proves a closure shows once their audit selects it.
+- The audit handoff package now holds the vendors, incidents, change records and vulnerabilities selected for the
+  audit, one signed file each under `records/`, with no more than the audit team reads in the app. Data subject
+  requests stay out, and the package says how many were selected. Packages exported earlier stay valid, and an
+  earlier verifier reads the new ones.
+- A member is told when they become the owner of a control, a risk, a vendor, a vulnerability or an incident they can
+  open, and when an incident's follow-up, a corrective action or an action of a management review is given to them.
+- A check that could not be decided is no longer announced as failed: it has a notice of its own, which says that
+  the evidence was insufficient and opens those checks. Program managers are told when the lead auditor completes
+  an audit. Upgrade applies migration `0603_audit_completed_notice`.
+- An inbox item about a record the member can no longer open says that access ended instead of naming the record. A
+  digest that is sent late, after retries, checks each update again and only counts the work that was due.
+- A person in People has their own page, opened with "Open full record" in the side panel. It says which policies and
+  trainings they still owe and which accounts the newest access review of each system lists for them, also after they
+  left, and shows a new hire's onboarding steps. It says so when their accounts are not known. Scripts can read the
+  same with `GET /api/program/people/{id}`.
 
 ## 0.2.0 (2026-12-23)
 

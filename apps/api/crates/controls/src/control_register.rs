@@ -1151,7 +1151,7 @@ async fn insert_control(
         .evidence
         .require_assignee(&mut *connection, &member.workspace_id)
         .await?;
-    sqlx::query_scalar::<_, i64>(
+    let created = sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_controls
             (workspace_id, title, objective, scope, owner_member_id, applicability,
              applicability_rationale, next_review_on, created_by_member_id, request_id,
@@ -1176,9 +1176,15 @@ async fn insert_control(
     .bind(definition.evidence.assignee())
     .bind(definition.evidence.automated_rule())
     .bind(review_interval_months)
-    .fetch_optional(connection)
+    .fetch_optional(&mut *connection)
     .await
-    .map_err(errors::database_input)
+    .map_err(errors::database_input)?;
+    if let Some(id) = created {
+        revisions::tell_owner(connection, member, id, definition)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
+    Ok(created)
 }
 
 pub(crate) enum ControlActivity {
