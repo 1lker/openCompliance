@@ -9,7 +9,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use crate::{access::Member, capabilities::Capability, notification_events::NotificationCategory};
+use crate::{
+    access::Member, capabilities::Capability,
+    control_register::evidence_requests::roles::ASSIGNEES,
+    notification_events::NotificationCategory, route_guard::READ_CHECKS_OR_APPROVE,
+};
 
 /// How events of one kind reach a member.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -115,9 +119,20 @@ pub fn eligible(category: NotificationCategory, member: &Member) -> bool {
     match category {
         C::Assignments => !member.is_reviewer(),
         C::DueReminders | C::WorkDigest => true,
-        C::Approvals => holds(Capability::Approval) || holds(Capability::ProgramManagement),
+        // The decision on submitted evidence reaches whoever submitted it, participants too.
+        C::Approvals => {
+            ASSIGNEES.admits(member)
+                || holds(Capability::Approval)
+                || holds(Capability::ProgramManagement)
+        }
         C::AuditorFollowUps => member.is_reviewer() || holds(Capability::ProgramManagement),
-        C::FailedChecks | C::ConnectorHealth => {
+        // An administrator alone cannot open checks.
+        C::FailedChecks => {
+            holds(Capability::ProgramManagement)
+                || (holds(Capability::WorkspaceAdministration)
+                    && READ_CHECKS_OR_APPROVE.admits(member))
+        }
+        C::ConnectorHealth => {
             holds(Capability::ProgramManagement) || holds(Capability::WorkspaceAdministration)
         }
         C::EngagementAccess => member.is_reviewer(),
@@ -465,7 +480,7 @@ mod tests {
             .into_iter()
             .filter(|category| eligible(*category, &Member::new("w", "m", Role::Participant, &[])))
             .collect();
-        assert_eq!(participant, [C::Assignments, C::DueReminders]);
+        assert_eq!(participant, [C::Assignments, C::Approvals, C::DueReminders]);
         let contributor: Vec<_> = CHOOSABLE
             .into_iter()
             .filter(|category| {
@@ -475,7 +490,7 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(contributor, [C::Assignments, C::DueReminders]);
+        assert_eq!(contributor, [C::Assignments, C::Approvals, C::DueReminders]);
         let manager: Vec<_> = CHOOSABLE
             .into_iter()
             .filter(|category| {
@@ -488,5 +503,16 @@ mod tests {
         assert!(manager.contains(&C::FailedChecks));
         assert!(manager.contains(&C::AuditorFollowUps));
         assert!(!manager.contains(&C::EngagementAccess));
+        let administrator = |presets: &[Preset]| {
+            eligible(
+                C::FailedChecks,
+                &Member::new("w", "m", Role::Operator, presets),
+            )
+        };
+        assert!(!administrator(&[Preset::Administrator]));
+        assert!(administrator(&[
+            Preset::Administrator,
+            Preset::ControlOwner
+        ]));
     }
 }

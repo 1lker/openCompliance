@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { controlEventLabels, dueDateChanged } from "../activity/controlEventLabels";
+import { actionLabel } from "../activity/eventLabels";
 import { DEFAULT_ACTIVITY_FILTERS } from "../activity/filters";
 import { ActivityScopeError, listActivity, policyEventLabels, type ActivityEvent } from "../activity/transport";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -57,7 +58,9 @@ function actorOf(event: ActivityEvent) {
 
 function ActionCell({ event }: { event: ActivityEvent }) {
   const { t } = useTranslation("controls-frameworks");
-  const label = eventLabels.get(event.kind)?.() ?? policyEventLabels.get(event.kind) ?? t("recordedActivity");
+  const label = event.unreadableKind !== null
+    ? actionLabel(event)
+    : eventLabels.get(event.kind)?.() ?? policyEventLabels.get(event.kind) ?? t("recordedActivity");
   const parts: string[] = [];
   if (event.controlRevision !== null) parts.push(t("revisionNumber", { value: event.controlRevision }));
   if (event.policyTitle !== null) {

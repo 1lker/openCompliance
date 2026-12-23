@@ -104385,7 +104385,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ActivityTrustCenterDocumentUpdate",
-                "description": "What changed in an in-place `trust_center_document_updated` event (title, summary, or version)."
+                "description": "What changed in an in-place `trust_center_document_updated` event (title, summary, version, or access)."
               },
               {
                 "type": "null"
@@ -104717,7 +104717,7 @@
             "items": {
               "$ref": "#/components/schemas/TrustCenterDocumentChangedField"
             },
-            "description": "Which fields changed in the in-place update (`title`, `summary`, or `version`)."
+            "description": "Which fields changed in the in-place update (`title`, `summary`, `version`, or `access`)."
           },
           "previousDocumentVersion": {
             "type": [
@@ -211466,7 +211466,8 @@
         "enum": [
           "title",
           "summary",
-          "version"
+          "version",
+          "access"
         ]
       },
       "TrustCenterDocumentResponse": {
