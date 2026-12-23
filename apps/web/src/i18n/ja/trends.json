@@ -23,10 +23,12 @@
     "noResult": "結果なし"
   },
   "outcome": {
+    "lead_one": "{{period}} の期間に、{{value}} 件中 {{failed}} 件のテストが不合格でした。",
     "lead_other": "{{period}} の期間に、{{value}} 件中 {{failed}} 件のテストが不合格でした。",
     "fewer": "{{period}} の期間より {{value}} 件少なくなっています。",
     "more": "{{period}} の期間より {{value}} 件多くなっています。",
     "same": "{{period}} の期間と同じ件数です。",
+    "noResult_one": "ほかに {{value}} 件のテストは結果がありませんでした。",
     "noResult_other": "ほかに {{value}} 件のテストは結果がありませんでした。"
   },
   "tests": {
