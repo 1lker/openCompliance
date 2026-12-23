@@ -519,6 +519,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An access review reads more account lists: a CSV may separate columns with semicolons or tabs, call the account
   "Email" or "Username", and hold other columns, which are left out. A refused file says what is wrong and in which
   row, and the form offers a sample file. Your own account in a review says who decides on it.
+- More people can open Home at the same time. The server opens up to 20 database connections instead of 5 (fewer on a
+  small server: 10 with 2 cores and 2 GB), and a request that still gets none after about 8 seconds answers `503
+  server_busy` instead of `500 access_unavailable`. In a large workspace that can still happen when many people open
+  Home at the same moment. A database that admits fewer than 40 connections gets half of them used, and never fewer
+  than 5. If other applications share your database, set `OPEN_COMPLIANCE_DATABASE_MAX_CONNECTIONS` ([Database
+  connections](docs/self-hosting.md#database-connections)).
 
 ## 0.2.0 (2026-12-23)
 
