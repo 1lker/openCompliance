@@ -317,6 +317,7 @@
   "engagementAccessRevoked": "Çalışmaya erişim iptal edildi",
   "exportRestrictionsUpdated": "Dışa aktarma kısıtlamaları güncellendi",
   "withdrawValue": "\"{{value}}\" geri çekilsin mi?",
+  "withdrawRequestNotice": "Kuruluş artık yanıt veremez ve talep yeniden açılamaz. Yeni bir talep oluşturabilirsiniz.",
   "withdrawAccess": "Erişim geri çekilsin mi?",
   "withdrawAccess2": "Erişimi geri çek",
   "explainWhyReviewerAccessIsBeingWithdrawn": "Denetçi erişimini neden geri çektiğinizi açıklayın",

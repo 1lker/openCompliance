@@ -116,7 +116,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/external-findings",
             route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Tester])),
+                Members(external_findings::FINDING_READERS),
                 external_findings::list,
             )
             .post(Members(MANAGE_PROGRAM), external_findings::create)
@@ -140,7 +140,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/external-findings/{id}",
             route_guard::get(
-                Members(MANAGE_PROGRAM.or(&[Role::Tester])),
+                Members(external_findings::FINDING_READERS),
                 external_findings::read,
             )
             .put(Members(MANAGE_PROGRAM), external_findings::update)

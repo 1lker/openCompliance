@@ -317,6 +317,7 @@
   "engagementAccessRevoked": "Accès à la mission révoqué",
   "exportRestrictionsUpdated": "Restrictions d’export mises à jour",
   "withdrawValue": "Retirer « {{value}} » ?",
+  "withdrawRequestNotice": "L’organisation ne pourra plus y répondre et la demande ne pourra pas être rouverte. Vous pouvez en faire une nouvelle.",
   "withdrawAccess": "Retirer l’accès ?",
   "withdrawAccess2": "Retirer l’accès",
   "explainWhyReviewerAccessIsBeingWithdrawn": "Expliquez le retrait de l’accès de l’examinateur",

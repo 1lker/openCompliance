@@ -47,6 +47,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   an earlier revision, a deleted file, or a retired item or control. Scripts can read the same with
   `GET /api/documents/{id}/uses`.
 - Home, My work, Controls and Frameworks load much faster in a workspace with many test results.
+- An audit request asks before it is withdrawn, and an auditor can no longer ask for something by a date that has
+  passed, alone or in an imported list.
+- Well-known public mail services such as gmail.com can no longer be added to **Approve on arrival** in the Trust
+  Center. One saved before keeps working, and the page marks it.
+- Choosing another file changes a title that came from the first one, and recovery codes no longer break inside a code.
+- Members who manage the program are told when a visitor asks for documents of the Trust Center, and a tester is told
+  when a finding is assigned to them. The notice about a visitor repeats nothing the visitor wrote, and requests that
+  follow it within an hour arrive together.
 
 ## 0.2.0 (2026-12-23)
 

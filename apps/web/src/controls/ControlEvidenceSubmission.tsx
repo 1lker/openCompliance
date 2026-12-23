@@ -15,6 +15,7 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
+import { useFileTitle } from "./fileTitle";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useServerError } from "../ui/feedback";
@@ -91,6 +92,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
   const [method, setMethod] = useState<Method>("file");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
+  const titleForFile = useFileTitle();
   const [classification, setClassification] = useState<Classification>(OPENING_CLASSIFICATION);
   const [reference, setReference] = useState("");
   const [digest, setDigest] = useState("");
@@ -181,8 +183,8 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
             <FileInput label={t("file")} value={file} isDisabled={busy} status={status("file")}
               onChange={(next) => {
                 const chosen = Array.isArray(next) ? next[0] ?? null : next;
+                setTitle(titleForFile(title, chosen));
                 setFile(chosen);
-                if (chosen && !title.trim()) setTitle(chosen.name.replace(/\.[^.]+$/, ""));
               }} />
           )}
           <TextInput label={t("evidenceTitle")} value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />

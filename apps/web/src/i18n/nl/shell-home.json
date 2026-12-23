@@ -810,6 +810,8 @@
     "searchLoaded": "Geladen meldingen zoeken",
     "searchLoadedPlaceholder": "Meldingen zoeken",
     "trustQuestionnaire": "Nieuwe beveiligingsvragenlijst uit het Trust Center",
+    "trustAccess_one": "Nieuw toegangsverzoek in het Trust Center",
+    "trustAccess_other": "{{value}} nieuwe toegangsverzoeken in het Trust Center",
     "new": "Nieuw",
     "couldNotMarkTheNotificationAs": "Kan de melding niet als gelezen markeren. Probeer het opnieuw.",
     "hideChecks": "Controles verbergen",

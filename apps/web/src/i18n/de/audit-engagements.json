@@ -317,6 +317,7 @@
   "engagementAccessRevoked": "Zugriff auf Auditauftrag widerrufen",
   "exportRestrictionsUpdated": "Exportbeschränkungen aktualisiert",
   "withdrawValue": "„{{value}}“ zurückziehen?",
+  "withdrawRequestNotice": "Die Organisation kann sie nicht mehr beantworten, und sie lässt sich nicht wieder öffnen. Sie können erneut anfragen.",
   "withdrawAccess": "Zugriff entziehen?",
   "withdrawAccess2": "Zugriff entziehen",
   "explainWhyReviewerAccessIsBeingWithdrawn": "Begründen Sie den Entzug des Prüferzugriffs",

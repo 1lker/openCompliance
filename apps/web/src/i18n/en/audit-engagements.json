@@ -317,6 +317,7 @@
   "engagementAccessRevoked": "Engagement access revoked",
   "exportRestrictionsUpdated": "Export restrictions updated",
   "withdrawValue": "Withdraw \"{{value}}\"?",
+  "withdrawRequestNotice": "The organization can no longer answer it, and it cannot be reopened. You can ask again.",
   "withdrawAccess": "Withdraw access?",
   "withdrawAccess2": "Withdraw access",
   "explainWhyReviewerAccessIsBeingWithdrawn": "Explain why reviewer access is being withdrawn",

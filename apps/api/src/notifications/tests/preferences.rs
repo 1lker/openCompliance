@@ -2,9 +2,11 @@
 //! role defaults, workspace defaults, the digest, and the delivery log's record of the choice.
 
 use axum::http::{Method, StatusCode};
+use open_compliance_core::notices::{self, Approvers, Change};
 use open_compliance_core::notification_events::{
     self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
 };
+use open_compliance_core::route_guard::MANAGE_PROGRAM;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -169,6 +171,8 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
             (own_change.as_str(), "A decision was recorded on Rotate keys"),
             ("/changes/7", "A decision was recorded on Open the firewall"),
             ("/somewhere-new/7", "You were assigned Salary review"),
+            ("/audits/findings?finding=7", "You were assigned Exposed admin panel"),
+            ("/trust-center?section=access", "New access request in the Trust Center"),
             ("/vulnerabilities/7", "Your approval is asked for Log4j"),
             ("/my-work?peek=evidence_request%3A7%3A7", "You were assigned Backup proof"),
             ("/my-work", "You were assigned 2 items"),
@@ -243,7 +247,7 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         assert!(messages[0].contains("A decision was recorded on Rotate keys"));
         for left_out in [
             "A check failed", "Log4j", "Backup proof", "Open the firewall", "Salary review",
-            "Heartbleed",
+            "Heartbleed", "Exposed admin panel", "access request",
         ] {
             assert!(!messages[0].contains(left_out), "{messages:?}");
         }
@@ -279,8 +283,61 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
             .await
             .unwrap();
         }
+        // Those who decide on access hear of a visitor's request, and a tester of a finding of theirs only.
+        notices::approval_asked(
+            &mut connection,
+            Change {
+                workspace: &workspace,
+                actor: None,
+                kind: notification_events::ACCESS_REQUEST_TARGET,
+                id: "request-1",
+                title: "Trust Center access request",
+                link: "/trust-center?section=access",
+            },
+            NotificationEventKind::ApprovalRequested,
+            "new",
+            Approvers::All(MANAGE_PROGRAM),
+            &[],
+        )
+        .await
+        .unwrap();
         drop(connection);
+        for tester in ["tess", "tom"] {
+            member(&pool, &workspace, tester, Role::Tester, None).await;
+        }
+        let finding = json!({
+            "workspaceId": workspace, "memberId": "priya", "requestId": "finding-1",
+            "title": "Exposed admin panel", "scope": "Authorized test scope",
+            "testerMemberId": "tess", "remediationOwnerMemberId": "priya",
+        });
+        let (status, body) =
+            call(&app, "/api/external-findings", Some(&priya_cookie), Some(finding)).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        sqlx::query(
+            "INSERT INTO notification_events
+                 (workspace_id, event_kind, category, dedupe_key, target_kind, target_id, target_title,
+                  link_path, recipient_scope)
+             SELECT workspace_id, event_kind, category, 'other-tester', target_kind, target_id,
+                    target_title, link_path, '{\"kind\": \"members\", \"ids\": [\"tom\"]}'
+             FROM notification_events WHERE workspace_id = $1 AND target_kind = 'external_finding'",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
         worker::run_once(&state, &config).await.unwrap();
+        let findings: Vec<(String, String)> = sqlx::query_as(
+            "SELECT recipient_member_id, title FROM in_app_notifications
+             WHERE workspace_id = $1 AND target_kind = 'external_finding'",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            findings,
+            [("tess".into(), "You were assigned Exposed admin panel".into())]
+        );
         let told: Vec<String> = sqlx::query_scalar(
             "SELECT title FROM in_app_notifications
              WHERE workspace_id = $1 AND recipient_member_id = 'priya'
@@ -293,6 +350,7 @@ async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest(
         assert_eq!(
             told,
             [
+                "New access request in the Trust Center",
                 "Your approval is asked for added",
                 "Your approval is asked for retried"
             ]

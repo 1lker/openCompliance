@@ -62,6 +62,8 @@
     "days": "Geldigheidsduur van de link in dagen",
     "invalidExempt": "Voer adressen of volledige domeinen in, zoals legal@example.com of example.com. Controleer {{invalid}}.",
     "invalidDomains": "Voer volledige domeinen in, zoals example.com. Controleer {{invalid}}.",
+    "publicDomains": "Iedereen kan een adres aanmaken bij {{domains}}. Voer de eigen domeinen van uw klanten in.",
+    "publicApproved": "Iedereen kan een adres aanmaken bij {{domains}} en zo worden goedgekeurd. Verwijder de vermelding om zelf te beslissen.",
     "required": "Voer de overeenkomst in die bezoekers moeten accepteren.",
     "edit": "Toegang tot afgeschermde documenten bewerken",
     "terms": "Geldt voor nieuwe goedkeuringen. Voor goedgekeurde links blijven de oorspronkelijke voorwaarden gelden.",

@@ -851,6 +851,27 @@ pub async fn list(
     }))
 }
 
+/// Refuses a day that has passed when the audit team asks for something by it. An operator also
+/// records requests that arrived another way, whose day may have passed.
+async fn require_date_to_come(
+    connection: &mut PgConnection,
+    member: &Member,
+    due_on: Option<NaiveDate>,
+) -> Result<(), AppError> {
+    let Some(due_on) = due_on.filter(|_| member.is_reviewer()) else {
+        return Ok(());
+    };
+    let today: NaiveDate =
+        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
+            .fetch_one(connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if due_on < today {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 #[utoipa::path(
     post, path = "/api/audit-engagements/{id}/requests", operation_id = "createAuditEngagementRequest",
     params(("id" = String, Path, description = "Audit engagement ID")), request_body = NewAuditRequest,
@@ -884,6 +905,7 @@ pub async fn create(
     };
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
+    require_date_to_come(&mut tx, &member, input.auditor_due_on).await?;
     if let Some(control) = control_id {
         let pinned: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM audit_engagement_controls
@@ -1021,6 +1043,8 @@ pub async fn import(
         .filter(|index| !known.contains(&keys[*index]))
         .collect();
     let adding = i64::try_from(fresh.len()).unwrap_or(i64::MAX);
+    let earliest = fresh.iter().filter_map(|index| dues[*index]).min();
+    require_date_to_come(&mut tx, &member, earliest).await?;
     let last = require_room(&mut tx, &member, &engagement, adding).await?;
     for (offset, index) in fresh.iter().enumerate() {
         let number = last + 1 + i32::try_from(offset).unwrap_or(i32::MAX - last - 1);

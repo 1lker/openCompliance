@@ -19,7 +19,9 @@ use super::{
 };
 use crate::{
     access::{DEMO_WORKSPACE, Member},
-    notification_events::{NotificationCategory, NotificationEventKind, RecipientScope},
+    notification_events::{
+        ACCESS_REQUEST_TARGET, NotificationCategory, NotificationEventKind, RecipientScope,
+    },
 };
 
 /// Events handled per call.
@@ -350,6 +352,13 @@ fn message_for(
             names,
             count.saturating_sub(BATCH_ITEMS_LISTED) as i64,
         )
+    } else if kind == K::ApprovalRequested && first.target_kind == ACCESS_REQUEST_TARGET {
+        let headline = if count == 1 {
+            "New access request in the Trust Center".to_owned()
+        } else {
+            format!("{count} new access requests in the Trust Center")
+        };
+        (headline, first.link_path.clone(), Vec::new(), 0)
     } else if matches!(kind, K::ApprovalRequested | K::PolicyApprovalRequested) && count > 1 {
         let names = events
             .iter()
