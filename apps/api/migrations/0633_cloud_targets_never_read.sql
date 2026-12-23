@@ -6,7 +6,7 @@
 -- What a cloud connector is to read, and since when: the settings name it, or a walk of the Google
 -- Cloud organization found it. The server fills it with every run, and when it starts from settings that
 -- name the targets. Each time it was to be read has a row of its own, so that a past day keeps what it
--- said. `removed_at` is the time of the first settings or walk that no longer name it, `absent_at` of the
+-- said of one no run had read. `removed_at` is the time of the first settings or walk that no longer name it, `absent_at` of the
 -- newest.
 CREATE TABLE connector_read_targets (
     workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,

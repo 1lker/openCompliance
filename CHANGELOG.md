@@ -468,7 +468,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A test on Azure or Google Cloud reads "Insufficient evidence" while a subscription or project the connector is to read
   was never read, instead of "Passed" on the strength of the others, as for a selected repository. Of a Google
   Cloud organization these are the projects its last complete read found, and any found since, also when the run stopped
-  before it came to one. Passed tests, control figures, framework progress and past days in Trends can drop.
+  before it came to one. Passed tests, control figures and framework progress can drop until the next
+  run reads it.
   Upgrade applies migration `0633_cloud_targets_never_read`.
 
 ## 0.2.0 (2026-12-23)

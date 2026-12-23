@@ -1308,7 +1308,7 @@ async fn compute(
          CROSS JOIN LATERAL connector_known_targets($1, asked.provider) known
          LEFT JOIN LATERAL connector_chosen_targets($1, asked.provider) chosen USING (target_id)
          UNION ALL
-         -- A past day keeps what it said of a subscription or project that was taken off since.
+         -- A past day keeps what it said of a never read subscription or project taken off since.
          SELECT provider, target_id, since, removed_at FROM connector_read_targets
          WHERE workspace_id = $1 AND removed_at IS NOT NULL",
     )

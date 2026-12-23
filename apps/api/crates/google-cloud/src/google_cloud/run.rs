@@ -206,10 +206,12 @@ async fn record_unread(
     let recorded = sqlx::query_as::<_, (String, String)>(
         "SELECT DISTINCT ON (target_id) target_id, COALESCE(target_name, target_id)
          FROM (
-             SELECT target_id, target_name FROM connector_check_records
-             WHERE workspace_id = $1 AND provider = $2
+             SELECT record.target_id, record.target_name, checks.checked_at
+             FROM connector_check_records record
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE record.workspace_id = $1 AND record.provider = $2
              UNION ALL
-             SELECT target_id, NULL FROM connector_known_targets($1, $2)
+             SELECT target_id, NULL, NULL FROM connector_known_targets($1, $2)
          ) project
          WHERE NOT (target_id = ANY($3))
            AND NOT EXISTS (
@@ -217,7 +219,7 @@ async fn record_unread(
                WHERE (known.workspace_id, known.provider, known.repository_id)
                      = ($1, $2, project.target_id)
                  AND known.returned_at IS NULL)
-         ORDER BY target_id, target_name NULLS LAST",
+         ORDER BY target_id, checked_at DESC NULLS LAST",
     )
     .bind(workspace)
     .bind(Provider::GoogleCloud.as_str())
