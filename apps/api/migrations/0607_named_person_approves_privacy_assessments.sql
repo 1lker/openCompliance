@@ -1,10 +1,11 @@
 -- The person named as approver of a DPIA, a transfer assessment or a DPIA screening approves it from
 -- their own account. A version that waits for them carries no decision; approving it adds a version
--- recorded by the approver, which keeps who submitted it.
+-- recorded by the approver, which keeps who submitted it and when.
 
 ALTER TABLE processing_activity_dpias
     ADD COLUMN awaiting_approval boolean NOT NULL DEFAULT false,
     ADD COLUMN submitted_by_member_id text,
+    ADD COLUMN submitted_at timestamptz CHECK ((submitted_at IS NULL) = (submitted_by_member_id IS NULL)),
     ADD CONSTRAINT dpia_awaits_decision CHECK (
         NOT awaiting_approval OR (decision IS NULL AND assessment->>'approverId' IS NOT NULL)),
     DROP CONSTRAINT processing_activity_dpias_approver_check;
@@ -12,12 +13,14 @@ ALTER TABLE processing_activity_dpias
 ALTER TABLE vendor_transfer_assessments
     ADD COLUMN awaiting_approval boolean NOT NULL DEFAULT false,
     ADD COLUMN submitted_by_member_id text,
+    ADD COLUMN submitted_at timestamptz CHECK ((submitted_at IS NULL) = (submitted_by_member_id IS NULL)),
     ADD CONSTRAINT transfer_awaits_decision CHECK (
         NOT awaiting_approval OR (decision IS NULL AND assessment->>'approverId' IS NOT NULL));
 
 ALTER TABLE processing_activity_dpia_screenings
     ADD COLUMN awaiting_approval boolean NOT NULL DEFAULT false,
     ADD COLUMN submitted_by_member_id text,
+    ADD COLUMN submitted_at timestamptz CHECK ((submitted_at IS NULL) = (submitted_by_member_id IS NULL)),
     DROP CONSTRAINT processing_activity_dpia_screenings_approver_check;
 
 -- NOT VALID keeps the decisions recorded before this migration, where the recorder only named the
@@ -59,7 +62,13 @@ SELECT d.workspace_id, 'dpia'::text AS kind, d.id, d.recorded_at,
        )) AS fields,
        EXISTS(SELECT FROM processing_activity_dpias n WHERE (n.workspace_id,n.activity_id)=(d.workspace_id,d.activity_id)
               AND n.version>d.version) AS superseded,
-       d.recorded_by_member_id, d.submitted_by_member_id, d.awaiting_approval
+       d.recorded_by_member_id, d.submitted_by_member_id, d.submitted_at,
+       -- A DPIA answers one screening: once the activity is screened again, nobody can approve it.
+       d.awaiting_approval AND COALESCE(d.screening_id = (
+           SELECT CASE WHEN s.outcome='required' THEN s.id END
+           FROM processing_activity_dpia_screenings s
+           WHERE (s.workspace_id,s.activity_id)=(d.workspace_id,d.activity_id) AND NOT s.awaiting_approval
+           ORDER BY s.id DESC LIMIT 1), false) AS awaiting_approval
 FROM processing_activity_dpias d
 UNION ALL
 SELECT t.workspace_id,'transfer',t.id,t.recorded_at,t.activity_id,t.vendor_id,t.vendor_revision,NULL,
@@ -70,5 +79,5 @@ SELECT t.workspace_id,'transfer',t.id,t.recorded_at,t.activity_id,t.vendor_id,t.
            'outcome',t.decision,'ownerId',t.recorded_by_member_id,'status','needs_update'
        )),
        EXISTS(SELECT FROM vendor_transfer_assessments n WHERE (n.workspace_id,n.previous_id)=(t.workspace_id,t.id)),
-       t.recorded_by_member_id, t.submitted_by_member_id, t.awaiting_approval
+       t.recorded_by_member_id, t.submitted_by_member_id, t.submitted_at, t.awaiting_approval
 FROM vendor_transfer_assessments t;

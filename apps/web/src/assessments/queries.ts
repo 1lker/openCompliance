@@ -78,9 +78,20 @@ export function useSaveAssessment(access: WorkspaceAccess, kind: Kind) {
   });
 }
 
+/** Reads again every list and record that shows what waits for an approval or what it decided. */
+export function useReloadApprovals(access: WorkspaceAccess) {
+  const client = useQueryClient();
+  return (kind: Approval["kind"]) => {
+    const stale = kind === "transfer"
+      ? [keys.pages(access, "transfer"), vendorKeys.all(access)]
+      : [keys.pages(access, "dpia"), keys.options(access), processingActivityKeys.all(access)];
+    return Promise.all(stale.map((queryKey) => client.invalidateQueries({ queryKey })));
+  };
+}
+
 /** Approves a waiting version as the approver it names. The approved copy is a new version, whose ID comes back. */
 export function useApproveAssessment(access: WorkspaceAccess) {
-  const client = useQueryClient();
+  const reload = useReloadApprovals(access);
   return useMutation({
     mutationFn: (input: Approval & { requestId: string }) =>
       request<string>("/approval", {
@@ -88,12 +99,7 @@ export function useApproveAssessment(access: WorkspaceAccess) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...input, workspaceId: access.workspaceId, memberId: access.memberId }),
       }),
-    onSuccess: (_, { kind }) => {
-      const stale = kind === "transfer"
-        ? [keys.pages(access, "transfer"), vendorKeys.all(access)]
-        : [keys.pages(access, "dpia"), keys.options(access), processingActivityKeys.all(access)];
-      return Promise.all(stale.map((queryKey) => client.invalidateQueries({ queryKey })));
-    },
+    onSuccess: (_, { kind }) => reload(kind),
   });
 }
 

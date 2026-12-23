@@ -147,7 +147,11 @@
     "submittedBy": "Submitted by",
     "screeningWaits": "DPIA screening waiting for {{name}}",
     "dpiaWaits": "DPIA waiting for {{name}}",
-    "screeningSentEvent": "DPIA screening sent for approval · {{outcome}}"
+    "screeningSentEvent": "DPIA screening sent for approval · {{outcome}}",
+    "approverHint": "They approve from their own account. Until then the record waits.",
+    "notRequired": "The activity was screened again and no longer needs a DPIA, so there is nothing to approve.",
+    "screeningChanged": "The activity was screened again after this DPIA was sent. Record a new DPIA and send it for approval.",
+    "vendorEnded": "The relationship with this vendor has ended, so this assessment can no longer be approved."
   },
   "aiDraft": {
     "action": "Draft answer",

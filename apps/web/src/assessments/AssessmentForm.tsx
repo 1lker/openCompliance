@@ -61,6 +61,8 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
     status: "draft",
     approvalDate: null,
     singleOperator: false,
+    // Whoever edits a version that names them as approver asks somebody else, because nobody approves their own.
+    approverId: previous?.fields.approverId === access.memberId ? null : previous?.fields.approverId,
     mechanism: mechanisms.includes(previous?.fields.mechanism ?? "") ? previous?.fields.mechanism : null,
   }));
   const [activities, setActivities] = useState(previous?.activityIds ?? []);
@@ -159,6 +161,8 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
         t(
           e instanceof ApiError && e.code === "dpia_not_required"
             ? "assessment.screenFirst"
+            : e instanceof ApiError && e.code === "independent_approver_required"
+              ? "processing.errors.independent_approver_required"
             : e instanceof ApiError && e.status === 409
               ? "assessment.stale"
               : "assessment.failed",

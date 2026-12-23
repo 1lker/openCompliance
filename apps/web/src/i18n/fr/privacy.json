@@ -149,7 +149,11 @@
     "submittedBy": "Soumise par",
     "screeningWaits": "Évaluation préalable à la DPIA en attente de {{name}}",
     "dpiaWaits": "DPIA en attente de {{name}}",
-    "screeningSentEvent": "Évaluation préalable à la DPIA envoyée pour approbation · {{outcome}}"
+    "screeningSentEvent": "Évaluation préalable à la DPIA envoyée pour approbation · {{outcome}}",
+    "approverHint": "La personne approuve depuis son propre compte. D’ici là, l’enregistrement reste en attente.",
+    "notRequired": "L’activité a été réévaluée et ne nécessite plus de DPIA : il n’y a rien à approuver.",
+    "screeningChanged": "L’activité a été réévaluée après l’envoi de cette DPIA. Enregistrez une nouvelle DPIA et envoyez-la pour approbation.",
+    "vendorEnded": "La relation avec ce fournisseur a pris fin : cette évaluation ne peut plus être approuvée."
   },
   "aiDraft": {
     "action": "Rédiger une réponse",

@@ -375,6 +375,9 @@ pub struct DpiaScreening {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     pub submitted_by: Option<PersonRef>,
+    /// When they submitted it.
+    #[schema(required = true)]
+    pub submitted_at: Option<DateTime<Utc>>,
     pub screened_by_member_id: String,
     #[sqlx(json)]
     pub screened_by: PersonRef,
@@ -412,6 +415,9 @@ pub struct DpiaRecord {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     pub submitted_by: Option<PersonRef>,
+    /// When they submitted it.
+    #[schema(required = true)]
+    pub submitted_at: Option<DateTime<Utc>>,
     /// Null while the version waits for its approver.
     #[schema(required = true)]
     pub decided_at: Option<DateTime<Utc>>,

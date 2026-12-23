@@ -53,11 +53,11 @@ export function AssessmentFacts({ row, peek = false }: { row: Version; peek?: bo
       )}
       {row.submittedBy ? (
         <MetadataListItem label={t("approval.submittedBy")}>
-          <Person person={row.submittedBy} inline />
+          <Person person={row.submittedBy} inline secondary={row.submittedAt ? <DateText value={row.submittedAt} withTime /> : undefined} />
         </MetadataListItem>
       ) : (row.awaitingApproval || isEnteredForApprover(row)) && (
         <MetadataListItem label={t(row.awaitingApproval ? "approval.submittedBy" : "processing.recordedBy")}>
-          <Person person={row.recordedBy} inline />
+          <Person person={row.recordedBy} inline secondary={<DateText value={row.recordedAt} withTime />} />
         </MetadataListItem>
       )}
       {f.approvalDate && (

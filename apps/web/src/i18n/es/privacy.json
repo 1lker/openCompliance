@@ -149,7 +149,11 @@
     "submittedBy": "Enviado por",
     "screeningWaits": "Análisis previo de la EIPD a la espera de {{name}}",
     "dpiaWaits": "EIPD a la espera de {{name}}",
-    "screeningSentEvent": "Análisis previo de la EIPD enviado para aprobación · {{outcome}}"
+    "screeningSentEvent": "Análisis previo de la EIPD enviado para aprobación · {{outcome}}",
+    "approverHint": "La persona aprueba desde su propia cuenta. Hasta entonces, el registro queda en espera.",
+    "notRequired": "La actividad se volvió a evaluar y ya no necesita una EIPD, así que no hay nada que aprobar.",
+    "screeningChanged": "La actividad se volvió a evaluar después de enviar esta EIPD. Registre una nueva EIPD y envíela para su aprobación.",
+    "vendorEnded": "La relación con este proveedor ha terminado, así que esta evaluación ya no se puede aprobar."
   },
   "aiDraft": {
     "action": "Redactar respuesta",

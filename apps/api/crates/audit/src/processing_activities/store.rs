@@ -300,7 +300,7 @@ fn screening_select_fields() -> String {
          s.answers, s.outcome, s.reason, s.approver_member_id,
          {approver} AS approver, s.single_operator,
          s.awaiting_approval,
-         {submitted_by} AS submitted_by, s.screened_by_member_id, {screened_by} AS screened_by, s.screened_at",
+         {submitted_by} AS submitted_by, s.submitted_at, s.screened_by_member_id, {screened_by} AS screened_by, s.screened_at",
         approver = person_json("s.workspace_id", "s.approver_member_id"),
         submitted_by = person_json("s.workspace_id", "s.submitted_by_member_id"),
         screened_by = person_json("s.workspace_id", "s.screened_by_member_id"),
@@ -330,7 +330,7 @@ fn dpia_select_fields() -> String {
          {DPIA_APPROVER} AS approver_member_id,
          {approver} AS approver, d.single_operator,
          d.awaiting_approval,
-         {submitted_by} AS submitted_by, d.decided_at, d.recorded_by_member_id,
+         {submitted_by} AS submitted_by, d.submitted_at, d.decided_at, d.recorded_by_member_id,
          {recorded_by} AS recorded_by, d.recorded_at",
         approver = person_json("d.workspace_id", DPIA_APPROVER),
         submitted_by = person_json("d.workspace_id", "d.submitted_by_member_id"),
@@ -1652,7 +1652,7 @@ pub async fn waiting_screening(
     .map(|screening| screening.filter(|screening| screening.awaiting_approval))
 }
 
-/// The newest DPIA version while it waits for its approver.
+/// The newest DPIA version while its approver can approve it.
 pub async fn waiting_dpia(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -1662,15 +1662,16 @@ pub async fn waiting_dpia(
     sqlx::query_as::<_, DpiaRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activity_dpias d
+         JOIN privacy_assessment_versions waiting
+           ON (waiting.workspace_id, waiting.kind, waiting.id) = (d.workspace_id, 'dpia', d.id)
          WHERE d.workspace_id = $1 AND d.activity_id = $2
-         ORDER BY d.version DESC LIMIT 1"
+           AND waiting.awaiting_approval AND NOT waiting.superseded"
     )))
     .bind(workspace_id)
     .bind(activity_id)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)
-    .map(|dpia| dpia.filter(|dpia| dpia.awaiting_approval))
 }
 
 /// The screening in effect when it requires a DPIA.
@@ -2099,12 +2100,12 @@ pub async fn record_dpia(
     .await?;
     require_risks(&mut *connection, &member.workspace_id, &risk_ids).await?;
 
-    // Versions count through the activity. A reader sees the newest one while it waits for its
-    // approver, and else the latest decided one of the latest screening.
+    // Versions count through the activity. A reader sees the newest one while its approver
+    // can approve it, and else the latest decided one of the latest screening.
     let (current_version, shown_version): (i32, i32) = sqlx::query_as(
         "SELECT COALESCE(max(version), 0),
                 COALESCE(
-                    CASE WHEN (array_agg(awaiting_approval ORDER BY version DESC))[1]
+                    CASE WHEN (array_agg(awaiting_approval AND screening_id = $3 ORDER BY version DESC))[1]
                          THEN max(version) END,
                     max(version) FILTER (WHERE screening_id = $3 AND decision IS NOT NULL), 0)
          FROM processing_activity_dpias

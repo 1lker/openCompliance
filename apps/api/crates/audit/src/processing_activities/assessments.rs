@@ -157,6 +157,8 @@ pub struct AssessmentVersion {
     /// Who submitted the version that the approver approved.
     #[sqlx(json(nullable))]
     submitted_by: Option<PersonRef>,
+    /// When they submitted it.
+    submitted_at: Option<DateTime<Utc>>,
     /// The version waits for its approver and carries no decision yet.
     awaiting_approval: bool,
     recorded_at: DateTime<Utc>,
@@ -209,7 +211,9 @@ pub async fn list(
  )
  SELECT a.id::text,version,links::text[] AS activity_ids,vendor_id::text, fields,
  {owner} AS owner, {approver} AS approver, {recorded_by} AS recorded_by, {submitted_by} AS submitted_by,
- awaiting_approval AND NOT superseded AS awaiting_approval,
+ submitted_at, awaiting_approval AND NOT superseded AND (vendor_id IS NULL OR EXISTS(
+    SELECT FROM vendor_current v WHERE v.workspace_id=a.workspace_id AND v.vendor_id=a.vendor_id
+      AND v.status<>'ended')) AS awaiting_approval,
  recorded_at,legacy,superseded AND $2 AS superseded,selections
  FROM scoped a WHERE ($2 OR cardinality(selections)>0)
  AND ($6::bigint IS NULL OR $6=ANY(links)) AND ($7::bigint IS NULL OR vendor_id=$7)

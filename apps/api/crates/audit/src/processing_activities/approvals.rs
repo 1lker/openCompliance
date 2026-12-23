@@ -70,7 +70,7 @@ impl ApprovalKind {
         match self {
             Self::Dpia => format!("/privacy/dpias?record={id}"),
             Self::Transfer => format!("/privacy/transfer-assessments?record={id}"),
-            Self::Screening => format!("/privacy/processing-activities/{parent}"),
+            Self::Screening => format!("/privacy/processing-activities/{parent}?tab=dpia"),
         }
     }
 }
@@ -140,7 +140,7 @@ pub struct ApprovePrivacyAssessment {
 }
 
 #[utoipa::path(post,path="/api/privacy-assessments/approval",operation_id="approvePrivacyAssessment",
-request_body=ApprovePrivacyAssessment,responses((status=200,body=String,description="Approved version, also for an identical retry"),(status=403,body=ApiError,description="The member is not the named approver (not_named_approver)"),(status=404,body=ApiError,description="Unavailable version"),(status=409,body=ApiError,description="The version no longer waits for approval, or its screening changed"),(status=422,body=ApiError,description="The activity now needs a recorded reason for skipping a DPIA")))]
+request_body=ApprovePrivacyAssessment,responses((status=200,body=String,description="Approved version, also for an identical retry"),(status=403,body=ApiError,description="The member is not the named approver (not_named_approver)"),(status=404,body=ApiError,description="Unavailable version"),(status=409,body=ApiError,description="The version no longer waits for approval (revision_changed), its activity was screened again (dpia_screening_changed, dpia_not_required) or its vendor relationship ended (vendor_ended)"),(status=422,body=ApiError,description="The activity now needs a recorded reason for skipping a DPIA")))]
 pub async fn approve(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -236,7 +236,10 @@ async fn append_approval(
     }
 
     let sql = match kind {
-        ApprovalKind::Dpia => approve_dpia_sql(connection, workspace, parent).await?,
+        ApprovalKind::Dpia => {
+            require_current_screening(connection, workspace, parent, id).await?;
+            approve_dpia_sql()
+        }
         ApprovalKind::Transfer => {
             require_open_vendor(connection, workspace, parent).await?;
             approve_transfer_sql()
@@ -299,26 +302,19 @@ fn approved_assessment() -> String {
     format!("v.assessment || jsonb_build_object('status','approved','approvalDate',{TODAY_UTC})")
 }
 
-async fn approve_dpia_sql(
-    connection: &mut PgConnection,
-    workspace: &str,
-    activity: i64,
-) -> Result<String, AppError> {
-    let screening = store::latest_required_screening(connection, workspace, activity)
-        .await?
-        .ok_or_else(|| conflict(ErrorCode::DpiaNotRequired))?;
-    Ok(format!(
+fn approve_dpia_sql() -> String {
+    format!(
         "INSERT INTO processing_activity_dpias
              (workspace_id,activity_id,version,screening_id,description,necessity_and_proportionality,
               measures,dpo_advice,residual_risk,assessment,decision,approver_member_id,decided_at,
-              recorded_by_member_id,submitted_by_member_id,request_id,request_digest)
-         SELECT v.workspace_id,v.activity_id,v.version+1,{screening},v.description,
+              recorded_by_member_id,submitted_by_member_id,submitted_at,request_id,request_digest)
+         SELECT v.workspace_id,v.activity_id,v.version+1,v.screening_id,v.description,
                 v.necessity_and_proportionality,v.measures,v.dpo_advice,v.residual_risk,{assessment},
                 (v.assessment->>'outcome')::dpia_decision,$3,statement_timestamp(),
-                $3,v.recorded_by_member_id,$4,$5
+                $3,v.recorded_by_member_id,v.recorded_at,$4,$5
          FROM processing_activity_dpias v WHERE v.workspace_id=$1 AND v.id=$2 RETURNING id",
         assessment = approved_assessment(),
-    ))
+    )
 }
 
 fn approve_transfer_sql() -> String {
@@ -326,10 +322,10 @@ fn approve_transfer_sql() -> String {
         "INSERT INTO vendor_transfer_assessments
              (workspace_id,vendor_id,vendor_revision,activity_id,previous_id,destination,description,
               mechanism,risks,safeguards,residual_risk,assessment,decision,
-              recorded_by_member_id,submitted_by_member_id,request_id,request_digest)
+              recorded_by_member_id,submitted_by_member_id,submitted_at,request_id,request_digest)
          SELECT v.workspace_id,v.vendor_id,v.vendor_revision,v.activity_id,v.id,v.destination,v.description,
                 v.mechanism,v.risks,v.safeguards,v.residual_risk,{assessment},v.assessment->>'outcome',
-                $3,v.recorded_by_member_id,$4,$5
+                $3,v.recorded_by_member_id,v.recorded_at,$4,$5
          FROM vendor_transfer_assessments v WHERE v.workspace_id=$1 AND v.id=$2 RETURNING id",
         assessment = approved_assessment(),
     )
@@ -337,9 +333,9 @@ fn approve_transfer_sql() -> String {
 
 const APPROVE_SCREENING: &str = "INSERT INTO processing_activity_dpia_screenings
         (workspace_id,activity_id,activity_revision,answers,outcome,reason,approver_member_id,
-         screened_by_member_id,submitted_by_member_id,request_id,request_digest)
+         screened_by_member_id,submitted_by_member_id,submitted_at,request_id,request_digest)
      SELECT v.workspace_id,v.activity_id,v.activity_revision,v.answers,v.outcome,v.reason,$3,
-            $3,v.screened_by_member_id,$4,$5
+            $3,v.screened_by_member_id,v.screened_at,$4,$5
      FROM processing_activity_dpia_screenings v WHERE v.workspace_id=$1 AND v.id=$2 RETURNING id";
 
 async fn copy_dpia_links(
@@ -384,7 +380,33 @@ async fn require_open_vendor(
     if open == Some(true) {
         Ok(())
     } else {
-        Err(conflict(ErrorCode::RevisionChanged))
+        Err(conflict(ErrorCode::VendorEnded))
+    }
+}
+
+/// A DPIA answers one screening. Approving it after the activity was screened again would complete a
+/// screening that nobody assessed.
+async fn require_current_screening(
+    connection: &mut PgConnection,
+    workspace: &str,
+    activity: i64,
+    dpia: i64,
+) -> Result<(), AppError> {
+    let current = store::latest_required_screening(connection, workspace, activity)
+        .await?
+        .ok_or_else(|| conflict(ErrorCode::DpiaNotRequired))?;
+    let assessed = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT screening_id FROM processing_activity_dpias WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(dpia)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if assessed == Some(current) {
+        Ok(())
+    } else {
+        Err(conflict(ErrorCode::DpiaScreeningChanged))
     }
 }
 

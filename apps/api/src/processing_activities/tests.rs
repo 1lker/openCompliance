@@ -588,7 +588,7 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
         (StatusCode::BAD_REQUEST, Some("expected_version_required"))
     );
     again["expectedVersion"] = json!(0);
-    let (st, err) = call(&f.app, &records, Some(&f.operator), Some(again)).await;
+    let (st, err) = call(&f.app, &records, Some(&f.operator), Some(again.clone())).await;
     assert_eq!(
         (st, err["error"].as_str()),
         (StatusCode::CONFLICT, Some("revision_changed"))
@@ -619,6 +619,51 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
     .await;
     assert_eq!(detail["activity"]["dpiaStatus"], "completed");
     assert_eq!(detail["latestDpia"]["recordedByMemberId"], "daniel");
+    assert_eq!(
+        detail["latestDpia"]["submittedAt"],
+        dpia["record"]["recordedAt"]
+    );
+
+    // An activity screened again leaves the DPIA that waits behind: approving it must not complete a
+    // screening that nobody assessed.
+    again["requestId"] = json!("self-dpia-4");
+    again["expectedVersion"] = json!(2);
+    let (st, outdated) = call(&f.app, &records, Some(&f.operator), Some(again)).await;
+    assert_eq!(st, StatusCode::CREATED, "{outdated}");
+    let screening = json!({
+        "workspaceId": f.workspace,
+        "memberId": "priya",
+        "requestId": "self-scr-5",
+        "answers": high_risk_answers,
+        "outcome": "required"
+    });
+    let screenings = format!("{ACTIVITIES}/{act_id}/dpia/screenings");
+    let (st, rescreened) = call(&f.app, &screenings, Some(&f.operator), Some(screening)).await;
+    assert_eq!(st, StatusCode::CREATED, "{rescreened}");
+    let outdated_id = outdated["record"]["id"].as_str().unwrap();
+    let (st, err) = approve(
+        second.clone(),
+        approval("daniel", "ok-dpia-3", "dpia", outdated_id),
+    )
+    .await;
+    assert_eq!(
+        (st, err["error"].as_str()),
+        (StatusCode::CONFLICT, Some("dpia_screening_changed"))
+    );
+    let (_, detail) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(detail["activity"]["dpiaStatus"], "required");
+    assert_eq!(detail["waitingDpia"], Value::Null);
+    let (_, work) = call(&f.app, "/api/my-work", Some(&second), None).await;
+    assert!(
+        !work.to_string().contains(&format!("dpia:{outdated_id}")),
+        "{work}"
+    );
 
     // 5. The full form follows the same rule: nobody records a decision in another person's name.
     let vendor = f.create_vendor("self-vendor", "Fernhill Analytics").await;

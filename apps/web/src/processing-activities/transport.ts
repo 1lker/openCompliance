@@ -276,6 +276,7 @@ export function decodeDpiaScreening(value: unknown): DpiaScreening {
     || !isNullableString(value.approverMemberId)
     || typeof value.singleOperator !== "boolean"
     || typeof value.awaitingApproval !== "boolean"
+    || !(value.submittedAt === null || isTimestamp(value.submittedAt))
     || !isNonEmptyString(value.screenedByMemberId)
     || !isTimestamp(value.screenedAt)
   ) {
@@ -293,6 +294,7 @@ export function decodeDpiaScreening(value: unknown): DpiaScreening {
     singleOperator: value.singleOperator,
     awaitingApproval: value.awaitingApproval,
     submittedBy: decodeOptionalPerson(value.submittedBy),
+    submittedAt: value.submittedAt,
     screenedByMemberId: value.screenedByMemberId,
     screenedBy: decodePerson(value.screenedBy),
     screenedAt: value.screenedAt,
@@ -316,6 +318,7 @@ export function decodeDpiaRecord(value: unknown): DpiaRecord {
     || !isNonEmptyString(value.approverMemberId)
     || typeof value.singleOperator !== "boolean"
     || typeof value.awaitingApproval !== "boolean"
+    || !(value.submittedAt === null || isTimestamp(value.submittedAt))
     || !(value.decidedAt === null || isTimestamp(value.decidedAt))
     || !isNonEmptyString(value.recordedByMemberId)
     || !isTimestamp(value.recordedAt)
@@ -339,6 +342,7 @@ export function decodeDpiaRecord(value: unknown): DpiaRecord {
     singleOperator: value.singleOperator,
     awaitingApproval: value.awaitingApproval,
     submittedBy: decodeOptionalPerson(value.submittedBy),
+    submittedAt: value.submittedAt,
     decidedAt: value.decidedAt,
     recordedByMemberId: value.recordedByMemberId,
     recordedBy: decodePerson(value.recordedBy),

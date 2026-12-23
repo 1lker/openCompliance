@@ -149,7 +149,11 @@
     "submittedBy": "Inviato da",
     "screeningWaits": "Valutazione preliminare DPIA in attesa di {{name}}",
     "dpiaWaits": "DPIA in attesa di {{name}}",
-    "screeningSentEvent": "Valutazione preliminare DPIA inviata per l’approvazione · {{outcome}}"
+    "screeningSentEvent": "Valutazione preliminare DPIA inviata per l’approvazione · {{outcome}}",
+    "approverHint": "La persona approva dal proprio account. Fino ad allora la registrazione resta in attesa.",
+    "notRequired": "L’attività è stata valutata di nuovo e non richiede più una DPIA, quindi non c’è nulla da approvare.",
+    "screeningChanged": "L’attività è stata valutata di nuovo dopo l’invio di questa DPIA. Registri una nuova DPIA e la invii per l’approvazione.",
+    "vendorEnded": "Il rapporto con questo fornitore è terminato, quindi questa valutazione non può più essere approvata."
   },
   "aiDraft": {
     "action": "Crea bozza di risposta",

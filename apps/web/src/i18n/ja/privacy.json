@@ -147,7 +147,11 @@
     "submittedBy": "提出者",
     "screeningWaits": "{{name}} の承認を待っているDPIAの要否判定",
     "dpiaWaits": "{{name}} の承認を待っているDPIA",
-    "screeningSentEvent": "DPIAの要否判定の承認を依頼 · {{outcome}}"
+    "screeningSentEvent": "DPIAの要否判定の承認を依頼 · {{outcome}}",
+    "approverHint": "承認者は自分のアカウントから承認します。それまで記録は承認待ちになります。",
+    "notRequired": "この活動はDPIAの要否が再度判定され、DPIAは不要になりました。承認するものはありません。",
+    "screeningChanged": "このDPIAの送信後に、活動のDPIAの要否が再度判定されました。新しいDPIAを記録し、承認を依頼してください。",
+    "vendorEnded": "このベンダーとの関係は終了しているため、この評価は承認できなくなりました。"
   },
   "aiDraft": {
     "action": "回答の下書きを作成",

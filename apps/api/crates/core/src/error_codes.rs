@@ -185,6 +185,7 @@ define_error_codes! {
     DpiaAlreadyExists => "dpia_already_exists",
     DpiaNotRequired => "dpia_not_required",
     DpiaOverrideRequiresReasonAndApprover => "dpia_override_requires_reason_and_approver",
+    DpiaScreeningChanged => "dpia_screening_changed",
     DraftChanged => "draft_changed",
     DraftCitationsUnverified => "draft_citations_unverified",
     DraftClosed => "draft_closed",

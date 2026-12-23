@@ -147,7 +147,11 @@
     "submittedBy": "Onaya gönderen",
     "screeningWaits": "{{name}} onayını bekleyen DPIA ön değerlendirmesi",
     "dpiaWaits": "{{name}} onayını bekleyen DPIA",
-    "screeningSentEvent": "DPIA ön değerlendirmesi onaya gönderildi · {{outcome}}"
+    "screeningSentEvent": "DPIA ön değerlendirmesi onaya gönderildi · {{outcome}}",
+    "approverHint": "Bu kişi kendi hesabından onaylar. O zamana kadar kayıt bekler.",
+    "notRequired": "Faaliyetin ön değerlendirmesi yenilendi ve artık DPIA gerekmiyor, onaylanacak bir şey yok.",
+    "screeningChanged": "Bu DPIA gönderildikten sonra faaliyetin ön değerlendirmesi yenilendi. Yeni bir DPIA kaydedip onaya gönderin.",
+    "vendorEnded": "Bu tedarikçiyle ilişki sona erdi, bu değerlendirme artık onaylanamaz."
   },
   "aiDraft": {
     "action": "Yanıt taslağı oluştur",

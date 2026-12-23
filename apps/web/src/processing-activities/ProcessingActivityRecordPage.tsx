@@ -334,7 +334,11 @@ function ScreeningDetails({ screening, outcome }: { screening: DpiaScreening; ou
         </MetadataListItem>
         {screening.submittedBy && (
           <MetadataListItem label={t("approval.submittedBy")}>
-            <Person person={screening.submittedBy} inline />
+            <Person
+              person={screening.submittedBy}
+              inline
+              secondary={screening.submittedAt ? <DateText value={screening.submittedAt} withTime /> : undefined}
+            />
           </MetadataListItem>
         )}
         {screening.approver && (
@@ -422,7 +426,7 @@ function DpiaRecordMetadata({
           <Person
             person={record.submittedBy ?? record.recordedBy}
             inline
-            secondary={record.submittedBy ? undefined : <DateText value={record.recordedAt} withTime />}
+            secondary={<DateText value={record.submittedAt ?? record.recordedAt} withTime />}
           />
         </MetadataListItem>
       </Facts>

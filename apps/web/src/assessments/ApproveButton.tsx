@@ -7,7 +7,20 @@ import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { type Approval, useApproveAssessment } from "./queries";
+import { type Approval, useApproveAssessment, useReloadApprovals } from "./queries";
+
+/** Why a version can no longer be approved, by the server's code. Any other conflict is a newer version. */
+const REFUSAL_KEYS: Record<string, string> = {
+  dpia_not_required: "approval.notRequired",
+  dpia_screening_changed: "approval.screeningChanged",
+  vendor_ended: "approval.vendorEnded",
+};
+
+function refusalKey(failure: unknown): string | null {
+  if (!(failure instanceof ApiError)) return null;
+  const known = failure.code ? REFUSAL_KEYS[failure.code] : undefined;
+  return known ?? (failure.status === 409 || failure.status === 422 ? "approval.changed" : null);
+}
 
 /**
  * Approves what waits for the signed-in member. Nobody else can approve it, so a screen shows this only to the
@@ -24,7 +37,9 @@ export function ApproveButton({ access, approval, decision, variant = "primary",
   const [isConfirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef("");
+  const isOutdated = useRef(false);
   const approve = useApproveAssessment(access);
+  const reload = useReloadApprovals(access);
   const toast = useActionToast();
 
   async function confirm() {
@@ -36,8 +51,17 @@ export function ApproveButton({ access, approval, decision, variant = "primary",
       toast.done(t("approval.approved"));
       onApproved?.(id);
     } catch (failure) {
-      setError(t(failure instanceof ApiError && (failure.status === 409 || failure.status === 422) ? "approval.changed" : "approval.failed"));
+      const refusal = refusalKey(failure);
+      isOutdated.current = refusal !== null;
+      setError(t(refusal ?? "approval.failed"));
     }
+  }
+
+  function close() {
+    setConfirming(false);
+    // The page still offers what the server refused; it is read again once the reason has been read.
+    if (isOutdated.current) void reload(approval.kind);
+    isOutdated.current = false;
   }
 
   return (
@@ -49,7 +73,7 @@ export function ApproveButton({ access, approval, decision, variant = "primary",
       />
       <OverlayPresence value={isConfirming}>
         <ConfirmDialog
-          onClose={() => setConfirming(false)}
+          onClose={close}
           title={t("approval.confirmTitle")}
           description={t("approval.confirmHint", { decision })}
           actionLabel={t("approval.approve")}

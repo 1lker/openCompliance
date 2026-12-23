@@ -147,7 +147,11 @@
     "submittedBy": "Ingediend door",
     "screeningWaits": "DPIA-screening wacht op {{name}}",
     "dpiaWaits": "DPIA wacht op {{name}}",
-    "screeningSentEvent": "DPIA-screening ter goedkeuring verstuurd · {{outcome}}"
+    "screeningSentEvent": "DPIA-screening ter goedkeuring verstuurd · {{outcome}}",
+    "approverHint": "Deze persoon keurt goed vanuit het eigen account. Tot die tijd wacht de registratie.",
+    "notRequired": "De activiteit is opnieuw gescreend en heeft geen DPIA meer nodig. Er is niets om goed te keuren.",
+    "screeningChanged": "De activiteit is opnieuw gescreend nadat deze DPIA was verzonden. Leg een nieuwe DPIA vast en verstuur die ter goedkeuring.",
+    "vendorEnded": "De relatie met deze leverancier is beëindigd. Deze beoordeling kan niet meer worden goedgekeurd."
   },
   "aiDraft": {
     "action": "Antwoord opstellen",

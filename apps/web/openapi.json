@@ -62260,7 +62260,7 @@
             }
           },
           "409": {
-            "description": "The version no longer waits for approval, or its screening changed",
+            "description": "The version no longer waits for approval (revision_changed), its activity was screened again (dpia_screening_changed, dpia_not_required) or its vendor relationship ended (vendor_ended)",
             "content": {
               "application/json": {
                 "schema": {
@@ -110084,6 +110084,14 @@
               "type": "string"
             }
           },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they submitted it."
+          },
           "submittedBy": {
             "oneOf": [
               {
@@ -137147,6 +137155,7 @@
           "singleOperator",
           "awaitingApproval",
           "submittedBy",
+          "submittedAt",
           "decidedAt",
           "recordedByMemberId",
           "recordedBy",
@@ -137226,6 +137235,14 @@
             "type": "boolean",
             "description": "Approved without an independent approver in a workspace with one active operator."
           },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they submitted it."
+          },
           "submittedBy": {
             "oneOf": [
               {
@@ -137302,6 +137319,7 @@
           "singleOperator",
           "awaitingApproval",
           "submittedBy",
+          "submittedAt",
           "screenedByMemberId",
           "screenedBy",
           "screenedAt"
@@ -137362,6 +137380,14 @@
           "singleOperator": {
             "type": "boolean",
             "description": "Approved without an independent approver in a workspace with one active operator."
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they submitted it."
           },
           "submittedBy": {
             "oneOf": [
@@ -141172,6 +141198,7 @@
           "dpia_already_exists",
           "dpia_not_required",
           "dpia_override_requires_reason_and_approver",
+          "dpia_screening_changed",
           "draft_changed",
           "draft_citations_unverified",
           "draft_closed",

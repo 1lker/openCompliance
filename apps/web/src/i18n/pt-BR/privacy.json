@@ -149,7 +149,11 @@
     "submittedBy": "Enviado por",
     "screeningWaits": "Triagem da DPIA à espera de {{name}}",
     "dpiaWaits": "DPIA à espera de {{name}}",
-    "screeningSentEvent": "Triagem da DPIA enviada para aprovação · {{outcome}}"
+    "screeningSentEvent": "Triagem da DPIA enviada para aprovação · {{outcome}}",
+    "approverHint": "A pessoa aprova pela própria conta. Até lá, o registro fica em espera.",
+    "notRequired": "A atividade passou por nova triagem e não precisa mais de uma DPIA. Não há nada para aprovar.",
+    "screeningChanged": "A atividade passou por nova triagem depois do envio desta DPIA. Registre uma nova DPIA e envie-a para aprovação.",
+    "vendorEnded": "A relação com este fornecedor terminou, então esta avaliação não pode mais ser aprovada."
   },
   "aiDraft": {
     "action": "Redigir resposta",
