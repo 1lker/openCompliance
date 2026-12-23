@@ -30,7 +30,7 @@ use crate::{
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::INTERVAL_HOURS,
+        schedule::{INTERVAL_HOURS, release_unrecorded},
     },
     connector_inventory::{self, CollectionState},
     errors, hr_roster,
@@ -805,10 +805,14 @@ pub async fn run_now(
     }
     .await;
 
-    if saved.is_err()
-        && let Ok(mut connection) = state.pool.acquire().await
-    {
-        let _ = store::release(&mut connection, &claim).await;
+    if saved.is_err() {
+        release_unrecorded(
+            &state.pool,
+            Provider::MongodbAtlas,
+            &claim.workspace,
+            claim.fence,
+        )
+        .await;
     }
     saved
 }

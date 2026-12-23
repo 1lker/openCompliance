@@ -324,6 +324,8 @@ export function useTrustCenter(access: WorkspaceAccess) {
       try {
         return await updateTrustCenterSettings(access, read, input, controller.signal);
       } catch (error) {
+        // A proof ended while the form was open: read again, so the form marks the framework.
+        if (error instanceof ApiError && error.code === "framework_status_undecided") await readAgain();
         if (!(error instanceof ApiError && error.code === "revision_changed")) throw error;
         throw new ChangedMeanwhileError({ ...settingsFailureMessage(error), overview: await readAgain() });
       }

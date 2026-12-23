@@ -1056,6 +1056,7 @@ export default function TrustCenterView({
             {(opened) => (
               <EditFrameworksDialog
                 overview={opened}
+                documents={overview.documents}
                 busy={vm.isUpdatingSettings}
                 error={frameworksError}
                 onClose={() => {

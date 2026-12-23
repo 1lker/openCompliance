@@ -24,7 +24,7 @@ fn query(grant_filter: &str) -> String {
         "SELECT assignment.id AS id,assignment.policy_id AS parent_id,assignment.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
                 assignment.title AS title,NULL::text AS detail,assignment.due_on AS due_on,
-                NULL::date AS waiting_since,
+                NULL::timestamptz AS waiting_since,
                 assignment.recipient_member_id AS owner_member_id,
                 TRUE AS owner_active,FALSE AS can_move_due_date
          FROM ({ASSIGNMENT_SELECT}
