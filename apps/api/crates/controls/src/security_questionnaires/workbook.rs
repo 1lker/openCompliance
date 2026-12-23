@@ -1219,6 +1219,12 @@ pub(super) mod tests {
             let sheet = SHEET.replace("B4<", &format!("{formula}<"));
             assert!(!is_inert(&zip(&[("xl/worksheets/a.dat", &sheet)]), true));
         }
+        for sheet in [
+            "<?xml version='1.0' encoding=\"UTF-7\"?><f>+AFc-EBSERVICE(A1)</f>",
+            r#"<cfvo type="formula" val="WEBSERVICE(&quot;https://example.com&quot;)"/>"#,
+        ] {
+            assert!(!is_inert(&zip(&[("xl/worksheets/a.xml", sheet)]), true));
+        }
         for kind in ["externalLink", "oleObject", "connections"] {
             let relations =
                 format!("<Relationships><Relationship Type=\"x/{kind}\"/></Relationships>");

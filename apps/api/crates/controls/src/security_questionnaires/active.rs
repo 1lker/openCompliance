@@ -5,8 +5,8 @@
 //! Parts are known by their relationships, as Excel finds them, and a kind of part that is not
 //! known here is refused. Formulas are read in every part that is XML, whatever its name.
 
-use quick_xml::Reader;
 use quick_xml::events::Event;
+use quick_xml::{Reader, XmlVersion};
 
 use crate::framework_packs::publisher::archive::Archive;
 use crate::framework_packs::publisher::xml::{attribute, reference};
@@ -28,7 +28,7 @@ const PARTS: &[&str] = &[
     "comments", "threadedcomment", "person", "hyperlink",
     // Pivot tables over the workbook's own cells; one over other data needs a connection.
     "pivottable", "pivotcachedefinition", "pivotcacherecords", "slicer", "slicercache",
-    "timeline", "timelinecache",
+    "timeline", "timelinecache", "namedsheetview", "wssortmap",
     // Cell values with parts, such as checkboxes and pictures in cells.
     "rdrichvalue", "rdrichvaluestructure", "rdrichvaluetypes", "rdsupportingpropertybag",
     "rdsupportingpropertybagstructure", "rdarray", "richstyles", "richvaluerel",
@@ -48,6 +48,19 @@ const FORMULAS: [&str; 8] = [
     "oldFormula",
     "calculatedColumnFormula",
     "totalsRowFormula",
+];
+
+/// Attributes that hold one: a pivot table's own field, a form control's cells, a shape's text.
+const FORMULA_ATTRIBUTES: [&str; 5] = ["formula", "fmlaLink", "fmlaRange", "fmlaTxbx", "textlink"];
+/// How XML starts in encodings that are not read here: UTF-16, UTF-32, EBCDIC and UTF-7.
+const OTHER_ENCODINGS: [&[u8]; 7] = [
+    b"\xff\xfe",
+    b"\xfe\xff",
+    b"<\0",
+    b"\0<",
+    b"\0\0",
+    b"\x4c\x6f\xa7\x94",
+    b"+ADw",
 ];
 
 /// Functions that fetch or send something, run a program or work out text as a formula, in Excel
@@ -91,18 +104,14 @@ fn read(bytes: &[u8], visitor: bool) -> Option<()> {
         let lower = name.to_ascii_lowercase();
         let start = part.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&part);
         let start = start.trim_ascii_start();
-        if part.starts_with(b"\xff\xfe")
-            || part.starts_with(b"\xfe\xff")
-            || start.starts_with(b"<\0")
-            || start.starts_with(b"\0<")
-        {
-            // XML in an encoding that is not read here.
+        if OTHER_ENCODINGS.iter().any(|mark| start.starts_with(mark)) {
             return None;
         }
         if !start.starts_with(b"<") {
             continue;
         }
         let xml = std::str::from_utf8(&part).ok()?;
+        is_read_as_utf8(xml).then_some(())?;
         if lower.ends_with(".rels") {
             known_parts(xml)?;
         } else if !lower.ends_with(".vml") || is_well_formed(xml) {
@@ -111,6 +120,32 @@ fn read(bytes: &[u8], visitor: bool) -> Option<()> {
         }
     }
     Some(())
+}
+
+/// Whether another program reads the same characters: a declared encoding can make a word of what
+/// is none here.
+fn is_read_as_utf8(xml: &str) -> bool {
+    let xml = xml.trim_start_matches('\u{feff}').trim_ascii_start();
+    let Some(declaration) = xml
+        .strip_prefix("<?xml")
+        .and_then(|xml| xml.split_once("?>"))
+    else {
+        return true;
+    };
+    declaration
+        .0
+        .split_once("encoding")
+        .is_none_or(|(_, value)| {
+            let value = value.trim_start().trim_start_matches('=').trim_start();
+            value
+                .get(1..)
+                .and_then(|name| name.split(['"', '\'']).next())
+                .is_some_and(|name| {
+                    ["utf-8", "us-ascii"]
+                        .iter()
+                        .any(|known| name.eq_ignore_ascii_case(known))
+                })
+        })
 }
 
 fn known_parts(xml: &str) -> Option<()> {
@@ -145,23 +180,25 @@ fn formulas_stay_inside(xml: &str) -> Option<()> {
     let mut reader = Reader::from_str(xml);
     let mut formula: Option<String> = None;
     loop {
-        match reader.read_event().ok()? {
+        let event = reader.read_event().ok()?;
+        if let Event::Start(element) | Event::Empty(element) = &event {
+            let is_limit = element.local_name().as_ref() == "cfvo";
+            for held in element.attributes() {
+                let held = held.ok()?;
+                let name = held.key.local_name();
+                let name: &str = name.as_ref();
+                if FORMULA_ATTRIBUTES.contains(&name) || (is_limit && name == "val") {
+                    let value = held.normalized_value(XmlVersion::Implicit1_0).ok()?;
+                    stays_inside(&value).then_some(())?;
+                }
+            }
+        }
+        match event {
             Event::Start(element) if FORMULAS.contains(&element.local_name().as_ref()) => {
                 formula = Some(String::new());
             }
             Event::End(element) if FORMULAS.contains(&element.local_name().as_ref()) => {
                 if let Some(formula) = formula.take() {
-                    stays_inside(&formula).then_some(())?;
-                }
-            }
-            // A calculated field of a pivot table has its formula in an attribute.
-            Event::Start(element) | Event::Empty(element)
-                if matches!(
-                    element.local_name().as_ref(),
-                    "cacheField" | "calculatedItem"
-                ) =>
-            {
-                if let Some(formula) = attribute(&element, "formula") {
                     stays_inside(&formula).then_some(())?;
                 }
             }

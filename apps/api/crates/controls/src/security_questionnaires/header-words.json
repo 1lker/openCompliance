@@ -1,5 +1,5 @@
 {
-  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. A longer header with a word of `other`, such as \"Response due\" or \"Not applicable\", names no answer or comment column. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
+  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. A longer header with a word of `other`, such as \"Response due\" or \"Not applicable\", names no answer or comment column, and \"Question ID\" is no second question. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
   "question": {
     "de": ["frage", "fragen", "fragestellung"],
     "en": ["question", "questions"],
@@ -65,19 +65,19 @@
     "zh-CN": ["备注", "说明", "评论"]
   },
   "other": {
-    "de": ["fällig", "frist", "datum", "termin", "art", "typ", "format", "status", "optionen", "anwendbar", "verantwortlich"],
-    "en": ["due", "date", "dates", "deadline", "type", "format", "status", "owner", "option", "options", "applicable", "required", "score", "id", "by"],
-    "es": ["fecha", "plazo", "límite", "tipo", "formato", "estado", "opciones", "aplicable", "aplica", "responsable"],
-    "fr": ["date", "échéance", "délai", "limite", "type", "format", "statut", "état", "options", "applicable", "responsable"],
-    "id": ["tanggal", "tenggat", "batas", "jenis", "tipe", "format", "status", "pilihan", "berlaku"],
-    "it": ["data", "scadenza", "termine", "tipo", "formato", "stato", "opzioni", "applicabile", "responsabile"],
-    "ja": ["期限", "日付", "期日", "種類", "形式", "状態", "該当"],
-    "ko": ["기한", "날짜", "유형", "형식", "상태", "해당"],
+    "de": ["fällig", "frist", "datum", "termin", "art", "typ", "format", "status", "optionen", "anwendbar", "verantwortlich", "nummer"],
+    "en": ["due", "date", "dates", "deadline", "type", "format", "status", "owner", "option", "options", "applicable", "required", "score", "id", "ids", "by", "number", "no", "nr", "ref", "reference", "code"],
+    "es": ["fecha", "plazo", "límite", "tipo", "formato", "estado", "opciones", "aplicable", "aplica", "responsable", "número", "numéro"],
+    "fr": ["date", "échéance", "délai", "limite", "type", "format", "statut", "état", "options", "applicable", "responsable", "número", "numéro"],
+    "id": ["tanggal", "tenggat", "batas", "jenis", "tipe", "format", "status", "pilihan", "berlaku", "nomor"],
+    "it": ["data", "scadenza", "termine", "tipo", "formato", "stato", "opzioni", "applicabile", "responsabile", "numero"],
+    "ja": ["期限", "日付", "期日", "種類", "形式", "状態", "該当", "番号"],
+    "ko": ["기한", "날짜", "유형", "형식", "상태", "해당", "번호"],
     "nl": ["datum", "deadline", "termijn", "type", "soort", "formaat", "status", "opties", "toepassing"],
-    "pl": ["data", "termin", "typ", "rodzaj", "format", "status", "opcje", "dotyczy"],
+    "pl": ["data", "termin", "typ", "rodzaj", "format", "status", "opcje", "dotyczy", "numer"],
     "pt-BR": ["data", "prazo", "tipo", "formato", "status", "estado", "opções", "aplicável", "aplica", "responsável"],
-    "tr": ["tarih", "tarihi", "süre", "süresi", "tür", "türü", "tip", "tipi", "biçim", "biçimi", "durum", "durumu", "seçenek", "seçenekler", "seçenekleri", "uygulanabilir", "uygulanamaz", "geçerli"],
-    "uk": ["дата", "термін", "строк", "тип", "формат", "статус", "стан", "варіанти", "застосовно"],
-    "zh-CN": ["期限", "日期", "截止", "类型", "格式", "状态", "适用"]
+    "tr": ["tarih", "tarihi", "süre", "süresi", "tür", "türü", "tip", "tipi", "biçim", "biçimi", "durum", "durumu", "seçenek", "seçenekler", "seçenekleri", "uygulanabilir", "uygulanamaz", "geçerli", "numara", "numarası"],
+    "uk": ["дата", "термін", "строк", "тип", "формат", "статус", "стан", "варіанти", "застосовно", "номер"],
+    "zh-CN": ["期限", "日期", "截止", "类型", "格式", "状态", "适用", "编号"]
   }
 }
