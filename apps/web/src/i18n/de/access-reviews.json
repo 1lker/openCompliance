@@ -336,5 +336,22 @@
   "noAccountsMatch": "Keine passenden Konten",
   "noAccountsMatchHint": "Ändern oder löschen Sie die Suche und den Systemfilter.",
   "nothingToCarryOut": "Keine Änderung steht aus",
-  "nothingDone": "Noch nichts erledigt"
+  "nothingDone": "Noch nichts erledigt",
+  "selectAccount": "{{name}} auswählen",
+  "selectedAccounts_one": "{{formattedCount}} ausgewählt",
+  "selectedAccounts_other": "{{formattedCount}} ausgewählt",
+  "selectedMost": "{{formattedCount}} ausgewählt, mehr geht nicht auf einmal",
+  "clearSelected": "Auswahl aufheben",
+  "decideSelected": "Über die ausgewählten Konten entscheiden",
+  "severalReason": "Wird bei jedem der unten genannten Konten festgehalten.",
+  "keepSeveral_one": "Zugriff für {{formattedCount}} Konto beibehalten",
+  "keepSeveral_other": "Zugriff für {{formattedCount}} Konten beibehalten",
+  "changeSeveral_one": "Zugriff für {{formattedCount}} Konto ändern",
+  "changeSeveral_other": "Zugriff für {{formattedCount}} Konten ändern",
+  "removeSeveral_one": "Zugriff für {{formattedCount}} Konto entziehen",
+  "removeSeveral_other": "Zugriff für {{formattedCount}} Konten entziehen",
+  "changeMany_one": "Änderung für {{formattedCount}} Konto angefordert. Dokumentieren Sie die Umsetzung, sobald sie erfolgt ist.",
+  "changeMany_other": "Änderung für {{formattedCount}} Konten angefordert. Dokumentieren Sie jede Umsetzung, sobald sie erfolgt ist.",
+  "removeMany_one": "Zugriff für {{formattedCount}} Konto entzogen. Dokumentieren Sie die Entfernung, sobald sie erfolgt ist.",
+  "removeMany_other": "Zugriff für {{formattedCount}} Konten entzogen. Dokumentieren Sie jede Entfernung, sobald sie erfolgt ist."
 }

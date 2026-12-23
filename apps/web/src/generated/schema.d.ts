@@ -132,6 +132,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-reviews/{id}/decisions/several": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server does not judge an account's risk and does not refuse one that has a warning. */
+        post: operations["decideAccessReviewAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-reviews/{id}/evidence": {
         parameters: {
             query?: never;
@@ -24200,6 +24217,15 @@ export interface components {
             medium: number;
             /** Format: int32 */
             other: number;
+        };
+        /** @description One decision, with one reason, for several undecided accounts. Changes and revocations require a reason. */
+        DecideAccessAccounts: {
+            /** @description Each account once, at most 1,000. */
+            accountIds: string[];
+            decision: components["schemas"]["AccessDecision"];
+            memberId: string;
+            reason?: string | null;
+            workspaceId: string;
         };
         DecideAuditRequestAnswer: {
             decision: components["schemas"]["AuditAnswerDecision"];
@@ -51067,6 +51093,87 @@ export interface operations {
                 };
             };
             /** @description The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is kept */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Decisions could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideAccessReviewAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideAccessAccounts"];
+            };
+        };
+        responses: {
+            /** @description Every account is decided; the review as it stands now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description No account, more than 1,000, an account named twice, or a change or revoke without a reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description One is the viewer's own account (access_review_own_account), or the session does not match; nothing is decided; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access review or an account unavailable in this scope; nothing is decided */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is decided */
             409: {
                 headers: {
                     [name: string]: unknown;

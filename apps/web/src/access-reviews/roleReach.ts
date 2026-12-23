@@ -50,3 +50,15 @@ export function roleReach(account: AccessReviewAccount, source: AccessReview["so
   if (isWorkspace && account.role?.includes(CUSTOM_ROLE)) return "unknown";
   return names.every((name) => known.usual.includes(name)) ? "usual" : "unknown";
 }
+
+/** Words a name carries when its role may reach far. They settle nothing about the role. */
+const FAR_REACHING_WORDS = /admin|owner|root|power ?user|full ?access/i;
+
+/**
+ * Whether a role whose reach is unknown reads like one that can change everything, such as an AWS group "admins". The
+ * screen never says so, because a name proves nothing: it only keeps the account out of a decision for several.
+ */
+export function mayReachFar(account: AccessReviewAccount, source: AccessReview["source"]): boolean {
+  return roleReach(account, source) === "unknown"
+    && [account.role, ...(account.groups ?? [])].some((name) => name != null && FAR_REACHING_WORDS.test(name));
+}

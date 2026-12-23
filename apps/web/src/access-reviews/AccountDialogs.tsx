@@ -15,16 +15,20 @@ import { DateText } from "../ui/DateText";
 import { Facts } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { Person } from "../ui/Person";
+import { DecidedAccounts } from "./DecidedAccounts";
 import { serviceScopeLabel } from "./serviceAccounts";
 import { systemLabel } from "./systems";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { formatCount } from "../ui/format";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import {
+  decideAccessAccounts,
   recordAccessDecision,
   recordAccessRemoval,
   recordAccessChange,
   type AccessDecision,
+  type AccessReview,
   type AccessReviewAccount,
   type AccessReviewDetail,
 } from "./transport";
@@ -177,6 +181,83 @@ export function DecideAccountDialog({ access, reviewId, account, label, initialD
         isDisabled={busy}
         status={problem.reason ? { type: "error", message: problem.reason } : undefined}
       />
+    </FormDialog>
+  );
+}
+
+const SEVERAL_TITLE: Readonly<Record<AccessDecision, string>> = {
+  keep: "keepSeveral", change: "changeSeveral", revoke: "removeSeveral",
+};
+const SEVERAL_SAVED: Readonly<Record<AccessDecision, string>> = {
+  keep: "keptMany", change: "changeMany", revoke: "removeMany",
+};
+
+/** One decision and one reason for the accounts selected in an open review; each account keeps them as its own. */
+export function DecideSeveralDialog({ access, review, accounts, decision, onClose, onSaved, onAuthFailure, onStale }: Omit<DialogProps, "reviewId" | "account" | "label"> & {
+  review: AccessReview;
+  accounts: readonly AccessReviewAccount[];
+  decision: AccessDecision;
+}) {
+  const { t } = useTranslation("access-reviews");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [problem, setProblem] = useState<string>();
+  const write = useWrite();
+  const toast = useActionToast();
+  const total = { count: accounts.length, formattedCount: formatCount(accounts.length) };
+
+  function submit() {
+    if (write.busy()) return;
+    const text = trimProgramText(reason);
+    const isMissing = decision !== "keep" && !isValidText(text, TEXT_MAX);
+    setProblem(isMissing ? t(decision === "change" ? "changeRequired" : "reasonRequired") : undefined);
+    if (isMissing) return;
+    const controller = write.start();
+    setBusy(true);
+    setError("");
+    const input = { accountIds: accounts.map(({ id }) => id), decision, ...(text ? { reason: text } : {}) };
+    void decideAccessAccounts(access, review.id, input, withRequestTimeout(controller.signal)).then(
+      (detail) => {
+        if (controller.signal.aborted) return;
+        toast.done(t(SEVERAL_SAVED[decision], total));
+        onSaved(detail);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        const code = apiErrorCode(failure);
+        if (code === "access_review_own_account") setError(t("ownDecision"));
+        else if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAuthFailure(failure);
+        else if (failure instanceof ControlScopeError) onAuthFailure();
+        else if (failure instanceof ApiError && (failure.status === 404 || failure.status === 409)) onStale();
+        else setError(t("decisionFailed"));
+      },
+    ).finally(() => {
+      write.end(controller);
+      if (!controller.signal.aborted) setBusy(false);
+    });
+  }
+
+  return (
+    <FormDialog
+      cancelLabel={t("cancel")}
+      title={t(SEVERAL_TITLE[decision], total)}
+      onClose={() => { if (!write.busy()) onClose(); }}
+      onSubmit={submit}
+      submitLabel={t("save")}
+      isSubmitting={busy}
+      error={error}
+    >
+      <TextArea
+        label={t(decision === "change" ? "changePrompt" : "reason")}
+        description={t("severalReason")}
+        isOptional={decision === "keep"}
+        value={reason}
+        onChange={setReason}
+        isDisabled={busy}
+        status={problem ? { type: "error", message: problem } : undefined}
+      />
+      <DecidedAccounts review={review} accounts={accounts} />
     </FormDialog>
   );
 }
