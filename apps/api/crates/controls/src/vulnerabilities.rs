@@ -15,12 +15,12 @@ use sqlx::PgConnection;
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member, Role},
+    access::{self, Member},
     config::DueSoonWindow,
     errors::{self, conflict, invalid, invalid_code},
     notices::{self, Change},
     people,
-    route_guard::{MANAGE_PROGRAM, VULNERABILITY_OWNERS},
+    route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM},
     valid_id,
     validation::positive_id,
 };
@@ -197,7 +197,7 @@ pub async fn list(
         (status = 400, description = "Invalid vulnerability fields, CVSS score, or date", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Owner or Program scope entry unavailable in this scope, or an owner who cannot open vulnerabilities", body = ApiError),
+        (status = 404, description = "Owner or Program scope entry unavailable in this scope", body = ApiError),
         (status = 409, description = "scope_entry_not_in_scope, duplicate_external_key, or request_id_reused", body = ApiError),
         (status = 500, description = "Vulnerability could not be stored", body = ApiError)
     )
@@ -299,7 +299,7 @@ pub async fn create(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        &VULNERABILITY_OWNERS,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
     if let Some(scope_id) = affected_scope_id {
@@ -476,7 +476,7 @@ pub async fn history(
         (status = 400, description = "Invalid input or CVSS score, or expected_updated_at_required", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Vulnerability, owner, or Program scope entry unavailable in this scope, or a new owner who cannot open vulnerabilities", body = ApiError),
+        (status = 404, description = "Vulnerability, owner, or Program scope entry unavailable in this scope", body = ApiError),
         (status = 409, description = "vulnerability_not_open, scope_entry_not_in_scope, request_id_reused, or revision_changed when the vulnerability changed since it was read", body = ApiError),
         (status = 500, description = "Vulnerability could not be updated", body = ApiError)
     )
@@ -551,7 +551,7 @@ pub async fn update(
     }
     require_version_read(&locked, input.expected_updated_at)?;
 
-    // Only a new owner has to be able to open it. A vulnerability whose owner has left keeps that
+    // Only a new owner has to be an active operator. A vulnerability whose owner has left keeps that
     // owner through a status or details edit, as it does through the bulk status change, so someone
     // else can move the work along; naming another owner is the reassignment.
     if locked.owner_member_id != input.owner_member_id {
@@ -559,7 +559,7 @@ pub async fn update(
             &mut tx,
             &member.workspace_id,
             &input.owner_member_id,
-            &VULNERABILITY_OWNERS,
+            &ANY_INTERNAL_MEMBER,
         )
         .await?;
     }
@@ -639,7 +639,7 @@ pub async fn update(
         (status = 400, description = "Invalid vulnerability ID, owner or request ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Vulnerability or owner unavailable in this scope, or a new owner who cannot open vulnerabilities", body = ApiError),
+        (status = 404, description = "Vulnerability or owner unavailable in this scope", body = ApiError),
         (status = 409, description = "vulnerability_not_open or request_id_reused", body = ApiError),
         (status = 500, description = "Vulnerability owner could not be updated", body = ApiError)
     )
@@ -693,23 +693,13 @@ pub async fn change_owner(
         return Err(conflict(ErrorCode::VulnerabilityNotOpen));
     }
 
-    if locked.owner_member_id != input.owner_member_id {
-        access::require_owner(
-            &mut tx,
-            &member.workspace_id,
-            &input.owner_member_id,
-            &VULNERABILITY_OWNERS,
-        )
-        .await?;
-    } else {
-        access::require_workspace_role(
-            &mut tx,
-            &member.workspace_id,
-            &input.owner_member_id,
-            Role::Operator,
-        )
-        .await?;
-    }
+    access::require_owner(
+        &mut tx,
+        &member.workspace_id,
+        &input.owner_member_id,
+        &ANY_INTERNAL_MEMBER,
+    )
+    .await?;
 
     if locked.owner_member_id != input.owner_member_id {
         sqlx::query(

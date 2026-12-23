@@ -80,7 +80,6 @@ import {
   type DocumentVersionChoice,
 } from "../controls/DocumentVersionPicker";
 import { TextLink } from "../ui/layout/TextLink";
-import { VENDOR_OWNER } from "../shared/ownerEligibility";
 import { shutOutOwnerNote } from "../ui/Person";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
@@ -441,7 +440,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       <TextArea label={t("serviceProvided")} value={fields.service} onChange={set("service")} rows={3} maxLength={TEXT_MAX} isDisabled={locked} />
       </FormSection>
       <FormSection title={t("ownershipAndData")}>
-      <PersonPicker access={access} role="operator" {...VENDOR_OWNER} label={t("owner")} value={fields.ownerMemberId}
+      <PersonPicker access={access} role="operator" label={t("owner")} value={fields.ownerMemberId}
         onChange={set("ownerMemberId")} onAuthFailure={onAccessChange} isDisabled={locked}
         isRequired knownPeople={vendor ? [vendor.owner] : undefined}
         description={shutOutOwnerNote(vendor?.owner, fields.ownerMemberId)} />

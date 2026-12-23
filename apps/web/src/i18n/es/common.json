@@ -12,7 +12,7 @@
     "formerOperator": "Ya no es operador",
     "cannotOpen": "No puede abrir este registro",
     "cannotOpenNamed": "{{name}} no puede abrir este registro.",
-    "ownerRefused": "Es posible que esta persona ya no pueda abrir el registro. Elija otro responsable.",
+    "ownerRefused": "Elija como responsable a un miembro activo de este espacio de trabajo.",
     "unnamed": "Nombre sin definir",
     "you": "Usted"
   },

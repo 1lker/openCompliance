@@ -59,8 +59,6 @@
     "extra_cells": "Bu satırda başlıktan fazla hücre var. Ayırıcı içeren metni tırnak içine alın.",
     "owner_unknown": "“{{value}}” ekipte yok; sorumlu {{owner}} olacak.",
     "owner_unknown_none": "“{{value}}” ekipte yok; kaydın sorumlusu olmayacak.",
-    "owner_no_access": "“{{value}}” bu kayıtlara erişemiyor; sorumlu {{owner}} olacak.",
-    "owner_no_access_none": "“{{value}}” bu kayıtlara erişemiyor; kaydın sorumlusu olmayacak.",
     "owner_ambiguous": "Ekipte birden fazla “{{value}}” var; sorumlu {{owner}} olacak.",
     "owner_ambiguous_none": "Ekipte birden fazla “{{value}}” var; kaydın sorumlusu olmayacak.",
     "repeated_in_file_people": "{{line}}. satırda aynı e-posta adresi var.",

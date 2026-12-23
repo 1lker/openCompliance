@@ -1,6 +1,6 @@
 # Vendor register
 
-Operators keep the organization's vendors under **Vendors**: what each vendor does, what data it receives, its processing role, owner, country, contacts, inherent and residual risk, contract and data processing agreement, tier, approval, reviews and offboarding. Every change adds a revision; earlier revisions stay readable in the record's **History** tab. A vendor's owner is a member who can open it: one who manages the program or approves. An owner who loses that access stays on the record with a note until someone names another.
+Operators keep the organization's vendors under **Vendors**: what each vendor does, what data it receives, its processing role, owner, country, contacts, inherent and residual risk, contract and data processing agreement, tier, approval, reviews and offboarding. Every change adds a revision; earlier revisions stay readable in the record's **History** tab.
 
 ## Contacts and risk in the API
 

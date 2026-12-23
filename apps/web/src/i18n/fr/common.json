@@ -12,7 +12,7 @@
     "formerOperator": "N’est plus opérateur",
     "cannotOpen": "Ne peut pas ouvrir cette fiche",
     "cannotOpenNamed": "{{name}} ne peut pas ouvrir cette fiche.",
-    "ownerRefused": "Cette personne ne peut peut-être plus ouvrir la fiche. Choisissez un autre responsable.",
+    "ownerRefused": "Choisissez un membre actif de cet espace de travail comme responsable.",
     "unnamed": "Nom non défini",
     "you": "Vous"
   },

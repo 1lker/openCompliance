@@ -37,9 +37,8 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member},
+    access::{self, Member, Role},
     errors::{self, conflict, invalid, invalid_code},
-    route_guard::{ANY_INTERNAL_MEMBER, Admits, VULNERABILITY_OWNERS},
     valid_id,
     validation::positive_id,
 };
@@ -242,8 +241,6 @@ struct ParsedRow {
     due_date: NaiveDate,
     policy_days: i32,
     owner_member_id: String,
-    /// The file names the owner, rather than leaving the default or the current one.
-    owner_explicit: bool,
     references: Vec<String>,
 }
 
@@ -290,17 +287,14 @@ async fn load_active_scope_map(
     Ok((by_id, by_name))
 }
 
-/// The members `admits` admits.
-async fn load_member_ids(
+async fn load_operator_ids(
     connection: &mut PgConnection,
     workspace_id: &str,
-    admits: &Admits,
 ) -> Result<HashSet<String>, AppError> {
-    let ids = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(format!(
-        "SELECT member.member_id FROM workspace_members member
-         WHERE member.workspace_id = $1 AND {}",
-        admits.member_sql("member")
-    )))
+    let ids = sqlx::query_scalar::<_, String>(
+        "SELECT member_id FROM workspace_members
+         WHERE workspace_id = $1 AND role = 'operator'",
+    )
     .bind(workspace_id)
     .fetch_all(connection)
     .await
@@ -353,13 +347,8 @@ async fn build_import_plan(
             if !valid_id(owner) {
                 return Err(invalid());
             }
-            access::require_owner(
-                connection,
-                &member.workspace_id,
-                owner,
-                &VULNERABILITY_OWNERS,
-            )
-            .await?;
+            access::require_workspace_role(connection, &member.workspace_id, owner, Role::Operator)
+                .await?;
             owner.to_owned()
         }
         None => member.member_id.clone(),
@@ -397,19 +386,13 @@ async fn build_import_plan(
     let max_day = max_found_day(connection).await?;
     let (scope_by_id, scope_by_name) =
         load_active_scope_map(connection, &member.workspace_id).await?;
-    let operators = load_member_ids(connection, &member.workspace_id, &ANY_INTERNAL_MEMBER).await?;
-    let owners = load_member_ids(connection, &member.workspace_id, &VULNERABILITY_OWNERS).await?;
+    let operators = load_operator_ids(connection, &member.workspace_id).await?;
     let existing_list =
         load_existing_scanner_findings(connection, &member.workspace_id, &scanner_name).await?;
     let existing_by_key: HashMap<String, &ExistingScannerFinding> = existing_list
         .iter()
         .map(|item| (item.external_key.to_lowercase(), item))
         .collect();
-
-    /// A row changes a vulnerability only while it is open or in progress.
-    fn is_unresolved(existing: &ExistingScannerFinding) -> bool {
-        matches!(existing.effective_status.as_str(), "open" | "in_progress")
-    }
 
     fn cell_of<'a>(columns: &HashMap<Column, usize>, row: &'a [String], col: Column) -> &'a str {
         columns
@@ -544,6 +527,18 @@ async fn build_import_plan(
             None
         };
 
+        let raw_owner = cell_of(&columns, row, Column::Owner).trim();
+        let (owner_member_id, owner_explicit) = if !has_owner || raw_owner.is_empty() {
+            (default_owner.clone(), false)
+        } else if operators.contains(raw_owner) {
+            (raw_owner.to_owned(), true)
+        } else {
+            errors.push(format!(
+                "Owner '{raw_owner}' is not an active operator in this workspace."
+            ));
+            (default_owner.clone(), true)
+        };
+
         let raw_refs: Vec<String> = cell_of(&columns, row, Column::References)
             .split([';', '|', '\n'])
             .map(str::to_owned)
@@ -580,30 +575,6 @@ async fn build_import_plan(
             (None, None) => None,
         };
 
-        // The owner is judged once the key is known, also a derived one: a later scan may name the
-        // owner the vulnerability already has, and a closed vulnerability takes no owner at all.
-        let raw_owner = cell_of(&columns, row, Column::Owner).trim();
-        let (owner_member_id, owner_explicit) = if !has_owner || raw_owner.is_empty() {
-            (default_owner.clone(), false)
-        } else if owners.contains(raw_owner)
-            || (operators.contains(raw_owner)
-                && resolved_key
-                    .as_ref()
-                    .and_then(|key| existing_by_key.get(&key.to_lowercase()))
-                    .is_some_and(|existing| {
-                        existing.owner_member_id == raw_owner || !is_unresolved(existing)
-                    }))
-        {
-            (raw_owner.to_owned(), true)
-        } else {
-            errors.push(if operators.contains(raw_owner) {
-                format!("Owner '{raw_owner}' cannot open vulnerabilities, so they cannot own one.")
-            } else {
-                format!("Owner '{raw_owner}' is not an active operator in this workspace.")
-            });
-            (default_owner.clone(), true)
-        };
-
         if let Some(key) = &resolved_key {
             let lower = key.to_lowercase();
             if !seen_keys.insert(lower) {
@@ -638,7 +609,7 @@ async fn build_import_plan(
 
         let key_lower = external_key.to_lowercase();
         if let Some(existing) = existing_by_key.get(&key_lower) {
-            if !is_unresolved(existing) {
+            if existing.effective_status != "open" && existing.effective_status != "in_progress" {
                 let existing_severity = match existing.severity.as_str() {
                     "critical" => VulnerabilitySeverity::Critical,
                     "high" => VulnerabilitySeverity::High,
@@ -754,7 +725,6 @@ async fn build_import_plan(
                     due_date: existing.due_date,
                     policy_days,
                     owner_member_id: effective_owner,
-                    owner_explicit,
                     references: effective_references,
                 };
                 planned_rows.push(PlannedRow::Updated {
@@ -794,7 +764,6 @@ async fn build_import_plan(
                 due_date,
                 policy_days,
                 owner_member_id,
-                owner_explicit,
                 references,
             }));
         }
@@ -867,7 +836,7 @@ async fn build_import_plan(
         (status = 400, description = "Invalid CSV format or missing required columns", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Default owner unavailable in this scope, or one who cannot open vulnerabilities", body = ApiError),
+        (status = 404, description = "Default owner unavailable in this scope", body = ApiError),
         (status = 413, description = "The import is larger than this server accepts", body = ApiError),
         (status = 500, description = "Preview could not be generated", body = ApiError)
     )
@@ -929,7 +898,7 @@ struct SavedBatchRow {
         (status = 400, description = "Invalid CSV format or invalid_csv_rows", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Default owner unavailable in this scope, or one who cannot open vulnerabilities", body = ApiError),
+        (status = 404, description = "Default owner unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID already used for a different import", body = ApiError),
         (status = 413, description = "The import is larger than this server accepts", body = ApiError),
         (status = 500, description = "Import could not be applied", body = ApiError)
@@ -1113,22 +1082,6 @@ pub async fn apply(
                     checked_inc(&mut unchanged_count)?;
                     continue;
                 }
-                // The preview read the owner before this lock. An owner the file leaves alone stays whoever it is
-                // now, and one the file gives it is judged as a new owner if it is not theirs already.
-                let owner_member_id = if row.owner_explicit {
-                    row.owner_member_id
-                } else {
-                    locked.owner_member_id.clone()
-                };
-                if locked.owner_member_id != owner_member_id {
-                    access::require_owner(
-                        &mut tx,
-                        &member.workspace_id,
-                        &owner_member_id,
-                        &VULNERABILITY_OWNERS,
-                    )
-                    .await?;
-                }
                 // Metadata updates NEVER move due_date, found_at, severity, or closed_timeliness.
                 let refs_json = serde_json::to_value(&row.references).map_err(|_| invalid())?;
                 sqlx::query(
@@ -1154,14 +1107,14 @@ pub async fn apply(
                 .bind(row.severity_scale.as_str())
                 .bind(row.cvss_score_tenths)
                 .bind(&row.cvss_vector)
-                .bind(&owner_member_id)
+                .bind(&row.owner_member_id)
                 .bind(refs_json)
                 .bind(batch_id)
                 .bind(&member.member_id)
                 .execute(&mut *tx)
                 .await
                 .map_err(errors::database_input)?;
-                if locked.owner_member_id != owner_member_id {
+                if locked.owner_member_id != row.owner_member_id {
                     super::tell_owner(&mut tx, &member, existing_id).await?;
                 }
 

@@ -11,11 +11,11 @@ use super::{
     revise, tiering, today, valid_date, vendor_member, writer,
 };
 use crate::{
-    ApiError, AppError, AppState, ErrorCode, access,
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Role},
     config::DueSoonWindow,
     errors::{self, conflict, invalid},
     limits::TEXT_MAX,
-    route_guard::VENDOR_OWNERS,
     valid_id,
     validation::{optional_text, text},
 };
@@ -28,7 +28,7 @@ use crate::{
         (status = 400, description = "Invalid vendor fields", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Vendor register or owner unavailable in this workspace, or an owner who cannot open vendors", body = ApiError),
+        (status = 404, description = "Vendor register or owner unavailable in this workspace", body = ApiError),
         (status = 409, description = "Request ID already used for a different vendor", body = ApiError),
         (status = 500, description = "The vendor could not be stored", body = ApiError)
     )
@@ -89,11 +89,11 @@ pub async fn create(
             }),
         ));
     };
-    access::require_admitted_member(
+    access::require_workspace_role(
         &mut tx,
         &member.workspace_id,
         &input.fields.owner_member_id,
-        &VENDOR_OWNERS,
+        Role::Operator,
     )
     .await?;
     let draft = input
@@ -134,7 +134,7 @@ pub async fn create(
         (status = 400, description = "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference, link or recorded reason (dpa_reference_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Vendor or owner unavailable in this workspace, or a new owner who cannot open vendors", body = ApiError),
+        (status = 404, description = "Vendor or owner unavailable in this workspace", body = ApiError),
         (status = 409, description = "Expected revision is stale, the vendor has ended, the request ID belongs to a different change, or another vendor on the register is already linked to the catalog vendor", body = ApiError),
         (status = 500, description = "The revision could not be stored", body = ApiError)
     )
@@ -410,7 +410,7 @@ pub async fn offboard(
         (status = 400, description = "Invalid owner member ID or revision", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "Vendor or owner unavailable in this workspace, or a new owner who cannot open vendors", body = ApiError),
+        (status = 404, description = "Vendor or owner unavailable in this workspace", body = ApiError),
         (status = 409, description = "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change", body = ApiError),
         (status = 500, description = "The owner change could not be stored", body = ApiError)
     )

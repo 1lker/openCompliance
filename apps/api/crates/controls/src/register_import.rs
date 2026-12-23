@@ -20,11 +20,10 @@ use utoipa::ToSchema;
 
 use crate::{
     AppError, ErrorCode,
-    access::{self, Member},
+    access::{self, Member, Role},
     errors::{self, conflict, forbidden, invalid, not_found},
     limits::EMAIL_MAX,
     people::PersonRef,
-    route_guard::{ANY_INTERNAL_MEMBER, Admits},
     valid_id,
 };
 
@@ -151,8 +150,6 @@ pub enum ImportIssueCode {
     ExtraCells,
     /// The named owner is not a team member; the default owner is used.
     OwnerUnknown,
-    /// The named owner may not open the register's records; the default owner is used.
-    OwnerNoAccess,
     /// More than one team member has this name; the default owner is used.
     OwnerAmbiguous,
     /// The address is that of someone recorded as having left.
@@ -367,8 +364,6 @@ pub struct Format {
     pub found_by: FoundBy,
     /// Whether a record must have an owner.
     pub owner_required: bool,
-    /// Who may own a record.
-    pub owners: Admits,
 }
 
 /// What tells whether a row's record is on the register already.
@@ -404,7 +399,7 @@ pub async fn plan<D>(
     mut read: impl FnMut(&mut RowReader<'_>, Option<&str>) -> Option<D>,
 ) -> Result<Plan<D>, AppError> {
     file.bind(member)?;
-    let owners = Owners::load(connection, &member.workspace_id, &format.owners).await?;
+    let owners = Owners::load(connection, &member.workspace_id).await?;
     let default_owner = match &file.default_owner_member_id {
         Some(id) => Some(owners.by_id(id).ok_or_else(not_found)?),
         None if format.owner_required => return Err(invalid()),
@@ -548,42 +543,32 @@ fn shown(value: &str) -> String {
     start.replace('\0', "")
 }
 
-/// The team members and whether each may own a record, found by member ID, email address or display name.
+/// The team members who may own a record, found by member ID, email address or display name.
 struct Owners {
     people: Vec<PersonRef>,
-    /// Whether the person in the same place may own one of these records.
-    may_own: Vec<bool>,
     /// Lowercased member IDs, addresses and names, with the place of the one person each names.
     named: HashMap<String, Option<usize>>,
 }
 
 impl Owners {
-    async fn load(
-        connection: &mut PgConnection,
-        workspace: &str,
-        owners: &Admits,
-    ) -> Result<Self, AppError> {
-        let members = sqlx::query_as::<_, (String, Option<String>, Option<String>, bool)>(
-            sqlx::AssertSqlSafe(format!(
-                "SELECT member.member_id, profile.display_name, profile.contact_email, {may_own}
+    async fn load(connection: &mut PgConnection, workspace: &str) -> Result<Self, AppError> {
+        let members = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
+            "SELECT member.member_id, profile.display_name, profile.contact_email
              FROM workspace_members member
              LEFT JOIN workspace_member_profiles profile USING (workspace_id, member_id)
-             WHERE member.workspace_id = $1 AND {team}
+             WHERE member.workspace_id = $1 AND member.role = $2
              ORDER BY member.member_id",
-                may_own = owners.member_sql("member"),
-                team = ANY_INTERNAL_MEMBER.member_sql("member"),
-            )),
         )
         .bind(workspace)
+        .bind(Role::Operator)
         .fetch_all(connection)
         .await
         .map_err(errors::database_unavailable)?;
         let mut owners = Self {
             people: Vec::with_capacity(members.len()),
-            may_own: Vec::with_capacity(members.len()),
             named: HashMap::new(),
         };
-        for (place, (id, display_name, email, may_own)) in members.into_iter().enumerate() {
+        for (place, (id, display_name, email)) in members.into_iter().enumerate() {
             let own: HashSet<String> = [Some(&id), display_name.as_ref(), email.as_ref()]
                 .into_iter()
                 .flatten()
@@ -596,7 +581,6 @@ impl Owners {
                     .and_modify(|found| *found = None)
                     .or_insert(Some(place));
             }
-            owners.may_own.push(may_own);
             owners.people.push(PersonRef {
                 id,
                 display_name: display_name.or(email).unwrap_or_default(),
@@ -608,14 +592,7 @@ impl Owners {
     }
 
     fn by_id(&self, id: &str) -> Option<&PersonRef> {
-        let place = self.people.iter().position(|person| person.id == id)?;
-        self.at(place)
-    }
-
-    /// The person at `place`, if they may own one of these records.
-    fn at(&self, place: usize) -> Option<&PersonRef> {
-        let may_own = self.may_own.get(place).copied().unwrap_or_default();
-        self.people.get(place).filter(|_| may_own)
+        self.people.iter().find(|person| person.id == id)
     }
 
     /// The owner the row names, or the default one with a note that says why.
@@ -628,10 +605,7 @@ impl Owners {
             return default;
         };
         let code = match self.named.get(&name_key(name)) {
-            Some(Some(place)) => match self.at(*place) {
-                Some(owner) => return Some(owner),
-                None => ImportIssueCode::OwnerNoAccess,
-            },
+            Some(Some(place)) => return self.people.get(*place),
             Some(None) => ImportIssueCode::OwnerAmbiguous,
             None => ImportIssueCode::OwnerUnknown,
         };

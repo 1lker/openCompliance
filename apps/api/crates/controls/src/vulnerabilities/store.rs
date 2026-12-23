@@ -24,7 +24,7 @@ use crate::{
     control_register::TODAY_UTC,
     errors::{self, conflict, forbidden, invalid, not_found},
     people::{self, PersonRef, owner_json, person_sql},
-    route_guard::{self, APPROVE, Admits, VULNERABILITY_OWNERS},
+    route_guard::{self, APPROVE, Admits, OPENS_VULNERABILITIES},
     valid_id,
     validation::positive_id,
 };
@@ -76,7 +76,7 @@ fn owner_opens_sql() -> String {
     let holds = |admits: &Admits| admits.holder_sql("v.workspace_id", "v.owner_member_id");
     format!(
         "({} OR ({HAS_ACCEPTANCE_PROPOSAL_SQL} AND {}))",
-        holds(&VULNERABILITY_OWNERS),
+        holds(&OPENS_VULNERABILITIES),
         holds(&APPROVE),
     )
 }

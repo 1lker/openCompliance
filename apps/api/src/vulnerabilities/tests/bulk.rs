@@ -203,21 +203,11 @@ async fn bulk_owner_change_refuses_the_whole_batch_for_unavailable_records_and_o
     assert_eq!(foreign_after.1["vulnerability"]["ownerMemberId"], "foreign");
 
     // An owner who is not an active operator of this workspace answers 404 and changes nothing: a
-    // reviewer, a member of another workspace and someone who left. So does an operator who cannot
-    // open every vulnerability.
-    sqlx::query(
-        "INSERT INTO workspace_members (workspace_id, member_id, role, presets)
-         VALUES ($1, 'approver', 'operator', ARRAY['approver']::member_preset[])",
-    )
-    .bind(&w.id)
-    .execute(&w.pool)
-    .await
-    .unwrap();
+    // reviewer, a member of another workspace and someone who left.
     for (request, owner) in [
         ("bulk-refuse-reviewer", "reviewer"),
         ("bulk-refuse-foreign-owner", "foreign"),
         ("bulk-refuse-unknown", "nobody"),
-        ("bulk-refuse-approver", "approver"),
     ] {
         let (status, body) = call(
             &w.app,

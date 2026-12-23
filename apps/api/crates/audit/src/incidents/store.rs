@@ -12,7 +12,7 @@ use crate::{
     errors::{self, conflict, invalid, not_found},
     notices::{self, Change},
     people::{self, PersonRef, owner_json, person_json},
-    route_guard::{ANY_INTERNAL_MEMBER, INCIDENT_OWNERS, MANAGE_PROGRAM},
+    route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM, OPENS_INCIDENTS},
 };
 
 use super::{
@@ -919,7 +919,7 @@ pub async fn list_incidents(
     let owner_sql = owner_json(
         "i.workspace_id",
         "i.owner_member_id",
-        &INCIDENT_OWNERS.holder_sql("i.workspace_id", "i.owner_member_id"),
+        &OPENS_INCIDENTS.holder_sql("i.workspace_id", "i.owner_member_id"),
     );
     let reporter_sql = person_json("i.workspace_id", "i.reporter_member_id");
     let owner_active_sql = format!(
@@ -1334,7 +1334,7 @@ pub async fn load_incident_detail(
     let owner_sql = owner_json(
         "i.workspace_id",
         "i.owner_member_id",
-        &INCIDENT_OWNERS.holder_sql("i.workspace_id", "i.owner_member_id"),
+        &OPENS_INCIDENTS.holder_sql("i.workspace_id", "i.owner_member_id"),
     );
     let reporter_sql = person_json("i.workspace_id", "i.reporter_member_id");
     let created_by_sql = person_json("i.workspace_id", "i.created_by_member_id");

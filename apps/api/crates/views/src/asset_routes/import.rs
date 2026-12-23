@@ -23,7 +23,6 @@ use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
     errors,
-    route_guard::ANY_INTERNAL_MEMBER,
 };
 
 const NAME: &str = "name";
@@ -69,7 +68,6 @@ const FORMAT: Format = Format {
     name_max: NAME_MAX,
     found_by: FoundBy::Name,
     owner_required: false,
-    owners: ANY_INTERNAL_MEMBER,
 };
 
 /// Reads one row; `scopes` holds the active scope entries by name, `None` where two share one.

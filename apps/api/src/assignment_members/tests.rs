@@ -513,28 +513,6 @@ async fn assignment_members_capability_filter_matches_permission_matrix() {
         json!(["m-cm", "m-contrib", "m-owner", "priya"])
     );
 
-    // ownerOf offers the members who can open the record, and combines with a capability.
-    let everyone = path_with_capability(&workspace, "priya", "operator", None, None, None, None);
-    let contributors = path_with_capability(
-        &workspace,
-        "priya",
-        "operator",
-        None,
-        None,
-        Some("contribution"),
-        Some("own_controls"),
-    );
-    for (path, record, offered) in [
-        (&everyone, "vendor", json!(["m-approver", "m-cm", "priya"])),
-        (&everyone, "vulnerability", json!(["m-cm", "priya"])),
-        (&everyone, "incident", json!(["m-cm", "priya"])),
-        (&contributors, "vendor", json!(["m-cm", "priya"])),
-    ] {
-        let (st, page) = get(&app, &format!("{path}&ownerOf={record}"), Some(&operator)).await;
-        assert_eq!(st, StatusCode::OK, "{page}");
-        assert_eq!(page["memberIds"], offered, "{record}");
-    }
-
     // prefix and cursor pagination work alongside capability filtering.
     let (st, prefixed) = get(
         &app,

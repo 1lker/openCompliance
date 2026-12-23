@@ -30308,7 +30308,7 @@ export interface components {
             value?: string | null;
         };
         /** @enum {string} */
-        ImportIssueCode: "required" | "too_long" | "too_many" | "not_allowed" | "invalid_characters" | "invalid_date" | "invalid_link" | "invalid_email" | "unknown" | "ambiguous" | "needs_other" | "repeated_in_file" | "extra_cells" | "owner_unknown" | "owner_no_access" | "owner_ambiguous" | "person_left" | "source_decides" | "same_name";
+        ImportIssueCode: "required" | "too_long" | "too_many" | "not_allowed" | "invalid_characters" | "invalid_date" | "invalid_link" | "invalid_email" | "unknown" | "ambiguous" | "needs_other" | "repeated_in_file" | "extra_cells" | "owner_unknown" | "owner_ambiguous" | "person_left" | "source_decides" | "same_name";
         /** @description The record on the register that a row's name or address matches. */
         ImportMatch: {
             /** @description Absent for a team member the people directory has no record of yet. */
@@ -36732,11 +36732,6 @@ export interface components {
          * @enum {string}
          */
         OwnedKind: "control" | "risk" | "evidence_request" | "remediation_task" | "corrective_action" | "policy";
-        /**
-         * @description A record whose owner has to be able to open it.
-         * @enum {string}
-         */
-        OwnedRecord: "vendor" | "vulnerability" | "incident";
         /** @description The work a member owns, one group per kind. */
         OwnedWork: {
             access: components["schemas"]["Member"];
@@ -91407,7 +91402,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Workspace, reporter, or linked record unavailable in this workspace, or an owner who cannot open incidents */
+            /** @description Workspace, owner, reporter, or linked record unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -91851,7 +91846,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Incident, member, or linked record unavailable in this workspace, or a new owner who cannot open incidents */
+            /** @description Incident, member, or linked record unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -92570,7 +92565,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Incident or owner not found in this workspace, or a new owner who cannot open incidents */
+            /** @description Incident or owner not found in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -128083,7 +128078,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vendor register or owner unavailable in this workspace, or an owner who cannot open vendors */
+            /** @description Vendor register or owner unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -128217,7 +128212,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Workspace or default owner unavailable in this scope, or a default owner who cannot open vendors */
+            /** @description Workspace or default owner unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -128304,7 +128299,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Workspace or default owner unavailable in this scope, or a default owner who cannot open vendors */
+            /** @description Workspace or default owner unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -128391,7 +128386,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A vendor or the requested owner is unavailable in this workspace, or the owner cannot open vendors */
+            /** @description A vendor or the requested owner is unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -128923,7 +128918,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vendor or owner unavailable in this workspace, or a new owner who cannot open vendors */
+            /** @description Vendor or owner unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -129942,7 +129937,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vendor or owner unavailable in this workspace, or a new owner who cannot open vendors */
+            /** @description Vendor or owner unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -130959,7 +130954,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Owner or Program scope entry unavailable in this scope, or an owner who cannot open vulnerabilities */
+            /** @description Owner or Program scope entry unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -131133,7 +131128,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Default owner unavailable in this scope, or one who cannot open vulnerabilities */
+            /** @description Default owner unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -131220,7 +131215,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Default owner unavailable in this scope, or one who cannot open vulnerabilities */
+            /** @description Default owner unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -131423,7 +131418,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A vulnerability or the requested owner is unavailable in this scope, or the owner cannot open vulnerabilities */
+            /** @description A vulnerability or the requested owner is unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -131572,7 +131567,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vulnerability, owner, or Program scope entry unavailable in this scope, or a new owner who cannot open vulnerabilities */
+            /** @description Vulnerability, owner, or Program scope entry unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -132151,7 +132146,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Vulnerability or owner unavailable in this scope, or a new owner who cannot open vulnerabilities */
+            /** @description Vulnerability or owner unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -134007,14 +134002,12 @@ export interface operations {
                 role: components["schemas"]["Role"];
                 /** @description Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters */
                 prefix?: string;
-                /** @description Copy nextAfter from the preceding page using the same role, prefix, capability and ownerOf filter */
+                /** @description Copy nextAfter from the preceding page using the same role, prefix, and capability filter */
                 after?: string;
                 /** @description Restrict operator results to members whose presets or custom role grant this capability (requires role=operator) */
                 capability?: components["schemas"]["Capability"];
                 /** @description Minimum reach required for capability; defaults to workspace (requires capability) */
                 reach?: components["schemas"]["Reach"];
-                /** @description Restrict operator results to members who may own this kind of record, on top of any capability filter (requires role=operator) */
-                ownerOf?: components["schemas"]["OwnedRecord"];
             };
             header?: never;
             path?: never;
@@ -134031,7 +134024,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemberPage"];
                 };
             };
-            /** @description Invalid role, capability, reach, ownerOf, prefix or cursor */
+            /** @description Invalid role, capability, reach, prefix or cursor */
             400: {
                 headers: {
                     [name: string]: unknown;

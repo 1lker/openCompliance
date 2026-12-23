@@ -58,49 +58,21 @@ async fn owner_and_reopen_enforce_full_refusal_matrix() {
     assert_eq!(missing_status, StatusCode::NOT_FOUND);
     assert_eq!(foreign_bytes, missing_bytes);
 
-    // 2. Assigning an operator from another workspace, or one who cannot open vendors, as
-    //    ownerMemberId returns 404.
-    sqlx::query(
-        "INSERT INTO workspace_members (workspace_id, member_id, role, presets)
-         VALUES ($1, 'cora', 'operator', ARRAY['control_owner']::member_preset[])",
-    )
-    .bind(&fx.workspace)
-    .execute(&fx.pool)
-    .await
-    .unwrap();
-    for target in ["foreign-op", "cora"] {
-        let (status, _) = call(
-            &fx.app,
-            &owner_path,
-            Some(&fx.operator),
-            Some(json!({
-                "workspaceId": fx.workspace,
-                "memberId": "priya",
-                "requestId": format!("owner-target-{target}"),
-                "expectedRevision": open["revision"],
-                "ownerMemberId": target,
-            })),
-        )
-        .await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{target}");
-    }
-
-    //    A CSV row that names such a person takes the default owner, with a note.
-    let (status, preview) = call(
+    // 2. Assigning an operator from another workspace as ownerMemberId returns 404.
+    let (status, _) = call(
         &fx.app,
-        "/api/vendors/import/preview",
+        &owner_path,
         Some(&fx.operator),
         Some(json!({
             "workspaceId": fx.workspace,
             "memberId": "priya",
-            "defaultOwnerMemberId": "priya",
-            "csv": "name,service,country,data_shared,processing_role,owner\nPaper Mill,Printing,France,none,none,cora\n",
+            "requestId": "owner-foreign-target",
+            "expectedRevision": open["revision"],
+            "ownerMemberId": "foreign-op",
         })),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{preview}");
-    assert_eq!(preview["rows"][0]["owner"]["id"], "priya", "{preview}");
-    assert_eq!(preview["rows"][0]["notes"][0]["code"], "owner_no_access");
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     // 3. Malformed ownerMemberId returns 400.
     for bad_owner in ["", "bad member!", "owner/slash"] {

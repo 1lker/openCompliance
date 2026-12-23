@@ -12,7 +12,7 @@ use crate::{
     capabilities::{Capability, Reach},
     errors,
     people::profile_display_name_sql,
-    route_guard::{Admits, INCIDENT_OWNERS, VENDOR_OWNERS, VULNERABILITY_OWNERS},
+    route_guard::Admits,
     valid_id,
 };
 
@@ -28,27 +28,6 @@ pub struct MemberQuery {
     after: Option<String>,
     capability: Option<Capability>,
     reach: Option<Reach>,
-    owner_of: Option<OwnedRecord>,
-}
-
-/// A record whose owner has to be able to open it.
-#[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum OwnedRecord {
-    Vendor,
-    Vulnerability,
-    Incident,
-}
-
-impl OwnedRecord {
-    /// The rule the record's own owner change applies.
-    const fn owners(self) -> Admits {
-        match self {
-            Self::Vendor => VENDOR_OWNERS,
-            Self::Vulnerability => VULNERABILITY_OWNERS,
-            Self::Incident => INCIDENT_OWNERS,
-        }
-    }
 }
 
 /// A member offered in the picker, by display name (empty when the member has not set one), with the
@@ -81,14 +60,13 @@ pub struct MemberPage {
         ("memberId" = String, Query, description = "Active operator member ID"),
         ("role" = Role, Query, description = "Role to include in the assignment picker"),
         ("prefix" = Option<String>, Query, description = "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters"),
-        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page using the same role, prefix, capability and ownerOf filter"),
+        ("after" = Option<String>, Query, description = "Copy nextAfter from the preceding page using the same role, prefix, and capability filter"),
         ("capability" = Option<Capability>, Query, description = "Restrict operator results to members whose presets or custom role grant this capability (requires role=operator)"),
-        ("reach" = Option<Reach>, Query, description = "Minimum reach required for capability; defaults to workspace (requires capability)"),
-        ("ownerOf" = Option<OwnedRecord>, Query, description = "Restrict operator results to members who may own this kind of record, on top of any capability filter (requires role=operator)")
+        ("reach" = Option<Reach>, Query, description = "Minimum reach required for capability; defaults to workspace (requires capability)")
     ),
     responses(
         (status = 200, description = "Up to 30 members of the active operator workspace with their display names, role and contact email, in ascending member ID order", body = MemberPage),
-        (status = 400, description = "Invalid role, capability, reach, ownerOf, prefix or cursor", body = ApiError),
+        (status = 400, description = "Invalid role, capability, reach, prefix or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator session binding changed", body = ApiError),
         (status = 404, description = "Member lookup unavailable in this scope", body = ApiError),
@@ -114,8 +92,7 @@ pub async fn list(
         || prefix.chars().any(char::is_control)
         || query.after.as_deref().is_some_and(|id| !valid_id(id))
         || (query.reach.is_some() && query.capability.is_none())
-        || ((query.capability.is_some() || query.owner_of.is_some())
-            && requested_role != Role::Operator)
+        || (query.capability.is_some() && requested_role != Role::Operator)
     {
         return Err(errors::invalid());
     }
@@ -129,9 +106,6 @@ pub async fn list(
         }
         None => String::new(),
     };
-    let owner_clause = query.owner_of.map_or_else(String::new, |record| {
-        format!(" AND {}", record.owners().member_sql("member"))
-    });
     let display_name_sql = profile_display_name_sql!("profile");
     let mut members = sqlx::query_as::<_, AssignmentMember>(sqlx::AssertSqlSafe(format!(
         "SELECT member.member_id, COALESCE({display_name_sql}, '') AS display_name, member.role,
@@ -139,7 +113,7 @@ pub async fn list(
          FROM workspace_members member
          LEFT JOIN workspace_member_profiles profile
            ON (profile.workspace_id, profile.member_id) = (member.workspace_id, member.member_id)
-         WHERE member.workspace_id = $1 AND member.role = $2{capability_clause}{owner_clause}
+         WHERE member.workspace_id = $1 AND member.role = $2{capability_clause}
            AND ($3::text IS NULL OR member.member_id > $3)
            AND (starts_with(member.member_id, $4) OR starts_with(lower(COALESCE({display_name_sql}, '')), lower($4)))
          ORDER BY member.member_id LIMIT $5"

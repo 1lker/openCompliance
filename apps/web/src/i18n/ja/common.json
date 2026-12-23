@@ -12,7 +12,7 @@
     "formerOperator": "オペレーターではなくなりました",
     "cannotOpen": "この記録を開けません",
     "cannotOpenNamed": "{{name}}さんはこの記録を開けません。",
-    "ownerRefused": "この人は記録を開けなくなった可能性があります。別の責任者を選んでください。",
+    "ownerRefused": "このワークスペースの有効なメンバーを責任者に選択してください。",
     "unnamed": "名前未設定",
     "you": "自分"
   },

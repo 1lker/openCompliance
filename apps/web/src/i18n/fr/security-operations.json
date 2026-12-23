@@ -1284,7 +1284,6 @@
     "csvDateFormat": "La date de découverte doit être au format AAAA-MM-JJ.",
     "csvScope": "Le périmètre concerné « {{value}} » ne correspond à aucune entrée active du périmètre du programme.",
     "csvOwner": "Le responsable « {{value}} » n’est pas un opérateur actif dans cet espace de travail.",
-    "csvOwnerNoAccess": "Le responsable « {{value}} » ne peut pas ouvrir les vulnérabilités et ne peut donc pas en être responsable.",
     "csvReferences": "Les références doivent contenir au plus {{itemsMax}} éléments de {{textMax}} caractères chacun.",
     "csvExternalKey": "La clé externe doit être au maximum de {{titleMax}} caractères.",
     "csvDuplicate": "Clé externe « {{value}} » en double dans le fichier CSV.",

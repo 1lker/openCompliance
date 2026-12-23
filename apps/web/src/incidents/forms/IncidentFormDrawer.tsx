@@ -68,7 +68,6 @@ import {
   DateTimeField,
   type UtcDateTimeDraft,
 } from "../../ui/DateTimeField";
-import { INCIDENT_OWNER } from "../../shared/ownerEligibility";
 import { ownerRefusedLabel, shutOutOwnerNote } from "../../ui/Person";
 
 export interface IncidentFormDrawerProps {
@@ -601,7 +600,6 @@ function IncidentFormDrawerBody({
       <PersonPicker
         access={access}
         role="operator"
-        {...INCIDENT_OWNER}
         label={t("owner")}
         description={shutOutOwnerNote(incident?.owner, draft.ownerMemberId)}
         value={draft.ownerMemberId}

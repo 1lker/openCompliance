@@ -153,7 +153,6 @@ define_openapi! {
         installation_identity::confirm_identity
     ),
     components(schemas(
-        assignment_members::OwnedRecord,
         ops_health::Health,
         ApiError,
         ErrorCode,

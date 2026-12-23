@@ -1257,7 +1257,6 @@
     "csvDateFormat": "Found date must use YYYY-MM-DD format.",
     "csvScope": "Affected scope '{{value}}' does not match an active Program scope entry.",
     "csvOwner": "Owner '{{value}}' is not an active operator in this workspace.",
-    "csvOwnerNoAccess": "Owner '{{value}}' cannot open vulnerabilities, so they cannot own one.",
     "csvReferences": "References must contain at most {{itemsMax}} items of up to {{textMax}} characters each.",
     "csvExternalKey": "External key must be at most {{titleMax}} characters.",
     "csvDuplicate": "Duplicate external key '{{value}}' in CSV file.",

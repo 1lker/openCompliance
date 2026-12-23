@@ -49670,7 +49670,7 @@
             }
           },
           "404": {
-            "description": "Workspace, reporter, or linked record unavailable in this workspace, or an owner who cannot open incidents",
+            "description": "Workspace, owner, reporter, or linked record unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -50212,7 +50212,7 @@
             }
           },
           "404": {
-            "description": "Incident, member, or linked record unavailable in this workspace, or a new owner who cannot open incidents",
+            "description": "Incident, member, or linked record unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -51127,7 +51127,7 @@
             }
           },
           "404": {
-            "description": "Incident or owner not found in this workspace, or a new owner who cannot open incidents",
+            "description": "Incident or owner not found in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -95991,7 +95991,7 @@
             }
           },
           "404": {
-            "description": "Vendor register or owner unavailable in this workspace, or an owner who cannot open vendors",
+            "description": "Vendor register or owner unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -96143,7 +96143,7 @@
             }
           },
           "404": {
-            "description": "Workspace or default owner unavailable in this scope, or a default owner who cannot open vendors",
+            "description": "Workspace or default owner unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -96244,7 +96244,7 @@
             }
           },
           "404": {
-            "description": "Workspace or default owner unavailable in this scope, or a default owner who cannot open vendors",
+            "description": "Workspace or default owner unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -96345,7 +96345,7 @@
             }
           },
           "404": {
-            "description": "A vendor or the requested owner is unavailable in this workspace, or the owner cannot open vendors",
+            "description": "A vendor or the requested owner is unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -97129,7 +97129,7 @@
             }
           },
           "404": {
-            "description": "Vendor or owner unavailable in this workspace, or a new owner who cannot open vendors",
+            "description": "Vendor or owner unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -98396,7 +98396,7 @@
             }
           },
           "404": {
-            "description": "Vendor or owner unavailable in this workspace, or a new owner who cannot open vendors",
+            "description": "Vendor or owner unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -99989,7 +99989,7 @@
             }
           },
           "404": {
-            "description": "Owner or Program scope entry unavailable in this scope, or an owner who cannot open vulnerabilities",
+            "description": "Owner or Program scope entry unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -100191,7 +100191,7 @@
             }
           },
           "404": {
-            "description": "Default owner unavailable in this scope, or one who cannot open vulnerabilities",
+            "description": "Default owner unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -100292,7 +100292,7 @@
             }
           },
           "404": {
-            "description": "Default owner unavailable in this scope, or one who cannot open vulnerabilities",
+            "description": "Default owner unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -100523,7 +100523,7 @@
             }
           },
           "404": {
-            "description": "A vulnerability or the requested owner is unavailable in this scope, or the owner cannot open vulnerabilities",
+            "description": "A vulnerability or the requested owner is unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -100705,7 +100705,7 @@
             }
           },
           "404": {
-            "description": "Vulnerability, owner, or Program scope entry unavailable in this scope, or a new owner who cannot open vulnerabilities",
+            "description": "Vulnerability, owner, or Program scope entry unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -101446,7 +101446,7 @@
             }
           },
           "404": {
-            "description": "Vulnerability or owner unavailable in this scope, or a new owner who cannot open vulnerabilities",
+            "description": "Vulnerability or owner unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -103914,7 +103914,7 @@
           {
             "name": "after",
             "in": "query",
-            "description": "Copy nextAfter from the preceding page using the same role, prefix, capability and ownerOf filter",
+            "description": "Copy nextAfter from the preceding page using the same role, prefix, and capability filter",
             "required": false,
             "schema": {
               "type": "string"
@@ -103937,15 +103937,6 @@
             "schema": {
               "$ref": "#/components/schemas/Reach"
             }
-          },
-          {
-            "name": "ownerOf",
-            "in": "query",
-            "description": "Restrict operator results to members who may own this kind of record, on top of any capability filter (requires role=operator)",
-            "required": false,
-            "schema": {
-              "$ref": "#/components/schemas/OwnedRecord"
-            }
           }
         ],
         "responses": {
@@ -103960,7 +103951,7 @@
             }
           },
           "400": {
-            "description": "Invalid role, capability, reach, ownerOf, prefix or cursor",
+            "description": "Invalid role, capability, reach, prefix or cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -153654,7 +153645,6 @@
           "repeated_in_file",
           "extra_cells",
           "owner_unknown",
-          "owner_no_access",
           "owner_ambiguous",
           "person_left",
           "source_decides",
@@ -176794,15 +176784,6 @@
           "remediation_task",
           "corrective_action",
           "policy"
-        ]
-      },
-      "OwnedRecord": {
-        "type": "string",
-        "description": "A record whose owner has to be able to open it.",
-        "enum": [
-          "vendor",
-          "vulnerability",
-          "incident"
         ]
       },
       "OwnedWork": {

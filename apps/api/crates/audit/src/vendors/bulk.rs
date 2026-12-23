@@ -25,12 +25,11 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member},
+    access::{self, Member, Role},
     control_register::revisions::{
         OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
     },
     errors::{self, conflict, invalid},
-    route_guard::VENDOR_OWNERS,
     valid_id,
 };
 
@@ -102,7 +101,7 @@ fn outcome(access: Member, batch: Batch) -> Json<BulkVendorOwnerOutcome> {
         (status = 400, description = "Invalid owner, request ID or vendor list", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "A vendor or the requested owner is unavailable in this workspace, or the owner cannot open vendors", body = ApiError),
+        (status = 404, description = "A vendor or the requested owner is unavailable in this workspace", body = ApiError),
         (status = 409, description = "Request ID reused for a different batch, or a vendor reached its revision limit", body = ApiError),
         (status = 500, description = "The reassignment could not be recorded", body = ApiError)
     )
@@ -147,11 +146,11 @@ pub async fn reassign_owner(
     if locked.len() != sorted.len() {
         return Err(errors::not_found());
     }
-    access::require_admitted_member(
+    access::require_workspace_role(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        &VENDOR_OWNERS,
+        Role::Operator,
     )
     .await?;
 

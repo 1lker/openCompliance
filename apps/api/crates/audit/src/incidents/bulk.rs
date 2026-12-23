@@ -32,7 +32,7 @@ use crate::{
         OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
     },
     errors::{self, invalid},
-    route_guard::INCIDENT_OWNERS,
+    route_guard::ANY_INTERNAL_MEMBER,
     valid_id,
 };
 
@@ -159,7 +159,7 @@ pub async fn reassign_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        &INCIDENT_OWNERS,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
 

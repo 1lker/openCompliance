@@ -30,7 +30,6 @@ import {
   type ImportPreview,
   type ImportRow,
 } from "./transport";
-import { VENDOR_OWNER } from "../shared/ownerEligibility";
 
 /** Rows each group of the review lists before "Show all". */
 const ROWS_SHOWN = 8;
@@ -347,7 +346,6 @@ function ImportDrawer({ access, register, onClose, onChanged, onImported, onAcce
               <PersonPicker
                 access={access}
                 role="operator"
-                {...(register === "vendors" ? VENDOR_OWNER : {})}
                 label={t("owner")}
                 value={owner}
                 isOptional={ownerIsOptional}

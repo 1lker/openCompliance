@@ -242,16 +242,16 @@ pub const READ_VENDORS: Admits = Admits {
     ]),
     external: &[Role::Reviewer],
 };
-/// Members who may own a vendor: the internal members who can open it.
-pub const VENDOR_OWNERS: Admits = Admits {
+/// Internal members who can open a vendor. Anyone on the team may own one; an owner outside this is marked.
+pub const OPENS_VENDORS: Admits = Admits {
     internal: READ_VENDORS.internal,
     external: &[],
 };
-/// Members who may own a vulnerability: those who open every one. An approver opens only those
-/// with an acceptance proposal.
-pub const VULNERABILITY_OWNERS: Admits = MANAGE_PROGRAM;
-/// Members who may own an incident: the internal members who can open it.
-pub const INCIDENT_OWNERS: Admits = MANAGE_PROGRAM;
+/// Internal members who can open every vulnerability. Anyone on the team may own one; an owner outside this
+/// is marked, unless they approve and it has an acceptance proposal. Scanners give new ones to these members.
+pub const OPENS_VULNERABILITIES: Admits = MANAGE_PROGRAM;
+/// Internal members who can open an incident. Anyone on the team may own one; an owner outside this is marked.
+pub const OPENS_INCIDENTS: Admits = MANAGE_PROGRAM;
 /// Reads of the change register: program management, approval (narrowed to changes that wait for a
 /// decision or carry one), participants (their own requests) and external reviewers (changes
 /// sampled in their open audit engagements).

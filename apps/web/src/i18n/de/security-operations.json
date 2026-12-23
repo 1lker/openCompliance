@@ -1257,7 +1257,6 @@
     "csvDateFormat": "Das Funddatum muss das Format YYYY-MM-DD haben.",
     "csvScope": "Der betroffene Geltungsbereich „{{value}}“ entspricht keinem aktiven Eintrag im Geltungsbereich des Programms.",
     "csvOwner": "Die verantwortliche Person „{{value}}“ ist kein aktiver Operator in diesem Arbeitsbereich.",
-    "csvOwnerNoAccess": "Die verantwortliche Person „{{value}}“ kann Schwachstellen nicht öffnen und daher für keine zuständig sein.",
     "csvReferences": "Es sind höchstens {{itemsMax}} Referenzen mit jeweils bis zu {{textMax}} Zeichen zulässig.",
     "csvExternalKey": "Der externe Schlüssel darf höchstens {{titleMax}} Zeichen enthalten.",
     "csvDuplicate": "Doppelter externer Schlüssel „{{value}}“ in der CSV-Datei.",

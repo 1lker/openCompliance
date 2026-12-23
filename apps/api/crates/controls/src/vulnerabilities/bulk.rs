@@ -40,7 +40,7 @@ use crate::{
         OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
     },
     errors::{self, invalid},
-    route_guard::VULNERABILITY_OWNERS,
+    route_guard::ANY_INTERNAL_MEMBER,
     valid_id,
 };
 
@@ -158,7 +158,7 @@ impl Change<'_> {
         (status = 400, description = "Invalid owner, request ID or vulnerability list", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
-        (status = 404, description = "A vulnerability or the requested owner is unavailable in this scope, or the owner cannot open vulnerabilities", body = ApiError),
+        (status = 404, description = "A vulnerability or the requested owner is unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID reused for a different batch", body = ApiError),
         (status = 500, description = "The reassignment could not be recorded", body = ApiError)
     )
@@ -257,7 +257,7 @@ async fn run(
         return Ok((StatusCode::OK, outcome));
     }
     if let Change::Owner(owner) = change {
-        access::require_owner(tx, &member.workspace_id, owner, &VULNERABILITY_OWNERS).await?;
+        access::require_owner(tx, &member.workspace_id, owner, &ANY_INTERNAL_MEMBER).await?;
     }
 
     // Lock every row in ID order, so two batches over the same vulnerabilities cannot wait on each

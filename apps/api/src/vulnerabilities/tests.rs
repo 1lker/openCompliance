@@ -636,58 +636,6 @@ async fn csv_import_preview_idempotent_reimport_and_complete_scan_closure_rule()
     assert_eq!(items[0]["status"], "fixed");
     assert_eq!(items[0]["affectedScope"]["name"], "Payments API");
     assert!(items[0]["closureScanBatchId"].as_str().is_some());
-
-    // A file may name an owner who cannot open vulnerabilities where they already own the record,
-    // also when its key is only derived, and where the record is closed; never as a new owner.
-    sqlx::query(
-        "INSERT INTO workspace_members (workspace_id, member_id, role, presets)
-         VALUES ($1, 'cora', 'operator', ARRAY['control_owner']::member_preset[])",
-    )
-    .bind(&workspace)
-    .execute(&pool)
-    .await
-    .unwrap();
-    let keyless = |owner: &str| {
-        format!("title,severity,found_at,owner\nStale TLS profile,high,{d1},{owner}\n")
-    };
-    let import = |csv: String| {
-        json!({
-            "workspaceId": workspace,
-            "memberId": "op-a",
-            "source": "scanner_import",
-            "scannerName": "trivy-prod",
-            "scanComplete": false,
-            "csv": csv,
-        })
-    };
-    let mut first = import(keyless("op-a"));
-    first["requestId"] = json!("imp-owner");
-    let path = "/api/vulnerabilities/import/apply";
-    let (status, body) = call(&app, Method::POST, path, &op, Some(first)).await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    let closed = format!(
-        "external_key,title,severity,found_at,owner\next-2,Weak cookie flags,medium,{d2},cora\n"
-    );
-    for (csv, given_to_cora, can_apply) in [
-        (keyless("cora"), false, false),
-        (keyless("cora"), true, true),
-        (closed, true, true),
-    ] {
-        if given_to_cora {
-            sqlx::query(
-                "UPDATE vulnerabilities SET owner_member_id = 'cora'
-                 WHERE workspace_id = $1 AND title = 'Stale TLS profile'",
-            )
-            .bind(&workspace)
-            .execute(&pool)
-            .await
-            .unwrap();
-        }
-        let path = "/api/vulnerabilities/import/preview";
-        let (status, body) = call(&app, Method::POST, path, &op, Some(import(csv))).await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["canApply"], can_apply, "{body}");
-    }
 }
 
 #[tokio::test]

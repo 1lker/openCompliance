@@ -48,7 +48,6 @@ import {
   trimText,
   useIncidentWrite,
 } from "./formHelpers";
-import { INCIDENT_OWNER } from "../../shared/ownerEligibility";
 import { ownerRefusedLabel, shutOutOwnerNote } from "../../ui/Person";
 
 export type SingleFactAction = "owner" | "severity" | "state" | "engagement";
@@ -167,7 +166,6 @@ function ChangeOwnerDialog({
       <PersonPicker
         access={access}
         role="operator"
-        {...INCIDENT_OWNER}
         label={t("owner")}
         description={shutOutOwnerNote(incident.owner, ownerMemberId)}
         value={ownerMemberId}

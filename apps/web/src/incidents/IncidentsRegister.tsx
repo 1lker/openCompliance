@@ -104,7 +104,6 @@ import {
   type IncidentSort,
 } from "./types";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-import { INCIDENT_OWNER } from "../shared/ownerEligibility";
 
 type ActiveDrawer =
   | { kind: "create"; defaultExercise: boolean }
@@ -118,7 +117,6 @@ type ActiveDrawer =
 const incidentOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "closed">> = {
   noun: { get one() { return translate("incidentNoun"); }, get many() { return translate("incidentsNoun"); } },
   requestPrefix: "incident-owner",
-  eligible: INCIDENT_OWNER,
   describe: (count) => translate("chooseIncidentOwner", { count, total: formatCount(count) }),
   reassign: reassignIncidentOwners,
 };

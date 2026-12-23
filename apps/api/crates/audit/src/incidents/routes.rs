@@ -21,7 +21,7 @@ use crate::{
     errors::{self, conflict, invalid, invalid_code, not_found},
     notices::{self, Change},
     people,
-    route_guard::{ANY_INTERNAL_MEMBER, INCIDENT_OWNERS},
+    route_guard::ANY_INTERNAL_MEMBER,
     valid_id,
     validation::{positive_id, text},
 };
@@ -261,7 +261,7 @@ pub async fn list(
         (status = 400, description = "Invalid incident fields or breach fields provided on a security-only incident", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
-        (status = 404, description = "Workspace, reporter, or linked record unavailable in this workspace, or an owner who cannot open incidents", body = ApiError),
+        (status = 404, description = "Workspace, owner, reporter, or linked record unavailable in this workspace", body = ApiError),
         (status = 409, description = "Request ID reused with different inputs", body = ApiError),
         (status = 500, description = "Incident could not be stored", body = ApiError)
     )
@@ -372,7 +372,7 @@ pub async fn create(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        &INCIDENT_OWNERS,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
     if reporter_member_id != member.member_id {
@@ -560,7 +560,7 @@ pub async fn detail(
         (status = 400, description = "Invalid incident fields", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
-        (status = 404, description = "Incident, member, or linked record unavailable in this workspace, or a new owner who cannot open incidents", body = ApiError),
+        (status = 404, description = "Incident, member, or linked record unavailable in this workspace", body = ApiError),
         (status = 409, description = "Incident is closed or changed since it was read, breach assessment exists when downgrading to security-only, or request ID conflict", body = ApiError),
         (status = 500, description = "Incident could not be updated", body = ApiError)
     )
@@ -639,21 +639,10 @@ pub async fn update(
         current_state,
         current_kind,
         current_is_exercise,
-        current_owner_member_id,
         current_reporter_member_id,
         current_updated_at,
-    ) = sqlx::query_as::<
-        _,
-        (
-            IncidentState,
-            IncidentKind,
-            bool,
-            String,
-            String,
-            DateTime<Utc>,
-        ),
-    >(
-        "SELECT state, kind, is_exercise, owner_member_id, reporter_member_id, updated_at
+    ) = sqlx::query_as::<_, (IncidentState, IncidentKind, bool, String, DateTime<Utc>)>(
+        "SELECT state, kind, is_exercise, reporter_member_id, updated_at
              FROM incidents
              WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
@@ -725,17 +714,11 @@ pub async fn update(
         .map_err(errors::database_input)?;
     }
 
-    // A new owner has to be able to open the incident; the current one only has to still work here.
-    let owners = if input.owner_member_id == current_owner_member_id {
-        ANY_INTERNAL_MEMBER
-    } else {
-        INCIDENT_OWNERS
-    };
     access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        &owners,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
     if input.reporter_member_id != current_reporter_member_id {
@@ -1032,7 +1015,7 @@ pub async fn change_state(
         (status = 400, description = "Invalid owner member ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding, or capability refused", body = ApiError),
-        (status = 404, description = "Incident or owner not found in this workspace, or a new owner who cannot open incidents", body = ApiError),
+        (status = 404, description = "Incident or owner not found in this workspace", body = ApiError),
         (status = 409, description = "Incident is closed or request ID conflict", body = ApiError),
         (status = 500, description = "Owner could not be updated", body = ApiError)
     )
@@ -1091,8 +1074,8 @@ pub async fn change_owner(
         }));
     }
 
-    let (current_state, current_owner_member_id) = sqlx::query_as::<_, (IncidentState, String)>(
-        "SELECT state, owner_member_id FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let current_state = sqlx::query_scalar::<_, IncidentState>(
+        "SELECT state FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(&member.workspace_id)
     .bind(incident_id)
@@ -1105,17 +1088,11 @@ pub async fn change_owner(
         return Err(conflict(ErrorCode::IncidentClosed));
     }
 
-    // A new owner has to be able to open the incident; the current one only has to still work here.
-    let owners = if input.owner_member_id == current_owner_member_id {
-        ANY_INTERNAL_MEMBER
-    } else {
-        INCIDENT_OWNERS
-    };
     access::require_owner(
         &mut tx,
         &member.workspace_id,
         &input.owner_member_id,
-        &owners,
+        &ANY_INTERNAL_MEMBER,
     )
     .await?;
 

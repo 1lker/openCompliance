@@ -12,7 +12,7 @@
     "formerOperator": "Artık operatör değil",
     "cannotOpen": "Bu kaydı açamıyor",
     "cannotOpenNamed": "{{name}} bu kaydı açamıyor.",
-    "ownerRefused": "Bu kişi artık kaydı açamıyor olabilir. Başka bir sorumlu seçin.",
+    "ownerRefused": "Sorumlu olarak bu çalışma alanının etkin üyelerinden birini seçin.",
     "unnamed": "Ad belirtilmedi",
     "you": "Siz"
   },

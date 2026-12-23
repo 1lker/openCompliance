@@ -59,8 +59,6 @@
     "extra_cells": "Diese Zeile hat mehr Zellen als die Kopfzeile. Setzen Sie Text mit einem Trennzeichen in Anführungszeichen.",
     "owner_unknown": "„{{value}}“ gehört nicht zum Team. Verantwortlich wird {{owner}}.",
     "owner_unknown_none": "„{{value}}“ gehört nicht zum Team. Der Eintrag bleibt ohne Zuständigkeit.",
-    "owner_no_access": "„{{value}}“ hat keinen Zugriff auf diese Einträge. Verantwortlich wird {{owner}}.",
-    "owner_no_access_none": "„{{value}}“ hat keinen Zugriff auf diese Einträge. Der Eintrag bleibt ohne Zuständigkeit.",
     "owner_ambiguous": "Mehrere Teammitglieder heißen „{{value}}“. Verantwortlich wird {{owner}}.",
     "owner_ambiguous_none": "Mehrere Teammitglieder heißen „{{value}}“. Der Eintrag bleibt ohne Zuständigkeit.",
     "repeated_in_file_people": "Zeile {{line}} hat dieselbe E-Mail-Adresse.",

@@ -7,11 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- The owner list of a vendor, a vulnerability or an incident offers only members who can open that record, and the
-  server refuses anyone else as a new owner. Program managers own all three, and approvers can own vendors. A current
-  owner who cannot open the record stays, with a note that says so. In a CSV file, a vulnerability with such a new
-  owner is refused, and a vendor takes the default owner instead, with a note in the preview. New vulnerabilities from
-  Snyk, Tenable and Qualys go to a member who can open them, and they are told.
+- The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
+  on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
+  Tenable and Qualys go to a member who can open them, and that member is told.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

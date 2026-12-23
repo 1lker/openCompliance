@@ -14,10 +14,9 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { BulkSkippedList, type BulkSkippedEntry } from "./BulkSkippedList";
 import { workItemKey, type WorkItem } from "./transport";
-import { CONTROL_OWNER, TASK_OWNER, VENDOR_OWNER, type OwnerEligibility } from "../shared/ownerEligibility";
+import { CONTROL_OWNER, TASK_OWNER } from "../shared/ownerEligibility";
 
 const TASK_KINDS: ReadonlySet<WorkItem["kind"]> = new Set(["evidence_request", "remediation_task", "corrective_action"]);
-const VENDOR_KINDS: ReadonlySet<WorkItem["kind"]> = new Set(["vendor_review", "vendor_certificate", "vendor_agreement_renewal", "vendor_signal_change"]);
 
 function assignSkipReason(item: WorkItem): string {
   return item.kind === "remediation_task" && item.primaryAction === "verify_fix"
@@ -25,14 +24,11 @@ function assignSkipReason(item: WorkItem): string {
     : translate("myWork.bulk.ownerFixed");
 }
 
-/** The server rules of the selected kinds, all of them together, so the picker offers nobody the batch would be refused for. */
-function ownerFilter(items: readonly WorkItem[]): OwnerEligibility {
-  return {
-    ...(items.some((item) => VENDOR_KINDS.has(item.kind)) ? VENDOR_OWNER : {}),
-    ...(items.some((item) => item.kind === "control_review" || item.kind === "control_owner")
-      ? CONTROL_OWNER
-      : items.some((item) => TASK_KINDS.has(item.kind)) ? TASK_OWNER : {}),
-  };
+/** The narrowest server rule among the selected kinds, so the picker offers nobody the batch would be refused for. */
+function ownerFilter(items: readonly WorkItem[]) {
+  if (items.some((item) => item.kind === "control_review" || item.kind === "control_owner")) return CONTROL_OWNER;
+  if (items.some((item) => TASK_KINDS.has(item.kind))) return TASK_OWNER;
+  return undefined;
 }
 
 /**

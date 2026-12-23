@@ -1257,7 +1257,6 @@
     "csvDateFormat": "Ontdekkingsdatum moet de indeling YYYY-MM-DD hebben.",
     "csvScope": "Getroffen toepassingsgebied '{{value}}' komt niet overeen met een actief onderdeel van het toepassingsgebied van het programma.",
     "csvOwner": "Eigenaar '{{value}}' is geen actieve operator in deze werkruimte.",
-    "csvOwnerNoAccess": "Eigenaar '{{value}}' kan kwetsbaarheden niet openen en kan er dus geen eigenaar van zijn.",
     "csvReferences": "Referenties mogen maximaal {{itemsMax}} items van elk maximaal {{textMax}} tekens bevatten.",
     "csvExternalKey": "Externe sleutel mag maximaal {{titleMax}} tekens bevatten.",
     "csvDuplicate": "Dubbele externe sleutel '{{value}}' in CSV-bestand.",

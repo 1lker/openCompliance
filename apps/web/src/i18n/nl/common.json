@@ -12,7 +12,7 @@
     "formerOperator": "Geen operator meer",
     "cannotOpen": "Kan dit record niet openen",
     "cannotOpenNamed": "{{name}} kan dit record niet openen.",
-    "ownerRefused": "Deze persoon kan het record mogelijk niet meer openen. Kies een andere eigenaar.",
+    "ownerRefused": "Kies een actief lid van deze werkruimte als eigenaar.",
     "unnamed": "Naam niet ingesteld",
     "you": "Jij"
   },

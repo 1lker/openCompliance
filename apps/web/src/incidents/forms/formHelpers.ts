@@ -134,7 +134,7 @@ export function incidentErrorMessage(failure: unknown, fallback = translate("the
   return fallback;
 }
 
-/** Whether the server refused the chosen owner, who may have lost access after the list was read. */
+/** Whether the server refused the chosen owner, who may have left after the list was read. */
 export function refusesOwner(failure: unknown): boolean {
   return failure instanceof ApiError && failure.code === "owner_not_found";
 }
