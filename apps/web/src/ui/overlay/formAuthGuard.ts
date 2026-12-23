@@ -137,10 +137,14 @@ export function stopUnlessDeferred(stop: () => void): void {
   if (!isFormAuthFailureDeferred()) stop();
 }
 
-/** For a form that closes itself on any failure of scope: one that holds a 401 or 403 stays, any other failure closes it. */
-export function closeAfterRefusal(failure: unknown, close: () => void): void {
-  if (isAuthError(failure)) stopUnlessDeferred(close);
-  else close();
+/**
+ * For a form or a screen that closes on any failure of scope, once the session knows of it: a 401 or 403 that an open
+ * form holds leaves it, any other failure closes it. False when it stays.
+ */
+export function closeAfterRefusal(failure: unknown, close: () => void): boolean {
+  if (isAuthError(failure) && isFormAuthFailureDeferred()) return false;
+  close();
+  return true;
 }
 
 const releaseListeners = new Set<() => void>();

@@ -34,7 +34,7 @@ import {
 } from "./offboardingTransport";
 import { peopleKeys } from "./queries";
 import { useMissingInput } from "../ui/forms/useMissingInput";
-import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened = { kind: "days" } | { kind: "add" } | { kind: "archive"; system: OffboardingSystem };
 
@@ -102,7 +102,7 @@ export default function OffboardingSetupDrawer({
         if (controller.signal.aborted) return;
         if (failure instanceof ControlScopeError || isAuthError(failure)) {
           onScopeError(failure);
-          stopUnlessDeferred(() => setOpened(null));
+          closeAfterRefusal(failure, () => setOpened(null));
           return;
         }
         setError(fallback(apiErrorCode(failure)));

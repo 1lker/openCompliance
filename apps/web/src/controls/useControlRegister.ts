@@ -25,6 +25,7 @@ import {
   type ControlPage,
   type ControlWriteResult,
 } from "./transport";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 /** Query keys for cached Controls register pages and control peeks, scoped to the verified session. */
 export const controlRegisterKeys = {
@@ -200,12 +201,14 @@ export function useControlRegister(
       return true;
     }
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-      lifetime.current?.abort();
-      queryClient.removeQueries({ queryKey: controlRegisterKeys.all(accessRef.current) });
-      setReceiptRefresh(undefined);
-      setStaleSince(undefined);
-      setState({ kind: "unavailable" });
       onAccessChange(failure);
+      closeAfterRefusal(failure, () => {
+        lifetime.current?.abort();
+        queryClient.removeQueries({ queryKey: controlRegisterKeys.all(accessRef.current) });
+        setReceiptRefresh(undefined);
+        setStaleSince(undefined);
+        setState({ kind: "unavailable" });
+      });
       return true;
     }
     return false;
