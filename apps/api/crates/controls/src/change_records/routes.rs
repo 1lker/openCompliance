@@ -908,6 +908,13 @@ pub async fn approve(
     )
     .await?
     {
+        // A repeat of a recorded decision is answered above, also when it names no version.
+        let expected_updated_at = input
+            .expected_updated_at
+            .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+        if expected_updated_at != locked.updated_at {
+            return Err(conflict(ErrorCode::RevisionChanged));
+        }
         let next_state = match (locked.change_type, locked.state, locked.approved_at) {
             (_, ChangeState::AwaitingApproval, None) => ChangeState::Approved,
             (ChangeType::Emergency, ChangeState::Implemented, None) => ChangeState::Implemented,
@@ -1012,6 +1019,13 @@ pub async fn reject(
     )
     .await?
     {
+        // A repeat of a recorded decision is answered above, also when it names no version.
+        let expected_updated_at = input
+            .expected_updated_at
+            .ok_or_else(|| invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+        if expected_updated_at != locked.updated_at {
+            return Err(conflict(ErrorCode::RevisionChanged));
+        }
         let is_unapproved_implemented_emergency = locked.change_type == ChangeType::Emergency
             && locked.state == ChangeState::Implemented
             && locked.approved_at.is_none();

@@ -610,33 +610,35 @@ export async function returnChangeToDraft(
   return decodeChangeRecord(payload.change);
 }
 
+/** Decides on the record as the person read it: the server refuses the decision if it changed since. */
 export async function approveChangeRecord(
   access: WorkspaceAccess,
-  changeId: string,
+  opened: Pick<ChangeRecord, "id" | "updatedAt">,
   requestId: string,
   note: string | null,
   signal: AbortSignal,
 ): Promise<ChangeRecord> {
-  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(changeId)}/approve`, access, {
+  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(opened.id)}/approve`, access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ requestId, ...(note ? { note } : {}) }),
+    body: JSON.stringify({ requestId, expectedUpdatedAt: opened.updatedAt, ...(note ? { note } : {}) }),
     signal,
   });
   return decodeChangeRecord(payload.change);
 }
 
+/** Decides on the record as the person read it: the server refuses the decision if it changed since. */
 export async function rejectChangeRecord(
   access: WorkspaceAccess,
-  changeId: string,
+  opened: Pick<ChangeRecord, "id" | "updatedAt">,
   requestId: string,
   reason: string,
   signal: AbortSignal,
 ): Promise<ChangeRecord> {
-  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(changeId)}/reject`, access, {
+  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(opened.id)}/reject`, access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ requestId, reason }),
+    body: JSON.stringify({ requestId, expectedUpdatedAt: opened.updatedAt, reason }),
     signal,
   });
   return decodeChangeRecord(payload.change);

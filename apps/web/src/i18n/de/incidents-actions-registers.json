@@ -1267,7 +1267,6 @@
   "edited": "Bearbeitet · {{value}}",
   "registerApproved": "Register genehmigt",
   "youMadeTheLatestEditToA": "Sie haben zuletzt einen Datensatz dieses Registers bearbeitet. Bitten Sie eine andere berechtigte Person um Genehmigung oder bestätigen Sie unten die Genehmigung durch einen einzelnen Operator.",
-  "theRegisterChangedSinceYouOpenedThis": "Das Register hat sich seit dem Öffnen geändert. Prüfen Sie die Änderungen und genehmigen Sie es erneut.",
   "addARecordBeforeApprovingTheRegister": "Fügen Sie vor der Genehmigung des Registers einen Datensatz hinzu.",
   "couldNotApproveTheRegisterTryAgain": "Register konnte nicht genehmigt werden. Versuchen Sie es erneut.",
   "recordCount_one": "{{recordCount}} Datensatz",

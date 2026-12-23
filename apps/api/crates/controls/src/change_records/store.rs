@@ -317,6 +317,7 @@ pub struct LockedChange {
     pub state: ChangeState,
     pub requester_member_id: String,
     pub approved_at: Option<DateTime<Utc>>,
+    pub updated_at: DateTime<Utc>,
 }
 
 /// Locked row with previous editable fields so `PUT /api/changes/{id}` can enforce edit state rules
@@ -425,7 +426,7 @@ pub(crate) async fn lock_change_workspace(
     change_id: i64,
 ) -> Result<LockedChange, AppError> {
     sqlx::query_as::<_, LockedChange>(
-        "SELECT id, change_type, state, requester_member_id, approved_at
+        "SELECT id, change_type, state, requester_member_id, approved_at, updated_at
          FROM change_records
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -445,7 +446,7 @@ pub(crate) async fn lock_change_for_member(
 ) -> Result<LockedChange, AppError> {
     let row = match viewer_scope(member) {
         ViewerScope::Workspace => sqlx::query_as::<_, LockedChange>(
-            "SELECT id, change_type, state, requester_member_id, approved_at
+            "SELECT id, change_type, state, requester_member_id, approved_at, updated_at
              FROM change_records
              WHERE workspace_id = $1 AND id = $2
              FOR UPDATE",
@@ -456,7 +457,7 @@ pub(crate) async fn lock_change_for_member(
         .await
         .map_err(database_unavailable)?,
         ViewerScope::Participant(participant_id) => sqlx::query_as::<_, LockedChange>(
-            "SELECT id, change_type, state, requester_member_id, approved_at
+            "SELECT id, change_type, state, requester_member_id, approved_at, updated_at
              FROM change_records
              WHERE workspace_id = $1 AND id = $2 AND requester_member_id = $3
              FOR UPDATE",

@@ -22,7 +22,8 @@
     "savedValue": "Kayıtlı değer",
     "yourValue": "Sizinki",
     "inField": "Aşağıdaki alandaki seçiminiz",
-    "lastChangedBy": "Son değiştiren"
+    "lastChangedBy": "Son değiştiren",
+    "decideAgain": "Siz açtıktan sonra bu kayıt değişti. Hiçbir şey kaydedilmedi. Yeni sürümü okumak için bunu kapatın, sonra yeniden karar verin."
   },
   "nav": {
     "operator": "Operatör",
