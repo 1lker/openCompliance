@@ -556,6 +556,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - After GitHub is disconnected, its page no longer shows an earlier pass when the results cannot be read again, and
   every connector's page says that it is disconnected while its results still load. On GitLab, a project taken out
   of scope no longer keeps a test failed because its last run read its merge requests in several parts.
+- A leaver to whom no system or checklist item applies reads "Nothing to check" in Leavers, its counts and the CSV
+  export. Until now they counted as removed on time. The API has the new state `nothing_to_check`.
+- A removal of access can no longer be dated before the person's known first day, and the form points out a leaving
+  day before it. A person's own page can mark them as left and undo a departure.
 
 ## 0.2.0 (2026-12-23)
 
