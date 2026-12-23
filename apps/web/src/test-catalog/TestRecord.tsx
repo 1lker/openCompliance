@@ -597,7 +597,7 @@ export default function TestRecord({
         </Page>
       );
     }
-    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hideHeader />;
+    return <PageSkeleton kind="record" label={t("tests.loadingTest")} hasOutcome hasTabs breadcrumbs={crumbs(t("tests.test"))} />;
   }
 
   const loadedAt = detail.data!.loadedAt;

@@ -25,6 +25,7 @@ import {
   resultReason,
   scopeReason,
   testEntryLapsed,
+  testEntryNotNeeded,
   testEntryResult,
 } from "./display";
 import { decidingScope, failedScope, LatestFinding } from "./LatestFinding";
@@ -58,8 +59,16 @@ type Opening = {
   isReasonSaid?: boolean;
 };
 
+/** The test's opening, and that nothing it says is counted when no active framework needs the test. */
+function useOpening(props: Parameters<typeof useRunOpening>[0]): Opening {
+  const { t } = useTranslation("security-operations");
+  const opening = useRunOpening(props);
+  if (!testEntryNotNeeded(props.entry, props.reviewer)) return opening;
+  return { ...opening, rest: [opening.rest, t("tests.say.notNeeded")].filter(Boolean).join(" ") };
+}
+
 /** What the test's last run says, or why there is none, then what follows from it. */
-function useOpening({ access, entry, reviewer, hasRuns }: {
+function useRunOpening({ access, entry, reviewer, hasRuns }: {
   access: WorkspaceAccess; entry: TestCatalogEntry; reviewer: boolean; hasRuns: boolean;
 }): Opening {
   const { t } = useTranslation("security-operations");
@@ -88,9 +97,22 @@ function useOpening({ access, entry, reviewer, hasRuns }: {
     if (reviewer && result === "failed" && count("failed") > 0) {
       return { lead: asSentence(disabledReason(entry)), rest: joined(several ? inTargets("failed", "failed") : say("failedOn", dateOf("failed")), shared) };
     }
+    const lead = asSentence(disabledReason(entry));
+    if (reviewer) return { lead };
+    // The results are not listed while the source is not connected, so what still counts is said here.
+    if (several) {
+      return {
+        lead,
+        rest: result === "failed" ? inTargets("failed", "failed")
+          : result === "insufficient_evidence" ? inTargets("undecided", "insufficient_evidence") : say("noCurrent"),
+      };
+    }
     return {
-      lead: asSentence(disabledReason(entry)),
-      rest: last && readDate(last) && !reviewer ? say("lastResult", { date: formatDate(last.checkedAt), result: CHECK_RESULT_FORMS[last.result].label }) : undefined,
+      lead,
+      rest: last && readDate(last) ? joined(
+        say("lastResult", { date: formatDate(last.checkedAt), result: CHECK_RESULT_FORMS[last.result].label }),
+        result === null ? say("noLongerCounts") : undefined,
+      ) : undefined,
     };
   }
   if (entry.scopes.length === 0 || entry.state === "never_run") {
@@ -124,7 +146,9 @@ function useOpening({ access, entry, reviewer, hasRuns }: {
       isReasonSaid: !several && Boolean(reason),
     };
   }
-  if (result === "not_applicable") return { lead: say("notApplicableOn", dateOf("not_applicable")), rest: shared };
+  if (result === "not_applicable") {
+    return { lead: several ? inTargets("notApplicable", "not_applicable") : say("notApplicableOn", dateOf("not_applicable")), rest: shared };
+  }
   const entered = resultReason(entry);
   return {
     lead: several ? inTargets("passed", "passed") : say("passedOn", dateOf("passed")),

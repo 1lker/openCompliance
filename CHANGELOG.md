@@ -9,9 +9,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - A test's page opens with what its last run found, in one sentence. A test that reads several repositories or accounts
   shows how many failed, passed or have no current result, and lists each with its own state.
-- A connector's page counts a result only where the Tests screen counts it, so its totals can be lower after the update.
-  Tests that no active framework needs are listed in a group of their own. The Google Workspace page still shows one of
-  its tests only; Tests shows them all. Email domains now counts its tests, not one row for each domain.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's

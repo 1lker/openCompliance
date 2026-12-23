@@ -74,16 +74,62 @@ export function summaryBesideRule(check: Pick<Check, "description" | "rule">): {
 }
 
 /** Connectors whose failed checks are summarised by what the run found, not by what the test looks at. */
-const FINDING_PROVIDERS: ReadonlySet<string> = new Set(["email_domain", "entra", "okta"]);
+const FINDING_PROVIDERS: ReadonlySet<string> = new Set([
+  "bitbucket", "digitalocean", "email_domain", "entra", "kubernetes", "mongodb_atlas", "okta", "render", "snowflake",
+]);
 
 /** Single rules of other connectors that do the same, by the start of their check IDs; the public demo's have no source. */
-const FINDING_CHECK_IDS = ["github-approval-", "slack-owner-admin-count-", "demo-change-"];
+const FINDING_CHECK_IDS = [
+  "cloudflare-super-admin-count-", "demo-change-", "github-approval-", "google-alert-center-triage-",
+  "jumpcloud-admin-mfa-", "jumpcloud-users-mfa-", "microsoft-defender-endpoint-alerts-triaged-",
+  "microsoft-defender-endpoint-incidents-handled-", "slack-owner-admin-count-",
+];
 
 /**
  * Rules left out of their connector's: Okta's administrator rule names who it looked at, and its super administrator
- * count can fail with a count inside the allowed range, because too few of them can sign in.
+ * count can fail with a count inside the allowed range, because too few of them can sign in. Render's administrator
+ * count and DigitalOcean's posture scan print the settings they were compared with.
  */
-const NEUTRAL_CHECK_IDS = ["okta-admin-mfa-", "okta-super-admin-count-"];
+const NEUTRAL_CHECK_IDS = ["do-cspm-scan-", "okta-admin-mfa-", "okta-super-admin-count-", "render-admin-count-"];
+
+/**
+ * Connectors whose summary only names what was looked at, and the label of the observation that counts it. That
+ * observation gives the counts in its first sentence and what they mean for the test after it.
+ */
+const COUNT_OBSERVATIONS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["auth0", ["MFA policy"]],
+  ["clerk", ["Members in scope"]],
+  ["confluence", ["Spaces in scope"]],
+  ["fleet", ["Computers in scope"]],
+  ["intune", [
+    "Anti-malware compliance policy summary", "Disk encryption summary", "Microsoft Defender Tamper Protection summary",
+    "Microsoft Defender protection state summary",
+  ]],
+  ["jamf_pro", ["Managed Macs in scope"]],
+  ["jumpcloud", ["Managed computers in scope"]],
+  ["kandji", ["Managed Macs in scope"]],
+  ["notion", ["Members in scope"]],
+  ["personio", ["People in scope"]],
+  ["qualys_vmdr", ["In-scope hosts", "Open Qualys VMDR findings in scope"]],
+  ["sentinelone", ["Agents in scope"]],
+  ["sentry", ["Members in scope"]],
+  ["snyk", ["In-scope repositories", "Open Snyk findings in scope"]],
+  ["tailscale", ["Devices in scope"]],
+  ["tenable_vm", ["In-scope assets", "Open Tenable VM findings in scope"]],
+  ["zendesk", ["Team members in scope"]],
+]);
+
+/** The counts that open such an observation; Tenable adds how many of its scans are set up. */
+const COUNTS = /^[^.]*\.\s+(?:Configured scans: [^.]*\.\s+)?/;
+
+/** What a failed check's count observation says after its counts. */
+function countedFinding(check: Check): Finding | undefined {
+  const labels = check.source ? COUNT_OBSERVATIONS.get(check.source.provider) : undefined;
+  const detail = check.observations.find(({ label }) => labels?.includes(label))?.detail ?? "";
+  const counts = COUNTS.exec(detail);
+  const text = counts ? detail.slice(counts[0].length).trim() : "";
+  return text ? { text, from: "count", observations: [] } : undefined;
+}
 
 /**
  * Whether a failed check's summary is known to state its finding. Most connectors describe the test there, which reads
@@ -107,9 +153,12 @@ const OLD_NEUTRAL_SUMMARIES = [
   /^(?:Approval evidence for GitHub|Synthetic approval evidence for) pull request #\d+\.$/,
 ];
 
-/** What a failed check found, for its own page: its summary counts only when its source writes a finding there. */
+/**
+ * What a failed check found, for its own page: its summary counts only when its source writes a finding there; the
+ * sources that write it beside their counts are read there.
+ */
 export function openingFinding(check: Check): Finding | undefined {
-  if (!summaryStatesFinding(check)) return failingFinding({ ...check, description: "" });
+  if (!summaryStatesFinding(check)) return countedFinding(check) ?? failingFinding({ ...check, description: "" });
   return check.source?.provider === "email_domain" ? emailDomainFinding(check) : failingFinding(check);
 }
 
@@ -123,8 +172,8 @@ type FindingInput = Pick<Check, "title" | "description" | "rule"> & {
   observations: readonly Pick<Check["observations"][number], "label" | "detail">[];
 };
 
-/** What a failed check found: the finding in words, where it was read, and those observations (none for a summary). */
-export type Finding = { text: string; from: "parts" | "summary" | "observation"; observations: string[] };
+/** What a failed check found: the finding in words, where it was read, and those observations (none for a summary or a count). */
+export type Finding = { text: string; from: "parts" | "summary" | "observation" | "count"; observations: string[] };
 
 /**
  * What a failed check found, from the check itself: the parts that did not pass, the check's own summary when it

@@ -41,7 +41,7 @@ export function CheckOutcome({ check, access }: { check: Check; access?: Workspa
   const wholeFinding = found ? undefined : counted && [asSentence(counted.sentence), more].filter(Boolean).join(" ");
 
   const finding = check.status === "failed" ? openingFinding(check) : undefined;
-  const observed = !check.finding && finding?.from === "observation" ? finding.text : undefined;
+  const observed = !check.finding && (finding?.from === "observation" || (finding?.from === "count" && !found)) ? finding.text : undefined;
   // The parts that did not pass, unless the sentence names each of them.
   const unnamed = !observed && finding?.observations.some((label) => !found?.includes(label)) ? finding.observations : [];
   const { text: summary, hadRule } = summaryBesideRule(check);
