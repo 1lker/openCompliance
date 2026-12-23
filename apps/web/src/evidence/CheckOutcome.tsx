@@ -82,7 +82,7 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
           <ContentStack>
             {hasFindings && (
               <TightStack>
-                {check.outOfScope && <Text as="p"><OutOfScopeResult since={check.outOfScope.since} source={check.source} /></Text>}
+                {check.outOfScope && <Text as="p"><OutOfScopeResult check={check} since={check.outOfScope.since} /></Text>}
                 {wholeFinding && <Text as="p">{wholeFinding}</Text>}
                 {observed && <WrittenText as="p">{observed}</WrittenText>}
                 {gapBelow && <Text as="p">{asSentence(gapBelow)}</Text>}

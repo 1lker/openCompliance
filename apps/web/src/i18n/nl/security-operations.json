@@ -566,7 +566,6 @@
     "disconnectedSince": "Sinds <date/>",
     "noCurrentResult": "Geen actueel resultaat",
     "resultNoLongerCounts": "{{provider}} is niet verbonden, dus het laatste resultaat telt niet meer.",
-    "resultLapsed": "Het laatste resultaat is te oud of dateert van voordat {{provider}} opnieuw is ingesteld, dus het telt niet meer.",
     "repositoryResultLapsed": "Het laatste resultaat is te oud, de repository is buiten het bereik geplaatst, of het dateert van voordat {{provider}} opnieuw is ingesteld, dus het telt niet meer.",
     "sourceResultLapsed": "Het laatste resultaat is te oud, de bron wordt niet meer gelezen, of het dateert van voordat {{provider}} opnieuw is ingesteld, dus het telt niet meer.",
     "sharedEvidence": "Gedeeld bewijs",
