@@ -83,15 +83,8 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
     );
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        title={t("providers.pagerduty.pagerdutyIsDisconnected2")}
-        description={t("providers.pagerduty.scheduledAndManualRunsAreStoppedEveryEarlier2")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {

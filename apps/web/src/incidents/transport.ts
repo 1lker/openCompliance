@@ -288,16 +288,17 @@ export async function updateBreachAssessment(
   return decoded;
 }
 
+/** Saves the exercise record over the incident as it was read: the server refuses the save if the incident changed since. */
 export async function saveIncidentExercise(
   access: WorkspaceAccess,
-  id: string,
+  read: Pick<IncidentDetail, "id" | "updatedAt">,
   requestId: string,
   input: UpsertExerciseInput,
   signal?: AbortSignal,
 ): Promise<IncidentDetailResponse> {
-  const body: Schemas["UpsertExercise"] = { ...writeEnvelope(access, requestId), ...input };
+  const body: Schemas["UpsertExercise"] = { ...writeEnvelope(access, requestId), ...input, expectedUpdatedAt: read.updatedAt };
   const decoded = decodeIncidentDetailResponse(
-    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(id)}/exercise`, jsonPut(body, signal)),
+    await requestJson(`${INCIDENTS_PATH}/${encodeURIComponent(read.id)}/exercise`, jsonPut(body, signal)),
   );
   assertSameScope(access, decoded.access);
   return decoded;

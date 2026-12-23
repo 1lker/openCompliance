@@ -139,15 +139,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        title={t("providers.datadog.datadogIsDisconnected2")}
-        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {

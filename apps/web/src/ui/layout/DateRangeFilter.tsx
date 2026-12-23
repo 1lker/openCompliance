@@ -32,6 +32,10 @@ const PRESETS: readonly { key: "dateRangeLast7" | "dateRangeLast30" | "dateRange
   { key: "dateRangeThisYear", range: () => ({ from: `${new Date().getUTCFullYear()}-01-01`, to: isoDay(new Date()) }) },
 ];
 
+/** One more for a report's period (`isRequired`), which looks back further than a list of recent records. */
+const YEAR_PRESET = { key: "dateRangeLast365", range: () => lastDays(365) } as const;
+const REPORT_PRESETS = [...PRESETS, YEAR_PRESET];
+
 export type DateRangeValue = { from?: string; to?: string };
 
 export type DateRangeFilterProps = {
@@ -45,6 +49,13 @@ export type DateRangeFilterProps = {
   onChange: (range: DateRangeValue) => void;
   /** False inside the "Filters" popover, where the field names itself above its button as the selectors do. */
   isLabelHidden?: boolean;
+  /**
+   * The range is the period a report covers, which always has one: the button says it ("Last 90 days"), it cannot be
+   * cleared, and no day after today can be chosen.
+   */
+  isRequired?: boolean;
+  /** The most days the range may hold. */
+  maxDays?: number;
 };
 
 function validDay(value: string | undefined): string | undefined {
@@ -59,7 +70,7 @@ export function dateRangeText(from: string | undefined, to: string | undefined):
   const first = validDay(from);
   const last = validDay(to);
   if (first && last) {
-    const preset = PRESETS.find((item) => {
+    const preset = REPORT_PRESETS.find((item) => {
       const range = item.range();
       return range.from === first && range.to === last;
     });
@@ -80,16 +91,19 @@ export function dateRangeText(from: string | undefined, to: string | undefined):
  * Days are UTC days, as the register's API compares them; the panel's name says so. An address that sets one day only
  * still reads ("From 18 Nov 2026") and can be cleared; the calendar itself always sets both days.
  */
-export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = true }: DateRangeFilterProps) {
+export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = true, isRequired = false, maxDays }: DateRangeFilterProps) {
   const [open, setOpen] = useState(false);
   const first = validDay(from);
   const last = validDay(to);
+  const presets = isRequired ? REPORT_PRESETS : PRESETS;
   const active = Boolean(first || last);
+  /** A report's period is a choice, not a filter that is on: no tint, no count, no clear button. */
+  const isFilter = active && !isRequired;
   const text = dateRangeText(first, last);
   const value: DateRange | null = first && last ? { start: first as IsoDate, end: last as IsoDate } : null;
   const fieldLabel = translate("dateRangeUtc", { facet: label });
   // Early in January "Last 7 days" and "This year" can be the same days: the first that matches is the pressed one.
-  const chosenKey = PRESETS.find((item) => {
+  const chosenKey = presets.find((item) => {
     const range = item.range();
     return range.from === first && range.to === last;
   })?.key;
@@ -112,7 +126,7 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
   return (
     <div className="oc-filter-date" data-in-form={isLabelHidden ? undefined : "true"}>
       {!isLabelHidden && <span className="oc-filter-date-label" aria-hidden="true">{fieldLabel}</span>}
-      <div ref={chipRef} className="oc-filter-date-chip" data-active={active ? "true" : undefined}>
+      <div ref={chipRef} className="oc-filter-date-chip" data-active={isFilter ? "true" : undefined}>
         <Popover
           label={fieldLabel}
           isOpen={open}
@@ -125,7 +139,7 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
             <div className="oc-filter-date-panel">
               <Text type="supporting" color="secondary">{fieldLabel}</Text>
               <div className="oc-filter-date-presets" role="group" aria-label={translate("dateRangeQuick")}>
-                {PRESETS.map((preset) => {
+                {presets.map((preset) => {
                   const range = preset.range();
                   const chosen = preset.key === chosenKey;
                   return (
@@ -144,6 +158,8 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
                 mode="range"
                 numberOfMonths={1}
                 value={value}
+                max={isRequired ? isoDay(new Date()) as IsoDate : undefined}
+                maxRangeSpan={maxDays}
                 onChange={(range) => choose({ from: range.start, to: range.end })}
               />
             </div>
@@ -154,15 +170,15 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
             variant="ghost"
             className="oc-filter-date-trigger"
             icon={<Icon icon="calendar" size="sm" />}
-            endContent={active ? undefined : <Icon icon="chevronDown" size="sm" />}
+            endContent={isFilter ? undefined : <Icon icon="chevronDown" size="sm" />}
           >
-            {active && isLabelHidden ? <span className="oc-filter-date-facet">{label}</span> : null}
-            <span className="oc-filter-date-value">{active && isLabelHidden
+            {isFilter && isLabelHidden ? <span className="oc-filter-date-facet">{label}</span> : null}
+            <span className="oc-filter-date-value">{isFilter && isLabelHidden
               ? translate("selectionTotal", { value: formatCount(1) })
               : active ? text : (isLabelHidden ? label : translate("dateRangeAny"))}</span>
           </Button>
         </Popover>
-        {active && (
+        {isFilter && (
           <Button
             label={translate("dateRangeClear", { facet: label })}
             variant="ghost"

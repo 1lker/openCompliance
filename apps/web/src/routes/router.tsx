@@ -260,6 +260,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("questionnaire", "status", "page", "q"),
     ...screenOptions("questionnaires", () => import("./screens/QuestionnairesScreen")),
   });
+  const trendsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.trends,
+    validateSearch: searchParams("from", "to", "by"),
+    ...screenOptions("trends", () => import("./screens/TrendsScreen")),
+  });
   const soc2DocumentsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["soc2-documents"],
@@ -1081,6 +1087,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       legacyAccessReviewsRoute,
       accessReviewsRoute,
       questionnairesRoute,
+      trendsRoute,
       soc2DocumentsRoute,
       controlsRoute,
       controlRecordRoute,

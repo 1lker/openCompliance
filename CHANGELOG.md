@@ -7,13 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- The person named as approver of a data protection impact assessment, a transfer assessment or a decision that no
-  assessment is needed now approves it from their own account. Until then the record waits: it shows the proposed
-  decision, the approver finds it in the Inbox and in My work, and what was decided before stays in force. Records
-  approved under the old rule stay as they are, and each says who entered the approval. An assessment that was already
-  in review before the update asks its approver only once it is saved again. A workspace with one program
-  manager keeps the recorded exception for deciding alone. API clients that send an approved assessment with somebody
-  else as approver now get `independent_approver_required`; send it in review instead.
 - When a member account of an AWS Organization lists no IAM Identity Center instance in any Region, the three Identity
   Center tests can now read "Not applicable" for it instead of insufficient evidence. That needs another connected
   account of the same organization that read the organization's instance in full in the same run. It follows AWS's
@@ -180,6 +173,33 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   reviewer, framework pack, ISO 27001 version, risk snapshots and vendors of an audit, and the systems of a change and
   of a privacy request. The approver of an impact assessment can be searched once the people have loaded, and the
   document field shows all documents again after a search is cleared.
+- Permission change: a member who is only an approver can now read the ISO 27001 Statement of Applicability and the
+  ISMS registers they approve, on **Frameworks**, and approve them there. They cannot change or export them, and
+  see no other framework page. Nobody else gains access.
+- Two people who answer the same HIPAA safeguard, rate the same threat or edit the same incident exercise record no longer
+  undo each other: the second one sees the newer values beside what was typed. Scripts that change these through `/api`
+  must send `expectedUpdatedAt`, or get a 400 that names the field: the answer's `answeredAt` or the rating's `ratedAt`
+  (`null` when there was none), and the incident's `updatedAt` for its exercise record. The assistant tool
+  `update_incident_exercise` takes it as `expected_updated_at`.
+- A vendor's and an audit's sections are tabs under its title, no longer a second menu inside the sidebar. The button
+  that switches to another vendor or audit stands at the end of the tabs.
+- A connector's page opens with one sentence and a bar: how many tests failed or have insufficient evidence, what the last
+  run could not read, and when the next run is. The tests follow by result, those that need work first, and a failed
+  test names what failed. The list of connectors opens with a bar that filters it.
+- The Trust Center of a new workspace starts closed and opens when you choose **Publish Trust Center**. Migration
+  `0605_trust_center_starts_closed` keeps the page of every workspace in use as it is, so the update closes no page that
+  is public now.
+- Audits has a Trends tab: how test results and the requirements met in each framework changed over a chosen period, by
+  connector and framework, with a PDF for a management review. It reads the results already recorded. A period without
+  results is shown as a gap. Where results were deleted under the retention rules, the test counts say so and the
+  requirements met have no figure. Upgrade applies migration `0606_deleted_connector_results`.
+- The person named as approver of a data protection impact assessment, a transfer assessment or a decision that no
+  assessment is needed now approves it from their own account. Until then the record waits: it shows the proposed
+  decision, the approver finds it in the Inbox and in My work, and what was decided before stays in force. Records
+  approved under the old rule stay as they are, and each says who entered the approval. An assessment that was already
+  in review before the update asks its approver only once it is saved again. A workspace with one program
+  manager keeps the recorded exception for deciding alone. API clients that send an approved assessment with somebody
+  else as approver now get `independent_approver_required`; send it in review instead.
 
 ## 0.2.0 (2026-12-23)
 

@@ -263,6 +263,7 @@ function WorkspaceApp({
         || (view === "internal-audits" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "access-reviews" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "questionnaires" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "trends" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "soc2-documents" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "changes" && (access?.role === "operator" || access?.role === "participant" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "incidents" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
@@ -390,7 +391,7 @@ function WorkspaceApp({
         <NotificationsAction controller={notifications} />
       ) : evidenceDocuments && access?.role === "operator" && reachesSection(access, "evidenceDocuments") && !roleRestricted && !hideProtectedContent ? (
         <UploadDocumentAction />
-      ) : access?.role === "operator" && view === "frameworks" && !roleRestricted && !verifyingNavigation && !hideProtectedContent
+      ) : access?.role === "operator" && view === "frameworks" && reachesSection(access, "frameworkCounts") && !roleRestricted && !verifyingNavigation && !hideProtectedContent
         ? frameworkHeaderAction(search, {
           onImportPack: () => setPackImportRequested(true),
           onAddStarter: () => setStarterRequested(true),

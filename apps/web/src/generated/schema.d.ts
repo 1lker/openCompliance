@@ -16036,6 +16036,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTrends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/trends/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadTrendsPdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/website": {
         parameters: {
             query?: never;
@@ -17097,6 +17129,11 @@ export interface components {
             tokens: components["schemas"]["ApiTokenRow"][];
         };
         AnswerHipaaSafeguard: {
+            /**
+             * Format: date-time
+             * @description `answeredAt` of the answer that was read, or null when there was none; required.
+             */
+            expectedUpdatedAt: string | null;
             /** @description Up to 2,000 characters after trimming; may be empty. */
             note?: string;
             status: components["schemas"]["SafeguardStatus"];
@@ -40491,6 +40528,11 @@ export interface components {
         RateHipaaThreat: {
             applicable: boolean;
             /**
+             * Format: date-time
+             * @description `ratedAt` of the rating that was read, or null when there was none; required.
+             */
+            expectedUpdatedAt: string | null;
+            /**
              * Format: int32
              * @description 1 to 5; required when applicable.
              */
@@ -48212,6 +48254,110 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /** @description One connector's tests over the period. */
+        TrendConnector: {
+            provider: components["schemas"]["ConnectorProvider"] | null;
+            /** @description One entry per step. */
+            tests: components["schemas"]["TrendTestCounts"][];
+        };
+        /** @description One active framework over the period. */
+        TrendFramework: {
+            /**
+             * Format: date
+             * @description The first day of its current stretch of being active.
+             */
+            activeSince: string;
+            edition: string;
+            /**
+             * @description The framework's identifier; a framework shipped in parts (SOC 2) is listed once, under its
+             *     family's.
+             */
+            framework: string;
+            name: string;
+            origin: components["schemas"]["Origin"];
+            /**
+             * @description The identifiers of its active packs: one, or the active parts of a framework shipped in
+             *     parts, whose figures are added up.
+             */
+            parts: string[];
+            /**
+             * @description One entry per step; null while the framework was not active, and where results that counted
+             *     then have been deleted.
+             */
+            requirements: (components["schemas"]["TrendRequirementCount"] | null)[];
+            /**
+             * @description The tests that support the framework, one entry per step. Empty when no test that ran in
+             *     or before the period supports it.
+             */
+            tests: components["schemas"]["TrendTestCounts"][];
+        };
+        /** @description The requirements a framework met at the end of one step. */
+        TrendRequirementCount: {
+            /**
+             * Format: int64
+             * @description Requirements that applied then.
+             */
+            applicable: number;
+            /** Format: int64 */
+            met: number;
+        };
+        /**
+         * @description One step of the period, both days counted (UTC). The first and the last may be shorter than
+         *     the others.
+         */
+        TrendSpan: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        /**
+         * @description How long one step of the period is.
+         * @enum {string}
+         */
+        TrendStep: "day" | "week" | "month";
+        /** @description How many tests stood at each result at the end of one step. */
+        TrendTestCounts: {
+            /** @description Whether any of the tests ran in the step. When false, the step is a gap. */
+            collected: boolean;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            insufficientEvidence: number;
+            /**
+             * Format: int64
+             * @description Tests that had run before and had no result that still counted: their passes were older than
+             *     8 days (for a custom test, than its cadence), or their source was disconnected or turned off.
+             */
+            noResult: number;
+            /** Format: int64 */
+            passed: number;
+            /**
+             * @description Whether a result that counted then has been deleted since, so that the counts can differ
+             *     from what they were.
+             */
+            resultsDeleted: boolean;
+        };
+        /** @description How the workspace's tests and active frameworks stood over a period, from what was recorded. */
+        Trends: {
+            access: components["schemas"]["Member"];
+            connectors: components["schemas"]["TrendConnector"][];
+            /**
+             * Format: date
+             * @description The day of the first test result the workspace still has; null before any.
+             */
+            firstResultOn: string | null;
+            frameworks: components["schemas"]["TrendFramework"][];
+            /** Format: date */
+            from: string;
+            step: components["schemas"]["TrendStep"];
+            /** @description The steps of the period, oldest first. Every list of figures has one entry per step. */
+            steps: components["schemas"]["TrendSpan"][];
+            /** @description Every test together, one entry per step. */
+            tests: components["schemas"]["TrendTestCounts"][];
+            /** Format: date */
+            to: string;
+        };
         /** @description An access request as operators see it. */
         TrustCenterAccessRequest: {
             /** @description The work domain that approved the request on arrival; null when a member decided it. */
@@ -49092,6 +49238,11 @@ export interface components {
             /** Format: date-time */
             endedAt?: string | null;
             exerciseType: components["schemas"]["ExerciseType"];
+            /**
+             * Format: date-time
+             * @description The incident's `updatedAt` that was read; a save over an incident that changed since is refused.
+             */
+            expectedUpdatedAt: string;
             memberId: string;
             participants?: string[];
             requestId: string;
@@ -90059,7 +90210,7 @@ export interface operations {
                     "application/json": components["schemas"]["SafeguardAnswer"];
                 };
             };
-            /** @description Invalid status or note */
+            /** @description Invalid status or note, or no version named (expected_updated_at_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -90095,7 +90246,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The newest version is completed (assessment_version_completed) */
+            /** @description The newest version is completed (assessment_version_completed), or the answer changed since it was read (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -90142,7 +90293,7 @@ export interface operations {
                     "application/json": components["schemas"]["ThreatRating"];
                 };
             };
-            /** @description Invalid rating, or an applicable threat without likelihood and impact */
+            /** @description Invalid rating, an applicable threat without likelihood and impact, or no version named (expected_updated_at_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -90178,7 +90329,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The newest version is completed (assessment_version_completed) */
+            /** @description The newest version is completed (assessment_version_completed), or the rating changed since it was read (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -91595,7 +91746,7 @@ export interface operations {
                     "application/json": components["schemas"]["IncidentDetailResponse"];
                 };
             };
-            /** @description Invalid exercise record, or a result with both a measurement and a reason */
+            /** @description Invalid exercise record, a result with both a measurement and a reason, or no version named (expected_updated_at_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -91631,7 +91782,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The record is not an exercise, is closed, or the request ID conflicts */
+            /** @description The record is not an exercise, is closed, changed since it was read (revision_changed), or the request ID conflicts */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -134205,6 +134356,139 @@ export interface operations {
             };
             /** @description The workspace has no connection of this kind */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readTrends: {
+        parameters: {
+            query?: {
+                /** @description First day of the period (UTC), 90 days by default */
+                from?: string;
+                /** @description Last day of the period (UTC), today by default and at the latest */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Test results and requirements met per framework over the period, from the recorded history; steps nothing was collected in are marked as gaps */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trends"];
+                };
+            };
+            /** @description The period is not a range of days up to today of at most two years */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The history could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadTrendsPdf: {
+        parameters: {
+            query?: {
+                /** @description First day of the period (UTC), 90 days by default */
+                from?: string;
+                /** @description Last day of the period (UTC), today by default and at the latest */
+                to?: string;
+                /** @description Take the file with a mark in the place of each character it cannot show */
+                allowMissingCharacters?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The period's figures as a PDF report for a management review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": number[];
+                };
+            };
+            /** @description The period is not a range of days up to today of at most two years */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The PDF cannot show some characters of the text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingCharacters"];
+                };
+            };
+            /** @description The report could not be read or written as PDF */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

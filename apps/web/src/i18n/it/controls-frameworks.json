@@ -1920,6 +1920,7 @@
   "dateRangeLast7": "Ultimi 7 giorni",
   "dateRangeLast30": "Ultimi 30 giorni",
   "dateRangeLast90": "Ultimi 90 giorni",
+  "dateRangeLast365": "Ultimi 12 mesi",
   "dateRangeThisYear": "Quest’anno",
   "dateRangeBetween": "{{from}} – {{to}}",
   "dateRangeFrom": "Dal {{date}}",

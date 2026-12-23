@@ -1,4 +1,3 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -24,7 +23,6 @@ import {
 } from "./knowbe4Meta";
 import KnowBe4Notice from "./KnowBe4Notice";
 import KnowBe4PeopleRegion from "./KnowBe4PeopleRegion";
-import KnowBe4TestsTable from "./KnowBe4TestsTable";
 import { knowBe4ConnectionKeys, knowBe4ConnectionQuery, knowBe4TestsQuery } from "./queries";
 import { runKnowBe4Check, scheduleKnowBe4Check, type Knowbe4Connection as Connection } from "./transport";
 
@@ -219,14 +217,8 @@ export default function KnowBe4Connection({ access }: {
       notice={<KnowBe4Notice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows, connection }}
     >
-      <ConnectorTestsRegion
-        running={running}
-        description={t("providers.knowbe4.theKnowBe4SecurityAwarenessTrainingCheckThatRuns")}
-      >
-        <KnowBe4TestsTable rows={testRows} running={running} />
-      </ConnectorTestsRegion>
-
       <KnowBe4PeopleRegion connection={connection} runLabel={runLabel} />
 
       <KnowBe4AccessRegion

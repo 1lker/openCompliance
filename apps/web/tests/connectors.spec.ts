@@ -193,7 +193,7 @@ test("lists every connector with its state, and its name opens its own page", as
   const table = connectorTables(page);
   const row = (name: string) => table.getByRole("row").filter({ has: page.getByRole("link", { name, exact: true }) });
   const state = (name: string) => row(name).locator("[data-status-form]").first();
-  // A group and each row agree on the connection state, including the disconnected account.
+  // A group and each row agree on the connection state, including the disconnected account; a connected one is under Working.
   const expected: [name: string, href: string, group: string][] = [
     ["GitHub", "/github", "Connected"],
     ["Google Workspace", "/google-workspace", "Not connected"],
@@ -212,7 +212,7 @@ test("lists every connector with its state, and its name opens its own page", as
     ["Kandji (Iru)", "/kandji", "Not connected"],
   ];
   for (const [name, href, group] of expected) {
-    await expect(page.getByRole("table", { name: group, exact: true }).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
+    await expect(page.getByRole("table", { name: group === "Connected" ? "Working" : group, exact: true }).getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
     await expect(state(name)).toHaveText(group);
     await expect(row(name).getByText(notEnabled, { exact: true })).toHaveCount(group === notEnabled ? 1 : 0);
   }
@@ -227,7 +227,7 @@ test("lists every connector with its state, and its name opens its own page", as
   await row("Google Cloud").getByRole("link", { name: "Google Cloud", exact: true }).click();
   await expect(page).toHaveURL("/google-cloud");
   await expect(page.getByRole("heading", { name: "Google Cloud", level: 1 })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Google Cloud tests for Northwind production" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Passed" }).getByRole("link", { name: "No Cloud Storage bucket is open to the public" })).toBeVisible();
 
   // A saved credential stays write-only, and a refused replacement keeps the operator in the form.
   const ocean = "**/api/connectors/digitalocean";
