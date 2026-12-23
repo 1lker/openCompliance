@@ -23,7 +23,7 @@
 //!   request list has no source yet.
 //!
 //! The policies and evidence counts are the readiness parts of the framework page, read through
-//! [`readiness::of_pack`], so the two never disagree. A step is done only when it counts at least
+//! [`readiness::policies_and_documents`], so the two never disagree. A step is done only when it counts at least
 //! one record and every record it counts is done: nothing to count is never done. A step whose
 //! source has not shipped is `not_available`: it is never counted as done and never holds the
 //! checklist open.
@@ -52,7 +52,10 @@ use crate::{
         reviews::review_due_on,
     },
     errors,
-    framework_packs::{Origin, REQUIREMENT_IS_SECTION, catalogue, families, readiness},
+    framework_packs::{
+        Origin, REQUIREMENT_IS_SECTION, catalogue, families,
+        readiness::{self, PolicyAndDocumentCounts},
+    },
     test_catalog_routes::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
         PlatformConfigs, RipplingConfig,
@@ -300,7 +303,7 @@ fn judged(pack: ActivePack, parts: Option<((i64, i64), (i64, i64))>) -> Option<J
 /// Keeps only the packs whose readiness still reads, and counts those as the active packs so
 /// `frameworks_active` and the per-framework steps never disagree when a pack is skipped mid-read.
 fn judge_packs(
-    rows: impl IntoIterator<Item = (ActivePack, Option<((i64, i64), (i64, i64))>)>,
+    rows: impl IntoIterator<Item = (ActivePack, Option<PolicyAndDocumentCounts>)>,
 ) -> (i64, Vec<JudgedPack>) {
     let packs: Vec<JudgedPack> = rows
         .into_iter()
@@ -597,20 +600,16 @@ pub(crate) async fn count_records(
     let mut judged_rows = Vec::with_capacity(active.len());
     for row in active {
         let pack = row.pack;
-        let report = readiness::of_pack(
+        let counts = readiness::policies_and_documents(
             connection,
             member,
             pack.origin,
             &pack.framework,
             &pack.edition,
             window,
-            None,
         )
         .await?;
-        judged_rows.push((
-            pack,
-            report.map(|report| (report.policies_in_force(), report.documents_collected())),
-        ));
+        judged_rows.push((pack, counts));
     }
     let (active_packs, packs) = judge_packs(judged_rows);
     let scope_kinds: i64 = sqlx::query_scalar(

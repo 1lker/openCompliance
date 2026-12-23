@@ -730,7 +730,7 @@ pub async fn record(
                      SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,{signals}
                      FROM vendor_current v WHERE (v.workspace_id,v.vendor_id)=($1,$2)
                      RETURNING id",
-                    signals = public_signals::review_snapshot_sql("v"),
+                    signals = public_signals::summary_sql("v"),
                 )))
                 .bind(&member.workspace_id)
                 .bind(id)

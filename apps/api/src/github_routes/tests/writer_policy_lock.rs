@@ -72,8 +72,15 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 274] {
+fn writers() -> [Writer; 276] {
     [
+        Writer {
+            name: "remove the ticket connection",
+            method: Method::DELETE,
+            path: "/api/ticket-connection",
+            body: |_, _| Value::Null,
+            event: None,
+        },
         Writer {
             name: "queue workspace recovery export",
             method: Method::POST,
@@ -433,6 +440,19 @@ fn writers() -> [Writer; 274] {
             path: "/api/program/people/1/manager",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "managerId": null}),
             event: None,
+        },
+        Writer {
+            name: "correct a person added by hand",
+            method: Method::PUT,
+            path: "/api/program/people/1/details",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member,
+                    "previous": {"displayName": "Person", "email": null, "department": null},
+                    "details": {"displayName": "Person Corrected", "email": null, "department": null},
+                })
+            },
+            event: Some("people_person_corrected"),
         },
         Writer {
             name: "choose the source of people",

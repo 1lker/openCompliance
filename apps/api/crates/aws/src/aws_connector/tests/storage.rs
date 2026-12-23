@@ -190,4 +190,16 @@ async fn a_replication_group_without_a_settled_encryption_state_is_a_gap_never_a
             vec![CoverageReason::SourceUnavailable]
         )
     );
+
+    // A running EMR cluster has a primary node: a listing that names none is a gap too.
+    let mut fake = healthy();
+    for (key, answer) in &mut fake.emr_primary_instances {
+        if key.0 == US {
+            *answer = page(Vec::new());
+        }
+    }
+    assert_eq!(
+        settled(&fake, rules::EMR_PRIMARY_NODE_NO_PUBLIC_IP).await.0,
+        Outcome::InsufficientEvidence
+    );
 }

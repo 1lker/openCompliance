@@ -31,6 +31,7 @@ import {
 } from "../evidence-documents/transport";
 import { codePointLength } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
+import { useFileTitle } from "./fileTitle";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { useIsNarrow } from "../ui/breakpoints";
 import { formatDate } from "../ui/format";
@@ -56,11 +57,6 @@ export type DocumentPickerMode = "existing" | "upload";
 type PickerLoadError =
   | { kind: "documents"; message: string; before: string | null }
   | { kind: "versions"; message: string; documentId: string; before: string | null };
-
-function titleFromFile(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(0, dot) : name;
-}
 
 function renderWrappedValue(option: SelectorOptionData) {
   return <BreakAtSeparators value={option.label ?? option.value} />;
@@ -167,6 +163,7 @@ export function useDocumentVersionPicker(
   // Inline upload state
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
+  const titleForFile = useFileTitle();
   const [classification, setClassification] = useState<Classification>("internal");
   const [ownerMemberId, setOwnerMemberId] = useState(access.memberId);
   const [uploadSubmitted, setUploadSubmitted] = useState(false);
@@ -362,9 +359,9 @@ export function useDocumentVersionPicker(
 
   function selectFile(next: File | File[] | null) {
     const picked = Array.isArray(next) ? next[0] ?? null : next;
+    setTitle(titleForFile(title, picked));
     setFile(picked);
     setUploadError(null);
-    if (picked && !title.trim()) setTitle(titleFromFile(picked.name));
   }
 
   const documentOptions = [

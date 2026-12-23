@@ -62,6 +62,8 @@
     "days": "Geldigheidsduur van de link in dagen",
     "invalidExempt": "Voer adressen of volledige domeinen in, zoals legal@example.com of example.com. Controleer {{invalid}}.",
     "invalidDomains": "Voer volledige domeinen in, zoals example.com. Controleer {{invalid}}.",
+    "publicDomains": "Iedereen kan een adres aanmaken bij {{domains}}. Voer de eigen domeinen van uw klanten in.",
+    "publicApproved": "Iedereen kan een adres aanmaken bij {{domains}} en zo worden goedgekeurd. Verwijder de vermelding om zelf te beslissen.",
     "required": "Voer de overeenkomst in die bezoekers moeten accepteren.",
     "edit": "Toegang tot afgeschermde documenten bewerken",
     "terms": "Geldt voor nieuwe goedkeuringen. Voor goedgekeurde links blijven de oorspronkelijke voorwaarden gelden.",
@@ -443,7 +445,7 @@
     "updates": "Updates"
   },
   "failure": {
-    "changedSince": "Dit document is gewijzigd nadat u het had geopend. Er is niets opgeslagen. Controleer het en probeer het opnieuw.",
+    "changedSince": "Dit document is gewijzigd nadat je het had geopend. Er is niets opgeslagen. Controleer het en probeer het opnieuw.",
     "decided": "Iemand heeft al over dit verzoek beslist. Je ziet de actuele lijst.",
     "ended": "Deze toegang is beëindigd. Keur een nieuw verzoek goed.",
     "changed": "Dit verzoek is gewijzigd. Je ziet de actuele lijst.",
@@ -501,7 +503,8 @@
     "withdrawn": "De met jou gedeelde documenten zijn teruggetrokken. Vraag de organisatie om een nieuwe link.",
     "after": "Na je akkoord",
     "error": "Kan je akkoord niet vastleggen. Probeer het opnieuw.",
-    "pageTitle": "{{title}}: gedeelde documenten"
+    "pageTitle": "{{title}}: gedeelde documenten",
+    "nameCharacters": "Het pdf-bewijs kan deze tekens van uw naam niet weergeven: {{characters}}. Schrijf uw naam in Latijnse letters."
   },
   "fullName": "Volledige naam",
   "downloadTitle": "{{title}} downloaden",

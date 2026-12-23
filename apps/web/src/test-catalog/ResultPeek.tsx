@@ -18,6 +18,7 @@ import { ResultCard } from "../ui/overlay/ResultCard";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PEEK_FINDING_ITEMS } from "./constants";
 import { enteredSettingsText, firstSentence, reasonText, rosterAction, scopeReason, testEntryResult } from "./display";
+import { answeredGaps } from "./gapSteps";
 import { testRecordHref } from "./route";
 import { runFromPeek } from "./runFromPeek";
 import { changesSettings } from "./TestSettings";
@@ -115,8 +116,8 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
   const sourceGaps = reasons.filter((reason) =>
     reason !== "setting_not_set" && reason !== "overlapping_settings" && reason !== "no_people_roster");
   const limited = sourceGaps.length > 0;
-  // The connection works when the source only stated too little, so its link promises no fix there.
-  const setupLabel = sourceGaps.every((reason) => reason === "not_stated") ? "tests.openConnector" : "tests.peekFix";
+  // The connection works when the source answered, so its link promises no fix there.
+  const setupLabel = sourceGaps.every((reason) => answeredGaps.has(reason)) ? "tests.openConnector" : "tests.peekFix";
   const limitation = limited && display ? (
     <>
       {missingPermission ? t("tests.peekPermission", { provider: display.label }) : completeSentence(reasonText(reasons), i18n.language)}

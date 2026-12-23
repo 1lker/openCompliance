@@ -451,6 +451,22 @@
       "open": "Ouvert",
       "overdue": "En retard"
     },
+    "new_hire": {
+      "in_progress": "En cours",
+      "overdue": "En retard",
+      "completed": "Terminé",
+      "completed_late": "Terminé en retard",
+      "left": "Parti avant la fin"
+    },
+    "new_hire_step": {
+      "on_time": "Fait",
+      "late": "Fait en retard",
+      "open": "En attente",
+      "overdue": "En retard",
+      "left_open": "Non fait",
+      "not_required": "Non requis",
+      "done": "Fait"
+    },
     "offboarding": {
       "on_time": "Retrait dans les délais",
       "late": "Retrait tardif",
@@ -514,5 +530,12 @@
       "docx": "Document Word",
       "pptx": "PowerPoint"
     }
+  },
+  "pdfCharacters": {
+    "title": "Il manque des caractères dans ce PDF",
+    "description": "Le PDF imprime une marque à la place de chaque caractère qu’il ne peut pas afficher : {{characters}}",
+    "download": "Télécharger quand même",
+    "refused": "Le PDF ne peut pas afficher certains caractères. Remplacez-les, puis réessayez : {{characters}}",
+    "nameRefused": "Le PDF signé ne peut pas afficher ces caractères de votre nom : {{characters}}. Écrivez votre nom en lettres latines."
   }
 }

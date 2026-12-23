@@ -890,6 +890,8 @@ export default function AudienceDirectoryDrawer({
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "policy_audience_group_exists") {
         setDialogErrorKey("ack.duplicateGroup");
+      } else if (code === "person_email_taken") {
+        setDialogErrorKey("ack.personEmailTaken");
       } else if (code === "policy_exclusion_already_active") {
         setDialogErrorKey("ack.duplicateExclusion");
       } else if (code === "request_id_reused") {

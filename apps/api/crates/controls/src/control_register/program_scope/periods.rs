@@ -201,6 +201,7 @@ pub async fn retire(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
+        crate::program_activity::scope_entry(&mut tx, &member, "scope_entry_retired", id).await?;
         StatusCode::CREATED
     };
     let entry = register_entry(&mut tx, &member, id).await?;
@@ -309,6 +310,7 @@ pub async fn reenter(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
+        crate::program_activity::scope_entry(&mut tx, &member, "scope_entry_reentered", id).await?;
         StatusCode::CREATED
     };
     let entry = register_entry(&mut tx, &member, id).await?;

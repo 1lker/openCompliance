@@ -105,6 +105,29 @@
   font-size: var(--oc-text-meta-size);
 }
 
+/*
+ * The column names stand once, over the first open group's heading, so that group looks like the others. They belong to
+ * that group's table, so they are drawn above the heading, in room the group leaves for them.
+ */
+.oc-row-section:has(.oc-marked-title):has(thead .oc-register-sort) {
+  --oc-column-names-size: 2.5625rem;
+  --oc-group-heading-size: calc(var(--oc-text-row-size) * 1.4667 + 2 * var(--spacing-2) + var(--spacing-1));
+
+  padding-block-start: var(--oc-column-names-size);
+}
+
+.oc-row-section:has(.oc-marked-title):has(thead .oc-register-sort) > button + * {
+  margin-block-start: calc(-1 * var(--oc-column-names-size));
+}
+
+.oc-row-section:has(.oc-marked-title) .astryx-table-scroll-wrapper:has(thead .oc-register-sort) {
+  overflow: visible;
+}
+
+.oc-row-section:has(.oc-marked-title) thead:has(.oc-register-sort) {
+  transform: translateY(calc(-1 * var(--oc-group-heading-size)));
+}
+
 /* What shows the rest of a group starts where its names do. */
 .oc-row-section:has(.oc-marked-title) .oc-actions-flush {
   margin-block-start: var(--spacing-2);
@@ -173,6 +196,13 @@
 /* Under a person's name on a narrow list the facts start where the name does. */
 .oc-list-row-summary:has(.oc-list-row-title .oc-person-cell) .oc-list-row-meta-line {
   padding-inline-start: calc(1.375rem + var(--spacing-2));
+}
+
+/* A status that wraps under the person's name on a phone starts where the name does too. */
+@media (width < 40rem) {
+  .oc-list-row-head:has(> .oc-list-row-title .oc-person-cell):not([data-oc-row-columns]) > .oc-list-row-status {
+    padding-inline-start: calc(1.375rem + var(--spacing-2));
+  }
 }
 
 /* A result as a group's name has the weight of every other group's name. */

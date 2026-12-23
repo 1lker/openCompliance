@@ -8,6 +8,7 @@ use std::{
 use chrono::NaiveDate;
 use open_compliance_audit::evidence_retention::SYSTEM_RETENTION_ACTOR;
 use open_compliance_connectors::admin_roster::timed_decision_label;
+use open_compliance_controls::people_register::details::{PersonDetail, PersonDetails};
 use open_compliance_core::{
     AppError, ErrorCode, canonical_json::sha256_prefixed, errors::unprocessable,
 };
@@ -497,6 +498,9 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
             event.statement_title.clone().unwrap_or_default(),
         );
     }
+    if let Some(id) = &event.access_review_id {
+        return ("access_review", id.clone(), format!("#{id}"));
+    }
     if let Some(id) = &event.scope_entry_id {
         return (
             "scope_entry",
@@ -609,6 +613,13 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
             title.clone(),
         );
     }
+    if let Some(name) = &event.new_hire_name {
+        return (
+            "new_hire",
+            event.audit_item_id.clone().unwrap_or_default(),
+            name.clone(),
+        );
+    }
     if let Some(rule) = &event.custom_rule_title {
         return ("custom_rule", String::new(), rule.clone());
     }
@@ -650,10 +661,16 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if let Some(token) = &event.api_token_name {
         return ("api_token", String::new(), token.clone());
     }
+    if event.details_unreadable {
+        return ("", String::new(), String::new());
+    }
     ("workspace", String::new(), String::new())
 }
 
 fn event_summary(event: &ActivityEvent) -> String {
+    if event.details_unreadable {
+        return "Details could not be read".to_owned();
+    }
     let mut parts = Vec::new();
     if let Some(throttle) = &event.sign_in_throttle {
         let window = format_window(throttle.window_seconds);
@@ -680,6 +697,40 @@ fn event_summary(event: &ActivityEvent) -> String {
             change.starts_on,
             change.ends_on
         ));
+    }
+    if let Some(record) = &event.program_record {
+        parts.push(match &record.display_name {
+            Some(name) => format!("Record: {name}"),
+            None => format!("Record: person {}", record.id),
+        });
+        if record.previous_name.is_some() || record.current_name.is_some() {
+            parts.push(format!(
+                "{} -> {}",
+                record.previous_name.as_deref().unwrap_or("none"),
+                record.current_name.as_deref().unwrap_or("none")
+            ));
+        }
+    }
+    if let Some(change) = &event.person_change {
+        parts.push(match &change.display_name {
+            Some(name) => format!("Record: {name}"),
+            None => format!("Record: person {}", change.person_id),
+        });
+        for field in &change.changed_fields {
+            let (label, value): (_, fn(&PersonDetails) -> Option<&str>) = match field {
+                PersonDetail::DisplayName => ("Name", |details| Some(&details.display_name)),
+                PersonDetail::Email => ("Email", |details| details.email.as_deref()),
+                PersonDetail::Department => ("Department", |details| details.department.as_deref()),
+            };
+            parts.push(match (&change.previous, &change.new) {
+                (Some(previous), Some(new)) => format!(
+                    "{label}: {} -> {}",
+                    value(previous).unwrap_or("none"),
+                    value(new).unwrap_or("none")
+                ),
+                _ => format!("{label} corrected"),
+            });
+        }
     }
     if let Some(item) = &event.audit_feedback_item_title {
         parts.push(format!("Item: {item}"));
@@ -915,117 +966,25 @@ mod tests {
     use chrono::{TimeZone, Utc};
     use open_compliance_core::people::PersonRef;
 
-    use super::super::filters::RawActivityFilterParams;
+    use super::super::{EventCore, filters::RawActivityFilterParams};
     use super::*;
 
     fn sample_event(id: &str, kind: &str, member_id: &str, member_name: &str) -> ActivityEvent {
-        ActivityEvent {
-            sync_record: None,
+        ActivityEvent::without_details(EventCore {
             id: id.to_owned(),
             recorded_at: Utc.with_ymd_and_hms(2026, 12, 4, 10, 0, 0).unwrap(),
             kind: kind.to_owned(),
             member_id: member_id.to_owned(),
-            check_id: None,
-            external_finding_id: None,
-            audit_engagement_id: None,
-            audit_item_id: None,
-            control_id: None,
-            control_revision: None,
-            applicability_statement_id: None,
-            policy_id: None,
-            policy_revision: None,
-            typed_name: None,
-            acknowledged_revision_digest: None,
-            actor_member_id: None,
-            previous_role: None,
-            role: None,
-            document_id: None,
-            document_version: None,
-            previous_member_id: None,
             member: PersonRef {
                 id: member_id.to_owned(),
                 display_name: member_name.to_owned(),
                 active: Some(true),
             },
+            actor_member_id: None,
             actor: None,
-            previous_member: None,
-            report_file_id: None,
-            audit_engagement_title: None,
-            audit_phase_change: None,
-            audit_feedback_item_title: None,
-            reviewer: None,
-            access_change_reason: None,
-            access_ends_on: None,
-            vendor_name: None,
-            google_administrator: None,
-            google_roster_decision: None,
-            google_roster_reason: None,
-            okta_administrator: None,
-            okta_roster_decision: None,
-            okta_roster_reason: None,
-            okta_roster_expires_on: None,
-            entra_administrator: None,
-            entra_roster_decision: None,
-            entra_roster_reason: None,
-            entra_roster_expires_on: None,
-            check_title: None,
-            external_finding_title: None,
+            control_id: None,
             control_title: None,
-            policy_title: None,
-            document_title: None,
-            statement_title: None,
-            github_repository_name: None,
-            service_grant: None,
-            api_token_name: None,
-            api_token_refusal: None,
-            ai_assistant_tool: None,
-            test_rule_id: None,
-            test_title: None,
-            test_setting: None,
-            test_setting_label: None,
-            test_setting_before: None,
-            test_setting_after: None,
-            custom_rule_id: None,
-            custom_rule_title: None,
-            previous_due_on: None,
-            due_on: None,
-            due_change_reason: None,
-            evidence_request_prompt: None,
-            exception_decision: None,
-            exception_reason_code: None,
-            exception_reason: None,
-            risk_id: None,
-            risk_title: None,
-            risk_acceptance: None,
-            risk_lifecycle_reason: None,
-            record_comment: None,
-            restore_drill: None,
-            responsibility: None,
-            retention_due_at: None,
-            lifecycle_event: None,
-            sign_in_throttle: None,
-            incident_id: None,
-            incident_title: None,
-            change_record_id: None,
-            change_record_title: None,
-            vulnerability_id: None,
-            vulnerability_title: None,
-            dsr_ref: None,
-            internal_audit_title: None,
-            management_review_title: None,
-            nonconformity_title: None,
-            iso27001_soa_title: None,
-            risk_snapshot_title: None,
-            risk_treatment_item_title: None,
-            isms_objective_title: None,
-            scope_entry_id: None,
-            scope_entry_name: None,
-            previous_in_scope_from: None,
-            in_scope_from: None,
-            scope_first_day_reason: None,
-            disclosure_acknowledgement: None,
-            trust_center_document_update: None,
-        }
+        })
     }
 
     #[test]

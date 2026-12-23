@@ -11,6 +11,8 @@ const { chromium, webkit } = createRequire(join(project, 'apps/web/package.json'
 const demand = (condition, rule) => { if (!condition) throw new Error(rule); };
 // Where a callback leads that opened no session.
 const notFinished = '/?signIn=not_finished';
+// Where a verified identity that belongs to no member leads.
+const notAMember = '/?signIn=not_a_member';
 const authorizationPath = `${issuer}/protocol/openid-connect/auth?`;
 
 function otp(secret) {
@@ -30,7 +32,6 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
     if (!replacing) {
       await page.goto(origin);
       await page.getByRole('heading', { name: 'Sign in to Open Compliance' }).waitFor();
-      await page.getByRole('textbox', { name: /Workspace ID/ }).fill('default');
       demand(await page.getByLabel('Access code').count() === 0, 'OIDC must omit preview code controls');
     }
 
@@ -107,7 +108,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
     stage = 'app authorization decision';
     if (!accepted) {
       demand(response.status() === 303, `denied callback HTTP ${response.status()}`);
-      demand(response.headers().location === notFinished, 'denied callback leads to the sign-in screen');
+      demand(response.headers().location === (wrongVerifier ? notFinished : notAMember), 'denied callback leads to the sign-in screen');
       demand((await context.request.get(`${origin}/api/check-summaries`)).status() === 401, 'denied session absent');
       return;
     }

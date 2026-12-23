@@ -130,6 +130,9 @@ fn a_control_owner_is_asked_only_for_their_reviews_and_the_work_assigned_to_them
             "mention",
             "ad_hoc_task",
             "access_review",
+            "evidence_review",
+            "document_signature",
+            "document_signature",
         ]
     );
 }
@@ -380,6 +383,8 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "mention",
             "ad_hoc_task",
             "access_review",
+            "document_signature",
+            "document_signature",
         ]
     );
     let administrator = access::Member::new("w", "m", Role::Operator, &[Preset::Administrator]);
@@ -394,6 +399,8 @@ fn a_contributor_is_asked_only_for_the_requests_and_tasks_assigned_to_them() {
             "training",
             "mention",
             "access_review",
+            "document_signature",
+            "document_signature",
         ]
     );
     let unchanged = access::Member::new("w", "m", Role::Operator, &UNCHANGED_INTERNAL_MEMBER);

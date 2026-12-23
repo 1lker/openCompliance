@@ -2424,7 +2424,7 @@ fn leavers_result(workspace: &str, inputs: &Inputs) -> CheckResult {
     if inputs.users.is_empty() {
         return leavers_not_judged(
             inputs,
-            Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            Coverage::interrupted(false, CoverageReason::NotStated),
             Observation {
                 key: "evidence-gap-empty-users".to_owned(),
                 label: "Evidence gap".to_owned(),

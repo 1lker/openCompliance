@@ -1,8 +1,8 @@
 use super::super::{Source, WorkAction, WorkKind};
 use crate::{
     check_review::exceptions::{EXCEPTION_STATE, of_subject},
+    checks::{TASK_OPEN, follows_check_subject, names_check},
     github_inventory,
-    remediation_tasks::store::{TASK_OPEN, follows_check},
     route_guard::MANAGE_PROGRAM,
 };
 
@@ -50,7 +50,8 @@ fn insufficient_evidence() -> String {
 ///
 /// A connector check of a test the workspace does not follow (`test_rule_needed`) asks no one.
 fn items(status: &str) -> String {
-    // Resolve task state once per task, not once for each candidate check.
+    // Resolve task state once per task, not once for each candidate check, and match tasks by ID
+    // and by subject in two steps, so each check's subject is read once.
     // GitHub organization checks need the latest run from this installation,
     // which can precede the workspace-wide head.
     format!(
@@ -98,12 +99,8 @@ fn items(status: &str) -> String {
                WHERE (result.workspace_id,result.check_id)=(recorded.workspace_id,recorded.id)
                  AND (later.checked_at,later.id)>(recorded.checked_at,recorded.id)
            )
-           AND NOT EXISTS (
-               SELECT 1 FROM tasks task
-               WHERE (task.open OR (task.resolved
-                      AND (task.failure_check_id=recorded.id OR recorded.checked_at<=task.verified_at)))
-                 AND {follows}
-           )
+           AND NOT EXISTS (SELECT 1 FROM tasks task WHERE {holds} AND {names})
+           AND NOT EXISTS (SELECT 1 FROM tasks task WHERE {holds} AND {same_subject})
            AND NOT EXISTS (
                SELECT 1 FROM check_exception_proposals p
                LEFT JOIN check_exception_decisions d
@@ -123,7 +120,10 @@ fn items(status: &str) -> String {
                SELECT 1 FROM check_exception_coverage coverage
                WHERE (coverage.workspace_id,coverage.covered_check_id)=(recorded.workspace_id,recorded.id)
            )",
-        follows = follows_check("recorded.id"),
+        holds = "(task.open OR (task.resolved
+                  AND (task.failure_check_id=recorded.id OR recorded.checked_at<=task.verified_at)))",
+        names = names_check("recorded.id"),
+        same_subject = follows_check_subject("recorded.id"),
         subject = of_subject("recorded.id"),
         current_record = github_inventory::current_organization_record("record", "$10", "$11"),
         current_later_record =

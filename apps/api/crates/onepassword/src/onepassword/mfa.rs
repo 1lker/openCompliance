@@ -319,7 +319,7 @@ pub fn evaluate_mfa(
     // 2. Empty 1Password user listing -> InsufficientEvidence.
     let users = latest_by_id(&inputs.users, |user| &user.id);
     if users.is_empty() {
-        let coverage = Coverage::interrupted(false, CoverageReason::SourceUnavailable);
+        let coverage = Coverage::interrupted(false, CoverageReason::NotStated);
         return (
             empty_mfa_assessment(inputs, coverage),
             MfaJudgedInputs::default(),

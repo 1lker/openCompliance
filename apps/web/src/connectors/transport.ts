@@ -74,6 +74,9 @@ const healthReasons: readonly HealthReason[] = [
   "missing_permission", "pagination_gap", "rate_limit", "source_unavailable",
   "out_of_licence", "unconfirmed_roster", "setting_not_set", "overlapping_settings", "no_people_roster",
   "not_stated",
+  "not_in_use",
+  "too_early",
+  "contradictory",
 ];
 
 function isCollectionState(value: unknown): value is ConnectorCollectionState {

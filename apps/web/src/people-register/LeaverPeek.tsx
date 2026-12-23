@@ -7,16 +7,14 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { engagementHref } from "../audit-engagements/helpers";
-import { canUploadDocuments } from "../controls/DocumentVersionPicker";
 import { ControlScopeError } from "../controls/transport";
 import { documentSearch } from "../evidence-documents/route";
-import { acceptedFiles, formatBytes, listDocuments, uploadDocument } from "../evidence-documents/transport";
+import { acceptedFiles, formatBytes } from "../evidence-documents/transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
-import { createRequestId } from "../shared/requestId";
 import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
@@ -39,9 +37,10 @@ import {
   type OffboardingItem,
   type OffboardingRecord,
 } from "./offboardingTransport";
-import { peopleKeys, rememberLeaver } from "./queries";
-import { STALE_TIME } from "../shared/queryTiming";
-import { TITLE_MAX } from "../shared/limits";
+import { rememberLeaver } from "./queries";
+import { REFERENCE_MAX } from "./constants";
+import { todayUtc } from "./today";
+import { useProofDocument } from "./useProofDocument";
 
 type Opened = { kind: "confirm"; item: OffboardingItem } | { kind: "withdraw"; item: OffboardingItem };
 
@@ -53,10 +52,6 @@ export function OffboardingStatus({ entry, detail }: { entry: OffboardingRecord 
 function confirmLabel(item: OffboardingItem) {
   if (item.kind === "checklist") return translate("leaverPeek.confirmCompletion");
   return item.kind === "shared_account" ? translate("leaverPeek.confirmRotation") : translate("leaverPeek.confirmRemoval");
-}
-
-function todayUtc(): ISODateString {
-  return new Date().toISOString().slice(0, 10) as ISODateString;
 }
 
 function itemName(item: OffboardingItem): string {
@@ -152,23 +147,11 @@ export default function LeaverPeek({
   const [opened, setOpened] = useState<Opened | null>(null);
   const [removedOn, setRemovedOn] = useState<ISODateString | undefined>(todayUtc());
   const [reference, setReference] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  // The file already stored for this confirmation, so a second try after a refused confirmation does not store it twice.
-  const stored = useRef<{ file: File; documentId: string } | null>(null);
-  const uploadRequest = useRef<{ file: File; requestId: string } | null>(null);
   const [error, setError] = useState("");
-  const close = () => { setOpened(null); setError(""); setFile(null); stored.current = null; uploadRequest.current = null; };
-  const confirming = opened?.kind === "confirm";
-  const offersProof = !readOnly && canUploadDocuments(access);
-  // What the workspace's document storage accepts; no limits means it is not set up, and no file is asked for.
-  const storage = useQuery({
-    queryKey: [...peopleKeys.all(access), "proof-storage"],
-    queryFn: ({ signal }) => listDocuments({ search: "", classification: null }, null, signal),
-    enabled: confirming && offersProof,
-    staleTime: STALE_TIME.standard,
-  });
-  const limits = offersProof ? storage.data?.limits ?? null : null;
-  const fileProblem = file && limits && file.size > limits.maxBytes
+  const proofFile = useProofDocument(access, { isAsking: opened?.kind === "confirm", isAllowed: !readOnly });
+  const { file, limits } = proofFile;
+  const close = () => { setOpened(null); setError(""); proofFile.reset(); };
+  const fileProblem = limits && proofFile.isTooLarge
     ? t("leaverPeek.proofTooLarge", { size: formatBytes(limits.maxBytes) })
     : undefined;
 
@@ -198,18 +181,8 @@ export default function LeaverPeek({
   const confirm = useMutation({
     mutationFn: async ({ item, signal }: { item: OffboardingItem; signal: AbortSignal }) => {
       if (!record) throw new Error(t("leaverPeek.noLeaver"));
-      const documentIds: string[] = [];
-      if (file && limits) {
-        if (stored.current?.file !== file) {
-          if (uploadRequest.current?.file !== file) uploadRequest.current = { file, requestId: createRequestId("document") };
-          const title = t("leaverPeek.proofTitle", { person: record.person.displayName, item: itemName(item) }).slice(0, TITLE_MAX);
-          const upload = await uploadDocument(access, file,
-            { kind: "new", input: { title, classification: "confidential", ownerMemberId: access.memberId } },
-            uploadRequest.current.requestId, signal);
-          stored.current = { file, documentId: upload.document.id };
-        }
-        documentIds.push(stored.current.documentId);
-      }
+      const documentIds = await proofFile.store(
+        t("leaverPeek.proofTitle", { person: record.person.displayName, item: itemName(item) }), signal);
       return confirmRemoval(access, record.id,
         { itemKey: item.key, removedOn: removedOn ?? todayUtc(), reference: reference.trim(), documentIds },
         withRequestTimeout(signal));
@@ -317,7 +290,7 @@ export default function LeaverPeek({
                             setError("");
                             setRemovedOn(todayUtc());
                             setReference("");
-                            setFile(null);
+                            proofFile.reset();
                             setOpened({ kind: "confirm", item });
                           },
                         }]
@@ -370,7 +343,7 @@ export default function LeaverPeek({
             isDirty={Boolean(reference.trim() || file)}
             disabledReason={!removedOn ? item.kind === "checklist" ? t("leaverPeek.enterTheCompletionDate") : t("leaverPeek.enterTheDayAccessWasRemoved")
               : (item.kind !== "checklist" || item.evidenceRequired) && !reference.trim() ? t("leaverPeek.referenceRequired")
-                : reference.trim().length > 300 ? t("leaverPeek.keepTheReferenceTo300Characters")
+                : reference.trim().length > REFERENCE_MAX ? t("leaverPeek.keepTheReferenceTo300Characters")
                   : fileProblem ? t("leaverPeek.chooseASmallerFile") : undefined}
             error={error || undefined}
           >
@@ -393,7 +366,7 @@ export default function LeaverPeek({
                 label={t("leaverPeek.proofOptional")}
                 labelTooltip={t("leaverPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
                 value={file}
-                onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)}
+                onChange={(next) => proofFile.setFile(Array.isArray(next) ? next[0] ?? null : next)}
                 accept={acceptedFiles(limits)}
                 status={fileProblem ? { type: "error", message: fileProblem } : undefined}
                 isDisabled={confirm.isPending}

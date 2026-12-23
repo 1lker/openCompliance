@@ -63,6 +63,8 @@
     "days": "Durée de validité du lien en jours",
     "invalidExempt": "Saisissez des adresses ou des domaines complets, comme legal@example.com ou example.com. Vérifiez {{invalid}}.",
     "invalidDomains": "Saisissez des domaines complets, comme example.com. Vérifiez {{invalid}}.",
+    "publicDomains": "N’importe qui peut créer une adresse chez {{domains}}. Saisissez les domaines propres à vos clients.",
+    "publicApproved": "N’importe qui peut créer une adresse chez {{domains}} et donc être approuvé. Retirez cette entrée pour décider vous-même.",
     "required": "Saisissez l’accord que les visiteurs doivent accepter.",
     "edit": "Modifier l’accès aux documents privés",
     "terms": "S’applique aux nouvelles approbations. Les liens déjà approuvés conservent leurs conditions initiales.",
@@ -508,7 +510,8 @@
     "withdrawn": "Les documents partagés avec vous ont été retirés. Demandez un nouveau lien à l’organisation.",
     "after": "Après acceptation",
     "error": "Impossible d’enregistrer votre acceptation. Réessayez.",
-    "pageTitle": "{{title}} : documents partagés"
+    "pageTitle": "{{title}} : documents partagés",
+    "nameCharacters": "L’attestation PDF ne peut pas afficher ces caractères de votre nom : {{characters}}. Écrivez votre nom en lettres latines."
   },
   "fullName": "Nom complet",
   "downloadTitle": "Télécharger {{title}}",
