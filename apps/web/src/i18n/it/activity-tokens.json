@@ -166,6 +166,8 @@
     "ai_assistant_write_refused": "Modifica dell’assistente IA rifiutata",
     "ai_drafting_settings_read": "Impostazioni di redazione delle bozze con IA visualizzate",
     "ai_drafting_settings_saved": "Impostazioni di redazione delle bozze con IA salvate",
+    "ai_evidence_reading_on": "Lettura delle nuove evidenze con l’IA attivata",
+    "ai_evidence_reading_off": "Lettura delle nuove evidenze con l’IA disattivata",
     "ai_drafting_test_requested": "Richiesto test di connessione per la redazione delle bozze con IA",
     "ai_policy_draft_requested": "Bozza di politica richiesta",
     "api_token_change_recorded": "Record di modifica inviato tramite token API",

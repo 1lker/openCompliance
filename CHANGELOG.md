@@ -46,6 +46,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   document is evidence for and until when, and which uses do not count today: waiting for review, replaced, recorded on
   an earlier revision, a deleted file, or a retired item or control. Scripts can read the same with
   `GET /api/documents/{id}/uses`.
+- Linear change approvals no longer read insufficient evidence because of an issue that is not implemented yet, or was
+  implemented before the audit period, and was approved and assigned in the same step.
 - Home, My work, Controls and Frameworks load much faster in a workspace with many test results.
 - An audit request asks before it is withdrawn, and an auditor can no longer ask for something by a date that has
   passed, alone or in an imported list.
@@ -122,8 +124,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A person without an account who has several policies to acknowledge gets one mail that lists them, each with its own
   link, instead of one mail per policy.
 - An ISO 27001 register is approved as independent only by someone who wrote none of what the approval covers: every
-  edit since the last approval counts, not only the latest one, and so does retiring a record. A single-operator approval
-  stays possible.
+  edit since the last independent approval counts, not only the latest one, and so does retiring a record. A
+  single-operator approval stays possible, and what its approver wrote still counts as theirs afterwards.
 - A monthly task due at the end of the month returns to its day after a shorter month, the offboarding list and its
   export hold every leaver instead of the first 2,000, and a retired policy no longer waits under Needs attention.
 - An auditor who opens a vulnerability or a data subject request sees what was selected for them: the history no
@@ -213,7 +215,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `GET /api/framework-packs?readiness=false` answers without those figures. The job that opens tasks for failing tests
   asks the database for less too.
 - Evidence requests and accepted evidence show the size, fingerprint and download of a file made from an access review
-  only to people who may open that file, as the list of pinned documents already did.
+  only to people who may open that file, as the list of pinned documents already did. A change record gives a linked
+  document's fingerprint only to people who can open the document. The download link of a stored file, on evidence
+  requests, on accepted evidence and in an audit's manual evidence, no longer shows to people who cannot open the
+  document library, for whom it never worked.
 - Withdrawing a Trust Center document that stands behind a framework shown as "Compliant" now asks what visitors read
   from then on: "In progress", only the framework's name, or still "Compliant". The list of frameworks marks each one
   that reads "Compliant" with no document behind it. API clients send the answer as `frameworkStatus`; without it such a
@@ -231,6 +236,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   or with a role whose name reads like it are still decided on their own. For scripts:
   `POST /api/access-reviews/{id}/decisions/several`, which does not check for such accounts.
 - Home and Frameworks load faster in a workspace whose controls share tests with many results.
+- An AI model can read new evidence before a person does and leave a note for the reviewer: whether the file seems to
+  be about what was asked, its date and period, and what seems to be missing, each with its place in the file. It is off
+  until an administrator turns it on in Settings, uses the workspace's own AI model, decides nothing, and never sends
+  restricted documents. A model on your own network works once the server's `OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS`
+  names its address. See [AI drafting](docs/ai-drafting.md#read-new-evidence).
 - When the server has no free database connection, starting an access review says to try again. It could name a system
   such as Okta as unreadable, although nothing was wrong with it. Policy decisions, policy imports, acknowledgements and
   changes to evidence requests that the busy server refused now say that nothing was saved.

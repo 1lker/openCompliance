@@ -11,7 +11,7 @@
 //! big-endian bytes, the line, and the PDF. The child limits itself before it reads a byte of it,
 //! stamps, and writes one byte for the outcome to its standard output, followed by the stamped
 //! copy when there is one. A memory shortage has its own exit code. Any other failure, a signal, a
-//! reply cut short or with none in time, leaves the file refused as unreadable.
+//! reply cut short or with none in time, leaves the file refused with the same code as an unreadable one.
 
 use std::{
     io::{self, Read, Write},
@@ -47,6 +47,8 @@ pub enum Unstampable {
     Unreadable,
     /// The server cannot establish enough memory to start the stamp safely.
     InsufficientMemory,
+    /// The child could not be started, or was stopped before it answered.
+    Stopped,
 }
 
 impl Unstampable {
@@ -54,7 +56,7 @@ impl Unstampable {
         match self {
             Self::TooLarge => ErrorCode::PdfTooLarge,
             Self::Encrypted => ErrorCode::PdfEncrypted,
-            Self::Unreadable => ErrorCode::PdfUnreadable,
+            Self::Unreadable | Self::Stopped => ErrorCode::PdfUnreadable,
             Self::InsufficientMemory => ErrorCode::PdfInsufficientMemory,
         }
     }
@@ -166,7 +168,7 @@ pub(crate) async fn run(
 ) -> Result<Vec<u8>, Unstampable> {
     let program = std::env::current_exe().map_err(|_| {
         tracing::error!("The PDF program could not be found");
-        Unstampable::Unreadable
+        Unstampable::Stopped
     })?;
     // Rust unit tests run as a harness in deps. Cargo builds the real CLI
     // beside that directory for the API integration tests.
@@ -213,7 +215,7 @@ async fn stamp_in(
         .spawn()
         .map_err(|_| {
             tracing::error!("The PDF process could not be started");
-            Unstampable::Unreadable
+            Unstampable::Stopped
         })?;
     let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
         let _ = child.kill().await;
@@ -232,6 +234,9 @@ async fn stamp_in(
             tracing::warn!("Insufficient or unknown memory budget for a PDF operation");
             return Err(Unstampable::InsufficientMemory);
         }
+        if status.code().is_none() {
+            return Err(Unstampable::Stopped);
+        }
         if !status.success() || sent.is_err() || read.is_err() {
             return Err(Unstampable::Unreadable);
         }
@@ -241,7 +246,7 @@ async fn stamp_in(
         Ok(result) => result,
         Err(_) => {
             let _ = child.kill().await;
-            Err(Unstampable::Unreadable)
+            Err(Unstampable::Stopped)
         }
     }
 }
@@ -287,7 +292,7 @@ fn refusal(reason: Unstampable) -> u8 {
     match reason {
         Unstampable::TooLarge => 1,
         Unstampable::Encrypted => 2,
-        Unstampable::Unreadable => 3,
+        Unstampable::Unreadable | Unstampable::Stopped => 3,
         Unstampable::InsufficientMemory => 4,
     }
 }
