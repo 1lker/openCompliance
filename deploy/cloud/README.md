@@ -204,11 +204,11 @@ reads its install values only once, on its first start.
   default, so the server never changes on its own.
 - After an update has started, it removes the Open Compliance images that earlier updates replaced, except
   the last one, so they do not fill the disk. A failed update removes nothing.
-- A server installed from these templates after 0.2.0 runs the published image only after a check, with
-  `gh attestation verify`, that this repository's Image workflow built it for that version: `0.2.0` from the
-  tag `v0.2.0`, `latest` from a release tag, `main` from the main branch. An update that fails the check
-  leaves the running server as it is. The check installs the GitHub CLI from cli.github.com on first use and
-  needs to reach that host, the registry and Sigstore (`*.sigstore.dev`).
+- A server installed from these templates with a release after 0.2.0 checks the published image before it
+  downloads it: `gh attestation verify` must show that this repository's Image workflow built it for that
+  version, `0.2.0` from the tag `v0.2.0`, `latest` from a release tag, `main` from the main branch. An
+  update that fails the check leaves the running server as it is. The check installs the GitHub CLI from
+  cli.github.com on first use and needs to reach that host, the registry and Sigstore (`*.sigstore.dev`).
 - An older server keeps the setting it has, so it checks nothing unless you turned it on. Add
   `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to check every update, the automatic ones
   too, or run `sudo opencompliance update --verify` for one. For images you build yourself,

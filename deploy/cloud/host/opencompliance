@@ -672,7 +672,6 @@ cmd_update() {
     # Check the new image before anything on the server changes.
     if wants_verification; then
         OC_VERSION=${version:-$OC_VERSION} pull_image
-        verify_image "${version:-$OC_VERSION}"
     else
         log "this update does not check who built the image; to check every update, set OC_VERIFY_IMAGE='true' in $CONFIG"
     fi

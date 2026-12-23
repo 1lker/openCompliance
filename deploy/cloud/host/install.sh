@@ -313,7 +313,7 @@ JSON
     log "installing Docker Engine from download.docker.com"
     local keyring=/etc/apt/keyrings/docker.asc codename arch
     install -d -m 0755 /etc/apt/keyrings
-    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$keyring.new"
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o "$keyring.new" || return 1
     gpg --show-keys --with-colons "$keyring.new" | grep -q "^fpr:::::::::$DOCKER_KEY_FINGERPRINT:" \
         || fail "Docker's signing key does not have the expected fingerprint"
     mv "$keyring.new" "$keyring"
@@ -503,27 +503,36 @@ compose() { (cd "$SRC" && docker compose "$@"); }
 # A tag such as main moves to the new image on every update and leaves the old one on the disk without a tag.
 # Called only once the new image runs, so a failed update removes nothing. The newest untagged image stays:
 # usually the version before, or after a failed update the one that never started. Any version can be pulled again.
+# An image pulled by its digest is not "dangling" to Docker, so look for images that no version tag names.
 remove_replaced_images() {
     local id
-    docker image ls -q --no-trunc --filter dangling=true \
-        --filter 'label=org.opencontainers.image.title=Open Compliance' | awk '!seen[$0]++' | tail -n +2 \
+    docker image ls -a -q --no-trunc --filter 'label=org.opencontainers.image.title=Open Compliance' | awk '!seen[$0]++' \
+        | while IFS= read -r id; do
+            docker image inspect --format '{{range .RepoTags}}{{println .}}{{end}}' "$id" | grep -qE '^[^@]+$' || printf '%s\n' "$id"
+        done | tail -n +2 \
         | while IFS= read -r id; do
             docker image rm "$id" >/dev/null || log "could not remove the replaced image $id"
         done
 }
 
-# The image the tag named before the last pull, so a refused one never starts at a later boot.
-IMAGE_BEFORE_PULL=""
-
+# Gets the image. With the check on, the registry's image is checked first, then exactly those bytes are
+# pulled and only then does the version's tag move to them. A refused or interrupted check leaves the tag,
+# and so every later start, on the image the server ran.
 pull_image() {
-    local attempt
-    IMAGE_BEFORE_PULL=$(docker image inspect --format '{{.Id}}' "$OC_IMAGE:$OC_VERSION" 2>/dev/null || true)
+    local attempt image="$OC_IMAGE:$OC_VERSION" digest
+    if wants_verification; then
+        digest=$(verify_image "$OC_VERSION") || exit 1
+        image="$OC_IMAGE@$digest"
+    fi
     for attempt in 1 2 3 4 5 6; do
-        if docker pull -q "$OC_IMAGE:$OC_VERSION" >/dev/null; then return 0; fi
-        log "could not pull $OC_IMAGE:$OC_VERSION (attempt $attempt)"
+        if docker pull -q "$image" >/dev/null; then
+            [ "$image" = "$OC_IMAGE:$OC_VERSION" ] || docker tag "$image" "$OC_IMAGE:$OC_VERSION"
+            return 0
+        fi
+        log "could not pull $image (attempt $attempt)"
         sleep 20
     done
-    fail "could not pull $OC_IMAGE:$OC_VERSION. Is the package public on GitHub?"
+    fail "could not pull $image. Is the package public on GitHub?"
 }
 
 # GitHub's CLI checks the image's build provenance (OC_VERIFY_IMAGE, `opencompliance update --verify`).
@@ -540,14 +549,8 @@ install_gh() {
     arch=$(dpkg --print-architecture)
     printf 'deb [arch=%s signed-by=%s] https://cli.github.com/packages stable main\n' "$arch" "$keyring" \
         >/etc/apt/sources.list.d/github-cli.list
-    apt-get update -q
+    apt-get update -q || return 1
     apt_install gh
-}
-
-# The digest the registry gave for the pulled tag: it names exactly the bytes on this server.
-image_digest() {
-    docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$OC_IMAGE:$1" 2>/dev/null \
-        | grep -m 1 -E "^${OC_IMAGE//./\\.}@sha256:[0-9a-f]{64}$"
 }
 
 # The signer an image tag must have, as a pattern for the certificate's identity: the image workflow of
@@ -572,40 +575,35 @@ image_signer() {
     printf '^https://github\\.com/(?i:%s)/\\.github/workflows/image\\.yml@refs/%s$' "${OC_VERIFY_REPOSITORY//./\\.}" "$ref"
 }
 
-# Points the tag back at the image it named before the pull, or at none.
-withdraw_image() {
-    if [ -n "$IMAGE_BEFORE_PULL" ]; then
-        docker tag "$IMAGE_BEFORE_PULL" "$OC_IMAGE:$1"
-    else
-        docker image rm "$OC_IMAGE:$1" >/dev/null
-    fi || log "could not take back the tag $OC_IMAGE:$1; run: sudo docker image rm $OC_IMAGE:$1"
-}
-
 # How often a check is tried, and the wait in between: a server that just started may not reach GitHub's
 # package server, the registry or Sigstore yet. A wrong signer is refused at the last try like at the first.
 VERIFY_ATTEMPTS=4
 VERIFY_RETRY_SECONDS=15
 
-# Refuses a pulled image unless GitHub's build provenance shows OC_VERIFY_REPOSITORY's image workflow
-# built it for the tag or branch its name stands for. The attestation is read from the registry next to
-# the image.
+# Prints the digest of the registry's image for a version, once GitHub's build provenance shows that
+# OC_VERIFY_REPOSITORY's image workflow built it for the tag or branch the version stands for. Fails
+# otherwise. The attestation is read from the registry next to the image.
 verify_image() {
-    local version=$1 digest attempt line reason=""
-    (install_gh) || { withdraw_image "$version"; fail "the check needs the GitHub CLI; the new image was not started"; }
-    digest=$(image_digest "$version") || fail "the image $OC_IMAGE:$version has no registry digest to verify"
-    log "checking the build provenance of $digest"
+    local version=$1 attempt line result digest errors
+    errors=$(mktemp)
+    log "checking who built $OC_IMAGE:$version"
     # The attestation comes from the registry, so no GitHub account is needed; gh still refuses to run
     # without a token, and reads none with --bundle-from-oci.
     for ((attempt = 1; attempt <= VERIFY_ATTEMPTS; attempt++)); do
-        if reason=$(GH_TOKEN=${GH_TOKEN:-unused} gh attestation verify "oci://$digest" --bundle-from-oci --repo "$OC_VERIFY_REPOSITORY" \
-            --cert-identity-regex "$(image_signer "$version")" 2>&1 >/dev/null); then
+        if (install_gh) >"$errors" 2>&1 \
+            && result=$(GH_TOKEN=${GH_TOKEN:-unused} gh attestation verify "oci://$OC_IMAGE:$version" --bundle-from-oci \
+                --repo "$OC_VERIFY_REPOSITORY" --cert-identity-regex "$(image_signer "$version")" --format json 2>"$errors") \
+            && digest=$(jq -er '.[0].verificationResult.statement.subject[0].digest.sha256' <<<"$result" 2>"$errors") \
+            && [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+            rm -f "$errors"
             log "verified: $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow"
+            printf 'sha256:%s\n' "$digest"
             return 0
         fi
         [ "$attempt" = "$VERIFY_ATTEMPTS" ] || { log "could not verify the image (attempt $attempt)"; sleep "$VERIFY_RETRY_SECONDS"; }
     done
-    while IFS= read -r line; do [ -z "$line" ] || log "  $line"; done <<<"$reason"
-    withdraw_image "$version"
+    while IFS= read -r line; do [ -z "$line" ] || log "  $line"; done < <(tail -n 20 "$errors")
+    rm -f "$errors"
     fail "could not show that $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow for that version; the new image was not started"
 }
 
@@ -740,7 +738,6 @@ main() {
     install_docker
     resolve_domain
     pull_image
-    if wants_verification; then verify_image "$OC_VERSION"; fi
     if align_checkout && [ -z "${OC_REEXEC:-}" ]; then
         flock -u 9
         OC_REEXEC=1 exec "$SRC/deploy/cloud/host/install.sh"
