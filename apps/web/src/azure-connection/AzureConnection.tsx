@@ -44,7 +44,7 @@ import type {
 } from "./transport";
 import { useAzureConnection, type AzureVerificationState } from "./useAzureConnection";
 import { ConnectorTestList } from "../connectors/ConnectorResults";
-import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { summarizeTargets } from "../connectors/targetResults";
 
 const credentialLabels: Record<AzureCredentialSource, string> = {
@@ -183,14 +183,24 @@ function subscriptionRows(subscription: AzureSubscriptionResults): ConnectorTest
   return subscription.tests.map((test) => ({ ...test, coverage: coverageKinds[test.coverage] }));
 }
 
+/** Every configured subscription; one that was never read has its ID for a name and no tests. */
+function configuredSubscriptions(connection: Connection): AzureSubscriptionResults[] {
+  const read = new Set(connection.results.map((subscription) => subscription.subscriptionId));
+  return [
+    ...connection.results,
+    ...connection.subscriptions.filter((id) => !read.has(id)).map((id) => ({ subscriptionId: id, subscriptionName: id, tests: [] })),
+  ];
+}
+
 /** One subscription's own results; with several, each test's worst one. */
 function azureTestRows(connection: Connection): ConnectorTestRow[] {
-  const [only, ...others] = connection.results;
+  const subscriptions = configuredSubscriptions(connection);
+  const [only, ...others] = connection.results.length > 0 ? subscriptions : [];
   if (only && others.length === 0) return subscriptionRows(only);
   return connection.tests.map((test) => summarizeTargets(
     test,
     connection.results.flatMap((subscription) => subscription.tests.filter((item) => item.ruleId === test.ruleId)),
-    connection.results.length,
+    subscriptions.length,
   ));
 }
 
@@ -200,9 +210,12 @@ function SubscriptionResults({ subscription }: { subscription: AzureSubscription
     <Region
       level={3}
       title={subscription.subscriptionName}
-      meta={<MachineText type="supporting" color="secondary">{subscription.subscriptionId}</MachineText>}
+      meta={subscription.subscriptionName !== subscription.subscriptionId
+        && <MachineText type="supporting" color="secondary">{subscription.subscriptionId}</MachineText>}
     >
-      <ConnectorTestList label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })} rows={subscriptionRows(subscription)} />
+      {subscription.tests.length > 0
+        ? <ConnectorTestList label={t("providers.azure.testsIn", { v0: subscription.subscriptionName })} rows={subscriptionRows(subscription)} />
+        : <Text as="p" color="secondary">{t("providers.common.notRunYet")}</Text>}
     </Region>
   );
 }
@@ -267,6 +280,7 @@ export default function AzureConnection({ access }: {
   const { connection } = viewState;
   if (!connection.configured) return <NotConfigured connection={connection} access={access} />;
 
+  const subscriptions = configuredSubscriptions(connection);
   const running = connection.lastRun?.running ?? false;
   const scheduleOn = connection.schedule?.enabled ?? false;
   const intervalHours = connection.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
@@ -368,11 +382,11 @@ export default function AzureConnection({ access }: {
         gap: connection.lastRun?.finishedAt && !connection.lastRun.complete ? t("providers.azure.notEverySubscriptionOrTestCouldBeRead") : null,
       }}
     >
-      {connection.results.length > 1 && (
+      {connection.results.length > 0 && subscriptions.length > 1 && (
         <Region title={t("providers.azure.subscriptions")} description={t("providers.azure.eachTestSLatestResultPerSubscriptionA")}>
           <ConnectorFindingScope rows={connection.results.flatMap((subscription) => subscription.tests)}>
             <ContentStack>
-              {connection.results.map((subscription) => (
+              {subscriptions.map((subscription) => (
                 <SubscriptionResults key={subscription.subscriptionId} subscription={subscription} />
               ))}
             </ContentStack>

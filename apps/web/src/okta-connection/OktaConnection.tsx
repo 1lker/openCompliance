@@ -1,5 +1,5 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
-import { type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
