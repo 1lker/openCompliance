@@ -116184,6 +116184,7 @@
           "coverage",
           "coverageReasons",
           "checkedAt",
+          "lapsed",
           "checkId"
         ],
         "properties": {
@@ -116202,6 +116203,10 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "The result no longer counts: it is too old, or its source was disconnected since."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
@@ -150189,7 +150194,7 @@
             "items": {
               "$ref": "#/components/schemas/GoogleCloudProject"
             },
-            "description": "In projects scope only the configured projects; in organization scope the projects the\nlatest complete walk listed, so a project that was deleted or moved out of the\norganization stops showing its last result. Until a walk completes, every project a run\nhas recorded."
+            "description": "In projects scope only the configured projects; in organization scope the projects the\nlatest complete walk listed, so a project that was deleted or moved out of the\norganization stops showing its last result. Until a walk completes, every project a run\nhas recorded. A project no run has read has its ID for a name and no tests."
           },
           "schedule": {
             "oneOf": [
@@ -150430,6 +150435,7 @@
           "coverage",
           "coverageReasons",
           "checkedAt",
+          "lapsed",
           "checkId"
         ],
         "properties": {
@@ -150448,6 +150454,10 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "lapsed": {
+            "type": "boolean",
+            "description": "The result no longer counts: it is too old, or its source was disconnected since."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
