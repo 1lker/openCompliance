@@ -881,6 +881,7 @@ pub async fn read(
 ) -> Result<Json<SetupChecklist>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     crate::skip_query_compilation(&mut tx).await?;
+    crate::reuse_query_plans(&mut tx).await?;
     let as_of: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
         .await

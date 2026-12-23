@@ -1,7 +1,16 @@
-import type { WorkspaceAccess } from "../api";
+import type { Check, WorkspaceAccess } from "../api";
+import { canOpenProviderSetup } from "../connectors/providerDisplay";
 import { requestControlPayload } from "../controls/transport";
 import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import type { TestCatalogEntry } from "./transport";
+
+/** Whether the panel offers a run: the member may open the connector's setup, and it is still connected. */
+export function mayRunFromPeek(access: WorkspaceAccess, entry?: TestCatalogEntry, check?: Check) {
+  const provider = entry?.provider ?? check?.source?.provider;
+  return !!provider && canOpenProviderSetup(access, provider) && access.workspaceId !== "demo" && entry?.state !== "disabled"
+    && entry?.connectorHealth !== "revoked" && entry?.connectorHealth !== "not_configured"
+    && check?.source?.health !== "revoked" && check?.source?.health !== "not_configured";
+}
 
 /** A manual run collects the connector's selected resources, just like the action on its page. */
 export async function runFromPeek(access: WorkspaceAccess, provider: TestCatalogEntry["provider"]) {
@@ -48,4 +57,10 @@ export async function runFromPeek(access: WorkspaceAccess, provider: TestCatalog
         body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId }),
       });
   }
+}
+
+/** Whether the GitHub run that Run again started still reads pull requests: it goes on after the request has answered. */
+export async function isGitHubRunning(signal: AbortSignal) {
+  const { readSummary } = await import("../GitHubSchedule");
+  return (await readSummary(withRequestTimeout(signal))).running;
 }

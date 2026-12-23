@@ -66,6 +66,7 @@ import {
 import { SendBackFixDialog } from "./SendBackFixDialog";
 import { TextLink } from "../ui/layout/TextLink";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; task: RemediationTaskRecord };
 
@@ -564,8 +565,8 @@ export default function RemediationTaskDrawer({
       if (current.signal.aborted) return;
       setSendingBack(false);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        setSendBackOpen(false);
         onAccessErrorRef.current(failure);
+        stopUnlessDeferred(() => setSendBackOpen(false));
       } else if (failure instanceof ApiError && failure.status === 404) {
         setSendBackOpen(false);
         setLoaded({ kind: "unavailable" });
@@ -608,8 +609,8 @@ export default function RemediationTaskDrawer({
       if (current.signal.aborted) return;
       setClosingByDecision(false);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        setCloseDecisionOpen(false);
         onAccessErrorRef.current(failure);
+        stopUnlessDeferred(() => setCloseDecisionOpen(false));
       } else if (failure instanceof ApiError && failure.status === 404) {
         setCloseDecisionOpen(false);
         setLoaded({ kind: "unavailable" });
@@ -648,8 +649,8 @@ export default function RemediationTaskDrawer({
       if (current.signal.aborted) return;
       setClosingByDecision(false);
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        setNotRelevantOpen(false);
         onAccessErrorRef.current(failure);
+        stopUnlessDeferred(() => setNotRelevantOpen(false));
       } else if (failure instanceof ApiError && failure.status === 404) {
         setNotRelevantOpen(false);
         setLoaded({ kind: "unavailable" });

@@ -944,6 +944,7 @@
     "markAsLeft": "Als vertrokken markeren",
     "invalidLeave": "Voer een geldige vertrekdatum in UTC in of laat het veld leeg.",
     "futureLeave": "De vertrekdatum mag niet in de toekomst liggen (UTC).",
+    "leaveBeforeStart": "De vastgelegde eerste werkdag is {{date}}. Controleer de datum, tenzij de persoon nooit is begonnen.",
     "markLeftHint": "Openstaande onbevestigde items van deze persoon worden als niet vereist afgesloten en tellen niet mee bij achterstanden. Eerdere bevestigingen blijven ongewijzigd.",
     "closeMembership": "Ook het app-lidmaatschap sluiten",
     "closeMembershipHint": "De sessies van {{account}} eindigen en inloggen is niet meer mogelijk. De naam blijft bij eerder werk staan. Wordt dit later ongedaan gemaakt, dan komen de rol en verantwoordelijkheden terug, maar niet de plaatsen in audits, toegewezen beoordelingen en meldingsvoorkeuren.",

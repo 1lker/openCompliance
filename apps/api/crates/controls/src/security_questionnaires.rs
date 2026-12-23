@@ -35,6 +35,7 @@ use crate::{
     errors,
     evidence_documents::validate_file_name,
     evidence_store::cleanup_unreferenced_blobs,
+    file_turns,
     limits::TITLE_MAX,
     pdf_process::Unstampable,
     people::{self, NamesPeople, PersonRef, person_sql},
@@ -858,7 +859,9 @@ impl CreateSecurityQuestionnaire {
             original::Uploaded::from_form(bytes, name, form)
         } else {
             // A large workbook takes a while to read: off the async workers.
+            let turn = file_turns::workbook().await?;
             tokio::task::spawn_blocking(move || {
+                let _turn = turn;
                 let questions = match sheets {
                     None => parse::parse(bytes.clone()),
                     Some(sheets) => parse::parse_chosen(bytes.clone(), &sheets),
@@ -903,6 +906,7 @@ fn parse_error(failure: parse::ParseFailure) -> AppError {
             errors::invalid_code(ErrorCode::QuestionnaireTextTooLong)
         }
         parse::ParseFailure::UnknownChoice => errors::invalid(),
+        parse::ParseFailure::TooLarge => AppError::payload_too_large(ErrorCode::ImportTooLarge),
     }
 }
 
@@ -953,7 +957,9 @@ pub async fn preview(
         }));
     }
     // A large workbook takes a while to read: off the async workers, like the other file imports.
+    let turn = file_turns::workbook().await?;
     let (sheets, file_problem, is_document) = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
         let problem = original::problem(&bytes, false, keeps_files);
         let is_document = document::is_document(&bytes);
         let mut sheets = parse::preview(bytes.clone())?;
@@ -1403,7 +1409,11 @@ fn opens_with(answer: &str, choice: &str) -> bool {
 
 fn render_csv(questions: &[SecurityQuestion]) -> Result<Vec<u8>, AppError> {
     let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    let mut writer = csv::Writer::from_writer(Vec::new());
+    let mut writer = csv::Writer::from_writer(
+        open_compliance_core::attachment::CSV_BOM
+            .as_bytes()
+            .to_vec(),
+    );
     writer
         .write_record(["Section", "Question", "Answer"])
         .map_err(fail)?;
@@ -1474,7 +1484,7 @@ mod tests {
         let text = String::from_utf8(bytes).unwrap();
         assert_eq!(
             text,
-            "Section,Question,Answer\n\
+            "\u{feff}Section,Question,Answer\n\
              Access,'=Do you enforce MFA?,\"Yes, for every account.\"\n\
              Access,'=Do you enforce MFA?,\n\
              Access,'=Do you enforce MFA?,\n"

@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ScopePage } from "../program-scope/transport";
 import { isScopeFailure, merge } from "../program-scope/useScopeRecords";
 import { withRequestTimeout } from "../shared/timeouts";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 import { usePageInUrl } from "./usePageInUrl";
 import { useScopeWithdrawal } from "./useScopeWithdrawal";
 
@@ -53,12 +54,16 @@ export function usePagedRecordsQuery<T extends { id: string }, P extends Records
     return () => controller.abort();
   }, [keyHash, reinstated]);
 
+  const onAccessErrorRef = useRef(onAccessError);
+  onAccessErrorRef.current = onAccessError;
+  /** The failure `rejectScope` already passed on. */
+  const reported = useRef<unknown>(undefined);
   const { withdrawn: outOfScope, withdraw, readByHand } = useScopeWithdrawal({
     queryKey,
     scope: String(reinstated),
     onWithdraw: (failure) => {
       lifetime.current?.abort();
-      onAccessError?.(failure);
+      if (reported.current !== failure) onAccessError?.(failure);
     },
   });
 
@@ -72,7 +77,10 @@ export function usePagedRecordsQuery<T extends { id: string }, P extends Records
 
   const rejectScope = useCallback((failure: unknown) => {
     if (!isScopeFailure(failure)) return false;
-    withdraw(failure);
+    // The session learns of it first: an open form may hold the refusal, and then the list stays behind it.
+    onAccessErrorRef.current?.(failure);
+    reported.current = failure;
+    closeAfterRefusal(failure, () => withdraw(failure));
     return true;
   }, [withdraw]);
 

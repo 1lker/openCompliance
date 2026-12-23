@@ -88,7 +88,7 @@ function isShownText(value: unknown): value is string | null {
 function isAnswerPlace(value: unknown): value is SecurityQuestion["answerPlace"] {
   if (value === null) return true;
   if (!isRecord(value)) return false;
-  if (value.kind === "below") return isPositiveSafeInteger(value.question);
+  if (value.kind === "below") return isPositiveSafeInteger(value.question) && isShownText(value.heading);
   if (!isShownText(value.replaces)) return false;
   if (value.kind === "field") {
     return isCustomerText(value.name) && isPositiveSafeInteger(value.page) && (value.maxLength === null || isPositiveSafeInteger(value.maxLength));

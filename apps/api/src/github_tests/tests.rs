@@ -1837,6 +1837,20 @@ async fn harness(source: &Synthetic) -> Harness {
     };
     let router = crate::app(state.clone(), FsPath::new("unused"));
     select_repository(&pool, &workspace).await;
+    // A pull request run is under way, so Run again starts none: these tests cover the settings only.
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+             (workspace_id, installation_id, repository_id, interval_hours, enabled, start_at,
+              next_due_at, lease_expires_at)
+         VALUES ($1, $2::numeric, $3::numeric, 24, true, statement_timestamp(),
+                 statement_timestamp() + interval '1 hour', statement_timestamp() + interval '2 hours')",
+    )
+    .bind(&workspace)
+    .bind(i64::try_from(INSTALLATION_ID).unwrap())
+    .bind(i64::try_from(REPOSITORY).unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
     Harness {
         pool,
         state,
