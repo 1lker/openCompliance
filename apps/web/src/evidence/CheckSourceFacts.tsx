@@ -1,4 +1,4 @@
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { i18n } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -162,6 +162,11 @@ export function sourceNoun(source: CheckSource | null | undefined): SourceNoun {
   return source ? sourceNouns[source.provider] : repositoryNoun;
 }
 
+/** Says that a check's result no longer counts, and since when its repository is out of scope. */
+export function OutOfScopeResult({ since }: { since: string }) {
+  return <Trans ns="controls-frameworks" i18nKey="outOfScopeResult" components={{ date: <DateText value={since} /> }} />;
+}
+
 /**
  * A single-source check: the source by its own noun, the connector's health and
  * the coverage of that one source, without a count.
@@ -220,7 +225,9 @@ export function CheckSourceFacts({
       {location}
       {source.outOfScope && (
         <>
-          <MetadataListItem label={t("outOfScopeSince")}><DateText value={source.outOfScope.since} /></MetadataListItem>
+          <MetadataListItem label={t("outOfScope")}>
+            <Text><Trans ns="controls-frameworks" i18nKey="outOfScopeSince" components={{ date: <DateText value={source.outOfScope.since} /> }} /></Text>
+          </MetadataListItem>
           <MetadataListItem label={t("outOfScopeBy")}><Person person={source.outOfScope.decidedBy ?? null} inline /></MetadataListItem>
         </>
       )}

@@ -55,7 +55,7 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { viewForPath } from "../routes/paths";
 import { reasonText, rosterAction } from "../test-catalog/display";
 import { ActionLink } from "../ui/layout/ActionLink";
-import { CheckSourceFacts } from "./CheckSourceFacts";
+import { CheckSourceFacts, OutOfScopeResult } from "./CheckSourceFacts";
 import { CreateCheckRedactionDrawer } from "./CreateCheckRedactionDrawer";
 import { rememberReturnFocus } from "./returnFocus";
 import { ObservationDetailText } from "./ObservationDetailText";
@@ -457,6 +457,8 @@ export function CheckDetail({
   const explanation = sourceGap || (finding && finding.observations.length > 0 && !restatesTest(check))
     ? check.description
     : undefined;
+  const noticeText = check.finding ? [headline, explanation].filter(Boolean).join(" ") : explanation;
+  const outOfScope = check.source?.outOfScope;
   const sourceSetup = check.source ? providerDisplay[check.source.provider].setup : null;
   const sourceView = sourceSetup?.href ? viewForPath(sourceSetup.href) : undefined;
   const roster = sourceGap && check.source?.coverageReasons.includes("no_people_roster")
@@ -536,13 +538,16 @@ export function CheckDetail({
           ) : undefined}
         >
           {!needsAttention && <WrittenText as="p" color="secondary">{check.description}</WrittenText>}
+          {!needsAttention && outOfScope && <Text as="p"><OutOfScopeResult since={outOfScope.since} /></Text>}
         </PaneHeader>
 
         {needsAttention && (
           <Notice
             status={check.status === "failed" ? "error" : "warning"}
             title={check.finding ? <FindingSentence check={check} /> : headline}
-            description={check.finding ? [headline, explanation].filter(Boolean).join(" ") : explanation}
+            description={outOfScope
+              ? <>{noticeText && <>{noticeText} </>}<OutOfScopeResult since={outOfScope.since} /></>
+              : noticeText}
             action={roster || (fixesSource && sourceSetup?.href) ? (
               <Actions isFlush>
                 {roster && <ActionLink tone="accent" {...roster} />}
