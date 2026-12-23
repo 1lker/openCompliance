@@ -19,7 +19,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the save is no longer refused.
 - A control's next review date set by its last review is shown as such in the edit form, instead of an older date
   whose change did nothing.
-- Submitting evidence says why a file was refused, and pinning a document searches every control.
+- Submitting evidence says why a file was refused, and the control choice for a document or an evidence form searches
+  the whole register.
 - Once a Statement of Applicability is approved, starting again from the adopted controls asks first and says that
   the approved exclusions and justifications are not carried over.
 - Audits ask before a typed reply, message or note is thrown away, and name open requests before an engagement is

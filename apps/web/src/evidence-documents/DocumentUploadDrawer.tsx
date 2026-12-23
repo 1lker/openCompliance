@@ -90,7 +90,6 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   const [title, setTitle] = useState("");
   const [classification, setClassification] = useState<Classification>("internal");
   const [ownerMemberId, setOwnerMemberId] = useState(access.memberId);
-  const [controlsRequested, setControlsRequested] = useState(false);
   const [selectedControlIds, setSelectedControlIds] = useState<string[]>([]);
   const [evidenceOn, setEvidenceOn] = useState<ISODateString | undefined>(undefined);
   const [storedUpload, setStoredUpload] = useState<StoredUpload | null>(null);
@@ -103,7 +102,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
   const isOpen = target !== null;
   const canPin = canPinDocumentToControl(access);
 
-  const controlChoices = usePinControlChoices(access, isOpen && canPin && controlsRequested, onAccessChange);
+  const controlChoices = usePinControlChoices(access, onAccessChange);
   const pinAction = useDocumentPinAction({
     access,
     onAccessError: pinAccessError(onAccessChange),
@@ -118,7 +117,6 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     setTitle(item?.name ?? "");
     setClassification("internal");
     setOwnerMemberId(access.memberId);
-    setControlsRequested(false);
     setSelectedControlIds([]);
     setEvidenceOn(item ? todayUtcIso() : undefined);
     setStoredUpload(null);
@@ -339,16 +337,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         <ControlPinFields
           label={t("evidence.pinToControls")}
           isOptional
-          controls={controlChoices.controls}
-          isLoading={controlChoices.isLoading}
-          isLoadingAll={controlChoices.isLoadingAll}
-          isDenied={controlChoices.isDenied}
-          isLoadError={controlChoices.isLoadError}
-          hasNextPage={controlChoices.hasNextPage}
-          isFetchingNextPage={controlChoices.isFetchingNextPage}
-          onOpenMenu={() => setControlsRequested(true)}
-          onFetchNextPage={() => void controlChoices.fetchNextPage()}
-          onRetryLoad={() => void controlChoices.refetch()}
+          choices={controlChoices}
           selectedIds={selectedControlIds}
           onSelectIds={handleSelectControls}
           evidenceOn={evidenceOn}
