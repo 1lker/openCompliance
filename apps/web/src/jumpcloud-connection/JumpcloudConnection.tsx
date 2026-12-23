@@ -1,11 +1,9 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -39,13 +37,12 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { views } from "../workspace-nav";
 import JumpcloudConnectDrawer, { type ConnectDrawerMode } from "./JumpcloudConnectDrawer";
 import {
   DISK_ENCRYPTION_PARAMETER_NAMES,
   JumpcloudAdministratorsTable,
   JumpcloudDiskEncryptionTable,
-  JumpcloudTestsTable,
+  jumpcloudTestRows,
 } from "./JumpcloudTables";
 import { jumpcloudConnectionKeys, jumpcloudConnectionQuery } from "./queries";
 import {
@@ -144,22 +141,17 @@ function verifyErrorMessage(error: unknown): string {
 }
 
 /**
- * The one notice the page shows, the most pressing first: a refresh failure, a disconnected
- * connector, a run that read nothing, a revoked key, missing scopes, Directory Insights or
+ * The one notice the page shows, the most pressing first: a refresh failure, a run that read nothing, a revoked key, missing scopes, Directory Insights or
  * System Insights not enabled on the JumpCloud plan, or unset required parameters.
  */
 function PageNotice({
   access,
   connection,
   refreshFailure,
-  reconnecting,
-  onReconnect,
 }: {
   access: WorkspaceAccess;
   connection: Connection;
   refreshFailure: { loadedAt: string; retry: () => void } | null;
-  reconnecting: boolean;
-  onReconnect: () => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
@@ -172,30 +164,8 @@ function PageNotice({
       />
     );
   }
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.jumpcloud.jumpcloudIsDisconnected2")}
-        description={(
-          <Text>
-            {t("providers.jumpcloud.theSealedAPIKeyWasRemovedAndScheduled")}{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink>{t("providers.jumpcloud.thenConnectJumpCloudAgain")}
-          </Text>
-        )}
-        endContent={(
-          <Button
-            label={t("providers.common.reconnect")}
-            variant="secondary"
-            isLoading={reconnecting}
-            isDisabled={reconnecting}
-            onClick={onReconnect}
-          />
-        )}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
   const details = connection.connection;
   if (!details) return null;
   const run = connection.latestRun;
@@ -559,27 +529,18 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
   const headerActions: ConnectorActions = !details ? {
     label: t("providers.jumpcloud.jumpcloudConnectionActions"),
-    primary: {
-      label: t("providers.jumpcloud.connectJumpCloud"),
-      disabled: busy || disconnected,
-      start: () => openConnect("connect"),
-    },
+    primary: disconnected
+      ? { label: t("providers.common.reconnect"), disabled: busy, start: reconnect }
+      : { label: t("providers.jumpcloud.connectJumpCloud"), disabled: busy, start: () => openConnect("connect") },
     items: [
       ...connectionHeaderLinks,
-      ...(disconnected ? [
-        { type: "divider" as const },
-        { label: t("providers.common.reconnect"), isDisabled: busy, onClick: reconnect },
-      ] : []),
       ...removal.items(disconnected),
     ],
   } : {
     label: t("providers.jumpcloud.jumpcloudConnectionActions"),
-    primary: {
-      label: runLabel,
-      loading: startingRun || running,
-      disabled: busy || running || disconnected,
-      start: runNow,
-    },
+    primary: disconnected
+      ? { label: t("providers.common.reconnect"), loading: reconnecting, disabled: busy, start: reconnect }
+      : { label: runLabel, loading: startingRun || running, disabled: busy || running, start: runNow },
     schedule: {
       enabled: scheduleOn,
       editDisabled: busy || disconnected,
@@ -617,8 +578,6 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       access={access}
       connection={connection}
       refreshFailure={query.isRefetchError ? { loadedAt: new Date(query.dataUpdatedAt).toISOString(), retry: refresh } : null}
-      reconnecting={reconnecting}
-      onReconnect={reconnect}
     />
   );
 
@@ -703,19 +662,6 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       + diskEncryptionDetail.missingEncryptionReport
       + diskEncryptionDetail.missingFromRoster
     : 0;
-  const testsDescription = !details
-    ? disconnected
-      ? t("providers.jumpcloud.earlierResultsFromThisWorkspaceStayReadableAfter")
-      : t("providers.jumpcloud.earlierResultsFromThisWorkspaceStayReadableConnect")
-    : run === null
-      ? running
-        ? t("providers.common.theFirstRunIsInProgressResultsAppear")
-        : scheduleOn
-          ? t("providers.jumpcloud.noResultYetTheFirstScheduledRunRecords")
-          : t("providers.jumpcloud.noResultYetRunNowOrEnableThe2")
-      : details.providerId
-        ? t("providers.jumpcloud.theLatestResultsForThisProviderTenantOpen")
-        : t("providers.jumpcloud.theLatestResultsForThisSingleOrganizationTenant");
 
   return (
     <ConnectorScreen
@@ -725,6 +671,10 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       notice={notice}
       facts={facts}
       overlays={overlays}
+      results={details || run ? {
+        rows: jumpcloudTestRows(run),
+        connection: { disconnected: !details || disconnected, running, nextRunAt: details?.nextRunAt ?? null, latestRun: run },
+      } : undefined}
     >
       {!details && (!disconnected || !run) && (
         <EmptyState
@@ -736,15 +686,6 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         >
           {disconnected ? t("providers.jumpcloud.noActiveJumpCloudConnection") : t("providers.jumpcloud.connectJumpCloud")}
         </EmptyState>
-      )}
-
-      {(details || run) && (
-        <ConnectorTestsRegion isDescriptionShown
-          running={running}
-          description={testsDescription}
-        >
-          <JumpcloudTestsTable run={run} running={running} />
-        </ConnectorTestsRegion>
       )}
 
       {administrators !== null && (

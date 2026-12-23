@@ -286,7 +286,7 @@ export function CheckTable({
   const narrow = useIsNarrow();
   const multipleAccounts = providersWithMultipleAccounts(checks);
 
-  // Every group keeps one status width, so the columns line up under the names that stand over the first group.
+  // The groups that show a result keep one status width, so their columns line up.
   const hasLongStatus = checks.some((check) => check.status === "insufficient_evidence");
 
   function renderRow(check: CheckSummary) {
@@ -306,7 +306,9 @@ export function CheckTable({
       ? <Identifier key="subject" value={accountId} label={t("evidence.subject")} isShort />
       : showSubject ? <bdi key="subject">{subject}</bdi> : undefined;
     const selfReported = check.selfReported ? t("evidence.selfReported") : undefined;
-    const result = <CheckResultBadge key="result" result={check.status} size="supporting" />;
+    // The Failed group's heading names the result once for its rows.
+    const result = check.status === "failed" ? undefined
+      : <CheckResultBadge key="result" result={check.status} size="supporting" />;
     const checked = <DateText key="checked" value={check.checkedAt} />;
     const provider = check.provider ? providerDisplay[check.provider].label : undefined;
     return (
@@ -332,7 +334,7 @@ export function CheckTable({
           </CheckTitle>
         )}
         status={narrow ? undefined : result}
-        statusSize={hasLongStatus ? "long" : undefined}
+        statusSize={!result ? "none" : hasLongStatus ? "long" : undefined}
         factsUnderTitle
         // A phone keeps the result, source and date on one line under the title.
         meta={<InlineFacts items={narrow ? [result, subjectFact ?? provider, selfReported, checked] : [subjectFact ?? provider, selfReported]} />}
@@ -354,9 +356,12 @@ export function CheckTable({
   const factHeaders = [
     { key: "source", label: t("evidence.source") },
     { key: "checked", label: t("evidence.checked") },
-    { key: "status", label: t("evidence.result") },
   ];
-  const firstOpen = groups.sections.find((section) => section.open);
+  const resultHeader = { key: "status", label: t("evidence.result") };
+  const isFailed = (section: { rows: CheckSummary[] }) => section.rows[0]!.status === "failed";
+  const open = groups.sections.filter((section) => section.open);
+  // The column names stand over the first open group, and again over the first one that has the Result column too.
+  const namedGroups = new Set([open[0]?.key, open.find((section) => !isFailed(section))?.key]);
 
   const footer = (
     <InlineRow justify="between">
@@ -413,8 +418,8 @@ export function CheckTable({
                     idKey="id"
                     columns={columns}
                     isOneColumnList
-                    // The column names stand once, over the first open group.
-                    factHeaders={key === firstOpen?.key ? factHeaders : undefined}
+                    factHeaders={!namedGroups.has(key) ? undefined
+                      : result === "failed" ? factHeaders : [...factHeaders, resultHeader]}
                   />
                 </RowSection>
               );

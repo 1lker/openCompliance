@@ -1,8 +1,6 @@
 {
   "vendor": "ベンダーを切り替え",
   "engagement": "監査案件を切り替え",
-  "vendors": "ベンダー",
-  "engagements": "監査案件",
   "vendorSections": "ベンダーのセクション",
   "engagementSections": "監査案件のセクション",
   "search": "名前で検索",

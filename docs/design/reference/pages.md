@@ -127,7 +127,7 @@ Follow the [test record and peek in #1920](https://github.com/1lker/openComplian
 | Audits / an engagement | `New engagement` / `Export handoff` | `Revoke access` in the menu. Reviewer: `Record disposition` on the item |
 | Findings / a finding | `New finding` (operator) / `Record report` (tester, by state); operator, by remediation state: `Assign remediation`, `Record fix` or `Verify fix`, the same in the finding's peek | `Edit finding` secondary (operator). `Send back` and `Replace fix` beside the Remediation region, `Change owner` in its menu |
 | A finding's Remediation tab | the record's header primary, by remediation state: `Assign remediation`, `Record fix` or `Verify fix` | The tab adds no primary of its own. `Send back` and `Replace fix` beside the Remediation region's heading, `Change owner` in its menu |
-| Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` secondary. The `Map control` inside the requirement panel is secondary |
+| Frameworks / a framework | `Add starter controls` / `Map control` | `Import custom pack` in the `⋯` menu (product owner, 23 Dec 2026). The `Map control` inside the requirement panel is secondary |
 | Tests register | none | Result actions belong to the opened test. |
 | Test record or peek | `Open check` for a failure with an accessible check, or the relevant recovery action for a gap | Keep `Propose exception` secondary. If the header already has a primary, use secondary result actions. |
 | Members | `Add member` | |

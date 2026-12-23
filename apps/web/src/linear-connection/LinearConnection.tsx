@@ -1,5 +1,3 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
-import { ConnectorTestsTable } from "../connectors/ConnectorTestsTable";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { useScheduledActions } from "../connector-screen/useScheduledActions";
 import { connectorText } from "../connectors/connectorText";
@@ -185,22 +183,6 @@ function buildTestRows(
     }
   }
   return rows;
-}
-
-function LinearTestsTable({ rows, running, settingsNamed }: {
-  rows: readonly LinearTestRow[];
-  running: boolean;
-  settingsNamed: ReadonlySet<string>;
-}) {
-  const { t } = useTranslation("evidence-connectors");
-  return (
-    <ConnectorTestsTable
-      label={t("providers.linear.linearTests")}
-      rows={rows}
-      running={running}
-      settingsNamed={(ruleId) => settingsNamed.has(ruleId)}
-    />
-  );
 }
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
@@ -392,14 +374,8 @@ export default function LinearConnection({ access }: {
       notice={<LinearNotice connection={connection} dataFailure={dataFailure} />}
       facts={facts}
       overlays={overlays}
+      results={{ rows: testRows, connection, settingsNamed }}
     >
-      <ConnectorTestsRegion
-        running={running}
-        description={t("providers.linear.theLinearChecksThatRunOnThisWorkspace")}
-      >
-        <LinearTestsTable rows={testRows} running={running} settingsNamed={settingsNamed} />
-      </ConnectorTestsRegion>
-
       <LinearTicketsRegion connection={connection} settingsNamed={settingsNamed.has(LINEAR_RULE_ID)} />
 
       <LinearAccessRequestsRegion connection={connection} settingsNamed={settingsNamed.has(LINEAR_ACCESS_RULE_ID)} />

@@ -328,12 +328,14 @@
   "itRecordsWhatTheAuditTeamWas": "Denetim ekibine gösterilenleri kaydeder. Belgelendirme kararı veya denetim görüşü içermez.",
   "selectedNotInPackage": "Seçildi, pakette yok",
   "selectedNotInPackageHelp": "Bu paket bu kayıt türlerini içermez.",
-  "notInPackage": {
+  "packageRecords": {
     "vendors": "Tedarikçiler",
-    "dataSubjectRequests": "İlgili kişi başvuruları",
     "incidents": "Olaylar",
     "changes": "Değişiklik kayıtları",
-    "vulnerabilities": "Güvenlik açıkları",
+    "vulnerabilities": "Güvenlik açıkları"
+  },
+  "notInPackage": {
+    "dataSubjectRequests": "İlgili kişi başvuruları",
     "processingRecords": "Veri işleme faaliyetleri kayıtları",
     "impactAssessments": "Veri koruma etki değerlendirmeleri",
     "transferAssessments": "Aktarım değerlendirmeleri",
@@ -1124,6 +1126,7 @@
   "clauseLiveMetrics": "Madde {{clause}} için güncel ölçümler",
   "clauseRecords": "Madde {{clause}} kayıtları",
   "annexARegisters": "Ek A kayıtları",
+  "ismsRegisters": "BGYS kayıtları",
   "allGapKinds": "Tüm eksiklik türleri",
   "gap": "Eksiklik",
   "reference": "Referans",
@@ -1266,7 +1269,7 @@
   "addedStatus": "Eklendi",
   "edited": "Düzenlendi · {{value}}",
   "registerApproved": "Kayıt listesi onaylandı",
-  "youMadeTheLatestEditToA": "Bu listedeki bir kaydı en son siz düzenlediniz. Başka bir onaylayandan onay isteyin veya aşağıda tek yöneticiyle onayı doğrulayın.",
+  "youWroteOrEditedARecordOfThis": "Bu listedeki bir kaydı siz yazdınız veya düzenlediniz. Başka bir onaylayandan onay isteyin. Onaylayabilecek başka kimse yoksa aşağıda tek yöneticiyle onayı doğrulayın.",
   "addARecordBeforeApprovingTheRegister": "Listeyi onaylamadan önce bir kayıt ekleyin.",
   "couldNotApproveTheRegisterTryAgain": "Kayıt listesi onaylanamadı. Tekrar deneyin.",
   "recordCount_one": "{{recordCount}} kayıt",
@@ -1278,7 +1281,7 @@
   "approvalNote": "Onay notu",
   "keepTheNoteWithinCharacters": "Not en fazla {{limit}} karakter olabilir.",
   "approveWithoutAnIndependentApprover": "Bağımsız onaylayan olmadan onayla",
-  "recordASingleOperatorApprovalBecauseYou": "Bu listedeki bir kaydı en son siz düzenlediğiniz için tek yöneticiyle onay kaydedin.",
+  "recordASingleOperatorApprovalBecauseYou": "Bu listedeki bir kaydı siz yazdığınız veya düzenlediğiniz için tek yöneticiyle onay kaydedin.",
   "maxCharacters": "En fazla {{max}} karakter kullanın.",
   "completeThisField": "Bu alanı doldurun.",
   "reviewRecord": "Gözden geçir: {{noun}}",

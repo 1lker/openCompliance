@@ -342,6 +342,7 @@
     "list": "Documentos da Central de Confiança"
   },
   "ready": {
+    "publish": "Publicar o Trust Center",
     "summary": "Um resumo abaixo do cabeçalho",
     "addSummary": "Adicionar resumo",
     "document": "Um documento publicado",
@@ -452,6 +453,8 @@
     "updates": "Atualizações"
   },
   "failure": {
+    "itemChanged": "Alguém alterou ou removeu este item depois que você o abriu. Nada foi salvo. Mostrando a lista atual.",
+    "itemGone": "Alguém alterou ou removeu este item depois que você o abriu. Nada foi salvo. Salve novamente para adicionar o seu ao final da lista.",
     "changedSince": "Este documento mudou depois que você o abriu. Nada foi salvo. Verifique-o e tente novamente.",
     "decided": "Alguém já decidiu sobre esta solicitação. Exibindo a lista atual.",
     "ended": "Este acesso terminou. Aprove uma nova solicitação.",

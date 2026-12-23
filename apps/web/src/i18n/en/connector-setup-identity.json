@@ -29,7 +29,7 @@
   },
   "entra": {
     "register": "In the Microsoft Entra admin center, open Entra ID > App registrations > New registration. Name the app, select Single tenant only for your tenant and choose Register. Copy the Application (client) ID and Directory (tenant) ID from Overview.",
-    "permissions": "Choose API permissions > Add a permission > Microsoft Graph > Application permissions. Select these five for administrator MFA. For other checks, add only the permissions listed for them in the guide. Choose Add permissions.",
+    "permissions": "Choose API permissions > Add a permission > Microsoft Graph > Application permissions. Select these for administrator MFA. For other checks, add only the permissions listed for them in the guide. Choose Add permissions.",
     "connect": "Choose {{button}}. Enter the tenant and client IDs and either the secret value or the certificate PEM with its RSA private key. Save, run the check and confirm or exclude each administrator."
   },
   "intune": {

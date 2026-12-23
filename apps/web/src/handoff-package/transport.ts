@@ -25,11 +25,7 @@ export const SIGNING_KEYS_PATH = "/api/handoff-signing-keys";
 export const PACKAGE_FILE_NAME = "open-compliance-audit-handoff.zip";
 
 const notIncludedKinds: readonly string[] = [
-  "vendors",
   "dataSubjectRequests",
-  "incidents",
-  "changes",
-  "vulnerabilities",
   "processingRecords",
   "impactAssessments",
   "transferAssessments",
@@ -66,6 +62,8 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
   const populations = value.populations === undefined ? 0 : value.populations;
   const populationSamples = value.populationSamples === undefined ? 0 : value.populationSamples;
   const requests = value.requests === undefined ? 0 : value.requests;
+  // An older server sends no counts for these, because its packages do not carry them.
+  const { vendors = 0, incidents = 0, changes = 0, vulnerabilities = 0 } = value;
   if (
     !isNonNegativeSafeInteger(value.checks)
     || !isNonNegativeSafeInteger(value.reports)
@@ -91,6 +89,10 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
     || !isNonNegativeSafeInteger(populations)
     || !isNonNegativeSafeInteger(populationSamples)
     || !isNonNegativeSafeInteger(requests)
+    || !isNonNegativeSafeInteger(vendors)
+    || !isNonNegativeSafeInteger(incidents)
+    || !isNonNegativeSafeInteger(changes)
+    || !isNonNegativeSafeInteger(vulnerabilities)
   ) {
     return null;
   }
@@ -119,6 +121,10 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
     populations,
     populationSamples,
     requests,
+    vendors,
+    incidents,
+    changes,
+    vulnerabilities,
   };
 }
 

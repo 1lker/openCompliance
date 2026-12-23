@@ -342,6 +342,7 @@
     "list": "Documenti del Trust Center"
   },
   "ready": {
+    "publish": "Pubblica il Trust Center",
     "summary": "Un riepilogo sotto l’intestazione",
     "addSummary": "Aggiungi riepilogo",
     "document": "Un documento pubblicato",
@@ -452,6 +453,8 @@
     "updates": "Aggiornamenti"
   },
   "failure": {
+    "itemChanged": "Qualcuno ha modificato o rimosso questa voce dopo che l’hai aperta. Non è stato salvato nulla. Viene mostrato l’elenco attuale.",
+    "itemGone": "Qualcuno ha modificato o rimosso questa voce dopo che l’hai aperta. Non è stato salvato nulla. Salva di nuovo per aggiungere la tua alla fine dell’elenco.",
     "changedSince": "Questo documento è cambiato dopo l’apertura. Non è stato salvato nulla. Controllarlo e riprovare.",
     "decided": "È già stata presa una decisione sulla richiesta. Viene mostrato l’elenco aggiornato.",
     "ended": "Accesso terminato. Approvare una nuova richiesta.",

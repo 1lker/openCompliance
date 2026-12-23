@@ -181,7 +181,7 @@ function SelectIsoSoaDrawer({
       <Selector
         label={auditT("approvedStatementOfApplicability")}
         labelTooltip={auditT("onlyApprovedVersionsCanBeSharedWithTheAudit")}
-        placeholder={versions.status === "loading" ? auditT("loadingApprovedVersions") : options.length > 0 ? auditT("chooseAnApprovedVersion") : auditT("noApprovedVersionsYet")}
+        placeholder={versions.status === "loading" ? auditT("loadingApprovedVersions") : versions.page && options.length === 0 ? auditT("noApprovedVersionsYet") : auditT("chooseAnApprovedVersion")}
         options={options}
         value={selectedId || null}
         onChange={(value) => { setSelectedId(value ?? ""); setSubmitError(""); }}

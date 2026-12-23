@@ -343,19 +343,18 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::PlanNotIncluded => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication
-        | SourceError::Unavailable
-        | SourceError::InvalidResponse
-        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
+        SourceError::Authentication => CoverageReason::CredentialRefused,
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
+            CoverageReason::SourceUnavailable
+        }
     }
 }
 
 pub(crate) fn failure_coverage_reason(failure: Failure) -> CoverageReason {
     match failure {
         Failure::RateLimited => CoverageReason::RateLimit,
-        Failure::SecretUnreadable | Failure::TokenRefused | Failure::TokenUnavailable => {
-            CoverageReason::SourceUnavailable
-        }
+        Failure::TokenRefused => CoverageReason::CredentialRefused,
+        Failure::SecretUnreadable | Failure::TokenUnavailable => CoverageReason::SourceUnavailable,
     }
 }
 

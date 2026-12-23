@@ -5,7 +5,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import { testRecordHref } from "../test-catalog/route";
 import { PageFailure } from "../ui/layout";
-import { views } from "../workspace-nav";
 import {
   MONITORED_RULE_ID,
   SLA_RULE_ID,
@@ -14,6 +13,7 @@ import {
   type SnykRunFailure,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { sourceNotRead } from "../connectors/connectionState";
 
 export type RefreshFailure = {
   loadedAt: string | null;
@@ -121,21 +121,8 @@ export default function SnykNotice({ connection, refreshFailure }: {
     );
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.snyk.snykIsDisconnected2")}
-        description={(
-          <>
-            {t("providers.snyk.scheduledAndManualRunsAreStoppedAndEarlier")}{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunChecksAgain")}
-          </>
-        )}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {
@@ -208,7 +195,7 @@ export default function SnykNotice({ connection, refreshFailure }: {
     );
   }
 
-  if (allReasons.has("source_unavailable")) {
+  if (sourceNotRead([...allReasons])) {
     return (
       <Banner
         status="warning"

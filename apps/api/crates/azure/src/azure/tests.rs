@@ -868,7 +868,7 @@ fn provider_error_codes_distinguish_expired_credential_from_missing_permission_a
         );
         assert_eq!(
             SourceError::CredentialExpired.reason(),
-            CoverageReason::SourceUnavailable
+            CoverageReason::CredentialRefused
         );
         assert_ne!(
             SourceError::CredentialExpired.reason(),

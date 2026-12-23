@@ -50,6 +50,7 @@ async fn site_fixture() -> SiteFixture {
     let app = crate::app(state.clone(), dist.path()).layer(axum::Extension(throttle.clone()));
     let site = crate::route_guard_app::trust_center_site(state, dist.path(), throttle);
     let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    open_by_default(&pool, &workspace).await;
     SiteFixture {
         pool,
         app,
@@ -337,6 +338,7 @@ impl Tenant {
             Some(&self.cookie),
             Some(json!({
                 "workspaceId": self.workspace, "memberId": "priya",
+                "expectedUpdatedAt": settings_version(app, &self.cookie).await,
                 "subprocessorsEnabled": false, "customDomain": domain,
             })),
         )
@@ -372,6 +374,7 @@ async fn workspaces_share_the_listener_by_host_name(fx: &SiteFixture) {
     for title in ["Northwind SOC 2", "Southwind SOC 2"] {
         let workspace = access::random_token().unwrap();
         let cookie = sign_in_as(&fx.pool, &fx.app, &workspace, "priya", Role::Operator, &[]).await;
+        open_by_default(&fx.pool, &workspace).await;
         let tenant = Tenant {
             document: publish_document(&app, &workspace, &cookie, title).await,
             host: format!("trust-{}.example.test", &workspace[..12]),

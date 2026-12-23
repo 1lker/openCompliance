@@ -336,6 +336,7 @@ pub struct LockedChangeForEdit {
     pub testing_note: String,
     pub rollback_plan: String,
     pub linked_ticket_ref: Option<String>,
+    pub updated_at: DateTime<Utc>,
 }
 
 pub(crate) async fn fetch_change(
@@ -480,7 +481,7 @@ pub(crate) async fn lock_change_for_edit(
 ) -> Result<LockedChangeForEdit, AppError> {
     const EDIT_COLUMNS: &str = "id, title, description, system_scope_entry_id, category,
         change_type, state, planned_at, risk_impact_note, testing_note, rollback_plan,
-        linked_ticket_ref";
+        linked_ticket_ref, updated_at";
     let row = match viewer_scope(member) {
         ViewerScope::Workspace => {
             sqlx::query_as::<_, LockedChangeForEdit>(sqlx::AssertSqlSafe(format!(
@@ -604,6 +605,63 @@ pub(crate) async fn fetch_evidence_documents(
     };
     people::as_seen_by(member.role, &mut docs);
     Ok(docs)
+}
+
+/// A change record with its linked evidence documents and whole history, as an audit handoff
+/// package carries it. People are named without their membership status.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeForHandoff {
+    pub change: ChangeRecord,
+    pub evidence_documents: Vec<ChangeEvidenceDocument>,
+    pub history: Vec<ChangeHistoryEvent>,
+}
+
+/// Reads change `change_id` for a handoff package. The caller has checked that the engagement
+/// selects it, and leaves out the documents the engagement does not carry.
+pub async fn for_handoff(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    change_id: i64,
+) -> Result<ChangeForHandoff, AppError> {
+    let mut change = fetch_change(connection, workspace_id, change_id, None)
+        .await?
+        .ok_or_else(not_found)?;
+    let mut evidence_documents =
+        sqlx::query_as::<_, ChangeEvidenceDocument>(sqlx::AssertSqlSafe(format!(
+            "{EVIDENCE_DOCUMENT_SELECT}
+             WHERE l.workspace_id = $1 AND l.change_id = $2
+             ORDER BY l.document_id ASC"
+        )))
+        .bind(workspace_id)
+        .bind(change_id)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(database_unavailable)?;
+    let mut history = Vec::new();
+    let mut before = None;
+    loop {
+        let (page, next) = fetch_history_page(
+            connection,
+            workspace_id,
+            change_id,
+            before,
+            access::Role::Reviewer,
+        )
+        .await?;
+        history.extend(page);
+        match next {
+            Some(next) => before = Some(parse_cursor_id(&next)?),
+            None => break,
+        }
+    }
+    people::as_seen_by(access::Role::Reviewer, [&mut change]);
+    people::as_seen_by(access::Role::Reviewer, &mut evidence_documents);
+    Ok(ChangeForHandoff {
+        change,
+        evidence_documents,
+        history,
+    })
 }
 
 pub(crate) async fn fetch_history_page(

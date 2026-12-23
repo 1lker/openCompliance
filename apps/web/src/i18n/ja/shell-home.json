@@ -651,7 +651,6 @@
     "digestOff": "ダイジェストは配信されません。「ダイジェストメール」を選んだ更新情報も届きません。",
     "emailNotConfigured": "受信トレイは利用可能です。このサーバーではまだメールが設定されていません。設定後にメールの配信設定が適用されます。",
     "noContact": "連絡先メールアドレスが未登録のためメールは届きません。管理者が「メンバー」で追加できます。",
-    "inTheAppDefault": "アプリ内（既定）",
     "inTheApp": "アプリ内",
     "unsavedChanges": "未保存の変更",
     "discard": "破棄",
@@ -800,14 +799,21 @@
     "auditRequestsAdded": "監査依頼の追加",
     "auditRequestAnswered": "監査依頼への回答",
     "auditRequestReturned": "監査回答の差し戻し",
-    "auditRequestMessage": "監査依頼のメッセージ"
+    "auditRequestMessage": "監査依頼のメッセージ",
+    "auditCompleted": "監査完了"
   },
   "inbox": {
+    "accessEnded": "このレコードへのアクセス権がなくなりました",
     "selectNotification": "通知を選択すると、ここに表示されます。",
     "unavailable": "この通知は利用できなくなりました。",
     "resizePane": "通知パネルのサイズを変更",
     "openRecord": "記録を開く",
     "viewFailedChecks": "不合格のチェックを表示",
+    "viewChecks": "チェックを表示",
+    "undecided_one": "チェック{{value}}件が証拠不足",
+    "providerUndecided_one": "チェック{{value}}件が証拠不足（{{provider}}）",
+    "undecided_other": "チェック{{value}}件が証拠不足",
+    "providerUndecided_other": "チェック{{value}}件が証拠不足（{{provider}}）",
     "searchLoaded": "読み込んだ通知を検索",
     "searchLoadedPlaceholder": "通知を検索",
     "trustQuestionnaire": "トラストセンターから新しいセキュリティ質問票が届きました",
@@ -1943,6 +1949,7 @@
   },
   "headline": {
     "check_failed": "チェック不合格：{{title}}",
+    "check_undecided": "証拠不足のチェック：{{title}}",
     "connector_attention": "{{title}}に対応が必要です",
     "revoked": "{{title}}のアクセス権が失われました。再接続してください",
     "collection_incomplete": "{{title}}の定期収集が未完了です",
@@ -1965,7 +1972,8 @@
     "audit_requests_added": "監査人が監査「{{title}}」に依頼を追加しました",
     "audit_request_answered": "監査依頼「{{title}}」に回答がありました",
     "audit_request_returned": "監査人が「{{title}}」への回答を差し戻しました",
-    "audit_request_message": "監査依頼「{{title}}」に新しいメッセージがあります"
+    "audit_request_message": "監査依頼「{{title}}」に新しいメッセージがあります",
+    "audit_completed": "監査人が監査「{{title}}」を完了しました"
   },
   "mention": {
     "control": "{{author}}さんが管理策「{{title}}」のコメントであなたに言及しました。",

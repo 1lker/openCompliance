@@ -38,9 +38,9 @@ import {
   PLAN_LABELS,
   RUN_FAILURES,
   type FailureNotice,
+  type DigitalOceanTestRow,
 } from "./catalog";
 import ConnectDialog from "./ConnectDialog";
-import DigitalOceanTestsTable from "./DigitalOceanTestsTable";
 import type { DigitaloceanConnection, DigitaloceanTargetMismatch } from "./transport";
 import { useDigitalOceanConnection } from "./useDigitalOceanConnection";
 
@@ -51,6 +51,13 @@ type Load =
   | { kind: "unavailable" }
   | { kind: "error" }
   | { kind: "ready"; connection: DigitaloceanConnection };
+
+function resourceCountText(row: DigitalOceanTestRow): string | null {
+  if (row.evaluatedCount === null || row.evaluatedCount === 0) return null;
+  const base = connectorText("providers.digitalocean.resourcesTotal", { count: row.evaluatedCount, amount: connectorCount(row.evaluatedCount) });
+  if (row.failingCount && row.failingCount > 0) return connectorText("providers.digitalocean.failing", { v0: base, v1: row.failingCount });
+  return base;
+}
 
 /**
  * The one notice the page shows, most pressing first: refresh failure, disconnected state,
@@ -82,16 +89,8 @@ function PageNotice({
       />
     );
   }
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.digitalocean.digitaloceanIsDisconnected")}
-        description={t("providers.digitalocean.scheduledRunsAreStoppedAndEarlierResultsStay3")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
   const mismatch = targetMismatch ?? connection.latestRun?.receipt.inputs.targetMismatch ?? null;
   if (mismatch) {
     return (
@@ -360,16 +359,8 @@ export default function DigitalOceanConnection({ access }: {
       : []),
   ];
 
-  const testsDescription = !isConnected && latestRun === null
-    ? t("providers.digitalocean.connectDigitalOceanToRunAll32AutomatedSecurity")
-    : latestRun === null
-      ? running
-        ? t("providers.common.theFirstRunIsInProgressResultsAppear")
-        : scheduleOn
-          ? t("providers.digitalocean.noResultsYetTheFirstScheduledRunRecords")
-          : t("providers.digitalocean.noResultsYetRunNowOrEnableThe")
-      : t("providers.digitalocean.latestResultsForTheConnectedTeamOpenA");
-
+  // A connector nobody connected has nothing to tell: it says how to start.
+  const hasResults = Boolean(isConnected) || latestRun !== null;
   return (
     <ConnectorScreen
       provider="digitalocean"
@@ -378,13 +369,13 @@ export default function DigitalOceanConnection({ access }: {
       notice={notice}
       facts={facts}
       overlays={overlays}
+      results={hasResults ? {
+        rows: testRows.map((row) => ({ ...row, result: row.outcome, checkedAt: row.checkId ? latestRun?.finishedAt ?? null : null, facts: [resourceCountText(row)] })),
+        connection: { disconnected: !isConnected, running, nextRunAt: connection.nextRunAt, latestRun },
+      } : undefined}
     >
-      <ConnectorTestsRegion isDescriptionShown
-        running={running}
-        meta={t("providers.common.tests22", { v0: testRows.length })}
-        description={testsDescription}
-      >
-        {!isConnected && latestRun === null ? (
+      {!hasResults && (
+        <ConnectorTestsRegion>
           <EmptyState
             variant="first-use"
             placement="region"
@@ -392,14 +383,8 @@ export default function DigitalOceanConnection({ access }: {
           >
             {disconnected ? t("providers.digitalocean.reconnectDigitalOcean") : t("providers.digitalocean.connectDigitalOcean")}
           </EmptyState>
-        ) : (
-          <DigitalOceanTestsTable
-            rows={testRows}
-            finishedAt={latestRun?.finishedAt ?? null}
-            running={running}
-          />
-        )}
-      </ConnectorTestsRegion>
+        </ConnectorTestsRegion>
+      )}
 
       <Region
         title={t("providers.common.access")}

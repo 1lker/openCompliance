@@ -12,6 +12,7 @@ import {
   type DatadogRunFailure,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { sourceNotRead } from "../connectors/connectionState";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -138,15 +139,8 @@ export default function DatadogNotice({ connection, dataFailure }: {
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        title={t("providers.datadog.datadogIsDisconnected2")}
-        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {
@@ -228,7 +222,7 @@ export default function DatadogNotice({ connection, dataFailure }: {
         />
       );
     }
-    if (assessment.coverageReasons.includes("source_unavailable")) {
+    if (sourceNotRead(assessment.coverageReasons)) {
       return (
         <Banner
           status="warning"

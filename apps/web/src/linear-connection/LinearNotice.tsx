@@ -17,6 +17,7 @@ import {
   type LinearRunFailure,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { sourceNotRead } from "../connectors/connectionState";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -181,7 +182,7 @@ export function linearSettingsNamed(connection: LinearConnection, dataFailure: D
   const incomplete = [changeAssessment, accessAssessment].filter(
     (item): item is LinearAssessment => item !== null && item.coverage !== "complete",
   );
-  const shownFirst: readonly CoverageReason[] = ["rate_limit", "pagination_gap", "missing_permission", "source_unavailable"];
+  const shownFirst: readonly CoverageReason[] = ["rate_limit", "pagination_gap", "missing_permission", "source_unavailable", "credential_refused"];
   if (incomplete.some((item) => item.coverageReasons.some((reason) => shownFirst.includes(reason)))) return none;
   if (incomplete.length > 0 && connection.health === "revoked") return none;
   const named = new Set<string>();
@@ -261,15 +262,8 @@ export default function LinearNotice({ connection, dataFailure }: {
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        title={t("providers.linear.linearIsDisconnected2")}
-        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier2")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {
@@ -350,7 +344,7 @@ export default function LinearNotice({ connection, dataFailure }: {
         />
       );
     }
-    if (incompleteAssessments.some((item) => item.coverageReasons.includes("source_unavailable"))) {
+    if (incompleteAssessments.some((item) => sourceNotRead(item.coverageReasons))) {
       return (
         <Banner
           status="warning"

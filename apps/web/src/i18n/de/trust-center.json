@@ -335,6 +335,7 @@
     "list": "Dokumente im Trust Center"
   },
   "ready": {
+    "publish": "Trust Center veröffentlichen",
     "summary": "Eine Zusammenfassung unter der Überschrift",
     "addSummary": "Zusammenfassung hinzufügen",
     "document": "Ein veröffentlichtes Dokument",
@@ -445,6 +446,8 @@
     "updates": "Mitteilungen"
   },
   "failure": {
+    "itemChanged": "Jemand hat diesen Eintrag geändert oder entfernt, nachdem Sie ihn geöffnet haben. Nichts wurde gespeichert. Die aktuelle Liste wird angezeigt.",
+    "itemGone": "Jemand hat diesen Eintrag geändert oder entfernt, nachdem Sie ihn geöffnet haben. Nichts wurde gespeichert. Speichern Sie erneut, um Ihren Eintrag am Ende der Liste hinzuzufügen.",
     "changedSince": "Dieses Dokument wurde geändert, nachdem Sie es geöffnet haben. Es wurde nichts gespeichert. Prüfen Sie es und versuchen Sie es erneut.",
     "decided": "Über diese Anfrage wurde bereits entschieden. Die aktuelle Liste wird angezeigt.",
     "ended": "Dieser Zugriff ist abgelaufen. Genehmigen Sie eine neue Anfrage.",

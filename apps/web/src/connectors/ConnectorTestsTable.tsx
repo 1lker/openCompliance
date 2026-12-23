@@ -11,8 +11,7 @@ import { DescriptionTip } from "../ui/DescriptionTip";
 import { WrittenText } from "../ui/WrittenText";
 import { enteredSettingsText, reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
-import { useRowFindings } from "./rowFindings";
-import { formatCount } from "../ui/format";
+import { findingText, useRowFindings } from "./rowFindings";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { DateText, RelativeTime } from "../ui/DateText";
 import { ActionLink, RegisterTable, TightStack } from "../ui/layout";
@@ -36,6 +35,7 @@ export type ConnectorTestRow = {
   ruleId: string;
   finding?: string;
   openRecords?: () => void;
+  menu?: ReactNode;
   title: string;
   summary?: string | null;
   /** Further facts under the title, before the summary (what the test runs on, its counts). */
@@ -151,21 +151,6 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
     );
   };
 
-  const findingFor = (row: T) => {
-    const check = row.checkId ? findings.get(row.checkId) : undefined;
-    const finding = check?.finding;
-    if (!finding || row.finding) return row.finding;
-    const { failing, total, itemLabels } = finding;
-    const values = {
-      failing: formatCount(failing),
-      total: total == null ? undefined : formatCount(total),
-      items: new Intl.ListFormat(i18n.language, { type: "unit" }).format(itemLabels),
-    };
-    const text = t(total == null ? "evidence.finding.rowFailed" : "evidence.finding.row", values);
-    const remaining = failing - itemLabels.length;
-    return remaining > 0 ? `${text} ${t("evidence.finding.more", { amount: formatCount(remaining) })}` : text;
-  };
-
   const description = (row: T) => {
     if (!showCheckExplanation) return row.summary;
     const check = row.checkId ? findings.get(row.checkId) : undefined;
@@ -221,7 +206,7 @@ export function ConnectorTestsTable<T extends ConnectorTestRow>({
           {guidance(row)}
         </>
       )}
-      finding={findingFor(row)}
+      finding={findingText(row, findings)}
       actions={narrow && actions?.(row)}
       footer={narrow && row.checkId && checkAction !== "date" && (
         <>{checkedCell(row, true)}{checkLink(row)}</>

@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -23,9 +23,13 @@ const EMAIL_SUBJECT_MAX: usize = 200;
 const SLACK_HEADER_MAX: usize = 150;
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PolicyMail {
     subject: String,
     body: String,
+    subject_many: String,
+    body_many: String,
+    item_many: String,
 }
 
 static POLICY_MAIL: std::sync::LazyLock<std::collections::HashMap<String, PolicyMail>> =
@@ -33,54 +37,100 @@ static POLICY_MAIL: std::sync::LazyLock<std::collections::HashMap<String, Policy
         serde_json::from_str(include_str!("policy-link.json")).expect("policy email catalogue")
     });
 
-/// The workspace supplies the language for a reader without an account. Only
-/// substitute the original template: a title containing a placeholder is literal.
-pub(super) fn policy_link_email(
+/// Fills the `{{name}}` places of a policy mail text. Only the original template is
+/// substituted: a title containing a placeholder is literal.
+fn fill_policy_mail(template: &str, values: &[(&str, &str)]) -> String {
+    let mut parts = template.split("{{");
+    let mut text = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (key, rest) = part.split_once("}}").expect("checked mail placeholder");
+        let (_, value) = values
+            .iter()
+            .find(|(name, _)| *name == key)
+            .expect("checked mail placeholder");
+        text.push_str(value);
+        text.push_str(rest);
+    }
+    text
+}
+
+/// The workspace supplies the language for a reader without an account. One mail names every
+/// policy that waits for its reader, each with its own link.
+pub(super) fn policy_links_email(
     language: &str,
-    delivery: &crate::control_register::policies::acknowledgement_links::Delivery,
-) -> (String, String) {
+    deliveries: &[crate::control_register::policies::acknowledgement_links::Delivery],
+) -> Option<(String, String)> {
     use crate::control_register::policies::ACKNOWLEDGEMENT_LINK_DAYS;
 
+    let first = deliveries.iter().min_by_key(|delivery| delivery.due_on)?;
     let copy = POLICY_MAIL.get(language).unwrap_or(&POLICY_MAIL["en"]);
-    let workspace = sanitize_single_line(delivery.workspace_name.as_deref().unwrap_or(PRODUCT));
-    let policy = sanitize_single_line(&delivery.title);
-    let due = if language == "en" {
-        format_date(delivery.due_on)
-    } else {
-        delivery.due_on.to_string()
-    };
-    let revision = delivery.revision.to_string();
-    let days = ACKNOWLEDGEMENT_LINK_DAYS.to_string();
-    let render = |template: &str, workspace: &str, policy: &str| {
-        let mut parts = template.split("{{");
-        let mut text = parts.next().unwrap_or_default().to_owned();
-        for part in parts {
-            let (key, rest) = part.split_once("}}").expect("checked mail placeholder");
-            text.push_str(match key {
-                "workspace" => workspace,
-                "policy" => policy,
-                "revision" => &revision,
-                "due" => &due,
-                "days" => &days,
-                _ => unreachable!("checked mail placeholder"),
-            });
-            text.push_str(rest);
+    let date = |on: NaiveDate| {
+        if language == "en" {
+            format_date(on)
+        } else {
+            on.to_string()
         }
-        text
     };
-    // Keep both names and the deadline even when the header reaches its limit.
-    let budget = EMAIL_SUBJECT_MAX.saturating_sub(render(&copy.subject, "", "").chars().count());
-    let name_chars = workspace.chars().count().min(budget / 2);
-    let subject = render(
-        &copy.subject,
-        &clamp_chars(&workspace, name_chars),
-        &clamp_chars(&policy, budget - name_chars),
-    );
-    let body = render(&copy.body, &workspace, &policy);
-    (
-        sanitize_email_header(&subject),
-        format!("{body}\n\n{}", delivery.link),
-    )
+    let workspace = sanitize_single_line(first.workspace_name.as_deref().unwrap_or(PRODUCT));
+    let due = date(first.due_on);
+    let days = ACKNOWLEDGEMENT_LINK_DAYS.to_string();
+    if let [delivery] = deliveries {
+        let policy = sanitize_single_line(&delivery.title);
+        let revision = delivery.revision.to_string();
+        let render = |template: &str, workspace: &str, policy: &str| {
+            fill_policy_mail(
+                template,
+                &[
+                    ("workspace", workspace),
+                    ("policy", policy),
+                    ("revision", &revision),
+                    ("due", &due),
+                    ("days", &days),
+                ],
+            )
+        };
+        // Keep both names and the deadline even when the header reaches its limit.
+        let budget =
+            EMAIL_SUBJECT_MAX.saturating_sub(render(&copy.subject, "", "").chars().count());
+        let name_chars = workspace.chars().count().min(budget / 2);
+        let subject = render(
+            &copy.subject,
+            &clamp_chars(&workspace, name_chars),
+            &clamp_chars(&policy, budget - name_chars),
+        );
+        let body = render(&copy.body, &workspace, &policy);
+        return Some((
+            sanitize_email_header(&subject),
+            format!("{body}\n\n{}", delivery.link),
+        ));
+    }
+    let count = deliveries.len().to_string();
+    let render = |template: &str, workspace: &str| {
+        fill_policy_mail(
+            template,
+            &[
+                ("workspace", workspace),
+                ("count", &count),
+                ("due", &due),
+                ("days", &days),
+            ],
+        )
+    };
+    let budget = EMAIL_SUBJECT_MAX.saturating_sub(render(&copy.subject_many, "").chars().count());
+    let subject = render(&copy.subject_many, &clamp_chars(&workspace, budget));
+    let mut body = render(&copy.body_many, &workspace);
+    for delivery in deliveries {
+        let item = fill_policy_mail(
+            &copy.item_many,
+            &[
+                ("policy", &sanitize_single_line(&delivery.title)),
+                ("revision", &delivery.revision.to_string()),
+                ("due", &date(delivery.due_on)),
+            ],
+        );
+        body.push_str(&format!("\n\n{item}\n{}", delivery.link));
+    }
+    Some((sanitize_email_header(&subject), body))
 }
 
 /// One line of a digest: a title and its due date. Nothing else from the record is kept.
@@ -140,7 +190,15 @@ fn without_name(text: &str) -> &str {
 pub struct UpdateLine {
     pub(crate) text: String,
     pub(crate) link_path: String,
+    /// Its kind of event, to check again whether the member may open it. Not known for a line stored
+    /// before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) category: Option<NotificationCategory>,
 }
+
+/// Hours a digest may name the member's due work after it was put together. One sent later, after
+/// retries, only counts it: the work may have gone to someone else since.
+const DUE_WORK_NAMED_HOURS: i64 = 1;
 
 fn is_zero(value: &i64) -> bool {
     *value == 0
@@ -159,6 +217,9 @@ pub enum Message {
         updates: Vec<UpdateLine>,
         #[serde(default, skip_serializing_if = "is_zero")]
         more_updates: i64,
+        /// When it was put together. Not known for a digest stored before this was kept.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prepared_at: Option<DateTime<Utc>>,
     },
     /// An event from the notification outbox, sent as it happens: one message per event, or one
     /// for a batch of events raised together (a collection run's failed checks).
@@ -244,7 +305,29 @@ impl Message {
             more: work.more,
             updates,
             more_updates,
+            prepared_at: Some(Utc::now()),
         })
+    }
+
+    /// Counts the due work of a digest that is sent long after it was put together, without naming it.
+    pub(crate) fn count_old_due_work(&mut self, now: DateTime<Utc>) {
+        if let Self::WorkDigest {
+            lines,
+            more,
+            prepared_at,
+            ..
+        } = self
+            && prepared_at.is_none_or(|at| now - at > TimeDelta::hours(DUE_WORK_NAMED_HOURS))
+        {
+            *more += lines.len() as i64;
+            lines.clear();
+        }
+    }
+
+    /// Whether this is a digest with nothing in it.
+    pub(crate) fn is_empty_digest(&self) -> bool {
+        matches!(self, Self::WorkDigest { lines, more: 0, updates, more_updates: 0, .. }
+            if lines.is_empty() && updates.is_empty())
     }
 
     /// Leaves out the names of leavers and new hires, for a channel that people other than the recipient read.
@@ -357,6 +440,7 @@ impl Message {
                 more,
                 updates,
                 more_updates,
+                ..
             } => {
                 let count = lines.len() as i64 + more;
                 let update_count = updates.len() as i64 + more_updates;
@@ -402,6 +486,7 @@ impl Message {
                 more,
                 updates,
                 more_updates,
+                ..
             } => {
                 let count = lines.len() as i64 + more;
                 let update_count = updates.len() as i64 + more_updates;
@@ -490,6 +575,7 @@ impl Message {
                 more,
                 updates,
                 more_updates,
+                ..
             } => {
                 if !lines.is_empty() {
                     body.push_str("Work assigned to you that is due soon or overdue:\n\n");
@@ -504,9 +590,11 @@ impl Message {
                     if *more > 0 {
                         body.push_str(&format!("- and {more} more\n"));
                     }
+                } else if *more > 0 {
+                    body.push_str(&format!("{} assigned to you due soon or overdue.\n", plural(*more, "item")));
                 }
                 if !updates.is_empty() {
-                    if !lines.is_empty() {
+                    if !body.is_empty() {
                         body.push('\n');
                     }
                     body.push_str("Updates since your last digest:\n\n");
@@ -519,6 +607,8 @@ impl Message {
                     if *more_updates > 0 {
                         body.push_str(&format!("- and {more_updates} more\n"));
                     }
+                } else if *more_updates > 0 {
+                    body.push_str(&format!("{} since your last digest.\n", plural(*more_updates, "update")));
                 }
             }
             Self::CollectionIncomplete { runs, raised_at } => body.push_str(&format!(
@@ -617,6 +707,7 @@ impl Message {
                 more,
                 updates,
                 more_updates,
+                ..
             } => {
                 payload["items"] = lines
                     .iter()

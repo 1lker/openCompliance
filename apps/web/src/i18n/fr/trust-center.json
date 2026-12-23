@@ -342,6 +342,7 @@
     "list": "Documents du Trust Center"
   },
   "ready": {
+    "publish": "Publier le Trust Center",
     "summary": "Un résumé sous l’en-tête",
     "addSummary": "Ajouter un résumé",
     "document": "Un document publié",
@@ -452,6 +453,8 @@
     "updates": "Actualités"
   },
   "failure": {
+    "itemChanged": "Quelqu’un a modifié ou supprimé cette entrée après que vous l’avez ouverte. Rien n’a été enregistré. La liste actuelle est affichée.",
+    "itemGone": "Quelqu’un a modifié ou supprimé cette entrée après que vous l’avez ouverte. Rien n’a été enregistré. Enregistrez à nouveau pour ajouter la vôtre à la fin de la liste.",
     "changedSince": "Ce document a changé après son ouverture. Rien n’a été enregistré. Vérifiez-le, puis réessayez.",
     "decided": "Une décision a déjà été prise. La liste à jour est affichée.",
     "ended": "Cet accès a pris fin. Approuvez une nouvelle demande.",

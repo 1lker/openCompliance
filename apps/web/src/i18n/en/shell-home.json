@@ -655,7 +655,6 @@
     "digestOff": "No digest. Updates set to Email in the digest are not sent.",
     "emailNotConfigured": "Your inbox works now. Email is not set up on this server yet; your email choices apply once it is.",
     "noContact": "You have no contact email on file, so email cannot reach you yet. An administrator adds it in Members.",
-    "inTheAppDefault": "In the app (default)",
     "inTheApp": "In the app",
     "unsavedChanges": "Unsaved changes",
     "discard": "Discard",
@@ -800,14 +799,21 @@
     "auditRequestsAdded": "Audit requests added",
     "auditRequestAnswered": "Audit request answered",
     "auditRequestReturned": "Audit answer returned",
-    "auditRequestMessage": "Audit request message"
+    "auditRequestMessage": "Audit request message",
+    "auditCompleted": "Audit completed"
   },
   "inbox": {
+    "accessEnded": "You no longer have access to this record",
     "selectNotification": "Select a notification to read it here.",
     "unavailable": "This notification is no longer available.",
     "resizePane": "Resize notification pane",
     "openRecord": "Open record",
     "viewFailedChecks": "View failed checks",
+    "viewChecks": "View checks",
+    "undecided_one": "{{value}} checks have insufficient evidence",
+    "providerUndecided_one": "{{value}} checks have insufficient evidence in {{provider}}",
+    "undecided_other": "{{value}} checks have insufficient evidence",
+    "providerUndecided_other": "{{value}} checks have insufficient evidence in {{provider}}",
     "searchLoaded": "Search loaded notifications",
     "searchLoadedPlaceholder": "Search notifications",
     "trustQuestionnaire": "New security questionnaire from the Trust Center",
@@ -1943,6 +1949,7 @@
   },
   "headline": {
     "check_failed": "A check failed: {{title}}",
+    "check_undecided": "A check has insufficient evidence: {{title}}",
     "connector_attention": "{{title}} needs attention",
     "revoked": "{{title}} lost access and needs to be reconnected",
     "collection_incomplete": "Scheduled collection is incomplete for {{title}}",
@@ -1965,7 +1972,8 @@
     "audit_requests_added": "An auditor added requests to the audit {{title}}",
     "audit_request_answered": "Your audit request {{title}} was answered",
     "audit_request_returned": "An auditor returned the answer to {{title}}",
-    "audit_request_message": "There is a new message on the audit request {{title}}"
+    "audit_request_message": "There is a new message on the audit request {{title}}",
+    "audit_completed": "The auditor completed the audit {{title}}"
   },
   "mention": {
     "control": "{{author}} mentioned you in a comment on the control {{title}}.",

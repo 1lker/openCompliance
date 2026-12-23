@@ -653,7 +653,8 @@ pub async fn run(
         {
             return Err(RunError::Disconnected);
         }
-        let roster = hr_roster::latest(&mut connection, &config.workspace).await?;
+        let roster =
+            hr_roster::latest_for_checks(&mut connection, &config.workspace, Utc::now()).await?;
         let settings = RunSettings {
             leavers: test_settings::resolve(
                 &mut connection,

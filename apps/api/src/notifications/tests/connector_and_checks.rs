@@ -1056,6 +1056,7 @@ async fn azure_multi_subscription_run_shares_one_batch_key() {
     let azure_batches: BTreeSet<&str> = azure_rows
         .iter()
         .map(|row| row.batch_key.as_deref().unwrap())
+        .map(|key| key.trim_end_matches(":insufficient_evidence"))
         .collect();
     assert_eq!(
         azure_batches.len(),

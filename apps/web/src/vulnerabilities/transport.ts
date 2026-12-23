@@ -297,6 +297,10 @@ export function decodeVulnerability(value: unknown): Vulnerability {
     affectedScopeId: asNullableString(rec.affectedScopeId, "vulnerability.affectedScopeId"),
     affectedScope: decodeScopeRef(rec.affectedScope),
     severity: asEnum(rec.severity, SEVERITIES, "vulnerability.severity"),
+    sourceSeverity: rec.sourceSeverity === undefined || rec.sourceSeverity === null
+      ? null
+      : asEnum(rec.sourceSeverity, SEVERITIES, "vulnerability.sourceSeverity"),
+    sourceSeverityAt: typeof rec.sourceSeverityAt === "string" ? rec.sourceSeverityAt : null,
     severityScale: asEnum(rec.severityScale, SEVERITY_SCALES, "vulnerability.severityScale"),
     cvssScore,
     cvssVector: asNullableString(rec.cvssVector, "vulnerability.cvssVector"),
@@ -579,17 +583,17 @@ export async function listVulnerabilityHistory(
   };
 }
 
-/** 4. Update vulnerability editable fields (foundAt, severity, and dueDate remain immutable). */
+/** 4. Update the editable fields of `read`, the version the change was made on; foundAt, severity and dueDate stay. */
 export async function updateVulnerability(
   access: WorkspaceAccess,
-  id: string,
+  read: Pick<Vulnerability, "id" | "updatedAt">,
   input: UpdateVulnerabilityInput,
   requestId: string,
   signal?: AbortSignal,
 ): Promise<VulnerabilityWriteResult> {
   const { payload, status } = await postJson(
-    `${BASE_PATH}/${encodeURIComponent(id)}`,
-    { workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...input },
+    `${BASE_PATH}/${encodeURIComponent(read.id)}`,
+    { workspaceId: access.workspaceId, memberId: access.memberId, requestId, expectedUpdatedAt: read.updatedAt, ...input },
     signal,
   );
   requireMatchingScope(payload, access, ["operator"]);

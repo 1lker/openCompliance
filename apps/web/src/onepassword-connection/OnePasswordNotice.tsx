@@ -14,6 +14,7 @@ import {
   type OnepasswordFailure,
 } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
+import { sourceNotRead } from "../connectors/connectionState";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -150,15 +151,8 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        title={t("providers.onepassword.1passwordIsDisconnected2")}
-        description={t("providers.common.scheduledAndManualRunsAreStoppedEveryEarlier2")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {
@@ -262,7 +256,7 @@ export default function OnePasswordNotice({ connection, dataFailure }: {
         />
       );
     }
-    if (assessment.coverageReasons.includes("source_unavailable")) {
+    if (sourceNotRead(assessment.coverageReasons)) {
       return (
         <Banner
           status="warning"

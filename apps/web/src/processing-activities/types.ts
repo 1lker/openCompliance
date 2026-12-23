@@ -198,7 +198,7 @@ export type CreateDpiaScreeningInput = Omit<
 
 export type CreateDpiaRecordInput = Omit<
   components["schemas"]["RecordDpia"],
-  "workspaceId" | "memberId" | "requestId"
+  "workspaceId" | "memberId" | "requestId" | "expectedVersion"
 >;
 
 export type CreateProcessingExportInput = Omit<

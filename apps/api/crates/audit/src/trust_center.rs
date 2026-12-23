@@ -247,11 +247,10 @@ pub struct TrustCenterOverview {
     email_available: bool,
 }
 
-fn deserialize_optional_nullable<'de, D>(
-    deserializer: D,
-) -> Result<Option<Option<String>>, D::Error>
+fn deserialize_optional_nullable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
 {
     Deserialize::deserialize(deserializer).map(Some)
 }
@@ -262,6 +261,11 @@ where
 pub struct UpdateTrustCenterSettings {
     workspace_id: String,
     member_id: String,
+    /// `updatedAt` of the settings the change was made on, null while they were never saved. When they changed since,
+    /// the update is refused with `revision_changed`; without it, with `expected_updated_at_required`.
+    #[serde(default, deserialize_with = "deserialize_optional_nullable")]
+    #[schema(value_type = Option<DateTime<Utc>>, required = true)]
+    expected_updated_at: Option<Option<DateTime<Utc>>>,
     public_visible: Option<bool>,
     indexing_enabled: Option<bool>,
     /// Administrators can opt in to public privacy intake. Omit to keep the current choice.
@@ -631,10 +635,38 @@ async fn is_visible(connection: &mut PgConnection, slug: &str) -> Result<bool, A
         "SELECT public_visible FROM trust_center_settings WHERE workspace_id = $1 FOR SHARE",
     )
     .bind(slug)
-    .fetch_optional(connection)
+    .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok(visible.unwrap_or(true))
+    match visible {
+        Some(visible) => Ok(visible),
+        None => is_public(connection, slug).await,
+    }
+}
+
+/// An SQL expression for whether the Trust Center of `workspace` is public: what its settings say,
+/// or, while they were never saved, how the workspace started. A new workspace starts closed.
+/// `workspace` is an SQL expression for the workspace ID, a literal in the code (`'static`), never
+/// request input. Every public read and write asks this, so none stays open while the page is closed.
+pub(crate) fn is_public_sql(workspace: &'static str) -> String {
+    format!(
+        "COALESCE(
+             (SELECT saved.public_visible FROM trust_center_settings saved
+              WHERE saved.workspace_id = {workspace}),
+             (SELECT unsaved.trust_center_open_by_default FROM workspaces unsaved
+              WHERE unsaved.id = {workspace}),
+             false)"
+    )
+}
+
+/// Whether the Trust Center of `workspace` is public now. See [`is_public_sql`].
+async fn is_public(connection: &mut PgConnection, workspace: &str) -> Result<bool, AppError> {
+    let statement = format!("SELECT {}", is_public_sql("$1"));
+    sqlx::query_scalar(sqlx::AssertSqlSafe(statement))
+        .bind(workspace)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 /// Hold the visibility and settings locks through the public write.
@@ -874,7 +906,7 @@ async fn load_settings(
             public_url,
             title: DEFAULT_TITLE.to_owned(),
             summary: None,
-            public_visible: true,
+            public_visible: is_public(connection, workspace_id).await?,
             indexing_enabled: true,
             privacy_requests_enabled: false,
             questionnaire_uploads_enabled: false,
@@ -1053,7 +1085,7 @@ fn json_rejection(rejection: JsonRejection) -> AppError {
         (status = 400, description = "Invalid Trust Center settings", body = ApiError),
         (status = 403, description = "Changing public privacy intake requires workspace administration", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
-        (status = 409, description = "Another workspace already uses this custom domain", body = ApiError),
+        (status = 409, description = "Another workspace already uses this custom domain, or the settings changed since they were read", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
         (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms", body = crate::control_register::policies::pdf::MissingCharacters),
         (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
@@ -1090,6 +1122,7 @@ pub async fn update_settings(
         design: PageDesign,
         favicon: Option<Vec<u8>>,
         favicon_content_type: Option<String>,
+        updated_at: Option<DateTime<Utc>>,
     }
     // Serialize settings writes per workspace: the first save has no row to lock, and the NDA
     // version number below must not be chosen twice.
@@ -1104,7 +1137,7 @@ pub async fn update_settings(
         "SELECT s.title, s.summary, s.frameworks_enabled, n.body AS nda_text, s.nda_version,
                 s.access_days, s.contact_email, s.privacy_url, s.auto_approve_domains,
                 s.nda_exempt, s.hidden_sections, s.brand_accent, s.design, s.favicon,
-                s.favicon_content_type
+                s.favicon_content_type, s.updated_at
          FROM trust_center_settings s
          LEFT JOIN trust_center_nda_versions n
            ON (n.workspace_id, n.version) = (s.workspace_id, s.nda_version)
@@ -1115,6 +1148,13 @@ pub async fn update_settings(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+
+    let expected = input
+        .expected_updated_at
+        .ok_or_else(|| errors::invalid_code(ErrorCode::ExpectedUpdatedAtRequired))?;
+    if expected != existing.as_ref().and_then(|row| row.updated_at) {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
 
     let existing = existing.unwrap_or_else(|| Existing {
         title: DEFAULT_TITLE.to_owned(),
@@ -1132,6 +1172,7 @@ pub async fn update_settings(
         design: PageDesign::default(),
         favicon: None,
         favicon_content_type: None,
+        updated_at: None,
     });
     let title = match input.title.as_deref() {
         Some(raw) => text(raw, TITLE_MAX)?,
@@ -1225,7 +1266,8 @@ pub async fn update_settings(
               public_visible, indexing_enabled, privacy_requests_enabled, questionnaire_uploads_enabled,
               hidden_sections, design, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-                 COALESCE($16, true), COALESCE($17, true), COALESCE($18, false), COALESCE($19, false),
+                 COALESCE($16, (SELECT trust_center_open_by_default FROM workspaces WHERE id = $1)),
+                 COALESCE($17, true), COALESCE($18, false), COALESCE($19, false),
                  $20, $21, statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
@@ -2243,7 +2285,11 @@ async fn load_public(
     .await
     .map_err(errors::database_unavailable)?;
 
-    if settings_row.as_ref().is_some_and(|row| !row.public_visible) {
+    let visible = match &settings_row {
+        Some(row) => row.public_visible,
+        None => is_public(&mut tx, &slug).await?,
+    };
+    if !visible {
         return Ok(None);
     }
     let questionnaire_uploads_enabled = settings_row
@@ -2439,7 +2485,7 @@ pub async fn public_download(
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE || !valid_id(&id) {
         return Err(not_found());
     }
-    let stored: StoredDownload = sqlx::query_as(
+    let stored: StoredDownload = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT t.document_version, t.content_digest, v.content_type, v.file_name
          FROM trust_center_documents t
          JOIN evidence_document_versions v
@@ -2450,9 +2496,9 @@ pub async fn public_download(
            AND t.id = $3
            AND t.withdrawn_at IS NULL
            AND t.access = 'public'
-           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
-                           WHERE s.workspace_id = t.workspace_id AND NOT s.public_visible)",
-    )
+           AND {}",
+        is_public_sql("t.workspace_id")
+    )))
     .bind(&slug)
     .bind(access::DEMO_WORKSPACE)
     .bind(&id)
@@ -2574,12 +2620,12 @@ async fn public_logo_time(
     connection: &mut PgConnection,
     slug: &str,
 ) -> Result<DateTime<Utc>, AppError> {
-    sqlx::query_scalar(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT w.logo_updated_at FROM workspaces w
          WHERE w.id = $1 AND w.id <> $2 AND w.logo_updated_at IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
-                           WHERE s.workspace_id = w.id AND NOT s.public_visible)",
-    )
+           AND {}",
+        is_public_sql("w.id")
+    )))
     .bind(slug)
     .bind(access::DEMO_WORKSPACE)
     .fetch_optional(connection)
@@ -2648,12 +2694,12 @@ pub async fn public_logo(
     }
     // The same rule as the page itself (`load_public`): a workspace whose Trust Center is switched
     // off serves nothing, and so its logo is not served either.
-    let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(
+    let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT w.logo, w.logo_media_type FROM workspaces w
          WHERE w.id = $1 AND w.id <> $2 AND w.logo IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
-                           WHERE s.workspace_id = w.id AND NOT s.public_visible)",
-    )
+           AND {}",
+        is_public_sql("w.id")
+    )))
     .bind(&slug)
     .bind(access::DEMO_WORKSPACE)
     .fetch_optional(&state.pool)

@@ -96,6 +96,16 @@ async fn sign_in_as(
         .to_owned()
 }
 
+/// Leaves the workspace's Trust Center open while its settings were never saved, as for a workspace
+/// that existed before new ones started closed.
+async fn open_by_default(pool: &PgPool, workspace: &str) {
+    sqlx::query("UPDATE workspaces SET trust_center_open_by_default = true WHERE id = $1")
+        .bind(workspace)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 async fn fixture() -> Fixture {
     let pool = pool().await;
     let store_dir = tempfile::tempdir().unwrap();
@@ -104,6 +114,7 @@ async fn fixture() -> Fixture {
     let app = router_with_store(&pool, Some(store), false);
     let workspace = access::random_token().unwrap();
     let operator = sign_in_as(&pool, &app, &workspace, "priya", Role::Operator, &[]).await;
+    open_by_default(&pool, &workspace).await;
     sqlx::query(
         "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
          VALUES ($1, 'priya', 'Priya Shah')
@@ -175,6 +186,14 @@ async fn call_json(
         status,
         serde_json::from_slice(&bytes).unwrap_or(Value::Null),
     )
+}
+
+/// `updatedAt` of the Trust Center settings as `cookie`'s member reads them now.
+async fn settings_version(app: &Router, cookie: &str) -> Value {
+    let (status, overview) =
+        call_json(app, Method::GET, "/api/trust-center", Some(cookie), None).await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    overview["settings"]["updatedAt"].clone()
 }
 
 struct UploadActor<'a> {
@@ -514,7 +533,34 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
         Some(json!({
             "workspaceId": workspace_b,
             "memberId": "noor",
+            "expectedUpdatedAt": null,
             "subprocessorsEnabled": true
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{settings_b}");
+
+    // Workspace B is new, so its page is closed: publishing a document and saving other settings
+    // opened nothing. It opens when an operator says so.
+    assert_eq!(settings_b["settings"]["publicVisible"], false);
+    for uri in [
+        format!("/api/public/trust-center/{workspace_b}"),
+        format!("/api/public/trust-center/{workspace_b}/documents/{pub_b_id}/download"),
+    ] {
+        let (status, _) = call_json(&fx_a.app, Method::GET, &uri, None, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+    }
+    let (status, settings_b) = call_json(
+        &fx_a.app,
+        Method::PUT,
+        "/api/trust-center/settings",
+        Some(&operator_b),
+        Some(json!({
+            "workspaceId": workspace_b,
+            "memberId": "noor",
+            "expectedUpdatedAt": settings_b["settings"]["updatedAt"],
+            "subprocessorsEnabled": true,
+            "publicVisible": true
         })),
     )
     .await;
@@ -528,6 +574,7 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
         Some(json!({
             "workspaceId": fx_a.workspace,
             "memberId": "priya",
+            "expectedUpdatedAt": null,
             "subprocessorsEnabled": true
         })),
     )
@@ -815,6 +862,7 @@ async fn trust_center_lists_are_not_truncated_by_a_fixed_cap() {
         Some(json!({
             "workspaceId": fx.workspace,
             "memberId": "priya",
+            "expectedUpdatedAt": null,
             "subprocessorsEnabled": true
         })),
     )

@@ -258,7 +258,7 @@ pub(crate) async fn record_tests(
     granted: &[String],
     started_at: DateTime<Utc>,
 ) -> Result<(), RecordError> {
-    let roster = hr_roster::latest(connection, workspace).await?;
+    let roster = hr_roster::latest_for_checks_of_any_age(connection, workspace).await?;
     let run = google_directory::Run {
         workspace,
         customer,

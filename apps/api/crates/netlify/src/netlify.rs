@@ -661,7 +661,8 @@ pub async fn run(
             let resolved = test_settings::resolve(&mut connection, &config.workspace, rule).await?;
             rule_settings.insert(rule.rule_id.to_owned(), resolved);
         }
-        let roster = hr_roster::latest(&mut connection, &config.workspace).await?;
+        let roster =
+            hr_roster::latest_for_checks(&mut connection, &config.workspace, Utc::now()).await?;
         drop(connection);
 
         let collected = observe_latest(config, &rule_settings, roster, deadline).await;

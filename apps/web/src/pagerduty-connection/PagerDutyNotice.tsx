@@ -5,6 +5,7 @@ import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import { PageFailure, SettingCode } from "../ui/layout";
 import type { PagerdutyAuthMode, PagerdutyConnection, PagerdutyRunFailure } from "./transport";
+import { sourceNotRead } from "../connectors/connectionState";
 
 export type RefreshFailure = {
   loadedAt: string | null;
@@ -82,15 +83,8 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
     );
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        title={t("providers.pagerduty.pagerdutyIsDisconnected2")}
-        description={t("providers.pagerduty.scheduledAndManualRunsAreStoppedEveryEarlier2")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {
@@ -165,7 +159,7 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
       );
     }
 
-    if (allReasons.has("source_unavailable")) {
+    if (sourceNotRead([...allReasons])) {
       return (
         <Banner
           status="warning"

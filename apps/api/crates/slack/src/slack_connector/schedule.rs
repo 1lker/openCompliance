@@ -193,7 +193,7 @@ pub(crate) async fn run_tests(
     if let Some(identity) = &identity {
         store::refresh_identity(&mut tx, workspace, identity).await?;
     }
-    let roster = hr_roster::latest(&mut tx, workspace).await?;
+    let roster = hr_roster::latest_for_checks(&mut tx, workspace, Utc::now()).await?;
     let leaver_settings =
         test_settings::resolve(&mut tx, workspace, &rules::LEAVERS_PARAMETERS).await?;
     let leavers = reading.leavers_result(workspace, &roster, &leaver_settings);

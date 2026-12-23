@@ -1,9 +1,9 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
+import { ConnectorOutcome, ConnectorResults, ConnectorTestGroups, type ConnectorPageResults } from "../connectors/ConnectorResults";
 import { connectorActions, type ConnectorActions } from "./ConnectorActions";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { grantLabel, grantPurpose } from "./grants";
-import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import type { ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { ListItem } from "@astryxdesign/core/List";
@@ -40,6 +40,7 @@ import {
   Region,
   Rows,
 } from "../ui/layout";
+import { OutcomeBody } from "../ui/layout/OutcomePanel";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
@@ -152,7 +153,7 @@ function buildTestRows<C extends BaseConnection>(
 
 /** Reasons a source gap explains; the page's notice says that gap in the server's own words. */
 const SOURCE_GAP_REASONS: ReadonlySet<CoverageReason> = new Set<CoverageReason>([
-  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "out_of_licence",
+  "missing_permission", "pagination_gap", "rate_limit", "source_unavailable", "credential_refused", "out_of_licence",
 ]);
 
 /**
@@ -254,6 +255,8 @@ type ConnectionPage = Omit<PageProps, "type" | "mark" | "actions" | "primaryActi
   /** Why the connection is not healthy, shown beside its health in the title line. */
   healthReason?: ReactNode;
   settingsMissing?: boolean;
+  /** The connector's tests and its latest read: they open the page, and `children` follow them. */
+  results?: ConnectorPageResults;
 };
 
 type DefinitionProps<C extends BaseConnection> = {
@@ -267,7 +270,7 @@ export default function ConnectorScreen<C extends BaseConnection>(props: Definit
   return <ConnectionContent {...props} />;
 }
 
-function ConnectionContent({ provider, health, healthReason, settingsMissing, status, denied, failure, setup, actions, setupAction, ...page }: ConnectionPage) {
+function ConnectionContent({ provider, health, healthReason, settingsMissing, status, denied, failure, setup, actions, setupAction, results, ...page }: ConnectionPage) {
   const id = useId();
   const headingId = page.headingId ?? id;
   const mark = useMemo(() => ({ kind: "connector", id: provider }) as const, [provider]);
@@ -283,7 +286,7 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   );
   return (
     <Page
-      {...(showConnection ? page : { title: page.title, notice: page.notice })}
+      {...(showConnection ? { ...page, plainFacts: page.plainFacts ?? results !== undefined } : { title: page.title, notice: page.notice, plainFacts: true })}
       type="connection"
       mark={mark}
       headingId={setup ? headingId : page.headingId}
@@ -301,7 +304,9 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
       <SetupActionsContext.Provider value={setSetupActions}>
         <RegionDescriptionPlacement.Provider value="body">
           {setup && <ConnectorNotSetUp {...setup} provider={provider} labelledBy={headingId} />}
-          {page.children}
+          {results && showConnection
+            ? <ConnectorResults {...results} name={providerDisplay[provider].label}>{page.children}</ConnectorResults>
+            : page.children}
         </RegionDescriptionPlacement.Provider>
       </SetupActionsContext.Provider>
     </Page>
@@ -652,28 +657,24 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       actions={headerActions}
       notice={<ConnectorScreenNotice definition={definition} connection={connection} dataFailure={dataFailure} />}
       facts={facts}
+      plainFacts
       overlays={overlays}
     >
-      <ConnectorTestsRegion
-        title={t("connections.tests")}
-        running={running}
-        meta={definition.testsMeta?.(testRows.length)}
-      >
-        <ConnectorTestsTable
-          label={t("connections.testList", { label })}
-          labels={{
-            test: t("connections.test"),
-            result: t("connections.result"),
-            checked: t("connections.checked"),
-            openCheck: t("connections.openCheck"),
-            unavailable: t("connections.unavailable"),
-            notRun: t("connections.notRun"),
-          }}
-          rows={testRows}
-          running={false}
-          reasonOf={(row) => rowReason(row, settingsNamedFor.has(row.ruleId), sourceNamed)}
-        />
-      </ConnectorTestsRegion>
+      <ConnectorOutcome
+        rows={testRows}
+        reads={{
+          name: label,
+          disconnected,
+          running,
+          lastRunFailed: Boolean(run?.failure),
+          nextRunAt: connection.nextRunAt,
+        }}
+      />
+      <OutcomeBody>
+      <ConnectorTestGroups
+        rows={testRows}
+        reasonOf={(row) => rowReason(row as ScreenTestRow, settingsNamedFor.has(row.ruleId), sourceNamed)}
+      />
       {Details && (
         <RunNoticeContext.Provider value={{ running, sourceNamed }}>
           <Details connection={connection} run={run && !run.failure ? run : null} settingsNamedFor={settingsNamedFor} />
@@ -689,6 +690,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
           read={run !== null && !running}
         />
       )}
+      </OutcomeBody>
     </ConnectorScreen>
   );
 }

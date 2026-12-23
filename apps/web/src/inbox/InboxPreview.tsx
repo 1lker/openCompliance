@@ -91,6 +91,7 @@ function FollowUpPreview({ access, engagement, followUp }: { access: WorkspaceAc
 
 /** What the notification is about, read from its record, so the pane answers more than the row did. */
 export function InboxPreview({ access, item }: { access: WorkspaceAccess; item: InboxItem }) {
+  if (item.accessEnded) return null;
   const provider = INVENTORY_PROVIDERS.find((known) => known === inboxConnector(item));
   if (provider && !lacksViewCapability(access, "connectors")) return <ConnectorPreview access={access} provider={provider} />;
   const thread = followUpOf(item);

@@ -4,7 +4,7 @@ use axum::extract::DefaultBodyLimit;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{
-    self, ANY_INTERNAL_MEMBER, APPROVE, ApiRoutes, MANAGE_PROGRAM,
+    self, ANY_INTERNAL_MEMBER, APPROVE, ApiRoutes, MANAGE_PROGRAM, READ_ISMS_APPROVALS,
 };
 
 use crate::{control_register, governance_registers, isms_registers};
@@ -27,7 +27,7 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/iso-27001/registers",
-            route_guard::get(Members(MANAGE_PROGRAM), isms_registers::list)
+            route_guard::get(Members(READ_ISMS_APPROVALS), isms_registers::list)
                 .post(Members(MANAGE_PROGRAM), isms_registers::create)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
@@ -38,9 +38,12 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/iso-27001/registers/approvals",
-            route_guard::get(Members(MANAGE_PROGRAM), isms_registers::approvals::read)
-                .post(Members(APPROVE), isms_registers::approvals::approve)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+            route_guard::get(
+                Members(READ_ISMS_APPROVALS),
+                isms_registers::approvals::read,
+            )
+            .post(Members(APPROVE), isms_registers::approvals::approve)
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/iso-27001/registers/exports",
@@ -327,7 +330,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/iso-27001/soa-versions",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_ISMS_APPROVALS),
                 control_register::iso27001_soa::list,
             )
             .post(
@@ -347,7 +350,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/iso-27001/soa-versions/{id}",
             route_guard::get(
-                Members(MANAGE_PROGRAM),
+                Members(READ_ISMS_APPROVALS),
                 control_register::iso27001_soa::detail,
             )
             .put(

@@ -112,7 +112,7 @@ fn unreadable_listing_and_missing_roster_stay_insufficient_evidence_never_pass()
     for (error, expected_reason) in [
         (
             SourceError::Authentication,
-            CoverageReason::SourceUnavailable,
+            CoverageReason::CredentialRefused,
         ),
         (SourceError::RoleDenied, CoverageReason::MissingPermission),
         (SourceError::RateLimited, CoverageReason::RateLimit),

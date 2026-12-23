@@ -192,10 +192,10 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::OutOfLicence => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
-        SourceError::Authentication
-        | SourceError::Unavailable
-        | SourceError::InvalidResponse
-        | SourceError::ResponseTooLarge => CoverageReason::SourceUnavailable,
+        SourceError::Authentication => CoverageReason::CredentialRefused,
+        SourceError::Unavailable | SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
+            CoverageReason::SourceUnavailable
+        }
     }
 }
 
@@ -2070,18 +2070,11 @@ pub fn result(
                     if conflicts == 1 { "record" } else { "records" },
                 )
             }
-        } else if recorded.roster.sources.len() >= 2 {
-            let incomplete = hr_roster::format_provider_names(
-                &recorded.roster.incomplete_providers(recorded.provider),
-            );
-            format!(
-                "Read from {source} on {}, not in full (incomplete: {incomplete}).",
-                recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
-            )
         } else {
             format!(
-                "Read from {source} on {}, not in full.",
+                "Read from {source} on {}, {}.",
                 recorded.roster.as_of.format("%-d %b %Y, %H:%M UTC"),
+                recorded.roster.shortfall(recorded.provider)
             )
         };
         facts.push(Observation {

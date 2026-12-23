@@ -1,6 +1,5 @@
-import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import { ConnectorFindingScope } from "../connectors/rowFindings";
-import { ConnectorTestsTable, type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
+import { type ConnectorTestRow } from "../connectors/ConnectorTestsTable";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
@@ -23,7 +22,6 @@ import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
   DividerRows,
-  EmptyState,
   Facts,
   MachineText,
   PageFailure,
@@ -31,7 +29,6 @@ import {
   TightStack,
 } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { type CheckResult } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { serverHealthHref } from "../settings/links";
@@ -39,12 +36,12 @@ import { views } from "../workspace-nav";
 import type {
   GoogleCloudConnection as Connection,
   GoogleCloudProject,
-  GoogleCloudTestResult,
   GoogleCloudVerification,
 } from "./transport";
 import { useGoogleCloudConnection } from "./useGoogleCloudConnection";
 import { TextLink } from "../ui/layout/TextLink";
-import { ActionLink } from "../ui/layout/ActionLink";
+import { ConnectorTestList } from "../connectors/ConnectorResults";
+import { summarizeTargets } from "../connectors/targetResults";
 
 const consequenceText = () => connectorText("providers.googleCloud.googleCloudTestsCannotRunUntilAnAdministrator");
 const scheduleSubtitleText = () => connectorText("providers.googleCloud.eachScheduledRunReadsEveryProjectWithThe");
@@ -79,34 +76,10 @@ function scopeText(connection: Connection) {
   return connectorText("providers.googleCloud.projectsCount", { count: connection.scope.length, amount: connectorCount(connection.scope.length) });
 }
 
+/** One project's own results; with several, each test's worst one. */
 function summarizeTest(test: Connection["tests"][number], projects: readonly GoogleCloudProject[]): ConnectorTestRow {
   if (projects.length === 1) return projectTest(test, projects[0]!);
-  const { ruleId, title } = test;
-  const results = projects
-    .map((project) => project.tests.find((item) => item.ruleId === ruleId))
-    .filter((item): item is GoogleCloudTestResult => item !== undefined);
-  if (results.length === 0) {
-    return { ruleId, title, result: "not_run", checkId: null, checkedAt: null };
-  }
-  const failed = results.filter((item) => item.result === "failed").length;
-  const insufficient = results.filter((item) => item.result === "insufficient_evidence").length;
-  const passed = results.filter((item) => item.result === "passed").length;
-  const outcome: CheckResult = failed > 0
-    ? "failed"
-    : insufficient > 0
-      ? "insufficient_evidence"
-      : passed > 0
-        ? "passed"
-        : "not_applicable";
-  const parts: string[] = [];
-  if (failed > 0) parts.push(connectorText("providers.common.failed2", { v0: failed }));
-  if (insufficient > 0) parts.push(connectorText("providers.common.insufficient", { v0: insufficient }));
-  if (passed > 0) parts.push(connectorText("providers.common.passed2", { v0: passed }));
-  const notRun = projects.length - results.length;
-  if (notRun > 0) parts.push(connectorText("providers.googleCloud.notRun", { v0: notRun }));
-  const checkedAt = results.map((item) => item.checkedAt).sort().at(-1) ?? null;
-  // A rollup has no single check. Each project links its own result below.
-  return { ruleId, title, result: outcome, facts: parts, checkedAt, checkId: null };
+  return summarizeTargets(test, projects.flatMap((project) => project.tests.filter((item) => item.ruleId === test.ruleId)), projects.length);
 }
 
 function LastRun({ connection }: { connection: Connection }) {
@@ -135,14 +108,12 @@ function PageNotice({
   disconnected,
   loadedAt,
   verification,
-  lastRun,
   onRetry,
 }: {
   refreshFailed: boolean;
   disconnected: boolean;
   loadedAt: string;
   verification: GoogleCloudVerification | null;
-  lastRun: Connection["lastRun"];
   onRetry: () => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -156,16 +127,8 @@ function PageNotice({
       />
     );
   }
-  if (disconnected) {
-    return (
-      <Banner
-        status="warning"
-        title={t("providers.googleCloud.googleCloudIsDisconnected")}
-        description={t("providers.googleCloud.scheduledRunsAreStoppedAndEarlierResultsStay5")}
-        endContent={<ActionLink href={views.connectors.href} label={t("providers.common.openConnectors")} />}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (disconnected) return null;
   if (verification && verification.credential !== "accepted") {
     return (
       <Banner
@@ -189,16 +152,6 @@ function PageNotice({
       />
     );
   }
-  if (lastRun?.finishedAt && !lastRun.complete) {
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.googleCloud.notEveryProjectOrTestCouldBeRead")}
-        description={t("providers.googleCloud.someProjectsOrTestsCouldNotBeRead")}
-      />
-    );
-  }
   return null;
 }
 
@@ -216,12 +169,9 @@ function ProjectResults({
       title={project.projectName}
       meta={<MachineText>{project.projectId}</MachineText>}
     >
-      <ConnectorTestsTable
-        detailColumn="result"
-        checkAction="date"
+      <ConnectorTestList
         label={t("providers.googleCloud.googleCloudTestsFor", { v0: project.projectName })}
         rows={tests.map((test) => projectTest(test, project))}
-        running={false}
       />
     </Region>
   );
@@ -302,10 +252,11 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
 
   const headerActions: ConnectorActions = {
     label: t("providers.googleCloud.googleCloudActions"),
-    primary: {
+    // Google Cloud is connected again from the list of connectors.
+    primary: disconnected ? { label: t("providers.common.openConnectors"), href: views.connectors.href } : {
       label: runLabel,
       loading: action === "running",
-      disabled: busy || disconnected,
+      disabled: busy,
       start: () => void run(),
     },
     schedule: {
@@ -325,7 +276,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     <Facts placement="page">
       <MetadataListItem label={t("providers.googleCloud.projects2")}>
         <TightStack>
-          <Text>{scopeText(connection)}</Text>
+          <Text>{connection.scopeKind === "projects" && connection.scope.length === 1 && connection.projects[0]?.projectName || scopeText(connection)}</Text>
           {connection.scopeKind === "organization" && connection.scope[0] && (
             <MachineText type="supporting">{connection.scope[0]}</MachineText>
           )}
@@ -368,46 +319,35 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
           disconnected={disconnected}
           loadedAt={state.loadedAt}
           verification={verification}
-          lastRun={connection.lastRun}
           onRetry={() => void refresh()}
         />
       )}
       facts={facts}
       overlays={<>{overlays}{removal.dialog}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
+      results={{
+        rows: connection.tests.map((test) => summarizeTest(test, connection.projects)),
+        connection: {
+          disconnected,
+          running: connection.lastRun !== null && connection.lastRun.finishedAt === null,
+          nextRunAt: schedule?.enabled ? schedule.nextRunAt ?? null : null,
+          latestRun: null,
+        },
+        gap: connection.lastRun?.finishedAt && !connection.lastRun.complete
+          ? t("providers.googleCloud.notEveryProjectOrTestCouldBeRead") : null,
+      }}
     >
-      <ConnectorFindingScope rows={connection.projects.flatMap((project) => project.tests)}>
-        <ConnectorTestsRegion
-          meta={connection.lastRun && !connection.lastRun.finishedAt
-            ? <LifecycleText kind="connector_run" state="running" />
-            : undefined}
-          description={t("providers.googleCloud.eachTestAlsoAppearsInTestsWithIts")}
-        >
-          <ConnectorTestsTable
-            detailColumn="result"
-            checkAction="date"
-            label={t("providers.googleCloud.googleCloudTests")}
-            rows={connection.tests.map((test) => summarizeTest(test, connection.projects))}
-            running={false}
-          />
-        </ConnectorTestsRegion>
-
+      {connection.projects.length > 1 && <ConnectorFindingScope rows={connection.projects.flatMap((project) => project.tests)}>
         <Region
           title={t("providers.googleCloud.projects2")}
           meta={t("providers.googleCloud.projectsCount", { count: connection.projects.length, amount: connectorCount(connection.projects.length) })}
         >
-          {connection.projects.length === 0 ? (
-            <EmptyState variant="first-use" placement="region" hint={t("providers.googleCloud.chooseRunNowToReadEveryProject")}>
-              {t("providers.common.noResultsYet")}
-            </EmptyState>
-          ) : (
-            <ContentStack>
-              {connection.projects.map((project) => (
-                <ProjectResults key={project.projectId} project={project} tests={connection.tests} />
-              ))}
-            </ContentStack>
-          )}
+          <ContentStack>
+            {connection.projects.map((project) => (
+              <ProjectResults key={project.projectId} project={project} tests={connection.tests} />
+            ))}
+          </ContentStack>
         </Region>
-      </ConnectorFindingScope>
+      </ConnectorFindingScope>}
 
       <Region
         title={t("providers.common.access")}

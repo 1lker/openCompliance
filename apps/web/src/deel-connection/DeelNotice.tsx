@@ -7,6 +7,7 @@ import type { PeriodFailure } from "../hr-roster/HrRosterRegion";
 import { DateText } from "../ui/DateText";
 import { PageFailure, SettingCode } from "../ui/layout";
 import type { DeelConnection, DeelRunFailure } from "./transport";
+import { sourceNotRead } from "../connectors/connectionState";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -183,15 +184,8 @@ export default function DeelNotice({ connection, dataFailure }: {
     }
   }
 
-  if (connection.disconnected) {
-    return (
-      <Banner
-        status="warning"
-        title={t("providers.deel.deelIsDisconnected2")}
-        description={t("providers.deel.scheduledAndManualRunsAreStoppedAndDeel")}
-      />
-    );
-  }
+  // The page's opening sentence says that nothing is read any more.
+  if (connection.disconnected) return null;
 
   const run = connection.latestRun;
   if (run?.failure) {
@@ -266,7 +260,7 @@ export default function DeelNotice({ connection, dataFailure }: {
     if (connection.health === "revoked") {
       return revokedBanner;
     }
-    if (assessment.coverageReasons.includes("source_unavailable")) {
+    if (sourceNotRead(assessment.coverageReasons)) {
       return (
         <Banner
           status="warning"

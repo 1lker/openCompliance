@@ -2577,14 +2577,14 @@ fn writers() -> [Writer; 276] {
             name: "answer a HIPAA safeguard",
             method: Method::PUT,
             path: "/api/hipaa-sra/assessments/1/safeguards/164.308(a)(1)(ii)(A)",
-            body: |_, _| json!({ "status": "implemented", "note": "" }),
+            body: |_, _| json!({ "status": "implemented", "note": "", "expectedUpdatedAt": null }),
             event: None,
         },
         Writer {
             name: "rate a HIPAA threat",
             method: Method::PUT,
             path: "/api/hipaa-sra/assessments/1/threats/ransomware",
-            body: |_, _| json!({ "applicable": true, "likelihood": 3, "impact": 4, "note": "" }),
+            body: |_, _| json!({ "applicable": true, "likelihood": 3, "impact": 4, "note": "", "expectedUpdatedAt": null }),
             event: None,
         },
         Writer {
@@ -4354,6 +4354,7 @@ async fn verify_custom_domain_check_held_on_dns(pool: &sqlx::PgPool, failures: &
         "/api/trust-center/settings",
         json!({
             "workspaceId": workspace, "memberId": member, "subprocessorsEnabled": false,
+            "expectedUpdatedAt": null,
             "customDomain": format!("trust-{}.example.test", &workspace[..12]),
         }),
     )
