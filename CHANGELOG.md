@@ -132,6 +132,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   audit, one signed file each under `records/`, with no more than the audit team reads in the app. Data subject
   requests stay out, and the package says how many were selected. Packages exported earlier stay valid, and an
   earlier verifier reads the new ones.
+- A member is told when they become the owner of a control, a risk, a vendor, a vulnerability or an incident they can
+  open, and when an incident's follow-up, a corrective action or an action of a management review is given to them.
+- A check that could not be decided is no longer announced as failed: it has a notice of its own, which says that
+  the evidence was insufficient and opens those checks. Program managers are told when the lead auditor completes
+  an audit. Upgrade applies migration `0603_audit_completed_notice`.
+- An inbox item about a record the member can no longer open says that access ended instead of naming the record. A
+  digest that is sent late, after retries, checks each update again and only counts the work that was due.
 
 ## 0.2.0 (2026-12-23)
 

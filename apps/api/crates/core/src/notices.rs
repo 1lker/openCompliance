@@ -76,6 +76,29 @@ pub async fn assigned(
     Ok(())
 }
 
+/// The register record got `owner` as its owner. An owner whose permissions do not admit reading the
+/// record, `reads`, is not told: the link would refuse them.
+pub async fn became_owner(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    owner: &str,
+    reads: Admits,
+) -> Result<(), sqlx::Error> {
+    let may_read: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM workspace_members member
+                        WHERE member.workspace_id = $1 AND member.member_id = $2 AND {})",
+        reads.member_sql("member")
+    )))
+    .bind(change.workspace)
+    .bind(owner)
+    .fetch_one(&mut *connection)
+    .await?;
+    if may_read {
+        assigned(connection, change, owner).await?;
+    }
+    Ok(())
+}
+
 /// Who is asked to decide.
 pub enum Approvers {
     Named(Vec<String>),

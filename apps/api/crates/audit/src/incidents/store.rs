@@ -10,8 +10,9 @@ use crate::{
     audit_engagement::team_open,
     control_register::TODAY_UTC,
     errors::{self, conflict, invalid, not_found},
+    notices::{self, Change},
     people::{self, PersonRef, person_json},
-    route_guard::{Admits, Internal},
+    route_guard::{Admits, Internal, MANAGE_PROGRAM},
 };
 
 use super::{
@@ -2072,4 +2073,53 @@ pub fn parse_follow_up_status(
         Some("completed") => Ok(Some(IncidentFollowUpStatus::Completed)),
         Some(_) => Err(invalid()),
     }
+}
+
+/// Who owns the incident now.
+pub async fn owner_of(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<String, AppError> {
+    sqlx::query_scalar("SELECT owner_member_id FROM incidents WHERE workspace_id = $1 AND id = $2")
+        .bind(workspace)
+        .bind(id)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)
+}
+
+/// Tells the member who became the owner of the incident, unless `previous` names them already.
+pub async fn tell_owner(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    previous: Option<&str>,
+) -> Result<(), AppError> {
+    let (title, owner): (String, String) = sqlx::query_as(
+        "SELECT title, owner_member_id FROM incidents WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if previous == Some(owner.as_str()) {
+        return Ok(());
+    }
+    notices::became_owner(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "incident",
+            id: &id.to_string(),
+            title: &title,
+            link: &format!("/incidents/{id}"),
+        },
+        &owner,
+        MANAGE_PROGRAM,
+    )
+    .await
+    .map_err(errors::database_unavailable)
 }
