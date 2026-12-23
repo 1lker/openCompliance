@@ -25706,7 +25706,8 @@ export interface components {
         /** @description Everything read for one domain at one time. */
         DomainSignals: {
             /**
-             * @description Breaches the public catalogue listed for the domain at readAt; empty when it listed none.
+             * @description Breaches the public catalogue listed for the domain at readAt; empty when it listed none that
+             *     could be read, so `breachesUnreadable` says whether it listed others.
              *     Absent when the catalogue could not be read, is switched off, or the read is older.
              */
             breaches?: components["schemas"]["BreachNotice"][] | null;

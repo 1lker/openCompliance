@@ -137650,7 +137650,7 @@
             "items": {
               "$ref": "#/components/schemas/BreachNotice"
             },
-            "description": "Breaches the public catalogue listed for the domain at readAt; empty when it listed none.\nAbsent when the catalogue could not be read, is switched off, or the read is older."
+            "description": "Breaches the public catalogue listed for the domain at readAt; empty when it listed none that\ncould be read, so `breachesUnreadable` says whether it listed others.\nAbsent when the catalogue could not be read, is switched off, or the read is older."
           },
           "breachesReadAt": {
             "type": [
