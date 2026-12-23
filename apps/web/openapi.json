@@ -164388,7 +164388,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "Null when none was given, and for a file made from an access review the member may not read."
               },
               "documentReference": {
                 "type": "string"
@@ -209478,10 +209479,8 @@
         "required": [
           "documentId",
           "version",
-          "digest",
           "fileName",
-          "contentType",
-          "sizeBytes"
+          "contentType"
         ],
         "properties": {
           "contentType": {
@@ -209489,7 +209488,7 @@
           },
           "digest": {
             "type": "string",
-            "description": "SHA-256 the server computed over the stored bytes, prefixed with sha256:."
+            "description": "SHA-256 the server computed over the stored bytes, prefixed with sha256:. Absent for a\nfile made from an access review the member may not read."
           },
           "documentId": {
             "type": "string"
@@ -209499,7 +209498,8 @@
           },
           "sizeBytes": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Absent for a file made from an access review the member may not read."
           },
           "uploadedThrough": {
             "type": "string",
@@ -209807,7 +209807,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "description": "Null when none was given, and for a file made from an access review the member may not read."
               },
               "documentReference": {
                 "type": "string"
