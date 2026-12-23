@@ -496,6 +496,7 @@ fn key(row: &RunRow) -> Option<TestKey> {
 /// by the step's end, as the Tests page reads it, leaving out the results that no longer counted
 /// (`RunRow::counts_in`; for a custom test, the steps it was `unreported` in). `retired` gives the
 /// moment a custom test was retired: after the step it falls in, the test is no longer counted.
+#[allow(clippy::too_many_arguments)]
 fn history(
     rows: &[RunRow],
     ends: &[DateTime<Utc>],
