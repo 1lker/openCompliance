@@ -193,6 +193,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   connector and framework, with a PDF for a management review. It reads the results already recorded. A period without
   results is shown as a gap. Where results were deleted under the retention rules, the test counts say so and the
   requirements met have no figure. Upgrade applies migration `0606_deleted_connector_results`.
+- The person named as approver of a data protection impact assessment, a transfer assessment or a decision that no
+  assessment is needed now approves it from their own account. Until then the record waits: it shows the proposed
+  decision, the approver finds it in the Inbox and in My work, and what was decided before stays in force. Records
+  approved under the old rule stay as they are, and each says who entered the approval. An assessment that was already
+  in review before the update asks its approver only once it is saved again. A workspace with one program
+  manager keeps the recorded exception for deciding alone. API clients that send an approved assessment with somebody
+  else as approver now get `independent_approver_required`; send it in review instead.
 
 ## 0.2.0 (2026-12-23)
 

@@ -38,7 +38,7 @@
     "vendor": "Importierender Anbieter",
     "owner": "Verantwortlich",
     "status": "Workflow-Status",
-    "statusHelp": "Speichern Sie während der Arbeit einen Entwurf. Die Genehmigung hält eine interne Entscheidung fest.",
+    "statusHelp": "Speichern Sie während der Arbeit einen Entwurf. „In Überprüfung“ mit einer genehmigenden Person sendet die Bewertung an diese Person.",
     "parties": "Angaben zur Übermittlung",
     "exporter": "Datenexporteur",
     "importer": "Datenimporteur",
@@ -128,8 +128,30 @@
       "risksHigh_one": "{{value}} Risiko für Personen ist erfasst, {{high}} mit hoher Schwere.",
       "risksHigh_other": "{{value}} Risiken für Personen sind erfasst, {{high}} mit hoher Schwere.",
       "risksNoneHigh_one": "{{value}} Risiko für Personen ist erfasst, ohne hohe Schwere.",
-      "risksNoneHigh_other": "{{value}} Risiken für Personen sind erfasst, keines mit hoher Schwere."
+      "risksNoneHigh_other": "{{value}} Risiken für Personen sind erfasst, keines mit hoher Schwere.",
+      "waits": "Diese Bewertung wartet auf die Genehmigung durch {{name}}.",
+      "proposedDecision": "Vorgeschlagene Entscheidung",
+      "enteredForApprover": "{{name}} hat die Genehmigung für die genehmigende Person eingetragen."
     }
+  },
+  "approval": {
+    "approve": "Genehmigen",
+    "approved": "Genehmigung gespeichert",
+    "confirmTitle": "Diese Entscheidung genehmigen?",
+    "confirmHint": "Ihre Genehmigung von „{{decision}}“ wird mit Ihrem Namen und dem heutigen Datum erfasst. Wenn Sie nicht einverstanden sind, speichern Sie stattdessen eine neue Version.",
+    "changed": "Dieser Eintrag wurde geändert, seit Sie ihn geöffnet haben. Laden Sie die Seite neu und lesen Sie ihn vor der Genehmigung erneut.",
+    "failed": "Ihre Genehmigung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "send": "Zur Genehmigung senden",
+    "sent": "Zur Genehmigung gesendet",
+    "sendHint": "Diese Person genehmigt über ihr eigenes Konto. Die Bewertung muss vollständig sein, bevor sie an sie geht.",
+    "submittedBy": "Eingereicht von",
+    "screeningWaits": "DSFA-Vorprüfung wartet auf {{name}}",
+    "dpiaWaits": "DSFA wartet auf {{name}}",
+    "screeningSentEvent": "DSFA-Vorprüfung zur Genehmigung gesendet · {{outcome}}",
+    "approverHint": "Die Person genehmigt über ihr eigenes Konto. Bis dahin wartet der Eintrag.",
+    "notRequired": "Die Verarbeitungstätigkeit wurde erneut geprüft und braucht keine DSFA mehr. Es gibt nichts zu genehmigen.",
+    "screeningChanged": "Die Verarbeitungstätigkeit wurde erneut geprüft, nachdem diese DSFA gesendet wurde. Erfassen Sie eine neue DSFA und senden Sie sie zur Genehmigung.",
+    "vendorEnded": "Die Beziehung zu diesem Anbieter ist beendet. Diese Bewertung kann nicht mehr genehmigt werden."
   },
   "aiDraft": {
     "action": "Antwort entwerfen",
@@ -363,7 +385,6 @@
     "approveAlone": "Ohne unabhängige Genehmigungsinstanz genehmigen",
     "approveAloneHint": "Im DSFA-Datensatz als Genehmigung ohne unabhängige Instanz vermerkt.",
     "approver": "Genehmigende Person",
-    "approverHint": "Ein weiterer aktiver Operator, der diese DSFA-Entscheidung abzeichnet.",
     "outcomeHint": {
       "required": "Führen Sie eine vollständige Datenschutz-Folgenabschätzung durch (Art. 35 GDPR).",
       "not_required": "Dokumentieren Sie, warum diese Verarbeitung voraussichtlich kein hohes Risiko birgt."
@@ -389,8 +410,6 @@
     "reasonHint": "Grundlage der Entscheidung aus der Vorprüfung.",
     "askAdminScreening": "Der Verzicht auf eine DSFA bei umfangreicher Verarbeitung sensibler Daten erfordert eine Genehmigung. Bitten Sie einen Administrator, einen weiteren Operator für die unabhängige Genehmigung hinzuzufügen, oder bestätigen Sie unten.",
     "approveScreeningAloneHint": "In der Vorprüfung als Genehmigung ohne unabhängige Instanz vermerkt.",
-    "overrideApproverHint": "Ein weiterer aktiver Operator, der den Verzicht auf eine DSFA genehmigt.",
-    "screeningApproverHint": "Ein weiterer aktiver Operator, der diese Vorentscheidung überprüft oder genehmigt hat.",
     "retiredSuccess": "Verarbeitungstätigkeit eingestellt.",
     "reactivatedSuccess": "Verarbeitungstätigkeit reaktiviert.",
     "retireFailed": "Verarbeitungstätigkeit konnte nicht eingestellt werden. Versuchen Sie es erneut.",
@@ -843,6 +862,7 @@
       "stale": "Die DSFA-Vorprüfung passt nicht mehr zur Tätigkeit.",
       "unscreened": "Die DSFA-Vorprüfung fehlt.",
       "dpiaRequired": "Eine DSFA ist erforderlich und noch nicht genehmigt.",
+      "dpiaWaits": "Die DSFA-Entscheidung wartet auf die Genehmigung durch {{name}}.",
       "dpiaRejected": "Die DSFA wurde abgelehnt.",
       "dpiaConsult": "Laut DSFA ist die Aufsichtsbehörde zu konsultieren.",
       "noLegalBasis": "Es ist keine Rechtsgrundlage erfasst.",

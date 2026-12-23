@@ -10,6 +10,8 @@ Each activity shows whether a data protection impact assessment is needed: **Not
 
 A transfer impact assessment for a recipient in another country is recorded on the vendor's record in **Vendors**, or with **New transfer assessment** on the **Transfer assessments** tab, which lists them all. It names the exporter, the importer, the destination country, the transfer mechanism and the supplementary measures. A reviewer sees only the assessments shared with them.
 
+The person named as approver approves from their own account. Save a complete assessment as **In review** with an approver, or choose **Send for approval** on the activity, and it waits for them: they find it in the Inbox and in **My work**, read it and choose **Approve**. To disagree, they save a new version instead. Until they approve, the earlier decision stays in force. The same holds for a screening that finds no need for a DPIA and names an approver. In a workspace with one program manager, that person can approve their own assessment, and the record says so.
+
 ## Assign and track a request
 
 A request arrives in one of two ways. Choose **Log request** for one that reached you by email or post. When a workspace administrator turns on **Privacy requests** in the [Trust Center](trust-center.md#accept-privacy-requests), visitors can submit one on the public page, and it lands here with its response deadline running.

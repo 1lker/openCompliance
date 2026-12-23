@@ -1,5 +1,6 @@
 import { formatInlineDate } from "../i18n/policiesRisksChecks";
 import { translate } from "../i18n/privacy";
+import { personName } from "../ui/Person";
 import { effectiveDpiaStatus, matchingCurrentDpia, type ProcessingActivityDetail } from "./types";
 
 /** The calm half says what else is open; more than two reads as a list, which the page below already is. */
@@ -16,6 +17,8 @@ function openDpia(detail: ProcessingActivityDetail): string | null {
   const { activity } = detail;
   const dpia = matchingCurrentDpia(detail.latestScreening, detail.latestDpia);
   const status = effectiveDpiaStatus(activity.dpiaStatus, dpia);
+  const waits = detail.waitingScreening?.approver ?? detail.waitingDpia?.approver;
+  if (waits) return translate("processing.opening.dpiaWaits", { name: personName(waits) });
   if (activity.dpiaScreeningStale) return translate("processing.opening.stale");
   if (status === "unscreened") return translate("processing.opening.unscreened");
   if (status !== "required") return null;
