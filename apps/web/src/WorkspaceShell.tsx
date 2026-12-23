@@ -7,6 +7,8 @@ import { useCallback, useContext, useEffect, useId, useState, useSyncExternalSto
 import AboutDialog from "./about/AboutDialog";
 import { newerReleaseQuery } from "./about/releaseUpdate";
 import type { WorkspaceAccess } from "./api";
+import FeedbackDialog from "./feedback/FeedbackDialog";
+import { feedbackDestinationQuery } from "./feedback/destination";
 import { AppearanceDialogHost, AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
 import { auditsAreaTitle, isAuditsView } from "./audits/sections";
 import { providerDisplay, providerOfScreen } from "./connectors/providerDisplay";
@@ -26,7 +28,7 @@ import { viewPaths, workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
 import { logoSource, tabIconSource, workspaceBrandQuery } from "./settings/workspaceBrand";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
-import { AccountMenu } from "./ui/AccountMenu";
+import { AccountMenu, type AccountMenuProps } from "./ui/AccountMenu";
 import { followRailHref } from "./ui/CommandMenu";
 import { ProductNameContext, useDocumentTitle } from "./ui/documentTitle";
 import { WorkspaceLogoMark } from "./ui/layout/BrandMark";
@@ -145,6 +147,7 @@ function WorkspaceRailDock({
   identity,
   rememberedAccount,
   roleLabel,
+  feedback,
   onOpenAbout,
   onSignOut,
   signOutBusy,
@@ -153,6 +156,7 @@ function WorkspaceRailDock({
   identity: ExampleIdentity;
   rememberedAccount?: RememberedRail["account"];
   roleLabel: string;
+  feedback: AccountMenuProps["feedback"];
   onOpenAbout: () => void;
   onSignOut: () => void;
   signOutBusy: boolean;
@@ -197,6 +201,7 @@ function WorkspaceRailDock({
           switchRole={switchRole}
           appearanceContent={<AppearanceMenuItems appearance={appearance} onChange={setAppearance} showPreviews />}
           onAbout={onOpenAbout}
+          feedback={feedback}
           onNotifications={isRoleRestricted(access, "notifications")
             ? undefined
             : () => followRailHref(viewPaths.notifications)}
@@ -283,6 +288,8 @@ export default function WorkspaceShell({
   children: ReactNode;
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const feedbackDestination = useQuery(feedbackDestinationQuery(access)).data ?? undefined;
   const newerRelease = useQuery(newerReleaseQuery(access)).data ?? undefined;
   const pageHeadingId = useId();
   const { locationHref, search, publicDemo } = useWorkspaceRoute();
@@ -498,6 +505,9 @@ export default function WorkspaceShell({
       identity={identity}
       rememberedAccount={rememberedRail.account}
       roleLabel={roleLabel}
+      feedback={feedbackDestination && (feedbackDestination.kind === "address"
+        ? { address: feedbackDestination.address }
+        : { onOpen: () => setFeedbackOpen(true) })}
       onOpenAbout={() => setAboutOpen(true)}
       onSignOut={onSignOut ?? (() => undefined)}
       signOutBusy={signOutBusy}
@@ -532,6 +542,9 @@ export default function WorkspaceShell({
         <>
           <OverlayPresence value={aboutOpen}>
             <AboutDialog newerRelease={newerRelease} onClose={() => setAboutOpen(false)} />
+          </OverlayPresence>
+          <OverlayPresence value={feedbackOpen}>
+            <FeedbackDialog view={view} onClose={() => setFeedbackOpen(false)} />
           </OverlayPresence>
           {access && <AppearanceDialogHost />}
         </>

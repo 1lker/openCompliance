@@ -38432,6 +38432,9 @@
         "responses": {
           "204": {
             "description": "Recorded"
+          },
+          "429": {
+            "description": "This address reported too much in the last minute or day; the banner sends a refused choice again later"
           }
         },
         "x-required-capability": "public"
@@ -45168,6 +45171,47 @@
           }
         },
         "x-required-capability": "program_management:workspace | tester"
+      }
+    },
+    "/api/feedback": {
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "operationId": "getFeedbackDestination",
+        "responses": {
+          "200": {
+            "description": "Where Send feedback leads for this member: this project's public GitHub repository (internal members only), the address this server's operator named, or nowhere",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
     "/api/framework-packs": {
@@ -77314,7 +77358,7 @@
             }
           },
           "429": {
-            "description": "Too many requests are waiting or arrived in the last hour",
+            "description": "Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -77930,7 +77974,7 @@
             }
           },
           "429": {
-            "description": "Too many requests",
+            "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -78015,7 +78059,7 @@
             }
           },
           "429": {
-            "description": "Too many submissions",
+            "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -78127,7 +78171,7 @@
             }
           },
           "429": {
-            "description": "Too many requests",
+            "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
             "content": {
               "application/json": {
                 "schema": {
@@ -117022,6 +117066,13 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "enteredSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
+          },
           "health": {
             "oneOf": [
               {
@@ -141521,6 +141572,60 @@
           "confirmed",
           "rejected"
         ]
+      },
+      "Feedback": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "This project's public GitHub repository.",
+            "required": [
+              "destination"
+            ],
+            "properties": {
+              "destination": {
+                "type": "string",
+                "enum": [
+                  "github"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The address the operator of this server named.",
+            "required": [
+              "address",
+              "destination"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "destination": {
+                "type": "string",
+                "enum": [
+                  "address"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Not offered to this member, or turned off on this server.",
+            "required": [
+              "destination"
+            ],
+            "properties": {
+              "destination": {
+                "type": "string",
+                "enum": [
+                  "off"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Where feedback goes, for the member who asks."
       },
       "FeedbackDocumentAttachment": {
         "type": "object",
@@ -169302,6 +169407,10 @@
               "null"
             ],
             "description": "The group the role is held through; null when it is assigned to the user directly."
+          },
+          "inactive": {
+            "type": "boolean",
+            "description": "Whether Okta says that the assignment itself is not active; left out when it is."
           },
           "label": {
             "type": [
@@ -207482,6 +207591,13 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "enteredSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
+          },
           "overlappingSettings": {
             "type": "array",
             "items": {
@@ -207559,6 +207675,13 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "enteredSettings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
           },
           "lastCompleteRunAt": {
             "type": [

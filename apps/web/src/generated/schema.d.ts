@@ -7443,6 +7443,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFeedbackDestination"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/framework-packs": {
         parameters: {
             query?: never;
@@ -20077,6 +20093,11 @@ export interface components {
         CheckSource: {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * @description Labels of the settings a pass rests on although the source does not report their value:
+             *     they were entered in the workspace and are not checked.
+             */
+            enteredSettings?: string[];
             health: components["schemas"]["ConnectorHealth"] | null;
             /**
              * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
@@ -27146,6 +27167,18 @@ export interface components {
          * @enum {string}
          */
         FalsePositiveState: "pending" | "confirmed" | "rejected";
+        /** @description Where feedback goes, for the member who asks. */
+        Feedback: {
+            /** @enum {string} */
+            destination: "github";
+        } | {
+            address: string;
+            /** @enum {string} */
+            destination: "address";
+        } | {
+            /** @enum {string} */
+            destination: "off";
+        };
         FeedbackDocumentAttachment: {
             contentType: string;
             digest?: string | null;
@@ -34863,6 +34896,8 @@ export interface components {
         OktaRoleGrant: {
             /** @description The group the role is held through; null when it is assigned to the user directly. */
             groupId: string | null;
+            /** @description Whether Okta says that the assignment itself is not active; left out when it is. */
+            inactive?: boolean;
             label: string | null;
             /** @description The Okta role type, such as `SUPER_ADMIN` or `CUSTOM`. */
             roleType: string;
@@ -46005,6 +46040,11 @@ export interface components {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
             /**
+             * @description Labels of the settings a pass rests on although the source does not report their value:
+             *     they were entered in the workspace and are not checked.
+             */
+            enteredSettings?: string[];
+            /**
              * @description Labels of test settings recorded as overlapping when `overlapping_settings` is among the
              *     coverage reasons.
              */
@@ -46037,6 +46077,11 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * @description Labels of the settings a pass rests on although the source does not report their value:
+             *     they were entered in the workspace and are not checked.
+             */
+            enteredSettings?: string[];
             /**
              * Format: date-time
              * @description The most recent run that read its full scope, whatever its outcome.
@@ -80693,6 +80738,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description This address reported too much in the last minute or day; the banner sends a refused choice again later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     listCustomRules: {
@@ -85963,6 +86015,44 @@ export interface operations {
             };
             /** @description Private document storage is not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getFeedbackDestination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where Send feedback leads for this member: this project's public GitHub repository (internal members only), the address this server's operator named, or nowhere */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Feedback"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -111034,7 +111124,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests are waiting or arrived in the last hour */
+            /** @description Too many requests are waiting, arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111473,7 +111563,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111543,7 +111633,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many submissions */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -111627,7 +111717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Too many requests */
+            /** @description Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day */
             429: {
                 headers: {
                     [name: string]: unknown;

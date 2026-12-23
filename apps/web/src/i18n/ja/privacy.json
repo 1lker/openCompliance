@@ -125,7 +125,9 @@
       "decision": "決定",
       "steps": "この評価の節目",
       "notIndependent": "独立した承認者による承認ではありません。",
+      "risksHigh_one": "個人へのリスクが{{value}}件記録され、うち{{high}}件は重大度が高いものです。",
       "risksHigh_other": "個人へのリスクが{{value}}件記録され、うち{{high}}件は重大度が高いものです。",
+      "risksNoneHigh_one": "個人へのリスクが{{value}}件記録され、重大度が高いものはありません。",
       "risksNoneHigh_other": "個人へのリスクが{{value}}件記録され、重大度が高いものはありません。"
     }
   },

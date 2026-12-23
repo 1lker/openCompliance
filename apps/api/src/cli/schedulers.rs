@@ -150,6 +150,9 @@ pub(super) async fn start_and_layer(
     open_compliance_views::release_update::enabled(
         crate::config::environment(open_compliance_views::release_update::SETTING).as_deref(),
     )?;
+    open_compliance_views::feedback::configured(
+        crate::config::environment(open_compliance_views::feedback::SETTING).as_deref(),
+    )?;
     let (rippling, bamboohr, deel) = hr_connectors;
     // A connector whose settings are refused stays off; the server and the others start.
     // Connectors start without shared sign-in: an administrator connects them from the app on any

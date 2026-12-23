@@ -32,6 +32,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A file attached to an answer in an open audit is no longer deleted when its retention period ends.
 - Offboarding no longer counts an account as removed when a later run finds it active again.
 - The answer to a data subject request and a breach notice can no longer be dated in the future.
+- **Send feedback** in the account menu opens a bug report, an idea or a question on this project's GitHub with the
+  version, page, browser and language filled in, or the private form for a security problem. The app posts nothing:
+  the member reads it and sends it from their own GitHub account. Internal members see it.
+  `OPEN_COMPLIANCE_FEEDBACK` points it at your own address, for every member, or turns it off
+  ([Send feedback](docs/self-hosting.md#send-feedback)).
 - Backups work again on a server where retention or an erasure has deleted an uploaded file: the backup script no
   longer expects the deleted file. It now also checks that training materials, redacted copies and signed files are
   in the backup.
@@ -64,6 +69,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   whether every user (not only administrators) is asked for a second factor, accounts nobody has signed in with
   for 45 days, and the number of super administrators. They need no new Okta scope. The limits are settings with
   published defaults, except the number of super administrators, which you set before that check gives a result.
+  When accounts come from Active Directory or LDAP, enter the shortest password your directory allows, because
+  Okta does not enforce the length for them. A pass that rests on it says that it was entered and not checked.
   A policy, account or role the connector could not read in full is insufficient evidence, never a pass.
 - Access reviews reach the reviewer: an open review is in their My work and work digest, they are told when it is
   assigned to them and when it is overdue, and a finished review asks the program managers who may sign it off.
@@ -95,6 +102,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Render
   account from Connectors, with its own organization audit log key if it has one, its own MongoDB Atlas
   organization and its own Cloudflare account.
+- The Trust Center's public forms limit each visitor as well as the whole workspace, so one visitor cannot use up
+  a form for everyone else, and a repeated access request counts like a new one. The cookie banner's consent
+  records have a daily limit for each visitor, and the banner sends a choice again when the server could not take
+  it. Upgrade applies migration `0587_trust_access_intake`.
 
 ## 0.1.5 (2026-12-20)
 

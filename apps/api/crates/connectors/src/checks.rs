@@ -6,8 +6,8 @@ use utoipa::ToSchema;
 use crate::{
     access::{DEMO_WORKSPACE, Member},
     connector_contract::{
-        CoverageReason, CoverageState, OVERLAPPING_SETTINGS_SQL, Provider, UNSET_SETTINGS_SQL,
-        health::HealthState,
+        CoverageReason, CoverageState, ENTERED_SETTINGS_SQL, OVERLAPPING_SETTINGS_SQL, Provider,
+        UNSET_SETTINGS_SQL, health::HealthState,
     },
 };
 
@@ -223,6 +223,10 @@ pub(crate) struct CheckSource {
     /// coverage reasons.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     overlapping_settings: Vec<String>,
+    /// Labels of the settings a pass rests on although the source does not report their value:
+    /// they were entered in the workspace and are not checked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    entered_settings: Vec<String>,
     /// Latest recorded connection health of the provider; null when none is recorded.
     #[schema(required = true)]
     health: Option<HealthState>,
@@ -568,6 +572,7 @@ async fn read_scoped(
                    'coverageReasons', to_jsonb(record.coverage_reasons),
                    'unsetSettings', to_jsonb({unset_settings}),
                    'overlappingSettings', to_jsonb({overlapping_settings}),
+                   'enteredSettings', to_jsonb({entered_settings}),
                    'health', (
                        SELECT health.state FROM connector_health_events health
                        WHERE health.workspace_id = checks.workspace_id
@@ -598,6 +603,7 @@ async fn read_scoped(
         "#,
         unset_settings = UNSET_SETTINGS_SQL,
         overlapping_settings = OVERLAPPING_SETTINGS_SQL,
+        entered_settings = ENTERED_SETTINGS_SQL,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
     )))

@@ -2050,5 +2050,32 @@
   },
   "showMoreRows": "{{value}} weitere anzeigen",
   "stepLate": "Verspätet",
-  "rowDetails": "Details"
+  "rowDetails": "Details",
+  "feedback": {
+    "title": "Feedback senden",
+    "kind": "Worum geht es?",
+    "bug": "Etwas funktioniert nicht",
+    "bugHint": "Öffnet einen öffentlichen Fehlerbericht",
+    "idea": "Eine Idee",
+    "ideaHint": "Öffnet eine öffentliche Diskussion",
+    "question": "Eine Frage",
+    "questionHint": "Öffnet eine öffentliche Diskussion",
+    "security": "Ein Sicherheitsproblem",
+    "securityHint": "Öffnet eine private Meldung, die nur die Projektbetreuer lesen können",
+    "filled": "Für Sie ausgefüllt",
+    "page": "Seite",
+    "browser": "Browser",
+    "language": "Sprache",
+    "public": "Auf GitHub kann das jeder lesen. Geben Sie daher keine Kundendaten, Namen oder Geheimnisse an. Veröffentlicht wird erst, wenn Sie es dort absenden.",
+    "private": "Sie schreiben die Meldung auf GitHub. Es wird nichts ausgefüllt und erst gesendet, wenn Sie es dort absenden.",
+    "blocked": "Falls sich GitHub nicht öffnet, kopieren Sie den Link und verwenden Sie ihn auf einem anderen Gerät oder in einem anderen Netzwerk.",
+    "continue": "Weiter auf GitHub",
+    "copyFailed": "Der Link konnte nicht kopiert werden. Markieren Sie ihn hier und kopieren Sie ihn selbst."
+  },
+  "fileSize": {
+    "bytes": "{{amount}} B",
+    "kiB": "{{value}} KiB",
+    "miB": "{{value}} MiB"
+  },
+  "languageFailed": "{{language}} konnte nicht geladen werden. Laden Sie die Seite neu, um es erneut zu versuchen. Nicht gespeicherte Änderungen gehen verloren."
 }
