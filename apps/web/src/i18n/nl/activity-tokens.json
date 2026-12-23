@@ -241,6 +241,8 @@
     "audit_vendor_comments_read": "Opmerkingen bij leverancier bekeken",
     "audit_vendor_read": "Leverancier bekeken",
     "audit_vendor_revisions_read": "Leveranciersgeschiedenis bekeken",
+    "aws_account_added": "AWS-account verbonden",
+    "aws_account_removed": "AWS-account verwijderd",
     "aws_schedule_configured": "Planning voor AWS bijgewerkt",
     "azure_devops_collected": "Controle voor Azure DevOps uitgevoerd",
     "azure_devops_connected": "Azure DevOps gekoppeld",

@@ -79,6 +79,7 @@ pub mod handoff;
 pub mod handoff_history;
 pub mod iso27001_soa;
 pub mod manual_evidence;
+pub mod not_included;
 pub mod period;
 pub mod phases;
 mod pinning;

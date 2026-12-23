@@ -241,6 +241,8 @@
     "audit_vendor_comments_read": "Tedarikçi yorumları görüntülendi",
     "audit_vendor_read": "Tedarikçi görüntülendi",
     "audit_vendor_revisions_read": "Tedarikçi geçmişi görüntülendi",
+    "aws_account_added": "AWS hesabı bağlandı",
+    "aws_account_removed": "AWS hesabı kaldırıldı",
     "aws_schedule_configured": "AWS zamanlaması güncellendi",
     "azure_devops_collected": "Azure DevOps doğrulaması çalıştırıldı",
     "azure_devops_connected": "Azure DevOps bağlantısı kuruldu",

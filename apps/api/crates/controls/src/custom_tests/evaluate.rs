@@ -2,6 +2,8 @@
 //! the way a connector's own test records its run. The latest collection has to be complete and
 //! recent: anything else is insufficient evidence, whatever the resources listed before say.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -13,9 +15,10 @@ use super::{
     source::{Field, Source},
 };
 use crate::{
+    aws_connector,
     checks::{CheckStatus, ResultCoverage},
     connector_contract::{
-        Coverage, CoverageReason, FailingResource, Observation, Outcome, Target,
+        Coverage, CoverageReason, FailingResource, Observation, Outcome, Provider, Target,
         imported::{
             ImportedCheckResult, ImportedCollection, ImportedCollectionRun, ImportedRuleIdentity,
             record_in_tx,
@@ -36,6 +39,9 @@ pub struct Resource {
     /// The resource's record in the asset inventory.
     pub asset_id: String,
     pub name: String,
+    /// The AWS account that holds it; none for a resource of another source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     pub verdict: Verdict,
     /// The conditions it does not meet, or that its facts leave open.
     pub conditions: Vec<Condition>,
@@ -50,6 +56,9 @@ pub struct Evaluation {
     pub collected_at: DateTime<Utc>,
     /// Whether that collection read the whole source. If not, the result is insufficient evidence.
     pub complete: bool,
+    /// The AWS accounts that collection did not read whole; empty for another source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread_accounts: Vec<String>,
     /// Whether that collection was too long ago to count. If so, the result is insufficient
     /// evidence.
     pub outdated: bool,
@@ -163,6 +172,28 @@ pub(super) struct Collected {
     pub collected_at: DateTime<Utc>,
     pub complete: bool,
     sources: Vec<String>,
+    /// The AWS accounts with a listing it did not read, by ID.
+    unread: Vec<String>,
+}
+
+/// How evidence names each AWS account ever added to the workspace, by ID.
+async fn account_names(
+    connection: &mut PgConnection,
+    workspace: &str,
+    source: Source,
+) -> Result<HashMap<String, String>, sqlx::Error> {
+    if source.provider() != Provider::Aws {
+        return Ok(HashMap::new());
+    }
+    aws_connector::accounts::target_names(connection, workspace).await
+}
+
+/// The name in `names`, or the one evidence gives the connection's own account.
+fn account_name(names: &HashMap<String, String>, account_id: &str) -> String {
+    names
+        .get(account_id)
+        .cloned()
+        .unwrap_or_else(|| aws_connector::accounts::target_name(account_id, None))
 }
 
 /// The latest collection of `source`, or `None` when it was never collected or its connector is
@@ -186,7 +217,9 @@ pub(super) async fn collected(
              WHERE attempted_at = collected_at
                AND ($4::text IS NULL OR split_part(source, '/', 3) = $4 OR strpos(source, '/') = 0)
          )
-         SELECT collected_at, bool_and(complete) AS complete, array_agg(source) AS sources
+         SELECT collected_at, bool_and(complete) AS complete, array_agg(source) AS sources,
+                COALESCE(array_agg(DISTINCT split_part(source, '/', 1))
+                    FILTER (WHERE $2 = 'aws' AND NOT complete), '{}') AS unread
          FROM listings GROUP BY collected_at",
     )
     .bind(workspace)
@@ -208,8 +241,8 @@ const COLLECTED_ASSETS: &str = "FROM assets asset
      WHERE asset.workspace_id = $1 AND asset.provider = $2 AND asset.kind = $3
        AND asset.source = ANY($4)";
 
-/// When a member last changed one of the collection's assets, or decided a GitHub repository's
-/// scope.
+/// When a member last changed one of the collection's assets, decided a GitHub repository's scope
+/// or removed an AWS account from it.
 async fn decided_at(
     connection: &mut PgConnection,
     workspace: &str,
@@ -223,7 +256,9 @@ async fn decided_at(
                 AND event.asset_id IN (SELECT asset.id {COLLECTED_ASSETS})),
              (SELECT max(repo.decided_at) FROM github_repositories repo
               WHERE repo.workspace_id = $1 AND $2 = 'github'
-                AND repo.installation_id::text = ANY($4)))"
+                AND repo.installation_id::text = ANY($4)),
+             (SELECT max(account.removed_at) FROM aws_accounts account
+              WHERE account.workspace_id = $1 AND $2 = 'aws'))"
     )))
     .bind(workspace)
     .bind(source.provider().as_str())
@@ -244,6 +279,7 @@ pub(super) async fn judge(
         return Ok(None);
     };
     let decided_at = decided_at(connection, workspace, source, &collected).await?;
+    let names = account_names(connection, workspace, source).await?;
     let assets: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT asset.id::text AS id, asset.provider_id, asset.name, asset.source, asset.details,
                 asset.owner_member_id IS NOT NULL AS owned, asset.classification,
@@ -291,6 +327,11 @@ pub(super) async fn judge(
     let mut evaluation = Evaluation {
         collected_at: collected.collected_at,
         complete: collected.complete,
+        unread_accounts: collected
+            .unread
+            .iter()
+            .map(|account| account_name(&names, account))
+            .collect(),
         outdated: outdated(&collected),
         decided_at,
         listed: assets.len(),
@@ -317,6 +358,10 @@ pub(super) async fn judge(
         evaluation.resources.push(Resource {
             asset_id: asset.id.clone(),
             name: asset.name.clone(),
+            account: (source.provider() == Provider::Aws)
+                .then(|| asset.source.split('/').next())
+                .flatten()
+                .map(|account| account_name(&names, account)),
             verdict,
             conditions: open,
         });
@@ -365,6 +410,21 @@ pub(super) fn status(outcome: Outcome) -> CheckStatus {
     }
 }
 
+/// The most accounts [`not_whole`] names, so the sentence fits
+/// `custom_rule_results.coverage_reason` however many accounts were not read.
+const UNREAD_ACCOUNTS_NAMED: usize = 3;
+
+/// What the latest collection left unread, naming the first AWS accounts it did not read whole.
+fn not_whole(evaluation: &Evaluation) -> String {
+    let unread = &evaluation.unread_accounts;
+    let named = unread[..unread.len().min(UNREAD_ACCOUNTS_NAMED)].join(", ");
+    match unread.len().saturating_sub(UNREAD_ACCOUNTS_NAMED) {
+        _ if unread.is_empty() => "The latest collection did not read the whole source.".to_owned(),
+        0 => format!("The latest collection did not read all of {named}."),
+        more => format!("The latest collection did not read all of {named} and {more} more."),
+    }
+}
+
 fn summary(evaluation: &Evaluation, plural: &str) -> String {
     let judged = format!(
         "{} {plural} listed; the test applies to {}: {} passed, {} failed, {} undecided.",
@@ -375,7 +435,7 @@ fn summary(evaluation: &Evaluation, plural: &str) -> String {
         evaluation.undecided
     );
     if !evaluation.complete {
-        format!("The latest collection did not read the whole source. Before it: {judged}")
+        format!("{} Before it: {judged}", not_whole(evaluation))
     } else if evaluation.outdated {
         format!("The latest collection is too old to count. In it: {judged}")
     } else {
@@ -423,6 +483,7 @@ pub(super) async fn run(
         version == definition.version
             && last.collected_at == collected.collected_at
             && last.complete == collected.complete
+            && last.unread_accounts.len() == collected.unread.len()
             && last.decided_at == decided
             && last.outdated == outdated(&collected)
     }) {
@@ -485,13 +546,17 @@ async fn record(
             .map(Condition::sentence)
             .collect();
         let conditions = conditions.join("; ");
+        let found = if resource.verdict == Verdict::Failed {
+            format!("Not met: {conditions}.")
+        } else {
+            format!("Not reported by the source: {conditions}.")
+        };
         fact(
             format!("resource-{}", resource.asset_id),
             &resource.name,
-            if resource.verdict == Verdict::Failed {
-                format!("Not met: {conditions}.")
-            } else {
-                format!("Not reported by the source: {conditions}.")
+            match &resource.account {
+                Some(account) => format!("{account}. {found}"),
+                None => found,
             },
             evaluation.collected_at,
         )
@@ -553,10 +618,12 @@ async fn record(
     } else {
         ResultCoverage::Incomplete
     })
-    .bind((!read).then_some(if evaluation.complete {
-        "The latest collection is too old to count."
-    } else {
-        "The latest collection did not read the whole source."
+    .bind((!read).then(|| {
+        if evaluation.complete {
+            "The latest collection is too old to count.".to_owned()
+        } else {
+            not_whole(&evaluation)
+        }
     }))
     .bind(Json(&evaluation))
     .execute(connection)

@@ -31,6 +31,9 @@ pub(crate) enum Place {
     RequiredQuery(&'static str),
     /// Match a field of a row on the authorised page. Never forwarded to the route.
     Select(&'static str, &'static str),
+    /// Keep the rows of the authorised page whose field has this value. Never forwarded to the
+    /// route.
+    Filter(&'static str),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -49,6 +52,22 @@ pub(crate) struct Tool {
     /// The route under `/api`, with `{name}` for each path argument.
     pub path: &'static str,
     pub arguments: &'static [Argument],
+}
+
+/// The tool whose route answers with far more on each row than a list needs.
+const LIST_TESTS: &str = "list_tests";
+/// The most of the test catalogue the server reads before it keeps what `list_tests` returns.
+const TEST_CATALOGUE_LIMIT: usize = 8 * 1024 * 1024;
+
+impl Tool {
+    /// The most of the route's answer to read when the answer itself may carry `answer_limit`.
+    pub(crate) fn read_limit(&self, answer_limit: usize) -> usize {
+        if self.name == LIST_TESTS {
+            TEST_CATALOGUE_LIMIT
+        } else {
+            answer_limit
+        }
+    }
 }
 
 /// The longest text argument an assistant may pass.
@@ -453,6 +472,50 @@ fn summaries(rows: &Value, keys: &[&str]) -> Value {
     )
 }
 
+/// Each test of the catalogue with its state and latest results. What a test checks, reads and how
+/// to fix it stays with `get_test`.
+fn test_rows(tool: &Tool, arguments: Option<&Value>, catalogue: &Value) -> Value {
+    let asked = |row: &Value| {
+        tool.arguments.iter().all(|argument| match argument.place {
+            Place::Filter(field) => arguments
+                .and_then(|given| given[argument.name].as_str())
+                .is_none_or(|value| {
+                    row[field]
+                        .as_str()
+                        .is_some_and(|held| held.eq_ignore_ascii_case(value.trim()))
+                }),
+            _ => true,
+        })
+    };
+    Value::Array(
+        catalogue["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| asked(row))
+            .map(|row| {
+                let mut test = fields(
+                    row,
+                    &[
+                        "ruleId",
+                        "title",
+                        "provider",
+                        "connectorHealth",
+                        "state",
+                        "needed",
+                        "owner",
+                    ],
+                );
+                test["results"] = summaries(
+                    &row["scopes"],
+                    &["targetName", "result", "coverage", "checkedAt", "checkId"],
+                );
+                test
+            })
+            .collect(),
+    )
+}
+
 /// Anonymous submissions can reach both reads and the updated records returned by writes.
 pub(super) fn description(path: &str, text: &str) -> String {
     if [
@@ -492,6 +555,13 @@ pub(crate) fn select_record(
     if !extended && tool.name == "list_offboarding_systems" {
         let page: Value = serde_json::from_slice(&read.body).unwrap_or_default();
         read.body = json!({"systems":page["systems"]}).to_string().into();
+        return;
+    }
+    if tool.name == LIST_TESTS {
+        let catalogue: Value = serde_json::from_slice(&read.body).unwrap_or_default();
+        read.body = json!({"tests": test_rows(tool, arguments, &catalogue)})
+            .to_string()
+            .into();
         return;
     }
     let mut selectors = tool
@@ -740,11 +810,16 @@ pub(crate) const TOOLS: &[Tool] = &[
         ],
     },
     Tool {
-        name: "list_tests",
+        name: LIST_TESTS,
         title: "Tests",
-        description: "Every automated test the workspace runs, grouped by connector, with each test's latest result (passed, failed or insufficient evidence) and the controls it supports.",
+        description: "Every automated test, with its connector, its state and its latest result per target (passed, failed or insufficient evidence). Pass connector to read one connector's tests. get_test has what a test checks and the controls it supports.",
         path: "/test-catalog",
-        arguments: &[],
+        arguments: &[Argument {
+            name: "connector",
+            description: "Only this connector's tests, by the provider value of a row, such as github.",
+            kind: Kind::Text,
+            place: Place::Filter("provider"),
+        }],
     },
     Tool {
         name: "get_test",
@@ -2320,10 +2395,10 @@ pub(crate) fn address(tool: &Tool, arguments: Option<&Value>) -> Result<String, 
             (Place::Query(name) | Place::RequiredQuery(name), Some(given)) => {
                 query.push(format!("{name}={}", encode(&value(argument, given)?)));
             }
-            (Place::Select(..), Some(given)) => {
+            (Place::Select(..) | Place::Filter(_), Some(given)) => {
                 value(argument, given)?;
             }
-            (Place::Query(_), None) => {}
+            (Place::Query(_) | Place::Filter(_), None) => {}
         }
     }
     if query.is_empty() {

@@ -242,6 +242,8 @@
     "audit_vendor_comments_read": "Commenti sul fornitore visualizzati",
     "audit_vendor_read": "Fornitore visualizzato",
     "audit_vendor_revisions_read": "Cronologia del fornitore visualizzata",
+    "aws_account_added": "Account AWS collegato",
+    "aws_account_removed": "Account AWS rimosso",
     "aws_schedule_configured": "Pianificazione AWS aggiornata",
     "azure_devops_collected": "Verifica Azure DevOps eseguita",
     "azure_devops_connected": "Azure DevOps connesso",

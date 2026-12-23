@@ -370,6 +370,7 @@ export function DataSubjectRequestDetailPage({
       title={dsrFullTitle(request)}
       summary={description}
       headingRef={headingRef}
+      status={<DsrQueueStateText state={request.queueState} clockPaused={request.clockPaused} />}
       primaryAction={primary ? (
         <Button
           label={DSR_PRIMARY_ACTION_LABELS[primary]}
@@ -400,9 +401,6 @@ export function DataSubjectRequestDetailPage({
       ) : undefined}
       facts={(
         <Facts placement="page" aria-label={t("dsr.summaryFacts")}>
-          <MetadataListItem label={t("dsr.status")}>
-            <DsrQueueStateText state={request.queueState} clockPaused={request.clockPaused} />
-          </MetadataListItem>
           <MetadataListItem label={t("dsr.requestType")}>
             <Text>{formatRightTypes(request.requestTypes)}</Text>
           </MetadataListItem>
@@ -429,7 +427,7 @@ export function DataSubjectRequestDetailPage({
         </Facts>
       )}
       plainFacts
-      leadFacts={[t("dsr.status"), t("dsr.owner")]}
+      leadFacts={[t("dsr.owner"), t("dsr.statutoryDeadline")]}
       overlays={overlays}
     >
       <RequestOutcome request={request} />
