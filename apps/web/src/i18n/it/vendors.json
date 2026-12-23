@@ -671,6 +671,7 @@
     "reviewedEnd": "L’ultimo riesame, del {{date}}, ha deciso di terminare il rapporto.",
     "reviewed": "L’ultimo riesame di questo fornitore è del {{date}}.",
     "notReviewed": "Questo fornitore non è ancora stato riesaminato.",
+    "approvedUnreviewed": "Questo fornitore è stato approvato senza un riesame registrato.",
     "ended": "Il rapporto con questo fornitore è terminato il {{date}}.",
     "endedUndated": "Il rapporto con questo fornitore è terminato.",
     "dataUnknown": "Non è registrato che cosa è successo ai tuoi dati.",

@@ -671,6 +671,7 @@
     "reviewedEnd": "La última revisión, del {{date}}, decidió poner fin a la relación.",
     "reviewed": "Este proveedor se revisó por última vez el {{date}}.",
     "notReviewed": "Este proveedor aún no se ha revisado.",
+    "approvedUnreviewed": "Este proveedor se aprobó sin una revisión registrada.",
     "ended": "La relación con este proveedor terminó el {{date}}.",
     "endedUndated": "La relación con este proveedor ha terminado.",
     "dataUnknown": "No consta qué ocurrió con sus datos.",

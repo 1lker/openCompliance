@@ -660,6 +660,7 @@
     "reviewedEnd": "De laatste beoordeling, op {{date}}, besloot de relatie te beëindigen.",
     "reviewed": "Deze leverancier is voor het laatst beoordeeld op {{date}}.",
     "notReviewed": "Deze leverancier is nog niet beoordeeld.",
+    "approvedUnreviewed": "Deze leverancier is goedgekeurd zonder vastgelegde beoordeling.",
     "ended": "De relatie met deze leverancier is beëindigd op {{date}}.",
     "endedUndated": "De relatie met deze leverancier is beëindigd.",
     "dataUnknown": "Niet vastgelegd is wat er met je gegevens is gebeurd.",

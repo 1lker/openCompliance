@@ -671,6 +671,7 @@
     "reviewedEnd": "Le dernier examen, le {{date}}, a conclu de mettre fin à la relation.",
     "reviewed": "Ce fournisseur a été examiné pour la dernière fois le {{date}}.",
     "notReviewed": "Ce fournisseur n’a pas encore été examiné.",
+    "approvedUnreviewed": "Ce fournisseur a été approuvé sans examen enregistré.",
     "ended": "La relation avec ce fournisseur a pris fin le {{date}}.",
     "endedUndated": "La relation avec ce fournisseur a pris fin.",
     "dataUnknown": "Le devenir de vos données n’est pas renseigné.",

@@ -660,6 +660,7 @@
     "reviewedEnd": "Die letzte Überprüfung vom {{date}} ergab: Zusammenarbeit beenden.",
     "reviewed": "Dieser Anbieter wurde zuletzt am {{date}} überprüft.",
     "notReviewed": "Dieser Anbieter wurde noch nicht überprüft.",
+    "approvedUnreviewed": "Dieser Anbieter wurde ohne dokumentierte Überprüfung genehmigt.",
     "ended": "Die Zusammenarbeit mit diesem Anbieter endete am {{date}}.",
     "endedUndated": "Die Zusammenarbeit mit diesem Anbieter ist beendet.",
     "dataUnknown": "Der Verbleib Ihrer Daten ist nicht erfasst.",
