@@ -43,7 +43,7 @@ function openedRecord(search: string): string | undefined {
   }
 }
 
-function readRecent(key: string): string[] {
+export function readRecent(key: string): string[] {
   try {
     const ids: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(ids) ? ids.filter((id) => typeof id === "string").slice(0, LIMIT) : [];
@@ -52,6 +52,7 @@ function readRecent(key: string): string[] {
   }
 }
 
+/** The key of the member's own list, which this keeps up to date, and the record the address has open now. */
 export function useRecentKey(access: WorkspaceAccess | undefined) {
   const { search, verifyingNavigation } = useWorkspaceRoute();
   const key = access ? `${RECENT_PREFIX}${JSON.stringify(sessionScopeKey(access))}` : undefined;
@@ -65,7 +66,7 @@ export function useRecentKey(access: WorkspaceAccess | undefined) {
       // Storage may be disabled or full. Search still works.
     }
   }, [id, key, verifyingNavigation]);
-  return key;
+  return { key, openId: id };
 }
 
 // Storage only determines order. Labels and destinations always come from current, allowed results.
@@ -76,7 +77,12 @@ export function groupRecent(key: string, records: RecordCommand[]): RecordComman
     const record = remaining.get(id);
     if (!record) continue;
     remaining.delete(id);
-    recent.push({ ...record, group: t("states.recentlyOpened"), hint: record.hint ? `${record.group} · ${record.hint}` : record.group });
+    recent.push(asRecent(record));
   }
   return [...recent, ...remaining.values()];
+}
+
+/** The record under `Recently opened`, where its register's name moves from the heading to the row. */
+export function asRecent(record: RecordCommand): RecordCommand {
+  return { ...record, group: t("states.recentlyOpened"), hint: record.hint ? `${record.group} · ${record.hint}` : record.group };
 }

@@ -6,7 +6,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
-import { useCallback, useEffect, useMemo, useRef, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from "react";
 
 import { useIsNarrow } from "./breakpoints";
 import { followHref } from "./commandActions";
@@ -41,6 +41,8 @@ export type RecordCommand = {
   group: string;
   icon?: CommandIcon;
   hint?: string;
+  /** What stands after the hint, such as how late the work is. */
+  note?: ReactNode;
   href: string;
 };
 
@@ -59,10 +61,17 @@ function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** The start of the id of a command that presses a control of the open page. Those stand first in the list. */
+export const SCREEN_ACTION_PREFIX = "screen:";
+
 /** How many create commands typing lists while records match too, so the records stay in sight. */
 const CREATE_BESIDE_RECORDS = 5;
 
-type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; current?: boolean; isDestructive?: boolean; keywords: readonly string[] }>;
+type CommandItem = SearchableItem<{ group: string; icon?: CommandIcon; hint?: string; note?: ReactNode; current?: boolean; isDestructive?: boolean; keywords: readonly string[] }>;
+
+function recordItem({ id, label, group, icon, hint, note }: RecordCommand): CommandItem {
+  return { id, label, auxiliaryData: { group, icon, hint, note, keywords: [] } };
+}
 
 /** Lower case without accents, so `erisim` finds `Erişim` and `İ` matches `i` in every language. */
 export function fold(text: string): string {
@@ -189,7 +198,12 @@ function CommandRow({ item }: { item: CommandItem }) {
       {aux?.icon !== undefined && <Icon icon={aux.icon} size="sm" color="secondary" />}
       <HStack as="span" gap={3} vAlign="center" className="oc-command-text">
         <Text as="span" type="label" className="oc-command-label">{item.label}</Text>
-        {aux?.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
+        {(aux?.hint || aux?.note) && (
+          <HStack as="span" gap={2} vAlign="center" wrap="wrap">
+            {aux.hint && <Text as="span" type="supporting" color="secondary">{aux.hint}</Text>}
+            {aux.note && <Text as="span" type="supporting" color="secondary">{aux.note}</Text>}
+          </HStack>
+        )}
       </HStack>
       {shortcut && <kbd className="oc-command-shortcut oc-sb-kbd">{shortcut}</kbd>}
     </HStack>
@@ -258,12 +272,15 @@ export function CommandMenu({
   isOpen,
   onOpenChange,
   searchRecords,
+  openingRecords,
 }: {
   commands: readonly ShellCommand[];
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   /** Finds records for the typed words; their groups follow the matching pages and commands. */
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
+  /** The records the menu lists before anything is typed, after the open page's own actions and before the rest. */
+  openingRecords?: () => Promise<RecordCommand[]>;
 }) {
   const { t } = useTranslation("shell-home");
   const narrow = useIsNarrow();
@@ -297,7 +314,15 @@ export function CommandMenu({
     if (!searchRecords) return staticSource;
     let controller: AbortController | null = null;
     return {
-      bootstrap: () => staticSource.bootstrap(),
+      async bootstrap() {
+        const atRest = await Promise.resolve(staticSource.bootstrap());
+        const ownActions = atRest.filter(({ id }) => id.startsWith(SCREEN_ACTION_PREFIX));
+        // The open record's title already stands over its own actions.
+        const openTitle = ownActions[0]?.auxiliaryData?.group;
+        const records = (await openingRecords?.() ?? []).filter(({ label }) => label !== openTitle);
+        for (const record of records) foundRecords.current.set(record.id, record);
+        return [...ownActions, ...records.map(recordItem), ...atRest.slice(ownActions.length)];
+      },
       cancel() {
         controller?.abort();
         controller = null;
@@ -326,15 +351,11 @@ export function CommandMenu({
         return [
           ...(records.length === 0 ? local : local.filter(({ auxiliaryData }) =>
             auxiliaryData?.group !== createGroup || ++created <= CREATE_BESIDE_RECORDS)),
-          ...records.map((record) => ({
-            id: record.id,
-            label: record.label,
-            auxiliaryData: { group: record.group, icon: record.icon, hint: record.hint, keywords: [] },
-          })),
+          ...records.map(recordItem),
         ];
       },
     };
-  }, [staticSource, searchRecords, t]);
+  }, [staticSource, searchRecords, openingRecords, t]);
 
   const handleValueChange = useCallback((value: string) => {
     const command = byId.get(value);
@@ -403,6 +424,8 @@ export function CommandMenu({
         </>
       )}
       footer={<CommandPaletteFooter className="oc-command-footer" />}
+      // The field's spinner says that the opening list is on its way.
+      emptyBootstrapText={<></>}
       emptySearchText={<NoMatch>{searchRecords ? t("shell.noPageRecordOrCommandMatches") : t("shell.noPageOrCommandMatches")}</NoMatch>}
       renderItem={(item) => <CommandRow item={item} />}
       onValueChange={handleValueChange}

@@ -131,6 +131,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   connecting Azure DevOps closed the form.
 - The search window (⌘K or Ctrl K) stands in the middle of the screen over a dimmed page and keeps its size while results
   change. Keys are drawn flat wherever one is shown.
+- The search window opens with the work that waits for you and the records you opened last, above the commands.
 - These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
   ratings of a DPIA risk start empty, and saving names the one still to choose.
 - A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".

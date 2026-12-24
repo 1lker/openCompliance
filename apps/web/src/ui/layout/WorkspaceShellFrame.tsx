@@ -11,6 +11,7 @@ import { HomeIcon } from "../nav-icons";
 import { useIsCompact } from "../breakpoints";
 import {
   CommandMenu,
+  SCREEN_ACTION_PREFIX,
   followRailHref,
   ShortcutsDialog,
   useCommandMenuShortcut,
@@ -125,6 +126,7 @@ export function WorkspaceShellFrame({
   createCommands,
   pageCommands,
   searchRecords,
+  openingRecords,
   children,
 }: {
   publicLinks?: readonly ShellNavItem[];
@@ -155,6 +157,8 @@ export function WorkspaceShellFrame({
   pageCommands?: readonly ShellCommand[];
   /** Finds records for the command menu's typed words; without it the menu lists pages and commands only. */
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
+  /** The records the menu lists before anything is typed. */
+  openingRecords?: () => Promise<RecordCommand[]>;
   children: ReactNode;
 }) {
   const { t } = useTranslation("shell-home");
@@ -244,7 +248,7 @@ export function WorkspaceShellFrame({
   const menuCommands = useMemo<readonly ShellCommand[]>(() => [
     ...screen.actions.map((action, index) => ({
       ...action,
-      id: `screen:${index}`,
+      id: `${SCREEN_ACTION_PREFIX}${index}`,
       group: screen.record ?? t("shell.thisPage"),
       isTypedOnly: index >= ACTIONS_AT_REST,
     })),
@@ -408,6 +412,7 @@ export function WorkspaceShellFrame({
           isOpen={commandMenuOpen}
           onOpenChange={handleCommandMenuOpenChange}
           searchRecords={searchRecords}
+          openingRecords={openingRecords}
         />
       )}
     </AppShell>
