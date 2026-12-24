@@ -14,6 +14,7 @@ import {
   isTimestamp,
 } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { postOwnerBatch, type OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 
 export type Vendor = components["schemas"]["Vendor"];
@@ -47,6 +48,9 @@ export type VendorSignalSummary = components["schemas"]["VendorSignalSummary"];
 export type ReviewSignals = components["schemas"]["ReviewSignals"];
 export type VendorView = "all" | "subprocessors";
 export type VendorCatalog = components["schemas"]["VendorCatalogResponse"];
+export type VendorSuggestions = components["schemas"]["VendorSuggestions"];
+export type VendorSuggestion = components["schemas"]["VendorSuggestion"];
+export type VendorAppList = components["schemas"]["VendorAppList"];
 export type CatalogVendor = components["schemas"]["CatalogVendor"];
 export type CatalogLegalEntity = components["schemas"]["CatalogLegalEntity"];
 export type CatalogCertification = components["schemas"]["CatalogCertification"];
@@ -751,6 +755,60 @@ export async function readVendorCatalog(signal: AbortSignal): Promise<VendorCata
   return decodeVendorCatalog(await readJson(await fetch("/api/vendors/catalog", { cache: "no-store", signal: withRequestTimeout(signal) })));
 }
 
+const VALID_SUGGESTION_REASONS = everyValue<components["schemas"]["VendorSuggestionReason"]>({
+  connected: true, sign_in_app: true, sends_mail: true,
+});
+const VALID_APP_LIST_STATES = everyValue<components["schemas"]["VendorAppListState"]>({
+  read: true, not_granted: true, failed: true, not_read_yet: true,
+});
+
+function isProvider(value: unknown): value is VendorAppList["provider"] {
+  return typeof value === "string" && Object.hasOwn(providerDisplay, value);
+}
+
+function decodeSuggestion(value: unknown): VendorSuggestion {
+  if (
+    !isRecord(value)
+    || !isNonEmptyString(value.key)
+    || !isNonEmptyString(value.name)
+    || !isNullableString(value.catalogVendorId)
+    || !Array.isArray(value.sources)
+  ) {
+    throw new ApiError(500);
+  }
+  return {
+    key: value.key,
+    name: value.name,
+    catalogVendorId: value.catalogVendorId,
+    sources: value.sources.map((source: unknown) => {
+      if (!isRecord(source) || !isOneOf(VALID_SUGGESTION_REASONS, source.reason) || !isProvider(source.provider)
+        || !isNullableString(source.domain)) throw new ApiError(500);
+      return { reason: source.reason, provider: source.provider, domain: source.domain };
+    }),
+  };
+}
+
+function decodeVendorSuggestions(value: unknown): VendorSuggestions {
+  if (!isRecord(value) || !Array.isArray(value.suggestions) || !Array.isArray(value.dismissed) || !Array.isArray(value.appLists)
+    || !Array.isArray(value.unreadDomains) || !value.unreadDomains.every(isNonEmptyString)) {
+    throw new ApiError(500);
+  }
+  return {
+    access: decodeAccess(value.access),
+    suggestions: value.suggestions.map(decodeSuggestion),
+    dismissed: value.dismissed.map(decodeSuggestion),
+    appLists: value.appLists.map((list: unknown) => {
+      if (!isRecord(list) || !isProvider(list.provider) || !isOneOf(VALID_APP_LIST_STATES, list.state)) throw new ApiError(500);
+      return { provider: list.provider, state: list.state };
+    }),
+    unreadDomains: value.unreadDomains,
+  };
+}
+
+export async function readVendorSuggestions(signal: AbortSignal): Promise<VendorSuggestions> {
+  return decodeVendorSuggestions(await readJson(await fetch("/api/vendors/suggestions", { cache: "no-store", signal: withRequestTimeout(signal) })));
+}
+
 export async function loadVendor(id: string, signal: AbortSignal): Promise<VendorDetail> {
   return decodeVendorDetail(await readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}`, { cache: "no-store", signal: withRequestTimeout(signal) })));
 }
@@ -1078,10 +1136,22 @@ async function post(path: string, body: Record<string, unknown>, signal: AbortSi
   }));
 }
 
+/** Dismisses a suggestion or restores a dismissed one, and answers every suggestion as it now stands. */
+export async function decideVendorSuggestion(
+  access: WorkspaceAccess,
+  key: string,
+  action: "dismiss" | "restore",
+  signal: AbortSignal,
+): Promise<VendorSuggestions> {
+  return decodeVendorSuggestions(await post(`/api/vendors/suggestions/${action}`, {
+    workspaceId: access.workspaceId, memberId: access.memberId, key,
+  }, signal));
+}
+
 export async function createVendor(
   access: WorkspaceAccess,
   requestId: string,
-  fields: VendorFields & { catalogVendorId?: string | null },
+  fields: VendorFields & { catalogVendorId?: string | null; suggestionKey?: string },
   signal: AbortSignal,
 ): Promise<components["schemas"]["VendorResponse"]> {
   return decodeVendorResponse(await post("/api/vendors", {

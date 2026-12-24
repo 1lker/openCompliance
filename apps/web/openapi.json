@@ -647,7 +647,7 @@
             }
           },
           "409": {
-            "description": "The review is signed off (access_review_completed), or the account's removal is already recorded (access_review_removal_recorded)",
+            "description": "The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4893,7 +4893,7 @@
             }
           },
           "409": {
-            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit)",
+            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit), or a value changed since it was read (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6013,7 +6013,7 @@
             }
           },
           "409": {
-            "description": "Engagement is already completed or revoked",
+            "description": "Engagement is already completed or revoked, or its restrictions changed since expectedExportClasses (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7455,7 +7455,7 @@
             }
           },
           "409": {
-            "description": "The engagement is completed or revoked",
+            "description": "The engagement is completed or revoked, or revision_changed when the dates are no longer the expected ones",
             "content": {
               "application/json": {
                 "schema": {
@@ -10006,7 +10006,7 @@
             }
           },
           "409": {
-            "description": "The engagement or the request is closed",
+            "description": "The engagement or the request is closed, or revision_changed when the assignment is no longer the expected one",
             "content": {
               "application/json": {
                 "schema": {
@@ -25060,7 +25060,7 @@
             }
           },
           "409": {
-            "description": "The connector is disconnected or its scope is set by the deployment",
+            "description": "The connector is disconnected, its scope is set by the deployment, or the scope changed since expectedResources (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -41401,7 +41401,7 @@
             }
           },
           "409": {
-            "description": "Request is already closed",
+            "description": "Request is already closed, or revision_changed when it changed since expectedUpdatedAt",
             "content": {
               "application/json": {
                 "schema": {
@@ -42094,7 +42094,7 @@
             }
           },
           "409": {
-            "description": "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status)",
+            "description": "Request already closed, or executionStatus cannot be changed manually for an affected system controlled by a linked remediation task (dsr_task_controls_system_status), or revision_changed when the request changed since expectedUpdatedAt",
             "content": {
               "application/json": {
                 "schema": {
@@ -48097,6 +48097,16 @@
               }
             }
           },
+          "409": {
+            "description": "The cadences changed since expectedUpdatedAt (revision_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Governance cadence could not be updated",
             "content": {
@@ -51203,6 +51213,237 @@
           },
           "500": {
             "description": "Owner could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/reporting/{law}": {
+      "put": {
+        "tags": [
+          "incidents::reporting::routes"
+        ],
+        "operationId": "decideIncidentReporting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "law",
+            "in": "path",
+            "description": "The law whose reporting duty is decided",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReportingLaw"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideReportingDuty"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decision saved with the deadline of every report the law asks for; also on a closed incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing awareness time (aware_at_required), missing DORA classification time, a time in the future or before awareness (invalid_timestamp_order), a field of the other law, or no version named (expected_updated_at_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace, or unknown law",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The incident changed since it was read (revision_changed), or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Decision could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/reporting/{law}/reports/{report}": {
+      "put": {
+        "tags": [
+          "incidents::reporting::routes"
+        ],
+        "operationId": "recordIncidentAuthorityReport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "law",
+            "in": "path",
+            "description": "The law that asks for the report",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ReportingLaw"
+            }
+          },
+          {
+            "name": "report",
+            "in": "path",
+            "description": "The report that was sent",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuthorityReport"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAuthorityReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Report recorded, or taken back with a null submittedAt, and the deadlines that count from it worked out again; also on a closed incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A time in the future or before the report it follows (invalid_timestamp_order), a report it follows that is not recorded yet (earlier_report_required), a missing reason for a late report where the law asks for one (delay_reason_required), or no version named (expected_updated_at_required)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace, the law does not apply to it, or the law asks for no such report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The incident changed since it was read (revision_changed), or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Report could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -84027,7 +84268,7 @@
             "description": "Confirm an IdP launch"
           },
           "303": {
-            "description": "Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`), or to the workspace settings for an administrator's connection test"
+            "description": "Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`, or `signIn=provider_no_member` when the account belongs to no member), or to the workspace settings for an administrator's connection test"
           }
         },
         "x-required-capability": "public"
@@ -88393,7 +88634,7 @@
             }
           },
           "409": {
-            "description": "The server's file sets task sync, the server has no encryption secret, or this server cannot change it",
+            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -88994,6 +89235,16 @@
           },
           "404": {
             "description": "No such test, or the test has no such setting",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The list changed since `expectedNames` (`revision_changed`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -97073,6 +97324,209 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/suggestions": {
+      "get": {
+        "tags": [
+          "vendors::suggestions"
+        ],
+        "operationId": "listVendorSuggestions",
+        "responses": {
+          "200": {
+            "description": "Vendors the organisation seems to use that the register does not name, with where each was seen and never with who uses it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSuggestions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read vendor suggestions; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendor suggestions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/suggestions/dismiss": {
+      "post": {
+        "tags": [
+          "vendors::suggestions"
+        ],
+        "operationId": "dismissVendorSuggestion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideVendorSuggestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The suggestion is dismissed and is not made again; one dismissed before stays as it was",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such suggestion in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/suggestions/restore": {
+      "post": {
+        "tags": [
+          "vendors::suggestions"
+        ],
+        "operationId": "restoreVendorSuggestion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideVendorSuggestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The suggestion is no longer dismissed; it is made again while a source names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}": {
       "get": {
         "tags": [
@@ -103622,6 +104076,16 @@
               }
             }
           },
+          "409": {
+            "description": "The hidden areas changed since expectedHidden (revision_changed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The areas could not be saved",
             "content": {
@@ -104268,6 +104732,16 @@
           },
           "403": {
             "description": "Administrator required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The origins changed since expectedOrigins (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -106657,6 +107131,7 @@
           "reason",
           "decidedBy",
           "decidedAt",
+          "earlierDecisions",
           "removedOn",
           "removalReference",
           "removalRecordedBy",
@@ -106736,6 +107211,13 @@
               "string",
               "null"
             ]
+          },
+          "earlierDecisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EarlierAccessDecision"
+            },
+            "description": "The decisions this one replaced, oldest first."
           },
           "email": {
             "type": [
@@ -107434,6 +107916,7 @@
         "required": [
           "access",
           "offered",
+          "companySignIn",
           "canReplace",
           "passkeysOffered",
           "passkeys",
@@ -107450,6 +107933,10 @@
           "canReplace": {
             "type": "boolean",
             "description": "Whether this session may replace a password the member no longer knows: it was opened\nby an administrator's link a moment ago."
+          },
+          "companySignIn": {
+            "type": "boolean",
+            "description": "Whether the member can sign in through their company's SAML connection."
           },
           "email": {
             "type": [
@@ -108075,6 +108562,13 @@
             ],
             "description": "The reason the operator gave for the roster decision."
           },
+          "governanceRecordTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of the governance record (an obligation or an AI system) an event is about."
+          },
           "id": {
             "type": "string"
           },
@@ -108294,6 +108788,13 @@
                 "type": "null"
               }
             ]
+          },
+          "processingActivityName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current name of the processing activity an event is about."
           },
           "programRecord": {
             "oneOf": [
@@ -112445,6 +112946,17 @@
           "memberId"
         ],
         "properties": {
+          "expected": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReadAssignment",
+                "description": "The owner and internal due date as the member read them. If someone changed either since, the assignment is\nrefused with `revision_changed`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "internalDueOn": {
             "type": [
               "string",
@@ -115408,6 +115920,17 @@
             "description": "The same as an address an authenticator app opens."
           }
         }
+      },
+      "AuthorityReport": {
+        "type": "string",
+        "enum": [
+          "early_warning",
+          "incident_notification",
+          "progress_report",
+          "initial_notification",
+          "intermediate_report",
+          "final_report"
+        ]
       },
       "AuthorizationAnswer": {
         "type": "object",
@@ -121553,6 +122076,13 @@
           "check": {
             "$ref": "#/components/schemas/Check"
           },
+          "howToFix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The test's instructions for a failure, as on the test's page. Present on a failed check that a\nshipped test judged, for members of the workspace and not for external reviewers."
+          },
           "outOfScope": {
             "oneOf": [
               {
@@ -125231,6 +125761,16 @@
           "resources"
         ],
         "properties": {
+          "expectedResources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The repositories as they were read. If someone changed the selection since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "resources": {
             "type": "array",
             "items": {
@@ -130477,6 +131017,13 @@
                   "null"
                 ],
                 "description": "The starter catalog vendor ID this record was created from, if any."
+              },
+              "suggestionKey": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The suggestion this vendor is added from, which is then not made again."
               }
             }
           }
@@ -134108,6 +134655,73 @@
           }
         }
       },
+      "DecideReportingDuty": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedUpdatedAt",
+          "decision"
+        ],
+        "properties": {
+          "awareAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Required when the duty applies."
+          },
+          "classifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "DORA only, required when the duty applies: when the incident was classified as major."
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ReportingDecision"
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since."
+          },
+          "handledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "NIS2 only: when handling of the incident ended."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "trustService": {
+            "type": "boolean",
+            "description": "NIS2 only: the incident affects a trust service the workspace provides."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DecideRiskAcceptance": {
         "type": "object",
         "required": [
@@ -134137,6 +134751,27 @@
           "singleOperator": {
             "type": "boolean",
             "description": "Approve as the acceptance's proposer or the risk's owner, without an independent approver.\nThe decision keeps this mark."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DecideVendorSuggestion": {
+        "type": "object",
+        "description": "Dismisses a suggestion, or restores a dismissed one.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -140718,6 +141353,34 @@
           }
         }
       },
+      "EarlierAccessDecision": {
+        "type": "object",
+        "description": "A decision on an account that a later one replaced.",
+        "required": [
+          "decision",
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/AccessDecision"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "EarlierExceptionPage": {
         "type": "object",
         "required": [
@@ -143245,6 +143908,7 @@
           "duplicate_control",
           "duplicate_csv_header",
           "duplicate_external_key",
+          "earlier_report_required",
           "effective_date_before_scheduled_revision",
           "effectiveness_review_required",
           "emergency_approval_required",
@@ -148827,6 +149491,16 @@
           "origins"
         ],
         "properties": {
+          "expectedOrigins": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The origins as they were read. If someone changed them since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "origins": {
             "type": "array",
             "items": {
@@ -155454,6 +156128,93 @@
           }
         }
       },
+      "IncidentAuthorityReport": {
+        "type": "object",
+        "description": "One report of a law on an incident.",
+        "required": [
+          "report",
+          "citation",
+          "limits",
+          "lapsedLimits",
+          "dueAt",
+          "clockState",
+          "submittedAt",
+          "latestUpdateAt",
+          "reference",
+          "delayReason",
+          "recordedBy"
+        ],
+        "properties": {
+          "citation": {
+            "type": "string",
+            "description": "The provision of the duty's act that asks for the report."
+          },
+          "clockState": {
+            "$ref": "#/components/schemas/ReportClockState"
+          },
+          "delayReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lapsedLimits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportLimit"
+            },
+            "description": "Limits that no longer bind it, because the incident was classified only after they had ended."
+          },
+          "latestUpdateAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the latest updated intermediate report was sent."
+          },
+          "limits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportLimit"
+            },
+            "description": "The time limits that bind it; the earliest one counts."
+          },
+          "recordedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "report": {
+            "$ref": "#/components/schemas/AuthorityReport"
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "IncidentBreachSummary": {
         "type": "object",
         "required": [
@@ -155577,6 +156338,8 @@
           "followUpItems",
           "engagements",
           "breachAssessment",
+          "nextReport",
+          "reporting",
           "exercise",
           "timeline",
           "timelineNextBefore",
@@ -155720,6 +156483,17 @@
               "$ref": "#/components/schemas/IncidentRiskRef"
             }
           },
+          "nextReport": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IncidentNextReport",
+                "description": "The unsent NIS2 or DORA report that is due first; null when none is counted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "openFollowUpCount": {
             "type": "integer",
             "format": "int64"
@@ -155745,6 +156519,13 @@
           },
           "reporterMemberId": {
             "type": "string"
+          },
+          "reporting": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentReportingDuty"
+            },
+            "description": "The reporting duties of NIS2 and DORA, each with a person's decision and its deadlines."
           },
           "resolvedAt": {
             "type": [
@@ -156014,6 +156795,31 @@
           "both"
         ]
       },
+      "IncidentNextReport": {
+        "type": "object",
+        "description": "The unsent report of an incident that is due first.",
+        "required": [
+          "law",
+          "report",
+          "dueAt",
+          "clockState"
+        ],
+        "properties": {
+          "clockState": {
+            "$ref": "#/components/schemas/ReportClockState"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "law": {
+            "$ref": "#/components/schemas/ReportingLaw"
+          },
+          "report": {
+            "$ref": "#/components/schemas/AuthorityReport"
+          }
+        }
+      },
       "IncidentOwnerSkipReason": {
         "type": "string",
         "description": "Why a selected incident was left as it was.",
@@ -156126,6 +156932,116 @@
           }
         }
       },
+      "IncidentReportingDuty": {
+        "type": "object",
+        "description": "One law's reporting duty on an incident. Every law is listed, also while nobody has decided.",
+        "required": [
+          "law",
+          "act",
+          "sourceUrl",
+          "decision",
+          "needsDecision",
+          "reason",
+          "awareAt",
+          "classifiedAt",
+          "trustService",
+          "handledAt",
+          "decidedBy",
+          "decidedAt",
+          "delayReasonRequired",
+          "restrictedFieldsRedacted",
+          "reports"
+        ],
+        "properties": {
+          "act": {
+            "type": "string",
+            "description": "The act that sets the deadlines."
+          },
+          "awareAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "classifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReportingDecision",
+                "description": "Null until a person decides whether the duty applies."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delayReasonRequired": {
+            "type": "boolean",
+            "description": "Whether the law asks for the reasons of a late report."
+          },
+          "handledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "law": {
+            "$ref": "#/components/schemas/ReportingLaw"
+          },
+          "needsDecision": {
+            "type": "boolean",
+            "description": "The workspace uses this law's framework and nobody has decided yet on an open, real incident."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IncidentAuthorityReport"
+            },
+            "description": "The law's reports, in the order it asks for them; empty unless the duty applies."
+          },
+          "restrictedFieldsRedacted": {
+            "type": "boolean",
+            "description": "Whether free text and references are left out for an external reviewer."
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "trustService": {
+            "type": "boolean"
+          }
+        }
+      },
       "IncidentRiskRef": {
         "type": "object",
         "required": [
@@ -156221,6 +157137,7 @@
           "openFollowUpCount",
           "engagementCount",
           "breach",
+          "nextReport",
           "exerciseType",
           "exerciseApproved",
           "createdAt",
@@ -156303,6 +157220,17 @@
           },
           "kind": {
             "$ref": "#/components/schemas/IncidentKind"
+          },
+          "nextReport": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IncidentNextReport",
+                "description": "The unsent NIS2 or DORA report that is due first; null when none is counted."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "openFollowUpCount": {
             "type": "integer",
@@ -164614,6 +165542,13 @@
             ]
           }
         }
+      },
+      "LimitUnit": {
+        "type": "string",
+        "enum": [
+          "hours",
+          "months"
+        ]
       },
       "LinearAccessParameters": {
         "type": "object",
@@ -192444,6 +193379,59 @@
           "reachable"
         ]
       },
+      "ReadAssignment": {
+        "type": "object",
+        "description": "An audit request's assignment as it was read, null where nothing was set.",
+        "properties": {
+          "internalDueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReadAssurance": {
+        "type": "object",
+        "description": "What an engagement assures as it was read; what was not set is null or left out.",
+        "properties": {
+          "assuranceType": {
+            "$ref": "#/components/schemas/AssuranceType",
+            "description": "Left out for an engagement whose type was not stated."
+          },
+          "auditorFirm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frameworkPack": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkPackKey"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopeEntryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ReadPeopleSource": {
         "type": "object",
         "required": [
@@ -192923,6 +193911,14 @@
           "decision": {
             "$ref": "#/components/schemas/AccessDecision"
           },
+          "expectedDecidedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The account's `decidedAt` as the member read it, null when nobody had decided it. If someone decided it since,\nnothing is saved and the answer is `revision_changed`."
+          },
           "memberId": {
             "type": "string"
           },
@@ -193052,6 +194048,64 @@
           },
           "title": {
             "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordAuthorityReport": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedUpdatedAt",
+          "submittedAt"
+        ],
+        "properties": {
+          "delayReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The incident's `updatedAt` as the editor read it. The save is refused when the incident changed since."
+          },
+          "latestUpdateAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "DORA's intermediate report only: when its latest update was sent."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "submittedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the report was sent; null takes back a report recorded by mistake."
           },
           "workspaceId": {
             "type": "string"
@@ -198124,6 +199178,18 @@
           }
         }
       },
+      "ReportClockState": {
+        "type": "string",
+        "description": "Where a report stands against its deadline at the time of the response.",
+        "enum": [
+          "unstarted",
+          "pending",
+          "due_soon",
+          "past_deadline",
+          "sent_on_time",
+          "sent_late"
+        ]
+      },
       "ReportFile": {
         "type": "object",
         "description": "An original report file the server stored for a finding.",
@@ -198159,6 +199225,28 @@
           }
         }
       },
+      "ReportLimit": {
+        "type": "object",
+        "description": "One time limit a law sets for a report.",
+        "required": [
+          "from",
+          "amount",
+          "unit"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "from": {
+            "$ref": "#/components/schemas/ReportStart"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/LimitUnit"
+          }
+        }
+      },
       "ReportOutcome": {
         "type": "string",
         "enum": [
@@ -198166,6 +199254,18 @@
           "resolved",
           "still_open",
           "inconclusive"
+        ]
+      },
+      "ReportStart": {
+        "type": "string",
+        "description": "The moment a deadline counts from.",
+        "enum": [
+          "aware",
+          "classified",
+          "handled",
+          "incident_notification",
+          "initial_notification",
+          "intermediate_report"
         ]
       },
       "ReportedCoverage": {
@@ -198181,6 +199281,22 @@
         "enum": [
           "pass",
           "fail"
+        ]
+      },
+      "ReportingDecision": {
+        "type": "string",
+        "description": "Whether a law's reporting duty applies to an incident: a person's decision, never the\napplication's. No decision is a state of its own.",
+        "enum": [
+          "applies",
+          "not_applicable"
+        ]
+      },
+      "ReportingLaw": {
+        "type": "string",
+        "description": "A law whose reporting deadlines are counted on an incident.",
+        "enum": [
+          "nis2",
+          "dora"
         ]
       },
       "RepositoryOutOfScope": {
@@ -203754,6 +204870,16 @@
           "phases"
         ],
         "properties": {
+          "expectedPhases": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PhaseDates"
+            },
+            "description": "The dates of every phase as the member read them. If someone changed any since, the save is refused with\n`revision_changed`."
+          },
           "memberId": {
             "type": "string"
           },
@@ -207760,6 +208886,17 @@
                   "null"
                 ],
                 "description": "An omitted firm is cleared."
+              },
+              "expected": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ReadAssurance",
+                    "description": "The values as the member read them. If someone changed any since, the request is refused with\n`revision_changed`."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "frameworkPack": {
                 "oneOf": [
@@ -213982,6 +215119,14 @@
               "null"
             ]
           },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The provider's `updatedAt` as it was read, null when it was not set up. If someone saved it since, nothing is\nsaved and the answer is `revision_changed`."
+          },
           "links": {
             "type": "array",
             "items": {
@@ -214106,6 +215251,13 @@
           "team": {
             "type": "string"
           },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "users": {
             "type": "array",
             "items": {
@@ -214154,6 +215306,14 @@
           "readable": {
             "type": "boolean",
             "description": "False when the server could not open the saved secrets (another encryption secret)."
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last saved in the app; absent when the server's file sets it."
           },
           "users": {
             "type": "array",
@@ -216292,6 +217452,16 @@
               "state"
             ],
             "properties": {
+              "expectedNames": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "For a list: its names as they were read, empty when none were set. If someone changed them since, nothing\nis saved and the answer is `revision_changed`."
+              },
               "state": {
                 "type": "string",
                 "enum": [
@@ -216309,6 +217479,16 @@
               "state"
             ],
             "properties": {
+              "expectedNames": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The names as they were read, as for `operator`."
+              },
               "state": {
                 "type": "string",
                 "enum": [
@@ -216323,6 +217503,16 @@
               "state"
             ],
             "properties": {
+              "expectedNames": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "The names as they were read, as for `operator`."
+              },
               "state": {
                 "type": "string",
                 "enum": [
@@ -221032,6 +222222,14 @@
           "status"
         ],
         "properties": {
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The request's `updatedAt` as the member read it. If someone changed the request since, nothing is saved and the\nanswer is `revision_changed`."
+          },
           "memberId": {
             "type": "string"
           },
@@ -221128,6 +222326,14 @@
               "null"
             ]
           },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The request's `updatedAt` as the member read it. If someone changed the request since, nothing is saved and the\nanswer is `revision_changed`."
+          },
           "intakeDone": {
             "type": [
               "boolean",
@@ -221192,6 +222398,16 @@
           "reason"
         ],
         "properties": {
+          "expectedExportClasses": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RestrictedExportClass"
+            },
+            "description": "The restrictions as the member read them. If someone changed them since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "memberId": {
             "type": "string"
           },
@@ -221298,6 +222514,14 @@
               "null"
             ],
             "format": "int32"
+          },
+          "expectedUpdatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The cadences' `updatedAt` as the member read it, null when nobody had set any. If they changed since, nothing\nis saved and the answer is `revision_changed`."
           },
           "internalAuditIntervalMonths": {
             "type": [
@@ -223331,6 +224555,31 @@
           "other"
         ]
       },
+      "VendorAppList": {
+        "type": "object",
+        "required": [
+          "provider",
+          "state"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "state": {
+            "$ref": "#/components/schemas/VendorAppListState"
+          }
+        }
+      },
+      "VendorAppListState": {
+        "type": "string",
+        "description": "Whether a connected identity provider's app list could be read.",
+        "enum": [
+          "read",
+          "not_granted",
+          "failed",
+          "not_read_yet"
+        ]
+      },
       "VendorCatalogResponse": {
         "type": "object",
         "description": "API response for `GET /api/vendors/catalog`.",
@@ -224521,6 +225770,114 @@
           "in_use",
           "ended"
         ]
+      },
+      "VendorSuggestion": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "catalogVendorId",
+          "sources"
+        ],
+        "properties": {
+          "catalogVendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The starter catalog vendor it stands for; null for an app the catalog does not know."
+          },
+          "key": {
+            "type": "string",
+            "description": "Names the suggestion when it is dismissed, restored or added."
+          },
+          "name": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSuggestionSource"
+            },
+            "description": "Empty for a dismissed suggestion that no source names any more."
+          }
+        }
+      },
+      "VendorSuggestionReason": {
+        "type": "string",
+        "description": "How the organisation is seen to use a vendor.",
+        "enum": [
+          "connected",
+          "sign_in_app",
+          "sends_mail"
+        ]
+      },
+      "VendorSuggestionSource": {
+        "type": "object",
+        "required": [
+          "reason",
+          "provider",
+          "domain"
+        ],
+        "properties": {
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organisation's domain that sends the mail; null for the other reasons."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider",
+            "description": "The connector this was seen through."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/VendorSuggestionReason"
+          }
+        }
+      },
+      "VendorSuggestions": {
+        "type": "object",
+        "required": [
+          "access",
+          "suggestions",
+          "dismissed",
+          "appLists",
+          "unreadDomains"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "appLists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorAppList"
+            },
+            "description": "Each connected identity provider that can list the organisation's apps."
+          },
+          "dismissed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSuggestion"
+            },
+            "description": "Dismissed ones, by name. They are not suggested again unless someone restores them."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VendorSuggestion"
+            },
+            "description": "Waiting for a decision, by name."
+          },
+          "unreadDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Domains that send mail and whose SPF record was never read, by name."
+          }
+        }
       },
       "VendorView": {
         "type": "string",
@@ -227146,6 +228503,7 @@
           "vulnerability",
           "change_record",
           "security_incident",
+          "incident_report",
           "incident_follow_up",
           "policy_acknowledgements_overdue",
           "policy_acknowledgement_renewal",
@@ -227219,6 +228577,16 @@
           "hidden"
         ],
         "properties": {
+          "expectedHidden": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The hidden areas as they were read. If someone changed them since, nothing is saved and the answer is\n`revision_changed`."
+          },
           "hidden": {
             "type": "array",
             "items": {

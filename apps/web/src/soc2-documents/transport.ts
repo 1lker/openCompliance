@@ -25,8 +25,8 @@ const documentsPath = "/api/soc2-documents";
 export const KINDS = ["system_description", "management_assertion", "bridge_letter"] as const satisfies readonly Soc2DocumentKind[];
 const REPORT_TYPES = ["type1", "type2"] as const satisfies readonly Soc2ReportType[];
 const STATES = ["draft", "approved", "signed"] as const satisfies readonly Soc2Summary["state"][];
-const DATE_DETAILS = ["asOf", "periodFrom", "periodThrough", "reportDate", "bridgeThrough"] as const satisfies readonly (keyof Soc2Details)[];
-const TEXT_DETAILS = ["companyName", "auditorFirm", "signatoryName", "signatoryTitle"] as const satisfies readonly (keyof Soc2Details)[];
+export const DATE_DETAILS = ["asOf", "periodFrom", "periodThrough", "reportDate", "bridgeThrough"] as const satisfies readonly (keyof Soc2Details)[];
+export const TEXT_DETAILS = ["companyName", "auditorFirm", "signatoryName", "signatoryTitle"] as const satisfies readonly (keyof Soc2Details)[];
 const MISSING_DETAILS = [
   "companyName", "auditorFirm", "asOf", "periodFrom", "periodThrough", "reportDate", "bridgeThrough", "signatoryName",
   "signatoryTitle",

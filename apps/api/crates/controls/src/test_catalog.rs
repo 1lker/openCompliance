@@ -801,6 +801,9 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
         crate::jira::RULE,
         crate::jira::RULE_V1,
         crate::jira::ACCESS_RULE,
+    ]);
+    rules.extend(crate::jira::LEGACY_PERMISSION_RULES);
+    rules.extend([
         crate::linear::RULE,
         crate::linear::RULE_V2,
         crate::linear::RULE_V1,
@@ -845,6 +848,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend([sophos_central::RULE]);
     rules.extend(people_joins::RULES);
     rules.extend(snowflake::RULES);
+    rules.extend(snowflake::LEGACY_PERMISSION_RULES);
     rules.extend(tenable_vm::rules::RULES);
     rules.extend(qualys_vmdr::rules::RULES);
     rules.into_iter()

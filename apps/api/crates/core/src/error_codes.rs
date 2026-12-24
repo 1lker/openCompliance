@@ -211,6 +211,7 @@ define_error_codes! {
     DuplicateControl => "duplicate_control",
     DuplicateCsvHeader => "duplicate_csv_header",
     DuplicateExternalKey => "duplicate_external_key",
+    EarlierReportRequired => "earlier_report_required",
     EffectiveDateBeforeScheduledRevision => "effective_date_before_scheduled_revision",
     EffectivenessReviewRequired => "effectiveness_review_required",
     EmergencyApprovalRequired => "emergency_approval_required",

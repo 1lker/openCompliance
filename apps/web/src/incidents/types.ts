@@ -94,6 +94,30 @@ export type ExerciseScheduleState = Schemas["ExerciseScheduleState"];
 const EXERCISE_SCHEDULE_STATES = ["not_scheduled", "never_held", "on_track", "due_soon", "overdue"] as const satisfies readonly ExerciseScheduleState[];
 export type UpsertExerciseInput = Omit<Schemas["UpsertExercise"], WriteEnvelopeKeys | "expectedUpdatedAt">;
 
+export type ReportingLaw = Schemas["ReportingLaw"];
+export const REPORTING_LAWS = ["nis2", "dora"] as const satisfies readonly ReportingLaw[];
+export type ReportingDecision = Schemas["ReportingDecision"];
+export const REPORTING_DECISIONS = ["applies", "not_applicable"] as const satisfies readonly ReportingDecision[];
+export type AuthorityReportKind = Schemas["AuthorityReport"];
+export const AUTHORITY_REPORTS = [
+  "early_warning", "incident_notification", "progress_report", "initial_notification", "intermediate_report",
+  "final_report",
+] as const satisfies readonly AuthorityReportKind[];
+export type ReportClockState = Schemas["ReportClockState"];
+const REPORT_CLOCK_STATES = [
+  "unstarted", "pending", "due_soon", "past_deadline", "sent_on_time", "sent_late",
+] as const satisfies readonly ReportClockState[];
+export type ReportLimit = Schemas["ReportLimit"];
+const REPORT_STARTS = [
+  "aware", "classified", "handled", "incident_notification", "initial_notification", "intermediate_report",
+] as const satisfies readonly ReportLimit["from"][];
+const LIMIT_UNITS = ["hours", "months"] as const satisfies readonly ReportLimit["unit"][];
+export type IncidentAuthorityReport = Schemas["IncidentAuthorityReport"];
+export type IncidentReportingDuty = Schemas["IncidentReportingDuty"];
+export type IncidentNextReport = Schemas["IncidentNextReport"];
+export type DecideReportingDutyInput = Omit<Schemas["DecideReportingDuty"], WriteEnvelopeKeys | "expectedUpdatedAt">;
+export type RecordAuthorityReportInput = Omit<Schemas["RecordAuthorityReport"], WriteEnvelopeKeys | "expectedUpdatedAt">;
+
 export type PersonRef = Schemas["PersonRef"];
 export type SeverityTierSetting = Schemas["SeverityTierSetting"];
 export type ChecklistStep = Schemas["ChecklistStep"];
@@ -364,6 +388,68 @@ export function decodeBreachSummary(value: unknown): IncidentBreachSummary | nul
   };
 }
 
+function decodeNextReport(value: unknown): IncidentNextReport | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value)) throw new Error("Invalid next report payload");
+  return {
+    law: asOneOf(value.law, REPORTING_LAWS, "law"),
+    report: asOneOf(value.report, AUTHORITY_REPORTS, "report"),
+    dueAt: asTimestamp(value.dueAt, "report dueAt"),
+    clockState: asOneOf(value.clockState, REPORT_CLOCK_STATES, "report clockState"),
+  };
+}
+
+function decodeReportLimit(value: unknown): ReportLimit {
+  if (!isRecord(value)) throw new Error("Invalid report limit");
+  return {
+    from: asOneOf(value.from, REPORT_STARTS, "limit from"),
+    amount: asCount(value.amount, "limit amount"),
+    unit: asOneOf(value.unit, LIMIT_UNITS, "limit unit"),
+  };
+}
+
+function decodeAuthorityReport(value: unknown): IncidentAuthorityReport {
+  if (!isRecord(value) || !Array.isArray(value.limits) || !Array.isArray(value.lapsedLimits)) throw new Error("Invalid authority report payload");
+  return {
+    report: asOneOf(value.report, AUTHORITY_REPORTS, "report"),
+    citation: asNonEmptyString(value.citation, "report citation"),
+    limits: value.limits.map(decodeReportLimit),
+    lapsedLimits: value.lapsedLimits.map(decodeReportLimit),
+    dueAt: asOptionalTimestamp(value.dueAt, "report dueAt"),
+    clockState: asOneOf(value.clockState, REPORT_CLOCK_STATES, "report clockState"),
+    submittedAt: asOptionalTimestamp(value.submittedAt, "report submittedAt"),
+    latestUpdateAt: asOptionalTimestamp(value.latestUpdateAt, "report latestUpdateAt"),
+    reference: asOptionalString(value.reference, "report reference"),
+    delayReason: asOptionalString(value.delayReason, "report delayReason"),
+    recordedBy: decodeOptionalPerson(value.recordedBy, "report recordedBy"),
+  };
+}
+
+function decodeReportingDuties(value: unknown): IncidentReportingDuty[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new Error("Invalid reporting payload");
+  return value.map((duty) => {
+    if (!isRecord(duty) || !Array.isArray(duty.reports)) throw new Error("Invalid reporting duty payload");
+    return {
+      law: asOneOf(duty.law, REPORTING_LAWS, "law"),
+      act: asNonEmptyString(duty.act, "act"),
+      sourceUrl: asNonEmptyString(duty.sourceUrl, "sourceUrl"),
+      decision: asOptionalOneOf(duty.decision, REPORTING_DECISIONS, "reporting decision"),
+      needsDecision: asBoolean(duty.needsDecision, "needsDecision"),
+      reason: asOptionalString(duty.reason, "reporting reason"),
+      awareAt: asOptionalTimestamp(duty.awareAt, "reporting awareAt"),
+      classifiedAt: asOptionalTimestamp(duty.classifiedAt, "classifiedAt"),
+      trustService: asBoolean(duty.trustService, "trustService"),
+      handledAt: asOptionalTimestamp(duty.handledAt, "handledAt"),
+      decidedBy: decodeOptionalPerson(duty.decidedBy, "decidedBy"),
+      decidedAt: asOptionalTimestamp(duty.decidedAt, "decidedAt"),
+      delayReasonRequired: asBoolean(duty.delayReasonRequired, "delayReasonRequired"),
+      restrictedFieldsRedacted: asBoolean(duty.restrictedFieldsRedacted, "restrictedFieldsRedacted"),
+      reports: duty.reports.map(decodeAuthorityReport),
+    };
+  });
+}
+
 export function decodeIncidentSummary(value: unknown): IncidentSummary {
   if (!isRecord(value)) throw new Error("Invalid incident summary payload");
   const ownerMemberId = asNonEmptyString(value.ownerMemberId, "ownerMemberId");
@@ -393,6 +479,7 @@ export function decodeIncidentSummary(value: unknown): IncidentSummary {
     openFollowUpCount: asCount(value.openFollowUpCount, "openFollowUpCount"),
     engagementCount: asCount(value.engagementCount, "engagementCount"),
     breach: decodeBreachSummary(value.breach),
+    nextReport: decodeNextReport(value.nextReport),
     exerciseType: asOptionalOneOf(value.exerciseType, EXERCISE_TYPES, "exerciseType"),
     exerciseApproved: value.exerciseApproved === true,
     createdAt: asTimestamp(value.createdAt, "createdAt"),
@@ -530,6 +617,7 @@ export function decodeIncidentDetail(value: unknown): IncidentDetail {
       };
     }),
     breachAssessment: decodeBreachAssessment(value.breachAssessment),
+    reporting: decodeReportingDuties(value.reporting),
     exercise: decodeExerciseRecord(value.exercise),
     timeline: value.timeline.map(decodeTimelineEntry),
     timelineNextBefore: asOptionalString(value.timelineNextBefore, "timelineNextBefore"),

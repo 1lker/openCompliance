@@ -396,6 +396,7 @@ export default function TrainingDrawer({
       <FormSection title={t("panelSections.material")}>
       <RadioList
         label={t("trainingDrawer.material")}
+        isLabelHidden
         value={materialKind}
         isDisabled={busy}
         onChange={(value) => setMaterialKind(MATERIAL_KINDS.find((kind) => kind === value) ?? "video")}

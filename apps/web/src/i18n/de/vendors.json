@@ -712,5 +712,35 @@
       "security_txt_lost": "security.txt nicht mehr erfüllt",
       "security_page_gone": "Sicherheitsseite nicht gefunden"
     }
+  },
+  "suggestions": {
+    "tab": "Vorgeschlagen",
+    "list": "Vorgeschlagene Anbieter",
+    "add": "Hinzufügen",
+    "addName": "{{name}} hinzufügen",
+    "dismiss": "Verwerfen",
+    "dismissName": "{{name}} verwerfen",
+    "restore": "Wiederherstellen",
+    "restoreName": "{{name}} wiederherstellen",
+    "connected": "Verbunden",
+    "signInApp": "In den Apps von {{provider}}",
+    "sendsMail": "Sendet E-Mails für {{domain}}",
+    "dismissDone": "{{name}} verworfen",
+    "restoreDone": "{{name}} wiederhergestellt",
+    "dismissFailed": "{{name}} konnte nicht verworfen werden",
+    "restoreFailed": "{{name}} konnte nicht wiederhergestellt werden",
+    "dismissedCount": "{{number}} verworfen",
+    "dismissedList": "Verworfene Anbieter",
+    "loading": "Vorgeschlagene Anbieter werden geladen",
+    "loadFailed": "Vorgeschlagene Anbieter konnten nicht geladen werden",
+    "empty": "Keine Anbieter vorzuschlagen",
+    "emptyHint": "Vorschläge stammen aus verbundenen Diensten, aus Diensten, die E-Mails für Ihre Domains senden, und aus den Apps Ihres Identitätsanbieters.",
+    "allowGuide": "So erlauben Sie es",
+    "unreadDomains": "Der SPF-Eintrag von {{domains}} wurde noch nicht gelesen. Dienste, die dafür E-Mails senden, werden daher nicht vorgeschlagen.",
+    "appList": {
+      "not_granted": "{{provider}} kann anhand seiner App-Liste weitere Anbieter vorschlagen. Dafür ist eine weitere Leseberechtigung nötig, die für nichts anderes verwendet wird.",
+      "failed": "Die Apps in {{provider}} konnten beim letzten Lauf nicht gelesen werden. Der nächste Lauf versucht es erneut.",
+      "not_read_yet": "Der nächste Lauf von {{provider}} liest die App-Liste."
+    }
   }
 }

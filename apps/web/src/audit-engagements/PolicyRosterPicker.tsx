@@ -505,10 +505,10 @@ export default function PolicyRosterPicker({
       aria-labelledby={embedded ? undefined : "engagement-policy-roster-picker-heading"}
     >
       {embedded ? (
-        <InlineRow justify="between">
+        <TightStack>
           <Text as="p" color="secondary">{auditT("policiesPickedAbovePinVersionsInForceForThese")}</Text>
           {toggleButton}
-        </InlineRow>
+        </TightStack>
       ) : (
         <TightStack>
           <InlineRow justify="between">

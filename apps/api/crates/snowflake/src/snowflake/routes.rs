@@ -15,10 +15,7 @@ use utoipa::ToSchema;
 
 use super::{
     Config, Failure, Trigger,
-    model::{
-        PRIVILEGE_WAREHOUSE_USAGE, ROLE_GOVERNANCE_VIEWER, ROLE_OBJECT_VIEWER,
-        ROLE_SECURITY_VIEWER, SourceError,
-    },
+    model::{PRIVILEGE_WAREHOUSE_USAGE, ROLE_SECURITY_VIEWER, SourceError},
     rules::{
         self, AdminHolder, EvaluatedUser, LEAVER_GRACE_DAYS, MAX_ROSTER_AGE_DAYS, Outcome, Receipt,
         RuleSettings,
@@ -40,19 +37,11 @@ use crate::{
 /// Static non-secret display hint; never exposes host paths, private keys, or JWTs.
 pub(crate) const CREDENTIAL_SOURCE_HINT: &str = "Snowflake RSA key-pair PEM file (KEYPAIR_JWT)";
 
-/// Narrowest read-only Snowflake database roles and warehouse privilege with their exact reasons.
-pub(crate) const PERMISSION_PURPOSES: [(&str, &str); 4] = [
+/// Narrowest read-only Snowflake database role and warehouse privilege with their exact reasons.
+pub(crate) const PERMISSION_PURPOSES: [(&str, &str); 2] = [
     (
         ROLE_SECURITY_VIEWER,
         "Read SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS, and LOGIN_HISTORY to verify MFA, disabled state, roles, and last login.",
-    ),
-    (
-        ROLE_GOVERNANCE_VIEWER,
-        "Verify Snowflake governance viewer role membership alongside ACCOUNT_USAGE security views without touching customer tables.",
-    ),
-    (
-        ROLE_OBJECT_VIEWER,
-        "Verify Snowflake object metadata viewer role membership without granting SELECT on customer tables.",
     ),
     (
         PRIVILEGE_WAREHOUSE_USAGE,
@@ -62,10 +51,8 @@ pub(crate) const PERMISSION_PURPOSES: [(&str, &str); 4] = [
 
 /// Setup text listing each required Snowflake role and privilege with its reason.
 pub(crate) const SETUP_GUIDE_TEXT: &str = "Create a custom read-only Snowflake role (e.g. OPEN_COMPLIANCE_READER) with an RSA key-pair service user (`TYPE = SERVICE`) and grant ONLY: \
-1) `SNOWFLAKE.SECURITY_VIEWER` (read ACCOUNT_USAGE.USERS, GRANTS_TO_USERS, LOGIN_HISTORY for MFA, disabled state, last login, and role grants), \
-2) `SNOWFLAKE.GOVERNANCE_VIEWER` (read governance metadata views without customer table access), \
-3) `SNOWFLAKE.OBJECT_VIEWER` (read account object metadata views without customer table access), and \
-4) `USAGE ON WAREHOUSE <warehouse>` (execute SQL API metadata queries). Do not grant table SELECT or ACCOUNTADMIN.";
+1) `SNOWFLAKE.SECURITY_VIEWER` (read ACCOUNT_USAGE.USERS, GRANTS_TO_USERS, LOGIN_HISTORY for MFA, disabled state, last login, and role grants) and \
+2) `USAGE ON WAREHOUSE <warehouse>` (execute SQL API metadata queries). Do not grant table SELECT or ACCOUNTADMIN.";
 
 /// Activity event recorded when an operator configures the Snowflake schedule.
 pub const SCHEDULE_CONFIGURED: &str = "snowflake_schedule_configured";
@@ -391,22 +378,13 @@ async fn read_connection(
             perm.granted = c.role_check.security_viewer;
         }
         if let Some(perm) = permissions.get_mut(1) {
-            perm.granted = c.role_check.governance_viewer;
-        }
-        if let Some(perm) = permissions.get_mut(2) {
-            perm.granted = c.role_check.object_viewer;
-        }
-        if let Some(perm) = permissions.get_mut(3) {
             perm.granted = if c
                 .missing_roles
                 .iter()
                 .any(|r| r == PRIVILEGE_WAREHOUSE_USAGE)
             {
                 Some(false)
-            } else if c.role_check.security_viewer.is_some()
-                || c.role_check.governance_viewer.is_some()
-                || c.role_check.object_viewer.is_some()
-            {
+            } else if c.role_check.security_viewer.is_some() {
                 Some(true)
             } else {
                 None

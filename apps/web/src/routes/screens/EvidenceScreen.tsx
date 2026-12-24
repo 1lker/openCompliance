@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import ExceptionList from "../../check-exceptions/ExceptionList";
@@ -9,6 +10,7 @@ import EvidenceRegister from "../../evidence-register/EvidenceRegister";
 import EvidenceWorkspace from "../../evidence/EvidenceWorkspace";
 import FocusedCheckException from "../../evidence/FocusedCheckException";
 import ReviewerSharedEvidence from "../../evidence/ReviewerSharedEvidence";
+import { useSharedChecks } from "../../evidence/useSharedChecks";
 import { parseExceptionTarget } from "../../evidence/exceptionRoute";
 import {
   evidencePageSearch,
@@ -32,6 +34,33 @@ export default function EvidenceScreen() {
   const { t } = useTranslation("evidence-connectors");
   const session = useWorkspaceRoute();
   const { access, sessionKey, search, verifyingNavigation, onNavigateSearch, onAccessChange } = session;
+  const evidenceRoute = parseEvidenceRoute(search);
+  const filters: EvidenceFilters = {
+    q: evidenceRoute.q,
+    result: evidenceRoute.result,
+    provider: evidenceRoute.provider,
+    repository: evidenceRoute.repository,
+    latest: evidenceRoute.latest,
+  };
+  const currentPageKey = pageKey(evidenceRoute);
+  const loadedPageKey = session.state.kind === "ready" ? session.state.evidence.pageKey : undefined;
+  const waitingForClearedFilters = loadedPageKey !== undefined && loadedPageKey !== currentPageKey;
+  const requestedCheckId = new URLSearchParams(search).get("check")?.trim() || undefined;
+
+  // Once a reviewer's own checks were on the screen, a search that finds none of them stays in that list.
+  const [ownChecksSession, setOwnChecksSession] = useState<string | undefined>();
+  if (access?.role === "reviewer" && session.checks.length > 0 && ownChecksSession !== sessionKey) setOwnChecksSession(sessionKey);
+  // A filtered link reads only checks given to the reviewer directly. Checks their audits share are not among them, so
+  // on arrival the shared checks are read too, instead of saying that none match.
+  const arrivedByFilteredLink = access?.role === "reviewer"
+    && ownChecksSession !== sessionKey
+    && session.state.kind === "ready"
+    && session.checks.length === 0
+    && !requestedCheckId
+    && !session.unavailable
+    && (hasActiveEvidenceFilters(filters) || evidenceRoute.cursor !== null || waitingForClearedFilters);
+  const { query: sharedChecks } = useSharedChecks(access, arrivedByFilteredLink);
+
   // A member whose work is only what is assigned to them reads the checks their tasks name, and no documents.
   const readsDocuments = access?.role === "operator" && reachesSection(access, "evidenceDocuments");
   const documentsAvailable = readsDocuments && access.workspaceId !== "demo";
@@ -65,17 +94,6 @@ export default function EvidenceScreen() {
         tabs={checksTabs} onAccessChange={onAccessChange} />
     );
   }
-  const evidenceRoute = parseEvidenceRoute(search);
-  const filters: EvidenceFilters = {
-    q: evidenceRoute.q,
-    result: evidenceRoute.result,
-    provider: evidenceRoute.provider,
-    repository: evidenceRoute.repository,
-    latest: evidenceRoute.latest,
-  };
-  const currentPageKey = pageKey(evidenceRoute);
-  const loadedPageKey = session.state.kind === "ready" ? session.state.evidence.pageKey : undefined;
-  const waitingForClearedFilters = loadedPageKey !== undefined && loadedPageKey !== currentPageKey;
   const hasLegacyChecksView = Boolean(
     session.checks.length > 0
     || session.selected
@@ -97,7 +115,6 @@ export default function EvidenceScreen() {
   // widening `/api/check-summaries` or bypassing pinned revisions and redaction boundaries.
   // Legacy check-grant reviewers already have checks in `session.checks` and keep the legacy
   // check workspace and its Check not found detail.
-  const requestedCheckId = new URLSearchParams(search).get("check")?.trim() || undefined;
   if (engagementScopedReviewer) {
     return (
       <ReviewerSharedEvidence
@@ -113,7 +130,7 @@ export default function EvidenceScreen() {
   }
 
   if (hasLegacyChecksView || session.unavailable) {
-    return (
+    const checksView = (
       <EvidenceWorkspace
         checks={session.checks}
         resultCounts={session.state.kind === "ready" ? session.state.evidence.resultCounts : undefined}
@@ -160,6 +177,19 @@ export default function EvidenceScreen() {
           evidencePageSearch(null, nextFilters),
           { replace: options?.replace, settled: true },
         )}
+      />
+    );
+    // An audit that could not be read is said on the shared list, so nothing shared only counts when every audit was.
+    const nothingShared = sharedChecks.data?.items.length === 0 && sharedChecks.data.failedCount === 0;
+    if (!arrivedByFilteredLink || nothingShared) return checksView;
+    if (sharedChecks.isPending) return <WorkspacePending view="evidence" />;
+    return (
+      <ReviewerSharedEvidence
+        key={sessionKey}
+        access={access}
+        requestedResult={evidenceRoute.result}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange}
       />
     );
   }

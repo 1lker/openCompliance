@@ -7,7 +7,8 @@ use utoipa::ToSchema;
 use super::exercise::{
     ExerciseRecord, ExerciseScheduleSetting, ExerciseScheduleStatus, ExerciseType,
 };
-use crate::data_subject_requests::types::stated;
+use super::reporting::types::{IncidentNextReport, IncidentReportingDuty};
+use crate::validation::stated;
 use crate::{
     access::Member,
     evidence_documents::{Classification, NamesDocuments},
@@ -175,8 +176,8 @@ pub enum IncidentSort {
     SeverityDesc,
     /// Low first, then medium, high and critical, then newest first.
     SeverityAsc,
-    /// Breaches whose 72-hour notification clock still runs (not yet notified and notification not
-    /// ruled out), earliest deadline first; then every other incident, newest first.
+    /// Incidents with a notification or report still to be sent (GDPR, NIS2 or DORA), earliest
+    /// deadline first; then every other incident, newest first.
     DeadlineAsc,
 }
 
@@ -627,6 +628,9 @@ pub struct IncidentSummary {
     pub engagement_count: i64,
     #[schema(required = true)]
     pub breach: Option<IncidentBreachSummary>,
+    /// The unsent NIS2 or DORA report that is due first; null when none is counted.
+    #[schema(required = true)]
+    pub next_report: Option<IncidentNextReport>,
     /// The type of an exercise that has its exercise record; null otherwise.
     #[schema(required = true)]
     pub exercise_type: Option<ExerciseType>,
@@ -688,6 +692,11 @@ pub struct IncidentDetail {
     pub engagements: Vec<IncidentEngagementPin>,
     #[schema(required = true)]
     pub breach_assessment: Option<BreachAssessment>,
+    /// The unsent NIS2 or DORA report that is due first; null when none is counted.
+    #[schema(required = true)]
+    pub next_report: Option<IncidentNextReport>,
+    /// The reporting duties of NIS2 and DORA, each with a person's decision and its deadlines.
+    pub reporting: Vec<IncidentReportingDuty>,
     /// The exercise record of an incident marked as an exercise, once it is added.
     #[schema(required = true)]
     pub exercise: Option<ExerciseRecord>,
@@ -716,6 +725,9 @@ impl NamesPeople for IncidentDetail {
         }
         if let Some(breach) = &mut self.breach_assessment {
             people.extend(breach.people());
+        }
+        for duty in &mut self.reporting {
+            people.extend(duty.people());
         }
         if let Some(exercise) = &mut self.exercise {
             people.extend(exercise.people());

@@ -48,7 +48,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
     {
       key: "title",
       header: t("objective"),
-      width: proportional(2.6, { minWidth: 0 }),
+      width: proportional(2.4, { minWidth: 0 }),
       renderCell: (obj) => (
         <ItemLines
           lead={canManageObjectives ? (
@@ -82,7 +82,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
     {
       key: "targetOn",
       header: t("targetDate"),
-      width: proportional(1.0, { minWidth: 0 }),
+      width: proportional(1.2, { minWidth: 0 }),
       renderCell: (obj) => obj.overdue ? <DueText date={obj.targetOn} state="overdue" /> : <DateText value={obj.targetOn} />,
     },
     {

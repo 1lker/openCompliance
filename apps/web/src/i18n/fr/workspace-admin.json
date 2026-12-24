@@ -9,6 +9,7 @@
     "saved": "Sites autorisés enregistrés",
     "failed": "Impossible de charger les sites autorisés.",
     "retry": "Réessayer",
+    "changed": "Une autre personne a modifié cette liste, donc rien n’a été enregistré. Ces sites sont autorisés actuellement. Pour tous les bloquer, videz la liste et enregistrez à nouveau.",
     "saveFailed": "Impossible d’enregistrer les sites. Réessayez.",
     "origins": "Origines HTTPS autorisées",
     "hint": "Saisissez jusqu’à 16 origines, une par ligne, par exemple https://portal.example.org. Retirer un site met fin à ses sessions intégrées. Laissez vide pour bloquer tous les sites.",
@@ -1055,9 +1056,9 @@
     "serviceUser": "Utilisateur de service",
     "role": "Rôle",
     "warehouse": "Entrepôt",
-    "snowflakeSetup": "Créez un utilisateur de service avec un rôle en lecture seule disposant des trois rôles de base de données SNOWFLAKE ci-dessous et du droit USAGE sur un entrepôt. N’accordez jamais ACCOUNTADMIN, MODIFY ou OPERATE sur l’entrepôt, ni SELECT sur une table.",
+    "snowflakeSetup": "Créez un utilisateur de service avec un rôle en lecture seule disposant du rôle de base de données SNOWFLAKE ci-dessous et du droit USAGE sur un entrepôt. N’accordez jamais ACCOUNTADMIN, MODIFY ou OPERATE sur l’entrepôt, ni SELECT sur une table.",
     "snowflakeAccess": "Droits requis pour le rôle de l’utilisateur de service et présence de chacun à la dernière exécution. Seules les vues d’utilisation du compte sont lues, jamais vos tables.",
-    "snowflakeRefused": "Les deux tests indiquent des preuves insuffisantes tant que le rôle de l’utilisateur de service n’a pas tous les rôles de base de données indiqués dans Accès.",
+    "snowflakeRefused": "Les deux tests indiquent des preuves insuffisantes tant que le rôle de l’utilisateur de service n’a pas le rôle de base de données indiqué dans Accès.",
     "snowflakeRequired": "Les vérifications de protection et de départ Snowflake nécessitent qu’un administrateur connecte un compte Snowflake avec un utilisateur de service en lecture seule et une paire de clés.",
     "privateKey": "Impossible de lire le fichier de clé privée",
     "privateKeyHint": "Aucune donnée lue. Vérifiez que le fichier de clé privée sur le serveur est un fichier PEM lisible, puis relancez l’exécution.",
@@ -1480,14 +1481,6 @@
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "Lire SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS et LOGIN_HISTORY pour vérifier la MFA, la désactivation, les rôles et la dernière connexion."
     },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Vérifier l’attribution du rôle de consultation de la gouvernance Snowflake et les vues de sécurité ACCOUNT_USAGE sans accéder aux tables clients."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Vérifier l’attribution du rôle de consultation des métadonnées d’objets Snowflake sans accorder SELECT sur les tables des clients."
-    },
     "snowflakeUsage": {
       "label": "USAGE sur l’entrepôt",
       "purpose": "Exécuter les instructions ACCOUNT_USAGE en lecture seule via l’API SQL sur l’entrepôt Snowflake configuré sans lire les tables clients."
@@ -1717,6 +1710,7 @@
       "vulnerability": "Vulnérabilité",
       "change_record": "Fiche de changement",
       "security_incident": "Incident de sécurité",
+      "incident_report": "Rapport à une autorité",
       "incident_follow_up": "Suivi d’incident",
       "policy_acknowledgements_overdue": "Accusés de lecture en retard",
       "policy_acknowledgement_renewal": "Renouvellement de l’accusé de lecture",
@@ -2042,7 +2036,6 @@
     "addressHint": "Streamable HTTP. Chaque appel d’outil est consigné dans le journal d’activité.",
     "addressLabel": "adresse du serveur",
     "connect": "Connecter un assistant",
-    "turnHint": "Activez-le pour permettre aux membres de connecter Claude ou Cursor à cet espace de travail avec leur propre accès.",
     "adminHint": "Un administrateur de cet espace de travail peut activer cet accès.",
     "accessOff": "L’accès à l’assistant IA est désactivé",
     "authorization": {

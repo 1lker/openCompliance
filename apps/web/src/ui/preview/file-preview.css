@@ -94,6 +94,11 @@
   .oc-file-preview-stage-action {
     opacity: 1;
   }
+
+  /* The button is always there, so a short file ends above it instead of under it. */
+  .oc-file-preview-stage[data-opens] .oc-file-preview-stage-content {
+    padding-block-end: calc(2.75rem + var(--spacing-2));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4326,7 +4326,12 @@ fn backupdr_plan_coverage_and_jobs(
             oldest_succeeded_backup_time: None,
         };
         let outcome = backupdr_plan_coverage_outcome(&inputs, settings, now);
-        return finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
+        let mut eval = finalize_judged(outcome, observed_any, &gaps, facts, settings, &inputs);
+        if gaps.is_empty() && snapshot.backup_plans.items.is_empty() {
+            // Both listings finished empty: the project does not use the service, which is no missing read.
+            eval.evaluation.coverage = eval.evaluation.coverage.and(true, CoverageReason::NotInUse);
+        }
+        return eval;
     }
 
     let plans_by_name: BTreeMap<String, &Value> = listed(&snapshot.backup_plans)

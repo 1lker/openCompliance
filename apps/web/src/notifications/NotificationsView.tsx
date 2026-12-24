@@ -566,6 +566,7 @@ function DeliveryLog({
         {search.input}
         <FilterSelector
           label={t("notifications.status")}
+          isLabelHidden
           options={[
             { value: ALL_STATUSES, label: t("notifications.allMessages") },
             ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),

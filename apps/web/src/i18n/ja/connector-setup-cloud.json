@@ -86,7 +86,7 @@
     "keyPair": "お使いのコンピューターでキーペアを作成します。最後の行は公開鍵を 1 行で表示します。",
     "access": "ACCOUNTADMIN ロールを持つユーザーで Snowsight にサインインします。",
     "openSnowsight": "Snowsight を開く",
-    "runSql": "COMPUTE_WHを自社のウェアハウスに、PUBLIC_KEYを表示された公開鍵に置き換えて、このSQLを実行します。もう一度実行すると、新しい鍵が設定されます。SECURITY_VIEWERで3つのビューを読み取れます。Open ComplianceはGOVERNANCE_VIEWERとOBJECT_VIEWERが付与されているかどうかもチェックします。",
+    "runSql": "COMPUTE_WHを自社のウェアハウスに、PUBLIC_KEYを表示された公開鍵に置き換えて、このSQLを実行します。もう一度実行すると、新しい鍵が設定されます。SECURITY_VIEWERで3つのビューを読み取れます。",
     "account": "Snowsightでアカウントセレクターを開き、View account detailsを選びます。myorg-myaccountのようなアカウント識別子をコピーします。",
     "connect": "「Snowflakeに接続」を選びます。アカウント識別子、ユーザー OPEN_COMPLIANCE_SVC、ロール OPEN_COMPLIANCE_READER、ウェアハウスを入力し、秘密鍵として open-compliance-snowflake.p8 を選んで保存します。その後、両方の鍵ファイルを削除します。"
   }

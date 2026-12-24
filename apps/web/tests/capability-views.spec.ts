@@ -13,6 +13,7 @@ import {
   DPIA_APPROVAL_REQUIRES, lacksViewCapability, MANAGE_ACCESS_REVIEWS_REQUIRES, MANAGE_CONTROL_REQUIRES, meets, reachesSection,
   READ_VENDOR_CATALOG_REQUIRES, sectionRequirements, viewRequirements,
 } from "../src/workspace-session/capabilities";
+import { controlHealth } from "./support/controlHealth";
 import { person } from "./support/people";
 
 type OpenApi = { paths: Record<string, Record<string, Record<string, unknown>>> };
@@ -363,6 +364,9 @@ test("a control owner changes only their own controls and sees no workspace admi
   await signedInAs(page, controlOwner);
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
     route.fulfill({ json: { access: controlOwner, controls: [ownControl, otherControl], nextBefore: null } }));
+  const noFindings = {
+    passingCount: 0, failingCount: 0, exceptedCount: 0, insufficientEvidenceCount: 0, notAssessedCount: 0, hasPassingEvidence: false,
+  };
   const schedule = { intervalMonths: null, dueOn: "2027-02-12", state: null, revision: 1, intervalMonthsMax: 1200 };
   for (const control of [ownControl, otherControl]) {
     await page.route(`**/api/controls/${control.id}/revisions*`, (route) =>
@@ -383,7 +387,21 @@ test("a control owner changes only their own controls and sees no workspace admi
       route.fulfill({ json: { access: controlOwner, evidence: [], configuredAccountId: null, nextBefore: null } }));
     await page.route(`**/api/controls/${control.id}/document-pins*`, (route) =>
       route.fulfill({ json: { access: controlOwner, pins: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/tests`, (route) =>
+      route.fulfill({ json: { access: controlOwner, tests: [], testsWithoutResult: 0, health: controlHealth("never_provided") } }));
+    await page.route(`**/api/controls/${control.id}/policies*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, links: [], nextBefore: null } }));
+    await page.route(`**/api/controls/${control.id}/prowler-findings*`, (route) =>
+      route.fulfill({ json: { access: controlOwner, controlId: control.id, catalogRuleIds: [], summary: noFindings, scopeAssessments: [], findings: [], nextAfter: null } }));
+    await page.route(`**/api/comments?recordKind=control&recordId=${control.id}`, (route) =>
+      route.fulfill({ json: {
+        access: controlOwner, record: { kind: "control", id: control.id, title: control.title, controlId: control.id },
+        total: 0, openThreads: 0, threads: [], nextBefore: null, mentionable: [], canComment: true, fileLimits: null,
+      } }));
   }
+  await page.route("**/api/comments/open-threads*", (route) =>
+    route.fulfill({ json: { access: controlOwner, recordKind: "control", records: [] } }));
+  await page.route("**/api/workspace/brand", (route) => route.fulfill({ json: { website: null, logo: null } }));
 
   await page.goto("/?view=controls");
   await expect(page.getByRole("link", { name: otherControl.title })).toBeVisible();

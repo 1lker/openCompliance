@@ -5,9 +5,9 @@ import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -27,11 +27,11 @@ import {
   Facts,
   InlineFacts,
   InlineRow,
+  ListRow,
   Page,
   PageFailure,
   RecordPages,
   Rows,
-  TableRowButton,
   TightStack,
 } from "../ui/layout";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -376,6 +376,9 @@ export default function AssignedPolicies({
   }
   if (screen.kind === "list") {
     // The list holds one page; acknowledge-all reads every assignment still to acknowledge when it opens.
+    // It is off only when the one page there is shows that nothing is left.
+    const nothingWaits = screen.page.number === 1 && screen.page.nextBefore === null
+      && screen.page.items.every((item) => item.acknowledgedAt !== null);
     return (
       <Page
         type="register"
@@ -384,6 +387,8 @@ export default function AssignedPolicies({
             label={t("ack.acknowledgeAll")}
             variant="secondary"
             isLoading={readingOutstanding}
+            isDisabled={nothingWaits}
+            tooltip={nothingWaits ? t("ack.noOutstanding") : undefined}
             onClick={() => void openAcknowledgeAll()}
           />
         ) : undefined}
@@ -405,68 +410,75 @@ export default function AssignedPolicies({
       >
         <ContentStack>
           <SignatureInbox access={access} empty={!screen.page.items.length}>
-            <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>
-              {t("ack.assignedRevisions")}
-            </Heading>
-            {ackNotice && (
-              <Banner
-                status="info"
-                role="status"
-                title={ackNotice.title}
-                description={ackNotice.description}
-                isDismissable
-                onDismiss={() => setSkipped([])}
-              />
-            )}
-            {screen.page.items.length ? (
-              <Rows kind="records" aria-labelledby="assigned-policies-list">
-                {screen.page.items.map((item) => (
-                  <ListItem
-                    key={item.id}
-                    label={
-                      <TableRowButton
-                        label={item.title}
+            {(isBelowSection) => (
+              <>
+                {/* The page title names this list; its own heading shows only under another titled section. */}
+                {isBelowSection ? (
+                  <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>
+                    {t("ack.assignedRevisions")}
+                  </Heading>
+                ) : (
+                  <VisuallyHidden as="h2" id="assigned-policies-list" ref={listHeading} tabIndex={-1}>
+                    {t("ack.assignedRevisions")}
+                  </VisuallyHidden>
+                )}
+                {ackNotice && (
+                  <Banner
+                    status="info"
+                    role="status"
+                    title={ackNotice.title}
+                    description={ackNotice.description}
+                    isDismissable
+                    onDismiss={() => setSkipped([])}
+                  />
+                )}
+                {screen.page.items.length ? (
+                  <Rows kind="records" aria-labelledby="assigned-policies-list">
+                    {screen.page.items.map((item) => (
+                      <ListRow
+                        key={item.id}
+                        title={
+                          <WrittenText as="span" type="label" weight="semibold">
+                            {item.title}
+                          </WrittenText>
+                        }
                         buttonRef={bindRowButton(item.id)}
-                        onClick={() => {
+                        onActivate={() => {
                           restoreRow.current = item.id;
                           model.select(item);
                         }}
-                      >
-                        <WrittenText as="span" type="label" weight="semibold">
-                          {item.title}
-                        </WrittenText>
-                      </TableRowButton>
-                    }
-                    description={
-                      <InlineFacts
-                        items={[
-                          t("ack.revision", { number: formatInlineCount(item.revision) }),
-                          item.roundNumber !== null ? t("ack.round", { number: formatInlineCount(item.roundNumber) }) : false,
-                          <AssignmentStatusMark key="status" assignment={item} size="supporting" />,
-                          item.acknowledgedAt ? (
-                            <DateText key="acked" value={item.acknowledgedAt} />
-                          ) : false,
-                        ]}
+                        meta={
+                          <InlineFacts
+                            items={[
+                              t("ack.revision", { number: formatInlineCount(item.revision) }),
+                              item.roundNumber !== null ? t("ack.round", { number: formatInlineCount(item.roundNumber) }) : false,
+                              <AssignmentStatusMark key="status" assignment={item} size="supporting" />,
+                              item.acknowledgedAt ? (
+                                <DateText key="acked" value={item.acknowledgedAt} />
+                              ) : false,
+                            ]}
+                          />
+                        }
                       />
-                    }
-                  />
-                ))}
-              </Rows>
-            ) : (
-              <EmptyState
-                headingLevel={2}
-                variant="first-use"
-                hint={t("ack.noAssignedHint")}
-              >
-                {t("ack.noAssigned")}
-              </EmptyState>
+                    ))}
+                  </Rows>
+                ) : (
+                  <EmptyState
+                    headingLevel={2}
+                    variant="first-use"
+                    hint={t("ack.noAssignedHint")}
+                  >
+                    {t("ack.noAssigned")}
+                  </EmptyState>
+                )}
+                <RecordPages label={t("ack.assignedPages")} page={screen.page.number} hasMore={screen.page.nextBefore !== null}
+                  pageSize={REGISTER_PAGE_SIZE} itemCount={screen.page.items.length}
+                  isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}
+                  failure={model.pageRead === "error"
+                    ? { title: t("ack.loadAssignmentsPageFailed"), onRetry: model.retryPage }
+                    : undefined} />
+              </>
             )}
-            <RecordPages label={t("ack.assignedPages")} page={screen.page.number} hasMore={screen.page.nextBefore !== null}
-              pageSize={REGISTER_PAGE_SIZE} itemCount={screen.page.items.length}
-              isDisabled={model.pageRead === "loading"} onChange={(target) => handlePageChange(target)}
-              failure={model.pageRead === "error"
-                ? { title: t("ack.loadAssignmentsPageFailed"), onRetry: model.retryPage }
-                : undefined} />
           </SignatureInbox>
         </ContentStack>
       </Page>

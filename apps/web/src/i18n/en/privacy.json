@@ -55,7 +55,7 @@
     "supplementary": "Supplementary measures",
     "technical": "Technical measures",
     "contractual": "Contractual measures",
-    "organisational": "Organisational measures",
+    "organisational": "Organizational measures",
     "measures": "Safeguards in place",
     "conclusion": "Transfer conclusion",
     "processing": "Purpose and justification",
@@ -235,7 +235,7 @@
     "republish": "Publishing a new version asks returning visitors to choose again."
   },
   "gdpr": {
-    "overview": "Counts from your own records. It organises evidence and does not decide whether you comply with the law.",
+    "overview": "Counts from your own records. It organizes evidence and does not decide whether you comply with the law.",
     "empty": "Nothing recorded",
     "requirements": "Requirements",
     "requirementsMet": "Requirements met",
@@ -2102,7 +2102,7 @@
         },
         "fire-or-flood": {
           "title": "Fire or flood at a facility",
-          "description": "A fire, flood or similar event destroys office or datacentre equipment holding ePHI."
+          "description": "A fire, flood or similar event destroys office or data center equipment holding ePHI."
         },
         "power-loss": {
           "title": "Power or utility outage",
