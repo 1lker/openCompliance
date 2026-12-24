@@ -2299,7 +2299,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "Les tests qui nécessitent {{v0}} indiquent des preuves insuffisantes tant que le rôle n’a pas ces autorisations.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Réessayez. Le motif figure dans les paramètres de l’espace de travail.",
       "usersAllowedToHoldAdministratorPermissionSets": "Utilisateurs autorisés à détenir des ensembles d’autorisations d’administration.",
-      "verifiedRegions": "Régions vérifiées"
+      "verifiedRegions": "Régions vérifiées",
+      "policyText": "Texte de la politique"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Une identité en lecture seule lit chaque abonnement configuré. Open Compliance ne conserve aucun jeton Azure.",
@@ -3727,7 +3728,10 @@
       "throughAGroup": "Via un groupe",
       "throughAGroup2": "via un groupe",
       "until": "Jusqu’au",
-      "until2": "· Jusqu’au"
+      "until2": "· Jusqu’au",
+      "permissionsAndLicences": "Autorisations et licences",
+      "otherPermissionsAndLicences": "Autres autorisations et licences",
+      "permissionsNotRead": "Autorisations qui n’ont pas pu être lues"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Un écart avec la liste reste à trancher.",

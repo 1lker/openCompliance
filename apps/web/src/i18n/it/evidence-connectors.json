@@ -2299,7 +2299,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "I test che richiedono {{v0}} registrano evidenze insufficienti finché al ruolo non vengono concesse le relative autorizzazioni.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Riprovare. Il motivo è indicato nelle impostazioni dell’area di lavoro.",
       "usersAllowedToHoldAdministratorPermissionSets": "Utenti a cui è consentito disporre di set di autorizzazioni da amministratore.",
-      "verifiedRegions": "Regioni verificate"
+      "verifiedRegions": "Regioni verificate",
+      "policyText": "Testo della policy"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Un’identità in sola lettura legge ogni sottoscrizione configurata. Open Compliance non conserva token Azure.",
@@ -3727,7 +3728,10 @@
       "throughAGroup": "Tramite un gruppo",
       "throughAGroup2": "tramite un gruppo",
       "until": "Fino al",
-      "until2": "· Fino al"
+      "until2": "· Fino al",
+      "permissionsAndLicences": "Autorizzazioni e licenze",
+      "otherPermissionsAndLicences": "Altre autorizzazioni e licenze",
+      "permissionsNotRead": "Autorizzazioni che non è stato possibile leggere"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Una differenza rispetto all’elenco è ancora da valutare.",

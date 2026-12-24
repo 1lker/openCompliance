@@ -285,6 +285,7 @@ export default function EntraConnection({ access }: {
       <EntraPermissions
         permissions={connection.permissions}
         description={t("providers.entra.theAppRegistrationReadsWithTheseApplicationPermissions2")}
+        isFolded
         notObserved={notObservedReads(connection.result)}
         clientId={connection.clientId}
         credentialSource={connection.credentialSource}
