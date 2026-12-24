@@ -40,10 +40,10 @@ type DrillDraft = {
   performedAt: UtcDateTimeDraft;
   sourceBackupDigest: string;
   durationSeconds: string;
-  database: RecoveryDatabaseState;
-  transientSignIn: RecoveryTransientSignIn;
-  privateEvidence: RecoveryPrivateEvidence;
-  encryptionSecret: RecoveryEncryptionSecret;
+  database: RecoveryDatabaseState | null;
+  transientSignIn: RecoveryTransientSignIn | null;
+  privateEvidence: RecoveryPrivateEvidence | null;
+  encryptionSecret: RecoveryEncryptionSecret | null;
   notes: string;
 };
 
@@ -51,6 +51,10 @@ type DrillFieldErrors = {
   performedAt?: { part: "date" | "time"; messageKey: string };
   sourceBackupDigest?: string;
   durationSeconds?: string;
+  database?: string;
+  transientSignIn?: string;
+  privateEvidence?: string;
+  encryptionSecret?: string;
   notes?: string;
 };
 
@@ -61,15 +65,16 @@ function verificationOptions(keys: Record<string, string>) {
   return Object.entries(keys).map(([value, key]) => ({ value, label: translate(key) }));
 }
 
+/** The checks start empty: a result nobody chose must never be recorded as evidence. */
 function initialDraft(): DrillDraft {
   return {
     performedAt: nowUtcDraft(),
     sourceBackupDigest: "",
     durationSeconds: "",
-    database: "current",
-    transientSignIn: "absent",
-    privateEvidence: "verified",
-    encryptionSecret: "verified",
+    database: null,
+    transientSignIn: null,
+    privateEvidence: null,
+    encryptionSecret: null,
     notes: "",
   };
 }
@@ -110,12 +115,25 @@ function validateDraft(draft: DrillDraft):
     }
   }
 
+  const { database, transientSignIn, privateEvidence, encryptionSecret } = draft;
+  if (!database) errors.database = "recovery.form.checkMissing";
+  if (!transientSignIn) errors.transientSignIn = "recovery.form.checkMissing";
+  if (!privateEvidence) errors.privateEvidence = "recovery.form.checkMissing";
+  if (!encryptionSecret) errors.encryptionSecret = "recovery.form.checkMissing";
+
   const trimmedNotes = draft.notes.trim();
   if ([...trimmedNotes].length > TEXT_MAX) {
     errors.notes = "recovery.form.notesLimit";
   }
 
-  if (Object.keys(errors).length > 0 || performed.kind !== "valid") {
+  if (
+    Object.keys(errors).length > 0
+    || performed.kind !== "valid"
+    || !database
+    || !transientSignIn
+    || !privateEvidence
+    || !encryptionSecret
+  ) {
     return { errors };
   }
 
@@ -125,10 +143,10 @@ function validateDraft(draft: DrillDraft):
       sourceBackupDigest: digest.toLowerCase(),
       durationSeconds,
       verifyRecoveryResult: {
-        database: draft.database,
-        transientSignIn: draft.transientSignIn,
-        privateEvidence: draft.privateEvidence,
-        encryptionSecret: draft.encryptionSecret,
+        database,
+        transientSignIn,
+        privateEvidence,
+        encryptionSecret,
       },
       ...(trimmedNotes ? { notes: trimmedNotes } : {}),
     },
@@ -298,40 +316,52 @@ export function RecordRestoreDrillDrawer({
         <Selector
           label={t("recovery.form.database")}
           options={verificationOptions(DATABASE_STATE_KEYS)}
-          value={draft.database}
+          value={draft.database ?? ""}
           onChange={(value) => {
-            if (value) setDraft((current) => ({ ...current, database: value as RecoveryDatabaseState }));
+            if (!value) return;
+            setDraft((current) => ({ ...current, database: value as RecoveryDatabaseState }));
+            setErrors((current) => ({ ...current, database: undefined }));
           }}
           isDisabled={busy}
+          status={fieldStatus(errors.database)}
         />
         <Selector
           label={t("recovery.form.transient")}
           options={verificationOptions(TRANSIENT_SIGN_IN_KEYS)}
-          value={draft.transientSignIn}
+          value={draft.transientSignIn ?? ""}
           onChange={(value) => {
-            if (value) setDraft((current) => ({ ...current, transientSignIn: value as RecoveryTransientSignIn }));
+            if (!value) return;
+            setDraft((current) => ({ ...current, transientSignIn: value as RecoveryTransientSignIn }));
+            setErrors((current) => ({ ...current, transientSignIn: undefined }));
           }}
           isDisabled={busy}
+          status={fieldStatus(errors.transientSignIn)}
         />
       </FieldPair>
       <FieldPair>
         <Selector
           label={t("recovery.form.privateEvidence")}
           options={verificationOptions(PRIVATE_EVIDENCE_KEYS)}
-          value={draft.privateEvidence}
+          value={draft.privateEvidence ?? ""}
           onChange={(value) => {
-            if (value) setDraft((current) => ({ ...current, privateEvidence: value as RecoveryPrivateEvidence }));
+            if (!value) return;
+            setDraft((current) => ({ ...current, privateEvidence: value as RecoveryPrivateEvidence }));
+            setErrors((current) => ({ ...current, privateEvidence: undefined }));
           }}
           isDisabled={busy}
+          status={fieldStatus(errors.privateEvidence)}
         />
         <Selector
           label={t("recovery.form.encryption")}
           options={verificationOptions(ENCRYPTION_SECRET_KEYS)}
-          value={draft.encryptionSecret}
+          value={draft.encryptionSecret ?? ""}
           onChange={(value) => {
-            if (value) setDraft((current) => ({ ...current, encryptionSecret: value as RecoveryEncryptionSecret }));
+            if (!value) return;
+            setDraft((current) => ({ ...current, encryptionSecret: value as RecoveryEncryptionSecret }));
+            setErrors((current) => ({ ...current, encryptionSecret: undefined }));
           }}
           isDisabled={busy}
+          status={fieldStatus(errors.encryptionSecret)}
         />
       </FieldPair>
       <TextArea
