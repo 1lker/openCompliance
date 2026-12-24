@@ -173,7 +173,8 @@
     "actions": "Azioni per {{question}}",
     "up": "Sposta su",
     "down": "Sposta giù",
-    "empty": "Nessuna domanda. Rispondere alle domande più frequenti degli acquirenti per aiutarli a trovare le risposte prima di scrivere."
+    "empty": "Nessuna domanda",
+    "emptyHint": "Rispondere alle domande più frequenti degli acquirenti per aiutarli a trovare le risposte prima di scrivere."
   },
   "framework": {
     "unset": "Non dichiarato",
@@ -436,7 +437,7 @@
     "removeHint": "«{{question}}» verrà rimossa dalla pagina pubblica.",
     "removeAction": "Rimuovi domanda",
     "withdraw": "Ritirare {{title}}?",
-    "withdrawHint": "I visitatori anonimi perderanno subito l’accesso al documento. Il documento di evidenza resterà in Evidenze.",
+    "withdrawHint": "Tutti i visitatori perderanno subito l’accesso al documento. Il documento di evidenza resterà in Evidenze.",
     "proofQuestion": "Che cosa devono leggere i visitatori?",
     "proofHint": "{{names}}: «Conforme» si basa su questo documento.",
     "proof_in_progress": "In corso",
@@ -613,7 +614,8 @@
     "missingDescription": "Inserire una descrizione.",
     "editItem": "Modifica {{title}}",
     "actions": "Azioni per {{title}}",
-    "empty": "Nessun impegno per ora. Descrivere in poche schede brevi come vengono protetti i dati, così i visitatori lo leggono prima di aprire un documento.",
+    "empty": "Nessun impegno per ora",
+    "emptyHint": "Descrivere in poche schede brevi come vengono protetti i dati, così i visitatori lo leggono prima di aprire un documento.",
     "remove": "Rimuovere questo impegno?",
     "removeHint": "«{{title}}» non sarà più nella pagina pubblica.",
     "removeAction": "Rimuovi impegno",

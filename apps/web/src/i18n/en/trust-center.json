@@ -170,7 +170,8 @@
     "actions": "Actions for {{question}}",
     "up": "Move up",
     "down": "Move down",
-    "empty": "No questions yet. Answer the ones buyers ask most, so they find them before they write."
+    "empty": "No questions yet",
+    "emptyHint": "Answer the ones buyers ask most, so they find them before they write."
   },
   "framework": {
     "unset": "Not stated",
@@ -429,7 +430,7 @@
     "removeHint": "\"{{question}}\" leaves the public page.",
     "removeAction": "Remove question",
     "withdraw": "Withdraw {{title}}?",
-    "withdrawHint": "Anonymous visitors lose access to this document immediately. The evidence document stays in Evidence.",
+    "withdrawHint": "All visitors lose access to this document immediately. The evidence document stays in Evidence.",
     "proofQuestion": "What should visitors read instead?",
     "proofHint": "{{names}}: “Compliant” rests on this document.",
     "proof_in_progress": "In progress",
@@ -606,7 +607,8 @@
     "missingDescription": "Enter a description.",
     "editItem": "Edit {{title}}",
     "actions": "Actions for {{title}}",
-    "empty": "No commitments yet. State how you protect data in a few short cards, so visitors read it before they open a document.",
+    "empty": "No commitments yet",
+    "emptyHint": "State how you protect data in a few short cards, so visitors read it before they open a document.",
     "remove": "Remove this commitment?",
     "removeHint": "“{{title}}” leaves the public page.",
     "removeAction": "Remove commitment",

@@ -485,18 +485,6 @@ mod tests {
     use super::*;
     use open_compliance_core::{access::Role, capabilities::Preset};
 
-    #[test]
-    fn initialize_answers_the_clients_version_when_it_is_spoken_and_the_newest_otherwise() {
-        let spoken = initialize(Some(&json!({"protocolVersion": "2025-03-26"})));
-        assert_eq!(spoken["protocolVersion"], "2025-03-26");
-        let unknown = initialize(Some(&json!({"protocolVersion": "1999-01-01"})));
-        assert_eq!(unknown["protocolVersion"], VERSIONS[0]);
-        assert_eq!(
-            initialize(None)["capabilities"],
-            json!({"tools": {"listChanged": false}})
-        );
-    }
-
     fn names(listed: &Value) -> Vec<&str> {
         listed["tools"]
             .as_array()

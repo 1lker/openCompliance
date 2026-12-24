@@ -1277,6 +1277,8 @@
   "entityScope": "Entity scope",
   "appliesFrom": "Applies from",
   "annexIAppliesFrom": "Annex I applies from",
+  "applies20xFrom": "20x applies from",
+  "rev5AppliesFrom": "Rev5 applies from",
   "mandatoryFrom": "Mandatory from",
   "amendedBy": "Amended by",
   "amendedFrom": "Amended from",
@@ -2002,5 +2004,11 @@
   "sayNotReported_one": "{{value}} of {{total}} checks did not report.",
   "sayNotReported_other": "{{value}} of {{total}} checks did not report.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Request evidence from an operator or participant with a due date.",
-  "sayTestsUnread": "The tests of this control could not be read."
+  "sayTestsUnread": "The tests of this control could not be read.",
+  "controlsToPlace_one": "{{value}} control to place",
+  "controlsToPlace_other": "{{value}} controls to place",
+  "controlsLinkedToTheWholeSection": "These controls count toward no sub-clause until you choose the ones each covers.",
+  "chooseSubClauses": "Choose sub-clauses",
+  "chooseAtLeastOneSubClause": "Choose at least one sub-clause.",
+  "coveredByOwnControl": "Covered by your own control"
 }

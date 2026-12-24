@@ -12,7 +12,7 @@
  "title": "NIS2 Technical Implementation Guidance mapping table v1.2 (August 2025)",
  "sourceUrl": "https://www.enisa.europa.eu/publications/nis2-technical-implementation-guidance",
  "licence": "© European Union Agency for Cybersecurity (ENISA), reproduction authorised with the source acknowledged (ENISA legal notice).",
- "note": "ENISA states the table is advisory, not legally binding, and not a measure of equivalence. It names ISO/IEC 27001 clauses and Annex A controls by number only; sub-clauses roll up to the clause this project ships.",
+ "note": "ENISA states the table is advisory, not legally binding, and not a measure of equivalence. It names ISO/IEC 27001 clauses and Annex A controls by number only; a sub-clause is shown as its whole clause.",
  "mappings": [
   {"source": "CIR-1.1", "targets": ["5", "9", "A.5.1", "A.5.4", "A.5.36"]},
   {"source": "CIR-1.2", "targets": ["5", "A.5.2", "A.5.3", "A.5.4"]},

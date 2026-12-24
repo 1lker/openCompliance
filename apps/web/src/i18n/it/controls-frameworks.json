@@ -1282,6 +1282,8 @@
   "entityScope": "Ambito dell’entità",
   "appliesFrom": "Applicabile dal",
   "annexIAppliesFrom": "Allegato I applicabile dal",
+  "applies20xFrom": "20x applicabile dal",
+  "rev5AppliesFrom": "Rev5 applicabile dal",
   "mandatoryFrom": "Obbligatorio dal",
   "amendedBy": "Modificato da",
   "amendedFrom": "Modifica dal",
@@ -2051,5 +2053,12 @@
   "sayNotReported_other": "Verifiche senza risposta: {{value}} su {{total}}.",
   "sayNotReported_many": "Verifiche senza risposta: {{value}} su {{total}}.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Richiedere evidenze a un operatore o a un partecipante specificando una scadenza.",
-  "sayTestsUnread": "Non è stato possibile leggere i test di questo controllo."
+  "sayTestsUnread": "Non è stato possibile leggere i test di questo controllo.",
+  "controlsToPlace_one": "{{value}} controllo da collocare",
+  "controlsToPlace_many": "{{value}} controlli da collocare",
+  "controlsToPlace_other": "{{value}} controlli da collocare",
+  "controlsLinkedToTheWholeSection": "Questi controlli non contano per nessun sottopunto finché non si scelgono quelli coperti da ciascuno.",
+  "chooseSubClauses": "Scegli sottopunti",
+  "chooseAtLeastOneSubClause": "Scegliere almeno un sottopunto.",
+  "coveredByOwnControl": "Coperto da un vostro controllo"
 }

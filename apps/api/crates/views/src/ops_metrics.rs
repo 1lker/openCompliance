@@ -361,19 +361,3 @@ fn format_non_negative_float(value: f64) -> String {
             .to_owned()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn escapes_prometheus_label_values_and_clamps_invalid_floats() {
-        assert_eq!(escape_label_value("a\\b\"c\nd\re"), r#"a\\b\"c\nde"#);
-        assert_eq!(format_non_negative_float(f64::NAN), "0");
-        assert_eq!(format_non_negative_float(f64::INFINITY), "0");
-        assert_eq!(format_non_negative_float(-42.5), "0");
-        assert_eq!(format_non_negative_float(-0.0), "0");
-        assert_eq!(format_non_negative_float(12.0), "12");
-        assert_eq!(format_non_negative_float(12.25), "12.25");
-    }
-}

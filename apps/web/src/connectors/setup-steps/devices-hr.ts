@@ -6,7 +6,7 @@ const text = i18n.getFixedT(null, "connector-setup-devices-hr");
 
 /** A guide section a step points to for the full list it shortens. */
 function guide(anchor: string, label: string) {
-  return { href: connectorSetupGuide(anchor).site, label };
+  return { guide: connectorSetupGuide(anchor), label };
 }
 
 /** The API-only Observer user Fleet's own CLI creates; it prints the user's token (docs/connector-setup.md, Fleet). */

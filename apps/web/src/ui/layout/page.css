@@ -142,6 +142,12 @@
     gap: var(--spacing-1);
   }
 
+  /* The small gap suits quiet filters, whose labels carry their own padding; two filled tracks need room between them. */
+  .oc-filter-bar-item:has(> .astryx-segmented-control) + .oc-filter-bar-item,
+  .oc-filter-bar-item + .oc-filter-bar-item:has(> .astryx-segmented-control) {
+    margin-inline-start: var(--spacing-1);
+  }
+
   .oc-filter-bar-end {
     white-space: nowrap;
   }
@@ -792,8 +798,8 @@
     column-gap: var(--spacing-2);
   }
 
-  .oc-page-type-connection .oc-region-tools > .oc-region-actions > .oc-actions > .oc-action-link:first-child {
-    margin-inline: calc(-1 * var(--spacing-3));
+  .oc-page-type-connection .oc-region-tools:has(> .oc-region-actions > .oc-actions > .oc-action-link:first-child) {
+    margin-inline-end: calc(-1 * var(--spacing-3));
   }
 }
 
@@ -1036,6 +1042,13 @@ ol.oc-rows {
  */
 :is(ul, ol).oc-rows > li:not(.oc-list-row-item) {
   border-block-color: transparent;
+}
+
+/* On a phone a plain item's name wraps: Astryx keeps it on one line and cuts what a longer language adds. */
+@media (width < 40rem) {
+  .oc-rows > .astryx-list-item > span > span {
+    white-space: normal;
+  }
 }
 
 /*
@@ -1658,8 +1671,8 @@ ol.oc-rows {
 }
 
 /*
- * A list with bulk selection: the checkbox slot sits before the row text, one control wide, centred on the title
- * line. A row that cannot be selected keeps the slot empty, so every title in the list starts at one x.
+ * A list with bulk selection: the checkbox slot sits before the row text, one control wide, at the content edge and
+ * centred on the title's first line. A row that cannot be selected keeps the slot empty, so every title in the list starts at one x.
  */
 .oc-list-row-item[data-has-selection="true"] {
   display: flex;
@@ -1672,9 +1685,18 @@ ol.oc-rows {
   display: inline-flex;
   flex: none;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   inline-size: var(--size-element-sm);
-  block-size: var(--text-body-leading);
+  block-size: var(--oc-text-row-leading);
+}
+
+/* The narrow row's text starts below its top edge, and the checkbox with it. */
+.oc-list-row-item:has(.oc-list-row-summary[data-wrap-facts] .oc-list-row-meta-line) > .oc-list-row-select {
+  margin-block-start: var(--spacing-1);
+}
+
+.oc-list-row-item:has(.oc-list-row-summary[data-wrap-facts]):not(:has(.oc-list-row-column, .oc-list-row-meta-line)) > .oc-list-row-select {
+  margin-block-start: var(--spacing-2);
 }
 
 /* In a peek the rows' checkboxes start on the panel's edge, under the block's own "Select all". */
@@ -1720,7 +1742,7 @@ ol.oc-rows {
   --text-body-leading: var(--oc-text-row-leading);
   flex: 1 1 auto;
   min-inline-size: 0;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   font-weight: var(--font-weight-medium);
 }
 
@@ -2284,7 +2306,7 @@ button.oc-list-row-trigger {
  */
 .oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text {
   display: inline-flex;
-  vertical-align: bottom;
+  vertical-align: baseline;
 }
 
 /*
@@ -2294,7 +2316,29 @@ button.oc-list-row-trigger {
 .oc-list-row-meta .oc-facts-line .oc-fact > .oc-person {
   display: inline-flex;
   flex: none;
-  vertical-align: bottom;
+  vertical-align: baseline;
+}
+
+/* A chip's and a person's words stand on the line's own baseline; the icon or the avatar stays centred on them. */
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text:not(:has(> .oc-status-mark)) {
+  align-items: baseline;
+}
+
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text:has(> .oc-status-mark) {
+  align-items: center;
+}
+
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-person > .oc-person-text,
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text > .oc-status-mark + *,
+.oc-list-row-meta .oc-facts-line .oc-status-badge > :last-child {
+  align-self: baseline;
+}
+
+/* As a grid the chip keeps its icon and words in its middle while the words still give it its baseline. */
+.oc-list-row-meta .oc-facts-line .oc-status-badge {
+  display: inline-grid;
+  grid-auto-flow: column;
+  align-content: center;
 }
 
 .oc-list-row-meta .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {

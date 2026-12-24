@@ -1277,6 +1277,8 @@
   "entityScope": "Toepassingsgebied van de entiteit",
   "appliesFrom": "Van toepassing vanaf",
   "annexIAppliesFrom": "Bijlage I van toepassing vanaf",
+  "applies20xFrom": "20x van toepassing vanaf",
+  "rev5AppliesFrom": "Rev5 van toepassing vanaf",
   "mandatoryFrom": "Verplicht vanaf",
   "amendedBy": "Gewijzigd door",
   "amendedFrom": "Gewijzigd vanaf",
@@ -2002,5 +2004,11 @@
   "sayNotReported_one": "{{value}} van de {{total}} controles heeft niets gemeld.",
   "sayNotReported_other": "{{value}} van de {{total}} controles hebben niets gemeld.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Vraag een operator of deelnemer om bewijs en geef een uiterste datum op.",
-  "sayTestsUnread": "De tests van deze maatregel konden niet worden gelezen."
+  "sayTestsUnread": "De tests van deze maatregel konden niet worden gelezen.",
+  "controlsToPlace_one": "{{value}} maatregel te plaatsen",
+  "controlsToPlace_other": "{{value}} maatregelen te plaatsen",
+  "controlsLinkedToTheWholeSection": "Deze maatregelen tellen voor geen enkele paragraaf mee totdat je kiest welke elke maatregel dekt.",
+  "chooseSubClauses": "Paragrafen kiezen",
+  "chooseAtLeastOneSubClause": "Kies minstens één paragraaf.",
+  "coveredByOwnControl": "Gedekt door een eigen maatregel"
 }

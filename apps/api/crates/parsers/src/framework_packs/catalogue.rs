@@ -423,8 +423,8 @@ mod tests {
                 (
                     "iso-iec-27001",
                     "2022",
-                    "aadb7c2d7925c218c6d3171285cfbbfd901923cbb10c529e65ca88e2c62fb83d",
-                    100
+                    "efc309407348e1ab9db66e7d5ca8b0a2e7470503bf7eda314d0350b95ada1884",
+                    118
                 ),
                 (
                     "eu-gdpr",
@@ -435,8 +435,8 @@ mod tests {
                 (
                     "tr-kvkk",
                     "6698-2024",
-                    "b2068093c4b059f76a521f0e5187f936023eb73e9543a7506cfb1ff68bb92595",
-                    61
+                    "3c3ce0e90c8a19b5bb0b0635f89a1b3b971decc63903b2139a3853eaa75864b9",
+                    65
                 ),
                 (
                     "tr-big-rehberi",
@@ -513,7 +513,7 @@ mod tests {
                 (
                     "fedramp",
                     "cr26-v33",
-                    "212c6b5ad55e6adf06b8323e0d7bcf2f27c37ca1d661d90a8928d8a5a2d0284f",
+                    "6136a3729886a10c3bf9b0266254a564cb18636c8760f458a4257a4b4572a243",
                     289
                 ),
                 (

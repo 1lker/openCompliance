@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { hasOpenMenuOrListbox } from "../overlay/OverlayPresence";
+import { ACTIVE_MODAL_SELECTOR, hasOpenMenuOrListbox } from "../overlay/OverlayPresence";
+import { findFilterControlTarget, findMainContainer, findPageFallbackTarget, focusFallbackTarget } from "../overlay/useRestoreOverlayFocus";
 import { listShortcuts } from "../shortcuts";
 import { hasActiveTextSelection, INTERACTIVE_ROW_TARGET } from "./rowClick";
 
@@ -33,6 +34,54 @@ function visible(element: HTMLElement) {
 export function focusListFilters() {
   if (document.activeElement && document.activeElement !== document.body) return;
   Array.from(document.querySelectorAll<HTMLElement>(pageControls.filter)).find(visible)?.focus();
+}
+
+/** Parts of a list whose buttons can remove themselves: "Clear filters", an empty result's button, the selection bar. */
+const SELF_REMOVING_PARTS = ".oc-filter-bar, .oc-empty-state, .astryx-empty-state, .oc-selection-toolbar";
+/** How long a pressed control is watched: the list may load again before the control goes. */
+const REMOVAL_WATCH_MS = 10_000;
+
+/** The row checkbox that last had focus: where the selection bar was opened from. */
+let lastRowCheckbox: HTMLElement | null = null;
+let stopWatching: (() => void) | null = null;
+
+function rememberRowCheckbox({ target }: FocusEvent) {
+  if (target instanceof HTMLElement && target.matches('input[type="checkbox"]') && target.closest(ROW)) lastRowCheckbox = target;
+}
+
+/**
+ * Keeps the place of a reader who presses, with the keyboard or a screen reader, a list's control that its own press
+ * removes. Clearing a selection returns to the row it was started from; clearing filters returns to the list's search
+ * or filters. A focus that went anywhere else stays there, and a pointer press moves nothing.
+ */
+function watchRemovedControl(event: MouseEvent) {
+  if (event.detail !== 0 || !(event.target instanceof Element)) return;
+  const control = event.target.closest<HTMLElement>("button");
+  const main = findMainContainer();
+  if (!control?.closest(SELF_REMOVING_PARTS) || !main?.contains(control) || control.closest("dialog")) return;
+  const rowCheckbox = control.closest(".oc-selection-toolbar") ? lastRowCheckbox : null;
+  stopWatching?.();
+  const isLost = () => !document.activeElement || document.activeElement === document.body;
+  const observer = new MutationObserver(() => {
+    if (control.isConnected) {
+      if (document.activeElement !== control && !isLost()) stopWatching?.();
+      return;
+    }
+    stopWatching?.();
+    // A screen that places the focus itself does so in this frame.
+    requestAnimationFrame(() => {
+      if (!isLost() || document.querySelector(ACTIVE_MODAL_SELECTOR)) return;
+      const target = rowCheckbox?.isConnected ? rowCheckbox : findFilterControlTarget(main) ?? findPageFallbackTarget(main);
+      if (target) focusFallbackTarget(target);
+    });
+  });
+  const timer = window.setTimeout(() => stopWatching?.(), REMOVAL_WATCH_MS);
+  stopWatching = () => {
+    observer.disconnect();
+    window.clearTimeout(timer);
+    stopWatching = null;
+  };
+  observer.observe(main, { childList: true, subtree: true });
 }
 
 function moveTo(row: HTMLElement) {
@@ -134,11 +183,16 @@ export function useListKeyboard() {
   useEffect(() => {
     if (++lists === 1) {
       window.addEventListener("keydown", handleListKey);
+      window.addEventListener("focusin", rememberRowCheckbox);
+      // Before the screen's own handler, which may remove the control at once.
+      window.addEventListener("click", watchRemovedControl, true);
       listeners.forEach((notify) => notify());
     }
     return () => {
       if (--lists === 0) {
         window.removeEventListener("keydown", handleListKey);
+        window.removeEventListener("focusin", rememberRowCheckbox);
+        window.removeEventListener("click", watchRemovedControl, true);
         listeners.forEach((notify) => notify());
       }
     };

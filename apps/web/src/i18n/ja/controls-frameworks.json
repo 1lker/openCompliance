@@ -1277,6 +1277,8 @@
   "entityScope": "対象組織の範囲",
   "appliesFrom": "適用開始日",
   "annexIAppliesFrom": "附属書Iの適用開始日",
+  "applies20xFrom": "20xの適用開始日",
+  "rev5AppliesFrom": "Rev5の適用開始日",
   "mandatoryFrom": "義務化日",
   "amendedBy": "改正法令",
   "amendedFrom": "改正日",
@@ -2002,5 +2004,11 @@
   "sayNotReported_one": "チェック{{total}}件中{{value}}件は未報告です。",
   "sayNotReported_other": "チェック{{total}}件中{{value}}件は未報告です。",
   "requestEvidenceFromAnOperatorOrParticipantWith": "期限を指定して運用担当者または参加者に証拠の提出を依頼してください。",
-  "sayTestsUnread": "この管理策のテストを読み取れませんでした。"
+  "sayTestsUnread": "この管理策のテストを読み取れませんでした。",
+  "controlsToPlace_one": "割り当て待ちの管理策{{value}}件",
+  "controlsToPlace_other": "割り当て待ちの管理策{{value}}件",
+  "controlsLinkedToTheWholeSection": "これらの管理策は、それぞれが満たす細分箇条を選択するまで、どの細分箇条にも算入されません。",
+  "chooseSubClauses": "細分箇条を選択",
+  "chooseAtLeastOneSubClause": "細分箇条を1つ以上選択してください。",
+  "coveredByOwnControl": "自社の管理策で対応済み"
 }

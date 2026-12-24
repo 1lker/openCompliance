@@ -1001,7 +1001,6 @@
     "secretChanged": "The server's encryption secret changed since it was saved. Enter the key again.",
     "keysAreEncryptedOnTheServerAnd": "Keys are encrypted on the server and never shown again.",
     "accountStaysOnReplacement": "To change the account or its address, remove this connection first.",
-    "enterThe": "Enter the {{name}}.",
     "fillInOneOf": "One of these is needed: {{names}}.",
     "turnOff": "Turn off",
     "enterEachRepositoryAsOwnerNameOne": "Enter each repository as owner/name, one per line.",
@@ -1620,7 +1619,7 @@
       },
       "KUBERNETES_AUTH_TOKEN_FILE": {
         "label": "ServiceAccount token",
-        "hint": "Bound to the view ClusterRole and the additional binding list rule"
+        "hint": "Bound to a ClusterRole that only lists namespaces, pods, NetworkPolicies and ClusterRoleBindings"
       },
       "SENTRY_URL": {
         "label": "Sentry address",
@@ -3925,7 +3924,7 @@
       "decided": "Decided",
       "disconnectGitLab": "Disconnect GitLab?",
       "discoverAndSelectAGitLabProjectAboveBefore": "Discover and select a GitLab project above before recording a retrospective approval.",
-      "emergencyMergeRequestAndProductionBranchApprovalParameters": "Emergency merge request and production-branch approval parameters. Unset parameters stay not set yet and never use a default.",
+      "emergencyMergeRequestAndProductionBranchApprovalParameters": "Emergency merge request and production-branch approval parameters. Unset parameters have no default value.",
       "emergencyMergeRequestAndProductionBranchApprovalParameters2": "Emergency merge request and production-branch approval parameters. Only a member with test-settings permission can change them.",
       "emergencyMergeRequestsStayInsufficientEvidenceUntilThese": "Emergency merge requests stay insufficient evidence until these settings are set explicitly below. Open Compliance never applies a default.",
       "ensureTheTokenGrantsReadApiAndHas": "Ensure the token grants read_api and has the project access needed for protected branches and approval rules, then run again.",
@@ -6074,7 +6073,7 @@
     },
     "savedLeaveEmptyToKeep": "Saved. Leave empty to keep it.",
     "secretTooShort": "Enter at least 16 characters.",
-    "enter": "{{name}} is required.",
+    "enter": "Complete this field.",
     "workflowStates": "Workflow states",
     "workflowStatesHint": "The IDs of the team's states for open and completed work. An issue in any other state is not synced.",
     "openState": "Open state ID",

@@ -245,19 +245,32 @@ check "the hand edit is saved as a patch on the data disk" grep -qF 'hand edit' 
 names_edit() { grep -qF "  proxy.conf" <<<"$align_output" && grep -qF "${saved:-no patch}" <<<"$align_output"; }
 check "the update names the edited file and the patch" names_edit
 
-# `update --verify` refuses an image whose provenance does not verify. gh and docker are stubbed.
+# With the check on, only the digest whose provenance verifies is pulled, and only then does the
+# version's tag move; a refused image touches Docker not at all. gh and docker are stubbed.
+digest=$(printf '%064d' 0)
 verify() {
-    OC_ATTESTED=$1 bash -c '
+    : >"$work/calls"
+    OC_ATTESTED=$1 OC_DIGEST=$digest OC_CALLS="$work/calls" bash -c '
         . "$1/deploy/cloud/host/install.sh"
-        docker() { printf "example.org/oc@sha256:%064d\n" 0; }
-        gh() { printf "%s\n" "$*" >&2; [ "$OC_ATTESTED" = yes ]; }
-        OC_IMAGE=example.org/oc OC_VERIFY_REPOSITORY=owner/repo verify_image 1.2.3' _ "$repo" 2>&1
+        docker() { printf "docker %s\n" "$*" >>"$OC_CALLS"; }
+        gh() {
+            printf "gh %s\n" "$*" >>"$OC_CALLS"
+            [ "$OC_ATTESTED" = yes ] || return 1
+            printf "[{\"verificationResult\":{\"statement\":{\"subject\":[{\"digest\":{\"sha256\":\"%s\"}}]}}}]\n" "$OC_DIGEST"
+        }
+        VERIFY_RETRY_SECONDS=0 OC_VERIFY_IMAGE=true
+        OC_IMAGE=example.org/oc OC_VERIFY_REPOSITORY=owner/repo OC_VERSION=1.2.3 pull_image' _ "$repo" 2>&1
 }
-verified=$(verify yes) || verified="refused: $verified"
-check "a verified image passes, checked by its digest against the project's image workflow" \
-    grep -qF "oci://example.org/oc@sha256:$(printf '%064d' 0) --bundle-from-oci --repo owner/repo --signer-workflow owner/repo/.github/workflows/image.yml" <<<"$verified"
-refused_image() { ! verify no >/dev/null; }
-check "an image whose provenance does not verify is refused" refused_image
+verified_image() {
+    verify yes >/dev/null && diff - "$work/calls" <<EOF
+gh attestation verify oci://example.org/oc:1.2.3 --bundle-from-oci --repo owner/repo --cert-identity-regex ^https://github\\.com/(?i:owner/repo)/\\.github/workflows/image\\.yml@refs/tags/v1\\.2\\.3\$ --format json
+docker pull -q example.org/oc@sha256:$digest
+docker tag example.org/oc@sha256:$digest example.org/oc:1.2.3
+EOF
+}
+check "a verified image is pulled by its digest, checked against the project's image workflow for its tag" verified_image
+refused_image() { ! verify no >/dev/null && ! grep -q '^docker' "$work/calls"; }
+check "an image whose provenance does not verify is refused and never pulled" refused_image
 check "a malformed verification repository is refused" refused "OC_DOMAIN='compliance.example.com'
 OC_ADMIN_EMAIL='admin@example.com'
 OC_VERIFY_REPOSITORY='owner/repo; rm -rf /'"

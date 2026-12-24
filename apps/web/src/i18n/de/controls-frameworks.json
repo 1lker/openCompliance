@@ -1277,6 +1277,8 @@
   "entityScope": "Geltungsbereich der Organisation",
   "appliesFrom": "Gilt ab",
   "annexIAppliesFrom": "Anhang I gilt ab",
+  "applies20xFrom": "20x gilt ab",
+  "rev5AppliesFrom": "Rev5 gilt ab",
   "mandatoryFrom": "Verpflichtend ab",
   "amendedBy": "Geändert durch",
   "amendedFrom": "Geändert ab",
@@ -2002,5 +2004,11 @@
   "sayNotReported_one": "{{value}} von {{total}} Prüfungen hat nichts gemeldet.",
   "sayNotReported_other": "{{value}} von {{total}} Prüfungen haben nichts gemeldet.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Fordern Sie bei einem Operator oder Teilnehmer einen Nachweis mit Fälligkeitsdatum an.",
-  "sayTestsUnread": "Die Tests dieser Maßnahme konnten nicht gelesen werden."
+  "sayTestsUnread": "Die Tests dieser Maßnahme konnten nicht gelesen werden.",
+  "controlsToPlace_one": "{{value}} Maßnahme zuzuordnen",
+  "controlsToPlace_other": "{{value}} Maßnahmen zuzuordnen",
+  "controlsLinkedToTheWholeSection": "Diese Maßnahmen zählen für keinen Unterabschnitt, bis Sie für jede die abgedeckten auswählen.",
+  "chooseSubClauses": "Unterabschnitte auswählen",
+  "chooseAtLeastOneSubClause": "Wählen Sie mindestens einen Unterabschnitt aus.",
+  "coveredByOwnControl": "Durch eigene Maßnahme abgedeckt"
 }

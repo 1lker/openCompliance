@@ -121,13 +121,13 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
   );
   return (
     <FormDrawer
-      cancelLabel={t("cancel")} isOpen={isOpen} title={mode === "many" ? t("members.addMany") : t("members.add")} size={draft.role === "operator" ? "wide" : "default"}
+      cancelLabel={t("cancel")} isOpen={isOpen} title={mode === "many" ? t("members.addMany") : t("members.add")} size="wide"
       onClose={onClose} onSubmit={submit}
       submitLabel={mode === "many" && progress
         ? t("members.progress", { current: formatInlineCount(progress.done + 1), total: formatInlineCount(progress.total) })
         : mode === "many" && list.people.length > 0
           ? t("members.addCount", { count: list.people.length, value: formatInlineCount(list.people.length) })
-          : t("members.add")}
+          : t(mode === "many" ? "members.addMany" : "members.add")}
       isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
       <FormSection title={t("members.invitation")}
         description={mode === "many"

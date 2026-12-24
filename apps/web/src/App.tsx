@@ -1,8 +1,6 @@
 import { BackLink } from "./ui/layout/BackLink";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { InternationalizationProvider } from "@astryxdesign/core/i18n";
-import turkish from "@astryxdesign/core/locales/tr-TR.generated.js";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Theme } from "@astryxdesign/core/theme";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -12,6 +10,7 @@ import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
 import { ProductNameContext } from "./ui/documentTitle";
+import { ComponentWords } from "./i18n/ComponentWords";
 import { workspaceBrandQuery } from "./settings/workspaceBrand";
 import { AppearanceMenu, useAppearance, workspaceTheme } from "./appearance";
 import { parseControlsRoute } from "./controls/controlsRoute";
@@ -448,7 +447,6 @@ function WorkspaceNavigationLayer({
 }: {
   appearanceMenu: ReactNode;
 }) {
-  const { i18n } = useTranslation("shell-home");
   const { access, protectedView, sessionResolved, state, navigate } = useWorkspaceRoute();
   const isEntryPending = (!sessionResolved || (protectedView && state.kind === "loading")) && !access;
   const isSignIn = !isEntryPending && protectedView && state.kind === "sign_in";
@@ -469,12 +467,12 @@ function WorkspaceNavigationLayer({
     <NavigationRoot>
       <NavigationLinkProvider>
         {/* LayerProvider renders the toast viewport alongside the workspace shell. */}
-        <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={{ "tr-TR": turkish }}>
+        <ComponentWords>
           <LayerProvider>
             <LanguageFailureNotice />
             <WorkspaceApp appearanceMenu={appearanceMenu} />
           </LayerProvider>
-        </InternationalizationProvider>
+        </ComponentWords>
       </NavigationLinkProvider>
     </NavigationRoot>
   );
@@ -534,11 +532,13 @@ function AcknowledgementRoot() {
   }, []);
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <LayerProvider>
-        <Suspense fallback={null}>
-          <PublicAcknowledgement proof={proof} />
-        </Suspense>
-      </LayerProvider>
+      <ComponentWords>
+        <LayerProvider>
+          <Suspense fallback={null}>
+            <PublicAcknowledgement proof={proof} />
+          </Suspense>
+        </LayerProvider>
+      </ComponentWords>
     </Theme>
   );
 }

@@ -327,7 +327,6 @@
   "evidenceAddedToTheEngagement": "Nachweis zum Auditauftrag hinzugefügt",
   "theEngagementAlreadyHeldThisEvidence": "Dieser Nachweis war bereits im Auditauftrag enthalten",
   "nameIsOnTheAuditTeam": "{{name}} gehört zum Auditteam.",
-  "nameIsInvitedTheInvitationCompletesAtTheirFirst": "{{name}} wurde eingeladen. Die Einladung wird bei der ersten Anmeldung abgeschlossen.",
   "nonconformityRaised": "Nichtkonformität erfasst",
   "noActiveReviewers": "Keine aktiven Prüfer",
   "applicabilityStatement": "Erklärung zur Anwendbarkeit",

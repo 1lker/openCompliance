@@ -2196,18 +2196,6 @@ async fn run_pass(
     Ok((activated, renewed))
 }
 
-/// Runs policy distribution scheduling periodically regardless of SMTP or webhook configuration.
-pub async fn run_schedule(pool: sqlx::PgPool) {
-    let mut tick = tokio::time::interval(crate::connector_contract::schedule::POLL_INTERVAL);
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
-        tick.tick().await;
-        if let Err(error) = run_once(&pool, None).await {
-            tracing::warn!(%error, "Could not complete a policy distribution schedule tick");
-        }
-    }
-}
-
 /// Reopens a locked `not_required` unacknowledged recipient row on an open active round, recording
 /// its pre-reopen due date and closure metadata in `policy_distribution_recipient_reopenings` so
 /// historical rosters and digests stay immutable, keeping `person_display_name` and `person_email`

@@ -42,7 +42,7 @@ use crate::{
         FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
         RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        format_when, leavers as shared_leavers,
+        checked_count, format_when, leavers as shared_leavers,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -3554,16 +3554,6 @@ fn unrostered_system_ids<'a>(
     missing
 }
 
-fn checked_count_u32<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
-}
-
 pub(crate) fn effective_disk_encryption_error_for(
     inputs: &Inputs,
     excluded_system_ids: &[String],
@@ -3798,22 +3788,22 @@ pub(crate) fn assess_disk_encryption(inputs: &Inputs) -> DiskEncryptionAssessmen
     devices.sort_by(|a, b| (&a.serial_number, &a.system_id).cmp(&(&b.serial_number, &b.system_id)));
 
     let counts = (|| {
-        let encrypted = checked_count_u32(&devices, |d| {
+        let encrypted = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::Encrypted
         })?;
-        let not_encrypted = checked_count_u32(&devices, |d| {
+        let not_encrypted = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::NotEncrypted
         })?;
-        let key_not_escrowed = checked_count_u32(&devices, |d| {
+        let key_not_escrowed = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::KeyNotEscrowed
         })?;
-        let missing_from_roster = checked_count_u32(&devices, |d| {
+        let missing_from_roster = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::MissingFromRoster
         })?;
-        let missing_encryption_report = checked_count_u32(&devices, |d| {
+        let missing_encryption_report = checked_count(&devices, |d| {
             d.standing == DiskEncryptionStanding::MissingEncryptionReport
         })?;
-        let undecided = checked_count_u32(&devices, |d| d.standing.undecided())?;
+        let undecided = checked_count(&devices, |d| d.standing.undecided())?;
         let failed = not_encrypted
             .checked_add(key_not_escrowed)?
             .checked_add(missing_from_roster)?

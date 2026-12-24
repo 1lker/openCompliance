@@ -4,13 +4,37 @@
   "name": "ISO/IEC 27001",
   "edition": "2022",
   "legacyFramework": "iso27001",
-  "sourceNote": "Identifiers and headings follow ISO/IEC 27001:2022 (management system clauses 4 to 10 and Annex A). Each description is a short plain-language summary written for this project to help people find their way; it is not the text of the standard and does not replace it. Consult the official source for the requirement wording.",
+  "sourceNote": "Identifiers and headings follow ISO/IEC 27001:2022 (sub-clauses of the management system clauses 4 to 10, with the climate action change of Amendment 1:2024 noted at 4.1, and Annex A). Clauses 4 to 10 and the group 6.1 are headings; their sub-clauses are the requirements. Each description is a short plain-language summary written for this project to help people find their way; it is not the text of the standard and does not replace it. Consult the official source for the requirement wording.",
   "licenceNote": "The standard is copyrighted by ISO and IEC. This pack reproduces none of its text: the descriptions are summaries in this project's own words.",
   "requirements": [
     {
       "identifier": "4",
-      "title": "Organizational context",
+      "title": "Context of the organization",
       "description": "Work out what shapes your security programme: the internal and external issues that matter, who your interested parties are and what they expect from you, and where the boundaries of your ISMS lie. Write the scope down and set the management system up so it is kept running and improved."
+    },
+    {
+      "identifier": "4.1",
+      "title": "Understanding the organization and its context",
+      "parent": "4",
+      "description": "List the issues inside and outside the organisation that can affect what the ISMS is meant to achieve, such as laws, market, technology and culture. Decide whether climate change is one of them, and keep the list current."
+    },
+    {
+      "identifier": "4.2",
+      "title": "Understanding the needs and expectations of interested parties",
+      "parent": "4",
+      "description": "Name the parties with a stake in your security, such as customers, regulators, staff and suppliers, note what each expects, and decide which of those expectations the ISMS will meet."
+    },
+    {
+      "identifier": "4.3",
+      "title": "Determining the scope of the information security management system",
+      "parent": "4",
+      "description": "Set the boundaries of the ISMS in writing: which parts of the business, locations, systems and services are in, and where they meet what others do for you."
+    },
+    {
+      "identifier": "4.4",
+      "title": "Information security management system",
+      "parent": "4",
+      "description": "Set up the ISMS with the processes it needs and how they work together, then keep it running and improving instead of treating it as a one-off project."
     },
     {
       "identifier": "5",
@@ -18,9 +42,63 @@
       "description": "Top management owns the ISMS. They back it visibly, make sure it fits the business strategy, approve an information security policy, give people the resources they need and assign clear security roles with the authority to act."
     },
     {
+      "identifier": "5.1",
+      "title": "Leadership and commitment",
+      "parent": "5",
+      "description": "Top management shows that it stands behind the ISMS: security goals fit the business strategy, security is part of everyday processes, and people get the resources and support they need."
+    },
+    {
+      "identifier": "5.2",
+      "title": "Policy",
+      "parent": "5",
+      "description": "Top management sets a written security policy that suits the organisation, gives direction for objectives and commits to meeting requirements and improving. Staff know it, and outside parties can get it where that makes sense."
+    },
+    {
+      "identifier": "5.3",
+      "title": "Organizational roles, responsibilities and authorities",
+      "parent": "5",
+      "description": "Give named people the responsibility and authority to keep the ISMS in line with the standard and to report to top management on how it performs."
+    },
+    {
       "identifier": "6",
       "title": "Planning",
       "description": "Plan how to deal with risks and opportunities. Define a repeatable method to assess information security risks, decide how each risk will be treated, compare your chosen controls against Annex A in a Statement of Applicability, set measurable security objectives with owners and dates, and plan changes to the ISMS in a controlled way."
+    },
+    {
+      "identifier": "6.1",
+      "title": "Actions to address risks and opportunities",
+      "parent": "6",
+      "description": "Everything about planning for risk: how the ISMS deals with risks and opportunities in general, how information security risks are assessed, and how they are treated."
+    },
+    {
+      "identifier": "6.1.1",
+      "title": "General",
+      "parent": "6.1",
+      "description": "Use the issues and expectations you found under clause 4 to decide which risks and opportunities the ISMS has to deal with, plan the actions, build them into daily work and check later whether they helped."
+    },
+    {
+      "identifier": "6.1.2",
+      "title": "Information security risk assessment",
+      "parent": "6.1",
+      "description": "Define a written method with criteria for accepting risk, so that repeated assessments give comparable results. Use it to find risks to confidentiality, integrity and availability, name an owner for each, rate them and put them in order."
+    },
+    {
+      "identifier": "6.1.3",
+      "title": "Information security risk treatment",
+      "parent": "6.1",
+      "description": "Choose how to treat each risk and which controls that takes, compare them with Annex A so none is overlooked, write the Statement of Applicability and a treatment plan, and have the risk owners approve the plan and what risk remains."
+    },
+    {
+      "identifier": "6.2",
+      "title": "Information security objectives and planning to achieve them",
+      "parent": "6",
+      "description": "Set security objectives that fit the policy and can be measured where possible. For each, write down what will be done, by whom, by when, with what resources and how the result is judged, and follow it up."
+    },
+    {
+      "identifier": "6.3",
+      "title": "Planning of changes",
+      "parent": "6",
+      "description": "When the ISMS itself needs to change, plan the change before carrying it out."
     },
     {
       "identifier": "7",
@@ -28,9 +106,57 @@
       "description": "Give the ISMS what it needs to work: people and budget, staff who are competent for their security duties, awareness of the policy and their part in it, agreed internal and external communication, and documented information that is created, kept current and controlled."
     },
     {
+      "identifier": "7.1",
+      "title": "Resources",
+      "parent": "7",
+      "description": "Work out which people, budget and tools the ISMS needs to be set up, run and improved, and provide them."
+    },
+    {
+      "identifier": "7.2",
+      "title": "Competence",
+      "parent": "7",
+      "description": "Decide what people whose work affects security must be able to do, make sure they can through education, training or experience, close gaps, and keep records that prove it."
+    },
+    {
+      "identifier": "7.3",
+      "title": "Awareness",
+      "parent": "7",
+      "description": "People working for you know the security policy, how their own work contributes to security and what happens when the rules are not followed."
+    },
+    {
+      "identifier": "7.4",
+      "title": "Communication",
+      "parent": "7",
+      "description": "Decide what is communicated about the ISMS inside and outside the organisation, when, with whom and how."
+    },
+    {
+      "identifier": "7.5",
+      "title": "Documented information",
+      "parent": "7",
+      "description": "Keep the documents and records that the standard and your ISMS need. Identify, review and approve them, make them available where needed, protect them, track versions and decide how long they are kept."
+    },
+    {
       "identifier": "8",
       "title": "Operation",
       "description": "Run the plans in day-to-day operations. Control the processes the ISMS depends on, including outsourced ones, repeat risk assessments at planned intervals and after significant change, carry out the risk treatment plan and keep records showing that you did."
+    },
+    {
+      "identifier": "8.1",
+      "title": "Operational planning and control",
+      "parent": "8",
+      "description": "Set criteria for the processes that carry out your plans and run them that way, with records that show it. Control planned changes, deal with the effects of unplanned ones, and keep relevant outside processes, products and services under control."
+    },
+    {
+      "identifier": "8.2",
+      "title": "Information security risk assessment",
+      "parent": "8",
+      "description": "Repeat the risk assessment at planned intervals and when a significant change is proposed or happens, using the method you defined, and keep the results."
+    },
+    {
+      "identifier": "8.3",
+      "title": "Information security risk treatment",
+      "parent": "8",
+      "description": "Put the risk treatment plan into practice and keep records of the results."
     },
     {
       "identifier": "9",
@@ -38,9 +164,39 @@
       "description": "Check that the ISMS works. Decide what to monitor and measure and how to judge the results, run internal audits to a planned programme, and hold management reviews that look at results, changes and improvement needs, keeping records of each."
     },
     {
+      "identifier": "9.1",
+      "title": "Monitoring, measurement, analysis and evaluation",
+      "parent": "9",
+      "description": "Decide what to monitor and measure, how, when and by whom, and who judges the results. Keep the evidence and use it to assess how well security and the ISMS work."
+    },
+    {
+      "identifier": "9.2",
+      "title": "Internal audit",
+      "parent": "9",
+      "description": "Audit the ISMS at planned intervals against your own rules and the standard. Run a programme with frequency, methods and scope, use auditors who are objective and impartial, report to the managers concerned and keep the records."
+    },
+    {
+      "identifier": "9.3",
+      "title": "Management review",
+      "parent": "9",
+      "description": "Top management reviews the ISMS at planned intervals. It looks at earlier actions, changes in context and expectations, performance, audit results, risks and ideas for improvement, and records its decisions."
+    },
+    {
       "identifier": "10",
       "title": "Improvement",
       "description": "Keep getting better. When something does not conform, react to it, find the root cause, fix it so it does not recur and record what you did, and keep improving how suitable, adequate and effective the ISMS is."
+    },
+    {
+      "identifier": "10.1",
+      "title": "Continual improvement",
+      "parent": "10",
+      "description": "Keep making the ISMS more suitable, adequate and effective over time."
+    },
+    {
+      "identifier": "10.2",
+      "title": "Nonconformity and corrective action",
+      "parent": "10",
+      "description": "When something does not meet the requirements, contain it and deal with the effects, find the cause and check for similar cases, fix what is needed, confirm that the fix worked and keep records."
     },
     {
       "identifier": "A",
@@ -636,7 +792,7 @@
       "title": "Information security policy",
       "need": "required",
       "requirements": [
-        "5",
+        "5.2",
         "A.5.1"
       ],
       "starterControl": "security-policy"
@@ -646,8 +802,10 @@
       "title": "Risk management policy",
       "need": "required",
       "requirements": [
-        "6",
-        "8"
+        "6.1.2",
+        "6.1.3",
+        "8.2",
+        "8.3"
       ],
       "starterControl": "risk-management-policy"
     },

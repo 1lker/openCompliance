@@ -1,6 +1,6 @@
 {
   "searchDocuments": "Belgelerde ara",
-  "searchRequests": "Erişim isteklerinde ara",
+  "searchRequests": "Erişim taleplerinde ara",
   "searchVendors": "Alt işleyenlerde ara",
   "searchFaqs": "Sorularda ara",
   "searchFrameworks": "Çerçevelerde ara",
@@ -170,7 +170,8 @@
     "actions": "{{question}} sorusu için işlemler",
     "up": "Yukarı taşı",
     "down": "Aşağı taşı",
-    "empty": "Henüz soru yok. Alıcıların en sık sorduğu soruları yanıtlayın, böylece size yazmadan önce yanıtları bulabilirler."
+    "empty": "Henüz soru yok",
+    "emptyHint": "Alıcıların en sık sorduğu soruları yanıtlayın, böylece size yazmadan önce yanıtları bulabilirler."
   },
   "framework": {
     "unset": "Belirtilmedi",
@@ -429,7 +430,7 @@
     "removeHint": "“{{question}}” sorusu herkese açık sayfadan kaldırılacak.",
     "removeAction": "Soruyu kaldır",
     "withdraw": "{{title}} yayından kaldırılsın mı?",
-    "withdrawHint": "Anonim ziyaretçilerin bu belgeye erişimi hemen sona erer. Kanıt belgesi Kanıtlar bölümünde kalır.",
+    "withdrawHint": "Tüm ziyaretçilerin bu belgeye erişimi hemen sona erer. Kanıt belgesi Kanıtlar bölümünde kalır.",
     "proofQuestion": "Ziyaretçiler bunun yerine ne görsün?",
     "proofHint": "{{names}}: “Uyum beyan edildi” ifadesinin dayanağı bu belge.",
     "proof_in_progress": "Devam ediyor",
@@ -606,7 +607,8 @@
     "missingDescription": "Bir açıklama girin.",
     "editItem": "{{title}} öğesini düzenle",
     "actions": "{{title}} için işlemler",
-    "empty": "Henüz taahhüt yok. Verileri nasıl koruduğunuzu birkaç kısa kartla anlatın; ziyaretçiler belge açmadan önce okusun.",
+    "empty": "Henüz taahhüt yok",
+    "emptyHint": "Verileri nasıl koruduğunuzu birkaç kısa kartla anlatın; ziyaretçiler belge açmadan önce okusun.",
     "remove": "Bu taahhüt kaldırılsın mı?",
     "removeHint": "“{{title}}” herkese açık sayfadan kalkar.",
     "removeAction": "Taahhüdü kaldır",

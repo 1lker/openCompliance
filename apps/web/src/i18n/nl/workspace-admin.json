@@ -947,7 +947,7 @@
     "kubernetesPods": "Containers met verhoogde rechten",
     "kubernetesLabels": "Pod Security-afdwingingslabels",
     "kubernetesSecrets": "Versleuteling van Secrets in rust",
-    "kubernetesSetup": "Gebruik een apart ServiceAccount met view en het recht om ClusterRoleBindings op te vragen.",
+    "kubernetesSetup": "Gebruik een apart ServiceAccount dat alleen namespaces, pods, NetworkPolicies en ClusterRoleBindings mag opvragen.",
     "kubernetesRefused": "Controleer de list-rechten voor de betreffende resources.",
     "kubernetesRequired": "Koppel een cluster om Kubernetes-bewijs te verzamelen.",
     "kubernetesUnknown": "De API kan de opslagversleuteling niet verifiëren. Er worden geen Secrets gelezen.",
@@ -1670,7 +1670,7 @@
       "connector_attention": "Verbinding",
       "risk_acceptance_decision": "Risicoacceptatie",
       "risk_acceptance_review": "Beoordeling van risicoacceptatie",
-      "risk_review": "Risicobeoordeling",
+      "risk_review": "Herbeoordeling van risico",
       "risk_owner_acceptance": "Acceptatie van restrisico",
       "management_review": "Directiebeoordeling",
       "internal_audit": "Interne audit",
@@ -2634,6 +2634,7 @@
     "form": {
       "digestMissing": "Voer de SHA-256-hash van de back-up in.",
       "digestInvalid": "Voer een SHA-256-hash van 64 hexadecimale tekens in (met of zonder sha256:).",
+      "checkMissing": "Kies het resultaat van deze controle.",
       "durationMissing": "Voer de duur in hele seconden in.",
       "durationInvalid": "Voer een geheel aantal seconden in.",
       "notesLimit": "Voer maximaal {{limit}} tekens in.",
@@ -2868,6 +2869,9 @@
       "heldHint": "Hier zie je verlopen records die door een actieve bewaarplicht worden beschermd.",
       "noHeld": "Geen records met bewaarplicht",
       "expectedAdmin": "Verwachte Google Workspace-beheerder",
+      "expectedOktaAdmin": "Verwachte Okta-beheerder",
+      "expectedEntraAdmin": "Verwachte Microsoft Entra ID-beheerder",
+      "worksHere": "Persoon die hier werkt",
       "remediation": "Herstel: {{title}}",
       "remediationId": "Hersteltaak #{{id}}",
       "roster": "HR-personeelslijst ({{provider}})",
@@ -2969,6 +2973,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace-beheerder",
+      "oktaAdmin": "Okta-beheerder",
+      "entraAdmin": "Microsoft Entra ID-beheerder",
+      "objectId": "Object-ID",
+      "person": "Persoon zonder account",
+      "personId": "Persoons-ID",
+      "personNone": "Er is niemand van wie de gegevens hier kunnen worden gewist.",
       "userId": "Gebruikers-ID",
       "userExample": "user-1",
       "hrRoster": "HR-personeelslijst",
@@ -3015,7 +3025,8 @@
       "remediation": "Vermeld in een openstaande hersteltaak",
       "member": "Lid hoort momenteel bij de werkruimte",
       "reviewer": "Toegewezen beoordelaar bij een openstaande auditopdracht",
-      "expected": "Account staat als verwacht in de beheerderslijst"
+      "expected": "Account staat als verwacht in de beheerderslijst",
+      "worksHere": "Persoon staat bij Personen als iemand die hier werkt"
     }
   },
   "confirmation": "Bevestiging",

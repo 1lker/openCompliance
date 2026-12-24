@@ -186,7 +186,8 @@ pub async fn correct(
     }
     sqlx::query(
         "UPDATE policy_directory_people
-         SET display_name = $3, email = $4, department = $5, updated_at = statement_timestamp()
+         SET display_name = $3, email = $4, department = $5, details_erased_at = NULL,
+             updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&member.workspace_id)

@@ -1282,6 +1282,8 @@
   "entityScope": "Périmètre de l’entité",
   "appliesFrom": "Applicable à partir du",
   "annexIAppliesFrom": "Annexe I applicable à partir du",
+  "applies20xFrom": "20x applicable à partir du",
+  "rev5AppliesFrom": "Rev5 applicable à partir du",
   "mandatoryFrom": "Obligatoire à partir du",
   "amendedBy": "Modifié par",
   "amendedFrom": "Modifié à compter du",
@@ -2051,5 +2053,12 @@
   "sayNotReported_other": "{{value}} vérifications sur {{total}} n’ont rien signalé.",
   "sayNotReported_many": "{{value}} vérifications sur {{total}} n’ont rien signalé.",
   "requestEvidenceFromAnOperatorOrParticipantWith": "Demandez une preuve à un opérateur ou à un participant et fixez une échéance.",
-  "sayTestsUnread": "Les tests de cette mesure n’ont pas pu être lus."
+  "sayTestsUnread": "Les tests de cette mesure n’ont pas pu être lus.",
+  "controlsToPlace_one": "{{value}} mesure à répartir",
+  "controlsToPlace_many": "{{value}} mesures à répartir",
+  "controlsToPlace_other": "{{value}} mesures à répartir",
+  "controlsLinkedToTheWholeSection": "Ces mesures ne comptent pour aucun paragraphe tant que vous n’avez pas choisi ceux que chacune couvre.",
+  "chooseSubClauses": "Choisir les paragraphes",
+  "chooseAtLeastOneSubClause": "Choisissez au moins un paragraphe.",
+  "coveredByOwnControl": "Couverte par votre propre mesure"
 }

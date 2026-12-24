@@ -12,8 +12,8 @@
     "permissions": "Machtigingen"
   },
   "googleWorkspace": {
-    "apis": "Schakel in het Google Cloud-project van je organisatie de API's Admin SDK, Cloud Identity, Chrome Policy en Chrome Management in. De link en de opdracht schakelen ook de optionele Alert Center-API in, waarvoor een apart serviceaccount nodig is. Vervang in Cloud Shell eerst PROJECT_ID.",
-    "enableApis": "De vijf API's aanzetten",
+    "apis": "Schakel in het Google Cloud-project van je organisatie de API’s Admin SDK, Cloud Identity, Chrome Policy en Chrome Management in. De link en de opdracht schakelen ook de optionele Alert Center-API in, waarvoor een apart serviceaccount nodig is. Vervang in Cloud Shell eerst PROJECT_ID.",
+    "enableApis": "De vijf API’s aanzetten",
     "consentScreen": "Kies onder Google Auth Platform > Branding Get Started als daarom wordt gevraagd. Zet Audience op Internal. Voeg onder Data Access > Add or Remove Scopes deze negen alleen-lezenscopes toe.",
     "openAuthPlatform": "Google Auth Platform openen",
     "client": "Ga naar Clients > Create Client en selecteer Web application. Kies onder Authorized redirect URIs Add URI en plak het omleidingsadres uit het verbindingsformulier. Kies Create en kopieer meteen de client-ID en het geheim. Google toont het geheim maar één keer.",
@@ -39,7 +39,7 @@
   },
   "defender": {
     "register": "Gebruik een account dat apps kan registreren. Geef onder Entra ID > App registrations > New registration een aparte app een naam, selecteer Single tenant only voor je eigen tenant en kies Register. Kopieer Application (client) ID en Directory (tenant) ID uit Overview.",
-    "permissions": "Kies API permissions > Add a permission > APIs my organization uses > WindowsDefenderATP > Application permissions. Selecteer Machine.Read.All voor machines en scans, plus Vulnerability.Read.All voor de kwetsbaarheidscontroles. Kies Add permissions. Herhaal dit onder Microsoft Graph > Application permissions voor de waarschuwingen en incidenten van Defender XDR. Voeg ThreatHunting.Read.All alleen toe voor de optionele query's voor geavanceerde opsporing (advanced hunting).",
+    "permissions": "Kies API permissions > Add a permission > APIs my organization uses > WindowsDefenderATP > Application permissions. Selecteer Machine.Read.All voor machines en scans, plus Vulnerability.Read.All voor de kwetsbaarheidscontroles. Kies Add permissions. Herhaal dit onder Microsoft Graph > Application permissions voor de waarschuwingen en incidenten van Defender XDR. Voeg ThreatHunting.Read.All alleen toe voor de optionele query’s voor geavanceerde opsporing (advanced hunting).",
     "connect": "Kies {{button}}, vul de waarden in en sla op."
   },
   "okta": {

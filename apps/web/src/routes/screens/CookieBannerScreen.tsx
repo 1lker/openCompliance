@@ -13,9 +13,10 @@ import { formatInlineCount } from "../../i18n/privacy";
 import { ApiError } from "../../shared/apiError";
 import { DateText } from "../../ui/DateText";
 import { Identifier } from "../../ui/Identifier";
+import { MissingNote, useMissingInput, type MissingInput } from "../../ui/forms/useMissingInput";
 import { useActionToast } from "../../ui/feedback";
 import {
-  EmptyState, ListRow, Page, Rows, SettingCode, SettingRow, SettingRows, SettingsGroup, ViewTabs,
+  EmptyState, ListRow, Page, PageFailure, Rows, SettingCode, SettingRow, SettingRows, SettingsGroup, ViewTabs,
 } from "../../ui/layout";
 import { ToggleRow } from "../../ui/layout/SettingRow";
 import { useUnsavedText } from "../../ui/overlay/useUnsavedText";
@@ -44,7 +45,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
   const { data, isError, isFetching, refetch } = useCookieDashboard(access);
   const { mutate, isPending: busy } = usePublishCookieBanner(access);
   const [draft, setDraft] = useState<BannerDraft>();
-  const [error, setError] = useState<"invalid" | "conflict" | "saveError">();
+  const [error, setError] = useState<"conflict" | "saveError">();
   const toast = useActionToast();
   const notice = data?.notice;
   const version = notice?.version ?? 0;
@@ -84,11 +85,25 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
   }
   const refresh = <Button variant="secondary" label={t("cookies.refresh")} isDisabled={isFetching || busy}
     onClick={() => { setError(undefined); void refetch(); }} />;
-  function publish() {
+  function missingField(): MissingInput<string> | null {
     const { origin, texts, categories } = settings;
-    if (!/^https:\/\/[^/?#@\s]+$/.test(origin) || !URL.canParse(origin) || new URL(origin).origin !== origin
-      || !categories.length || !texts.length || texts.some(item => !item.title.trim() || !item.message.trim())) {
-      setError("invalid");
+    if (!/^https:\/\/[^/?#@\s]+$/.test(origin) || !URL.canParse(origin) || new URL(origin).origin !== origin) {
+      return ["origin", t("cookies.originInvalid")];
+    }
+    if (!categories.length) return ["categories", t("cookies.categoryRequired")];
+    if (!texts.length) return ["languages", t("cookies.languageRequired")];
+    for (const item of texts) {
+      if (!item.title.trim()) return [`${item.language}.title`, t("common:field.fillIn", { name: t("cookies.title") })];
+      if (!item.message.trim()) return [`${item.language}.message`, t("common:field.fillIn", { name: t("cookies.message") })];
+    }
+    return null;
+  }
+  const { showMissing, missingStatus } = useMissingInput(missingField());
+  function publish() {
+    if (showMissing) {
+      setError(undefined);
+      showMissing();
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[role="main"] [aria-invalid="true"]')?.focus());
       return;
     }
     setError(undefined);
@@ -106,7 +121,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
 
   if (isError && !data) return (
     <Page type="settings" title={t("cookies.name")}>
-      <Notice status="error" title={t("cookies.error")} action={refresh} />
+      <PageFailure kind="load" title={t("cookies.error")} isRetrying={isFetching} onRetry={() => void refetch()} />
     </Page>
   );
   if (!data) return <WorkspacePending view="cookie-banner" />;
@@ -182,7 +197,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
           )}
           <SettingsGroup title={t("cookies.site")} description={notice ? t("cookies.republish") : undefined} asForm>
             <TextInput label={t("cookies.origin")} labelTooltip={t("cookies.originHelp")} placeholder={t("cookies.originPlaceholder")}
-              value={settings.origin} isDisabled={busy} onChange={origin => update({ origin: origin.trim().replace(/\/$/, "") })} />
+              value={settings.origin} isDisabled={busy} status={missingStatus("origin")} onChange={origin => update({ origin: origin.trim().replace(/\/$/, "") })} />
           </SettingsGroup>
           <SettingsGroup title={t("cookies.categories")}>
             <SettingRows aria-label={t("cookies.categories")}>
@@ -196,8 +211,10 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
                   })} />
               ))}
             </SettingRows>
+            <MissingNote status={missingStatus("categories")} />
           </SettingsGroup>
           <SettingsGroup title={t("cookies.languages")} description={t("cookies.languageHelp")} asForm>
+            <MissingNote status={missingStatus("languages")} />
             {languages.map(language => {
               const text = settings.texts.find(item => item.language === language);
               const change = (patch: { title?: string; message?: string }) => update({
@@ -210,9 +227,9 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
                       ? addLanguage(language)
                       : update({ texts: settings.texts.filter(item => item !== text) })} />}>
                   {text && <>
-                    <TextInput label={t("cookies.title")} value={text.title} isDisabled={busy}
+                    <TextInput label={t("cookies.title")} value={text.title} isDisabled={busy} status={missingStatus(`${language}.title`)}
                       onChange={title => change({ title })} />
-                    <TextArea label={t("cookies.message")} value={text.message} rows={3} isDisabled={busy}
+                    <TextArea label={t("cookies.message")} value={text.message} rows={3} isDisabled={busy} status={missingStatus(`${language}.message`)}
                       onChange={message => change({ message })} />
                   </>}
                 </SettingsGroup>

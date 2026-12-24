@@ -23,7 +23,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, PageFailure, Rows, RowSummary } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -273,12 +273,12 @@ export default function TrainingPeek({
               ) : (
                 <Rows aria-label={t("trainingPeek.assignedPeople")}>
                   {detail.people.map((person) => (
-                    <RowSummary
+                    <ListRow
                       key={person.personId}
                       title={<Text><bdi>{person.displayName}</bdi></Text>}
                       status={<PeopleStatus kind="training" state={person.state} />}
                       meta={<InlineFacts items={personFacts(person)} />}
-                      wrapFacts={person.state !== "complete" && Boolean(person.completion)}
+                      wrapMeta={person.state !== "complete" && Boolean(person.completion)}
                       menu={person.state === "excluded" ? undefined : (
                         <MoreMenu
                           alignment="end"
@@ -307,7 +307,7 @@ export default function TrainingPeek({
               <PeekBlock title={t("trainingPeek.activity")}>
                 <Rows aria-label={t("trainingPeek.activity")}>
                   {detail.activity.map((event) => (
-                    <RowSummary
+                    <ListRow
                       key={event.id}
                       title={<Text><bdi>{eventText(event)}</bdi></Text>}
                       meta={<InlineFacts items={[personFact(event.by), <DateText key="at" value={event.occurredAt} withTime />]} />}

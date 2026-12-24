@@ -957,7 +957,7 @@
     "kubernetesPods": "Contêineres privilegiados",
     "kubernetesLabels": "Rótulos de aplicação do Pod Security",
     "kubernetesSecrets": "Criptografia de Secrets em repouso",
-    "kubernetesSetup": "Use uma ServiceAccount dedicada com view e permissão para listar ClusterRoleBindings.",
+    "kubernetesSetup": "Use uma ServiceAccount dedicada que só possa listar namespaces, pods, NetworkPolicies e ClusterRoleBindings.",
     "kubernetesRefused": "Confira as permissões list dos recursos afetados.",
     "kubernetesRequired": "Conecte um cluster para coletar evidências do Kubernetes.",
     "kubernetesUnknown": "A API não consegue verificar a criptografia do armazenamento. Nenhum Secret é lido.",
@@ -2709,6 +2709,7 @@
     "form": {
       "digestMissing": "Digite o hash SHA-256 do backup.",
       "digestInvalid": "Digite um hash SHA-256 hexadecimal de 64 caracteres (com ou sem sha256:).",
+      "checkMissing": "Escolha o resultado desta verificação.",
       "durationMissing": "Informe a duração em segundos inteiros.",
       "durationInvalid": "Digite um número inteiro de segundos.",
       "notesLimit": "Digite até {{limit}} caracteres.",
@@ -2949,6 +2950,9 @@
       "heldHint": "Registros expirados protegidos por retenção ativa aparecem aqui.",
       "noHeld": "Nenhum registro retido",
       "expectedAdmin": "Administrador esperado do Google Workspace",
+      "expectedOktaAdmin": "Administrador esperado do Okta",
+      "expectedEntraAdmin": "Administrador esperado do Microsoft Entra ID",
+      "worksHere": "Pessoa que trabalha aqui",
       "remediation": "Correção: {{title}}",
       "remediationId": "Tarefa de correção nº {{id}}",
       "roster": "Lista do RH ({{provider}})",
@@ -3052,6 +3056,12 @@
     },
     "source": {
       "googleAdmin": "Administrador do Google Workspace",
+      "oktaAdmin": "Administrador do Okta",
+      "entraAdmin": "Administrador do Microsoft Entra ID",
+      "objectId": "ID do objeto",
+      "person": "Pessoa sem conta",
+      "personId": "ID da pessoa",
+      "personNone": "Não há ninguém cujos dados possam ser apagados aqui.",
       "userId": "ID de usuário",
       "userExample": "user-1",
       "hrRoster": "Lista do RH",
@@ -3098,7 +3108,8 @@
       "remediation": "Referenciado por uma tarefa de correção em aberto",
       "member": "O membro pertence ao espaço de trabalho atualmente",
       "reviewer": "Revisor designado em um trabalho de auditoria em aberto",
-      "expected": "Conta indicada como esperada na lista de administradores"
+      "expected": "Conta indicada como esperada na lista de administradores",
+      "worksHere": "A pessoa consta em Pessoas como alguém que trabalha aqui"
     }
   },
   "confirmation": "Confirmação",

@@ -191,6 +191,8 @@ resource "oci_core_instance" "server" {
         auto_update   = tostring(var.auto_update)
         acme_staging  = tostring(var.acme_staging)
         demo          = tostring(var.demo)
+        # An image of your own carries no signature of this project.
+        verify_image = tostring(var.image == "ghcr.io/1lker/opencompliance")
       }))
     },
     local.has_ssh ? { ssh_authorized_keys = var.ssh_public_key } : {},

@@ -43,6 +43,126 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- When you add checks while creating an audit engagement, the form says that unredacted checks can show names and email
+  addresses of people, as the Add evidence panel does. It does not when you limit the engagement to redacted check copies.
+- A server installed with a cloud template checks who built the image before it runs it and before every update.
+  An update that fails the check leaves the running server as it is, also after a restart. A server you have
+  already keeps its setting: add `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to turn it on.
+  The check now also requires the release tag or branch that belongs to the image's version.
+- On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
+  Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
+  of 35 minutes.
+- Every file of a release is signed, and one lists the app's dependencies (`open-compliance-X.Y.Z-sbom.cdx.json`).
+  The image tags `latest` and `X.Y` only move to the newest release, never back to an older one.
+- On a new install the app's role in the bundled PostgreSQL is no superuser any more. An install you have already
+  works as before; `scripts/restrict-database-role.sh` makes the same change there when you want it
+  ([Rights of the app in the bundled database](docs/self-hosting.md#rights-of-the-app-in-the-bundled-database)).
+- KVKK lists the four principle decisions the Personal Data Protection Board published in 2026: loyalty cards
+  (2026/266, to be met by 28 February 2027), biometric time tracking (2026/921), personal data that public bodies
+  publish online (2026/1301) and monitoring work email and other work channels (2026/2035). In a workspace that already
+  uses KVKK they appear as four new requirements without a control, so its readiness can drop after the update.
+  Existing controls, evidence and answers do not change, and an audit whose period has ended keeps its figure, as do
+  earlier days in Trends.
+- FedRAMP requirements of the continuous monitoring, data sharing, package overview and security decision domains show
+  when they start to apply for 20x and for Rev5 certifications separately.
+- Backup coverage and restore tests of AWS, Azure, Google Cloud and Microsoft 365 now count for ISO/IEC 27001 A.8.13,
+  and their restore tests for measure 3.1.13.4 of Türkiye's information security guide, as the other providers' tests
+  already did. The starter control for personal data accuracy also covers Articles 5 and 16 of UK GDPR.
+- On an audit engagement, the menu of an auditor who was never invited says "Create invitation", as Members does, and
+  the page no longer says that they were invited.
+- Guide links in the app open the documentation on secoa.ai. The connector setup steps, the notice about a missing
+  encryption secret and the notice about a local address now also link the same guide on GitHub, as the others do.
+- The box that confirms you saved a value shown once (recovery codes, API tokens, invitation and Trust Center links,
+  signing secrets) stands beside **Done** and stays in view, also on a phone.
+- The templates for importing change records and vulnerabilities open as columns in a spreadsheet set to a language
+  that writes 7,5, such as German or Turkish. Both imports now read the file as such a spreadsheet saves it: with
+  semicolons or tabs between the cells, dates as 24.12.2026 and scores as 7,5.
+- `scripts/verify-image.sh` checks who built the published image, for Docker Compose and Helm, and prints or starts
+  exactly the image it checked ([Check who built the image](docs/updates.md#check-who-built-the-image)).
+- My work and Home's test totals stay fast as the history of test results grows. `GET /api/overview?sourceCounts=false`
+  leaves out `repositoryCount` and `tenantCount`, which read every recorded result; without it the answer is as before.
+  The API description lists the two counts as optional now.
+- A server that gets its encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) only after members set up an
+  authenticator app, or after a sign-in provider was connected, now encrypts those sign-in secrets when it starts.
+  Nobody has to sign in or connect again. A server without an encryption secret says so to administrators in
+  **Settings > Workspace**. When the secret was changed or removed, the server's log says to put it back, and the
+  sign-in page tells members whose authenticator codes cannot be checked to use a recovery code or a sign-in link. See
+  [A server without an encryption secret](docs/sign-in-and-access.md#a-server-without-an-encryption-secret).
+- The Kubernetes setup steps give the connector a role of its own that only lists namespaces, pods, network policies
+  and cluster role bindings, in place of the built-in `view` role. A connected cluster keeps working as it is; to
+  narrow it, apply the role from the [guide](docs/connectors/kubernetes-setup.md) and remove the `view` binding.
+- PDF previews open in older browsers too: in Chrome and Edge before 147 and Firefox before 144 some or all PDFs did not
+  open or were drawn in another font. The first preview also downloads about a third of what it did.
+- The public example's passed tests keep counting. A pass counts for 8 days, so on a public demo that had run for longer
+  no test showed as passed. A start now records a new run of each example test when the last ones are over three days old.
+- Digests, notification emails and the test email come in the reader's language, in all nine languages of the app.
+  Slack, Teams and webhook messages stay in English. Migration `0639` keeps the parts of an update that waits for a
+  digest; one that was already waiting goes out as it was written. Invitation emails name the month of their
+  expiry in every language.
+- All CSV exports write their rows the same way, with every cell as text or a plain number. In some of them the
+  quotation marks around a cell and the way a negative number is written differ slightly from before.
+- The self-hosting guide says to keep a proxy in front of the app and not to publish the app's own port.
+- When Confluence role assignments couldn't be read, the space permissions test now also names a site without space
+  roles as a possible reason.
+- Five database indexes that repeated another one are gone, and the job that hands out policies for acknowledgement no
+  longer runs twice. A retention run that takes several steps shows its full count in Activity. Migration `0640`.
+- A failed test that an approved exception covers says so, with the date the exception ends, in the Tests list and
+  on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
+  opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
+  time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
+- In Task sync, the Asana, Slack commands and Tickets tabs open their own page; they opened Home.
+- More forms in the registers, Settings and the connectors' setup name the field they still need. Two of them
+  answered an empty form as if it had saved: adding a Trust Center domain said that the domain was removed, and
+  connecting Azure DevOps closed the form.
+- These results are no longer chosen in advance: the four checks of a restore drill, the grade of a new audit finding and the
+  ratings of a DPIA risk start empty, and saving names the one still to choose.
+- A vendor that was approved without a recorded review says so, instead of "has not been reviewed yet" above "Approved".
+- Home no longer hides waiting work, such as a broken connection or an approval, behind more than 30 failed checks: each
+  tab shows, with its full count. `GET /api/my-work` also returns `waitingKinds` and `waitingMore`.
+- In dark mode the check beside a chosen option and the placeholder of a search field in a dialog are easier to see, and
+  the header of a Settings section no longer stands on a darker band.
+- The **Due soon** days chosen on **Settings > Notifications** now apply on every page, such as My work, vendors, data
+  subject requests, obligations, AI systems, audit requests and incident exercises, and not only in the daily digest.
+  `OPEN_COMPLIANCE_DUE_SOON_DAYS` stays the starting value of a workspace that has not saved these settings. A workspace
+  that already saved a number sees its due soon groups change with this update; one that saved it empty has none.
+  Audit requests (7 days), incident exercises, obligations and AI systems (30 days) are the exception: without a number
+  they stay due soon that many days ahead. Where the server sets a number and the workspace saved nothing, they move
+  to the server's number.
+- ISO/IEC 27001:2022 lists the 25 sub-clauses of clauses 4 to 10, such as 6.1.2 and 9.2, each with a summary written
+  for this project, so the framework has 118 requirements instead of 100. In a workspace that already uses it, controls
+  added from the starter library move to the sub-clauses they cover. A control your team mapped to a whole clause stays
+  on that clause and counts toward none of its sub-clauses until someone opens the clause and presses **Choose
+  sub-clauses**, so today's readiness can drop after the update. Evidence, tests and applicability choices stay on the
+  controls, and an audit whose period has ended keeps its 100 requirements and its figure, as do earlier days in Trends.
+  Upgrade applies migration `0641_iso_27001_sub_clauses`.
+- A privacy request can now erase a person in **People** who left and never had an account, and the Okta and Microsoft
+  Entra ID administrators a connector recorded. No retention period deletes them: they go only when you erase them.
+- An entry in **People** that an erasure or migration `0630_erased_members_in_people` left as it was, because a source
+  still listed the person or a legal hold covered them, can now be erased from a privacy request once neither applies:
+  choose **Person without an account**.
+- An erasure also clears the person's details from the technical copies of replies kept for repeated calls, a reference
+  somebody typed for them, and their account in the source of people as soon as that source no longer lists it and no
+  legal hold is open. People erased before whose details are still in such copies are listed under **Person without an
+  account**, so that a manager can finish the erasure. Migration `0642_erase_people_without_account` deletes nothing.
+- Vendors and Incidents, newest first, name the right rows from the third page on, also after a reload, and **Previous**
+  goes back one page there, no longer to the first.
+- The starter library offers a control for each of the nine ISO/IEC 27001 sub-clauses that had none: 4.4, 6.1.1, 6.2, 6.3,
+  7.1, 7.2, 8.1, 9.1 and 10.1. None is added until someone adds it with **Add starter controls**. There, for every
+  framework, a starter control whose requirements your own controls already cover no longer starts selected and says so.
+- With the keyboard, Tab stays inside a side panel that lies over the page instead of moving to buttons hidden behind it,
+  and clearing filters or a selection keeps your place in the list instead of losing the focus.
+- The image carries the licence notices of the Rust libraries, the Rust standard library and the PDF fonts inside the
+  server, in `/opt/open-compliance/licenses`. Those of the web libraries stay in `web/licenses`.
+- Some connector tests read their source more strictly. The Jira approval tests record insufficient evidence and name
+  the project when the account cannot browse one of the configured projects. For email domains, the DMARC
+  policy of parked domains and of subdomains counts only without `t=y` or a `pct` below 100, and the subdomain test also
+  fails when there is no `sp` tag and the domain's own policy is weaker than reject. A mistyped `sp` or `np` tag fails
+  the policy, subdomain and parked domain tests, and an SPF term that is not valid fails the two tests that read the
+  record's terms. The Defender vulnerability test records insufficient evidence when the export holds no record at all.
+  Results can change with the next run.
+- Three tests no longer fail for something that is in order: a PagerDuty incident merged into another judged one needs no
+  acknowledgement or review of its own, DMARC reports may go to another subdomain of the same organisation without an
+  authorisation record, and SPF terms after `all` no longer count toward the lookup limit.
 
 ## 0.3.0 (2026-12-24)
 

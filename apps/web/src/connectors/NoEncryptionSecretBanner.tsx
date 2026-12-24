@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { useTranslation } from "react-i18next";
-import { guide } from "../ui/GuideLinks";
-import { ActionLink } from "../ui/layout";
+import { guide, GuideLinks } from "../ui/GuideLinks";
 
 /** Turns on saved credentials on a server that runs without an encryption secret. */
 const STORAGE_GUIDE = guide("install", "add-storage-to-a-server-you-already-have");
@@ -16,7 +15,7 @@ export function NoEncryptionSecretBanner() {
     <Banner
       status="warning"
       title={t("connectors.theServerHasNoEncryptionSecretSo")}
-      endContent={<ActionLink href={STORAGE_GUIDE.site} label={t("connectors.howToTurnItOn")} isExternal />}
+      endContent={<GuideLinks guide={STORAGE_GUIDE} label={t("connectors.howToTurnItOn")} />}
     />
   );
 }

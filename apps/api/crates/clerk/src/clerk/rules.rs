@@ -14,6 +14,7 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         Observation, Outcome as ContractOutcome, Provider, RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
+        checked_count,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -294,16 +295,6 @@ fn missing_parameters(inputs: &Inputs) -> Vec<String> {
     } else {
         Vec::new()
     }
-}
-
-fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
 }
 
 pub(crate) fn source_error_reason(error: SourceError) -> String {
@@ -631,25 +622,9 @@ pub fn check_result(
                 })
                 .collect()
         });
-    let result = fit_check(workspace, listed.len(), keeping).with_failing_resources(resources);
+    let result =
+        portable::fit_check(workspace, listed.len(), keeping).with_failing_resources(resources);
     portable::without_unfit_resources(workspace, result)
-}
-
-fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {
-    let whole = keeping(count);
-    if count == 0 || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, count);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
 }
 
 /// The stored receipt of one Clerk run: all observed inputs (no token) and the assessment.

@@ -650,7 +650,8 @@
       "noneShared": "No result of this test is shared with you.",
       "noCurrent": "This test has no current result.",
       "sharedOnly": "Only results shared with you are counted."
-    }
+    },
+    "coveredUntil": "Covered by an exception until {{date}}"
   },
   "scope": {
     "noChecks": "No pinned checks",
@@ -702,7 +703,7 @@
     "rerunCheck": "Then run the setup check again.",
     "connectGitHub": "Everything this workspace needs is working. Connect GitHub and run its tests to record your first check.",
     "openGitHub": "Open the GitHub connection",
-    "enableGitHub": "GitHub is not turned on on this server yet. Its page lists the steps to turn it on. Then run the setup check again.",
+    "enableGitHub": "GitHub is not turned on yet on this server. Its page lists the steps to turn it on. Then run the setup check again.",
     "attention": "Needs attention",
     "attentionItems": "Items needing attention",
     "manageConnectors": "Manage connectors",

@@ -1,20 +1,14 @@
 name: Token API clients
+# The release calls this. Pull requests build the same packages in the rust-test job of
+# checks.yml, from the server its tests already built.
 on:
   workflow_call:
-  pull_request:
-    paths:
-      - "apps/api/src/openapi/v1.rs"
-      - "apps/web/openapi.json"
-      - "scripts/build-api-clients.sh"
-      - ".github/workflows/api-clients.yml"
-      - ".github/workflows/release.yml"
 
 permissions:
   contents: read
 
 concurrency:
   group: api-clients-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:

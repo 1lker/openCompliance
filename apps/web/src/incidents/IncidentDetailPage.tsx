@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { checklistItems } from "./constants";
 import { Trans, useTranslation } from "react-i18next";
@@ -18,10 +17,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import { isScopeKind, scopeKinds } from "../program-scope/transport";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
+import { useIsNarrow } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -30,6 +31,7 @@ import {
   DividerRows,
   type FactItem,
   Facts,
+  InlineFacts,
   InlineRow,
   ItemLines,
   MachineText,
@@ -515,6 +517,8 @@ function DetailsTab({
   onCompleteFollowUp: (followUp: IncidentFollowUp) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
+  // Two columns on a phone would leave a linked record's title half the line.
+  const narrow = useIsNarrow();
   function linkClickHandler(target: LinkedRecordTarget) {
     return (event: MouseEvent) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
@@ -529,20 +533,23 @@ function DetailsTab({
       value: (
         <ItemLines>
           {incident.affectedSystems.map((system) => (
-            <InlineRow key={system.id}>
-              {canManage ? (
-                <Link
-                  href={workspaceHref("program-scope", { entry: system.id })}
-                  color="inherit"
-                  onClick={linkClickHandler({ kind: "scope", id: system.id, title: system.name })}
-                >
-                  {system.name}
-                </Link>
-              ) : (
-                <Text>{system.name}</Text>
-              )}
-              {system.kind && <Text type="supporting" color="secondary">· {system.kind}</Text>}
-            </InlineRow>
+            <InlineFacts
+              key={system.id}
+              tone="body"
+              items={[
+                canManage ? (
+                  <Link
+                    key="name"
+                    href={workspaceHref("program-scope", { entry: system.id })}
+                    color="inherit"
+                    onClick={linkClickHandler({ kind: "scope", id: system.id, title: system.name })}
+                  >
+                    {system.name}
+                  </Link>
+                ) : system.name,
+                isScopeKind(system.kind) && <Text key="kind" type="supporting" color="secondary">{scopeKinds[system.kind]}</Text>,
+              ]}
+            />
           ))}
         </ItemLines>
       ),
@@ -724,7 +731,7 @@ function DetailsTab({
             : undefined}
         >
           <ContentStack>
-            {recordLinkItems.length > 0 && <Facts placement="page" items={recordLinkItems} />}
+            {recordLinkItems.length > 0 && <Facts placement={narrow ? "stack" : "page"} items={recordLinkItems} />}
             {incident.engagements.length > 0 && (
               <Facts
                 placement="stack"
@@ -979,7 +986,7 @@ export default function IncidentDetailPage({
   );
 
   if (detail.unavailable) {
-    return withRegisterLocale(
+    return (
       <Page type="record" title={t("incident")} breadcrumbs={crumbs(t("unavailable"))}>
         <PageUnavailable back={{ href: backHref, label: t("backToIncidents") }} />
       </Page>
@@ -987,7 +994,7 @@ export default function IncidentDetailPage({
   }
 
   if (detail.notFound) {
-    return withRegisterLocale(
+    return (
       <Page type="record" title={t("incident")} breadcrumbs={crumbs(t("notFound"))}>
         <RecordNotFound title={t("incidentNotFound")} back={{ href: backHref, label: t("backToIncidents") }} />
       </Page>
@@ -996,7 +1003,7 @@ export default function IncidentDetailPage({
 
   if (!incident) {
     if (detail.isError) {
-      return withRegisterLocale(
+      return (
         <Page type="record" title={t("incident")} breadcrumbs={crumbs(t("loadError"))}>
           <PageFailure
             kind="load"
@@ -1006,7 +1013,7 @@ export default function IncidentDetailPage({
         </Page>
       );
     }
-    return withRegisterLocale(
+    return (
       <PageSkeleton kind="record" label={t("loadingIncident")} hasSummary breadcrumbs={crumbs(t("loading"))} />
     );
   }
@@ -1279,7 +1286,7 @@ export default function IncidentDetailPage({
     </>
   );
 
-  return withRegisterLocale(
+  return (
     <Page
       type="record"
       breadcrumbs={crumbs(incident.reference)}
