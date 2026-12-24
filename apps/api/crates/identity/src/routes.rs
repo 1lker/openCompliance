@@ -329,6 +329,11 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/members/{member_id}/email",
+            route_guard::post(DirectMembers(ADMINISTER), members::routes::change_email)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/members/{member_id}/deactivate",
             route_guard::post(DirectMembers(ADMINISTER), members::routes::deactivate)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),

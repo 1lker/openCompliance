@@ -468,6 +468,7 @@
     "management_review_created": "Riesame di direzione creato",
     "management_review_revised": "Riesame di direzione modificato",
     "member_added": "Membro aggiunto",
+    "member_email_changed": "Email del membro modificata",
     "member_role_changed": "Ruolo del membro modificato",
     "microsoft_defender_endpoint_collected": "Verifica Microsoft Defender for Endpoint eseguita",
     "microsoft_defender_endpoint_schedule_configured": "Pianificazione Microsoft Defender for Endpoint aggiornata",

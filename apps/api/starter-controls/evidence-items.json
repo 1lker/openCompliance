@@ -302,7 +302,8 @@
    "type": "document",
    "cadence": "periodic",
    "providingRole": "Management",
-   "need": "required"
+   "need": "required",
+   "policyTemplate": "information-security-policy"
   },
   {
    "id": "security-policy/topic-policies",
@@ -353,7 +354,8 @@
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "the policy is proportionate to the processing (Art. 24(2)); a controller with routine processing usually decides it is"
+   "requiredWhen": "the policy is proportionate to the processing (Art. 24(2)); a controller with routine processing usually decides it is",
+   "policyTemplate": "data-protection-policy"
   },
   {
    "id": "roles-and-responsibilities/roles-matrix",
@@ -433,7 +435,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "HR",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "code-of-conduct-policy"
   },
   {
    "id": "code-of-conduct/conduct-acknowledgements",
@@ -685,7 +688,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Security",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "access-control-policy"
   },
   {
    "id": "access-control-rules/role-permission-matrix",
@@ -987,7 +991,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Engineering",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "secure-development-policy"
   },
   {
    "id": "secure-development/security-requirements",
@@ -1199,7 +1204,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "IT",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "asset-management-policy"
   },
   {
    "id": "asset-inventory/inventory-review",
@@ -1230,7 +1236,8 @@
    "cadence": "kept_current",
    "providingRole": "Security",
    "need": "required",
-   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability"
+   "requiredWhen": "the Annex A control is included as applicable in the Statement of Applicability",
+   "policyTemplate": "acceptable-use-policy"
   },
   {
    "id": "acceptable-use/acceptable-use-acknowledgements",
@@ -1270,7 +1277,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "IT",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "endpoint-and-remote-working-policy"
   },
   {
    "id": "endpoint-management/managed-device-list",
@@ -1320,7 +1328,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Security",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "endpoint-and-remote-working-policy"
   },
   {
    "id": "remote-working/remote-access-settings",
@@ -1390,7 +1399,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Security",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "vulnerability-management-policy"
   },
   {
    "id": "vulnerability-management/scan-results",
@@ -1562,7 +1572,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Security",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "cryptography-and-key-management-policy"
   },
   {
    "id": "encryption/encryption-at-rest-settings",
@@ -1692,7 +1703,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Engineering",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "backup-policy"
   },
   {
    "id": "backups/backup-settings",
@@ -1953,7 +1965,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Security",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "supplier-security-policy"
   },
   {
    "id": "supplier-security/vendor-register",
@@ -2133,7 +2146,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Management",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "business-continuity-policy"
   },
   {
    "id": "business-continuity/business-impact-analysis",
@@ -3137,7 +3151,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Security",
-   "need": "required"
+   "need": "required",
+   "policyTemplate": "risk-management-policy"
   },
   {
    "id": "risk-management-policy/policy-approval-history",
@@ -3167,7 +3182,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "IT",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "backup-policy"
   },
   {
    "id": "backup-policy/policy-approval-history",
@@ -3197,7 +3213,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Engineering",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "change-management-policy"
   },
   {
    "id": "change-management-policy/policy-approval-history",
@@ -3227,7 +3244,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Security",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "logging-and-monitoring-policy"
   },
   {
    "id": "logging-and-monitoring-policy/policy-approval-history",
@@ -3257,7 +3275,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Management",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "business-continuity-policy"
   },
   {
    "id": "business-continuity-policy/policy-approval-history",
@@ -3287,7 +3306,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Security",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "supplier-security-policy"
   },
   {
    "id": "supplier-security-policy/policy-approval-history",
@@ -3318,7 +3338,8 @@
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "appropriate data protection policies are proportionate in relation to processing activities (Art. 24(2))"
+   "requiredWhen": "appropriate data protection policies are proportionate in relation to processing activities (Art. 24(2))",
+   "policyTemplate": "data-protection-policy"
   },
   {
    "id": "data-protection-policy/policy-approval-history",
@@ -4886,7 +4907,8 @@
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
    "need": "required",
-   "requiredWhen": "the organisation processes special categories of personal data under KVKK"
+   "requiredWhen": "the organisation processes special categories of personal data under KVKK",
+   "policyTemplate": "kvkk-special-category-data-security-policy"
   },
   {
    "id": "special-category-data-security/special-category-safeguards-review",
@@ -4907,7 +4929,8 @@
    "type": "document",
    "cadence": "kept_current",
    "providingRole": "Legal and privacy",
-   "need": "suggested"
+   "need": "suggested",
+   "policyTemplate": "kvkk-personal-data-storage-and-disposal-policy"
   },
   {
    "id": "data-storage-and-disposal-governance/periodic-disposal-and-anonymisation-log",

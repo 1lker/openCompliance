@@ -35,11 +35,13 @@ pub mod links;
 pub mod pdf;
 pub mod requests;
 pub mod roster;
+pub mod second_text;
 pub mod signatures;
 pub mod timeline;
 pub mod transitions;
 
 pub use open_compliance_parsers::control_register::policies::{CONTENT_MAX, allowed_content_char};
+use second_text::{SecondText, second_text_sql};
 /// Longest policy title, in Unicode characters.
 pub const TITLE_MAX: usize = super::TITLE_MAX;
 /// Maximum number of target identifiers accepted in one batch audience or reminder request.
@@ -51,7 +53,8 @@ fn revision_select_body() -> String {
     let independent =
         crate::independence::predicate("draft.workspace_id", "writers.actor", "$4::text");
     format!(concat!("draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
-    draft.created_at,draft.created_by_member_id,lifecycle.state,",
+    draft.outdated_language,draft.created_at,draft.created_by_member_id,lifecycle.state,",
+    second_text_sql!("draft"), " AS second_text,",
     person_sql!("draft.workspace_id", "draft.created_by_member_id"), " AS created_by,
     COALESCE((
         WITH editors AS (
@@ -179,6 +182,9 @@ pub struct CreatePolicy {
     /// must be the one this release ships.
     #[serde(default)]
     template: Option<TemplateStart>,
+    /// The same policy in a second language, when it has one.
+    #[serde(default)]
+    second_text: Option<SecondText>,
 }
 
 /// The starter template a new policy draft is started from.
@@ -264,6 +270,84 @@ pub struct RevisePolicy {
     /// the change class or its reason in between goes unnoticed.
     #[serde(default)]
     started_from: Option<StartedFrom>,
+    /// The text in the second language. Left out, the policy keeps the one it has.
+    #[serde(default)]
+    second_text: Option<SecondText>,
+    /// Goes back to one text. Not together with `secondText`.
+    #[serde(default)]
+    remove_second_text: bool,
+    /// `true`: the author read both texts and they say the same, so neither is marked as possibly outdated.
+    /// `false`: the texts were changed apart from each other, by two people at once, and nobody compared them, so
+    /// a changed pair stays marked. Left out: changing the marked text, or both, clears the mark.
+    #[serde(default)]
+    texts_match: Option<bool>,
+}
+
+impl RevisePolicy {
+    fn second_text_change(&self) -> Result<SecondTextChange, AppError> {
+        let text = self
+            .second_text
+            .clone()
+            .map(SecondText::normalized)
+            .transpose()?;
+        if text.is_some() && self.remove_second_text {
+            return Err(invalid());
+        }
+        Ok(SecondTextChange {
+            text,
+            remove: self.remove_second_text,
+            texts_match: self.texts_match,
+        })
+    }
+}
+
+/// What a saved draft asks for its second text. The default asks for nothing.
+#[derive(Default, PartialEq, Eq)]
+struct SecondTextChange {
+    text: Option<SecondText>,
+    remove: bool,
+    texts_match: Option<bool>,
+}
+
+impl SecondTextChange {
+    /// The second text after the change, and which text it leaves possibly outdated.
+    fn apply(
+        &self,
+        before: &PolicyRevision,
+        title: &str,
+        content: &str,
+    ) -> (Option<SecondText>, Option<String>) {
+        let next = if self.remove {
+            None
+        } else {
+            self.text.clone().or_else(|| before.second_text.clone())
+        };
+        let outdated = second_text::outdated_after(
+            (
+                &before.title,
+                &before.content,
+                before.second_text.as_ref(),
+                before.outdated_language.as_deref(),
+            ),
+            (title, content, next.as_ref()),
+            self.texts_match,
+        );
+        (next, outdated)
+    }
+
+    /// Adds what was asked to a request's fingerprint. A request that asks for nothing keeps the
+    /// fingerprint it had before policies could have two texts.
+    fn fingerprint(&self, request: &mut serde_json::Value) {
+        if let Some(text) = &self.text {
+            request["secondText"] = serde_json::json!(text);
+        }
+        if self.remove {
+            request["removeSecondText"] = true.into();
+        }
+        if let Some(texts_match) = self.texts_match {
+            request["textsMatch"] = texts_match.into();
+        }
+    }
 }
 
 /// Title and content of a draft as its editor read them.
@@ -274,6 +358,9 @@ pub struct StartedFrom {
     title: String,
     #[schema(max_length = 16000)]
     content: String,
+    /// The second text, when the draft had one.
+    #[serde(default)]
+    second_text: Option<SecondText>,
 }
 
 #[derive(Deserialize, Serialize, PartialEq, Eq, ToSchema, Clone, Copy, Debug)]
@@ -365,6 +452,13 @@ struct PolicyRevision {
     revision: i32,
     title: String,
     content: String,
+    /// The same policy in a second language; absent for a policy with one text.
+    #[sqlx(json(nullable))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    second_text: Option<SecondText>,
+    /// The language whose text may no longer match the other, because only the other was changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outdated_language: Option<String>,
     created_at: DateTime<Utc>,
     created_by_member_id: String,
     /// The author by display name.
@@ -823,6 +917,11 @@ pub async fn create(
         &input.request_id,
     )?;
     let (title, content) = normalize(&input.title, &input.content)?;
+    let second = input
+        .second_text
+        .clone()
+        .map(SecondText::normalized)
+        .transpose()?;
     // A policy drafted from a template goes to the holder of the responsibility its main control
     // belongs to; any other policy, and a template nobody eligible stands behind, to its drafter.
     let mut owner = open_compliance_core::route_guard::record_writes::policy_owner();
@@ -851,8 +950,7 @@ pub async fn create(
         &mut tx,
         &member,
         &input.request_id,
-        &title,
-        &content,
+        (&title, &content, second.as_ref()),
         input.template.as_ref(),
         owner.as_deref(),
     )
@@ -879,8 +977,7 @@ async fn create_draft(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
-    title: &str,
-    content: &str,
+    (title, content, second): (&str, &str, Option<&SecondText>),
     template: Option<&TemplateStart>,
     owner: Option<&str>,
 ) -> Result<(StatusCode, PolicyRevision), AppError> {
@@ -901,7 +998,23 @@ async fn create_draft(
     let (status, revision) = if let Some(id) = created {
         (
             StatusCode::CREATED,
-            insert_revision(&mut *connection, member, id, 1, title, content, None).await?,
+            insert_revision(
+                &mut *connection,
+                member,
+                id,
+                1,
+                NewText {
+                    title,
+                    content,
+                    second,
+                    outdated: None,
+                    creation_digest: second
+                        .map(|_| creation_policy_digest(title, content, second))
+                        .transpose()?,
+                },
+                None,
+            )
+            .await?,
         )
     } else {
         // Lock the policy row first in its own statement, then read `creation_digest` and
@@ -937,10 +1050,10 @@ async fn create_draft(
         let (saved, saved_creation_digest) =
             revision_with_creation_digest(&mut *connection, member, id, 1).await?;
         let matches = if let Some(saved_digest) = saved_creation_digest {
-            let incoming = creation_policy_digest(title, content)?;
+            let incoming = creation_policy_digest(title, content, second)?;
             saved_digest.as_slice() == incoming.as_slice()
         } else {
-            saved.title == title && saved.content == content
+            saved.title == title && saved.content == content && second.is_none()
         };
         if !matches {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
@@ -992,6 +1105,7 @@ pub async fn revise(
             None
         }
     };
+    let second_change = input.second_text_change()?;
     require_policy(&mut tx, &member, id, true).await?;
     let previous: Option<(i32, Option<Vec<u8>>)> = sqlx::query_as(
         "SELECT revision, creation_digest FROM program_policy_revisions
@@ -1025,6 +1139,7 @@ pub async fn revise(
             &title,
             &content,
             optional_change.as_ref(),
+            &second_change,
         )?;
         if let Some((saved_rev, saved_digest)) = previous_edit {
             if saved_rev != input.expected_revision || saved_digest.as_slice() != digest.as_slice()
@@ -1043,7 +1158,13 @@ pub async fn revise(
             }
             require_read_edits(input.expected_draft_edits, &current)?;
             match &input.started_from {
-                Some(read) if read.title != current.title || read.content != current.content => {
+                Some(read)
+                    if read.title != current.title
+                        || read.content != current.content
+                        // A client that sends no second text keeps the saved one, so it has none to compare.
+                        || ((second_change.text.is_some() || second_change.remove)
+                            && read.second_text != current.second_text) =>
+                {
                     return Err(errors::conflict(ErrorCode::RevisionChanged));
                 }
                 None if input.expected_draft_edits.is_none() && current.draft_edits > 0 => {
@@ -1059,7 +1180,7 @@ pub async fn revise(
                 None => current.change.clone(),
             };
             let initial_creation_digest = if current.revision == 1 {
-                creation_policy_digest(&current.title, &current.content)?
+                creation_policy_digest(&current.title, &current.content, None)?
             } else {
                 creation_revision_digest(
                     id,
@@ -1067,15 +1188,21 @@ pub async fn revise(
                     &current.title,
                     &current.content,
                     current.change.as_ref(),
+                    &SecondTextChange::default(),
                 )?
             };
+            let (second, outdated) = second_change.apply(&current, &title, &content);
+            // A revision that got a second text when it was recorded already holds the fingerprint
+            // of that request, so the one worked out here is only for a revision without one.
             sqlx::query(
                 "UPDATE program_policy_revisions
                  SET title = $4,
                      content = $5,
                      change_class = $6,
                      change_reason = $7,
-                     creation_digest = COALESCE(creation_digest, $8)
+                     creation_digest = COALESCE(creation_digest, $8),
+                     text_language = $9, second_language = $10, second_title = $11,
+                     second_content = $12, prevailing_language = $13, outdated_language = $14
                  WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3",
             )
             .bind(&member.workspace_id)
@@ -1086,6 +1213,16 @@ pub async fn revise(
             .bind(effective_change.as_ref().map(|c| c.class.as_str()))
             .bind(effective_change.as_ref().and_then(|c| c.reason.as_deref()))
             .bind(initial_creation_digest.as_slice())
+            .bind(second.as_ref().map(|text| text.first_language.as_str()))
+            .bind(second.as_ref().map(|text| text.language.as_str()))
+            .bind(second.as_ref().map(|text| text.title.as_str()))
+            .bind(second.as_ref().map(|text| text.content.as_str()))
+            .bind(
+                second
+                    .as_ref()
+                    .map(|text| text.prevailing_language.as_str()),
+            )
+            .bind(outdated)
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
@@ -1127,6 +1264,7 @@ pub async fn revise(
                 &title,
                 &content,
                 optional_change.as_ref(),
+                &second_change,
             )?;
             saved.revision - 1 == input.expected_revision
                 && saved_digest.as_slice() == incoming.as_slice()
@@ -1135,6 +1273,7 @@ pub async fn revise(
                 && saved.title == title
                 && saved.content == content
                 && saved.change == optional_change
+                && second_change == SecondTextChange::default()
         };
         if !matches {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
@@ -1160,6 +1299,20 @@ pub async fn revise(
         if has_published && optional_change.is_none() {
             return Err(invalid());
         }
+        let current = revision(&mut tx, &member, id, input.expected_revision).await?;
+        let (second, outdated) = second_change.apply(&current, &title, &content);
+        let creation_digest = if second.is_some() || second_change != SecondTextChange::default() {
+            Some(creation_revision_digest(
+                id,
+                input.expected_revision,
+                &title,
+                &content,
+                optional_change.as_ref(),
+                &second_change,
+            )?)
+        } else {
+            None
+        };
         let next = input
             .expected_revision
             .checked_add(1)
@@ -1171,8 +1324,13 @@ pub async fn revise(
                 &member,
                 id,
                 next,
-                &title,
-                &content,
+                NewText {
+                    title: &title,
+                    content: &content,
+                    second: second.as_ref(),
+                    outdated: outdated.as_deref(),
+                    creation_digest,
+                },
                 Some((optional_change.as_ref(), input.request_id.as_str())),
             )
             .await?,
@@ -1300,12 +1458,19 @@ async fn require_current(
     Ok(())
 }
 
-fn creation_policy_digest(title: &str, content: &str) -> Result<[u8; 32], AppError> {
-    let bytes = serde_json::to_vec(&serde_json::json!({
+fn creation_policy_digest(
+    title: &str,
+    content: &str,
+    second: Option<&SecondText>,
+) -> Result<[u8; 32], AppError> {
+    let mut request = serde_json::json!({
         "title": title,
         "content": content,
-    }))
-    .map_err(|_| invalid())?;
+    });
+    if let Some(second) = second {
+        request["secondText"] = serde_json::json!(second);
+    }
+    let bytes = serde_json::to_vec(&request).map_err(|_| invalid())?;
     let mut hasher = Sha256::new();
     hasher.update(b"create_policy");
     hasher.update([0]);
@@ -1319,15 +1484,17 @@ fn creation_revision_digest(
     title: &str,
     content: &str,
     change: Option<&PolicyChange>,
+    second: &SecondTextChange,
 ) -> Result<[u8; 32], AppError> {
-    let bytes = serde_json::to_vec(&serde_json::json!({
+    let mut request = serde_json::json!({
         "policyId": policy_id,
         "expectedRevision": expected_revision,
         "title": title,
         "content": content,
         "change": change,
-    }))
-    .map_err(|_| invalid())?;
+    });
+    second.fingerprint(&mut request);
+    let bytes = serde_json::to_vec(&request).map_err(|_| invalid())?;
     let mut hasher = Sha256::new();
     hasher.update(b"create_policy_revision");
     hasher.update([0]);
@@ -1341,15 +1508,17 @@ fn in_place_edit_digest(
     title: &str,
     content: &str,
     change: Option<&PolicyChange>,
+    second: &SecondTextChange,
 ) -> Result<[u8; 32], AppError> {
-    let bytes = serde_json::to_vec(&serde_json::json!({
+    let mut request = serde_json::json!({
         "policyId": policy_id,
         "expectedRevision": expected_revision,
         "title": title,
         "content": content,
         "change": change,
-    }))
-    .map_err(|_| invalid())?;
+    });
+    second.fingerprint(&mut request);
+    let bytes = serde_json::to_vec(&request).map_err(|_| invalid())?;
     let mut hasher = Sha256::new();
     hasher.update(b"edit_policy_draft_in_place");
     hasher.update([0]);
@@ -1357,30 +1526,47 @@ fn in_place_edit_digest(
     Ok(hasher.finalize().into())
 }
 
+/// The text of a new revision.
+struct NewText<'a> {
+    title: &'a str,
+    content: &'a str,
+    second: Option<&'a SecondText>,
+    outdated: Option<&'a str>,
+    /// The fingerprint of the request, kept when its saved text alone cannot answer a retry.
+    creation_digest: Option<[u8; 32]>,
+}
+
 async fn insert_revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
     number: i32,
-    title: &str,
-    content: &str,
+    text: NewText<'_>,
     successor: Option<(Option<&PolicyChange>, &str)>,
 ) -> Result<PolicyRevision, AppError> {
     let change = successor.and_then(|(change, _)| change);
     let request_id = successor.map(|(_, request_id)| request_id);
     sqlx::query(
-        "INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id,request_id,change_class,change_reason)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        "INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id,request_id,change_class,change_reason,
+              text_language,second_language,second_title,second_content,prevailing_language,outdated_language,creation_digest)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(number)
-    .bind(title)
-    .bind(content)
+    .bind(text.title)
+    .bind(text.content)
     .bind(&member.member_id)
     .bind(request_id)
     .bind(change.map(|change| change.class.as_str()))
     .bind(change.and_then(|change| change.reason.as_deref()))
+    .bind(text.second.map(|second| second.first_language.as_str()))
+    .bind(text.second.map(|second| second.language.as_str()))
+    .bind(text.second.map(|second| second.title.as_str()))
+    .bind(text.second.map(|second| second.content.as_str()))
+    .bind(text.second.map(|second| second.prevailing_language.as_str()))
+    .bind(text.outdated)
+    .bind(text.creation_digest.as_ref().map(<[u8; 32]>::as_slice))
     .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;

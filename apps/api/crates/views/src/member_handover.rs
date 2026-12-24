@@ -52,12 +52,12 @@ use crate::{
     members::{example_roster, store, types::MemberError, types::MemberRow, types::valid_presets},
     my_work::{
         WorkKind,
-        bulk::{self, ANY_OPERATOR, ParsedItem},
+        bulk::{self, ParsedItem},
     },
     needs_attention::open_remediations,
     people::profile_display_name_sql,
     remediation_tasks::REMEDIATION_OWNERS,
-    route_guard::Admits,
+    route_guard::{ANY_INTERNAL_MEMBER, Admits},
     valid_id,
     validation::{positive_id, text},
 };
@@ -115,10 +115,10 @@ impl OwnedKind {
     const fn owners(self) -> Admits {
         match self {
             Self::Control => CONTROL_OWNERS,
-            Self::Risk => ANY_OPERATOR,
+            Self::Risk => ANY_INTERNAL_MEMBER,
             Self::EvidenceRequest => ASSIGNEES,
             Self::RemediationTask | Self::CorrectiveAction => REMEDIATION_OWNERS,
-            Self::Policy => ANY_OPERATOR,
+            Self::Policy => ANY_INTERNAL_MEMBER,
         }
     }
 }
@@ -1596,6 +1596,6 @@ mod tests {
         let participant = prospective("w", "m", Some(&held), Role::Participant, &[]);
         assert!(!CONTROL_OWNERS.admits(&participant));
         assert!(ASSIGNEES.admits(&participant));
-        assert!(!ANY_OPERATOR.admits(&participant));
+        assert!(!ANY_INTERNAL_MEMBER.admits(&participant));
     }
 }

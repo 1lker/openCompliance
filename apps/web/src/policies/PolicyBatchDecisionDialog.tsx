@@ -8,6 +8,9 @@ import { isOutcomeUnknown } from "../data/queryClient";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
+import { i18n } from "../i18n";
+import { Notice } from "../ui/states/Notice";
+import { policyLanguageName } from "./secondText";
 import { utcTodayIso } from "./dateHelpers";
 import { batchTitle, skippedNotice, type BatchNotice } from "./batchNotice";
 import {
@@ -26,9 +29,11 @@ export type ReadRevisions = {
   own: OwnRevisions;
   /** How many times each draft had been saved again, by policy ID: the approval is refused when it changed since. */
   draftEdits: ReadonlyMap<string, number>;
+  /** The language whose text was left behind when the other one changed, by policy ID. */
+  outdated: ReadonlyMap<string, string>;
 };
 /** A publication asks nothing about the revisions, so it reads none. */
-export const NO_REVISIONS_READ: ReadRevisions = { own: new Map(), draftEdits: new Map() };
+export const NO_REVISIONS_READ: ReadRevisions = { own: new Map(), draftEdits: new Map(), outdated: new Map() };
 export type PolicyBatchTarget = Pick<Policy, "id" | "title" | "currentState" | "currentRevision" | "latestPublishedRevision">;
 /** Why a selected policy was left as it was. */
 export type PolicyBatchSkipReason =
@@ -94,18 +99,20 @@ export async function readRevisionsInReview(
 ): Promise<ReadRevisions> {
   const own = new Map<string, "wrote" | "edited">();
   const draftEdits = new Map<string, number>();
+  const outdated = new Map<string, string>();
   await Promise.all(targets.filter((target) => inBatchScope("approve", target)).map(async (target) => {
     try {
       const { currentRevision } = await readPolicy(access, target.id, signal);
       if (currentRevision.revision !== target.currentRevision) return;
       draftEdits.set(target.id, currentRevision.draftEdits);
+      if (currentRevision.outdatedLanguage) outdated.set(target.id, currentRevision.outdatedLanguage);
       if (currentRevision.createdByMemberId === access.memberId) own.set(target.id, "wrote");
       else if (currentRevision.editedByMemberIds?.includes(access.memberId)) own.set(target.id, "edited");
     } catch (failure: unknown) {
       if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
     }
   }));
-  return { own, draftEdits };
+  return { own, draftEdits, outdated };
 }
 
 /** The record's own-revision confirmation, said of the selected revisions the member wrote or edited. */
@@ -155,7 +162,7 @@ export default function PolicyBatchDecisionDialog({
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useTranslation("policies-risks-checks");
-  const { own, draftEdits } = read;
+  const { own, draftEdits, outdated } = read;
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -221,6 +228,10 @@ export default function PolicyBatchDecisionDialog({
     );
   }
   const ownInScope = inScope.some((target) => own.has(target.id));
+  const outdatedTexts = inScope.flatMap((target) => {
+    const language = outdated.get(target.id);
+    return language ? [t("policies.titleInLanguage", { title: target.title, language: policyLanguageName(language) })] : [];
+  });
   const ownOnly = ownInScope && inScope.length === 1;
   const takesEffect = t("policies.approvalEffect", { count: inScope.length, leftOut });
   return (
@@ -228,10 +239,15 @@ export default function PolicyBatchDecisionDialog({
       title={ownOnly
         ? t("policies.confirmOwnApproval", { title: inScope[0]!.title })
         : t("policies.confirmApproval", selected)}
-      consequence={ownInScope ? (
+      consequence={ownInScope || outdatedTexts.length > 0 ? (
         <>
           <Text color="secondary">{takesEffect}</Text>
-          <Text color="secondary">{ownConfirmation(inScope, own)}</Text>
+          {ownInScope && <Text color="secondary">{ownConfirmation(inScope, own)}</Text>}
+          {outdatedTexts.length > 0 && (
+            <Notice status="warning"
+              title={t("policies.textsMayBeOutdated", { texts: new Intl.ListFormat(i18n.language).format(outdatedTexts) })}
+              description={t("policies.compareTextsBeforeApproving")} />
+          )}
         </>
       ) : takesEffect}
       reasonLabel={t("policies.reason")}

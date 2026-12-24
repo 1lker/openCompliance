@@ -467,6 +467,7 @@
     "management_review_created": "Yönetimin gözden geçirmesi oluşturuldu",
     "management_review_revised": "Yönetimin gözden geçirmesi güncellendi",
     "member_added": "Üye eklendi",
+    "member_email_changed": "Üyenin e-postası değiştirildi",
     "member_role_changed": "Üyenin rolü değiştirildi",
     "microsoft_defender_endpoint_collected": "Microsoft Defender for Endpoint doğrulaması çalıştırıldı",
     "microsoft_defender_endpoint_schedule_configured": "Microsoft Defender for Endpoint zamanlaması güncellendi",

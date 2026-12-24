@@ -153,6 +153,7 @@ const labels = new Map<string, () => string>([
   ["custom_role_deleted", () => translate("events.custom_role_deleted")],
   ["custom_role_assigned", () => translate("events.custom_role_assigned")],
   ["custom_role_removed", () => translate("events.custom_role_removed")],
+  ["member_email_changed", () => translate("events.member_email_changed")],
   ["member_role_changed", () => translate("events.member_role_changed")],
   ["member_language_changed", () => i18n.t("account.changed")],
   ["member_name_changed", () => translate("events.member_name_changed")],

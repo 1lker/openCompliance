@@ -15,7 +15,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { listDocuments } from "../evidence-documents/transport";
+import { DocumentSearchField, useDocumentVersionPicker } from "../controls/DocumentVersionPicker";
+import type { EvidenceDocument } from "../evidence-documents/transport";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -403,6 +404,11 @@ function AssignDrawer({ access, engagementId, request, isOpen, onStale, onClose,
   );
 }
 
+/** An answer attaches one exact version, so the list and the field name it with its file. */
+const versionAndFile = ({ currentVersion }: EvidenceDocument) => `v${currentVersion.version} · ${currentVersion.fileName}`;
+
+const hasCurrentFile = ({ currentVersion }: EvidenceDocument) => !currentVersion.tombstonedAt;
+
 /** Prepare an answer: a note, and a link or an evidence document the audit team can open once it is sent. */
 function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved, onAuthFailure }: {
   access: WorkspaceAccess;
@@ -416,21 +422,16 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
   const { t: auditT } = useTranslation("audit-engagements");
   const [note, setNote] = useState("");
   const [reference, setReference] = useState("");
-  const [attachment, setAttachment] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const write = useWrite(onAuthFailure);
   const readsDocuments = reachesSection(access, "evidenceDocuments");
-  const documents = useQuery({
-    enabled: readsDocuments,
-    queryKey: ["evidence-documents", access.workspaceId, access.memberId, "request-answer-choices"],
-    queryFn: ({ signal }) => listDocuments({ search: "", classification: null }, null, withRequestTimeout(signal)),
+  const documentRef = useRef<HTMLDivElement>(null);
+  const documents = useDocumentVersionPicker(isOpen && readsDocuments, access, onAuthFailure, {
+    choosesVersion: false,
+    documentDetail: versionAndFile,
+    isOffered: hasCurrentFile,
   });
-  const options = useMemo(() => (documents.data?.documents ?? [])
-    .filter((doc) => !doc.currentVersion.tombstonedAt)
-    .map((doc) => ({
-      value: `${doc.id}:${doc.currentVersion.version}`,
-      label: `${doc.title} (v${doc.currentVersion.version} · ${doc.currentVersion.fileName})`,
-    })), [documents.data]);
+  const attachment = documents.selectedChoice;
   const missing = note.trim() ? undefined : auditT("writeWhatTheAnswerIs");
   const noteTooLong = tooLongText(note, TEXT_MAX);
   const referenceTooLong = tooLongText(reference, REFERENCE_MAX);
@@ -438,12 +439,11 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
   async function submit() {
     setSubmitted(true);
     if (missing || noteTooLong || referenceTooLong) return;
-    const [documentId, version] = attachment ? attachment.split(":") : [];
     const saved = await write.run(
       (signal) => prepareAnswer(access, engagementId, request.id, {
         note: note.trim(),
         ...(reference.trim() ? { sourceReference: reference.trim() } : {}),
-        ...(documentId ? { attachment: { documentId, version: Number(version) } } : {}),
+        ...(attachment ? { attachment: { documentId: attachment.documentId, version: attachment.version } } : {}),
       }, signal),
       auditT("theAnswerCouldNotBeSavedTryAgain"),
     );
@@ -468,9 +468,11 @@ function AnswerDrawer({ access, engagementId, request, isOpen, onClose, onSaved,
       <TextInput label={auditT("linkOrReference")} value={reference} isOptional isDisabled={write.busy}
         labelTooltip={auditT("whereTheAuditTeamFindsItSuchAsAn")} status={errorStatus(referenceTooLong)}
         onChange={setReference} />
-      {readsDocuments && <Selector label={auditT("evidenceDocument")} placeholder={auditT("noDocument")} options={options} value={attachment}
-        onChange={(value) => setAttachment(value ?? null)} hasClear isOptional isDisabled={write.busy || documents.isPending}
-        description={documents.isError ? auditT("evidenceDocumentsCouldNotBeLoaded") : undefined} />}
+      {readsDocuments && (
+        <ContentStack containerRef={documentRef} tabIndex={-1}>
+          <DocumentSearchField picker={documents} containerRef={documentRef} label={auditT("evidenceDocument")} isOptional isDisabled={write.busy} />
+        </ContentStack>
+      )}
     </FormDrawer>
   );
 }

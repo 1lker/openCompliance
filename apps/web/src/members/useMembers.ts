@@ -10,7 +10,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { memberKeys } from "./queries";
 import {
-  addMember, changeRole, deactivateMember, listMembers, reissueCode,
+  addMember, changeEmail, changeRole, deactivateMember, listMembers, reissueCode,
   type MemberChange, type MemberDirectory, type MemberPreset, type MemberRole, type MemberRow, type NewMember,
 } from "./transport";
 
@@ -29,6 +29,8 @@ export const memberRefusalKeys: Readonly<Record<string, string>> = {
   identity_linked: "members.refusal.identity_linked",
   sign_in_method_unavailable: "members.refusal.sign_in_method_unavailable",
   request_id_reused: "members.refusal.request_id_reused",
+  person_managed_elsewhere: "members.refusal.person_managed_elsewhere",
+  member_email_unavailable: "members.refusal.member_email_unavailable",
 };
 
 function merge(existing: MemberRow[], incoming: MemberRow[]) {
@@ -210,6 +212,9 @@ export function useMembers(
         (signal, requestId) => changeRole(access, memberId, role, presets, requestId, signal),
         presets.length > 0 ? { role_unchanged: "members.permissionsUnchanged" } : undefined,
       ),
+    changeEmail: (memberId: string, email: string) => mutate("update", JSON.stringify(["email", memberId, email]),
+      (signal, requestId) => changeEmail(access, memberId, email, requestId, signal),
+      { member_exists: "members.editEmail.taken" }),
     deactivate: (memberId: string) => mutate("update", JSON.stringify(["deactivate", memberId]),
       (signal, requestId) => deactivateMember(access, memberId, requestId, signal)),
     /** Shows a member a handover changed in its own transaction, as a change made here shows it. */

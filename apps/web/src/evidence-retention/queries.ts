@@ -16,10 +16,10 @@ import {
   releaseLegalHold,
   RetentionScopeError,
   runRetention,
-  updateNoticeRetention,
+  updateKeptRecords,
   updateRetentionRule,
 } from "./transport";
-import type { EvidenceRetentionClass, RecordRetentionStatusResponse, RetentionSubject } from "./types";
+import { isKeptRecordsKind, type EvidenceRetentionClass, type RecordRetentionStatusResponse, type RetentionSubject } from "./types";
 import { STALE_TIME } from "../shared/queryTiming";
 
 /** Stable scope string derived from `sessionScopeKey(access)` so cached queries never cross roles or capabilities. */
@@ -202,8 +202,8 @@ export function useUpdateRetentionRuleMutation(access: WorkspaceAccess) {
       reason?: string | null;
     }): Promise<RetentionSubject> => {
       const input = { retentionDays: variables.retentionDays, reason: variables.reason };
-      return variables.evidenceClass === "notices"
-        ? updateNoticeRetention(access, input)
+      return isKeptRecordsKind(variables.evidenceClass)
+        ? updateKeptRecords(access, variables.evidenceClass, input)
         : updateRetentionRule(access, variables.evidenceClass, input).then((response) => response.rule);
     },
     onSuccess: () => {
