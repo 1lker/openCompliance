@@ -535,6 +535,12 @@
 
   .oc-start-card-head > .oc-home-lead-end > * {
     inline-size: 100%;
+    min-block-size: var(--spacing-11);
+  }
+
+  /* The row's name starts under the row's own padding, so its tile does too. */
+  .oc-start-card .oc-list-row-leading:has(> .oc-kind-tile) {
+    margin-block-start: var(--spacing-1-5);
   }
 
   /* Home's first row keeps its button under everything the row says. */
