@@ -753,6 +753,7 @@
     "empty": "No hay proveedores que sugerir",
     "emptyHint": "Las sugerencias proceden de los servicios conectados, de los servicios que envían correo en nombre de sus dominios y de las aplicaciones de su proveedor de identidad.",
     "allowGuide": "Cómo permitirlo",
+    "openProvider": "Abrir {{provider}}",
     "unreadDomains": "El registro SPF de {{domains}} aún no se ha leído, por lo que no se sugieren los servicios que envían su correo.",
     "appList": {
       "not_granted": "{{provider}} puede sugerir más proveedores a partir de su lista de aplicaciones. Para ello hace falta un permiso de lectura más, que no se usa para nada más.",

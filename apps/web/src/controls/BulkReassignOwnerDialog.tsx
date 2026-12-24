@@ -25,7 +25,7 @@ import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type OwnerField = "owner";
 
-function failureMessage(failure: unknown, unconfirmed: boolean, { one, many }: RecordNoun): string {
+function failureMessage(failure: unknown, unconfirmed: boolean, { one, many }: RecordNoun, limit: number): string {
   if (failure instanceof ControlApiError) {
     if (failure.status === 404) {
       return translate("theSelectedOwnerOrOneOfThe1", { value: many });
@@ -37,7 +37,7 @@ function failureMessage(failure: unknown, unconfirmed: boolean, { one, many }: R
       return translate("oneOfTheSelected1HasReachedIts", { value: many });
     }
     if (failure.status === 400) {
-      return translate("selectUpTo12AndAnActive", { value: formatCount(BULK_SELECTION_MAX), second: many });
+      return translate("selectUpTo12AndAnActive", { value: formatCount(limit), second: many });
     }
   }
   if (unconfirmed) return notConfirmedMessage();
@@ -61,6 +61,8 @@ export type OwnerBatchRegister<Outcome> = {
   noun: RecordNoun;
   /** Prefix of the request ID that makes a retried batch replay the first attempt's outcome. */
   requestPrefix: string;
+  /** The most records one batch takes, when that is not `BULK_SELECTION_MAX`. */
+  limit?: number;
   /** Which operators may own these records, when not every operator may. */
   eligible?: typeof CONTROL_OWNER;
   /** The dialog's explanation of what the batch changes, for this many selected records. */
@@ -178,7 +180,7 @@ export function OwnerBatchDialog<Outcome>({
         onAccessChange();
         return;
       }
-      setError(failureMessage(failure, noteFailure(failure, requestId), noun));
+      setError(failureMessage(failure, noteFailure(failure, requestId), noun, register.limit ?? BULK_SELECTION_MAX));
     } finally {
       if (inflight.current === controller) {
         inflight.current = null;

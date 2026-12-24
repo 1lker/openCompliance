@@ -12,12 +12,16 @@ use crate::{
 };
 
 pub mod defaults;
+mod document;
 pub mod export;
 pub mod routes;
 pub mod store;
 
 pub use defaults::{SuggestedExclusion, annex_a_controls, is_valid_annex_a_code};
-pub use export::{ExportIso27001SoaRequest, Iso27001SoaExport, download as export_download};
+pub use export::{
+    ExportIso27001SoaRequest, Iso27001SoaExport, Iso27001SoaExportFormat,
+    download as export_download,
+};
 pub use routes::{
     ApproveIso27001Soa, CreateIso27001SoaDraft, Iso27001SoaEntryPatch, SeedIso27001SoaFromAdopted,
     UpdateIso27001SoaDraft, approve, create, detail, list, seed_from_adopted, update,

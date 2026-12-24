@@ -4371,7 +4371,17 @@
       "allPermissionsGranted_one": "{{amount}} permissão concedida",
       "allPermissionsGranted_other": "Todas as {{amount}} permissões concedidas",
       "allPermissionsGranted_many": "Todas as {{amount}} permissões concedidas",
-      "signInAndRun": "Entrar no Google e executar"
+      "signInAndRun": "Entrar no Google e executar",
+      "vendorSuggestions": "Sugestões de fornecedores",
+      "suggestVendors": "Sugerir fornecedores a partir dos aplicativos acessados com a conta do Google",
+      "suggestVendorsHint": "Adiciona permissão para ler os relatórios de auditoria do Google, usada apenas para os nomes dos aplicativos, nunca para saber quem os usa.",
+      "readAuditReports": "Ler relatórios de auditoria para sugerir fornecedores",
+      "turnOnVendorSuggestions": "Ativar",
+      "turnOnVendorSuggestionsName": "Ativar sugestões de fornecedores",
+      "turnOffVendorSuggestions": "Desativar",
+      "turnOffVendorSuggestionsName": "Desativar sugestões de fornecedores",
+      "vendorSuggestionsOn": "Ativadas",
+      "vendorSuggestionsOff": "Desativadas"
     },
     "intune": {
       "0DevicesInScope": "0 dispositivos no escopo",

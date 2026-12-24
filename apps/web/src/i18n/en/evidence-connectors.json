@@ -4284,7 +4284,17 @@
       "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was already an administrator when this install first read the roles, but is not in the roster.",
       "runDetails": "Run details",
       "allPermissionsGranted_one": "{{amount}} permission granted",
-      "allPermissionsGranted_other": "All {{amount}} permissions granted"
+      "allPermissionsGranted_other": "All {{amount}} permissions granted",
+      "vendorSuggestions": "Vendor suggestions",
+      "suggestVendors": "Suggest vendors from the apps people sign in to with Google",
+      "suggestVendorsHint": "Adds permission to read Google’s audit reports, used only for app names, never who uses them.",
+      "readAuditReports": "Read audit reports for vendor suggestions",
+      "turnOnVendorSuggestions": "Turn on",
+      "turnOnVendorSuggestionsName": "Turn on vendor suggestions",
+      "turnOffVendorSuggestions": "Turn off",
+      "turnOffVendorSuggestionsName": "Turn off vendor suggestions",
+      "vendorSuggestionsOn": "On",
+      "vendorSuggestionsOff": "Off"
     },
     "intune": {
       "0DevicesInScope": "0 devices in scope",

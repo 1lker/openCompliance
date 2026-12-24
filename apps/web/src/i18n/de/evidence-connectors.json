@@ -4284,7 +4284,17 @@
       "runDetails": "Laufdetails",
       "allPermissionsGranted_one": "{{amount}} Berechtigung erteilt",
       "allPermissionsGranted_other": "Alle {{amount}} Berechtigungen erteilt",
-      "signInAndRun": "Bei Google anmelden und ausführen"
+      "signInAndRun": "Bei Google anmelden und ausführen",
+      "vendorSuggestions": "Anbietervorschläge",
+      "suggestVendors": "Anbieter anhand der Apps vorschlagen, bei denen sich Personen mit Google anmelden",
+      "suggestVendorsHint": "Fügt die Berechtigung hinzu, die Audit-Berichte von Google zu lesen, nur für die Namen der Apps, nie dafür, wer sie verwendet.",
+      "readAuditReports": "Audit-Berichte für Anbietervorschläge lesen",
+      "turnOnVendorSuggestions": "Einschalten",
+      "turnOnVendorSuggestionsName": "Anbietervorschläge einschalten",
+      "turnOffVendorSuggestions": "Ausschalten",
+      "turnOffVendorSuggestionsName": "Anbietervorschläge ausschalten",
+      "vendorSuggestionsOn": "Ein",
+      "vendorSuggestionsOff": "Aus"
     },
     "intune": {
       "0DevicesInScope": "0 Geräte im Geltungsbereich",

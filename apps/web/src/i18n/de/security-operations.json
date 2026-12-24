@@ -2699,5 +2699,29 @@
     "google_cloud_credential_refused": "Google hat die Zugangsdaten abgelehnt. Ist die Standardanmeldung der Anwendung abgelaufen oder widerrufen, melden Sie sich auf diesem Host erneut mit gcloud auth application-default login an. Andernfalls erteilen Sie der angemeldeten Identität für das Dienstkonto des Konnektors die Rolle Service Account Token Creator oder ersetzen Sie die Schlüsseldatei.",
     "google_cloud_google_unreachable": "Die Token-Endpunkte von Google waren nicht erreichbar. Prüfen Sie den ausgehenden HTTPS-Zugriff von diesem Host auf oauth2.googleapis.com und iamcredentials.googleapis.com.",
     "response_too_large": "Die Antwort überschritt die für diese Installation zulässige Größe."
+  },
+  "applicability": {
+    "mark": "Als nicht anwendbar markieren",
+    "title": "Anwendbarkeit",
+    "marked": "Als nicht anwendbar markiert",
+    "takenBack": "Entscheidung zurückgenommen",
+    "takeBack": "Zurücknehmen",
+    "answered": "Beendet am <date/>, als ein Lauf bestanden oder fehlgeschlagen ist",
+    "reason": "Begründung",
+    "placeholder": "Zum Beispiel: Unser Tarif enthält diese Funktion nicht.",
+    "consequence": "Der Test läuft weiter, zählt aber nicht mehr und gilt nie als bestanden. Die Entscheidung endet, sobald ein Lauf besteht oder fehlschlägt.",
+    "takeBackTitle": "Diese Entscheidung zurücknehmen?",
+    "takeBackBody": "Der Test zählt wieder, mit dem Ergebnis des letzten Laufs. Die Entscheidung bleibt im Verlauf.",
+    "saved": "Test als nicht anwendbar markiert.",
+    "savedBack": "Der Test zählt wieder.",
+    "reasonMissing": "Geben Sie an, warum der Test nicht anwendbar ist.",
+    "couldNotSave": "Die Entscheidung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "gaveAnswer": "Dieser Test ist bei mindestens einem Ziel bestanden oder fehlgeschlagen und daher anwendbar. Schlagen Sie für einen akzeptierten Fehler eine Ausnahme vor.",
+    "canAnswer": "Dieser Test wartet nur auf eine Einstellung, eine Berechtigung oder eine Personenliste und ist daher anwendbar. Schließen Sie stattdessen diese Lücke.",
+    "lead": "Dieser Test ist hier nicht anwendbar.",
+    "uncounted": "Er läuft weiter, seine Ergebnisse zählen nicht.",
+    "loadError": "Die Entscheidungen hinter dieser Prüfung konnten nicht geladen werden",
+    "peopleList": "Personenliste",
+    "listConfirmed": "Von Hand geführt und bestätigt"
   }
 }

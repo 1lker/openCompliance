@@ -20,13 +20,13 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 pub use direction::isolated;
-pub(crate) use faces::{CHARACTERS_NOTE, FACES, Fonts, Subsets};
 pub use faces::{
     EmbeddedFont, EmbeddedLine, Outlines, RenderError, embedded_line, missing_characters, shown,
 };
+pub(crate) use faces::{FACES, Fonts, Subsets};
 pub(crate) use markdown::Style;
 pub(crate) use render::{
-    BoxLine, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, box_lines, flow, letterhead, write,
+    BoxLine, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, PlainTable, box_lines, flow, letterhead, write,
 };
 pub(super) use render::{Document, render};
 

@@ -19,6 +19,7 @@ import {
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
+import { CheckDecisions } from "./CheckDecisions";
 import { CheckOutcome } from "./CheckOutcome";
 import { controlRecordHref } from "../controls/links";
 import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
@@ -574,7 +575,9 @@ export function CheckDetail({
       )}
       overlays={overlays}
     >
-      <CheckOutcome check={check} access={access} />
+      <CheckDecisions check={check} access={access} onAccessChange={onAccessChange}>
+        {(mark) => <CheckOutcome check={check} access={access} mark={mark} />}
+      </CheckDecisions>
       <OutcomeBody>
         {showConnectorRemediation && access && onAccessChange && (
           <ConnectorRemediation
