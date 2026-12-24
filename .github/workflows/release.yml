@@ -35,7 +35,7 @@ jobs:
           retention-days: 1
 
   api_clients:
-    uses: ./.github/workflows/api-clients.yml # zizmor: ignore[self-repository] actionlint 1.7.12 does not know the $/ form yet
+    uses: ./.github/workflows/api-clients.yml
     permissions:
       contents: read
 
