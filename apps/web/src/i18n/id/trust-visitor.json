@@ -6,7 +6,7 @@
     "emailHint": "Tim menyimpan nama, email, dan file Anda untuk membalas sampai tim menghapusnya atau menolak kuesioner Anda.",
     "file": "Kuesioner keamanan",
     "format": "CSV, XLSX, DOCX, atau formulir PDF, hingga {{size}} MB",
-    "hint": "Gunakan kolom berjudul “Question” atau tulis satu pertanyaan per baris. Hingga {{limit}} pertanyaan. Dalam PDF, setiap kolom formulir harus menyebutkan pertanyaannya.",
+    "hint": "Gunakan kolom berjudul “Pertanyaan” atau tulis satu pertanyaan per baris. Hingga {{limit}} pertanyaan. Dalam PDF, setiap kolom formulir harus menyebutkan pertanyaannya.",
     "submit": "Kirim kuesioner",
     "sent": "Kuesioner terkirim ke tim.",
     "invalidName": "Masukkan nama Anda, paling banyak 160 karakter.",
@@ -23,7 +23,7 @@
   "loadHint": "Pusat Kepercayaan tidak dapat diambil. Coba lagi.",
   "refreshError": "Pusat Kepercayaan tidak dapat diperbarui",
   "refreshHint": "Menampilkan hasil yang terakhir dimuat.",
-  "requestSent": "Permintaan terkirim",
+  "requestSent": "Permintaan terkirim. Jika disetujui, Anda akan menerima tautan pribadi.",
   "updates": {
     "title": "Pembaruan",
     "subscribe": "Berlangganan",
@@ -51,14 +51,14 @@
     "description": "Anda akan menerima email setiap kali Pusat Kepercayaan ini menerbitkan pembaruan.",
     "submit": "Konfirmasi langganan",
     "done": "Anda berlangganan pembaruan.",
-    "invalid": "Berlangganan lagi untuk mendapatkan tautan konfirmasi baru."
+    "invalid": "Jika sudah mengonfirmasi, Anda sudah berlangganan. Jika belum, berlanggananlah lagi untuk mendapatkan tautan konfirmasi baru."
   },
   "unsubscribe": {
     "title": "Berhenti berlangganan pembaruan",
     "description": "Anda tidak akan lagi menerima email tentang pembaruan dari Pusat Kepercayaan ini.",
     "submit": "Berhenti berlangganan",
     "done": "Anda telah berhenti berlangganan pembaruan.",
-    "invalid": "Gunakan tautan berhenti berlangganan di email pembaruan terakhir Anda."
+    "invalid": "Jika sudah menggunakan tautan ini, Anda sudah berhenti berlangganan. Jika belum, gunakan tautan berhenti berlangganan di email pembaruan terakhir Anda."
   },
   "privacy": {
     "title": "Permintaan privasi",

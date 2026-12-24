@@ -36,6 +36,7 @@ import {
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { personName, personStatus, type PersonRecord } from "../ui/Person";
+import { ReferenceText } from "../ui/ReferenceText";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
 import { Pager, EmptyState as OcEmptyState, RecordNotFound } from "../ui/states";
@@ -136,7 +137,7 @@ function ReportHistoryRow({
             {` (${formatBytes(report.file.sizeBytes)})`}
           </Fragment>
         ) : (
-          <bdi key="reference">{report.documentReference}</bdi>
+          <ReferenceText key="reference" value={report.documentReference} plain={<bdi>{report.documentReference}</bdi>} />
         ),
       ]}
     >
@@ -173,7 +174,7 @@ function ReportReceipt({ report }: { report: Report }) {
             <TightStack>
               <ReferenceOnly />
               <Text type="supporting" color="secondary">
-                <Trans ns="incidents-actions-registers" i18nKey="documentReferenceValue" components={{ reference: <bdi>{report.documentReference}</bdi> }} />
+                <Trans ns="incidents-actions-registers" i18nKey="documentReferenceValue" components={{ reference: <ReferenceText value={report.documentReference} type="supporting" plain={<bdi>{report.documentReference}</bdi>} /> }} />
               </Text>
             </TightStack>
           )}

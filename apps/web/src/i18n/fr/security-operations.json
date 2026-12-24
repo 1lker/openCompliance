@@ -2750,5 +2750,29 @@
     "google_cloud_credential_refused": "Google a refusé l’identifiant. Si la connexion par défaut de l’application a expiré ou a été révoquée, reconnectez-vous avec gcloud auth application-default login sur cet hôte. Sinon, accordez à l’identité connectée le rôle Service Account Token Creator sur le compte de service du connecteur ou remplacez le fichier de clé.",
     "google_cloud_google_unreachable": "Impossible de joindre les points de terminaison de jetons Google. Vérifiez l’accès HTTPS sortant à oauth2.googleapis.com et iamcredentials.googleapis.com depuis cet hôte.",
     "response_too_large": "La réponse dépasse la taille autorisée par le déploiement."
+  },
+  "applicability": {
+    "mark": "Marquer comme non applicable",
+    "title": "Applicabilité",
+    "marked": "Marqué comme non applicable",
+    "takenBack": "Décision annulée",
+    "takeBack": "Annuler la décision",
+    "answered": "Terminée le <date/>, quand une exécution a réussi ou échoué",
+    "reason": "Motif",
+    "placeholder": "Par exemple, notre offre ne comprend pas cette fonction.",
+    "consequence": "Le test continue de s'exécuter, mais il ne compte plus et ne compte jamais comme réussi. La décision prend fin dès qu'une exécution réussit ou échoue.",
+    "takeBackTitle": "Annuler cette décision ?",
+    "takeBackBody": "Le test compte à nouveau, avec le résultat de sa dernière exécution. La décision reste dans l'historique.",
+    "saved": "Test marqué comme non applicable.",
+    "savedBack": "Le test compte à nouveau.",
+    "reasonMissing": "Indiquez pourquoi le test n'est pas applicable.",
+    "couldNotSave": "Impossible d'enregistrer la décision. Réessayez.",
+    "gaveAnswer": "Ce test a réussi ou échoué sur au moins une cible, il est donc applicable. Pour un échec que vous acceptez, proposez une exception.",
+    "canAnswer": "Ce test attend seulement un réglage, une autorisation ou une liste de personnes, il est donc applicable. Comblez plutôt ce manque.",
+    "lead": "Ce test ne s'applique pas ici.",
+    "uncounted": "Il continue de s'exécuter et ses résultats ne comptent pas.",
+    "loadError": "Impossible de charger les décisions derrière ce contrôle",
+    "peopleList": "Liste des personnes",
+    "listConfirmed": "Tenue à la main et confirmée"
   }
 }

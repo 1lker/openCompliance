@@ -345,11 +345,11 @@ impl Connection {
     }
 }
 
-/// Deployment setting naming the workspace that owns the GitHub connection.
 /// The address of a GitHub other than github.com.
 pub const ADDRESS_SETTING: &str = "OPEN_COMPLIANCE_GITHUB_URL";
 /// The PEM file with the authority that signed that GitHub's certificate, when no public one did.
 pub const AUTHORITY_SETTING: &str = "OPEN_COMPLIANCE_GITHUB_CA_FILE";
+/// Deployment setting naming the workspace that owns the GitHub connection.
 pub const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_GITHUB_WORKSPACE";
 
 pub fn configure(policy: &AccessPolicy, oidc_configured: bool) -> io::Result<Option<Connection>> {

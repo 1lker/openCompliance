@@ -990,6 +990,7 @@
     "configuredNotSelected": "Le dépôt configuré n’est pas sélectionné",
     "leftOut": "ne figure pas dans la sélection de la page Connecteurs. Aucune exécution n’est planifiée et la collecte manuelle est refusée.",
     "theServerSetsOneOfTheseSettings": "Un de ces paramètres est défini sur le serveur. Modifiez-le sur le serveur.",
+    "triedAfterSave": "L’enregistrement remplace la connexion en service. La prochaine exécution montre si la nouvelle fonctionne.",
     "enterTheSecretAgainForTheNewAddress": "L’adresse a changé. Saisissez de nouveau le jeton ou la clé pour la nouvelle adresse.",
     "theServerHasNoEncryptionSecretSo": "Le serveur ne peut pas conserver de clés sans secret de chiffrement. Définissez-en d’abord un sur le serveur.",
     "thisServerDoesNotConnectRealAccounts": "Ce serveur ne permet pas de connecter de comptes réels.",
@@ -4381,7 +4382,17 @@
       "allPermissionsGranted_one": "{{amount}} autorisation accordée",
       "allPermissionsGranted_other": "Les {{amount}} autorisations sont accordées",
       "allPermissionsGranted_many": "Les {{amount}} autorisations sont accordées",
-      "signInAndRun": "Se connecter à Google et lancer"
+      "signInAndRun": "Se connecter à Google et lancer",
+      "vendorSuggestions": "Suggestions de fournisseurs",
+      "suggestVendors": "Suggérer des fournisseurs à partir des applications utilisées avec la connexion Google",
+      "suggestVendorsHint": "Ajoute l’autorisation de lire les rapports d’audit de Google, uniquement pour le nom des applications, jamais pour savoir qui les utilise.",
+      "readAuditReports": "Lire les rapports d’audit pour les suggestions de fournisseurs",
+      "turnOnVendorSuggestions": "Activer",
+      "turnOnVendorSuggestionsName": "Activer les suggestions de fournisseurs",
+      "turnOffVendorSuggestions": "Désactiver",
+      "turnOffVendorSuggestionsName": "Désactiver les suggestions de fournisseurs",
+      "vendorSuggestionsOn": "Activées",
+      "vendorSuggestionsOff": "Désactivées"
     },
     "intune": {
       "0DevicesInScope": "0 appareil dans le périmètre",

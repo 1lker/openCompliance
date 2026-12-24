@@ -54,14 +54,31 @@
   max-inline-size: min(200px, 60vw);
   object-fit: contain;
   object-position: left center;
+  /* Most logos are drawn for a white page; in the dark they keep one under them. */
+  border-radius: var(--radius-inner);
+  background: light-dark(transparent, white);
+  box-shadow: 0 0 0 var(--spacing-1) light-dark(transparent, white);
 }
 
 /*
- * The palette keeps its top edge where it opened while results narrow, as a launcher does. As Linear's (measured
- * 18 Dec 2026): about 120 px from the top, up to 720 px wide, and nothing behind it dims; its shadow lifts it.
+ * The command menu stands in the middle of the window over the dialogs' own dim (product owner, 24 Dec 2026). Its height
+ * is fixed, so it neither jumps nor drifts off centre while the results change; the list scrolls inside it.
  */
 dialog.oc-command-menu {
-  margin-block: min(14vh, 7.5rem) auto;
+  --oc-command-inset: var(--spacing-2);
+  /* Where every line of the menu starts: a row's fill is inset, and its icon has the row's own padding inside that. */
+  --oc-command-edge: calc(var(--oc-command-inset) + var(--spacing-3));
+  --oc-command-fade: var(--spacing-6);
+  block-size: min(34rem, calc(100dvh - 2 * var(--spacing-4)));
+  margin: auto;
+}
+
+/* A phone's or a tablet's keyboard takes the lower half of the screen, so there the menu stands at the top. */
+@media (width < 40rem), (pointer: coarse) {
+  dialog.oc-command-menu {
+    block-size: min(30rem, calc(100dvh - 2 * var(--spacing-4)));
+    margin-block: var(--spacing-4) auto;
+  }
 }
 
 /* The search box is the palette: it always holds focus while the palette is open, so it draws no ring of its own. */
@@ -70,7 +87,58 @@ dialog.oc-command-menu {
 }
 
 .oc-command-menu .astryx-command-palette-input {
-  min-block-size: var(--spacing-10);
+  min-block-size: 3.25rem;
+  padding-block: var(--spacing-1);
+  padding-inline: var(--oc-command-edge) var(--spacing-3);
+  gap: var(--spacing-3);
+  box-sizing: border-box;
+}
+
+.oc-command-menu .astryx-command-palette-input input {
+  font-size: var(--oc-text-row-size);
+}
+
+/* The list fades out over the footer instead of being cut by it; its own end padding brings the last row clear of the fade. */
+.oc-command-menu .astryx-command-palette-list {
+  box-sizing: border-box;
+  block-size: 100%;
+  padding: var(--spacing-1) var(--oc-command-inset) var(--oc-command-fade);
+  scroll-padding-block: var(--spacing-8) var(--oc-command-fade);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--oc-command-fade)), transparent);
+}
+
+/*
+ * The scrollbar takes exactly the inset at the end of the rows, so a filled row is as far from both edges. Its colour and
+ * when it shows are the app's (`ui.css`); a browser without these selectors draws the app's own thin bar.
+ */
+@media (hover: hover) {
+  @supports selector(::-webkit-scrollbar) {
+    .oc-command-menu .astryx-command-palette-list {
+      overflow-y: scroll;
+      padding-inline-end: 0;
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+
+    .oc-command-menu .astryx-command-palette-list::-webkit-scrollbar {
+      inline-size: var(--oc-command-inset);
+    }
+
+    .oc-command-menu .astryx-command-palette-list::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: var(--radius-full);
+      background-clip: content-box;
+    }
+
+    .oc-command-menu .astryx-command-palette-list:is(:hover, [data-oc-scrolling])::-webkit-scrollbar-thumb {
+      background-color: var(--color-border-emphasized);
+    }
+  }
+}
+
+.oc-command-menu .astryx-command-palette-empty {
+  flex: 1;
+  font-size: var(--text-body-size);
 }
 
 dialog.oc-command-menu.astryx-dialog .astryx-layout-footer {
@@ -78,17 +146,37 @@ dialog.oc-command-menu.astryx-dialog .astryx-layout-footer {
   background-color: var(--color-background-popover);
 }
 
-dialog.oc-command-menu::backdrop {
-  background: transparent;
+.oc-command-menu .oc-command-footer {
+  padding: var(--spacing-3) var(--oc-command-edge);
 }
 
-.oc-command-menu [role="option"]:is([data-highlighted], [aria-selected="true"], :active, :has(.oc-command-row[data-current])) {
-  background-color: var(--oc-selected-bg);
+/* Closing stands apart from what acts on the list. */
+.oc-command-footer > :last-child {
+  margin-inline-start: auto;
+}
+
+/* One row is filled: the one Enter opens. The page the member is on says so in words. */
+.oc-command-menu [role="option"] {
+  border-radius: var(--oc-radius-control);
+}
+
+.oc-command-menu [role="option"]:not([data-highlighted], [aria-selected="true"], :active) {
+  background: none;
+}
+
+.oc-command-menu [role="option"]:is([data-highlighted], [aria-selected="true"], :active) {
+  background: var(--oc-selected-bg);
 }
 
 .oc-command-menu [role="option"]:is([data-highlighted], [aria-selected="true"], :active) .oc-command-shortcut {
-  background-color: var(--oc-current-bg);
   color: var(--oc-current-ink);
+}
+
+/* A touch screen has no Esc key and no footer, so the way out is a button beside the search box. */
+@media not (pointer: coarse) {
+  .oc-command-close {
+    display: none;
+  }
 }
 
 .oc-command-row {
@@ -838,22 +926,34 @@ a.oc-inset-crumb-root > svg {
   text-align: start;
 }
 
-.oc-sb-kbd {
+/*
+ * A key, wherever one is shown: the sidebar's search, menus, tooltips, the shortcuts list and the command menu's footer.
+ * Flat, in the ink of the text around it, with a hairline and no fill, so it names a key and does not look like a button.
+ */
+.oc-sb-kbd,
+.oc-shortcut-label kbd,
+.astryx-kbd-key.astryx-kbd-key {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex: none;
+  min-inline-size: 1.25rem;
   block-size: 1.25rem;
-  padding-inline: 6px;
-  border: var(--border-width) solid var(--color-border);
+  padding-inline: 5px;
+  border: var(--border-width) solid color-mix(in srgb, currentcolor 40%, transparent);
   border-radius: var(--radius-inner);
-  background-color: var(--oc-rail-bg);
+  background: none;
   box-sizing: border-box;
   color: var(--color-text-secondary);
   font-family: inherit;
-  font-size: var(--text-supporting-size);
+  font-size: calc(var(--text-supporting-size) - 1px);
   line-height: 1;
   font-weight: var(--font-weight-medium);
-  letter-spacing: 0.02em;
+}
+
+/* A tooltip is an inverted surface with its own ink. */
+.oc-shortcut-label kbd {
+  color: inherit;
 }
 
 /* Collapsible content: the row height animates open and shut. */
@@ -1111,11 +1211,4 @@ a.oc-inset-crumb-root > svg {
   gap: var(--spacing-1);
   font-size: calc(var(--text-supporting-size) - 1px);
   line-height: var(--spacing-4);
-}
-
-.oc-shortcut-label kbd {
-  padding-inline: var(--spacing-1);
-  border: 1px solid currentColor;
-  border-radius: var(--radius-inner);
-  font: inherit;
 }

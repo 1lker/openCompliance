@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { connectorCount } from "../connectors/connectorText";
+import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -17,10 +18,13 @@ export default function GoogleConnectionSection({
   status,
   access,
   showScheduledNotSetUp = false,
+  onVendorSuggestions,
 }: {
   status: GoogleWorkspaceStatus;
   access: WorkspaceAccess;
   showScheduledNotSetUp?: boolean;
+  /** Opens Google's consent again with vendor suggestions turned on or off; absent when nobody can start it now. */
+  onVendorSuggestions?: (suggestVendors: boolean) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const { grant } = status;
@@ -73,6 +77,26 @@ export default function GoogleConnectionSection({
             <Text as="span">{t("providers.googleWorkspace.noTokenStored")}</Text>
           )}
         </MetadataListItem>
+        {grant && (
+          <MetadataListItem label={t("providers.googleWorkspace.vendorSuggestions")}>
+            <InlineRow>
+              <Text as="span">{status.suggestsVendors ? t("providers.googleWorkspace.vendorSuggestionsOn") : t("providers.googleWorkspace.vendorSuggestionsOff")}</Text>
+              {onVendorSuggestions && (
+                <Button
+                  variant="ghost"
+                  label={status.suggestsVendors
+                    ? t("providers.googleWorkspace.turnOffVendorSuggestionsName")
+                    : t("providers.googleWorkspace.turnOnVendorSuggestionsName")}
+                  onClick={() => onVendorSuggestions(!status.suggestsVendors)}
+                >
+                  {status.suggestsVendors
+                    ? t("providers.googleWorkspace.turnOffVendorSuggestions")
+                    : t("providers.googleWorkspace.turnOnVendorSuggestions")}
+                </Button>
+              )}
+            </InlineRow>
+          </MetadataListItem>
+        )}
       </Facts>
       {showScheduledNotSetUp && (
         <NotSetUp

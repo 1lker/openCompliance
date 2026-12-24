@@ -16,6 +16,7 @@ import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
+  certificateSettings,
   readAgainAfterConnectorReload,
   readAgainNow,
   connectorSettingsKey,
@@ -186,6 +187,20 @@ function movedSecretsOf(fields: readonly ConnectorSettingField[], draft: Draft, 
   if (!fields.some(moves)) return [];
   return fields.filter((field) => field.secret && !field.movesSecrets && field.source === "app"
     && !(removed.has(field.key) && isRemovable(field)));
+}
+
+/** Public identifiers that are replaced together with the key they belong to. */
+const PAIRED_IDENTIFIERS: ReadonlySet<string> = new Set(["OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID", "OPEN_COMPLIANCE_OCI_FINGERPRINT"]);
+
+/**
+ * Whether these changes only replace saved keys of the same account. The server tries those before it saves them; the
+ * provider is first asked about any other change by the run after the save.
+ */
+function onlyReplacesKeys(fields: readonly ConnectorSettingField[], changes: readonly ConnectorSettingChange[]): boolean {
+  const isSavedKey = (key: string) => !certificateSettings.has(key)
+    && fields.some((field) => field.key === key && field.secret && field.source === "app");
+  return changes.some((change) => isSavedKey(change.key))
+    && changes.every((change) => change.value !== null && (isSavedKey(change.key) || PAIRED_IDENTIFIERS.has(change.key)));
 }
 
 /** The fields a connected account takes a new credential through: what names the account itself stays as it is. */
@@ -419,6 +434,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
   }
 
   const isDirty = isOpen && changes().length > 0;
+  const isTriedAfterSave = edit === "connection" && isDirty && !onlyReplacesKeys(settings.data.fields, changes());
   const missing = new Set(submitted ? unentered().map((field) => field.key) : []);
 
   const problems = (
@@ -553,6 +569,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
             </TightStack>
           );
         })}
+        {isTriedAfterSave && <Text as="p" color="secondary">{t("connectors.triedAfterSave")}</Text>}
         </FormSection>
       </FormDrawer>
   );

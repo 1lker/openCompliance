@@ -284,6 +284,8 @@ export function VendorFormDrawer({ access, vendor: current, suggestion = null, o
   // The record as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
   const [vendor, setVendor] = useState(current);
   const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
+  /** The refused save chose a catalog vendor for a vendor that someone linked to another one first. */
+  const [keepsOtherLink, setKeepsOtherLink] = useState(false);
   const [opened, setOpened] = useState<FormValues>(() => ({
     ...formValues(current, access), ...(suggestion ? { name: suggestion.name } : {}),
   }));
@@ -391,6 +393,9 @@ export function VendorFormDrawer({ access, vendor: current, suggestion = null, o
                           : legalEntityTooLong ? ["legalEntity", t("entityLimit", { number: formatInlineCount(TITLE_MAX) })]
                             : null,
   );
+  /** Whether someone linked the vendor to another catalog vendor than the one chosen here: the first link stays. */
+  const isLinkedElsewhere = (saved: Vendor) => linkable && pick.chosen !== null && saved.catalogVendorId !== null
+    && saved.catalogVendorId !== pick.chosen.id;
   /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
   function showSavedChanges(saved: Vendor) {
     const text = (value: string | null) => value || t("notRecorded");
@@ -421,7 +426,14 @@ export function VendorFormDrawer({ access, vendor: current, suggestion = null, o
     setVendor(saved);
     setOpened(next);
     setFields(merged.draft);
-    setSavedChanges(merged.changes);
+    const isElsewhere = isLinkedElsewhere(saved);
+    // The picker has read the catalog that this person chose from.
+    const linked = queryClient.getQueryData(catalogQuery(access).queryKey)?.vendors.find(({ id }) => id === saved.catalogVendorId);
+    setKeepsOtherLink(isElsewhere);
+    if (isElsewhere) pick.clear();
+    setSavedChanges(isElsewhere
+      ? [{ label: t("catalogReference"), saved: linked?.name ?? saved.catalogVendorId }, ...merged.changes]
+      : merged.changes);
   }
   function submit() {
     const { dataShared, processingRole } = fields;
@@ -463,7 +475,8 @@ export function VendorFormDrawer({ access, vendor: current, suggestion = null, o
           setVendor(latest);
           return latest;
         },
-        changesForm: (latest) => hasSavedChanges(opened, formValues(latest, access), Object.keys(opened) as (keyof FormValues)[]),
+        changesForm: (latest) => isLinkedElsewhere(latest)
+          || hasSavedChanges(opened, formValues(latest, access), Object.keys(opened) as (keyof FormValues)[]),
       })
       : createVendor(access, requestId, {
         ...base, catalogVendorId: pick.chosen?.id ?? null, ...(suggestion ? { suggestionKey: suggestion.key } : {}),
@@ -496,7 +509,7 @@ export function VendorFormDrawer({ access, vendor: current, suggestion = null, o
     <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? t("saveRevision", { number: formatInlineCount(vendor.revision + 1) }) : undefined}
       size="wide" busy={write.busy} waiting={pick.checking} error={write.error} reason={vendor && !isDirty ? t("changeRequired") : undefined} onMissing={showMissing}
       isDirty={isDirty} formRef={formRef} onClose={onClose} onSubmit={submit}>
-      {savedChanges.length > 0 && <SavedChangesNotice changes={savedChanges} />}
+      {savedChanges.length > 0 && <SavedChangesNotice changes={savedChanges} description={keepsOtherLink ? t("otherCatalogLinkStays") : undefined} />}
       <FormSection title={t("vendor")}>
       {(!vendor || linkable) && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} linking={linkable} />}
       <TextInput label={t("name")} status={missingStatus("name")} value={fields.name} onChange={set("name")} isDisabled={locked} />

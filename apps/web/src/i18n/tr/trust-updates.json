@@ -44,7 +44,7 @@
   "review": "Güncellemeyi gözden geçir",
   "cancel": "İptal",
   "confirm": "“{{title}}” yayımlansın mı?",
-  "confirmEmail": "Bu güncelleme {{site}} sayfasında herkese açık olacak. Onaylı abonelere gönderilen e-postalar geri alınamaz.",
+  "confirmEmail": "Bu güncelleme {{site}} sayfasında herkese açık olacak. Yayımladıktan sonra düzenleyemez, onaylı abonelere giden e-postaları geri alamazsınız.",
   "confirmPublic": "Bu güncelleme {{site}} sayfasında herkese açık olacak. Yayımladıktan sonra düzenleyemezsiniz.",
   "keepEditing": "Düzenlemeye devam et",
   "publish": "Güncellemeyi yayımla",

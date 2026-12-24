@@ -22,7 +22,7 @@ export function AssetOutcome({ asset, history }: { asset: Asset; history: readon
   const ended = LAST_EVENTS.includes(asset.state) ? history.find((event) => event.event === asset.state) : undefined;
   if (ended) {
     steps.push({
-      key: "ended", label: asset.state === "not_seen" ? t("assetOpening.stepNotSeen") : eventLabel(ended.event),
+      key: "ended", label: asset.state === "not_seen" ? t("assetOpening.stepNotSeen") : eventLabel(ended.event, asset),
       state: isRetired ? "done" : "now", date: ended.at,
     });
   } else if (isManual(asset) && !isRetired) {

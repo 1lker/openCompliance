@@ -3136,7 +3136,8 @@
       "member": "El miembro pertenece actualmente al espacio de trabajo",
       "reviewer": "Revisor asignado a un encargo de auditoría abierto",
       "expected": "La cuenta figura como prevista en la lista de administradores",
-      "worksHere": "La persona figura en Personas como alguien que trabaja aquí"
+      "worksHere": "La persona figura en Personas como alguien que trabaja aquí",
+      "sharedLink": "Se abre con un enlace privado del Centro de confianza"
     }
   },
   "confirmation": "Confirmación",

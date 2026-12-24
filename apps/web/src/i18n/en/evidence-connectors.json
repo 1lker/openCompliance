@@ -975,6 +975,7 @@
     "configuredNotSelected": "The configured repository is not selected",
     "leftOut": "is left out of the selection on Connectors. No run is scheduled and manual collection is refused.",
     "theServerSetsOneOfTheseSettings": "The server sets one of these settings, so it is changed on the server.",
+    "triedAfterSave": "Saving replaces the connection in use. The next run shows whether the new one works.",
     "enterTheSecretAgainForTheNewAddress": "The address changed. Enter the token or key for the new address again.",
     "theServerHasNoEncryptionSecretSo": "The server has no encryption secret, so it cannot keep keys. Set one on the server first.",
     "thisServerDoesNotConnectRealAccounts": "This server does not connect real accounts.",
@@ -4294,7 +4295,17 @@
       "wasAlreadyAnAdministratorWhenThisInstallFirst": "Was already an administrator when this install first read the roles, but is not in the roster.",
       "runDetails": "Run details",
       "allPermissionsGranted_one": "{{amount}} permission granted",
-      "allPermissionsGranted_other": "All {{amount}} permissions granted"
+      "allPermissionsGranted_other": "All {{amount}} permissions granted",
+      "vendorSuggestions": "Vendor suggestions",
+      "suggestVendors": "Suggest vendors from the apps people sign in to with Google",
+      "suggestVendorsHint": "Adds permission to read Google’s audit reports, used only for app names, never who uses them.",
+      "readAuditReports": "Read audit reports for vendor suggestions",
+      "turnOnVendorSuggestions": "Turn on",
+      "turnOnVendorSuggestionsName": "Turn on vendor suggestions",
+      "turnOffVendorSuggestions": "Turn off",
+      "turnOffVendorSuggestionsName": "Turn off vendor suggestions",
+      "vendorSuggestionsOn": "On",
+      "vendorSuggestionsOff": "Off"
     },
     "intune": {
       "0DevicesInScope": "0 devices in scope",

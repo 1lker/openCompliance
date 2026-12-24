@@ -1,4 +1,5 @@
 import { decodePin } from "../governance/api";
+import { decodeCheckBasis } from "../test-catalog/applicability";
 import type { WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
 import { decodeCoveringException, decodeException } from "../check-exceptions/transport";
@@ -711,7 +712,7 @@ export async function readAuditCheckRevision(
     || (payload.captureDigest !== undefined && payload.captureDigest !== null && typeof payload.captureDigest !== "string")
     || (payload.redacted !== undefined && typeof payload.redacted !== "boolean")
     || (payload.redaction !== undefined && payload.redaction !== null && !isRedactionSummary(payload.redaction))
-    || payload.exception === undefined || payload.coveredBy === undefined) {
+    || payload.exception === undefined || payload.basis === undefined || payload.coveredBy === undefined) {
     throw new Error("Invalid pinned check evidence");
   }
   const redacted = payload.redacted === true;
@@ -724,9 +725,11 @@ export async function readAuditCheckRevision(
   }
   let exception: AuditCheckEvidence["exception"];
   let coveredBy: AuditCheckEvidence["coveredBy"];
+  let basis: AuditCheckEvidence["basis"];
   try {
     exception = decodeException(payload.exception);
     coveredBy = decodeCoveringException(payload.coveredBy);
+    basis = decodeCheckBasis(payload.basis);
   } catch {
     throw new Error("Invalid pinned check evidence");
   }
@@ -737,6 +740,7 @@ export async function readAuditCheckRevision(
     evidence: payload.evidence,
     exception,
     coveredBy,
+    basis,
     ...(redacted ? { redacted: true } : {}),
     ...(redaction ? { redaction } : {}),
   };

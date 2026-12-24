@@ -192,11 +192,11 @@ pub(crate) struct ActivityEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(crate) control_review_outcome: Option<ControlReviewOutcome>,
-    /// What a `control_evidence_removed` event took off the control, and who had linked it.
+    /// The evidence a `control_evidence_removed` or `control_evidence_confirmed` event is about, and who linked it.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     #[sqlx(json(nullable))]
-    pub(crate) removed_evidence: Option<ActivityRemovedEvidence>,
+    pub(crate) linked_evidence: Option<ActivityLinkedEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) document_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -674,10 +674,10 @@ pub(crate) struct ActivityRecordComment {
     pub(crate) comment_id: String,
 }
 
-/// Evidence a member took off a control.
+/// Evidence a member took off a control, or confirmed after the control changed.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ActivityRemovedEvidence {
+pub(crate) struct ActivityLinkedEvidence {
     /// The title of the document, the check, or the approved policy or statement.
     pub(crate) title: String,
     /// The document version; absent for any other evidence.
@@ -763,7 +763,7 @@ impl ActivityEvent {
             name_change: None,
             task_title: None,
             control_review_outcome: None,
-            removed_evidence: None,
+            linked_evidence: None,
             document_id: None,
             document_version: None,
             previous_member_id: None,
@@ -1126,7 +1126,7 @@ fn select_prefix() -> String {
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.previous_presets, a.presets, a.custom_role_change->>'name' AS custom_role_name,
                 {name_change}, resolved.task_title, resolved.control_review_outcome,
-                resolved.removed_evidence,
+                resolved.linked_evidence,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
                 engagement.title AS audit_engagement_title, a.audit_phase_change, {people},
@@ -1460,7 +1460,8 @@ fn select_prefix() -> String {
                            WHERE (review.workspace_id, review.control_id, review.id)
                                = (a.workspace_id, a.control_id, a.audit_item_id::bigint))
                 END AS control_review_outcome,
-                CASE WHEN a.kind = 'control_evidence_removed' AND a.audit_item_id LIKE 'document:%'
+                CASE WHEN a.kind IN ('control_evidence_removed', 'control_evidence_confirmed')
+                      AND a.audit_item_id LIKE 'document:%'
                      THEN (SELECT jsonb_build_object(
                                       'title', held.title, 'version', pin.document_version,
                                       'linkedBy', {pinned_by}, 'linkedAt', pin.pinned_at)
@@ -1493,7 +1494,7 @@ fn select_prefix() -> String {
                            FROM control_evidence_links linked
                            WHERE (linked.workspace_id, linked.control_id, linked.id)
                                = (a.workspace_id, a.control_id, split_part(a.audit_item_id, ':', 2)::bigint))
-                END AS removed_evidence,
+                END AS linked_evidence,
                 CASE WHEN a.kind IN ('audit_feedback_recorded', 'audit_feedback_read')
                       AND a.audit_engagement_id IS NOT NULL
                       AND a.audit_item_id ~ '^[1-9][0-9]*$'

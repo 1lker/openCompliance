@@ -1,5 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { useActionToast } from "../../ui/feedback";
@@ -26,6 +26,15 @@ import { usePublicBranding } from "./usePublicBranding";
 import { useVisitorLanguage, VisitorLanguageMenu } from "./VisitorLanguageMenu";
 import { VisitorRequestForm, type VisitorRequest } from "./VisitorRequestForm";
 
+/** The section an address names after `#`; none when what stands there is no encoded text. */
+function decodeFragment(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return "";
+  }
+}
+
 /** Anonymous public Trust Center page presenting published documents and optional subprocessor list. */
 export function PublicTrustCenterPage({
   state,
@@ -43,6 +52,12 @@ export function PublicTrustCenterPage({
   const [requesting, setRequesting] = useState<readonly string[] | null>(null);
   const toast = useActionToast();
   const ready = state.kind === "ready" ? state.data : null;
+  const isReady = ready !== null;
+  // The browser looked for the section named in the address before the page had drawn it.
+  useEffect(() => {
+    const id = decodeFragment(window.location.hash);
+    if (isReady && id) document.getElementById(id)?.scrollIntoView();
+  }, [isReady]);
   usePublicBranding(ready?.brandAccent ?? null, ready?.faviconUrl ?? null);
 
   if (state.kind === "loading") {

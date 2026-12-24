@@ -975,6 +975,7 @@
     "configuredNotSelected": "De ingestelde repository is niet geselecteerd",
     "leftOut": "ontbreekt in de selectie op de pagina Connectors. Er is geen uitvoering gepland en je kunt geen gegevens handmatig verzamelen.",
     "theServerSetsOneOfTheseSettings": "Een van deze instellingen beheer je op de server. Wijzig die instelling daar.",
+    "triedAfterSave": "Opslaan vervangt de verbinding die nu in gebruik is. De volgende run laat zien of de nieuwe werkt.",
     "enterTheSecretAgainForTheNewAddress": "Het adres is gewijzigd. Voer het token of de sleutel voor het nieuwe adres opnieuw in.",
     "theServerHasNoEncryptionSecretSo": "De server heeft geen versleutelingsgeheim en kan daardoor geen sleutels bewaren. Stel eerst een geheim in op de server.",
     "thisServerDoesNotConnectRealAccounts": "Deze server maakt geen verbinding met echte accounts.",
@@ -4294,7 +4295,17 @@
       "runDetails": "Details van de uitvoering",
       "allPermissionsGranted_one": "{{amount}} machtiging verleend",
       "allPermissionsGranted_other": "Alle {{amount}} machtigingen verleend",
-      "signInAndRun": "Aanmelden bij Google en uitvoeren"
+      "signInAndRun": "Aanmelden bij Google en uitvoeren",
+      "vendorSuggestions": "Leveranciersvoorstellen",
+      "suggestVendors": "Leveranciers voorstellen op basis van apps waarbij mensen inloggen met Google",
+      "suggestVendorsHint": "Voegt toestemming toe om de auditrapporten van Google te lezen, alleen voor de namen van apps, nooit voor wie ze gebruikt.",
+      "readAuditReports": "Auditrapporten lezen voor leveranciersvoorstellen",
+      "turnOnVendorSuggestions": "Inschakelen",
+      "turnOnVendorSuggestionsName": "Leveranciersvoorstellen inschakelen",
+      "turnOffVendorSuggestions": "Uitschakelen",
+      "turnOffVendorSuggestionsName": "Leveranciersvoorstellen uitschakelen",
+      "vendorSuggestionsOn": "Aan",
+      "vendorSuggestionsOff": "Uit"
     },
     "intune": {
       "0DevicesInScope": "0 apparaten binnen bereik",

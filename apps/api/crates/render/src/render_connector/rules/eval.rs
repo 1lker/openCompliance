@@ -33,12 +33,14 @@ use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome, Provider, RuleIdentity,
-        Target, portable,
+        Target, passed_unless_empty, portable,
     },
     hr_roster::{MatchKey, Status as HrStatus},
+    people_list,
 };
 
 const SOURCE_API: &str = "Render Public API v1";
+
 /// Worst-case 64-byte valid workspace ID (`valid_id` max length) used when trimming observations
 /// with `portable::fits` so any valid workspace ID is guaranteed to fit within `portable::MAX_BYTES`.
 const MAX_LEN_WORKSPACE_ID: &str =
@@ -2471,7 +2473,9 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
             ),
         );
     };
-    let is_multi_hr = !roster.sources.is_empty();
+    // A list kept by hand is named: only a member's confirmation vouches for it.
+    let names_source =
+        !roster.sources.is_empty() || ctx.inputs.hr_roster_provider == Some(people_list::PROVIDER);
     let source = hr_roster_source_label(roster, ctx.inputs.hr_roster_provider);
     let mut active_hr_by_email: BTreeMap<String, Vec<&crate::hr_roster::Person>> = BTreeMap::new();
     for person in &roster.people {
@@ -2503,7 +2507,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
         let email = member.email.trim().to_ascii_lowercase();
         if let Some(people) = active_hr_by_email.get(&email) {
             matched = matched.saturating_add(1);
-            let (detail, obs_source) = if is_multi_hr {
+            let (detail, obs_source) = if names_source {
                 let mut person_sources: Vec<String> = Vec::new();
                 for person in people {
                     let label = hr_person_source_label(person, ctx.inputs.hr_roster_provider);
@@ -2589,7 +2593,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
     for obs in crate::hr_roster::conflict_observations(&roster.conflicts, ctx.finished_at) {
         facts.push_undecided(obs.key, obs.label, obs.detail, obs.source);
     }
-    let summary_detail = if !is_multi_hr {
+    let summary_detail = if !names_source {
         format!(
             "Checked {} active members in {}: {matched} matched or approved external, {unmatched} unmatched, {unknown_status} unknown status.",
             active.len(),
@@ -2608,7 +2612,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
             owner.name
         )
     };
-    let summary_source = if is_multi_hr {
+    let summary_source = if names_source {
         format!("Render GET /v1/owners/{{ownerId}}/members; {source} people roster")
     } else {
         "Render GET /v1/owners/{ownerId}/members".to_owned()
@@ -2626,7 +2630,7 @@ fn eval_members_linked_to_people(ctx: &Context<'_>, v1: bool) -> CheckResult {
     } else {
         Outcome::Passed
     };
-    let description = if roster.sources.is_empty() {
+    let description = if !names_source {
         format!(
             "Checked {} active Render members in {} against HR roster ({unmatched} unmatched).",
             active.len(),
@@ -3112,7 +3116,7 @@ fn eval_postgres_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
     } else if missing_field > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(in_scope.len())
     };
     ctx.finish(
         POSTGRES_IP_ALLOWLIST_RESTRICTED,
@@ -3217,7 +3221,7 @@ fn eval_key_value_ip_allowlist(ctx: &Context<'_>) -> CheckResult {
     } else if missing_field > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(in_scope.len())
     };
     ctx.finish(
         KEY_VALUE_IP_ALLOWLIST_RESTRICTED,
@@ -3531,7 +3535,7 @@ fn eval_postgres_pitr(ctx: &Context<'_>) -> CheckResult {
     } else if free_gated > 0 || undecided > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(primaries.len())
     };
     ctx.finish(
         POSTGRES_PITR_AVAILABLE,
@@ -3634,7 +3638,7 @@ fn eval_postgres_supported_version(ctx: &Context<'_>) -> CheckResult {
     } else if unknown > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(active.len())
     };
     ctx.finish(
         POSTGRES_SUPPORTED_VERSION,
@@ -4320,6 +4324,12 @@ fn eval_public_services_approved(ctx: &Context<'_>) -> CheckResult {
                     || svc.service_type.eq_ignore_ascii_case("static_site"))
         })
         .collect();
+    let active_services = ctx
+        .inputs
+        .services
+        .iter()
+        .filter(|svc| svc.is_active())
+        .count();
     let mut unapproved: usize = 0;
     for svc in &public_services {
         if approved.contains(svc.id.as_str()) {
@@ -4358,7 +4368,7 @@ fn eval_public_services_approved(ctx: &Context<'_>) -> CheckResult {
     let outcome = if unapproved > 0 {
         Outcome::Failed
     } else {
-        Outcome::Passed
+        passed_unless_empty(active_services)
     };
     ctx.finish(
         PUBLIC_SERVICES_APPROVED,
@@ -4508,7 +4518,7 @@ fn eval_custom_domains_verified(ctx: &Context<'_>) -> CheckResult {
     } else if undecided > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(total_domains)
     };
     ctx.finish(
         CUSTOM_DOMAINS_VERIFIED,
@@ -4665,7 +4675,7 @@ fn eval_postgres_high_availability(ctx: &Context<'_>) -> CheckResult {
     } else if plan_gated > 0 || unknown > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(in_scope.len())
     };
     ctx.finish(
         POSTGRES_HIGH_AVAILABILITY,
@@ -4759,7 +4769,7 @@ fn eval_disks_snapshots_recent(ctx: &Context<'_>) -> CheckResult {
         return ctx.finish(
             DISKS_SNAPSHOTS_RECENT,
             Coverage::complete(),
-            Outcome::Passed,
+            Outcome::NotApplicable,
             facts,
             "Workspace has zero active Render persistent disks.".to_owned(),
         );
@@ -5022,7 +5032,7 @@ fn eval_env_groups_scoped(ctx: &Context<'_>) -> CheckResult {
     let outcome = if unscoped > 0 {
         Outcome::Failed
     } else {
-        Outcome::Passed
+        passed_unless_empty(ctx.inputs.env_groups.len())
     };
     ctx.finish(
         ENV_GROUPS_SCOPED_TO_ENVIRONMENTS,
@@ -5129,7 +5139,7 @@ fn eval_key_value_supported_engine(ctx: &Context<'_>) -> CheckResult {
     } else if unknown > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(active.len())
     };
     ctx.finish(
         KEY_VALUE_SUPPORTED_ENGINE,
@@ -5338,7 +5348,7 @@ fn eval_services_deploy_after_ci(ctx: &Context<'_>) -> CheckResult {
     } else if unknown > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(in_scope.len())
     };
     ctx.finish(
         SERVICES_DEPLOY_AFTER_CI_OR_MANUAL,
@@ -5961,7 +5971,7 @@ fn eval_custom_domain_subdomain_disabled(ctx: &Context<'_>) -> CheckResult {
     } else if undecided > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(checked_with_verified)
     };
     ctx.finish(
         CUSTOM_DOMAIN_ONRENDER_SUBDOMAIN_DISABLED,
@@ -6022,7 +6032,7 @@ fn eval_static_sites_hsts(ctx: &Context<'_>) -> CheckResult {
         return ctx.finish(
             STATIC_SITES_HSTS_HEADER,
             Coverage::complete(),
-            Outcome::Passed,
+            Outcome::NotApplicable,
             facts,
             "Zero active Render static sites in scope.".to_owned(),
         );
@@ -6431,7 +6441,7 @@ fn eval_postgres_storage_autoscaling(ctx: &Context<'_>, v1: bool) -> CheckResult
     } else if plan_gated > 0 || unknown > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(in_scope.len())
     };
     ctx.finish(
         rule,
@@ -6655,7 +6665,7 @@ fn eval_postgres_credential_rotation(ctx: &Context<'_>) -> CheckResult {
     } else if undecided > 0 {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(primaries.len())
     };
     let blocking_settings: &[&str] = if missing_stale_grace {
         &["Stale credential grace days"]

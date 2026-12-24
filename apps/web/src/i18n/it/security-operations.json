@@ -2750,5 +2750,29 @@
     "google_cloud_credential_refused": "Google ha rifiutato la credenziale. Se l’accesso predefinito dell’applicazione è scaduto o è stato revocato, accedere di nuovo con gcloud auth application-default login su questo host. Altrimenti assegnare all’identità autenticata il ruolo Service Account Token Creator sull’account di servizio del connettore o sostituire il file di chiavi.",
     "google_cloud_google_unreachable": "Endpoint dei token Google non raggiungibili. Verificare l’accesso HTTPS in uscita da questo host verso oauth2.googleapis.com e iamcredentials.googleapis.com.",
     "response_too_large": "La risposta supera la dimensione consentita dalla distribuzione."
+  },
+  "applicability": {
+    "mark": "Contrassegna come non applicabile",
+    "title": "Applicabilità",
+    "marked": "Contrassegnato come non applicabile",
+    "takenBack": "Decisione ritirata",
+    "takeBack": "Ritira",
+    "answered": "Terminata il <date/>, quando un'esecuzione è stata superata o non superata",
+    "reason": "Motivo",
+    "placeholder": "Ad esempio, il nostro piano non include questa funzione.",
+    "consequence": "Il test continua a essere eseguito, ma non conta più e non conta mai come superato. La decisione termina quando un'esecuzione è superata o non superata.",
+    "takeBackTitle": "Ritirare questa decisione?",
+    "takeBackBody": "Il test torna a contare, con il risultato dell'ultima esecuzione. La decisione resta nella cronologia.",
+    "saved": "Test contrassegnato come non applicabile.",
+    "savedBack": "Il test torna a contare.",
+    "reasonMissing": "Indica perché il test non è applicabile.",
+    "couldNotSave": "Impossibile salvare la decisione. Riprova.",
+    "gaveAnswer": "Questo test è stato superato o non superato su almeno una destinazione, quindi è applicabile. Per un errore che accetti, proponi un'eccezione.",
+    "canAnswer": "Questo test attende solo un'impostazione, un'autorizzazione o un elenco di persone, quindi è applicabile. Completa prima ciò che manca.",
+    "lead": "Questo test non si applica qui.",
+    "uncounted": "Continua a essere eseguito e i suoi risultati non contano.",
+    "loadError": "Impossibile caricare le decisioni alla base di questo controllo",
+    "peopleList": "Elenco delle persone",
+    "listConfirmed": "Tenuto a mano e confermato"
   }
 }
