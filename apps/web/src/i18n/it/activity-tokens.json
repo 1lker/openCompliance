@@ -590,6 +590,7 @@
     "trust_center_access_approved": "Richiesta di accesso al Trust Center approvata",
     "trust_center_access_declined": "Richiesta di accesso al Trust Center respinta",
     "trust_center_access_link_reissued": "Link di accesso al Trust Center emesso di nuovo",
+    "trust_center_requester_erased": "Dati di contatto di una richiesta del Trust Center cancellati",
     "trust_center_access_revoked": "Accesso al Trust Center revocato",
     "trust_center_document_published": "Documento del Trust Center pubblicato",
     "trust_center_document_updated": "Documento del Trust Center aggiornato",

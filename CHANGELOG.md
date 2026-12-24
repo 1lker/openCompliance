@@ -155,6 +155,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   **Previous** goes back one page after a reload too. `GET /api/processing-activities`, `/api/data-subject-requests` and
   `/api/incidents/follow-ups` take `page` instead of `before`; the cursor keeps working.
 - The starter controls dialog shows long control names in full on a phone.
+- **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
+  team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
+  organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
 
 ## 0.3.0 (2026-12-24)
 

@@ -90338,6 +90338,108 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/trust-center/access-requests/{id}/erase-requester": {
+      "post": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "eraseTrustCenterRequester",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequestAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The name, the email, the stated purpose, the team's note on a decline and the signed record are erased from every request of this requester's address. Open access ends and waiting requests are declined first. The decisions, the documents, the downloads, and the accepted version of the terms with its time stay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessRequestDecision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access request not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The requester was already erased (invalid_state_transition), or a legal hold covers every people record (legal_hold_active)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The erasure could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/trust-center/access-requests/{id}/link": {
       "post": {
         "tags": [
@@ -106306,7 +106408,7 @@
       },
       "AccessRequestAction": {
         "type": "object",
-        "description": "Request body to revoke an approved request or to issue it a new link.",
+        "description": "Request body to revoke an approved request, to issue it a new link or to erase its requester.",
         "required": [
           "workspaceId",
           "memberId"
@@ -143394,6 +143496,7 @@
           "knowbe4_run_in_progress",
           "last_operator",
           "lead_reviewer_required",
+          "legal_hold_active",
           "legal_hold_already_released",
           "library_changed",
           "linear_run_in_progress",
@@ -219611,6 +219714,7 @@
           "id",
           "requesterName",
           "requesterEmail",
+          "requesterErasedAt",
           "organisation",
           "purpose",
           "status",
@@ -219710,7 +219814,7 @@
               "string",
               "null"
             ],
-            "description": "Name the requester typed when accepting the terms."
+            "description": "Name the requester typed when accepting the terms; null also once their details were erased."
           },
           "ndaExemptMatch": {
             "type": [
@@ -219745,10 +219849,26 @@
             "format": "date-time"
           },
           "requesterEmail": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null once the requester's details were erased."
+          },
+          "requesterErasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When a member erased the requester's details; null while they are here."
           },
           "requesterName": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null once the requester's details were erased."
           },
           "revokedAt": {
             "type": [
