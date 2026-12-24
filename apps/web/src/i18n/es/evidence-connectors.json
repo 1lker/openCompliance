@@ -1607,6 +1607,14 @@
         "label": "Clave privada",
         "hint": "Archivo .pem que le proporcionó GitHub"
       },
+      "GITHUB_URL": {
+        "label": "Dirección de GitHub",
+        "hint": "Déjelo vacío para github.com; su GitHub Enterprise como https://github.example.com o https://example.ghe.com"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Autoridad de certificación",
+        "hint": "Solo si la autoridad propia de su empresa firmó el certificado de su GitHub: el certificado PEM de esa autoridad"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "Token de acceso",
         "hint": "Use solo read_api. Para un grupo o proyecto, vaya a Settings > Access tokens. Para un token personal, elija Legacy token en Generate token"
@@ -3813,6 +3821,7 @@
       "githubLimitedRequests": "GitHub limitó las solicitudes.",
       "githubNoLongerListsItSoItCannot": "GitHub ya no lo incluye en la lista y no se puede seleccionar.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub ya no incluye este repositorio en la lista y no se puede seleccionar. Vuelva a verificar los repositorios o márquelo como fuera del alcance.",
+      "repositoryNumberUsedOnAnotherGitHub": "Este repositorio tiene el mismo número que otro de un GitHub distinto sobre el que ya decidió, por lo que no se puede seleccionar.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub ya no incluye este repositorio en la lista. Hasta que vuelva a aparecer, solo puede marcarlo como fuera del alcance.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub se abrirá con los permisos ya indicados. Revíselos allí y cree la aplicación.",
       "githubRateLimitedTheRequestTryAgainLater": "GitHub limitó la frecuencia de solicitudes. Inténtelo más tarde.",

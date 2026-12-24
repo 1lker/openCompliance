@@ -1080,6 +1080,7 @@ pub fn set_after(fields: &[Current], changes: &[(String, Change)], key: &str) ->
 const ANY_HOST_ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_AUTH0_DOMAIN",
     "OPEN_COMPLIANCE_FLEET_URL",
+    "OPEN_COMPLIANCE_GITHUB_URL",
     "OPEN_COMPLIANCE_JAMF_PRO_URL",
     "OPEN_COMPLIANCE_KUBERNETES_URL",
     "OPEN_COMPLIANCE_OKTA_ORG_URL",
@@ -1088,8 +1089,11 @@ const ANY_HOST_ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_SENTRY_URL",
 ];
 
-/// A certificate the form keeps like a secret; sending it to another server gives nothing away.
-const PUBLIC_CERTIFICATE: &str = "OPEN_COMPLIANCE_KUBERNETES_CA_FILE";
+/// Certificates a form keeps like a secret; sending one to another server gives nothing away.
+const PUBLIC_CERTIFICATES: &[&str] = &[
+    "OPEN_COMPLIANCE_GITHUB_CA_FILE",
+    "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
+];
 
 /// Whether `connection` has an address that may name any host.
 pub fn takes_any_host(connection: &Connection) -> bool {
@@ -1116,7 +1120,7 @@ pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Chang
     moved
         && fields.iter().any(|current| {
             current.field.secret
-                && current.field.key != PUBLIC_CERTIFICATE
+                && !PUBLIC_CERTIFICATES.contains(&current.field.key)
                 && current.source != Source::Unset
                 && !changes.iter().any(|(key, _)| key == current.field.key)
         })

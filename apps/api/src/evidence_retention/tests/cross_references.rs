@@ -678,6 +678,7 @@ async fn w2_356_14_and_16_cross_references_and_full_request_id_replay_matrix() {
             },
             NonZeroU64::new(404).unwrap(),
             crate::github_transport::Capture {
+                server: None,
                 repository_id: Some(NonZeroU64::new(804).unwrap()),
                 snapshot,
                 review_failure: None,

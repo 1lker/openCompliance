@@ -290,6 +290,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already have.
 - An AI assistant now sees the release of the server it is connected to. The `oc` command says when a command or option
   is not valid, before it lists the commands.
+- GitHub connects to GitHub Enterprise at its own address too: Enterprise Cloud with data residency (`example.ghe.com`)
+  and your own Enterprise Server, on a private network as well. **Connect GitHub** has two new optional fields, the
+  address and your company's certificate authority. Connections to `github.com` work as before. Migration `0750`.
 
 ## 0.3.0 (2026-12-24)
 

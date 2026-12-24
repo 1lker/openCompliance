@@ -586,7 +586,7 @@ function NotConfiguredView({
     <ConnectorScreen
       {...GITHUB_HEADER}
       headingId={headingId}
-      setupAction={settled && !isExampleWorkspace ? cloneElement(createApp.action, {
+      setupAction={createApp.action && settled && !isExampleWorkspace ? cloneElement(createApp.action, {
         variant: "secondary",
         isDisabled: scope.workspaceId === "demo",
       }) : undefined}

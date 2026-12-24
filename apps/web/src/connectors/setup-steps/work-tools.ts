@@ -42,6 +42,7 @@ export const workToolsSetupSteps: SetupSteps = {
     { text: text("github.save") },
     { text: text("github.install") },
     { text: text("github.connect", { button: i18n.t("evidence-connectors:connectors.connectDetail") }) },
+    { text: text("github.enterprise", { button: i18n.t("evidence-connectors:connectors.connectDetail") }) },
   ],
   gitlab: () => [
     {

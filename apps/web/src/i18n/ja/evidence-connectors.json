@@ -1573,6 +1573,14 @@
         "label": "秘密鍵",
         "hint": "GitHubから取得した.pemファイル"
       },
+      "GITHUB_URL": {
+        "label": "GitHub のアドレス",
+        "hint": "github.com の場合は空欄。GitHub Enterprise の場合は https://github.example.com や https://example.ghe.com のように入力"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "認証局",
+        "hint": "GitHub の証明書を自社の認証局が署名している場合のみ：その認証局の PEM 証明書"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "アクセストークン",
         "hint": "read_apiだけを使います。グループまたはプロジェクトの場合はSettings > Access tokensに進みます。個人用トークンの場合はGenerate tokenでLegacy tokenを選びます"
@@ -3733,6 +3741,7 @@
       "githubLimitedRequests": "GitHubがリクエストを制限しました。",
       "githubNoLongerListsItSoItCannot": "GitHubの一覧にないため選択できません。",
       "githubNoLongerListsThisRepositorySoIt": "このリポジトリはGitHubの一覧にないため選択できません。リポジトリを再検証するか、適用範囲外にしてください。",
+      "repositoryNumberUsedOnAnotherGitHub": "このリポジトリの番号は、別の GitHub で既に判断したリポジトリと同じため、選択できません。",
       "githubNoLongerListsThisRepositorySoIt2": "このリポジトリがGitHubの一覧に再表示されるまでは、適用範囲外にすることしかできません。",
       "githubOpensWithThePermissionsFilledInReview": "権限が入力された状態でGitHubが開きます。内容を確認してアプリを作成してください。",
       "githubRateLimitedTheRequestTryAgainLater": "GitHubのリクエスト上限に達しました。しばらくしてからもう一度お試しください。",

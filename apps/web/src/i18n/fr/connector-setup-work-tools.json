@@ -13,7 +13,8 @@
     "create": "Choisissez « Créer une GitHub App » en haut de cette page. Saisissez l’identifiant de l’organisation (laissez vide pour un compte personnel) et un nom d’application unique de 34 caractères au maximum. Choisissez « Continuer vers GitHub ».",
     "save": "Sur GitHub, vérifiez les autorisations en lecture seule et choisissez Create GitHub App. De retour ici, choisissez « Enregistrer dans la connexion ».",
     "install": "Choisissez « Installer l’application ». Sur GitHub, sélectionnez votre organisation ou votre compte personnel, choisissez Only select repositories, sélectionnez les dépôts du périmètre sous Select repositories et choisissez Install.",
-    "connect": "GitHub vous ramène ici. Une installation unique se connecte automatiquement. Si vous y êtes invité, choisissez « Application installée, connecter ». Avec plusieurs installations, choisissez « {{button}} » et saisissez l’ID d’installation de cet espace de travail."
+    "connect": "GitHub vous ramène ici. Une installation unique se connecte automatiquement. Si vous y êtes invité, choisissez « Application installée, connecter ». Avec plusieurs installations, choisissez « {{button}} » et saisissez l’ID d’installation de cet espace de travail.",
+    "enterprise": "GitHub Enterprise avec sa propre adresse : créez-y l’App à la main, comme l’explique le guide. Choisissez ensuite « {{button}} » et saisissez l’ID de l’App, l’ID d’installation, la clé privée et l’adresse de GitHub."
   },
   "gitlab": {
     "plan": "Sur GitLab.com, les jetons de groupe et de projet nécessitent Premium ou Ultimate. Les essais autorisent un jeton de projet, mais aucun jeton de groupe. Avec GitLab.com Free, utilisez un utilisateur dédié : avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. Free ne comprend ni les règles ni les paramètres d’approbation des projets.",

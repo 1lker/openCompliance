@@ -12,6 +12,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
+use reqwest::Certificate;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Transaction};
 use utoipa::ToSchema;
@@ -30,8 +31,8 @@ use crate::{
     github_schedule::PREPARE_TIMEOUT,
     github_store,
     github_transport::{
-        AppCredentials, CaptureError, GitHubTransport, InstalledRepository, Repository,
-        SourceError, WindowCaptures, WindowSource,
+        AppCredentials, CaptureError, GitHubServer, GitHubTransport, InstalledRepository,
+        Repository, SourceError, WindowCaptures, WindowSource, certificate_authorities,
     },
     github_window_store::{self, CollectionWindow, WindowStoreError},
     validation,
@@ -345,6 +346,10 @@ impl Connection {
 }
 
 /// Deployment setting naming the workspace that owns the GitHub connection.
+/// The address of a GitHub other than github.com.
+pub const ADDRESS_SETTING: &str = "OPEN_COMPLIANCE_GITHUB_URL";
+/// The PEM file with the authority that signed that GitHub's certificate, when no public one did.
+pub const AUTHORITY_SETTING: &str = "OPEN_COMPLIANCE_GITHUB_CA_FILE";
 pub const WORKSPACE_SETTING: &str = "OPEN_COMPLIANCE_GITHUB_WORKSPACE";
 
 pub fn configure(policy: &AccessPolicy, oidc_configured: bool) -> io::Result<Option<Connection>> {
@@ -425,6 +430,7 @@ pub fn configure_with(
                 "must be the numeric ID of the App's installation",
             )
         })?;
+    let (server, authorities) = configured_server(read)?;
     // A connector secret never stops the server: a key that cannot be read leaves GitHub
     // failing until the inventory's active reference, or a fixed bootstrap, can be read.
     let (key, key_source) = match (pem, file) {
@@ -458,8 +464,35 @@ pub fn configure_with(
             key_source,
             crate::connector_inventory::secret_reference::configured_directory()?,
         ),
-        GitHubTransport::new().map_err(io::Error::other)?,
+        GitHubTransport::for_server(server, authorities).map_err(io::Error::other)?,
     )))
+}
+
+/// The GitHub the settings name, github.com without an address, and the certificate authorities
+/// trusted for a GitHub of the company's own.
+pub(crate) fn configured_server(read: Lookup<'_>) -> io::Result<(GitHubServer, Vec<Certificate>)> {
+    let server = match read(ADDRESS_SETTING) {
+        None => GitHubServer::github_com(),
+        Some(address) => GitHubServer::parse(&address).ok_or_else(|| {
+            invalid_setting(
+                ADDRESS_SETTING,
+                "must be the https address of your GitHub, such as https://github.example.com, without a path",
+            )
+        })?,
+    };
+    let authorities = match read(AUTHORITY_SETTING) {
+        Some(file) if !server.is_github_com() => fs::read(file)
+            .ok()
+            .and_then(|pem| certificate_authorities(&pem))
+            .ok_or_else(|| {
+                invalid_setting(
+                    AUTHORITY_SETTING,
+                    "must name a PEM file with the certificate of the authority that signed your GitHub's own",
+                )
+            })?,
+        _ => Vec::new(),
+    };
+    Ok((server, authorities))
 }
 
 #[derive(Serialize, ToSchema)]

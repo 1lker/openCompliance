@@ -296,6 +296,7 @@ define_error_codes! {
     FrameworkPackNotActive => "framework_pack_not_active",
     FrameworkStatusUndecided => "framework_status_undecided",
     GithubCodeRefused => "github_code_refused",
+    GithubRepositoryOnAnotherServer => "github_repository_on_another_server",
     GithubWindowIncomplete => "github_window_incomplete",
     GithubWindowOutsideEngagementPeriod => "github_window_outside_engagement_period",
     GithubWindowSampleAlreadyPinned => "github_window_sample_already_pinned",

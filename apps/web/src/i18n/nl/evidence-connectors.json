@@ -1573,6 +1573,14 @@
         "label": "Privésleutel",
         "hint": "Het .pem-bestand dat je van GitHub hebt gekregen"
       },
+      "GITHUB_URL": {
+        "label": "GitHub-adres",
+        "hint": "Laat leeg voor github.com; je GitHub Enterprise zoals https://github.example.com of https://example.ghe.com"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Certificeringsinstantie",
+        "hint": "Alleen als de eigen instantie van je bedrijf het certificaat van je GitHub heeft ondertekend: het PEM-certificaat van die instantie"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "Toegangstoken",
         "hint": "Gebruik alleen read_api. Ga voor een groep of project naar Settings > Access tokens. Kies voor een persoonlijk token Legacy token onder Generate token"
@@ -3733,6 +3741,7 @@
       "githubLimitedRequests": "GitHub heeft het aantal verzoeken beperkt.",
       "githubNoLongerListsItSoItCannot": "GitHub vermeldt deze repository niet meer. Je kunt deze daarom niet selecteren.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub vermeldt deze repository niet meer. Je kunt deze daarom niet selecteren. Verifieer de repository’s opnieuw of markeer deze als buiten bereik.",
+      "repositoryNumberUsedOnAnotherGitHub": "Deze repository heeft hetzelfde nummer als een repository op een andere GitHub waarover je al hebt beslist. Je kunt deze daarom niet selecteren.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub vermeldt deze repository niet meer. Totdat de repository weer in de lijst staat, kun je deze alleen als buiten bereik markeren.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub wordt geopend met de machtigingen al ingevuld. Controleer ze daar en maak de app.",
       "githubRateLimitedTheRequestTryAgainLater": "GitHub heeft het aantal verzoeken beperkt. Probeer het later opnieuw.",

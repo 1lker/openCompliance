@@ -24,6 +24,23 @@ GitHub connects through a private, read-only GitHub App that Open Compliance cre
 
 To create the App by hand or set it on the server, follow the sections below.
 
+## GitHub Enterprise with its own address
+
+GitHub Enterprise Cloud organizations on `github.com` connect as above. Follow this section when you open GitHub at another address: [GitHub Enterprise Cloud with data residency](https://docs.github.com/en/enterprise-cloud@latest/admin/data-residency/about-github-enterprise-cloud-with-data-residency) (`https://example.ghe.com`) or your own [GitHub Enterprise Server](https://docs.github.com/en/enterprise-server@latest/admin/overview/about-github-enterprise-server) (`https://github.example.com`). **Create GitHub App** works on `github.com` only, so create the App by hand:
+
+1. On your GitHub, [create the App by hand](#create-the-github-app-by-hand) with the permissions listed there and generate a private key.
+2. Install it on the repositories in scope. Copy the App ID from the App's settings page and the installation ID from the end of the installation's address.
+3. In Open Compliance, open **Connectors** > **GitHub**, choose **Connect GitHub** and enter the App ID, installation ID, private key and **GitHub address**, without a path. Leave **GitHub address** empty for `github.com`.
+4. If your company's own authority signed your GitHub's certificate, paste that authority's PEM certificate under **Certificate authority**. The certificate is always checked and there is no setting that skips it.
+5. Choose **Save and connect**, then **Verify repositories**.
+
+What to know:
+
+- The address must be `https`. Your GitHub may be on a private network that the Open Compliance server can reach. An address that leads to the server itself, or to a link-local or cloud metadata address, is refused each time the server connects.
+- The private key belongs to the address it was entered for. Changing **GitHub address** asks for the private key again.
+- GitHub numbers installations and repositories separately on each address. Each installation is recorded with the GitHub it belongs to, and the same number from another GitHub is refused rather than mixed with the earlier results. After a move to another address, results already recorded stay in the history.
+- A test whose data your GitHub Enterprise Server version or license does not offer shows insufficient evidence, never a pass.
+
 ## Create the GitHub App in one step
 
 [`deploy/github/app-manifest.json`](../../deploy/github/app-manifest.json) describes the App: the read-only permissions below, no webhook and no events, private to its owner. GitHub creates an App from it in one step. [Registering a GitHub App from a manifest](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest)
@@ -76,6 +93,8 @@ No permission is write, and no other permission is requested. A test whose permi
 | `OPEN_COMPLIANCE_GITHUB_APP_ID` | The numeric GitHub App ID |
 | `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` | The numeric installation ID of the GitHub App installation |
 | `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY` or `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` | The server-only private key or a mounted file containing it |
+| `OPEN_COMPLIANCE_GITHUB_URL` | Optional. The `https://` address of [your GitHub Enterprise](#github-enterprise-with-its-own-address), with no path. Unset reads `github.com` |
+| `OPEN_COMPLIANCE_GITHUB_CA_FILE` | Optional. A PEM file with the certificate authority that signed your GitHub Enterprise's certificate. With Docker Compose, mount the file into the app yourself and give its path in the container |
 
 Recreate the application service after changing its connection settings. Sign in as a workspace operator and open the GitHub connection from the evidence workspace. Choose **Record pull request** in the page's menu and enter one merged pull request number to collect its review and dismissal records. The installation token is scoped to read-only access for that repository. The app retains normalized evidence and reports incomplete source coverage as Insufficient evidence. [Register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) · [GitHub App installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
 

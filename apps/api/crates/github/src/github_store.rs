@@ -201,6 +201,9 @@ struct Record {
     format_version: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<&'static str>,
+    /// The host of the GitHub it was read from; absent for github.com.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    server: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     repository_id: Option<NonZeroU64>,
     repository: String,
@@ -279,6 +282,7 @@ pub async fn store_example(
         },
         number,
         Capture {
+            server: None,
             repository_id: None,
             snapshot,
             review_failure: None,
@@ -321,6 +325,7 @@ pub(crate) fn prepare_capture(
     }
 
     let Capture {
+        server,
         repository_id,
         mut snapshot,
         review_failure,
@@ -334,6 +339,7 @@ pub(crate) fn prepare_capture(
     let record = Record {
         format_version: 1,
         source,
+        server,
         repository_id,
         repository: format!("{}/{}", repository.owner, repository.name).to_ascii_lowercase(),
         pull_request: number,
@@ -834,6 +840,7 @@ mod tests {
             dismissals.push(dismissal());
         }
         Capture {
+            server: None,
             repository_id: None,
             snapshot: ApprovalSnapshot {
                 author_id: Some(id(1)),

@@ -24,6 +24,8 @@ pub(crate) enum Issue {
     AppId,
     InstallationId,
     PrivateKeySource,
+    Address,
+    Authority,
     SecretDirectory,
     Invalid,
 }
@@ -61,6 +63,10 @@ fn classify(policy: &AccessPolicy, message: &str) -> Issue {
         Issue::InstallationId
     } else if names("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE") {
         Issue::PrivateKeySource
+    } else if names(github_routes::ADDRESS_SETTING) {
+        Issue::Address
+    } else if names(github_routes::AUTHORITY_SETTING) {
+        Issue::Authority
     } else if names("OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY") {
         Issue::SecretDirectory
     } else {
@@ -132,6 +138,16 @@ pub(super) fn refusal(issue: Issue) -> Probe {
             id,
             "installation_id_invalid",
             "Set OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID to the numeric ID of the App's installation.",
+        ),
+        Issue::Address => Probe::failed(
+            id,
+            "address_invalid",
+            "OPEN_COMPLIANCE_GITHUB_URL must be the https address of your GitHub, such as https://github.example.com, without a path, or be removed for github.com.",
+        ),
+        Issue::Authority => Probe::failed(
+            id,
+            "certificate_authority_invalid",
+            "OPEN_COMPLIANCE_GITHUB_CA_FILE must name a PEM file with the certificate of the authority that signed your GitHub's own, or be removed.",
         ),
         Issue::PrivateKeySource => Probe::failed(
             id,

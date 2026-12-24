@@ -4261,6 +4261,7 @@ dependencies = [
  "open-compliance-core",
  "open-compliance-github-client",
  "open-compliance-migrations",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2 0.11.3",

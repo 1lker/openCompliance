@@ -423,9 +423,39 @@ pub(crate) enum Refusal {
     UnknownRepository,
     /// The last verification did not list it, so it cannot be selected.
     NotAccessible,
+    /// Its number already names a repository of another GitHub in this workspace.
+    OnAnotherServer,
     /// The scope entry is not an active entry of the workspace.
     UnknownScopeEntry,
     Invalid,
+}
+
+/// Whether the workspace decided on a repository with this number on another GitHub. Results and audit
+/// samples know a repository by its number, so the two would be read as one.
+async fn number_used_elsewhere(
+    database: &mut PgConnection,
+    workspace: &str,
+    installation: NonZeroU64,
+    repository_id: NonZeroU64,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM github_repositories other
+             LEFT JOIN github_installation_servers server
+               ON (server.workspace_id, server.installation_id)
+                  = (other.workspace_id, other.installation_id)
+             WHERE other.workspace_id = $1 AND other.repository_id = $3::text::numeric
+               AND other.installation_id <> $2::text::numeric AND other.decision IS NOT NULL
+               AND COALESCE(server.host, 'github.com') <> COALESCE(
+                   (SELECT host FROM github_installation_servers
+                    WHERE workspace_id = $1 AND installation_id = $2::text::numeric),
+                   'github.com'))",
+    )
+    .bind(workspace)
+    .bind(installation.to_string())
+    .bind(repository_id.to_string())
+    .fetch_one(database)
+    .await
 }
 
 /// Records one decision. The repository must be one the installation listed for this
@@ -456,6 +486,9 @@ pub(crate) async fn decide(
         Decision::Selected { scope_entry_id } => {
             if !accessible {
                 return Ok(Err(Refusal::NotAccessible));
+            }
+            if number_used_elsewhere(database, workspace, installation, repository_id).await? {
+                return Ok(Err(Refusal::OnAnotherServer));
             }
             let entry = *scope_entry_id;
             let active = sqlx::query_scalar::<_, bool>(

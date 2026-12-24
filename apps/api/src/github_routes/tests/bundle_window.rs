@@ -13,6 +13,7 @@ fn day(offset: i64) -> DateTime<Utc> {
 
 fn merged_change(repository_id: u64) -> Capture {
     Capture {
+        server: None,
         repository_id: NonZeroU64::new(repository_id),
         snapshot: ApprovalSnapshot {
             author_id: NonZeroU64::new(1),

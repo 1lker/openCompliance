@@ -22525,7 +22525,7 @@
             }
           },
           "409": {
-            "description": "The last verification did not list a repository to select",
+            "description": "The last verification did not list a repository to select, or its number already names a repository of another GitHub (`github_repository_on_another_server`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -143442,6 +143442,7 @@
           "framework_pack_not_active",
           "framework_status_undecided",
           "github_code_refused",
+          "github_repository_on_another_server",
           "github_window_incomplete",
           "github_window_outside_engagement_period",
           "github_window_sample_already_pinned",
@@ -150125,7 +150126,7 @@
               "string",
               "null"
             ],
-            "description": "The App's page on GitHub, `https://github.com/apps/<slug>`, when GitHub gave it."
+            "description": "The App's page on GitHub, such as `https://github.com/apps/<slug>`, when GitHub gave it."
           },
           "installations": {
             "type": "array",
@@ -150765,9 +150766,14 @@
             "required": [
               "workspaceId",
               "memberId",
-              "installationId"
+              "installationId",
+              "githubUrl"
             ],
             "properties": {
+              "githubUrl": {
+                "type": "string",
+                "description": "The GitHub the App is installed on, such as `https://github.com`."
+              },
               "installationId": {
                 "type": "string",
                 "description": "The GitHub App installation, as a decimal string, to link to its settings."

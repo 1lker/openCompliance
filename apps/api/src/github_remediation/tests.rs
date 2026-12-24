@@ -100,6 +100,7 @@ async fn fixture_check(
         },
         NonZeroU64::new(number).unwrap(),
         Capture {
+            server: None,
             repository_id: NonZeroU64::new(51),
             snapshot,
             review_failure: None,

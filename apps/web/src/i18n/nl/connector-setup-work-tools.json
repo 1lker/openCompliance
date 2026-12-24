@@ -13,7 +13,8 @@
     "create": "Kies „GitHub App maken” bovenaan deze pagina. Vul de login van je organisatie in (laat leeg voor een persoonlijk account) en een unieke appnaam van maximaal 34 tekens. Kies „Doorgaan naar GitHub”.",
     "save": "Controleer op GitHub de alleen-lezen rechten en kies Create GitHub App. Terug hier kies je „Opslaan in de verbinding”.",
     "install": "Kies „App installeren”. Selecteer op GitHub je organisatie of persoonlijke account, kies Only select repositories, selecteer onder Select repositories de repository’s binnen het toepassingsgebied en kies Install.",
-    "connect": "GitHub brengt je hier terug. Eén installatie wordt automatisch verbonden. Kies „App is geïnstalleerd, verbinden” als daarom wordt gevraagd. Zijn er meerdere installaties, kies dan „{{button}}” en vul de installatie-ID voor deze werkruimte in."
+    "connect": "GitHub brengt je hier terug. Eén installatie wordt automatisch verbonden. Kies „App is geïnstalleerd, verbinden” als daarom wordt gevraagd. Zijn er meerdere installaties, kies dan „{{button}}” en vul de installatie-ID voor deze werkruimte in.",
+    "enterprise": "GitHub Enterprise met een eigen adres: maak de App daar met de hand, zoals de handleiding beschrijft. Kies daarna „{{button}}” en vul de App-ID, installatie-ID, privésleutel en het GitHub-adres in."
   },
   "gitlab": {
     "plan": "Voor groeps- en projecttokens op GitLab.com is Premium of Ultimate nodig. In een proefperiode kun je één projecttoken en geen groepstoken maken. Gebruik bij GitLab.com Free een aparte gebruiker: avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. Free heeft geen goedkeuringsregels en -instellingen voor projecten.",

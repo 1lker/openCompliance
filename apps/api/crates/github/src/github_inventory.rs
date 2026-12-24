@@ -13,7 +13,7 @@ use crate::{
         health::{self, HealthChange, HealthState},
     },
     connector_inventory::{
-        Bootstrap, SecretProblem, SecretReference,
+        Bootstrap, SecretProblem, SecretReference, lock_provider,
         secret_reference::{self, ReferenceError},
         selects, store,
     },
@@ -274,6 +274,65 @@ async fn schedule_existing(
         .await?;
     }
     tx.commit().await
+}
+
+/// Records which GitHub the connection's installation is on. Returns false, recording nothing, when
+/// this workspace already holds records the same installation number brought from another GitHub: the
+/// two would be read as one. A key rotated in the inventory was given for the GitHub used before, so
+/// a move to another one goes back to the key in the connection's own settings.
+pub async fn use_server(pool: &PgPool, connection: &Connection) -> Result<bool, sqlx::Error> {
+    const GITHUB_COM: &str = "github.com";
+    let workspace = connection.workspace();
+    let installation = connection.installation_id().to_string();
+    let host = connection.transport().server().host();
+    let mut tx = pool.begin().await?;
+    lock_provider(&mut tx, workspace, Provider::Github).await?;
+    let (recorded, has_records, previous) =
+        sqlx::query_as::<_, (Option<String>, bool, Option<String>)>(
+            "SELECT (SELECT host FROM github_installation_servers
+                     WHERE workspace_id = $1 AND installation_id = $2::text::numeric),
+                    EXISTS (SELECT 1 FROM github_repositories
+                            WHERE workspace_id = $1 AND installation_id = $2::text::numeric)
+                    OR EXISTS (SELECT 1 FROM github_collection_runs
+                               WHERE workspace_id = $1 AND installation_id = $2::text::numeric)
+                    OR EXISTS (SELECT 1 FROM github_scheduled_check_runs
+                               WHERE workspace_id = $1 AND installation_id = $2::text::numeric)
+                    OR EXISTS (SELECT 1 FROM github_organization_reads
+                               WHERE workspace_id = $1 AND installation_id = $2::text::numeric),
+                    (SELECT host FROM github_installation_servers WHERE workspace_id = $1
+                     ORDER BY connected_at DESC, installation_id LIMIT 1)",
+        )
+        .bind(workspace)
+        .bind(&installation)
+        .fetch_one(&mut *tx)
+        .await?;
+    if has_records && recorded.as_deref().unwrap_or(GITHUB_COM) != host {
+        return Ok(false);
+    }
+    sqlx::query(
+        "INSERT INTO github_installation_servers (workspace_id, installation_id, host)
+         VALUES ($1, $2::text::numeric, $3)
+         ON CONFLICT (workspace_id, installation_id) DO UPDATE
+         SET host = EXCLUDED.host, connected_at = EXCLUDED.connected_at",
+    )
+    .bind(workspace)
+    .bind(&installation)
+    .bind(host)
+    .execute(&mut *tx)
+    .await?;
+    if previous.as_deref().unwrap_or(GITHUB_COM) != host {
+        sqlx::query(
+            "UPDATE connector_inventory
+             SET secret_reference = NULL, previous_secret_reference = NULL
+             WHERE workspace_id = $1 AND provider = $2 AND secret_reference IS NOT NULL",
+        )
+        .bind(workspace)
+        .bind(Provider::Github.as_str())
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Load the active key before attempting the optional schedule backfill. An unreadable key
