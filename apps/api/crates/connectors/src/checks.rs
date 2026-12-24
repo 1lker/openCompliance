@@ -52,7 +52,8 @@ pub fn on_earlier_failure(task: &str, check: &str) -> String {
 
 /// SQL: the time up to which the closed task `task` settles the failures of its test. One closed
 /// because the test passed with resources left out settles what failed before that pass: a later
-/// failure is on something else, or on a resource that is tested again.
+/// failure is on something else, or on a resource that is tested again. The recorded time can be later
+/// than that pass when the task was opened after it, so ask [`on_earlier_failure`] as well.
 pub fn settles_until(task: &str) -> String {
     format!("COALESCE({task}.closed_resources_left_out_at, {task}.verified_at)")
 }

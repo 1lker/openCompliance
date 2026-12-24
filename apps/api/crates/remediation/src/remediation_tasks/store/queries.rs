@@ -46,11 +46,12 @@ pub(crate) async fn list(
     let mut tasks = sqlx::query_as::<_, RemediationTask>(sqlx::AssertSqlSafe(format!(
         "{} AND ($2::bigint IS NULL OR task.id < $2)
            AND ($4::text IS NULL OR ({follows}
-                AND NOT (closure.proof_id IS NULL AND {earlier}
-                         AND (task.verified_at IS NULL OR task.closed_resources_left_out_at IS NOT NULL))
-                AND NOT COALESCE((SELECT named.checked_at FROM checks named
-                                  WHERE (named.workspace_id, named.id) = ($1, $4))
-                                 > task.closed_resources_left_out_at, false)))
+                AND NOT EXISTS (
+                    SELECT 1 FROM checks named
+                    WHERE (named.workspace_id, named.id) = ($1, $4)
+                      AND (named.checked_at > task.closed_resources_left_out_at
+                           OR (closure.proof_id IS NULL AND {earlier}
+                               AND (task.verified_at IS NULL OR named.checked_at <= task.verified_at))))))
            AND ($5::text IS NULL OR (task.source_kind = $5 AND task.source_id =
                 CASE WHEN $5 = 'connector_check' THEN connector_check_subject($1, $6) ELSE $6 END))
            AND ($7::text IS NULL OR task.owner_member_id = $7)

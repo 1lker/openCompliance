@@ -27,7 +27,7 @@ import { isScopeDecision } from "../connectors/providerDisplay";
 import { reachesSection } from "../workspace-session/capabilities";
 import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationTask } from "./transport";
-import { useConnectorRemediation, type ConnectorRemediationController } from "./useConnectorRemediation";
+import { ownTaskFirst, useConnectorRemediation, type ConnectorRemediationController } from "./useConnectorRemediation";
 import { TextLink } from "../ui/layout/TextLink";
 import { TASK_OWNER } from "../shared/ownerEligibility";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
@@ -115,8 +115,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
   const isClosed = (status: RemediationTask["status"]) =>
     status === "verified" || status === "closed_without_proof";
   const tasks = state.phase === "loading" ? undefined : state.tasks;
-  const task = tasks ? tasks.find((item) => !isClosed(item.status) && item.checkId === check.id)
-    ?? tasks.find((item) => !isClosed(item.status)) ?? tasks[0] ?? null : undefined;
+  const task = tasks ? ownTaskFirst(tasks, check.id).find((item) => !isClosed(item.status)) ?? tasks[0] ?? null : undefined;
   // A fixed task still counts as open: it waits for its fix to be verified, and its owner no longer changes.
   const fixed = task?.status === "fixed";
   const open = task?.status === "open";
