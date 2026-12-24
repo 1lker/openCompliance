@@ -269,6 +269,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   removes evidence for good.
 - The main button of the sign-in pages can always be pressed: an empty field is named and takes the focus, and a field
   that a password manager filled counts as filled.
+- The HIPAA Security Rule shows the automated tests that support it: 206 tests for 18 of its 74 requirements, instead of
+  one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
+  incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
+  56 requirements stay manual, among them the risk analysis, business associate contracts and physical safeguards. A
+  test supports a requirement only for the systems you connected; it cannot tell which of them hold health information.
+  In a workspace that uses HIPAA and counts only the tests its frameworks need, these tests now count, so failures that
+  already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
+  that shares their controls can go up or down after the update. Trends draws earlier days with them too. An audit whose
+  period has ended keeps its figure. Results, evidence and controls do not change. Workspaces without HIPAA see no
+  change in their figures. To count every test or fewer, see **Settings > Workspace**, **Which tests count**. There is
+  no migration.
 
 ## 0.3.0 (2026-12-24)
 
