@@ -104,6 +104,7 @@ import {
 } from "./transport";
 import { EmptyState, Pager } from "../ui/states";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 const SKIP_REASONS = {
   get not_open() { return evidenceText("evidence.itNoLongerWaitsForEvidence"); },
@@ -267,6 +268,7 @@ function Filters({
     overdue: page.counts.overdue,
     stale: page.counts.stale,
     due_soon: page.counts.dueSoon,
+    not_accepted: page.counts.notAccepted,
     never_provided: page.counts.neverProvided,
     collected: page.counts.collected,
   };
@@ -421,11 +423,13 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     },
   });
   const selection = useTableSelection({ ...selectionConfig, getRowLabel: (row) => row.prompt, hasRowHighlight: false });
-  const plugins = useMemo(() => ({ selection }), [selection]);
   const chosen = rows.filter((row) => selectedKeys.has(requestKey(row)));
   const selectableOnPage = rows.filter((row) => row.awaitingSubmission).length;
+  // A page whose every request is already answered has nothing to select, so it carries no "select all" box.
+  const hasSelectable = selectableOnPage > 0;
+  const plugins = useMemo(() => (hasSelectable ? { selection } : undefined), [hasSelectable, selection]);
   const awaitingMatching = page?.awaitingMatching ?? 0;
-  const pageSelected = selectableOnPage > 0 && chosen.length === selectableOnPage;
+  const pageSelected = hasSelectable && chosen.length === selectableOnPage;
   const offersAllMatching = allMatching || (pageSelected && awaitingMatching > selectableOnPage);
   const targets = dialog?.requests ?? [];
   const targetCount = dialog?.matching?.count ?? targets.length;
@@ -672,6 +676,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     return items;
   }
 
+  const hasMenus = rows.some((request) => rowMenuItems(request).length > 0);
+
   // One column of two-line rows at every width (list-row spec): the prompt with its state and the "…" on the title
   // line, over control, owner and requirement codes, with the due date at the end of that line, under the state. The
   // whole row opens the peek; the "…" holds what the actions column held (submit, reassign, change due date).
@@ -714,7 +720,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
             menu={items.length > 0
               ? <RegisterRowMenu label={t("evidence.moreActionsFor", { prompt: request.prompt })} items={items} />
               : undefined}
-            keepsMenuSlot
+            keepsMenuSlot={hasMenus}
             columns={[
               { key: "control", size: "detail", content: control },
               {
@@ -861,9 +867,9 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
             onCancel={() => { if (!rowSubmitInflight.current) setSubmittingRequest(null); }}
             onConfirm={(choice) => saveRowSubmission(active, choice)}
             onScopeError={(failure) => {
-              setSubmittingRequest(null);
               if (failure instanceof ApiError) onAccessChange(failure);
               else onAccessChange();
+              closeAfterRefusal(failure, () => setSubmittingRequest(null));
             }}
           />
         )}

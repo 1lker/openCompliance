@@ -4,7 +4,8 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { enteredSettingsText, reasonText, testHref } from "../test-catalog/display";
 import type { CoverageReason } from "../test-catalog/transport";
 import { translate } from "../i18n/securityOperations";
-import { gapSteps } from "../test-catalog/gapSteps";
+import { testTitle } from "../i18n/testTitles";
+import { gapStep } from "../test-catalog/gapSteps";
 import { formatCount, formatDate } from "../ui/format";
 import { DecisionGroup } from "../ui/layout/DecisionRows";
 import { InlineFacts } from "../ui/layout/InlineFacts";
@@ -13,6 +14,7 @@ import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS, type CheckResult } from "../ui/status/CheckResultBadge";
 import { COVERAGE_FORMS, coverageBesideResult } from "../ui/status/CoverageText";
+import { RESULT_TONES } from "../ui/status/resultTones";
 import type { ConnectorTestRow } from "./connectorTestRow";
 import { asSentence, connectorText } from "./connectorText";
 import { CountedRows, useCountedRow } from "./countedRows";
@@ -40,6 +42,8 @@ export type ConnectorReads = {
   gap?: string | null;
   /** Null when no run is scheduled; left out by a connector that has no schedule. */
   nextRunAt?: string | null;
+  /** The page has no rows to give yet: its results load, or could not be read, which a notice on the page says. */
+  pending?: "loading" | "unavailable";
 };
 
 /** Whether the page's notice already says why this test is short of decided, with the step that settles it. */
@@ -59,6 +63,7 @@ export type ConnectorPageResults = {
     nextRunAt?: string | null;
     /** `isAnyAttempt`: the page knows that the last attempt failed, which may not have been a run. */
     latestRun: { failure?: unknown; isAnyAttempt?: boolean } | null;
+    pending?: ConnectorReads["pending"];
   };
   /** What a run that did read left out. */
   gap?: string | null;
@@ -109,8 +114,12 @@ function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[], list
         : reads.nextRunAt ? say("next", { date: formatDate(reads.nextRunAt) }) : say("unscheduled");
   const join = (...parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(" ") || undefined;
 
-  if (rows.some((row) => !isReady(row))) {
-    return { lead: say(rows.some((row) => row.status === "unavailable") ? "unavailable" : "loading"), rest: join(next) };
+  if (reads.pending || rows.some((row) => !isReady(row))) {
+    const waits = reads.pending ?? (rows.some((row) => row.status === "unavailable") ? "unavailable" : "loading");
+    // A failed read has its own notice on the page, so beside the disconnect only the loading is said.
+    return reads.disconnected
+      ? { lead: say("disconnected", { name: reads.name }), rest: join(waits === "loading" && say(waits)) }
+      : { lead: say(waits), rest: join(next) };
   }
   const results = failed > 0 && insufficient > 0
     ? say("failedAndInsufficient", { count: insufficient, failed: formatCount(failed), insufficient: formatCount(insufficient), total })
@@ -167,10 +176,6 @@ export function ConnectorOutcome({ reads, rows: listed }: { reads: ConnectorRead
   );
 }
 
-const TONES = {
-  failed: "danger", insufficient_evidence: "gap", passed: "good", not_run: "idle", not_applicable: "idle",
-} as const satisfies Record<CheckResult, string>;
-
 type TestRowsProps = {
   rows: readonly ConnectorTestRow[];
   /** Why a row's result is short of decided, where the page's notice does not say it already. */
@@ -198,10 +203,10 @@ function useTestRow({ rows, reasonOf, settingsNamed, isReasonNamed, withTime }: 
       !(isNamed && (reason === "setting_not_set" || reason === "overlapping_settings")) && !isReasonNamed?.(row, reason));
     if (reasonOf && !reasonOf(row)) return "";
     const why = reasonOf ? reasonOf(row)
-      : reasons.length > 0 ? reasonText([...reasons], row.unsetSettings, row.overlappingSettings)
+      : reasons.length > 0 ? reasonText([...reasons], row.unsetSettings, row.overlappingSettings, row.ruleId)
         : enteredSettingsText(row.enteredSettings);
     const next = row.result === "insufficient_evidence"
-      ? [...new Set(reasons.map((reason) => gapSteps[reason]).filter(Boolean))].map((key) => steps(key)) : [];
+      ? [...new Set(reasons.map((reason) => gapStep(reason, row.ruleId)))].map((key) => steps(key)) : [];
     return [why, ...next].filter(Boolean).map((text) => asSentence(text!)).join(" ");
   };
   const row = (item: ConnectorTestRow, isGapShared: boolean, isResultNamed = false) => {
@@ -213,8 +218,8 @@ function useTestRow({ rows, reasonOf, settingsNamed, isReasonNamed, withTime }: 
       <ProofRow
         key={item.id ?? item.ruleId}
         // A result that counts nowhere is said in words and asks for nothing.
-        tone={item.isUncounted ? "idle" : TONES[item.result ?? "not_run"]}
-        title={item.title}
+        tone={item.isUncounted ? "idle" : RESULT_TONES[item.result ?? "not_run"]}
+        title={testTitle(item.title)}
         href={item.openRecords ? undefined : testHref(item.ruleId)}
         onOpen={item.openRecords}
         menu={item.menu}
@@ -296,12 +301,12 @@ export function ConnectorResults({ name, rows, reasonOf, settingsNamed, isReason
   name: string;
   children?: ReactNode;
 }) {
-  const { disconnected, running, nextRunAt, latestRun } = connection;
+  const { disconnected, running, nextRunAt, latestRun, pending } = connection;
   const body = (shown: readonly ConnectorTestRow[]) => (
     <>
       <ConnectorOutcome
         rows={shown}
-        reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), isAnyAttempt: latestRun?.isAnyAttempt, nextRunAt }}
+        reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), isAnyAttempt: latestRun?.isAnyAttempt, nextRunAt, pending }}
       />
       <OutcomeBody>
         <ConnectorTestGroups rows={shown} reasonOf={reasonOf} settingsNamed={settingsNamed} isReasonNamed={isReasonNamed} withTime={withTime} />

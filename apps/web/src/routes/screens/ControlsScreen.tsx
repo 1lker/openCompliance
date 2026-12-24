@@ -1,6 +1,3 @@
-import { InternationalizationProvider } from "@astryxdesign/core/i18n";
-import trTR from "@astryxdesign/core/locales/tr-TR.generated.js";
-import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import ControlRegister from "../../controls/ControlRegister";
@@ -16,18 +13,7 @@ import { ADOPT_STARTER_CONTROLS_REQUIRES, meets } from "../../workspace-session/
 import { useShellActions, useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
-const messages = { tr: trTR };
-
 export default function ControlsScreen() {
-  const { i18n } = useTranslation("controls-frameworks");
-  return (
-    <InternationalizationProvider locale={i18n.language} messages={messages}>
-      <ControlsScreenContent />
-    </InternationalizationProvider>
-  );
-}
-
-function ControlsScreenContent() {
   const { access, sessionKey, search, verifyingNavigation, overview, onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const { controlCreateRequested, onControlCreateHandled } = useShellActions();
   const queryClient = useQueryClient();

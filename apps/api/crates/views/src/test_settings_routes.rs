@@ -10,7 +10,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
@@ -18,7 +18,9 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode, access, errors,
     people::{self, NamesPeople, PersonRef, person_json},
     test_catalog,
-    test_settings::{self, Change, Kind, Parameter, Refusal, State as SettingState},
+    test_settings::{
+        self, Change, Kind, Parameter, Refusal, State as SettingState, TestParameterValue,
+    },
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -32,7 +34,7 @@ pub const CHANGED: &str = "test_setting_changed";
 #[serde(rename_all = "camelCase")]
 #[schema(as = TestSettingDefault)]
 pub struct DefaultView {
-    value: test_settings::TestParameterValue,
+    value: TestParameterValue,
     source: &'static str,
     version: &'static str,
 }
@@ -67,6 +69,33 @@ pub struct SettingView {
     set_by: Option<PersonRef>,
     #[schema(required = true)]
     set_at: Option<DateTime<Utc>>,
+}
+
+/// What a change asks for: a value, "none" for a list, or back to the default (or unset).
+#[derive(Deserialize, ToSchema)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+#[schema(as = TestSettingChange)]
+pub enum ChangeRequest {
+    Operator {
+        value: TestParameterValue,
+        /// For a list: its names as they were read, empty when none were set. If someone changed them since, nothing
+        /// is saved and the answer is `revision_changed`.
+        #[serde(default, rename = "expectedNames")]
+        #[schema(required = false)]
+        expected_names: Option<Vec<String>>,
+    },
+    None {
+        /// The names as they were read, as for `operator`.
+        #[serde(default, rename = "expectedNames")]
+        #[schema(required = false)]
+        expected_names: Option<Vec<String>>,
+    },
+    Cleared {
+        /// The names as they were read, as for `operator`.
+        #[serde(default, rename = "expectedNames")]
+        #[schema(required = false)]
+        expected_names: Option<Vec<String>>,
+    },
 }
 
 /// The settings of one test.
@@ -212,13 +241,14 @@ fn invalid_setting(parameter: &Parameter) -> AppError {
         ("ruleId" = String, Path, description = "Rule identifier, such as github.dependabot-critical-within-sla"),
         ("parameter" = String, Path, description = "The parameter's key within the rule")
     ),
-    request_body = Change,
+    request_body = ChangeRequest,
     responses(
         (status = 200, description = "The test's settings after the change. A change that alters the state is recorded in Activity with the state before and after it, and applies from the next run", body = SettingsView),
         (status = 400, description = "The value does not fit the parameter (`invalid_test_setting`: another kind, a negative or non-integer count, a value outside documented bounds or format, a range out of order, a blank label, or none for a parameter that is not a list), or the request body is malformed (`invalid_request`)", body = TestSettingBadRequest),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "The member's presets do not grant test_settings, or the request origin is not allowed", body = ApiError),
         (status = 404, description = "No such test, or the test has no such setting", body = ApiError),
+        (status = 409, description = "The list changed since `expectedNames` (`revision_changed`)", body = ApiError),
         (status = 500, description = "The setting could not be changed", body = ApiError)
     )
 )]
@@ -226,7 +256,7 @@ pub async fn change(
     State(state): State<AppState>,
     headers: HeaderMap,
     path: Result<Path<(String, String)>, axum::extract::rejection::PathRejection>,
-    payload: Result<Json<Change>, JsonRejection>,
+    payload: Result<Json<ChangeRequest>, JsonRejection>,
 ) -> Result<Json<SettingsView>, AppError> {
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let Path((rule_id, key)) = path.map_err(|_| errors::not_found())?;
@@ -240,6 +270,36 @@ pub async fn change(
         JsonRejection::JsonDataError(_) => invalid_setting(parameter),
         _ => errors::invalid(),
     })?;
+    let (change, expected_names) = match change {
+        ChangeRequest::Operator {
+            value,
+            expected_names,
+        } => (Change::Operator { value }, expected_names),
+        ChangeRequest::None { expected_names } => (Change::None, expected_names),
+        ChangeRequest::Cleared { expected_names } => (Change::Cleared, expected_names),
+    };
+    if let Some(read) = expected_names {
+        let no_names = TestParameterValue::Names { names: Vec::new() };
+        // `guard_locking_workspace` holds the workspace, so the comparison stands until the commit.
+        let current = test_settings::resolve(&mut tx, &member.workspace_id, &rule)
+            .await
+            .map_err(errors::database_unavailable)?
+            .get(parameter.key)
+            .and_then(|setting| setting.state.value())
+            .unwrap_or_else(|| no_names.clone());
+        let wanted = match &change {
+            Change::Operator { value } => parameter.normalized(value.clone()),
+            Change::None => no_names,
+            Change::Cleared => parameter
+                .default
+                .map_or(no_names, |default| default.as_value()),
+        };
+        if current != wanted
+            && current != parameter.normalized(TestParameterValue::Names { names: read })
+        {
+            return Err(errors::conflict(ErrorCode::RevisionChanged));
+        }
+    }
     let (before, after) = test_settings::change(
         &mut tx,
         &member.workspace_id,

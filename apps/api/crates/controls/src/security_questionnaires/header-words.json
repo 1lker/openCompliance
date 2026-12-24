@@ -1,5 +1,5 @@
 {
-  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. An answer or comment column is ours to fill only when its name has no words but those of `answer` or `comment` and `ours`: \"Vendor response\", but not \"Response rating\" or \"Incident response\". Words of `other` tell \"Question ID\" from a question. A word of `theirs`, also in brackets, as in \"Response (auditor)\", names a column that is not ours. Words of `lower` head another table below the questions, where nothing is filled in. A phrase of `closed` anywhere in a title, a header or the name of a sheet says that the customer fills in what stands below, unless a word of `ours` stands right beside it. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
+  "$comment": "Words that name a questionnaire column, for every language the app or the public Trust Center is shown in (apps/web/src/languages.json and visitor-languages.json). Case is ignored. A word written in a script with upper and lower case (Latin, Cyrillic) must be a whole word of the header cell, so list its plural too; a word in a script without case (Chinese, Japanese, Korean) may sit anywhere in the cell. An answer or comment column is ours to fill only when its name has no words but those of `answer` or `comment` and `ours`: \"Vendor response\", but not \"Response rating\" or \"Incident response\". Words of `other` tell \"Question ID\" from a question. A word of `theirs`, also in brackets, as in \"Response (auditor)\", names a column that is not ours. Words of `lower` head another table below the questions, where nothing is filled in. A phrase of `closed` anywhere in a title, a header or the name of a sheet says that the customer fills in what stands below, unless a word of `ours` stands right beside it. A phrase of `titles` says the same on a line of its own in a document, where a language needs more than `closed` has. `pnpm --dir apps/web i18n:missing` fails when a language has no words here.",
   "question": {
     "de": ["frage", "fragen", "fragestellung"],
     "en": ["question", "questions"],
@@ -127,6 +127,10 @@
     "tr": ["konu", "alan", "gereklilik", "gereksinim", "kontrol", "ölçüt", "tanım", "kanıt", "kanıtlar", "ayrıntılar"],
     "uk": ["тема", "вимога", "вимоги", "контроль", "критерій", "опис", "доказ", "докази", "деталі"],
     "zh-CN": ["主题", "要求", "控制", "标准", "描述", "证据", "详情"]
+  },
+  "titles": {
+    "de": ["interner gebrauch", "interne verwendung"],
+    "en": ["internal use", "office use", "customer use", "filled in by the customer", "filled in by customer", "filled out by the customer", "completion by the customer", "not to be filled", "not to be filled in by the supplier", "not to be filled in by the vendor", "supplier: please leave blank", "vendor: please leave blank", "do not write below"]
   },
   "closed": {
     "de": ["nur für den internen gebrauch", "nur für internen gebrauch", "nur für interne zwecke", "nur intern", "nicht ausfüllen", "vom auftraggeber auszufüllen", "vom kunden auszufüllen", "wird vom auftraggeber ausgefüllt"],

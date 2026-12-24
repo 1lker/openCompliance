@@ -3,6 +3,7 @@
 //! tests of other connectors. It uses `core` and the two client crates only.
 
 pub mod account_identity;
+pub mod address_ranges;
 pub mod admin_roster;
 pub mod asset_inventory;
 pub mod checks;
@@ -25,8 +26,11 @@ pub mod saved_settings;
 pub mod secret_file;
 pub mod startup;
 pub mod test_settings;
+pub mod test_title_search;
 pub mod ticketing_approval;
 pub mod training_roster;
+pub mod vendor_apps;
+pub mod vendor_names;
 pub mod vulnerability_feed;
 pub mod vulnerability_primitives;
 

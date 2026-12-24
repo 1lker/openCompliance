@@ -1,6 +1,7 @@
 import { phaseName } from "../audit-engagements/EngagementPlan";
 import { formatCount } from "../ui/format";
 import { translate } from "../i18n/activity-tokens";
+import { testTitle } from "../i18n/testTitles";
 import { i18n } from "../i18n";
 import { translate as controlText } from "../i18n/controlsFrameworks";
 import { isRestrictedExportClass, restrictedExportClassLabel } from "../audit-engagements/helpers";
@@ -25,7 +26,9 @@ import {
   isManagementReviewEventKind,
   isNonconformityEventKind,
   isProcessingEventKind,
+  governanceRecordHref,
   newHireLink,
+  processingActivityLink,
   recordCommentLink,
   recordCommentNoun,
   recordLinkFor,
@@ -160,6 +163,7 @@ const labels = new Map<string, () => string>([
   ["workspace_brand_changed", () => translate("events.workspace_brand_changed")],
   ["workspace_areas_changed", () => translate("events.workspace_areas_changed")],
   ["test_selection_changed", () => translate("events.test_selection_changed")],
+  ["workspace_periods_changed", () => translate("events.workspace_periods_changed")],
   ["session_settings_changed", () => translate("events.session_settings_changed")],
   ["password_set", () => translate("events.password_set")],
   ["password_changed", () => translate("events.password_changed")],
@@ -478,6 +482,7 @@ const labels = new Map<string, () => string>([
   ["trust_center_access_declined", () => translate("events.trust_center_access_declined")],
   ["trust_center_access_revoked", () => translate("events.trust_center_access_revoked")],
   ["trust_center_access_link_reissued", () => translate("events.trust_center_access_link_reissued")],
+  ["trust_center_requester_erased", () => translate("events.trust_center_requester_erased")],
   ["connector_settings_saved", () => translate("events.connector_settings_saved")],
   ["connector_turned_off", () => translate("events.connector_turned_off")],
   ["connector_turned_on", () => translate("events.connector_turned_on")],
@@ -832,6 +837,15 @@ export function controlReviewOutcomeText(event: ActivityEvent): string | null {
   return event.controlReviewOutcome === null ? null : reviewOutcomeLabels[event.controlReviewOutcome];
 }
 
+/** The evidence a member unlinked from a control: its title, and a document's version. */
+export function removedEvidenceText(event: ActivityEvent): string | null {
+  const removed = event.removedEvidence;
+  if (!removed) return null;
+  return removed.version === null
+    ? testTitle(removed.title)
+    : `${removed.title}${controlText("versionText")} ${removed.version}`;
+}
+
 /** What the event set, and what it replaced where the server kept it (`old → new`): a role, a name or a review's outcome. */
 export function changedValue(event: ActivityEvent): { label: string; value: string } | null {
   const outcome = controlReviewOutcomeText(event);
@@ -929,9 +943,9 @@ const trustCenterChangedFieldLabels = {
  * Events whose name is a record's own change ("change_record_created", "incident_state_changed"): their one named
  * record is that record, so its kind label repeats the event's name. Events about a part of a record
  * ("risk_treatment_item_created", "incident_timeline_recorded"), a setting, an import and a kind whose own record is not
- * among the named targets (an asset, a processing activity) stay out, since their one named record may be another.
+ * among the named targets (an asset) stay out, since their one named record may be another.
  */
-const RECORD_OWN_EVENT = /^(?:change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
+const RECORD_OWN_EVENT = /^(?:governance|processing_activity|change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
 
 /**
  * The event's records with the label of its one record marked as said when the event is that record's own change, so
@@ -983,7 +997,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.checkTitle !== null && event.customRuleTitle === null) {
     named.push({
       label: translate("check"),
-      value: event.checkTitle,
+      value: testTitle(event.checkTitle),
       link: recordLinkFor("check", event.checkId, event),
     });
   }
@@ -1097,6 +1111,9 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       supporting: true,
     });
   }
+  if (event.trustCenterUnstamped) {
+    named.push({ label: translate("requesterName"), value: translate("requesterNotNamed"), supporting: true });
+  }
   if (event.statementTitle !== null) {
     named.push({
       label: translate("statement"),
@@ -1138,7 +1155,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   }
   // A setting change names its test beside the setting and its values.
   if (event.testTitle !== null && event.testSettingBefore === null) {
-    named.push({ label: translate("test"), value: event.testTitle, link: recordLinkFor("test", event.testRuleId, event) });
+    named.push({ label: translate("test"), value: testTitle(event.testTitle), link: recordLinkFor("test", event.testRuleId, event) });
   }
   if (event.iso27001SoaTitle !== null) named.push({ label: translate("iso27001SoA"), value: event.iso27001SoaTitle });
   if (event.riskSnapshotTitle !== null) named.push({ label: translate("riskSnapshot"), value: event.riskSnapshotTitle });
@@ -1148,6 +1165,13 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.ismsObjectiveTitle !== null) named.push({ label: translate("ismsObjective"), value: event.ismsObjectiveTitle });
   if (event.newHireName !== null) {
     named.push({ label: translate("newHire"), value: event.newHireName, link: newHireLink(event) });
+  }
+  if (event.processingActivityName !== null) {
+    named.push({ label: translate("processingActivity"), value: event.processingActivityName, link: processingActivityLink(event) });
+  }
+  if (event.governanceRecordTitle !== null) {
+    const href = governanceRecordHref(event);
+    named.push({ label: translate("governanceRecord"), value: event.governanceRecordTitle, link: href === null ? null : { href } });
   }
   if (event.apiTokenName !== null) {
     named.push({
@@ -1201,7 +1225,7 @@ function lifecycleHumanTitle(
     ?? nonEmptyMetadataText(metadata, "checkTitle")
     ?? nonEmptyMetadataText(metadata, "reportTitle");
   if (fromMetadata) return fromMetadata;
-  if (targetKind === "check_receipt" && event.checkTitle) return event.checkTitle;
+  if (targetKind === "check_receipt" && event.checkTitle) return testTitle(event.checkTitle);
   if (targetKind === "document_version" && event.documentTitle) {
     return withNumber(event.documentTitle, translate("versionLower"), event.documentVersion);
   }
@@ -1230,6 +1254,9 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   }
 
   if (event.kind === "retention_rule_updated") {
+    if (detail.targetRef === "notices") {
+      primary.push({ label: translate("evidenceClass"), value: evidenceClassLabel("notices") });
+    }
     const days = metadata.retentionDays;
     supporting.push({
       label: translate("retentionPeriod"),
@@ -1239,10 +1266,12 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   } else if (event.kind === "retention_run_completed") {
     const deleted = isNonNegativeSafeInteger(metadata.deletedCount) ? metadata.deletedCount : null;
     const held = isNonNegativeSafeInteger(metadata.heldCount) ? metadata.heldCount : null;
-    if (deleted !== null && held !== null) {
+    if (deleted !== null) {
       supporting.push({
         label: translate("result"),
-        value: translate("retentionResult", { deleted: formatCount(deleted), held: formatCount(held) }),
+        value: held === null
+          ? translate("retentionDeleted", { value: formatCount(deleted) })
+          : translate("retentionResult", { deleted: formatCount(deleted), held: formatCount(held) }),
         supporting: true,
       });
     }
@@ -1356,6 +1385,8 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
     || event.riskTreatmentItemTitle !== null
     || event.ismsObjectiveTitle !== null
     || event.newHireName !== null
+    || event.processingActivityName !== null
+    || event.governanceRecordTitle !== null
     || event.responsibility !== null;
   return targets.flatMap(([label, field, isPrimaryRecord]): IdTarget[] => {
     const value = event[field];

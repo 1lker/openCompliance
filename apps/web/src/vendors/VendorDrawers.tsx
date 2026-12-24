@@ -16,10 +16,16 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
+import { Person } from "../ui/Person";
 import { Actions, ContentStack, Facts, TightStack } from "../ui/layout";
 import { ConfirmDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -34,7 +40,7 @@ import {
   type ReviewDocumentKind,
 } from "./DocumentField";
 import { publicSignalsKey } from "./publicSignals";
-import { vendorKeys, vendorQuestionnaireDraftQuery, vendorReviewQuestionsQuery } from "./queries";
+import { catalogQuery, vendorKeys, vendorQuestionnaireDraftQuery, vendorReviewQuestionsQuery } from "./queries";
 import {
   canReadReviewQuestions,
   countInScopeAnswers,
@@ -49,6 +55,7 @@ import {
   decisionLabels,
   dispositionLabels,
   examinedKindNouns,
+  loadVendor,
   processingRoleLabels,
   reasonMessages,
   reviewFieldReasons,
@@ -62,12 +69,14 @@ import {
   type TierRule,
   type Tiering,
   type Vendor,
+  type VendorSuggestion,
   type VendorAction,
   type VendorFields,
   type VendorRiskInput,
   type VendorRiskScores,
   type VendorTier,
 } from "./transport";
+import { applicableTierQuestions, baselineTierOf, higherTier } from "./tierQuestions";
 import { RISK_SCORES, treatmentStrategies } from "../risk-register/transport";
 import { useCatalogPick } from "./useCatalogPick";
 import { VendorCatalogPicker } from "./VendorCatalogPicker";
@@ -139,7 +148,8 @@ function Shell({ task, subtitle, size, busy, waiting = false, error, reason, onM
 /**
  * Runs one write: a stable request ID across retries, the 401 hand-off, and an error banner for
  * failures that belong to no field. A refusal reason listed in `fieldReasons` is returned as
- * `fieldReason` instead, for the form to show on its field.
+ * `fieldReason` instead, for the form to show on its field. A record that changed under the form goes to
+ * `onRecordChanged`.
  */
 function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: readonly string[] = []) {
   const [busy, setBusy] = useState(false);
@@ -150,7 +160,11 @@ function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: read
   const requestId = useRef(createRequestId("vendor"));
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  async function run(write: (requestId: string, signal: AbortSignal) => Promise<unknown>, done: () => void) {
+  async function run(
+    write: (requestId: string, signal: AbortSignal) => Promise<unknown>,
+    done: () => void,
+    onRecordChanged?: (saved: Vendor) => void,
+  ) {
     setBusy(true);
     setFailureReason(null);
     setFieldReason(null);
@@ -162,6 +176,10 @@ function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: read
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) {
         onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof RecordChangedError && onRecordChanged) {
+        onRecordChanged(failure.saved as Vendor);
         return;
       }
       const reason = failure instanceof ApiError ? failure.reason : undefined;
@@ -224,18 +242,11 @@ type LinkField = (typeof linkFields)[number][0];
 type FormFields = Omit<VendorFields, "dataShared" | "processingRole" | "legalEntity" | LinkField>
   & { dataShared: DataShared | ""; processingRole: ProcessingRole | ""; legalEntity: string } & Record<LinkField, string>;
 
-export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExisting, onAccessChange }: {
-  access: WorkspaceAccess; vendor: Vendor | null; onClose: () => void;
-  onSaved: (vendorId: string, message: string) => void;
-  /** Opens a vendor the register already holds, when the catalog vendor picked is one of them. Only an add offers the catalog. */
-  onOpenExisting?: (vendor: Vendor) => void;
-  onAccessChange: (error?: ApiError) => void;
-}) {
-  const { t } = useTranslation("vendors");
-  const processingRoleOptions = Object.entries(processingRoleLabels).map(([value, label]) => ({
-    value, label, description: t(`processingRoleHint.${value}`),
-  }));
-  const [opened] = useState<FormFields>(() => ({
+/** What the form holds: its fields and the recorded reason for a missing data processing agreement. */
+type FormValues = FormFields & { dpaExemptionReason: string };
+
+function formValues(vendor: Vendor | null, access: WorkspaceAccess): FormValues {
+  return {
     name: vendor?.name ?? "",
     service: vendor?.service ?? "",
     ownerMemberId: vendor?.ownerMemberId ?? access.memberId,
@@ -252,9 +263,31 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     securityPageUrl: vendor?.securityPageUrl ?? "",
     dpaUrl: vendor?.dpaUrl ?? "",
     subprocessorsUrl: vendor?.subprocessorsUrl ?? "",
+    dpaExemptionReason: vendor?.dpaExemptionReason ?? "",
+  };
+}
+
+export function VendorFormDrawer({ access, vendor: current, suggestion = null, onClose, onSaved, onOpenExisting, onAccessChange }: {
+  access: WorkspaceAccess; vendor: Vendor | null; onClose: () => void;
+  /** The suggestion a new vendor is added from: its catalog vendor fills the form as a pick does, or else its name does. */
+  suggestion?: VendorSuggestion | null;
+  onSaved: (vendorId: string, message: string) => void;
+  /** Opens a vendor the register already holds, when the catalog vendor picked is one of them. Only an add offers the catalog. */
+  onOpenExisting?: (vendor: Vendor) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const { t } = useTranslation("vendors");
+  const processingRoleOptions = Object.entries(processingRoleLabels).map(([value, label]) => ({
+    value, label, description: t(`processingRoleHint.${value}`),
   }));
-  const [fields, setFields] = useState<FormFields>(opened);
-  const [reason, setReason] = useState(vendor?.dpaExemptionReason ?? "");
+  // The record as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [vendor, setVendor] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
+  const [opened, setOpened] = useState<FormValues>(() => ({
+    ...formValues(current, access), ...(suggestion ? { name: suggestion.name } : {}),
+  }));
+  const [{ dpaExemptionReason: reason, ...fields }, setFields] = useState<FormValues>(opened);
+  const setReason = (dpaExemptionReason: string) => setFields((previous) => ({ ...previous, dpaExemptionReason }));
   const [shownBadLinks, setShownBadLinks] = useState<Partial<Record<LinkField, boolean>>>({});
   const formRef = useRef<HTMLFormElement | null>(null);
   const queryClient = useQueryClient();
@@ -317,6 +350,12 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       setShownBadLinks({});
     },
   });
+  const catalog = useQuery({ ...catalogQuery(access), enabled: Boolean(suggestion?.catalogVendorId) });
+  const suggested = catalog.data?.vendors.find(({ id }) => id === suggestion?.catalogVendorId);
+  // Only the catalog's arrival fills the form: the pick is a new object on every render.
+  useEffect(() => {
+    if (suggested) pick.choose(suggested);
+  }, [suggested]);
   // While the register is checked for the picked vendor, nothing is typed or saved that the answer would overwrite.
   const locked = write.busy || pick.checking;
   // Validate URLs on blur or submit rather than while typing, and clear errors immediately once valid.
@@ -351,6 +390,38 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
                           : legalEntityTooLong ? ["legalEntity", t("entityLimit", { number: formatInlineCount(TITLE_MAX) })]
                             : null,
   );
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: Vendor) {
+    const text = (value: string | null) => value || t("notRecorded");
+    const date = (value: string | null | undefined) => (value ? <DateText value={value} /> : t("notRecorded"));
+    const owners = new Map([vendor?.owner, saved.owner].flatMap((person) => (person ? [[person.id, person] as const] : [])));
+    const shownFields: SavedField<FormValues>[] = [
+      { key: "name", label: t("name"), show: (shown) => shown.name },
+      { key: "legalEntity", label: t("legalEntity"), show: (shown) => text(shown.legalEntity) },
+      { key: "country", label: t("country"), show: (shown) => text(shown.country) },
+      { key: "service", label: t("serviceProvided"), show: (shown) => text(shown.service) },
+      {
+        key: "ownerMemberId", label: t("owner"), show: (shown) => {
+          const owner = owners.get(shown.ownerMemberId);
+          return owner ? <Person person={owner} inline /> : null;
+        },
+      },
+      { key: "dataShared", label: t("dataShared"), show: (shown) => (shown.dataShared ? dataSharedLabels[shown.dataShared] : text("")) },
+      { key: "processingRole", label: t("processingRole"), show: (shown) => (shown.processingRole ? processingRoleLabels[shown.processingRole] : text("")) },
+      { key: "contractReference", label: t("contractReference"), show: (shown) => text(shown.contractReference ?? null) },
+      { key: "contractSignedOn", label: t("contractSigned"), show: (shown) => date(shown.contractSignedOn) },
+      { key: "dpaReference", label: t("dataProcessingAgreement"), show: (shown) => text(shown.dpaReference ?? null) },
+      { key: "dpaSignedOn", label: t("agreementSigned"), show: (shown) => date(shown.dpaSignedOn) },
+      { key: "dpaExemptionReason", label: t("reasonThereIsNoDataProcessingAgreement"), show: (shown) => text(shown.dpaExemptionReason) },
+      ...linkFields.map(([key, labelKey]): SavedField<FormValues> => ({ key, label: t(labelKey), show: (shown) => text(shown[key]) })),
+    ];
+    const next = formValues(saved, access);
+    const merged = mergeSavedChanges(opened, next, { ...fields, dpaExemptionReason: reason }, shownFields);
+    setVendor(saved);
+    setOpened(next);
+    setFields(merged.draft);
+    setSavedChanges(merged.changes);
+  }
   function submit() {
     const { dataShared, processingRole } = fields;
     if (pick.checking || !dataShared || !processingRole) return;
@@ -378,11 +449,24 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
       dpaUrl: fields.dpaUrl.trim() || null,
       subprocessorsUrl: fields.subprocessorsUrl.trim() || null,
     };
+    setSavedChanges([]);
     void write.run((requestId, signal) => vendor
-      ? changeVendor(access, vendor, "revisions", requestId, {
-        ...base, dpaExemptionReason: reason.trim() || null, catalogVendorId: linkable ? pick.chosen?.id ?? null : null,
-      }, signal)
-      : createVendor(access, requestId, { ...base, catalogVendorId: pick.chosen?.id ?? null }, signal).then((result) => { createdId.current = result.vendor.id; }),
+      ? saveOverRead({
+        opened: vendor,
+        save: (read) => changeVendor(access, read, "revisions", requestId, {
+          ...base, dpaExemptionReason: reason.trim() || null, catalogVendorId: linkable ? pick.chosen?.id ?? null : null,
+        }, signal),
+        reload: async () => {
+          const { vendor: latest } = await loadVendor(vendor.id, signal);
+          // What the form asks for depends on the vendor's status, which can have changed too.
+          setVendor(latest);
+          return latest;
+        },
+        changesForm: (latest) => hasSavedChanges(opened, formValues(latest, access), Object.keys(opened) as (keyof FormValues)[]),
+      })
+      : createVendor(access, requestId, {
+        ...base, catalogVendorId: pick.chosen?.id ?? null, ...(suggestion ? { suggestionKey: suggestion.key } : {}),
+      }, signal).then((result) => { createdId.current = result.vendor.id; }),
     () => {
       if (vendor) {
         void queryClient.invalidateQueries({
@@ -391,11 +475,11 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
         });
       }
       onSaved(vendor?.id ?? createdId.current ?? "", t(vendor ? "vendorUpdated" : "vendorAdded", { name: fields.name.trim() }));
-    });
+    }, showSavedChanges);
   }
   const createdId = useRef<string | null>(null);
-  const isDirty = (Object.keys(opened) as (keyof FormFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
-    || reason !== (vendor?.dpaExemptionReason ?? "")
+  const isDirty = (Object.keys(fields) as (keyof FormFields)[]).some((key) => (fields[key] ?? "") !== (opened[key] ?? ""))
+    || reason !== opened.dpaExemptionReason
     || (linkable && pick.chosen !== null);
   dirty.current = isDirty;
   const entityOptions = !vendor && pick.chosen && pick.chosen.legalEntities.length > 1
@@ -411,6 +495,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
     <Shell task={vendor ? "edit" : "add"} subtitle={vendor ? t("saveRevision", { number: formatInlineCount(vendor.revision + 1) }) : undefined}
       size="wide" busy={write.busy} waiting={pick.checking} error={write.error} reason={vendor && !isDirty ? t("changeRequired") : undefined} onMissing={showMissing}
       isDirty={isDirty} formRef={formRef} onClose={onClose} onSubmit={submit}>
+      {savedChanges.length > 0 && <SavedChangesNotice changes={savedChanges} />}
       <FormSection title={t("vendor")}>
       {(!vendor || linkable) && <VendorCatalogPicker access={access} pick={pick} isDisabled={write.busy} linking={linkable} />}
       <TextInput label={t("name")} status={missingStatus("name")} value={fields.name} onChange={set("name")} isDisabled={locked} />
@@ -518,20 +603,6 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onOpenExist
   );
 }
 
-const TIER_RANK: Record<VendorTier, number> = { low: 0, medium: 1, high: 2 };
-
-function higherTier(left: VendorTier, right: VendorTier): VendorTier {
-  return TIER_RANK[right] > TIER_RANK[left] ? right : left;
-}
-
-/** The tier questions that can still raise the tier above what the data shared already sets. */
-function applicableTierQuestions(vendor: Vendor, tiering: Tiering) {
-  const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
-  return tiering.questions.filter((question) =>
-    question.options.some((option) => TIER_RANK[option.tier] > TIER_RANK[baselineTier]),
-  );
-}
-
 type ScoreDraft = { likelihood: string | null; impact: string | null };
 
 function scoreDraft(scores: VendorRiskScores | null | undefined): ScoreDraft {
@@ -627,7 +698,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
   const [answers, setAnswers] = useState<Record<string, string>>(() => ({ ...(vendor.tierAnswers ?? {}) }));
   const queryClient = useQueryClient();
   const write = useWrite(onAccessChange);
-  const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
+  const baselineTier = baselineTierOf(vendor, tiering);
   const applicableQuestions = applicableTierQuestions(vendor, tiering);
   const unanswered = applicableQuestions.find((question) => !answers[question.id]);
   const { showMissing, missingStatus } = useMissingInput(unanswered ? [unanswered.id, t("allQuestionsRequired")] : null);
@@ -992,6 +1063,7 @@ export function ReviewDrawer({
       isSubmitting={picker ? documentPicker.uploading : write.busy}
       isSubmitDisabled={picker ? documentPicker.isSubmitDisabled : false}
       isDirty={picker ? documentPicker.isDirty : isDirty}
+      isParentDirty={picker !== null && isDirty}
       disabledReason={picker ? documentPicker.disabledReason : undefined}
       onMissing={picker ? documentPicker.showMissing : showMissing}
       error={picker ? (documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined) : (banner ?? undefined)}
@@ -1046,7 +1118,7 @@ export function ReviewDrawer({
             )}
           </FormSection>
           <FormSection title={t("decision")}>
-          <RadioList label={t("decision")} status={missingStatus("decision")} value={decision ?? ""} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
+          <RadioList label={t("decision")} isLabelHidden status={missingStatus("decision")} value={decision ?? ""} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
             {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
           </RadioList>
           <TextArea label={t("notes")} isOptional value={notes} onChange={setNotes} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
@@ -1196,7 +1268,6 @@ export function ReopenVendorDialog({ access, vendor, onClose, onSaved, onAccessC
       actionLabel={t("reopenVendor")}
       actionVariant="primary"
       isSubmitting={write.busy}
-      isSubmitDisabled={Boolean(reasonError)}
       error={write.error ?? undefined}
       onSubmit={() => {
         setTouched(true);

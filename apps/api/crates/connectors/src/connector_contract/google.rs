@@ -46,8 +46,8 @@ const COLLECTOR_VERSION: &str = "google-directory-collector@1";
 const ADMIN_COLLECTOR_VERSION: &str = "google-directory-admin-collector@1";
 const SOURCE: &str = "Google Admin SDK Directory API";
 
-/// Keep a bounded, all-or-nothing list. Only opaque source IDs are shown, never
-/// account names, addresses, policy queries or alert contents.
+/// Keep a bounded, all-or-nothing list. A resource is named only where the rule's evidence already
+/// shows that name; the administrator rules, policy queries and alert contents stay by ID.
 pub(super) struct Failures(Option<Vec<super::FailingResource>>);
 
 impl Failures {
@@ -59,7 +59,7 @@ impl Failures {
         self.0 = None;
     }
 
-    pub(super) fn add(&mut self, kind: &str, id: &str) {
+    pub(super) fn add(&mut self, kind: &str, id: &str, name: Option<&str>) {
         let Some(items) = &mut self.0 else {
             return;
         };
@@ -74,7 +74,7 @@ impl Failures {
             return;
         }
         let key = format!("{kind}/{id}");
-        items.push(super::FailingResource::new(key.clone(), key));
+        items.push(super::FailingResource::named_or_id(key.clone(), name, &key));
     }
 
     pub(super) fn attach(self, workspace: &str, result: CheckResult) -> CheckResult {
@@ -276,7 +276,7 @@ pub fn admin_result(
             && !account.archived
             && (!account.enrolled || !account.enforced)
         {
-            failures.add("google-user", &account.user_id);
+            failures.add("google-user", &account.user_id, None);
         }
     }
     let result = failures.attach(workspace, result);
@@ -323,7 +323,7 @@ pub fn result(
     let mut failures = Failures::new(error.is_none());
     for account in observations {
         if !account.enrolled || !account.enforced {
-            failures.add("google-user", &account.user_id);
+            failures.add("google-user", &account.user_id, None);
         }
     }
     CheckResult::new(

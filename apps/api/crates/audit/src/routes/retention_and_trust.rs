@@ -24,6 +24,11 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
+            "/retention/notices",
+            route_guard::put(Members(PRIVACY), evidence_retention::notices::change)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/retention/preview",
             route_guard::get(Members(READ_RETENTION), evidence_retention::preview),
         )
@@ -174,6 +179,14 @@ pub(super) fn routes() -> ApiRoutes {
             "/trust-center/access-requests/{id}/revoke",
             route_guard::post(Members(MANAGE_PROGRAM), access_requests::revoke)
                 .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
+        )
+        .route(
+            "/trust-center/access-requests/{id}/erase-requester",
+            route_guard::post(
+                DirectMembers(MANAGE_PROGRAM),
+                access_requests::erase_requester,
+            )
+            .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
         )
         .route(
             "/trust-center/access-requests/{id}/nda-record",

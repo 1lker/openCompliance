@@ -2,12 +2,14 @@ import { BackLink } from "../ui/layout/BackLink";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../shared/apiError";
-import { Actions, ContentStack, Region, TightStack } from "../ui/layout";
+import { takeFilledFields } from "../shared/filledFields";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
+import { useMissingInput, type MissingInput } from "../ui/forms/useMissingInput";
+import { Actions, ContentStack, Region } from "../ui/layout";
 import { Notice } from "../ui/states";
-import { SignInBlocked } from "../workspace-session/SignInBlocked";
 import { signInErrorNotice, type SignInErrorNotice } from "../workspace-session/signInError";
 import { PASSWORD_MIN_LENGTH, resetPassword } from "./transport";
 
@@ -36,8 +38,14 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
   const [error, setError] = useState<SignInErrorNotice | null>(null);
   const [gone, setGone] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A sent form starts again: what the refusal emptied is not also named as missing.
+  const [attempt, setAttempt] = useState(0);
   const submitting = useRef(false);
-  const blockedId = useId();
+  const lengthRule = t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH });
+  const missing: MissingInput<"password" | "code"> | null = [...password].length < PASSWORD_MIN_LENGTH
+    ? ["password", lengthRule]
+    : code.trim() ? null : ["code", t("signIn.codeBlocked")];
+  const { showMissing, missingStatus } = useMissingInput(missing, `${recovery}:${attempt}`);
   const throttled = error?.kind === "throttled";
   const primary = secondary ? "secondary" : "primary";
   // When the link turns out not to work, the form is gone; the way on takes the focus it had.
@@ -51,6 +59,9 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
       const wrong = t(recovery ? "signIn.wrongRecoveryCode" : "signIn.wrongResetCode");
       return { kind: "error", title: failure.code === "credentials_invalid" ? wrong : t("signIn.passwordRefused") };
     }
+    if (failure instanceof ApiError && failure.code === "authenticator_unreadable") {
+      return { kind: "error", title: t("signIn.authenticatorUnreadable") };
+    }
     if (failure instanceof ApiError && failure.code === "password_too_short") {
       return { kind: "error", title: t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH }) };
     }
@@ -61,7 +72,14 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
+    if (showMissing) {
+      setError(null);
+      showMissing();
+      focusFirstInvalidNextFrame(event.currentTarget);
+      return;
+    }
     submitting.current = true;
+    setAttempt((previous) => previous + 1);
     setBusy(true);
     setError(null);
     const typed = code.trim();
@@ -98,13 +116,12 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
     );
   }
 
-  const tooShort = [...password].length < PASSWORD_MIN_LENGTH;
-  const reason = tooShort ? t("account.passwordTooShort", { count: PASSWORD_MIN_LENGTH })
-    : !code.trim() ? t("signIn.codeBlocked") : undefined;
-  const blocked = reason !== undefined && !busy && !throttled;
   return (
     <Region title={t("signIn.newPasswordTitle")} level={headingLevel}>
-      <form onSubmit={(event) => void submit(event)}>
+      <form onSubmitCapture={(event) => takeFilledFields(event, {
+        "new-password": setPassword,
+        [recovery ? "recovery-code" : "one-time-code"]: setCode,
+      })} onSubmit={(event) => void submit(event)}>
         <ContentStack>
           <FormLayout defaultOptionality="required">
             <TextInput
@@ -115,6 +132,8 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
               hasAutoFocus
               isRequired
               isDisabled={busy}
+              description={missingStatus("password") || error?.title === lengthRule ? undefined : lengthRule}
+              status={missingStatus("password")}
               value={password}
               onChange={setPassword}
             />
@@ -128,6 +147,7 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
               hasSpellCheck={false}
               isRequired
               isDisabled={busy}
+              status={missingStatus("code")}
               value={code}
               onChange={setCode}
             />
@@ -135,20 +155,16 @@ export function NewPassword({ headingLevel, token, secondary, onSuccess, onAskAg
           {error && (
             <Notice status={throttled ? "warning" : "error"} announcement={throttled ? "status" : "alert"} title={error.title} />
           )}
-          <TightStack>
-            {blocked && <SignInBlocked id={blockedId}>{reason}</SignInBlocked>}
-            <Actions>
-              <Button type="submit" variant={primary} label={t("signIn.setNewPassword")} isLoading={busy}
-                isDisabled={reason !== undefined} aria-describedby={blocked ? blockedId : undefined} />
-              <Button variant="secondary" label={t(recovery ? "signIn.useAppCode" : "signIn.useRecoveryCode")}
-                isDisabled={busy} onClick={() => {
-                  setRecovery(!recovery);
-                  setCode("");
-                  setError(null);
-                }} />
-              <BackLink label={t("signIn.backToSignIn")} isDisabled={busy} onClick={onSignIn} />
-            </Actions>
-          </TightStack>
+          <Actions>
+            <Button type="submit" variant={primary} label={t("signIn.setNewPassword")} isLoading={busy} />
+            <Button variant="secondary" label={t(recovery ? "signIn.useAppCode" : "signIn.useRecoveryCode")}
+              isDisabled={busy} onClick={() => {
+                setRecovery(!recovery);
+                setCode("");
+                setError(null);
+              }} />
+            <BackLink label={t("signIn.backToSignIn")} isDisabled={busy} onClick={onSignIn} />
+          </Actions>
         </ContentStack>
       </form>
     </Region>

@@ -389,6 +389,17 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
     assert_eq!(st, StatusCode::CREATED);
     let dsr_id = created["request"]["id"].as_str().unwrap().to_owned();
 
+    for (query, status, found) in [
+        ("?page=1", StatusCode::OK, Some(1)),
+        ("?page=2", StatusCode::OK, Some(0)),
+        ("?page=1&before=9", StatusCode::BAD_REQUEST, None),
+    ] {
+        let list = format!("{BASE}{query}");
+        let (st, page) = send_json(&app, Method::GET, &list, Some(&admin_cookie), None).await;
+        assert_eq!(st, status, "{query}: {page}");
+        assert_eq!(page["requests"].as_array().map(Vec::len), found, "{query}");
+    }
+
     // Privacy holder reads identifying details on both detail and /requester
     let (st, req_resp) = send_json(
         &app,
@@ -1405,6 +1416,29 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
     );
     assert_no_requester_pii(&accepted["request"]["events"], "dsr events");
 
+    // Progress and an identity check made on the request as it was before it was accepted are refused.
+    let read = &created["request"]["updatedAt"];
+    let progress = json!({ "workspaceId": workspace, "memberId": "priya", "expectedUpdatedAt": read,
+        "assessmentDone": false, "thirdPartyRightsRedacted": true });
+    let check = json!({ "workspaceId": workspace, "memberId": "priya", "expectedUpdatedAt": read,
+        "status": "pending" });
+    for (action, body) in [("workflow", progress), ("identity", check)] {
+        let path = format!("{BASE}/{dsr_id}/{action}");
+        let (st, refused) = send_json(&app, Method::POST, &path, Some(&priya), Some(body)).await;
+        assert_eq!(
+            (st, refused["error"].as_str()),
+            (StatusCode::CONFLICT, Some("revision_changed")),
+            "{action}: {refused}"
+        );
+    }
+    let kept = format!("{BASE}/{dsr_id}");
+    let (_, kept) = send_json(&app, Method::GET, &kept, Some(&priya), None).await;
+    assert_eq!(
+        kept["request"]["steps"], accepted["request"]["steps"],
+        "{kept}"
+    );
+    assert_eq!(kept["request"]["identityVerificationStatus"], "verified");
+
     // 2. Idempotency: exact replay returns 200 with same task IDs; different payload returns 409
     // request_id_reused; new requestId returns 409 already_accepted.
     let (st, replay) = send_json(
@@ -1625,7 +1659,7 @@ async fn accept_opens_system_tasks_syncs_my_work_blocks_closure_until_all_tasks_
     assert!(cara_due.items[0].overdue);
     let digest =
         Message::digest(cara_due, Vec::new(), 0).expect("expected digest for overdue DSR task");
-    let (email_subject, email_body) = digest.email(ORIGIN);
+    let (email_subject, email_body) = digest.email(ORIGIN, "en");
     assert!(
         email_body.contains("DSR-2026-TASKS-1 · Customer CRM"),
         "expected pseudonymous DSR task title in email digest: {email_body}"

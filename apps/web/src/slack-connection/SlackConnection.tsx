@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 import { intervalText } from "../connectors/ScheduleDialog";
+import { slackSummaryText } from "../connectors/serverText";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
@@ -24,6 +25,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { leaveSite } from "../ui/overlay/useHoldBack";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
@@ -75,7 +77,6 @@ const INSTALL_ERRORS: Record<string, string> = {
 const installFailedText = () => connectorText("providers.slack.slackNotConnectedConnectAgain");
 
 const intervalRuleText = () => connectorText("providers.slack.enterAWholeNumberOfHoursFrom12", { v0: MAX_INTERVAL_HOURS });
-const limitRuleText = () => connectorText("providers.slack.leaveEmptyOrEnterAWholeNumberOf");
 
 type Busy = "" | "connect" | "schedule" | "verify" | "run" | "disconnect";
 
@@ -102,13 +103,11 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
   const isOpen = mode !== null;
   const installing = mode !== "schedule";
   const [interval, setInterval] = useState("");
-  const [limit, setLimit] = useState("");
   const [enterprise, setEnterprise] = useState(false);
   const [ssoEnforcesMfa, setSsoEnforcesMfa] = useState(false);
   const [ssoNotUsed, setSsoNotUsed] = useState(false);
   const opened = {
     interval: String(connection?.intervalHours ?? DEFAULT_INTERVAL_HOURS),
-    limit: connection?.maxOwnersAndAdmins == null ? "" : String(connection.maxOwnersAndAdmins),
     enterprise: enterpriseOffered && (mode === "reconnect" || (connection?.enterpriseInstall ?? false)),
     ssoEnforcesMfa: connection?.ssoEnforcesMfa ?? false,
     ssoNotUsed: connection?.ssoNotUsed ?? false,
@@ -116,7 +115,6 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
   useEffect(() => {
     if (!isOpen) return;
     setInterval(opened.interval);
-    setLimit(opened.limit);
     setEnterprise(opened.enterprise);
     setSsoEnforcesMfa(opened.ssoEnforcesMfa);
     setSsoNotUsed(opened.ssoNotUsed);
@@ -126,8 +124,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
   const noSsoOffered = !enterprisePath && connection?.plan !== "enterprise";
   const hours = Number(interval.trim());
   const intervalValid = /^[0-9]+$/.test(interval.trim()) && isInterval(hours);
-  const limitValid = limit.trim() === "" || /^[0-9]+$/.test(limit.trim());
-  const { showMissing, missingStatus } = useMissingInput(!intervalValid ? ["interval", intervalRuleText()] : !limitValid ? ["limit", limitRuleText()] : null, isOpen);
+  const { showMissing, missingStatus } = useMissingInput(!intervalValid ? ["interval", intervalRuleText()] : null, isOpen);
   return (
     <FormDrawer
       isOpen={isOpen}
@@ -135,7 +132,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
       onClose={onClose}
       isSubmitting={busy}
       submitLabel={installing ? t("providers.slack.continueToSlack") : t("providers.slack.saveSchedule")}
-      isDirty={interval !== opened.interval || limit !== opened.limit || enterprise !== opened.enterprise
+      isDirty={interval !== opened.interval || enterprise !== opened.enterprise
         || ssoEnforcesMfa !== opened.ssoEnforcesMfa || ssoNotUsed !== opened.ssoNotUsed}
       onMissing={showMissing}
       error={error || undefined}
@@ -143,7 +140,6 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
         if (busy) return;
         onSave({
           intervalHours: hours,
-          maxOwnersAndAdmins: limit.trim() === "" ? null : Number(limit.trim()),
           enterpriseInstall: installing ? enterpriseOffered && enterprise : undefined,
           ssoEnforcesMfa: enterprisePath && ssoEnforcesMfa,
           ssoNotUsed: noSsoOffered && ssoNotUsed,
@@ -158,14 +154,6 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
         labelTooltip={intervalRuleText()}
         value={interval}
         onChange={setInterval}
-      />
-      <TextInput
-        label={t("providers.slack.mostOwnersAndAdmins")} status={missingStatus("limit")}
-        type="text"
-        inputMode="numeric"
-        labelTooltip={t("providers.slack.withoutALimitTheCountTestRecordsInsufficient")}
-        value={limit}
-        onChange={setLimit}
       />
       {installing && enterpriseOffered && (
         <CheckboxInput
@@ -215,7 +203,7 @@ function slackTestRows(results: readonly SlackTestResult[], finishedAt: string |
     result: (result?.outcome ?? "not_run") as CheckResult,
     checkedAt: result ? finishedAt : null,
     checkId: result?.checkId ?? null,
-    summary: result?.description,
+    summary: result ? slackSummaryText(result.description) : undefined,
   }));
 }
 
@@ -345,8 +333,9 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
     }
     void act("connect", async () => {
       const started = await startSlackInstall(schedule);
-      if (started.authorizationUrl) {
-        window.location.assign(started.authorizationUrl);
+      const { authorizationUrl } = started;
+      if (authorizationUrl) {
+        leaveSite(() => window.location.assign(authorizationUrl));
         return;
       }
       setDrawer(null);

@@ -2,7 +2,7 @@ import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import type { DropdownMenuItemData } from "@astryxdesign/core/DropdownMenu";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Children, cloneElement, Fragment, isValidElement, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Children, cloneElement, Fragment, isValidElement, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { Actions, type ActionsProps } from "../layout/Actions";
 import { OriginScope } from "../layout/OriginScope";
@@ -189,6 +189,12 @@ function outlinedFooterButtons(node: ReactNode): ReactNode {
   return node;
 }
 
+/** Whether the row's last button fell onto a line below its first. */
+function wrapsOntoTwoLines(row: HTMLElement): boolean {
+  const boxes = Array.from(row.children, (child) => child.getBoundingClientRect()).filter((box) => box.height > 0);
+  return boxes.length > 1 && boxes[boxes.length - 1]!.top >= boxes[0]!.bottom;
+}
+
 const FOOTER_MORE_KEY = "oc-footer-more";
 /** Without `moreLabel`; a peek names its footer menu after its record (`Other actions for <title>`). */
 const footerMoreLabel = (): string => commonText("dialog.otherActions");
@@ -219,15 +225,22 @@ export type OverlayFooterActionsProps =
       moreLabel?: string;
     };
 
+/** Whether a footer holds exactly two buttons and nothing else, such as a status line or a More menu. */
+function isPairOfButtons(children: ReactNode): boolean {
+  const nodes = collectKeyedActionNodes(children);
+  return nodes.length === 2 && nodes.every(({ node }) => isValidElement(node) && node.type === Button);
+}
+
 /**
  * Shared overlay footer action row for `FormDrawer`, `FormDialog`, `ReasonDialog`, `InfoDialog`,
  * `InfoDrawer`, and `PeekPanel`.
  *
  * - From 640 px up: end-aligned horizontal row (`[Cancel, secondary, Primary]`); `Cancel`, `Back` and any other
  *   text button are the outlined secondary button (`outlinedFooterButtons`).
- * - Below 640 px: Cancel and Submit share the available row in reading order. Larger stacks
+ * - Below 640 px: Cancel and Submit, or the only two buttons of a read-only panel, share the available row in reading
+ *   order. Larger stacks
  *   put the primary first, secondary actions below it, Cancel last. A destructive action paired with
- *   Cancel stays in desktop order at its natural width.
+ *   Cancel stays in desktop order at its natural width; where the two do not fit on one line, each takes the full width.
  *   With `foldBelowNarrow` (peek footers), two actions keep the row from 640 px up instead, and three or
  *   more keep the primary and fold the other buttons into a More menu.
  * - Uses one keyed array structure at every width so crossing 640 px never unmounts stateful
@@ -249,13 +262,19 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
   const inlinePair = !isChildrenMode && !props.secondaryActions && (
     ("inlinePair" in props ? props.inlinePair : undefined) ?? (props.cancelAction && primary?.type === "submit" && !destructivePair ? "share" : false)
   );
-  const rowBelowNarrow = (peekFooterBelowNarrow && collectKeyedActionNodes(props.children).length === 2)
+  const isButtonPair = isChildrenMode && narrow && !peekFooterBelowNarrow && isPairOfButtons(props.children);
+  const rowBelowNarrow = (peekFooterBelowNarrow && collectKeyedActionNodes(props.children).length === 2) || isButtonPair
     || (narrow && (destructivePair || inlinePair));
   // Peek children are flattened below, so carry the requested layout onto the actual row.
-  const sharePair = isChildrenMode
-    ? peekFooterBelowNarrow && rowBelowNarrow && isValidElement<ActionsProps>(props.children)
-      && props.children.type === Actions && props.children.props.sharePair
+  const requestedShare = isChildrenMode
+    ? isButtonPair || (peekFooterBelowNarrow && rowBelowNarrow && isValidElement<ActionsProps>(props.children)
+      && props.children.type === Actions && props.children.props.sharePair)
     : Boolean(props.cancelAction && props.primaryAction) && (inlinePair === "always" ? "always" : inlinePair === "share");
+  // The window width at which a pair of natural widths wrapped. It then takes the shared layout, whose wrapped buttons
+  // fill their lines; a wider window tries the natural widths again.
+  const [wrappedAt, setWrappedAt] = useState<number | null>(null);
+  const measuresPair = Boolean(rowBelowNarrow) && !requestedShare;
+  const sharePair = measuresPair ? wrappedAt !== null : requestedShare;
   const orderedChildren = isChildrenMode ? orderFooterNodes(props.children, narrow && !rowBelowNarrow) : null;
   const fold = orderedChildren && peekFooterBelowNarrow ? foldFooterNodes(orderedChildren) : null;
   const keyedChildren = fold ? fold.kept : orderedChildren;
@@ -278,6 +297,27 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
   } else {
     focusBeforeReorderRef.current = null;
   }
+
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row || !measuresPair) return;
+    const measure = () => {
+      const width = document.documentElement.clientWidth;
+      if (wrappedAt !== null) {
+        if (width > wrappedAt) setWrappedAt(null);
+      } else if (wrapsOntoTwoLines(row)) {
+        setWrappedAt(width);
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [measuresPair, wrappedAt]);
 
   useLayoutEffect(() => {
     const previousOrder = committedOrderRef.current;

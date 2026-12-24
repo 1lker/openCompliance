@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
+import { testTitle } from "../i18n/testTitles";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -53,7 +54,7 @@ export default function ControlAutomatedRule({ access, rule, hasLinkedChecks = f
           {entry ? (
             <TightStack>
               <Mark kind="connector" id={entry.provider}>
-                <Link href={testHref(entry.ruleId)} color="primary">{entry.title}</Link>
+                <Link href={testHref(entry.ruleId)} color="primary">{testTitle(entry.title)}</Link>
               </Mark>
               <Text type="supporting" color="secondary">{versionLabel(rule)}</Text>
             </TightStack>

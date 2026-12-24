@@ -245,9 +245,9 @@ export function RetentionPreviewTab({
               <EmptyState
                 variant="first-use"
                 placement="region"
-                hint={t("retention.preview.emptyHint")}
+                hint={t(preview.eligibleCount > 0 ? "retention.preview.unlistedHint" : "retention.preview.emptyHint")}
               >
-                {t("retention.preview.empty")}
+                {t(preview.eligibleCount > 0 ? "retention.preview.unlisted" : "retention.preview.empty")}
               </EmptyState>
             ) : (
               <RegisterTable
@@ -271,9 +271,9 @@ export function RetentionPreviewTab({
               <EmptyState
                 variant="first-use"
                 placement="region"
-                hint={t("retention.preview.heldHint")}
+                hint={t(preview.heldCount > 0 ? "retention.preview.unlistedHint" : "retention.preview.heldHint")}
               >
-                {t("retention.preview.noHeld")}
+                {t(preview.heldCount > 0 ? "retention.preview.unlisted" : "retention.preview.noHeld")}
               </EmptyState>
             ) : (
               <RegisterTable

@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { useMemo } from "react";
+import { roleLabels } from "../people-register/personLabels";
 import { Actions, ContentStack, PageFailure, TightStack, TokenList } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { PolicyAudienceGroup, PolicyDirectoryPerson } from "./transport";
@@ -41,8 +42,7 @@ export type AudiencePickerProps = {
 };
 
 function personRoleTag(person: AudiencePersonSummary): string | null {
-  if (person.memberRole === "participant") return translate("ack.participant");
-  if (person.memberRole) return translate(`ack.workspaceRole.${person.memberRole}`);
+  if (person.memberRole) return roleLabels[person.memberRole];
   if (person.memberRole === null) return translate("ack.directoryPerson");
   return null;
 }

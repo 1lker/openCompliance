@@ -59,7 +59,7 @@ pub const RULE: RuleIdentity = RuleIdentity {
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: RULE,
     resource_scope: "Active people on the workspace's recorded HR roster matched by work email against KnowBe4 users and non-cancelled training enrolments.",
-    how_to_fix: "Enrol the listed people in a required KnowBe4 security awareness training campaign and ensure every overdue or incomplete training module is completed within the configured window. When evidence is insufficient, confirm a valid KnowBe4 Reporting API token on a Platinum, Diamond, SAT Foundation, or SAT Advanced plan, ensure the KnowBe4 console is not anonymized, connect an HR connector with a complete people roster, configure this test's settings, and run the check again.",
+    how_to_fix: "Enrol the listed people in a required KnowBe4 security awareness training campaign and ensure every overdue or incomplete training module is completed within the configured window. When evidence is insufficient, confirm a valid KnowBe4 Reporting API token on a Platinum, Diamond, SAT Foundation, or SAT Advanced plan, ensure the KnowBe4 console is not anonymized, choose a source of people (People, Source) that is read in full, configure this test's settings, and run the check again.",
     versions: &[RuleVersion {
         version: RULE_VERSION,
         checks: "Reads KnowBe4 account metadata (GET /v1/account), users (GET /v1/users), training campaigns (GET /v1/training/campaigns?exclude_percentages=true), and non-archived training enrolments (GET /v1/training/enrollments?exclude_archived_users=true) via cursor pagination, ignores cancelled campaigns, and reconciles active people on the workspace's latest HR roster by work email against their KnowBe4 training completion dates and overdue status.",
@@ -1917,9 +1917,10 @@ fn failing_resources(assessment: &Assessment) -> Option<Vec<FailingResource>> {
         .map(|person| {
             // An unmatched roster person must never be accepted via another user's ID.
             let id = person.knowbe4_user_id.filter(|id| *id > 0)?;
-            Some(FailingResource::new(
+            Some(FailingResource::named_or_id(
                 format!("user/{id}"),
-                format!("User {id}"),
+                person.work_email.as_deref(),
+                &format!("User {id}"),
             ))
         })
         .collect()
@@ -1957,7 +1958,7 @@ pub fn result(
     } else if !inputs.hr_roster_conflicts.is_empty() {
         hr_roster::multiple_sources_detail(&inputs.hr_roster_conflicts)
     } else if inputs.roster.is_none() {
-        "No HR connector has recorded a people roster for this workspace yet, so active people cannot be judged."
+        "This workspace has no people list, so active people cannot be judged. Choose a source of people under People, Source."
             .to_owned()
     } else if !assessment.roster_complete {
         if let Some(recorded) = inputs

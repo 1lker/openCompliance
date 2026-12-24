@@ -1,6 +1,6 @@
 //! Shared `#[cfg(test)]` helpers for `open-compliance-api` library tests.
 
-pub(crate) mod ddl_isolation_tests;
+mod ddl_isolation_tests;
 pub(crate) mod mdm_races;
 
 use sqlx::{PgConnection, PgPool, migrate::Migrator, postgres::PgConnectOptions};

@@ -133,6 +133,10 @@ pub struct Change {
 pub struct ScopeRequest {
     /// GitHub repositories as `owner/name`.
     resources: Vec<String>,
+    /// The repositories as they were read. If someone changed the selection since, nothing is saved and the answer is
+    /// `revision_changed`.
+    #[serde(default)]
+    expected_resources: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -1556,7 +1560,7 @@ fn unreadable(error: ReferenceError) -> AppError {
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError),
-        (status = 409, description = "The connector is disconnected or its scope is set by the deployment", body = ApiError)
+        (status = 409, description = "The connector is disconnected, its scope is set by the deployment, or the scope changed since expectedResources (revision_changed)", body = ApiError)
     )
 )]
 #[allow(clippy::too_many_arguments)]
@@ -1622,6 +1626,13 @@ pub async fn change_scope(
     .map_err(errors::database_unavailable)?;
     if row.disconnected_at.is_some() {
         return Err(disconnected());
+    }
+    let (current, _) = bootstrap.effective(Some(&row));
+    if payload
+        .expected_resources
+        .is_some_and(|read| read != current && resources != current)
+    {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
     store::set_resources(
         &mut tx,
@@ -2035,6 +2046,7 @@ async fn set_connected(
                 &member.workspace_id,
                 &member.member_id,
                 row.disconnected_at.is_none(),
+                &platforms.gitlab,
             )
             .await
             .map_err(errors::database_unavailable)?;

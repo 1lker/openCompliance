@@ -24,6 +24,7 @@ import { useActionToast, useServerError } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /**
  * `Request evidence` form drawer opened directly from `Evidence › Requests`: chooses the control
@@ -60,7 +61,7 @@ export default function CreateRegisterRequestDrawer({
   function handleAccessError(failure: unknown) {
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
       onAuthFailure(failure);
-      onClose();
+      stopUnlessDeferred(onClose);
     } else if (failure instanceof ControlScopeError) {
       onAuthFailure();
       onClose();
@@ -100,7 +101,7 @@ export default function CreateRegisterRequestDrawer({
         const code = apiErrorCode(failure);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAuthFailure(failure);
-          onClose();
+          stopUnlessDeferred(onClose);
         } else if (failure instanceof ControlScopeError) {
           onAuthFailure();
           onClose();

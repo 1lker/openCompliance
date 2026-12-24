@@ -3,6 +3,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useQuery } from "@tanstack/react-query";
 import type { ApiError, WorkspaceAccess } from "../api";
 import {
   canUploadDocuments, DocumentVersionPickerFields, useDocumentVersionPicker,
@@ -10,21 +11,49 @@ import {
 } from "../controls/DocumentVersionPicker";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import type { SavedField } from "../shared/savedChanges";
+import { downloadHref } from "../evidence-documents/transport";
 import { DateField, toDateValue } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
+import { Person } from "../ui/Person";
+import { WrittenText } from "../ui/WrittenText";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
+import { TextLink } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { meets } from "../workspace-session/capabilities";
 import { characterCount } from "./catalog";
 import { DocumentField } from "./DocumentField";
 import { formatInlineCount } from "./labels";
-import { agreementKinds, knownMembers, memberRoles, stakeholderRoles, type Item, type Section, type SectionName } from "./sections";
+import { stakeholderQuery } from "./queries";
+import {
+  agreementKinds, knownMembers, memberRoles, stakeholderRoles, type Agreement, type Item, type Section, type SectionName,
+} from "./sections";
 import { dataSharedLabels, type Vendor } from "./transport";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
+export function Stakeholder({ access, vendor, id }: { access: WorkspaceAccess; vendor: Vendor; id: string }) {
+  const { t } = useTranslation("vendors");
+  const known = knownMembers(access, vendor).find(member => member.id === id);
+  const query = useQuery({
+    ...stakeholderQuery(access, id),
+    enabled: !known && meets(access, "contribution:own_controls"),
+  });
+  return <Person person={known ?? query.data ?? null} emptyLabel={t(query.isFetching ? "records.loading" : "records.unknown")} />;
+}
+
+/** The fields of any section's row, for the notice that names what a colleague changed. */
+type Values = Partial<
+  Agreement & Extract<Item, { description: string }> & Extract<Item, { purpose: string }> & Extract<Item, { memberId: string }>
+>;
+
 type Props = {
   section: SectionName;
+  /** The section as last read; a refused save replaces it, and the form takes over what changed in its row. */
   base: Section;
+  /** The row's place in `base`; one past the end for a row that is added. */
   index: number;
   access: WorkspaceAccess;
   vendor: Vendor;
@@ -84,7 +113,56 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
     if (file) attach(file);
   }
 
-  const dirty = JSON.stringify(initial) !== JSON.stringify(row);
+  const none = t("noneRecorded");
+  const fields: Record<SectionName, SavedField<Values>[]> = {
+    agreements: [
+      { key: "title", label: t("records.title"), show: values => <bdi>{values.title}</bdi> },
+      { key: "kind", label: t("records.kind"), show: values => values.kind && t(`records.${values.kind}`) },
+      { key: "file", label: t("records.file"), show: ({ file }) => {
+        if (!file) return none;
+        const isChosen = choice?.documentId === file.documentId && choice.version === file.version;
+        const label = t("version", { title: isChosen ? choice.title : t("records.file"), number: formatInlineCount(file.version) });
+        return canUploadDocuments(access) ? <TextLink href={downloadHref(file.documentId, file.version)} download>{label}</TextLink> : label;
+      } },
+      { key: "signedOn", label: t("records.signed"), show: values => values.signedOn ? <DateText value={values.signedOn} /> : none },
+      { key: "renewalOn", label: t("records.renewal"), show: values => values.renewalOn ? <DateText value={values.renewalOn} /> : none },
+    ],
+    services: [
+      { key: "name", label: t("name"), show: values => <bdi>{values.name}</bdi> },
+      { key: "description", label: t("serviceProvided"), isWhole: true, show: values => <WrittenText>{values.description ?? ""}</WrittenText> },
+      { key: "dataShared", label: t("dataShared"), show: values => values.dataShared && dataSharedLabels[values.dataShared] },
+    ],
+    subprocessors: [
+      { key: "name", label: t("name"), show: values => <bdi>{values.name}</bdi> },
+      { key: "purpose", label: t("records.purpose"), isWhole: true, show: values => <WrittenText>{values.purpose ?? ""}</WrittenText> },
+      { key: "country", label: t("country"), show: values => <bdi>{values.country}</bdi> },
+    ],
+    stakeholders: [
+      { key: "role", label: t("records.role"), show: values => values.role && t(`records.${values.role}`) },
+      { key: "memberId", label: t("records.member"), show: values => values.memberId ? <Stakeholder access={access} vendor={vendor} id={values.memberId} /> : none },
+    ],
+  };
+  const newer = useNewerRecord<Values>({
+    record: current && base,
+    valuesOf: () => current ?? initial,
+    draft: row,
+    fields: fields[section],
+    apply: merged => {
+      change(merged as Item);
+      setChoice(chosen => !merged.file ? null
+        : chosen?.documentId === merged.file.documentId && chosen.version === merged.file.version ? chosen
+          : { ...merged.file, title: t("records.file") });
+    },
+    isBusy: busy,
+    hasError: !!error,
+    resend: submit,
+  });
+  function submit() {
+    newer.onSave();
+    onSave(row, request.current);
+  }
+
+  const dirty = JSON.stringify(current ?? initial) !== JSON.stringify(row);
   const future = "kind" in row && row.signedOn && row.signedOn > new Date().toISOString().slice(0, 10);
   const reversed = "kind" in row && row.signedOn && row.renewalOn && row.renewalOn < row.signedOn;
   const limit = t("characterLimit", { number: formatInlineCount(TITLE_MAX) });
@@ -93,7 +171,7 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
   const { showMissing, missingStatus } = useMissingInput(
     "kind" in row ? (!row.title.trim() ? ["title", required] : tooLong(row.title) ? ["title", limit]
       : future ? ["signed", t("records.future")] : reversed ? ["renewal", t("records.reversed")] : null)
-      : "role" in row ? (!row.memberId ? ["member", required] : null)
+      : "role" in row ? (!available.includes(row.role) ? ["role", t("records.roleTaken")] : !row.memberId ? ["member", required] : null)
         : !row.name.trim() ? ["name", required] : tooLong(row.name) ? ["name", limit]
           : "purpose" in row ? (!row.purpose.trim() ? ["purpose", required]
             : !row.country.trim() ? ["country", required] : tooLong(row.country) ? ["country", limit] : null)
@@ -110,21 +188,23 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
     <FormDrawer size="wide" title={mode ? t(uploading ? "uploadFile" : "chooseDocument") : title}
       subtitle={current ? t("records.revision", { name: vendor.name, number: formatInlineCount(base.revision) }) : vendor.name}
       onClose={mode ? () => setMode(undefined) : onClose}
-      isSubmitting={mode ? picker.uploading : busy} isDirty={mode ? picker.isDirty : dirty}
+      isSubmitting={mode ? picker.uploading : busy} isDirty={mode ? picker.isDirty : dirty} isParentDirty={Boolean(mode) && dirty}
       cancelIsBack={Boolean(mode)}
       cancelLabel={mode ? t("back") : t("cancel")}
       submitLabel={unavailable ? undefined : mode ? t(uploading ? "uploadAndUse" : "useThisVersion")
         : current ? t("records.save") : title}
-      isSubmitDisabled={mode ? picker.isSubmitDisabled : Boolean(current) && !dirty}
-      disabledReason={mode ? picker.disabledReason : undefined}
+      isSubmitDisabled={mode ? picker.isSubmitDisabled : false}
+      disabledReason={mode ? picker.disabledReason : current && !dirty ? t("changeRequired") : undefined}
       onMissing={mode ? picker.showMissing : showMissing}
       error={mode ? picker.uploadError ?? undefined : error}
-      onSubmit={unavailable ? undefined : mode ? () => void choose() : () => onSave(row, request.current)}>
+      onSubmit={unavailable ? undefined : mode ? () => void choose() : submit}>
       {mode ? (
         <DocumentVersionPickerFields picker={picker} containerRef={pickerRef}>
           {t("records.pin")}
         </DocumentVersionPickerFields>
-      ) : "kind" in row ? (
+      ) : <>
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
+      {"kind" in row ? (
         <>
           <FormSection title={t("records.agreement")}>
             {text("title", t("records.title"), row.title, title => change({ ...row, title }))}
@@ -149,8 +229,8 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
         </>
       ) : "role" in row ? (
         <FormSection title={t("records.responsibility")}>
-          <Selector label={t("records.role")} value={row.role} isDisabled={busy}
-            options={available.map(value => ({ value, label: t(`records.${value}`) }))}
+          <Selector label={t("records.role")} status={missingStatus("role")} value={row.role} isDisabled={busy}
+            options={(available.includes(row.role) ? available : [row.role, ...available]).map(value => ({ value, label: t(`records.${value}`) }))}
             onChange={role => { if (role) change({ ...row, role: role as typeof row.role }); }} />
           {meets(access, "contribution:own_controls") ? (
             <PersonPicker label={t("records.member")} status={missingStatus("member")} knownPeople={people} roles={memberRoles} access={access} isRequired isDisabled={busy}
@@ -181,6 +261,7 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
           )}
         </FormSection>
       )}
+      </>}
     </FormDrawer>
   );
 }

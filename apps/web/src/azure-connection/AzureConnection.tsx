@@ -11,6 +11,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
@@ -33,6 +34,7 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ConnectorHealthText, type ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type {
   AzureConnection as Connection,
@@ -46,6 +48,7 @@ import { useAzureConnection, type AzureVerificationState } from "./useAzureConne
 import { ConnectorTestList } from "../connectors/ConnectorResults";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import { summarizeTargets } from "../connectors/targetResults";
+import { testTitle } from "../i18n/testTitles";
 
 const credentialLabels: Record<AzureCredentialSource, string> = {
   get client_secret() { return connectorText("providers.common.clientSecretFile"); },
@@ -228,16 +231,18 @@ function NotConfigured({ connection, access }: {
   access: WorkspaceAccess;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const { isExampleWorkspace, settled } = useExampleIdentity(access);
   return (
     <ConnectorScreen
       provider="azure"
       setup={{ access, consequence: t("providers.azure.theAzureSecurityTestsDoNotRunUntil") }}
     >
-      <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
+      {/* The example workspace shows Azure as connected, with a result for each of these tests. */}
+      {settled && !isExampleWorkspace && <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
         <Rows aria-label={t("providers.azure.azureTests")}>
-          {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{test.title}</Text>} />)}
+          {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{testTitle(test.title)}</Text>} />)}
         </Rows>
-      </ConnectorTestsRegion>
+      </ConnectorTestsRegion>}
     </ConnectorScreen>
   );
 }
@@ -297,7 +302,9 @@ export default function AzureConnection({ access }: {
   async function submitSchedule(enabled: boolean, hours: number) {
     setScheduleError("");
     const error = await saveSchedule({ enabled, intervalHours: hours });
-    if (!error) setEditingSchedule(false);
+    // "" means the save was refused: the dialog closes, unless it holds the refusal with what was typed.
+    if (error === "") stopUnlessDeferred(() => setEditingSchedule(false));
+    else if (!error) setEditingSchedule(false);
     else if (editingSchedule) setScheduleError(error);
     else toast.failed(error);
   }

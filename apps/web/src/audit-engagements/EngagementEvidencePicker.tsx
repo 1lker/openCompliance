@@ -1,9 +1,9 @@
 import { GovernancePicker, type ChosenRevision } from "./GovernancePicker";
 import { translate, inlineCount } from "../i18n/auditEngagements";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
@@ -803,7 +803,24 @@ export function EngagementEvidencePicker({
     return keys;
   }, [candidates.items, isSelected]);
 
-  const pickerRecords: PickerRecord[] = useMemo(() => candidates.items.map((item) => {
+  /**
+   * One document version linked to several evidence items of a control comes back once for each link. Links with the
+   * same evidence date read the same and only one of them can be added, so the list shows one: the added one, or else
+   * the first. Links with different dates can fall in and outside the period, so each keeps its row.
+   */
+  const shownItems = useMemo(() => {
+    const rowOf = new Map<string, string>();
+    for (const item of candidates.items) {
+      if (item.detail.kind !== "document_version") continue;
+      const version = `${item.detail.controlId}:${documentVersionKey(item.detail.documentId, item.detail.version)}:${item.detail.evidenceOn}`;
+      const rowKey = candidateRowKey(item);
+      if (!rowOf.has(version) || selectedRowKeys.has(rowKey)) rowOf.set(version, rowKey);
+    }
+    const shown = new Set(rowOf.values());
+    return candidates.items.filter((item) => item.detail.kind !== "document_version" || shown.has(candidateRowKey(item)));
+  }, [candidates.items, selectedRowKeys]);
+
+  const pickerRecords: PickerRecord[] = useMemo(() => shownItems.map((item) => {
     const { detail } = item;
     const rowKey = candidateRowKey(item);
     const checked = selectedRowKeys.has(rowKey) || candidates.pendingRowKeys.has(rowKey);
@@ -920,7 +937,7 @@ export function EngagementEvidencePicker({
 
     return {
       key: rowKey,
-      title: item.title,
+      title: detail.kind === "check" ? testTitle(item.title) : item.title,
       kind: candidateKindLabel(detail),
       reference: candidateReference(detail),
       result: candidateResult(detail),
@@ -940,7 +957,7 @@ export function EngagementEvidencePicker({
   }), [
     auditT,
     bundle.statement,
-    candidates.items,
+    shownItems,
     candidates.pendingRowKeys,
     heldCheckIdSet,
     heldControlSet,
@@ -975,7 +992,7 @@ export function EngagementEvidencePicker({
       if (detail.kind === "check" || detail.kind === "prowler_finding") {
         if (checked) {
           if (!heldCheckIdSet.has(detail.checkId)) {
-            checkTargets.push({ rowKey: candidateRowKey(item), checkId: detail.checkId, title: item.title });
+            checkTargets.push({ rowKey: candidateRowKey(item), checkId: detail.checkId, title: testTitle(item.title) });
           }
         } else {
           checkIdsToRemove.push(detail.checkId);
@@ -1729,12 +1746,7 @@ export function EngagementEvidencePicker({
         </ContentStack>
       )}
 
-      {policyVersionsSlot && (
-        <>
-          <Divider />
-          {policyVersionsSlot}
-        </>
-      )}
+      {policyVersionsSlot}
 
       <FormDrawerFooterContent>
         <SelectionTray

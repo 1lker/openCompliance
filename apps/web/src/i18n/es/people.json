@@ -90,7 +90,6 @@
     "leavers": "Bajas",
     "leaverPages": "Páginas de bajas",
     "completed": "{{done}} de {{total}} completados",
-    "noSystem": "No hay sistemas que comprobar",
     "removed_one": "Acceso retirado en {{done}} de {{total}} sistema",
     "removed_many": "Acceso retirado en {{done}} de {{total}} sistemas",
     "removed_other": "Acceso retirado en {{done}} de {{total}} sistemas"
@@ -99,6 +98,14 @@
     "confirmCompletion": "Confirmar finalización",
     "confirmRotation": "Confirmar rotación",
     "confirmRemoval": "Confirmar retirada",
+    "confirmSeveral": "Confirmar retiradas",
+    "confirmRemovals": "Confirmar {{value}} retiradas",
+    "removalsConfirmed_one": "{{value}} retirada confirmada.",
+    "removalsConfirmed_other": "{{value}} retiradas confirmadas.",
+    "removalRefused": "{{name}}: {{reason}}",
+    "removalsConfirmed_many": "{{value}} retiradas confirmadas.",
+    "allSystems": "Los {{value}} sistemas",
+    "chooseSystems": "Elija al menos un sistema.",
     "itemName": "{{name}} · {{target}}",
     "noActiveAccountAt": "Sin cuenta activa en",
     "noActiveAccount": "Sin cuenta activa",
@@ -127,6 +134,8 @@
     "responsible": "Responsable: {{person}}",
     "handOverOrRevoke": "Transferir o revocar",
     "invalidDate": "Introduzca una fecha entre el año 2000 y hoy.",
+    "beforeStart": "El acceso no puede terminar antes del primer día de la persona. Compruebe la fecha.",
+    "beforeLastDay": "Es anterior a su último día, {{date}}.",
     "ownDeparture": "Nadie puede confirmar su propia baja. Pídaselo a otra persona.",
     "ownRemoval": "Nadie puede confirmar la retirada de su propio acceso. Pídaselo a otra persona.",
     "confirmedItem": "Alguien ya confirmó este elemento. Actualice la página para verlo.",
@@ -494,7 +503,8 @@
     "couldNotLoadTheOrganisationChart": "No se pudo cargar el organigrama.",
     "firstPage": "Primera página",
     "noPeopleOnThisPage": "No hay personas en esta página.",
-    "emptyDirectory": "Aún no hay personas activas. Sincronice un sistema de RR. HH. o añada personas al directorio.",
+    "emptyDirectory": "Aún no hay personas activas",
+    "emptyDirectoryHint": "Sincronice un sistema de RR. HH. o añada personas al directorio.",
     "clearSearch": "Borrar búsqueda",
     "noPeopleMatchYourSearch": "Ninguna persona coincide con la búsqueda.",
     "reports_one": "{{value}} persona a cargo directo",
@@ -727,7 +737,7 @@
     "couldNotLoadTrainings": "No se pudieron cargar las formaciones.",
     "newTraining": "Nueva formación",
     "emptyTitle": "Aún no hay formaciones",
-    "emptyTrainings": "Añada una formación como enlace, vídeo o archivo y asígnela a todos o a grupos. Cada persona la completará desde Mi trabajo.",
+    "emptyTrainings": "Elija una formación incluida o añada un texto, un enlace, un vídeo o un archivo y asígnela a personas, a grupos o a todos. Se completa desde «Mi trabajo».",
     "couldNotRefreshTrainings": "No se pudieron actualizar las formaciones.",
     "trainings": "Formaciones"
   },
@@ -885,7 +895,7 @@
     "trainingRecords": "Registros de formación",
     "importTrainingFile": "Importar archivo de formación",
     "noTrainingFileImportedYet": "Aún no se ha importado ningún archivo de formación.",
-    "setup": "No habrá un conector directo de verificaciones previas a la contratación hasta que un proveedor confirme una credencial de solo lectura. Conecte uno o varios conectores de RR. HH. para obtener la lista de personas, suba una exportación CSV estructurada de verificaciones o los campos de verificación del HRIS y suba una exportación CSV de formación completada o conecte KnowBe4."
+    "setup": "Conecte un sistema de RR. HH. para leer quién trabaja aquí. Importe los resultados de verificación de antecedentes como archivo, e importe las formaciones completadas o léalas de KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -996,7 +1006,7 @@
     "pciSuggestion": "Almacena, trata o transmite datos de tarjetas de pago.",
     "hipaaSuggestion": "Trata información de salud en EE. UU.",
     "cyberEssentialsSuggestion": "Los compradores del sector público británico solicitan Cyber Essentials.",
-    "nis2Suggestion": "Las empresas de más de 50 personas en los sectores de la UE cubiertos están sujetas a NIS2.",
+    "nis2Suggestion": "Las empresas de 50 personas o más en los sectores de la UE cubiertos están sujetas a NIS2.",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1118,13 +1128,15 @@
       "on_time": "Retirado a tiempo",
       "late": "Retirado tarde",
       "open": "Abierto",
-      "overdue": "Fuera de plazo"
+      "overdue": "Fuera de plazo",
+      "nothing_to_check": "Nada que comprobar"
     },
     "offboarding_checklist": {
       "on_time": "A tiempo",
       "late": "Con retraso",
       "open": "Abierto",
-      "overdue": "Fuera de plazo"
+      "overdue": "Fuera de plazo",
+      "nothing_to_check": "Nada que comprobar"
     },
     "new_hire": {
       "in_progress": "En curso",
@@ -1222,6 +1234,7 @@
     "clearSearch": "Borrar la búsqueda",
     "noMatch": "Ninguna cuenta coincide con la búsqueda.",
     "whereFrom": "De dónde vienen las personas",
+    "chooseAnother": "Elija otro origen para cambiarlo.",
     "useThis": "Usar este origen",
     "noHrSystem": "No hay ningún sistema de RR. HH. conectado",
     "permission": "Usa el permiso de lectura {{permission}}, que la conexión ya tiene.",
@@ -1288,6 +1301,7 @@
     "emailTaken": "Otra persona usa ahora este correo en Personas. Corrija primero uno de los dos.",
     "memberExists": "Otro miembro usa ahora este correo. Cámbielo primero en Miembros.",
     "administratorOnly": "Su acceso a la aplicación se cerró con esta baja. Un administrador puede deshacerla.",
+    "permissionsBeyondYours": "El acceso de esta persona permite más de lo que usted puede conceder. Un administrador con esos permisos puede deshacer esta baja.",
     "roleBeyondYours": "Su rol personalizado permite más de lo que usted puede conceder. Un administrador con esos permisos puede deshacer esta baja.",
     "directOnly": "Su acceso a la aplicación se cerró con esta baja. Inicie sesión en la propia aplicación para deshacerla.",
     "failed": "No se pudo deshacer la baja. Inténtelo de nuevo.",

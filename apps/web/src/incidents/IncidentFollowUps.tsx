@@ -13,7 +13,6 @@ import { Trans, useTranslation } from "react-i18next";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { formatCount, overflowLabels } from "../i18n/incidents-actions-registers";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -79,17 +78,11 @@ export default function IncidentFollowUps({
   const [completing, setCompleting] = useState<IncidentFollowUp | null>(null);
 
   const filterKey = JSON.stringify([route.followUpStatus, route.followUpOwner]);
-  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(`${filterKey}|${route.before}`);
-  // The cursors that led to this page, so Previous can step back through a newest-first list.
-  const [cursorTrail, setCursorTrail] = useState<{ key: string; cursors: string[] }>({ key: filterKey, cursors: [] });
-  if (cursorTrail.key !== filterKey) {
-    setCursorTrail({ key: filterKey, cursors: route.before ? [route.before] : [] });
-  }
-
+  const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(`${filterKey}|${route.page}`);
   const list = useIncidentFollowUps(
     access,
     {
-      before: route.before,
+      page: route.page,
       owner: route.followUpOwner,
       status: route.followUpStatus === "all" ? null : route.followUpStatus,
     },
@@ -116,27 +109,13 @@ export default function IncidentFollowUps({
   }
 
   function updateFilters(patch: Pick<Partial<IncidentsRegisterRoute>, "followUpStatus" | "followUpOwner">) {
-    setCursorTrail({ key: filterKey, cursors: [] });
-    updateRoute({ ...patch, before: null });
+    updateRoute({ ...patch, page: 1 });
   }
 
-  const currentPage = route.before ? Math.max(cursorTrail.cursors.length, 1) + 1 : 1;
   const hasMore = (page?.nextBefore ?? null) !== null;
 
-  function cursorFor(targetPage: number): { before: string | null; cursors: string[] } | null {
-    if (targetPage > currentPage) {
-      if (!page?.nextBefore) return null;
-      return { before: page.nextBefore, cursors: [...cursorTrail.cursors, page.nextBefore] };
-    }
-    const cursors = cursorTrail.cursors.slice(0, Math.max(targetPage - 1, 0));
-    return { before: cursors.at(-1) ?? null, cursors };
-  }
-
   function goToPage(targetPage: number) {
-    const target = cursorFor(targetPage);
-    if (!target) return;
-    setCursorTrail({ key: filterKey, cursors: target.cursors });
-    updateRoute({ before: target.before });
+    updateRoute({ page: targetPage });
   }
 
   const returnQuery = registerReturnQuery(route);
@@ -292,14 +271,14 @@ export default function IncidentFollowUps({
   if (!page && list.isLoading) return <WorkspacePending view="incidents" />;
 
   if (list.unavailable) {
-    return withRegisterLocale(
+    return (
       <Page type="register" title={t("incidents")}>
         <PageUnavailable />
-      </Page>,
+      </Page>
     );
   }
 
-  return withRegisterLocale(
+  return (
     <Page
       type="register"
       title={t("incidents")}
@@ -352,24 +331,20 @@ export default function IncidentFollowUps({
             isOneColumnList
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
-            pagination={(route.before !== null || hasMore) ? (
+            pagination={(route.page > 1 || hasMore) ? (
               <Pager
                 label={t("followUpPages")}
-                page={currentPage}
+                page={route.page}
                 pageSize={REGISTER_PAGE_SIZE}
                 itemCount={followUps.length}
                 hasMore={hasMore}
                 isDisabled={list.isFetching}
                 onChange={goToPage}
-                getPageHref={(targetPage) => {
-                  // Page 1 has no cursor (before is null), so it must not fall back to the current page's.
-                  const target = cursorFor(targetPage);
-                  return incidentsRegisterHref({ ...route, before: target ? target.before : route.before });
-                }}
+                getPageHref={(targetPage) => incidentsRegisterHref({ ...route, page: targetPage })}
               />
             ) : undefined}
           />
-        ) : page && route.before !== null && total > 0 ? (
+        ) : page && route.page > 1 && total > 0 ? (
           <EmptyState
             variant="no-results"
             action={<Button label={t("goToTheFirstPage")} variant="secondary" onClick={() => goToPage(1)} />}
@@ -396,6 +371,6 @@ export default function IncidentFollowUps({
           </EmptyState>
         )}
       </ContentStack>
-    </Page>,
+    </Page>
   );
 }

@@ -24,6 +24,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::{self, conflict, invalid, not_found},
+    evidence_documents::{NamesDocuments, names_as_seen_by},
     limits::TEXT_MAX,
     people::{self, NamesPeople, PersonRef, person_json},
     validation::{positive_id, text},
@@ -68,6 +69,15 @@ pub struct VendorQuestionnaireDraft {
     updated_by: PersonRef,
 }
 
+impl NamesDocuments for VendorQuestionnaireDraft {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        self.questionnaire
+            .iter_mut()
+            .flat_map(ExaminedDocument::names)
+            .collect()
+    }
+}
+
 impl NamesPeople for VendorQuestionnaireDraft {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         vec![&mut self.updated_by]
@@ -93,6 +103,9 @@ fn bind_session(member: &Member, workspace_id: &str, member_id: &str) -> Result<
     }
     Ok(())
 }
+
+/// The option of a multiple-choice question that says none of the others applies.
+const NONE_OPTION: &str = "none";
 
 fn normalize_answer(
     question: &ReviewQuestion,
@@ -146,6 +159,10 @@ fn normalize_answer(
             }
             if normalized.is_empty() {
                 return Ok(None);
+            }
+            // "None" says that no other option applies, so it never stands beside one.
+            if normalized.len() > 1 && seen.contains(NONE_OPTION) {
+                return Err(invalid());
             }
             Ok(Some(QuestionnaireDraftAnswer::Multi(normalized)))
         }
@@ -468,6 +485,7 @@ pub async fn read(
             saved.answers = answers;
             saved.excluded_rule_ids = excluded_rule_ids;
             people::as_seen_by(member.role, [&mut saved]);
+            names_as_seen_by(&member, [&mut saved]);
             draft = Some(saved);
         }
     }
@@ -592,7 +610,8 @@ pub async fn save(
     let mut draft = load_draft(&mut tx, &member.workspace_id, vendor_id, &member.member_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     if let Some(saved) = draft.as_mut() {
-        people::as_seen_by(member.role, [saved]);
+        people::as_seen_by(member.role, [&mut *saved]);
+        names_as_seen_by(&member, [saved]);
     }
     Ok(Json(VendorQuestionnaireDraftResponse {
         access: member,

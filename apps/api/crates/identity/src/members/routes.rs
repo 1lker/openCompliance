@@ -176,12 +176,24 @@ pub async fn list(
         None
     };
     let totals = members.first().map(|listed| listed.totals);
+    let shown: Vec<&str> = members
+        .iter()
+        .map(|listed| listed.member.member_id.as_str())
+        .collect();
+    let beyond = store::beyond_rights(&mut tx, &actor.workspace_id, &shown, &actor)
+        .await
+        .map_err(errors::database_unavailable)?;
     let members = members
         .into_iter()
-        .map(|listed| mark_roster(&state.access, &actor.workspace_id, listed.member))
+        .map(|listed| {
+            let mut member = mark_roster(&state.access, &actor.workspace_id, listed.member);
+            member.has_more_rights = beyond.contains(&member.member_id);
+            member
+        })
         .collect();
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(MemberDirectory {
+        givable_presets: actor.givable_presets(),
         access: actor,
         sign_in_method: sign_in_method(&state),
         members,
@@ -199,7 +211,7 @@ pub async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Member management unavailable in this scope", body = ApiError),
-        (status = 409, description = "Member ID, identity or contact email already in use by a member who is not deactivated, or the request ID was used for a different request", body = ApiError),
+        (status = 409, description = "Member ID, identity or contact email already in use by a member who is not deactivated, the role has permissions the administrator lacks, or the request ID was used for a different request", body = ApiError),
         (status = 500, description = "Member could not be added", body = ApiError)
     )
 )]
@@ -222,6 +234,7 @@ pub async fn add(
     let (member_id, code) = if let Some(member_id) =
         replay::replayed_add(&mut tx, &actor, &valid).await?
     {
+        store::keep_to_own_rights(&mut tx, &actor.workspace_id, &member_id, &actor).await?;
         let code =
             store::replace_unused_code(&mut tx, &actor.workspace_id, &member_id, &actor.member_id)
                 .await?;
@@ -257,6 +270,7 @@ pub async fn add(
             presets: valid.presets,
         };
         let code = store::add(&mut tx, &input, &actor.member_id, sign_in).await?;
+        store::gave_own_rights(&mut tx, &input.member_id, &actor).await?;
         let request = Request::Add {
             member_id: &input.member_id,
             generated_member_id,
@@ -282,7 +296,7 @@ pub async fn add(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Member unavailable in this scope", body = ApiError),
-        (status = 409, description = "The workspace signs in with OIDC and the member's identity is already linked, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
+        (status = 409, description = "The workspace signs in with OIDC and the member's identity is already linked, the member has permissions the administrator lacks or belongs to the example roster, or the request ID was used for a different request", body = ApiError),
         (status = 500, description = "Code could not be issued", body = ApiError)
     )
 )]
@@ -295,6 +309,8 @@ pub async fn reissue_code(
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let request_id = body(payload)?.check(&actor)?;
     let member = changeable(&state.access, &actor, target(&member_id)?)?;
+    // Also on a repeated request, which hands out a new code.
+    store::keep_to_own_rights(&mut tx, &actor.workspace_id, member, &actor).await?;
     let request = Request::IssueCode { member_id: member };
     let code = if replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
         store::replace_unused_code(&mut tx, &actor.workspace_id, member, &actor.member_id).await?
@@ -337,7 +353,7 @@ pub async fn reissue_code(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Member unavailable in this scope", body = ApiError),
-        (status = 409, description = "Role unchanged, the workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
+        (status = 409, description = "Role unchanged, the workspace would have no operator, the member or the new role has permissions the administrator lacks, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
         (status = 500, description = "Role could not be changed", body = ApiError)
     )
 )]
@@ -369,15 +385,7 @@ pub async fn change_role(
         presets: &presets,
     };
     if !replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
-        store::change_role(
-            &mut tx,
-            &actor.workspace_id,
-            member,
-            role,
-            &presets,
-            &actor.member_id,
-        )
-        .await?;
+        store::change_role_as(&mut tx, &actor, member, role, &presets).await?;
         replay::record(&mut tx, &actor, &request_id, &request).await?;
     }
     finish(&state, tx, actor, member, None).await
@@ -393,7 +401,7 @@ pub async fn change_role(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Member unavailable in this scope", body = ApiError),
-        (status = 409, description = "The workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
+        (status = 409, description = "The workspace would have no operator, the member has permissions the administrator lacks or belongs to the example roster, or the request ID was used for a different request", body = ApiError),
         (status = 500, description = "Member could not be deactivated", body = ApiError)
     )
 )]
@@ -408,7 +416,7 @@ pub async fn deactivate(
     let member = changeable(&state.access, &actor, target(&member_id)?)?;
     let request = Request::Deactivate { member_id: member };
     if !replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
-        store::deactivate(&mut tx, &actor.workspace_id, member, &actor.member_id).await?;
+        store::deactivate_as(&mut tx, &actor, member).await?;
         replay::record(&mut tx, &actor, &request_id, &request).await?;
     }
     finish(&state, tx, actor, member, None).await

@@ -1,7 +1,7 @@
 {
   "searchUpdates": "Rechercher dans les mises à jour chargées",
   "uploads": "Téléversements de preuves",
-  "uploadsHint": "Autorisez les visiteurs à téléverser des fichiers de preuve dans cet espace de travail.",
+  "uploadsHint": "Autorisez les visiteurs à envoyer des fichiers CSV, XLSX ou DOCX ou des formulaires PDF. L’équipe reçoit chaque questionnaire dans la boîte de réception.",
   "uploadsAdmin": "Seul un administrateur de l’espace de travail peut autoriser ou empêcher les visiteurs de téléverser des preuves.",
   "uploadsEnabled": "Téléversements de preuves activés",
   "uploadsDisabled": "Téléversements de preuves désactivés",

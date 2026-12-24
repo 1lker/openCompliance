@@ -146,6 +146,8 @@ type SkeletonLayout = {
   filters?: number;
   overview?: OverviewSkeletonLayout;
   settings?: SettingsSkeletonLayout;
+  /** A settings page under area tabs, which the area shell may not have drawn yet. */
+  awaitsAreaTabs?: boolean;
   /** Its records open with a summary line (a control's objective, an incident's summary). */
   recordSummary?: boolean;
   /** A record of the view opens with its `OutcomePanel`. */
@@ -160,7 +162,7 @@ type SkeletonLayout = {
 /** Each view's companion skeleton: its page type, and the filter row and rows its loaded page draws (DESIGN.md 4.5). */
 const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   overview: { kind: "dashboard" },
-  evidence: { kind: "split" },
+  evidence: { kind: "register", toolbar: "tabs" },
   "evidence-retention": { kind: "register", rows: 4, toolbar: "tabs-count" },
   engagements: { kind: "register" },
   findings: { kind: "register" },
@@ -257,7 +259,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   notifications: { kind: "settings", rows: 6 },
   "connector-coverage": { kind: "register", toolbar: "none" },
   assets: { kind: "register" },
-  "cookie-banner": { kind: "settings", rows: 5 },
+  "cookie-banner": { kind: "settings", rows: 5, awaitsAreaTabs: true },
   "dpias": { kind: "register", recordSummary: true },
   "transfer-assessments": { kind: "register", recordSummary: true },
   "processing-activities": { kind: "register", recordSummary: true, recordOutcome: true },
@@ -272,8 +274,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
 /** Page layout frame for a workspace view, matching its Settings or skeleton page type. */
 export function pageTypeForView(view: WorkspaceView): PageType {
   if (isSettingsView(view)) return "settings";
-  const { kind } = skeletonKind[view];
-  return kind === "split" ? "register" : kind;
+  return skeletonKind[view].kind;
 }
 
 /**
@@ -284,7 +285,7 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
   const session = useOptionalWorkspaceRoute();
   const access = session?.access;
   if (!view) return <PageSkeleton kind="record" label={t("loading.loadingPage")} />;
-  const { kind, rows, toolbar, filters, overview, settings, recordSummary = false, recordOutcome = false, headerActions } = skeletonKind[view];
+  const { kind, rows, toolbar, filters, overview, settings, awaitsAreaTabs, recordSummary = false, recordOutcome = false, headerActions } = skeletonKind[view];
   if (record) return <PageSkeleton kind="record" label={labels[view]} hasSummary={recordSummary} hasOutcome={recordOutcome} hasTabs />;
   // Keep the member's section links while the Checks register loads. Only its filters and rows
   // are placeholders. Never show a previous check or grant links from the signed-in hint.
@@ -311,6 +312,7 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
       filters={filters}
       overview={overview}
       settings={settings}
+      awaitsAreaTabs={awaitsAreaTabs}
       headerActions={pendingActions}
     />
   );

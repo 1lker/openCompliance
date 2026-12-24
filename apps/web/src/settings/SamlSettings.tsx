@@ -20,7 +20,11 @@ import { Facts, InlineRow, Notice, SettingRow, SettingsGroup } from "../ui/layou
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { deleteSaml, readSaml, samlKey, saveSaml, SAML_TEST_NOT_FINISHED, testSaml, type SamlSettings } from "./saml";
+import { canManageSignIn } from "../workspace-session/capabilities";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+
+/** An email domain in lower case, such as `mail.example.com`: labels with a dot between them. */
+const DOMAIN_NAME = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
 export function SamlRow({ access }: { access: WorkspaceAccess }) {
   const { t } = useTranslation();
@@ -52,7 +56,7 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
     },
   });
   const current = query.data?.connection;
-  const description = !current ? t("saml.connect")
+  const description = query.isError && !query.data ? t("saml.loadFailed") : !current ? t("saml.connect")
     : !current.testedAt ? t("saml.testRequired")
       : t(current.enforced ? "saml.requiredFor" : "saml.availableFor", { domains: current.domains.join(", ") });
   return (
@@ -60,7 +64,7 @@ export function SamlRow({ access }: { access: WorkspaceAccess }) {
       <SettingRow label={t("saml.title")} description={description} value={
         query.isPending ? <InlineTextSkeleton label={t("saml.loading")} />
           : query.isError ? <Button variant="secondary" label={t("saml.retry")} onClick={() => void query.refetch()} />
-            : <InlineRow justify="end">
+            : canManageSignIn(access) && <InlineRow justify="end">
               <Button label={current ? t("saml.manage") : t("saml.setup")} variant="secondary" onClick={() => setEdit(query.data)} />
               {current && <MoreMenu label={t("saml.actions")} alignment="end" items={withDestructiveLast([
                 { id: "test", label: t("saml.test"), onClick: () => test.mutate() },
@@ -120,7 +124,8 @@ function SamlDrawer({ settings, access, close, saved }: {
         : !c && !upload && !metadataUrl ? ["metadata", t("saml.metadataRequired")] : null)
     : !email.trim() ? ["email", t("saml.distinctAttributes")]
       : !name.trim() || email.trim() === name.trim() ? ["name", t("saml.distinctAttributes")]
-        : !domainList.length || domainList.some((d) => !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(d)) ? ["domains", t("saml.invalidDomains")]
+        // Reviewed: the dots leave one way to split the text, so the time grows only with its length.
+        : !domainList.length || domainList.some((d) => !DOMAIN_NAME.test(d)) ? ["domains", t("saml.invalidDomains")] // nosemgrep
           : !settings.administrators.some((admin) => admin.memberId === recovery) ? ["recovery", t("saml.chooseAdmin")]
             : enforced && !canEnforce ? ["enforced", t("saml.optionalFirst")] : null, step);
   return (

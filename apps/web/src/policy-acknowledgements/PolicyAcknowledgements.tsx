@@ -70,6 +70,7 @@ import {
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
 import { saveBlob } from "../shared/download";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type StatusFilter = "all" | PolicyRecipientState;
 
@@ -238,6 +239,7 @@ export default function PolicyAcknowledgements({
   lastPublishedRevision,
   initialStatus,
   canManage = true,
+  onAssign,
   onStatusChange,
   refreshKey = 0,
   preferredRoundId,
@@ -250,6 +252,8 @@ export default function PolicyAcknowledgements({
   lastPublishedRevision: PolicyRevision | null;
   initialStatus?: PolicyRecipientState;
   canManage?: boolean;
+  /** Opens the form that asks people to acknowledge the version in force; the first round starts from this tab with it. */
+  onAssign?: (event: { currentTarget: HTMLElement }) => void;
   onStatusChange?: (status: PolicyRecipientState | undefined) => void;
   refreshKey?: number;
   preferredRoundId?: string;
@@ -287,7 +291,7 @@ export default function PolicyAcknowledgements({
   const [confirmRenewal, setConfirmRenewal] = useState(false);
   const [renewalBusy, setRenewalBusy] = useState(false);
   const [renewalErrorKey, setRenewalErrorKey] = useState("");
-  const renewalError = renewalErrorKey && t(renewalErrorKey);
+  const renewalError = renewalErrorKey && t(renewalErrorKey, { action: t("ack.assignPolicy") });
 
   const [reassignTarget, setReassignTarget] = useState<PolicyDistributionRecipient | null>(null);
   const [excludeTarget, setExcludeTarget] = useState<PolicyDistributionRecipient | null>(null);
@@ -692,7 +696,7 @@ export default function PolicyAcknowledgements({
 
   const handleAddPeopleScopeError = useCallback((failure: unknown) => {
     onScopeErrorRef.current(failure);
-    setAddRecipientsOpen(false);
+    closeAfterRefusal(failure, () => setAddRecipientsOpen(false));
   }, []);
 
   const addPeoplePicker = useAudiencePeoplePicker({
@@ -1166,7 +1170,7 @@ export default function PolicyAcknowledgements({
       setAddBusy(false);
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
-        setAddRecipientsOpen(false);
+        closeAfterRefusal(failure, () => setAddRecipientsOpen(false));
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
@@ -1648,6 +1652,7 @@ export default function PolicyAcknowledgements({
                   : t("ack.noPolicyRounds")
                 : t("ack.acknowledgementsOpen")
             }
+            actions={onAssign && <Button label={t("ack.assignPolicy")} variant="secondary" onClick={onAssign} />}
           />
         )}
 

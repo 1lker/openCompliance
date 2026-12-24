@@ -399,6 +399,161 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
             "trust_center_access_revoked"
         ]
     );
+    the_requester_is_erased_from_every_request(&fx, &slug, &private_id, &id).await;
+}
+
+/// Erasing the requester of the accepted request `accepted` reaches their other requests, whatever
+/// the case of the address: open access ends, a waiting request is declined, and only the
+/// acceptance, its version and its time stay. A legal hold on every people record stops it.
+async fn the_requester_is_erased_from_every_request(
+    fx: &Fixture,
+    slug: &str,
+    document: &str,
+    accepted: &str,
+) {
+    let before = requests(fx).await["requests"][0].clone();
+    assert_eq!(
+        ask(fx, slug, "Ana@Buyer.example", &[document]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let open = pending_id(fx, "Ana@Buyer.example").await;
+    let (status, decision) = decide(fx, &open, "approve", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{decision}");
+    let grant = format!(
+        "/api/public/trust-center/{slug}/access/{}",
+        token_of(decision["accessUrl"].as_str().unwrap())
+    );
+    for email in ["ana@buyer.example", "bo@buyer.example"] {
+        assert_eq!(
+            ask(fx, slug, email, &[document]).await.0,
+            StatusCode::ACCEPTED
+        );
+    }
+    let waiting = pending_id(fx, "ana@buyer.example").await;
+    let somebody_else = pending_id(fx, "bo@buyer.example").await;
+
+    // An address on the list that skips the terms stands on the request it opened.
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET nda_version = NULL, nda_exempt_match = 'ana@buyer.example'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&fx.workspace)
+    .bind(&open)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO evidence_legal_holds
+             (workspace_id, evidence_class, title, reason, placed_by_member_id, request_id)
+         VALUES ($1, 'people_records', 'Hold', 'Investigation', 'priya', 'hold')",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let (status, held) = decide(fx, accepted, "erase-requester", json!({})).await;
+    assert_eq!(
+        (status, held["error"].as_str()),
+        (StatusCode::CONFLICT, Some("legal_hold_active"))
+    );
+    sqlx::query(
+        "UPDATE evidence_legal_holds
+         SET released_at = statement_timestamp(), released_by_member_id = 'priya',
+             release_reason = 'Closed'
+         WHERE workspace_id = $1",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    let (status, erased) = decide(fx, accepted, "erase-requester", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    let (status, _) = decide(fx, accepted, "erase-requester", json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let list = requests(fx).await;
+    let request = |id: &str| {
+        list["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    for (id, state) in [
+        (accepted, "revoked"),
+        (&open, "revoked"),
+        (&waiting, "declined"),
+    ] {
+        let request = request(id);
+        assert_eq!(request["status"], state);
+        assert!(request["requesterErasedAt"].is_string());
+        for gone in [
+            "requesterName",
+            "requesterEmail",
+            "purpose",
+            "ndaAcceptedName",
+        ] {
+            assert_eq!(request[gone], Value::Null, "{gone}");
+        }
+    }
+    for kept in [
+        "ndaVersion",
+        "ndaAcceptedAt",
+        "documents",
+        "downloadCount",
+        "revokedAt",
+    ] {
+        assert_eq!(request(accepted)[kept], before[kept], "{kept}");
+    }
+    assert_eq!(request(&open)["ndaExemptMatch"], "—");
+    assert_eq!(request(&somebody_else)["requesterName"], "Ana Lopez");
+    let (status, body) = call_json(&fx.app, Method::GET, &grant, None, None).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::GONE, Some("trust_center_access_revoked"))
+    );
+    // The record of the acceptance is made again without them.
+    let (status, _, record) = send_raw(
+        &fx.app,
+        Method::GET,
+        &format!("/api/trust-center/access-requests/{accepted}/nda-record"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let text = lopdf::Document::load_mem(&record)
+        .unwrap()
+        .extract_text(&[1])
+        .unwrap();
+    assert!(
+        text.contains("Example Buyer Ltd")
+            && !text.contains("Ana")
+            && !text.contains("@buyer.example")
+    );
+    let events: Vec<(String, String)> = sqlx::query_as(
+        "SELECT trust_center_access_request_id, kind FROM access_events
+         WHERE workspace_id = $1 AND trust_center_access_request_id = ANY($2)
+         ORDER BY id DESC LIMIT 5",
+    )
+    .bind(&fx.workspace)
+    .bind([accepted, &open, &waiting])
+    .fetch_all(&fx.pool)
+    .await
+    .unwrap();
+    for (id, kind) in [
+        (accepted, "trust_center_requester_erased"),
+        (&open, "trust_center_access_revoked"),
+        (&open, "trust_center_requester_erased"),
+        (&waiting, "trust_center_access_declined"),
+        (&waiting, "trust_center_requester_erased"),
+    ] {
+        assert!(events.contains(&(id.to_owned(), kind.to_owned())), "{kind}");
+    }
 }
 
 #[tokio::test]
@@ -434,7 +589,33 @@ async fn expiry_decline_limits_and_other_workspaces() {
         StatusCode::ACCEPTED
     );
     let id = pending_id(&fx, "buyer@one.example").await;
-    let (_, decision) = decide(&fx, &id, "approve", json!({})).await;
+    // An approval covers the request as the manager read it.
+    let requested_at = async || {
+        requests(&fx).await["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id.as_str())
+            .unwrap()["requestedAt"]
+            .clone()
+    };
+    let read = requested_at().await;
+    let plan = upload_pdf(&actor, "up-plan", "Plan", "plan.pdf", &one_page_pdf("plan")).await;
+    let plan_id = plan["document"]["id"].as_str().unwrap();
+    let plan_id = publish(&fx, "pub-plan", plan_id, "on_request").await;
+    assert_eq!(
+        ask(&fx, &slug, "buyer@one.example", &[&plan_id]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let approval = json!({ "expectedRequestedAt": read });
+    let (status, body) = decide(&fx, &id, "approve", approval).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("revision_changed"))
+    );
+    let approval = json!({ "expectedRequestedAt": requested_at().await });
+    let (status, decision) = decide(&fx, &id, "approve", approval).await;
+    assert_eq!(status, StatusCode::OK, "{decision}");
     assert_eq!(decision["request"]["ndaVersion"], Value::Null);
     let token = token_of(decision["accessUrl"].as_str().unwrap());
     let download =
@@ -542,11 +723,16 @@ async fn expiry_decline_limits_and_other_workspaces() {
     .await;
     let missing = "0123456789abcdef0123456789abcdef";
     let mut bodies = Vec::new();
-    for target in [declined_id.as_str(), missing] {
+    for (target, action) in [
+        (declined_id.as_str(), "revoke"),
+        (declined_id.as_str(), "erase-requester"),
+        (missing, "erase-requester"),
+        (missing, "revoke"),
+    ] {
         let (status, _, bytes) = send_raw(
             &fx.app,
             Method::POST,
-            &format!("/api/trust-center/access-requests/{target}/revoke"),
+            &format!("/api/trust-center/access-requests/{target}/{action}"),
             Some(&other),
             Some(json!({ "workspaceId": other_workspace, "memberId": "omar" })),
         )
@@ -554,7 +740,7 @@ async fn expiry_decline_limits_and_other_workspaces() {
         assert_eq!(status, StatusCode::NOT_FOUND);
         bodies.push(bytes);
     }
-    assert_eq!(bodies[0], bodies[1]);
+    assert!(bodies.iter().all(|body| *body == bodies[0]));
     let (status, _) = call_json(
         &fx.app,
         Method::GET,
@@ -1053,7 +1239,7 @@ async fn a_granted_pdf_names_its_requester_and_a_public_one_is_served_as_stored(
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn a_pdf_that_cannot_carry_the_line_is_never_shared_on_request() {
+async fn a_pdf_that_cannot_carry_the_line_is_shared_on_request_only_when_accepted() {
     let fx = fixture().await;
     let actor = UploadActor {
         app: &fx.app,
@@ -1144,6 +1330,153 @@ async fn a_pdf_that_cannot_carry_the_line_is_never_shared_on_request() {
         .find(|request| request["id"] == id.as_str())
         .unwrap();
     assert_eq!(request["downloadCount"], 0);
+
+    // An encrypted one goes out only where the operator accepts that it is sent as stored.
+    let locked = locked_pdf();
+    let uploaded = upload_pdf(&actor, "up-locked", "Locked report", "locked.pdf", &locked).await;
+    let document = uploaded["document"]["id"].as_str().unwrap();
+    let publish = |request_id: &'static str, access: &'static str, allow: bool| {
+        call_json(
+            &fx.app,
+            Method::POST,
+            "/api/trust-center/documents",
+            Some(&fx.operator),
+            Some(json!({
+                "workspaceId": fx.workspace, "memberId": "priya", "requestId": request_id,
+                "documentId": document, "confirmNonPublicDisclosure": true, "access": access,
+                "allowUnstamped": allow,
+            })),
+        )
+    };
+    let (status, body) = publish("pub-locked", "on_request", false).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("pdf_encrypted"))
+    );
+    let (status, body) = publish("pub-locked", "on_request", true).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["document"]["unstamped"], true);
+    let published = body["document"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = publish("pub-locked", "on_request", true).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, body) = publish("pub-locked", "on_request", false).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("request_id_reused"))
+    );
+
+    let email = "buyer@locked.example";
+    assert_eq!(
+        ask(&fx, &slug, email, &[&published]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let id = pending_id(&fx, email).await;
+    let (status, decision) = decide(&fx, &id, "approve", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{decision}");
+    assert_eq!(decision["request"]["documents"][0]["unstamped"], true);
+    let token = token_of(decision["accessUrl"].as_str().unwrap());
+
+    // Accepting it covers that file: another version is checked again, and is stamped if it can be.
+    // The approved request keeps the file it pinned, and what was accepted for it.
+    let update = |change: Value| {
+        let mut body = json!({
+            "workspaceId": fx.workspace, "memberId": "priya", "confirmNonPublicDisclosure": true,
+        });
+        body.as_object_mut()
+            .unwrap()
+            .extend(change.as_object().unwrap().clone());
+        let path = format!("/api/trust-center/documents/{published}");
+        let (app, operator) = (&fx.app, &fx.operator);
+        async move { call_json(app, Method::PUT, &path, Some(operator), Some(body)).await }
+    };
+    let read = changed_at(&fx, &published).await;
+    let (status, body) =
+        update(json!({ "publicTitle": "Report", "expectedUpdatedAt": read })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["document"]["unstamped"], true);
+    upload_pdf_version(
+        &actor,
+        document,
+        "up-open",
+        "open.pdf",
+        &one_page_pdf("open"),
+    )
+    .await;
+    let read = changed_at(&fx, &published).await;
+    let (status, body) = update(json!({
+        "version": 2, "allowUnstamped": true, "expectedUpdatedAt": read,
+    }))
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["document"]["unstamped"], false);
+    // The publication no longer says who accepted the first file; Activity does.
+    let accepted: Vec<(String, i32)> = sqlx::query_as(
+        "SELECT member_id, document_version FROM access_events
+         WHERE workspace_id = $1 AND trust_center_unstamped",
+    )
+    .bind(&fx.workspace)
+    .fetch_all(&fx.pool)
+    .await
+    .unwrap();
+    assert_eq!(accepted, [("priya".to_owned(), 1)]);
+
+    let download =
+        format!("/api/public/trust-center/{slug}/access/{token}/documents/{published}/download");
+    let (status, _, sent) = send_raw(&fx.app, Method::GET, &download, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sent, locked);
+    let list = requests(&fx).await;
+    let request = list["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|request| request["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(request["downloadCount"], 1);
+    assert_eq!(request["documents"][0]["unstamped"], true);
+}
+
+/// A synthetic PDF its author locked: it opens without a password, and is encrypted.
+fn locked_pdf() -> Vec<u8> {
+    let mut document = lopdf::Document::load_mem(&one_page_pdf("locked")).unwrap();
+    let id = lopdf::Object::string_literal("synthetic file id");
+    document
+        .trailer
+        .set("ID", lopdf::Object::Array(vec![id.clone(), id]));
+    let state = lopdf::EncryptionState::try_from(lopdf::EncryptionVersion::V2 {
+        document: &document,
+        owner_password: "owner",
+        user_password: "",
+        key_length: 128,
+        permissions: lopdf::Permissions::PRINTABLE,
+    })
+    .unwrap();
+    document.encrypt(&state).unwrap();
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+/// When the publication last changed, as the operator reads it.
+async fn changed_at(fx: &Fixture, id: &str) -> Value {
+    let (status, overview) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/trust-center",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{overview}");
+    let documents = overview["documents"].as_array().unwrap();
+    let found = documents
+        .iter()
+        .find(|document| document["id"] == id)
+        .unwrap();
+    match &found["updatedAt"] {
+        Value::Null => found["publishedAt"].clone(),
+        updated_at => updated_at.clone(),
+    }
 }
 
 #[tokio::test]
@@ -1259,6 +1592,7 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
     fn send<'a>(
         &'a self,
         to: &'a str,
+        _language: &'a str,
         _subject: String,
         _body: String,
         _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
@@ -1272,15 +1606,11 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
 async fn a_paused_copy_approves_nothing_by_domain() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     open_compliance_core::scratch_database::ScratchDatabase::run_scratch_pool(
-        &url,
+        open_compliance_core::scratch_database::ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
         "trust_paused",
         5,
         |scratch| async move {
             let pool = scratch.pool();
-            open_compliance_migrations::MIGRATOR
-                .run(pool)
-                .await
-                .unwrap();
             let mut fx = fixture_on(pool.clone()).await;
             let outbox = std::sync::Arc::new(Outbox::default());
             let mailer: open_compliance_core::outbound_mail::Mailer = outbox.clone();

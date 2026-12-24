@@ -8,7 +8,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
-import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblem, type FieldProblems } from "../../ui/feedback";
 import { ContentStack, PageFailure } from "../../ui/layout";
 import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
@@ -33,6 +33,7 @@ import {
   MAX_TITLE_CHARS,
   trimText,
   useIncidentWrite,
+  withProblems,
 } from "./formHelpers";
 
 export interface IncidentSettingsDrawerProps {
@@ -156,7 +157,7 @@ export function IncidentSettingsDrawer({
   const [slaRejected, setSlaRejected] = useState<Partial<Record<IncidentSeverity, boolean>>>({});
   const committedDueSoon = useRef<{ value: number | undefined; rejected: boolean }>({ value: undefined, rejected: false });
   const committedSla = useRef<Partial<Record<IncidentSeverity, { value: number | undefined; rejected: boolean }>>>({});
-  const [problem, setProblem] = useState<FieldProblem<SettingsField> | null>(null);
+  const [problems, setProblems] = useState<FieldProblems<SettingsField>>({});
   const [focusCount, setFocusCount] = useState(0);
   const hydratedForOpen = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -183,7 +184,7 @@ export function IncidentSettingsDrawer({
     committedSla.current = Object.fromEntries(
       next.tiers.map((tier) => [tier.severity, { value: tier.initialResponseSlaMinutes, rejected: false }]),
     ) as Partial<Record<IncidentSeverity, { value: number | undefined; rejected: boolean }>>;
-    setProblem(null);
+    setProblems({});
     write.clearError();
     hydratedForOpen.current = true;
   }, [isOpen, sourceSettings]);
@@ -193,7 +194,7 @@ export function IncidentSettingsDrawer({
   }, [focusCount]);
 
   function clearField(field: SettingsField) {
-    if (problem?.field === field) setProblem(null);
+    setProblems((current) => clearFieldProblem(current, field));
   }
 
   function updateTier(severity: IncidentSeverity, patch: Partial<Omit<TierDraft, "severity" | "code">>) {
@@ -217,26 +218,24 @@ export function IncidentSettingsDrawer({
 
   function submit() {
     if (write.busy || !sourceSettings) return;
-    let firstProblem: FieldProblem<SettingsField> | null = dueSoonProblem(
-      committedDueSoon.current.value,
-      committedDueSoon.current.rejected || dueSoonRejected,
-    );
-    if (!firstProblem) {
-      for (const tier of draft.tiers) {
+    const nextProblems = withProblems(
+      {},
+      dueSoonProblem(committedDueSoon.current.value, committedDueSoon.current.rejected || dueSoonRejected),
+      ...draft.tiers.flatMap((tier) => {
         const committed = committedSla.current[tier.severity];
-        firstProblem =
-          validateTierLabel(tier)
-          ?? validateTierCriteria(tier)
-          ?? slaProblem(
+        return [
+          validateTierLabel(tier),
+          validateTierCriteria(tier),
+          slaProblem(
             tier.severity,
             committed ? committed.value : tier.initialResponseSlaMinutes,
             Boolean(committed?.rejected || slaRejected[tier.severity]),
-          );
-        if (firstProblem) break;
-      }
-    }
-    setProblem(firstProblem);
-    if (firstProblem) {
+          ),
+        ];
+      }),
+    );
+    setProblems(nextProblems);
+    if (hasFieldProblems(nextProblems)) {
       setFocusCount((count) => count + 1);
       return;
     }
@@ -340,10 +339,10 @@ export function IncidentSettingsDrawer({
               const { value, rejected } = committedDueSoon.current;
               if (value !== undefined || rejected) {
                 const next = dueSoonProblem(value, rejected);
-                if (next) setProblem((current) => current ?? next);
+                setProblems((current) => withProblems(current, next));
               }
             }}
-            status={fieldStatus(problem, "breachDueSoonHours")}
+            status={fieldStatus(problems, "breachDueSoonHours")}
           />
 
           </FormSection>
@@ -388,11 +387,11 @@ export function IncidentSettingsDrawer({
                       onBlur={() => {
                         if (tier.label.trim()) {
                           const next = validateTierLabel(tier);
-                          if (next) setProblem((current) => current ?? next);
+                          setProblems((current) => withProblems(current, next));
                         }
                       }}
                       isDisabled={write.busy}
-                      status={fieldStatus(problem, labelField)}
+                      status={fieldStatus(problems, labelField)}
                     />
                     <NumberInput
                       label={t("initialResponseTime")}
@@ -424,10 +423,10 @@ export function IncidentSettingsDrawer({
                         const rejected = Boolean(committed?.rejected);
                         if (value !== undefined || rejected) {
                           const next = slaProblem(tier.severity, value, rejected);
-                          if (next) setProblem((current) => current ?? next);
+                          setProblems((current) => withProblems(current, next));
                         }
                       }}
-                      status={fieldStatus(problem, slaField)}
+                      status={fieldStatus(problems, slaField)}
                     />
                   </FieldPair>
                   <TextArea
@@ -437,13 +436,13 @@ export function IncidentSettingsDrawer({
                     onBlur={() => {
                       if (tier.criteria.trim()) {
                         const next = validateTierCriteria(tier);
-                        if (next) setProblem((current) => current ?? next);
+                        setProblems((current) => withProblems(current, next));
                       }
                     }}
                     rows={4}
                     maxLength={MAX_TEXT_CHARS}
                     isDisabled={write.busy}
-                    status={fieldStatus(problem, criteriaField)}
+                    status={fieldStatus(problems, criteriaField)}
                   />
                 </ContentStack>
               </Fragment>

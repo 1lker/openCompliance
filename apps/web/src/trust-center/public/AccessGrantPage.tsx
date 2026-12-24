@@ -8,18 +8,19 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { FileText, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { formatBytes } from "../../shared/fileSize";
+import { focusFirstInvalidNextFrame } from "../../shared/formFocus";
 import { useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import {
   Actions, Facts, InlineFact, InlineFacts, ItemLines, PageFailure, PublicAgreement, PublicDocumentRow, PublicDownload, PublicRows, PublicSection,
+  PublicTrustCenterFrame,
 } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
 import { namesThePage } from "./pageName";
 import { PUBLIC_SECTIONS } from "./sections";
-import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { useVisitorLanguage, VisitorLanguageMenu } from "./VisitorLanguageMenu";
 import type { AccessGrantState } from "./useAccessGrant";
 import { ActionLink } from "../../ui/layout/ActionLink";
@@ -52,16 +53,16 @@ export function AccessGrantPage({
 
   if (state.kind === "loading") {
     return (
-      <PublicTrustCenterShell languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
+      <PublicTrustCenterFrame languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
         <PageSkeleton kind="record" label={t("grant.loading")} />
-      </PublicTrustCenterShell>
+      </PublicTrustCenterFrame>
     );
   }
 
   if (state.kind === "not_found" || state.kind === "ended") {
     const ended = state.kind === "ended";
     return (
-      <PublicTrustCenterShell languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
+      <PublicTrustCenterFrame languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
         <EmptyState
           headingLevel={1}
           title={ended ? (state.reason === "revoked" ? t("grant.disabled") : t("grant.expired")) : t("grant.missing")}
@@ -70,13 +71,13 @@ export function AccessGrantPage({
             : t("grant.check")}
           actions={<ActionLink href={trustCenterHref} label={t("grant.open")} />}
         />
-      </PublicTrustCenterShell>
+      </PublicTrustCenterFrame>
     );
   }
 
   if (state.kind === "error") {
     return (
-      <PublicTrustCenterShell
+      <PublicTrustCenterFrame
         languageMenu={languageMenu} appearanceMenu={appearanceMenu}
         pageHeader={<PageHeader title={t("grant.title")} />}
         notice={(
@@ -95,7 +96,7 @@ export function AccessGrantPage({
 
   const { grant } = state;
 
-  function accept() {
+  function accept(form: HTMLFormElement) {
     if (state.kind !== "ready" || state.isAccepting) return;
     const next: FieldProblem<Field> | null = !name.trim()
       ? { field: "name", message: t("grant.sign") }
@@ -103,12 +104,13 @@ export function AccessGrantPage({
         ? { field: "accepted", message: t("grant.confirm") }
         : null;
     setProblem(next);
+    if (next) focusFirstInvalidNextFrame(form);
     if (next || grant.ndaVersion === null) return;
     state.accept({ name: name.trim(), ndaVersion: grant.ndaVersion });
   }
 
   return (
-    <PublicTrustCenterShell
+    <PublicTrustCenterFrame
       name={grant.title}
       tagline={namesThePage(grant.title, tv("trustCenter")) ? undefined : tv("trustCenter")}
       languageMenu={languageMenu} appearanceMenu={appearanceMenu}
@@ -117,7 +119,10 @@ export function AccessGrantPage({
         <PageFailure kind="load" headingLevel={2} title={state.acceptError} />
       ) : undefined}
     >
-      <Text color="secondary">{t("grant.shared", { name: grant.requesterName, organisation: grant.organisation })}</Text>
+      <Text color="secondary">
+        {/* A name that ends in a full stop, such as "A.Ş.", ends the sentence too. */}
+        {t("grant.shared", { name: grant.requesterName, organisation: grant.organisation }).replace(/\.\.$/, ".")}
+      </Text>
 
       <Facts placement="page">
         <MetadataListItem label={t("grant.ends")}>
@@ -132,7 +137,7 @@ export function AccessGrantPage({
 
       {isSigning && (
         <PublicSection id="agreement" title={t("access.nda")} description={t("grant.accept")}>
-          <PublicAgreement text={<WrittenText>{grant.ndaText}</WrittenText>}>
+          <PublicAgreement text={<WrittenText>{grant.ndaText}</WrittenText>} onSubmit={accept}>
             <TextInput
               label={t("fullName")}
               value={name}
@@ -156,11 +161,11 @@ export function AccessGrantPage({
             />
             <Actions>
               <Button
+                type="submit"
                 label={t("grant.continue")}
                 variant="primary"
                 isLoading={state.isAccepting}
                 isDisabled={state.isAccepting}
-                onClick={accept}
               />
             </Actions>
           </PublicAgreement>
@@ -213,6 +218,6 @@ export function AccessGrantPage({
           </PublicRows>
         )}
       </PublicSection>
-    </PublicTrustCenterShell>
+    </PublicTrustCenterFrame>
   );
 }

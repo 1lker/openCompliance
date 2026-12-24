@@ -4,10 +4,6 @@
   min-inline-size: 0;
 }
 
-.work-toolbar .oc-filter-bar-item:has(input[type="search"]) {
-  margin-inline-end: auto;
-}
-
 /*
  * The queue (design "Dense list", product owner, 16 Dec 2026): one 44 px line per item with no hairline between rows,
  * under a heading per urgency group that stays in view while its rows scroll. Headings and rows start on the page's
@@ -25,7 +21,8 @@
 
 .work-group-band {
   position: sticky;
-  inset-block-start: 0;
+  /* The page scroller keeps --spacing-1 above the list; without this rows show in that strip as they pass. */
+  inset-block-start: calc(-1 * var(--spacing-1));
   z-index: 1;
   display: flex;
   align-items: center;
@@ -196,13 +193,11 @@
   font-weight: var(--font-weight-regular, 400);
 }
 
+/* A kind's name can be longer than its column in any language, so it wraps where the status slot keeps one line. */
 .work-kind {
   display: block;
   max-inline-size: 100%;
-}
-
-/* Turkish kind names can exceed the column. Override the status slot's single line for text only. */
-.work-kind:lang(tr) {
+  hyphens: auto;
   white-space: normal;
 }
 
@@ -306,6 +301,11 @@
       grid-template-columns: auto minmax(0, 1fr) var(--work-owner) var(--size-element-md);
       grid-template-areas: "title title owner menu" "kind date owner menu";
     }
+
+    /* A kind's name wraps beside the date instead of running under it, as on a phone. */
+    .work-list .oc-list-row-head:has(.work-kind) {
+      grid-template-columns: minmax(0, 1fr) auto var(--work-owner) var(--size-element-md);
+    }
   }
 }
 
@@ -319,15 +319,15 @@
     padding-block: var(--spacing-1);
   }
 
-  /* The kind keeps its own width, so it is shown whole; the date takes the rest. */
+  /* A status keeps its own width, so it is shown whole; the date takes the rest. */
   .work-list .oc-list-row-head {
     grid-template-columns: auto minmax(0, 1fr) var(--size-element-md);
     grid-template-areas: "title title menu" "kind date owner";
     gap: var(--spacing-0-5) var(--spacing-2);
   }
 
-  /* Reserve the date's width before wrapping a Turkish kind beside it. */
-  .work-list .oc-list-row-head:has(.work-kind:lang(tr)) {
+  /* A kind's name wraps beside the date instead: the date's width is kept first, so the two never cover each other. */
+  .work-list .oc-list-row-head:has(.work-kind) {
     grid-template-columns: minmax(0, 1fr) auto var(--size-element-md);
   }
 
@@ -337,6 +337,7 @@
   }
 
   .work-date {
+    text-align: end;
     white-space: normal;
   }
 

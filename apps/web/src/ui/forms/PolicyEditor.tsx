@@ -37,10 +37,8 @@ export default function PolicyEditor(props: Props) {
   const { t } = useTranslation("policies-risks-checks");
   const [source, setSource] = useState(false);
   return source ? (
-    <>
-      <Button variant="secondary" label={t("policies.editorVisual")} isDisabled={props.isDisabled} onClick={() => setSource(false)} />
-      <MarkdownEditor {...props} label={t("policies.policyText")} />
-    </>
+    <MarkdownEditor {...props} label={t("policies.policyText")}
+      switchAction={<Button variant="secondary" size="sm" label={t("policies.editorVisual")} isDisabled={props.isDisabled} onClick={() => setSource(false)} />} />
   ) : <VisualEditor {...props} showSource={() => setSource(true)} />;
 }
 

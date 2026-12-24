@@ -17,7 +17,8 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins, evidence_links,
+    PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
+    evidence_links::{self, counted_link_join},
     evidence_schedule::{
         EvidenceInterval, OnDay, already_said, control_test_results, recorded_test_results,
     },
@@ -231,6 +232,8 @@ pub fn parse_interval(value: &str) -> Option<EvidenceInterval> {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkedEvidenceDocument {
+    /// The document's pin on the control, which `DELETE /api/controls/{id}/document-pins/{pin}` removes.
+    pin_id: String,
     document_id: String,
     title: String,
     version: i32,
@@ -295,6 +298,8 @@ pub struct EvidenceItem {
     latest_document: Option<LinkedEvidenceDocument>,
     /// Document versions linked to the item.
     document_count: i64,
+    /// The newest linked check, with the result and time it counts with: a pass that a later failure
+    /// replaced reads failed, at that failure's time.
     #[schema(required = true)]
     latest_check: Option<LinkedEvidenceCheck>,
     /// For an automated item, the worst of today's results of the control's own connector tests
@@ -439,12 +444,13 @@ fn covering_check_sql(
     let link_before = before.map_or_else(String::new, |cutoff| {
         format!("\n        AND ({cutoff} IS NULL OR {link_alias}.linked_at < {cutoff})")
     });
+    let standing = super::standing_link(link_alias, before);
     let item_link_before = before.map_or_else(String::new, |cutoff| {
         format!("\n                  AND ({cutoff} IS NULL OR ic.linked_at < {cutoff})")
     });
     format!(
         "({link_alias}.workspace_id, {link_alias}.control_id) = ({item_alias}.workspace_id, {item_alias}.control_id)
-        AND {link_alias}.control_revision = {control_revision_expr}
+        AND {link_alias}.control_revision = {control_revision_expr} AND {standing}
         AND {link_alias}.result <> 'not_applicable'{link_before}
         AND NOT EXISTS (
             SELECT 1 FROM checks ch_t
@@ -600,6 +606,7 @@ fn covering_evidence_sql(
     tests_on: &str,
 ) -> String {
     let applicable_pin = super::APPLICABLE_PIN;
+    let standing_pin = super::standing_link("pin", before);
     let doc_before = before.map_or_else(String::new, |cutoff| {
         format!(
             "\n             AND ({cutoff} IS NULL OR (l.linked_at < {cutoff} AND pin.pinned_at < {cutoff}))"
@@ -618,7 +625,7 @@ fn covering_evidence_sql(
              FROM control_evidence_item_documents l
              JOIN control_document_pins pin ON (pin.workspace_id, pin.id) = (l.workspace_id, l.pin_id)
              WHERE (l.workspace_id, l.item_id) = ({item_alias}.workspace_id, {item_alias}.id){doc_before}
-               AND {applicable_pin}),
+               AND {standing_pin} AND {applicable_pin}),
             (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
              FROM control_evidence_links l
              WHERE {covering_check}),
@@ -687,7 +694,7 @@ fn item_select(columns: &str, filter: &str) -> String {
     );
     let not_reported = crate::custom_rules::check_not_reported(
         "l.workspace_id",
-        "l.check_id",
+        "counted.check_id",
         "statement_timestamp()",
         None,
     );
@@ -719,11 +726,12 @@ fn item_select(columns: &str, filter: &str) -> String {
          ) latest
          CROSS JOIN LATERAL (
              SELECT count(*) AS count FROM control_evidence_item_documents l
-             WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
+             JOIN control_document_pins p ON (p.workspace_id, p.id) = (l.workspace_id, l.pin_id)
+             WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id) AND p.removed_at IS NULL
          ) linked
          LEFT JOIN LATERAL (
              SELECT jsonb_strip_nulls(jsonb_build_object(
-                        'documentId', p.document_id::text, 'title', d.title,
+                        'pinId', p.id::text, 'documentId', p.document_id::text, 'title', d.title,
                         'version', p.document_version, 'evidenceOn', p.evidence_on,
                         'uploadedThrough', (SELECT token.name FROM api_tokens token
                                             WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id))
@@ -733,19 +741,20 @@ fn item_select(columns: &str, filter: &str) -> String {
              JOIN evidence_documents d ON (d.workspace_id, d.id) = (p.workspace_id, p.document_id)
              JOIN evidence_document_versions v
                ON (v.workspace_id, v.document_id, v.version) = (p.workspace_id, p.document_id, p.document_version)
-             WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id)
+             WHERE (l.workspace_id, l.item_id) = (i.workspace_id, i.id) AND p.removed_at IS NULL
              ORDER BY p.evidence_on DESC, p.id DESC LIMIT 1
          ) newest ON TRUE
          CROSS JOIN LATERAL (
              SELECT count(*) AS count,
-                    count(DISTINCT l.check_id) FILTER (WHERE l.result = 'failed') AS failed_count,
-                    max(l.checked_at) FILTER (WHERE l.result = 'failed') AS latest_failed_check_at,
-                    count(DISTINCT l.check_id) FILTER (
-                        WHERE l.result = 'insufficient_evidence'
-                           OR (l.result = 'passed' AND ({not_reported}))
+                    count(DISTINCT counted.check_id) FILTER (WHERE counted.result = 'failed') AS failed_count,
+                    max(counted.checked_at) FILTER (WHERE counted.result = 'failed') AS latest_failed_check_at,
+                    count(DISTINCT counted.check_id) FILTER (
+                        WHERE counted.result = 'insufficient_evidence'
+                           OR (counted.result = 'passed' AND ({not_reported}))
                     ) AS insufficient_count,
                     COALESCE(array_agg(DISTINCT l.check_id ORDER BY l.check_id), ARRAY[]::text[]) AS check_ids
              FROM control_evidence_links l
+             {counted}
              WHERE {covering_check}
          ) linked_checks
          LEFT JOIN LATERAL (
@@ -753,8 +762,8 @@ fn item_select(columns: &str, filter: &str) -> String {
                         'linkId', l.id::text,
                         'checkId', l.check_id,
                         'checkTitle', l.check_title,
-                        'result', l.result,
-                        'checkedAt', l.checked_at,
+                        'result', counted.result,
+                        'checkedAt', counted.checked_at,
                         'evidenceRevisionDigest', l.evidence_revision_digest,
                         'selfReported', (
                             SELECT receipt.evidence->'selfReported'
@@ -764,8 +773,9 @@ fn item_select(columns: &str, filter: &str) -> String {
                         )
                     )) AS linked_check
              FROM control_evidence_links l
+             {counted}
              WHERE {covering_check}
-             ORDER BY l.checked_at DESC, l.id DESC LIMIT 1
+             ORDER BY counted.checked_at DESC, l.id DESC LIMIT 1
          ) newest_check ON TRUE
          CROSS JOIN LATERAL (
              SELECT count(*) FILTER (WHERE own.counted) AS count,
@@ -783,14 +793,16 @@ fn item_select(columns: &str, filter: &str) -> String {
                     max({RESULT_ON}) FILTER (WHERE {COVERING_RESULT}) AS latest_on
              FROM (SELECT own.*, latest.status = 'active' AND NOT EXISTS (
                               SELECT 1 FROM control_evidence_links l
-                              WHERE {covering_check} AND l.check_id = own.check_id AND {already_said}
+                              {counted}
+                              WHERE {covering_check} AND counted.check_id = own.check_id AND {already_said}
                           ) AS counted
                    FROM ({own_tests}) own) own
          ) own_tests
          WHERE i.workspace_id = $1 AND {filter}",
+        counted = counted_link_join("l", None),
         revised_by = person_sql!("i.workspace_id", "latest.revised_by_member_id"),
         own_tests = item_test_results_sql("i", "latest.definition"),
-        already_said = already_said("own", "l"),
+        already_said = already_said("own", "counted"),
     )
 }
 

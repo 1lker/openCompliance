@@ -89,7 +89,6 @@
     "leavers": "Départs",
     "leaverPages": "Pages des départs",
     "completed": "{{done}} sur {{total}} achevés",
-    "noSystem": "Pas de système à vérifier",
     "removed_one": "Systèmes dont l’accès a été retiré : {{done}} sur {{total}}",
     "removed_other": "Systèmes dont l’accès a été retiré : {{done}} sur {{total}}",
     "total_many": "{{value}} départs",
@@ -99,6 +98,14 @@
     "confirmCompletion": "Confirmer l’achèvement",
     "confirmRotation": "Confirmer la rotation",
     "confirmRemoval": "Confirmer le retrait",
+    "confirmSeveral": "Confirmer les retraits",
+    "confirmRemovals": "Confirmer {{value}} retraits",
+    "removalsConfirmed_one": "{{value}} retrait confirmé.",
+    "removalsConfirmed_other": "{{value}} retraits confirmés.",
+    "removalRefused": "{{name}} : {{reason}}",
+    "removalsConfirmed_many": "{{value}} retraits confirmés.",
+    "allSystems": "Les {{value}} systèmes",
+    "chooseSystems": "Choisissez au moins un système.",
     "itemName": "{{name}} · {{target}}",
     "noActiveAccountAt": "Aucun compte actif sur",
     "noActiveAccount": "Pas de compte actif",
@@ -127,6 +134,8 @@
     "responsible": "Responsable : {{person}}",
     "handOverOrRevoke": "Transférer ou révoquer",
     "invalidDate": "Entrez un jour de 2000 à aujourd’hui.",
+    "beforeStart": "L’accès ne peut pas prendre fin avant le premier jour de la personne. Vérifiez la date.",
+    "beforeLastDay": "Cette date précède son dernier jour, le {{date}}.",
     "ownDeparture": "La personne partie ne peut pas confirmer son propre départ. Demandez à une autre personne de le faire.",
     "ownRemoval": "La personne partie ne peut pas confirmer elle-même le retrait de ses accès. Demandez à une autre personne.",
     "confirmedItem": "Cet élément a déjà été confirmé. Actualisez la page pour le consulter.",
@@ -493,7 +502,8 @@
     "couldNotLoadTheOrganisationChart": "Impossible de charger l’organigramme.",
     "firstPage": "Première page",
     "noPeopleOnThisPage": "Personne sur cette page.",
-    "emptyDirectory": "Aucune personne active pour le moment. Synchronisez un système RH ou ajoutez des personnes à l’annuaire.",
+    "emptyDirectory": "Aucune personne active pour le moment",
+    "emptyDirectoryHint": "Synchronisez un système RH ou ajoutez des personnes à l’annuaire.",
     "clearSearch": "Effacer la recherche",
     "noPeopleMatchYourSearch": "Personne ne correspond à votre recherche.",
     "reports_one": "{{value}} collaborateur direct",
@@ -726,7 +736,7 @@
     "couldNotLoadTrainings": "Impossible de charger les formations.",
     "newTraining": "Nouvelle formation",
     "emptyTitle": "Aucune formation pour le moment",
-    "emptyTrainings": "Ajoutez une formation sous forme de lien, vidéo ou fichier et attribuez-la à tous ou à des groupes. Chaque personne la suit dans Mon travail.",
+    "emptyTrainings": "Choisissez une formation intégrée ou ajoutez un texte, un lien, une vidéo ou un fichier, puis attribuez-la à des personnes, à des groupes ou à tous. Elle se suit dans « Mon travail ».",
     "couldNotRefreshTrainings": "Impossible de rafraîchir les formations.",
     "trainings": "Formations",
     "peopleCount_many": "{{value}} personnes"
@@ -885,7 +895,7 @@
     "trainingRecords": "Dossiers de formation",
     "importTrainingFile": "Importer le fichier de formation",
     "noTrainingFileImportedYet": "Aucun fichier de formation n’a encore été importé.",
-    "setup": "Aucun connecteur direct de vérification avant embauche n’est disponible tant qu’un fournisseur n’a pas confirmé d’identifiants en lecture seule. Connectez un ou plusieurs systèmes RH pour l’annuaire, importez un CSV structuré de vérification ou les champs correspondants du SIRH, puis importez un CSV des formations terminées ou connectez KnowBe4."
+    "setup": "Connectez un système RH pour lire qui travaille ici. Importez les résultats de vérification des antécédents sous forme de fichier, puis importez les formations terminées ou lisez-les depuis KnowBe4."
   },
   "imports": {
     "fileLimit": "{{value}} MiB",
@@ -996,7 +1006,7 @@
     "pciSuggestion": "Vous stockez, traitez ou transmettez des données de cartes de paiement.",
     "hipaaSuggestion": "Vous traitez des données de santé aux États-Unis.",
     "cyberEssentialsSuggestion": "Les acheteurs du secteur public britannique demandent Cyber Essentials.",
-    "nis2Suggestion": "Les entreprises de plus de 50 personnes dans les secteurs concernés de l’UE relèvent de NIS2.",
+    "nis2Suggestion": "Les entreprises de 50 personnes ou plus dans les secteurs concernés de l’UE relèvent de NIS2.",
     "upTo10": "1-10",
     "upTo50": "11–50",
     "upTo200": "51–200",
@@ -1118,13 +1128,15 @@
       "on_time": "Retrait dans les délais",
       "late": "Retrait tardif",
       "open": "En attente",
-      "overdue": "En retard"
+      "overdue": "En retard",
+      "nothing_to_check": "Rien à vérifier"
     },
     "offboarding_checklist": {
       "on_time": "Dans les délais",
       "late": "Terminé en retard",
       "open": "En attente",
-      "overdue": "En retard"
+      "overdue": "En retard",
+      "nothing_to_check": "Rien à vérifier"
     },
     "new_hire": {
       "in_progress": "En cours",
@@ -1222,6 +1234,7 @@
     "clearSearch": "Effacer la recherche",
     "noMatch": "Aucun compte ne correspond à la recherche.",
     "whereFrom": "D'où viennent les personnes",
+    "chooseAnother": "Choisissez une autre source pour la modifier.",
     "useThis": "Utiliser cette source",
     "noHrSystem": "Aucun système RH n'est connecté",
     "permission": "Utilise l'autorisation de lecture {{permission}}, que la connexion possède déjà.",
@@ -1288,6 +1301,7 @@
     "emailTaken": "Une autre personne utilise maintenant cette adresse e-mail dans Personnes. Corrigez d’abord l’une des deux.",
     "memberExists": "Un autre membre utilise maintenant cette adresse e-mail. Modifiez-la d’abord dans Membres.",
     "administratorOnly": "L’accès à l’application a été fermé avec ce départ. Un administrateur peut l’annuler.",
+    "permissionsBeyondYours": "L’accès de cette personne donne plus de droits que vous ne pouvez en accorder. Un administrateur disposant de ces droits peut annuler ce départ.",
     "roleBeyondYours": "Son rôle personnalisé donne plus de droits que vous ne pouvez en accorder. Un administrateur disposant de ces droits peut annuler ce départ.",
     "directOnly": "L’accès à l’application a été fermé avec ce départ. Connectez-vous à l’application elle-même pour l’annuler.",
     "failed": "Impossible d’annuler le départ. Réessayez.",

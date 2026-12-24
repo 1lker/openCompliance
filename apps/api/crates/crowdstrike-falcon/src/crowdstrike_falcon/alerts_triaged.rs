@@ -1145,7 +1145,7 @@ pub fn result(
         assessment
             .overdue_alerts
             .iter()
-            .map(|alert| ("alert", alert.composite_id.as_str())),
+            .map(|alert| (("alert", alert.composite_id.as_str()), None)),
     )
 }
 

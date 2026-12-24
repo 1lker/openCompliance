@@ -254,6 +254,24 @@ async fn reviewers_see_only_selected_records_and_testers_and_participants_are_re
     assert_eq!(entries[0]["ruleId"], GITHUB);
     assert_eq!(entries[0]["scopes"][0]["checkId"], selected);
     assert_eq!(entries[0]["scopes"][0]["result"], "passed");
+    // The short form for counts holds the same entries and nothing that was not shared.
+    let short = |catalog: &Value| -> Vec<Value> {
+        let entries = catalog["entries"].as_array().unwrap().iter();
+        entries
+            .map(|entry| {
+                let scope = &entry["scopes"][0];
+                json!([
+                    entry["state"],
+                    entry["needed"],
+                    scope["result"],
+                    scope["lapsed"],
+                    scope["checkedAt"]
+                ])
+            })
+            .collect()
+    };
+    let (_, outcomes) = get(&app, "/api/test-catalog/outcomes", &reviewer).await;
+    assert_eq!(short(&outcomes), short(&catalog));
     let (status, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &reviewer).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["runs"].as_array().unwrap().len(), 1);
@@ -275,6 +293,7 @@ async fn reviewers_see_only_selected_records_and_testers_and_participants_are_re
     for cookie in [&tester, &participant] {
         for path in [
             "/api/test-catalog".to_owned(),
+            "/api/test-catalog/outcomes".to_owned(),
             format!("/api/test-catalog/{GITHUB}"),
         ] {
             let (status, body) = get(&app, &path, cookie).await;

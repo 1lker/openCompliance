@@ -462,45 +462,6 @@ function DashboardSkeletonBody({ setupPhases }: { setupPhases?: SetupPhases }) {
   );
 }
 
-/** Companion skeleton for a check detail pane inside Evidence split view. */
-export function CheckDetailSkeletonBody() {
-  return (
-    <VStack gap={6}>
-      <VStack gap={2}>
-        <Line size="title" width="min(82%, 17rem)" />
-        <HStack gap={2}>
-          <Control width="6.5rem" height="var(--spacing-5)" isPill />
-          <Control width="8rem" height="var(--spacing-5)" />
-        </HStack>
-        <VStack gap={0}>
-          <Line width="94%" />
-          <Line width="68%" />
-        </VStack>
-      </VStack>
-      <HStack gap={6} wrap="wrap">
-        <VStack gap={0}>
-          <Line size="meta" width="5rem" />
-          <Line width="11rem" />
-        </VStack>
-        <VStack gap={0}>
-          <Line size="meta" width="4.5rem" />
-          <Line width="12rem" />
-        </VStack>
-      </HStack>
-      <Divider />
-      <VStack gap={2}>
-        <Line width="var(--spacing-12)" />
-        <Line width="92%" />
-      </VStack>
-      <Divider />
-      <VStack gap={3}>
-        <Line width="min(70%, 8.5rem)" />
-        <SkeletonRows count={2} />
-      </VStack>
-    </VStack>
-  );
-}
-
 /** The setup band and the first instruction blocks, before the workspace identity resolves. */
 export function SetupSkeletonBody() {
   return (
@@ -542,18 +503,40 @@ export function ConnectionSkeletonBody() {
 }
 
 /**
- * Companion skeleton for a connector's own page as the record template draws it (DESIGN.md pattern 18): the facts in
- * the Properties panel (through `PageSlot`, so it is the same inside a page that is already drawn and in the route's
- * pending frame) and the Tests card beside it, so nothing moves when the page settles. Only `PageSkeleton
+ * Companion skeleton for a connector's own page as the record template draws it (DESIGN.md pattern 18): the facts
+ * beside the content (through `PageSlot`, so they are the same inside a page that is already drawn and in the route's
+ * pending frame), then the result panel over its tests, so little moves when the page settles. Only `PageSkeleton
  * kind="connection"` draws it; a region of another page uses `ConnectionSkeletonBody`, which claims no panel.
  */
 function ConnectionPageSkeletonBody() {
   return (
     <>
       <PageSlot name="facts"><PropertiesSkeleton /></PageSlot>
-      <RegionCardSkeleton rows={4} titleWidth="5rem" />
+      <OutcomeSkeletonBody />
     </>
   );
+}
+
+function SettingLines({ count, seed = 0 }: { count: number; seed?: number }) {
+  return (
+    <div className="oc-skeleton-framed-list" data-rows-kind="settings">
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="oc-skeleton-setting">
+          <Line width={rowWidths(index + seed)[1]} />
+          <Line width="min(30%, 7rem)" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Companion skeleton for one group of `SettingRows` that loads on a settings page already drawn. Leave `label` out
+ * where the group beside it already says what is loading.
+ */
+export function SettingRowsSkeleton({ label, rows }: { label?: string; rows: number }) {
+  if (!label) return <div aria-hidden="true" className="oc-skeleton-pulse"><SettingLines count={rows} /></div>;
+  return <PendingBox label={label}><SettingLines count={rows} /></PendingBox>;
 }
 
 /**
@@ -568,14 +551,7 @@ function SettingsSkeletonBody({ rows }: { rows: number }) {
       {groups.map((count, group) => (
         <VStack key={group} gap={3}>
           {group > 0 && <RegionHeadSkeleton width="8.5rem" />}
-          <div className="oc-skeleton-framed-list" data-rows-kind="settings">
-            {Array.from({ length: count }, (_, index) => (
-              <div key={index} className="oc-skeleton-setting">
-                <Line width={rowWidths(index + group)[1]} />
-                <Line width="min(30%, 7rem)" />
-              </div>
-            ))}
-          </div>
+          <SettingLines count={count} seed={group} />
         </VStack>
       ))}
     </VStack>
@@ -821,7 +797,7 @@ export type HeaderActionSkeleton = "icon" | "secondary" | "primary";
 
 export type SettingsSkeletonLayout = "rows" | "steps";
 
-export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "dashboard" | "split" | "settings" | "form";
+export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "dashboard" | "settings" | "form";
 
 /** Which overview: count tiles over a list (an ISMS, coverage), or a catalogue of cards (Frameworks). */
 export type OverviewSkeletonLayout = "tiles" | "catalogue";
@@ -851,6 +827,7 @@ export function PageSkeleton({
   settings = "rows",
   tiles = 6,
   hideHeader = false,
+  awaitsAreaTabs = false,
   headerActions,
   hasProperties = true,
   hasOutcome = false,
@@ -879,6 +856,8 @@ export function PageSkeleton({
   /** How many count tiles an `overview` shows. */
   tiles?: number;
   hideHeader?: boolean;
+  /** Whether a settings page will stand under area tabs, so it takes their frame before the area shell mounts. */
+  awaitsAreaTabs?: boolean;
   /**
    * The header actions the screen itself adds once it has loaded (`New policy`, `⋯`), in their order, as placeholders
    * level with the title. Only where the shell draws no action for the view; a record's header has its own.
@@ -915,7 +894,7 @@ export function PageSkeleton({
       ))}
     </span>
   ) : undefined;
-  const pageType: PageType = kind === "split" ? "register" : kind;
+  const pageType: PageType = kind;
   const body = (
     <PendingBox label={label}>
       {kind === "overview" ? (
@@ -930,11 +909,6 @@ export function PageSkeleton({
         <FormSkeletonBody />
       ) : kind === "settings" ? (
         settings === "steps" ? <StepsSkeletonBody /> : <SettingsSkeletonBody rows={rows ?? 4} />
-      ) : kind === "split" ? (
-        <div className="oc-skeleton-split">
-          <SkeletonRows count={6} />
-          <CheckDetailSkeletonBody />
-        </div>
       ) : toolbar === "body-search" ? (
         <VStack gap={4}>
           <div className="oc-skeleton-body-search">
@@ -981,7 +955,9 @@ export function PageSkeleton({
       toolbar={headerTools === "tabs-count"
         ? <CountToolbarSkeleton />
         : headerTools !== "none" && <RegisterToolbarSkeleton variant={headerTools} filters={filters} hasSearch={hasSearch} />}
+      plainFacts={kind === "connection"}
       hideHeader={hideHeader}
+      awaitsAreaTabs={awaitsAreaTabs}
       actions={pendingActions}
       overlays={overlays}
     >

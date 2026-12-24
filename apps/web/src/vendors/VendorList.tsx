@@ -16,6 +16,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, type ReactNode, type RefObject } from "react";
+import type { WorkspaceAccess } from "../api";
 import { commentColumn } from "../comments/CommentCount";
 import { type CommentCounts, commentFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -23,7 +24,6 @@ import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
-  CursorPagination,
   FilterBar,
   InlineFacts,
   NarrowFilters,
@@ -32,12 +32,13 @@ import {
   RowSummary,
   type RowColumn,
   SelectionToolbarSlot,
-  ViewTabs,
 } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { personName } from "../ui/personName";
 import { SortMenu } from "../ui/SortMenu";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
+import { Pager } from "../ui/states/Pager";
+import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { vendorMark } from "./catalog";
 import {
   NO_TIER,
@@ -60,11 +61,12 @@ import {
   type VendorSort,
 } from "./transport";
 import type { Loaded } from "./useVendors";
+import { VendorTabs } from "./VendorTabs";
 import { CertificateFact, ReviewFact, SignalFact, VendorStatusText } from "./VendorFacts";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 /** A list change (search, filter, list or order) starts again on the first page. */
-const FIRST_PAGE = { before: null, page: 1 } as const;
+const FIRST_PAGE = { page: 1 } as const;
 
 /**
  * The Vendors register table, filter bar (search, status, tier, owner kept in the URL with count, the sort
@@ -72,6 +74,7 @@ const FIRST_PAGE = { before: null, page: 1 } as const;
  * order, by page number in every other order.
  */
 export function VendorList({
+  access,
   route,
   state,
   canManage,
@@ -93,6 +96,7 @@ export function VendorList({
 }: {
   /** Comment counts by vendor ID; a vendor not listed has none. */
   commentCounts?: ReadonlyMap<string, CommentCounts>;
+  access: WorkspaceAccess;
   route: VendorRoute;
   state: Loaded<VendorPage>;
   canManage: boolean;
@@ -127,14 +131,12 @@ export function VendorList({
     || route.tier.length > 0
     || route.owner.length > 0;
   const sorted = route.sort !== "newest";
-  const pageNumber = sorted ? route.page : route.before ? 2 : 1;
-  const nextBefore = page?.nextBefore ?? null;
-  const hasMore = sorted ? (page?.hasMore ?? false) : nextBefore !== null;
-  const pastFirstPage = sorted ? route.page > 1 : Boolean(route.before);
+  const hasMore = page?.hasMore ?? false;
+  const pastFirstPage = route.page > 1;
 
   const searchBox = useDebouncedSearch(route.search, (committed) => {
     onRoute({ search: committed, ...FIRST_PAGE }, true);
-  }, { discardOn: `${route.peekId}|${route.before}|${route.page}` });
+  }, { discardOn: `${route.peekId}|${route.page}` });
 
   const updateListRoute = (patch: Partial<VendorRoute>) => {
     const search = "search" in patch ? (patch.search ?? "") : searchBox.takeCommittedDraft();
@@ -332,29 +334,8 @@ export function VendorList({
     </FilterBar>
   );
 
-  const selectView = (value: string) => {
-    const nextView = value === "subprocessors" ? "subprocessors" : "all";
-    updateListRoute({
-      view: nextView,
-      ...(nextView === "subprocessors" ? { status: [] } : {}),
-      ...FIRST_PAGE,
-      peekId: null,
-    });
-  };
-
-  // The two lists are the tabs row; the list's search, filters and count sit at its right end (tabs.md, toolbar.md).
-  const tabs = (
-    <ViewTabs
-      label={tVendor("vendorLists")}
-      tabs={[
-        { id: "all", label: tVendor("allVendors"), href: vendorListHref(route, { view: "all", status: route.status, ...FIRST_PAGE, peekId: null }) },
-        { id: "subprocessors", label: tVendor("subprocessors"), href: vendorListHref(route, { view: "subprocessors", status: [], ...FIRST_PAGE, peekId: null }) },
-      ]}
-      currentId={route.view}
-      onSelect={selectView}
-      end={showListChrome ? toolbar : undefined}
-    />
-  );
+  // The lists are the tabs row; the list's search, filters and count sit at its right end (tabs.md, toolbar.md).
+  const tabs = <VendorTabs access={access} route={route} onRoute={updateListRoute} end={showListChrome ? toolbar : undefined} />;
 
   const failure = state.status === "failed" ? (
     <PageFailure
@@ -409,14 +390,13 @@ export function VendorList({
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={onRecentlySavedEnd}
             pagination={(pastFirstPage || hasMore) ? (
-              <CursorPagination
+              <Pager
                 label={tVendor("vendorPages")}
-                page={pageNumber}
+                page={route.page}
+                pageSize={REGISTER_PAGE_SIZE}
+                itemCount={vendors.length}
                 hasMore={hasMore}
-                onChange={() => undefined}
-                getPageHref={(target) => vendorListHref(route, sorted
-                  ? { before: null, page: Math.max(target, 1), peekId: null }
-                  : { before: target < pageNumber || !nextBefore ? null : nextBefore, page: 1, peekId: null })}
+                getPageHref={(target) => vendorListHref(route, { page: Math.max(target, 1), peekId: null })}
               />
             ) : undefined}
           />

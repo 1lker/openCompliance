@@ -7,6 +7,7 @@ import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
 import { isReviewState, reviewFilterHref } from "../controls/reviewFilter";
 import { dsrDetailHref } from "../data-subject-requests/route";
+import { i18n } from "../i18n";
 import { buildFindingsSearch } from "../external-findings/helpers";
 import { packKey, parsePackKey } from "../framework-packs/transport";
 import type { components } from "../generated/schema";
@@ -32,6 +33,7 @@ import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decod
 import { vendorHref } from "../vendors/route";
 import { vulnerabilityFullRecordHref } from "../vulnerabilities/route";
 import { views } from "../workspace-nav";
+import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 
 type Schemas = components["schemas"];
@@ -48,7 +50,12 @@ export type WorkGroups = { [Key in keyof Schemas["WorkGroups"]]: WorkGroup };
 export type WorkGroupKey = keyof WorkGroups;
 export type WorkState = Schemas["WorkState"];
 export type WorkItem = Schemas["WorkItem"];
-export type MyWork = Omit<Schemas["MyWork"], "groups"> & { groups: WorkGroups };
+/**
+ * `waitingKinds` counts the waiting group by kind and `waitingMore` holds each kind's first items past the group's
+ * first page; an API that does not send them yet leaves both out.
+ */
+export type MyWork = Omit<Schemas["MyWork"], "groups" | "waitingKinds" | "waitingMore">
+  & { groups: WorkGroups; waitingKinds?: Schemas["WaitingKind"][]; waitingMore?: WorkItem[] };
 export type MyWorkPage = Omit<Schemas["MyWorkPage"], "group"> & { group: WorkGroup };
 export type MyWorkFilter = {
   q?: string;
@@ -83,6 +90,7 @@ const workActions: readonly WorkAction[] = [
   "verify_fix",
   "decide_risk_acceptance",
   "review_risk_acceptance",
+  "review_risk",
   "accept_residual_risk",
   "open_management_review",
   "open_internal_audit",
@@ -160,6 +168,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "connector_attention",
   "risk_acceptance_decision",
   "risk_acceptance_review",
+  "risk_review",
   "risk_owner_acceptance",
   "management_review",
   "internal_audit",
@@ -173,6 +182,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "vulnerability",
   "change_record",
   "security_incident",
+  "incident_report",
   "incident_follow_up",
   "policy_acknowledgements_overdue",
   "policy_acknowledgement_renewal",
@@ -195,6 +205,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "privacy_approval",
   "ai_system_review",
   "obligation_review",
+  "process_review",
   "dpia_review",
   "transfer_assessment_review",
   "management_review_action",
@@ -355,6 +366,13 @@ function decodeGroup(value: unknown, group: WorkGroupKey, firstPage: boolean): W
   return value.records === undefined ? { total, items, nextCursor } : { total, records: value.records, items, nextCursor };
 }
 
+function decodeWaitingKind(value: unknown): Schemas["WaitingKind"] {
+  if (!isRecord(value) || !workKinds.includes(value.kind as WorkKind) || !isNonNegativeSafeInteger(value.records)) {
+    throw new MyWorkScopeError();
+  }
+  return { kind: value.kind as WorkKind, records: value.records };
+}
+
 function decodeMemberAccess(payload: Record<string, unknown>, access: WorkspaceAccess): WorkspaceAccess {
   const received = decodeWorkspaceAccess(payload.access);
   if (!sameMemberScope(received, access)) {
@@ -371,7 +389,10 @@ export function decodeMyWork(payload: unknown, access: WorkspaceAccess, expected
   if (days !== null && (!isNonNegativeSafeInteger(days) || days === 0)) throw new MyWorkScopeError();
   const asked = payload.asked;
   if (!Array.isArray(asked) || !asked.every((kind) => workKinds.includes(kind as WorkKind))) throw new MyWorkScopeError();
-  const groups = payload.groups;
+  const { groups, waitingKinds, waitingMore } = payload;
+  if ((waitingKinds !== undefined && !Array.isArray(waitingKinds)) || (waitingMore !== undefined && !Array.isArray(waitingMore))) {
+    throw new MyWorkScopeError();
+  }
   // A server that predates the Due today group sends none, and its due-today work sits in the other groups.
   const decoded = Object.fromEntries(workGroupKeys.map((key) => [
     key,
@@ -383,6 +404,8 @@ export function decodeMyWork(payload: unknown, access: WorkspaceAccess, expected
     dueSoonDays: days,
     asked: asked as WorkKind[],
     groups: decoded as WorkGroups,
+    ...(waitingKinds !== undefined ? { waitingKinds: waitingKinds.map(decodeWaitingKind) } : {}),
+    ...(waitingMore !== undefined ? { waitingMore: waitingMore.map((item) => decodeItem(item, "waiting")) } : {}),
     ...(scope !== undefined ? { scope } : {}),
   };
 }
@@ -406,7 +429,10 @@ function decodeMyWorkPage(
 
 function queueSearchParams(filter?: MyWorkFilter, cursor?: string | null): URLSearchParams {
   const params = new URLSearchParams();
-  if (filter?.q) params.set("q", filter.q);
+  if (filter?.q) {
+    params.set("q", filter.q);
+    params.set("language", i18n.language);
+  }
   if (cursor) params.set("cursor", cursor);
   if (filter?.scope && filter.scope !== "mine") params.set("scope", filter.scope);
   if (filter?.kinds && filter.kinds.length > 0) params.set("kind", filter.kinds.join(","));
@@ -638,8 +664,19 @@ function mentionHref(parentId: string | null): string {
 /** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
 const ENGAGEMENT_FOLLOW_UP = "engagement:";
 
+/**
+ * The owner of an incident follow-up or of a risk's treatment action who does not manage the incident or the risk
+ * completes it over My work: neither record offers them a way to do it.
+ */
+export function opensOwnAction(item: WorkItem, access: WorkspaceAccess): boolean {
+  if (!item.parentId || item.owner?.id !== access.memberId) return false;
+  if (item.kind === "incident_follow_up") return !meets(access, MANAGE_INCIDENTS_REQUIRES);
+  return item.kind === "risk_treatment_item" && !reachesSection(access, "manageRisks");
+}
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
+  if (access && opensOwnAction(item, access)) return views["my-work"].href;
   switch (item.kind) {
     case "control_review":
       return scopedControlHref(item.id, item.revision ?? 1);
@@ -693,6 +730,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     // The item is the risk that has no owner who may own it; its record shows the owner whichever tab is open.
     case "risk_owner":
       return riskRecordHref(item.id);
+    // A periodic review is recorded from the risk's own page.
+    case "risk_review":
+      return riskRecordHref(item.id);
     // A review opens its risk, where the risk's owner can also be named when it has none.
     case "risk_acceptance_review":
     case "risk_acceptance_decision":
@@ -737,6 +777,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "security_incident":
       // Without a deadline it is listed because its owner cannot open it, not for its breach clock.
       return incidentDetailHref(item.id, { tab: item.dueOn ? "breach" : "details" });
+    // The next report of a law names its incident and opens the reports.
+    case "incident_report":
+      return item.parentId ? incidentDetailHref(item.parentId, { tab: "reporting" }) : views.incidents.href;
     case "incident_follow_up":
       return item.parentId
         ? incidentDetailHref(item.parentId, { tab: "details" })
@@ -777,8 +820,11 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "risk_treatment_item":
       return item.parentId ? riskRecordHref(item.parentId) : views["risk-register"].href;
     case "ai_system_review":
+      return workspaceHref("governance", { tab: "ai-systems", record: item.id });
     case "obligation_review":
       return workspaceHref("governance", { record: item.id });
+    case "process_review":
+      return workspaceHref("governance", { tab: "business-impact", record: item.id });
     // The item's ID starts with its register; the parent is the assessment, or the activity of a screening.
     case "privacy_approval": {
       if (!item.parentId) return views["processing-activities"].href;

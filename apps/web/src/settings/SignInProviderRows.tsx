@@ -3,7 +3,7 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,15 +11,21 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
-import { Facts, InlineRow, SettingRow } from "../ui/layout";
+import { guide } from "../ui/GuideLinks";
+import { ActionLink, Facts, InlineRow, SettingRow } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { Notice } from "../ui/states";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import {
   readSignInProviders, removeSignInProvider, saveSignInProvider, signInProvidersKey,
   type SignInProvider, type SignInProviderKind, type SignInProviderSettings,
 } from "./signInProviders";
+import { canManageSignIn } from "../workspace-session/capabilities";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+
+/** Gives a server that runs without an encryption secret one. */
+const ENCRYPTION_GUIDE = guide("install", "add-storage-to-a-server-you-already-have");
 
 const KINDS: SignInProviderKind[] = ["google", "oidc"];
 
@@ -40,6 +46,32 @@ function refusalText(t: TFunction, failure: unknown, kind: SignInProviderKind): 
   return t("signInProviders.saveFailed");
 }
 
+function signInProvidersQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: signInProvidersKey(access),
+    queryFn: ({ signal }) => readSignInProviders(access, signal),
+  });
+}
+
+/**
+ * Says that sign-in secrets (members' authenticator secrets, a provider's client secret) are kept without encryption,
+ * because the server has no encryption secret, and where the steps to set one are. Once it is set and the server
+ * restarts, the secrets kept so far are encrypted too and the notice is gone.
+ */
+export function SignInSecretsNotice({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation();
+  const settings = useQuery(signInProvidersQuery(access)).data;
+  if (!settings || settings.sealsSecrets || (!settings.offered && settings.providers.length === 0)) return null;
+  return (
+    <Notice
+      status="warning"
+      title={t("signInProviders.notEncrypted")}
+      description={t("signInProviders.notEncryptedStep")}
+      action={<ActionLink href={ENCRYPTION_GUIDE.site} label={t("signInProviders.howToSetSecret")} isExternal />}
+    />
+  );
+}
+
 /**
  * The identity providers a workspace signs in with besides its own link, password and passkey: Google, and one
  * OpenID Connect provider. An administrator connects each with the client it registered there; its button is on the
@@ -52,7 +84,7 @@ export function SignInProviderRows({ access }: { access: WorkspaceAccess }) {
   const client = useQueryClient();
   const toast = useActionToast();
   const queryKey = signInProvidersKey(access);
-  const query = useQuery({ queryKey, queryFn: ({ signal }) => readSignInProviders(access, signal) });
+  const query = useQuery(signInProvidersQuery(access));
   function saved(settings: SignInProviderSettings) {
     void client.cancelQueries({ queryKey, exact: true });
     client.setQueryData(queryKey, settings);
@@ -88,7 +120,7 @@ export function SignInProviderRows({ access }: { access: WorkspaceAccess }) {
                   <Button variant="secondary" label={t("signInProviders.retry")} onClick={() => void query.refetch()} />
                 </InlineRow>
               )
-                : (
+                : canManageSignIn(access) && (
                   <InlineRow justify="end">
                     {(provider || settings?.offered) && (
                       <Button variant="secondary" label={t(provider ? "signInProviders.manage" : "signInProviders.connect")}

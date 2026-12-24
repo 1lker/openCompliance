@@ -5,3 +5,5 @@ ARG RELEASE_DIGEST
 FROM ${RELEASE_IMAGE}@sha256:${RELEASE_DIGEST}
 COPY demo-pack/ /opt/open-compliance-demo-pack/
 ENV OPEN_COMPLIANCE_DEMO_PACK_DIRECTORY=/opt/open-compliance-demo-pack
+# The release image already runs as this user. Named here too, so the demo image does not depend on its base for it.
+USER 10001:10001

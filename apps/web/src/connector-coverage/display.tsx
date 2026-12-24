@@ -144,7 +144,7 @@ export function notCountedReason(connector: CoverageConnector, test: CoverageTes
   if (test.unreadScopes.length > 0) {
     return connectorText("connectors.itsLatestRunDidNotReadIts");
   }
-  const reason = partialReadReason(test.partialRunReason, test.partialReasons);
+  const reason = partialReadReason(test.partialRunReason, test.partialReasons, undefined, undefined, test.ruleId);
   if (reason) {
     return connectorText("connectors.itsLatestRunDidNotReadItsDetail", { reason: reason });
   }
@@ -161,14 +161,14 @@ function isMachineScopeName(kind: CoverageScopeKind) {
 }
 
 /** Why one configured scope did not read whole, in the product's words. */
-export function unreadScopeReason(scope: CoverageUnreadScope): string {
+export function unreadScopeReason(scope: CoverageUnreadScope, ruleId: string): string {
   if (!scope.hasRun) return connectorText("connectors.notRunYet");
-  const reason = partialReadReason(scope.runReason, scope.reasons, scope.unsetSettings, scope.overlappingSettings);
+  const reason = partialReadReason(scope.runReason, scope.reasons, scope.unsetSettings, scope.overlappingSettings, ruleId);
   return reason ?? connectorText("connectors.coverageIncomplete");
 }
 
 /** Configured scopes a test did not read whole, each named beside its reason. */
-export function UnreadScopes({ scopes }: { scopes: readonly CoverageUnreadScope[] }) {
+export function UnreadScopes({ scopes, ruleId }: { scopes: readonly CoverageUnreadScope[]; ruleId: string }) {
   return (
     <TightStack>
       {scopes.map((scope) => (
@@ -176,7 +176,7 @@ export function UnreadScopes({ scopes }: { scopes: readonly CoverageUnreadScope[
           {isMachineScopeName(scope.kind)
             ? <MachineText as="span" type="supporting">{scope.targetName}</MachineText>
             : scope.targetName}
-          <Text as="span" type="supporting" color="secondary">{`: ${unreadScopeReason(scope)}`}</Text>
+          <Text as="span" type="supporting" color="secondary">{`: ${unreadScopeReason(scope, ruleId)}`}</Text>
         </Text>
       ))}
     </TightStack>

@@ -814,10 +814,10 @@ function postJson<T>(
 
 export function listDataSubjectRequests(
   filters: DsrListFilters,
-  before: string | null,
+  page: number,
   signal: AbortSignal,
 ): Promise<DataSubjectRequestPage> {
-  const query = dsrApiQuery(filters, before).toString();
+  const query = dsrApiQuery(filters, page).toString();
   const suffix = query ? `?${query}` : "";
   return requestJson(`/api/data-subject-requests${suffix}`, decodePage, { method: "GET" }, signal);
 }

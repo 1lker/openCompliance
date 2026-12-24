@@ -203,10 +203,20 @@ export function tokenPattern(tokens: readonly string[]): RegExp | undefined {
 
 /** The record removes only a matching Markdown H1. The public reader also recognises a template's plain title. */
 export function withoutTitleHeading(content: string, title: string, options?: { plainTemplateTitle: boolean }): string {
-  const match = /^\s*#\s+(.+?)\s*#*\s*(?:\r?\n|$)/.exec(content)
-    ?? (options?.plainTemplateTitle ? /^\s*([^\r\n]+)\r?\n[ \t]*\r?\n/.exec(content) : null);
-  if (!match || match[1]!.trim().toLocaleLowerCase() !== title.trim().toLocaleLowerCase()) return content;
+  const heading = /^\s*#\s+(\S[^\r\n]*)/.exec(content);
+  const match = heading ?? (options?.plainTemplateTitle ? /^\s*(\S[^\r\n]*)\r?\n[ \t]*\r?\n/.exec(content) : null);
+  if (!match) return content;
+  const found = heading ? withoutClosingMarks(match[1]!) : match[1]!.trim();
+  if (found.toLocaleLowerCase() !== title.trim().toLocaleLowerCase()) return content;
   return content.slice(match[0].length).replace(/^\s*\n/, "");
+}
+
+/** A heading's text without the `#` marks that may close its line. */
+function withoutClosingMarks(line: string): string {
+  const text = line.trimEnd();
+  let end = text.length;
+  while (text[end - 1] === "#") end -= 1;
+  return text.slice(0, end).trimEnd();
 }
 
 /** Marks that open a Markdown block other than a paragraph: a heading or numbered section title, a list item, a quote, a table row, a rule or a fence. */

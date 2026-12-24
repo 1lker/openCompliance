@@ -1,13 +1,12 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { RecordPropertiesContext, type PropertiesPlacement } from "./Facts";
+import { RecordPropertiesContext } from "./Facts";
 
 export type PageSlotName = "status" | "notice" | "facts";
 
 export type PageSlotsValue = {
   /** Says that a part of the content fills the slot, so `Page` draws its place; returns the release. */
   claim: (name: PageSlotName) => () => void;
-  propertiesPlacement: PropertiesPlacement;
   targets: Record<PageSlotName, HTMLElement | null>;
   /** Says that the content offers the page's create action, so the header leaves its own out; returns the release. */
   claimCreateAction: () => () => void;
@@ -36,7 +35,7 @@ export function PageSlot({ name, children }: { name: PageSlotName; children: Rea
   const target = slots?.targets[name];
   if (!target) return null;
   return createPortal(
-    name === "facts" ? <RecordPropertiesContext.Provider value={slots.propertiesPlacement}>{children}</RecordPropertiesContext.Provider> : children,
+    name === "facts" ? <RecordPropertiesContext.Provider value="peek">{children}</RecordPropertiesContext.Provider> : children,
     target,
   );
 }

@@ -5,7 +5,8 @@
 //! 2. Open audit engagements (`completed_at IS NULL AND revoked_at IS NULL`) (`OpenEngagement`)
 //! 3. Active Trust Center publications (`withdrawn_at IS NULL`) (`TrustCenterPublication`)
 //! 4. Active legal holds (`released_at IS NULL`) (`LegalHold`)
-//! 5. Active workspace memberships / expected Google Workspace admin roster entries (`ActiveMember`)
+//! 5. Active workspace memberships / expected administrator roster entries and
+//!    people who work here now (`ActiveMember`)
 //! 6. Open remediation tasks referencing a failing connector check (`OpenRemediation`)
 //! 7. SOC 2 documents a stored version is the signed copy of (`Soc2SignedCopy`)
 
@@ -80,7 +81,7 @@ pub async fn evaluate_blockers(
                              SELECT 1 FROM control_document_pins p
                              WHERE (p.workspace_id, p.control_id, p.document_id, p.document_version)
                                  = (c.workspace_id, c.id, $2, $3)
-                               AND p.control_revision = COALESCE(latest.revision, 1)
+                               AND p.control_revision = COALESCE(latest.revision, 1) AND p.removed_at IS NULL
                          ) OR EXISTS (
                              SELECT 1 FROM control_evidence_request_submissions s
                              LEFT JOIN control_evidence_request_reviews rev
@@ -245,7 +246,7 @@ pub async fn evaluate_blockers(
                          SELECT 1 FROM control_evidence_links l
                          WHERE (l.workspace_id, l.control_id, l.check_id)
                              = (c.workspace_id, c.id, $2)
-                           AND l.control_revision = COALESCE(latest.revision, 1)
+                           AND l.control_revision = COALESCE(latest.revision, 1) AND l.removed_at IS NULL
                      )
                      ORDER BY c.id",
                 )
@@ -405,13 +406,65 @@ pub async fn evaluate_blockers(
                 .fetch_one(&mut *connection)
                 .await?;
                 if expected {
+                    blockers.push(expected_administrator(
+                        user_id,
+                        "Expected Google Workspace administrator",
+                    ));
+                }
+            }
+            Some(PeopleRecordRef::OktaAdmin(user_id)) => {
+                let expected: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (
+                         SELECT 1 FROM okta_admin_roster
+                         WHERE workspace_id = $1 AND user_id = $2 AND decision = 'expected'
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(user_id)
+                .fetch_one(&mut *connection)
+                .await?;
+                if expected {
+                    blockers.push(expected_administrator(
+                        user_id,
+                        "Expected Okta administrator",
+                    ));
+                }
+            }
+            Some(PeopleRecordRef::EntraAdmin(object_id)) => {
+                let expected: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (
+                         SELECT 1 FROM entra_admin_roster
+                         WHERE workspace_id = $1 AND object_id = $2 AND decision = 'expected'
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(object_id)
+                .fetch_one(&mut *connection)
+                .await?;
+                if expected {
+                    blockers.push(expected_administrator(
+                        object_id,
+                        "Expected Microsoft Entra ID administrator",
+                    ));
+                }
+            }
+            Some(PeopleRecordRef::Person(person_id)) => {
+                let active: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (
+                         SELECT 1 FROM policy_directory_people
+                         WHERE workspace_id = $1 AND id = $2 AND active
+                     )",
+                )
+                .bind(workspace_id)
+                .bind(person_id)
+                .fetch_one(&mut *connection)
+                .await?;
+                if active {
                     blockers.push(RetentionBlocker {
                         kind: BlockerKind::ActiveMember,
-                        id: user_id.to_owned(),
-                        label: "Expected Google Workspace administrator".to_owned(),
-                        reason: Some(
-                            "Account is listed as expected in the administrator roster".to_owned(),
-                        ),
+                        id: person_id.to_string(),
+                        label: "Person who works here".to_owned(),
+                        reason: Some("Person is recorded in People as working here".to_owned()),
                     });
                 }
             }
@@ -434,18 +487,47 @@ pub async fn evaluate_blockers(
         EvidenceRetentionClass::ActivityLog => {}
     }
 
+    let same_person: Vec<String> = match evidence_class {
+        EvidenceRetentionClass::PeopleRecords => {
+            sqlx::query_scalar(
+                "-- A hold on a member's record also covers their entry in People, also after the
+                 -- entry stopped naming the member.
+                 SELECT 'member:' || held.member_id
+                 FROM policy_directory_people person
+                 LEFT JOIN policy_directory_person_departures departure
+                   ON (departure.workspace_id, departure.person_id) = (person.workspace_id, person.id)
+                 CROSS JOIN LATERAL (VALUES (person.member_id), (departure.closed_member_id),
+                                            (departure.account_member_id)) AS held(member_id)
+                 WHERE person.workspace_id = $1 AND 'person:' || person.id = $2
+                   AND held.member_id IS NOT NULL
+                 UNION
+                 -- Erasing a member clears their entry, so a hold on the entry covers the member.
+                 SELECT 'person:' || person.id
+                 FROM policy_directory_people person
+                 WHERE person.workspace_id = $1 AND 'member:' || person.member_id = $2",
+            )
+            .bind(workspace_id)
+            .bind(record_id)
+            .fetch_all(&mut *connection)
+            .await?
+        }
+        EvidenceRetentionClass::ConnectorReceipts
+        | EvidenceRetentionClass::UploadedDocuments
+        | EvidenceRetentionClass::ActivityLog => Vec::new(),
+    };
     let holds: Vec<LegalHoldBlockerRow> = sqlx::query_as(
         "SELECT id::text AS id, title, reason
          FROM evidence_legal_holds
          WHERE workspace_id = $1
            AND released_at IS NULL
            AND evidence_class = $2
-           AND (record_id IS NULL OR record_id = $3)
+           AND (record_id IS NULL OR record_id = $3 OR record_id = ANY($4))
          ORDER BY evidence_legal_holds.id ASC",
     )
     .bind(workspace_id)
     .bind(evidence_class)
     .bind(record_id)
+    .bind(same_person)
     .fetch_all(&mut *connection)
     .await?;
     for row in holds {
@@ -475,6 +557,16 @@ struct LookupTextPkRow {
     recorded_at: DateTime<Utc>,
     retention_due_at: Option<DateTime<Utc>>,
     tombstoned_at: Option<DateTime<Utc>>,
+}
+
+/// Blocks an administrator account that the roster of its provider still expects.
+fn expected_administrator(account_id: &str, label: &str) -> RetentionBlocker {
+    RetentionBlocker {
+        kind: BlockerKind::ActiveMember,
+        id: account_id.to_owned(),
+        label: label.to_owned(),
+        reason: Some("Account is listed as expected in the administrator roster".to_owned()),
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -1079,6 +1171,66 @@ async fn lookup_record_inner(
                     .await?
                     .map(|row| (row, CanonicalLockKey::AccountAsset(asset_id)))
             }
+            Some(PeopleRecordRef::OktaAdmin(user_id)) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT COALESCE(login, user_id) AS label,
+                            read_at AS recorded_at,
+                            NULL::timestamptz AS retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM okta_admin_accounts
+                     WHERE workspace_id = $1 AND user_id = $2{lock}"
+                );
+                sqlx::query_as::<_, LookupRow>(sqlx::AssertSqlSafe(&sql[..]))
+                    .bind(workspace_id)
+                    .bind(user_id)
+                    .fetch_optional(connection)
+                    .await?
+                    .map(|row| (row, CanonicalLockKey::OktaAdmin(user_id.to_owned())))
+            }
+            Some(PeopleRecordRef::EntraAdmin(object_id)) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT COALESCE(display_name, user_principal_name, object_id) AS label,
+                            read_at AS recorded_at,
+                            NULL::timestamptz AS retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM entra_admin_accounts
+                     WHERE workspace_id = $1 AND object_id = $2{lock}"
+                );
+                sqlx::query_as::<_, LookupRow>(sqlx::AssertSqlSafe(&sql[..]))
+                    .bind(workspace_id)
+                    .bind(object_id)
+                    .fetch_optional(connection)
+                    .await?
+                    .map(|row| (row, CanonicalLockKey::EntraAdmin(object_id.to_owned())))
+            }
+            // A member's own record is `member:<id>`, which erases this entry with the profile.
+            Some(PeopleRecordRef::Person(person_id)) => {
+                let lock = if for_share { " FOR SHARE OF person" } else { "" };
+                let sql = format!(
+                    "SELECT person.display_name AS label,
+                            COALESCE(person.left_at, person.created_at) AS recorded_at,
+                            NULL::timestamptz AS retention_due_at,
+                            CASE WHEN NOT person.active AND NOT person.erasure_unfinished
+                                  AND person.details_erased_at >= person.left_at
+                                 THEN person.details_erased_at END AS tombstoned_at
+                     FROM policy_directory_people person
+                     WHERE person.workspace_id = $1 AND person.id = $2
+                       AND (person.member_id IS NULL OR EXISTS (
+                           SELECT 1 FROM workspace_member_profiles profile
+                           WHERE (profile.workspace_id, profile.member_id)
+                                 = (person.workspace_id, person.member_id)
+                             AND profile.tombstoned_at IS NOT NULL
+                       )){lock}"
+                );
+                sqlx::query_as::<_, LookupRow>(sqlx::AssertSqlSafe(&sql[..]))
+                    .bind(workspace_id)
+                    .bind(person_id)
+                    .fetch_optional(connection)
+                    .await?
+                    .map(|row| (row, CanonicalLockKey::Person(person_id)))
+            }
             None => return Ok(None),
         },
         EvidenceRetentionClass::ActivityLog => {
@@ -1126,7 +1278,7 @@ async fn lookup_record_inner(
     operation_id = "getRecordRetentionStatus",
     params(
         ("evidence_class" = EvidenceRetentionClass, Path, description = "Evidence retention class"),
-        ("record_id" = String, Path, description = "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)")
+        ("record_id" = String, Path, description = "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or `person:<person_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)")
     ),
     responses(
         (status = 200, description = "Scheduled retention date, tombstone timestamp, and active holders for the record", body = RecordRetentionStatusResponse),

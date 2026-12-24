@@ -1,4 +1,3 @@
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { FileInput } from "@astryxdesign/core/FileInput";
@@ -22,7 +21,7 @@ import { Person } from "../ui/Person";
 import { EmptyState } from "../ui/states/EmptyState";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
-import { ContentStack, InlineRow, ListRow, RecordPages, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, InlineFacts, InlineRow, ListRow, PageFailure, RecordPages, Region, Rows, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -31,7 +30,16 @@ import { saveBlob } from "../shared/download";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
 type Policy = { id: string; revision: number; title: string };
-type Props = { personal?: boolean; access: WorkspaceAccess; policy?: Policy; onAuthFailure?: (error?: ApiError) => void };
+type Props = {
+  personal?: boolean;
+  access: WorkspaceAccess;
+  policy?: Policy;
+  onAuthFailure?: (error?: ApiError) => void;
+  /** False while the page around the list already says that signature requests could not be loaded. */
+  isFailureShown?: boolean;
+  /** Told whether this section is on the page. */
+  onShownChange?: (shown: boolean) => void;
+};
 const roles = ["operator", "participant", "reviewer", "tester"] as const;
 
 function encode(file: File) {
@@ -139,15 +147,17 @@ function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () =
           <Text color="secondary">{t("seals.hash")}</Text>
           <Identifier label={t("seals.hash")} value={item.sourceHash} />
         </InlineRow>
-        <Button variant="secondary" label={t("seals.open")} isDisabled={!url} isLoading={preview.isPending}
-          onClick={() => {
-            const tab = window.open("about:blank", "_blank");
-            setBlocked(!tab);
-            if (!tab) return;
-            tab.opener = null;
-            tab.location.replace(url);
-            setOpened(true);
-          }} />
+        <Actions>
+          <Button variant="secondary" label={t("seals.open")} isDisabled={!url} isLoading={preview.isPending}
+            onClick={() => {
+              const tab = window.open("about:blank", "_blank");
+              setBlocked(!tab);
+              if (!tab) return;
+              tab.opener = null;
+              tab.location.replace(url);
+              setOpened(true);
+            }} />
+        </Actions>
       </FormSection>
       <FormSection title={t("signature")}>
         <TextInput label={t("policies.fullName")} status={missingStatus("name")} value={name} onChange={setName} isDisabled={sign.isPending || !opened} />
@@ -181,16 +191,16 @@ function RequestRow({ access, item, refresh }: RowProps) {
       <InlineRow justify="between">
         <TightStack>
           <Text weight="semibold">{item.title}</Text>
-          <InlineRow>
-            {item.revision && <Text color="secondary">{t("policies.numberedRevision", { value: item.revision })}</Text>}
-            <DateText value={item.requestedAt} withTime />
-          </InlineRow>
+          <InlineFacts items={[
+            item.revision && t("policies.numberedRevision", { value: item.revision }),
+            <DateText key="requested" value={item.requestedAt} withTime />,
+          ]} />
         </TightStack>
         <LifecycleText kind="signature_request" state={item.state as LifecycleState<"signature_request">} />
       </InlineRow>
       <InlineRow>
         {item.signers.map((s) => <Person key={s.person.id} person={s.person}
-          secondary={s.signedAt ? <DateText value={s.signedAt} withTime /> : <LifecycleText kind="signature_recipient" state={item.state === "pending" ? "waiting" : "unsigned"} size="supporting" />} />)}
+          secondary={s.signedAt ? <InlineFacts items={[t("policies.signed"), <DateText key="signed" value={s.signedAt} withTime />]} /> : <LifecycleText kind="signature_recipient" state={item.state === "pending" ? "waiting" : "unsigned"} size="supporting" />} />)}
       </InlineRow>
       <InlineRow>
         {mine && <>
@@ -213,7 +223,7 @@ function RequestRow({ access, item, refresh }: RowProps) {
 }
 
 export function SignatureRequests(props: Props) {
-  const { access, policy, onAuthFailure } = props;
+  const { access, policy, onAuthFailure, isFailureShown = true, onShownChange } = props;
   const { t } = useTranslation("policies-risks-checks");
   const [creating, setCreating] = useState(false);
   const client = useQueryClient();
@@ -225,7 +235,9 @@ export function SignatureRequests(props: Props) {
   const list = usePagedRecordsQuery<SigningRequest>(key, read, (failure) =>
     onAuthFailure?.(failure instanceof ApiError ? failure : undefined), { numbered: true, serverOrder: true });
   const items = list.page?.items;
-  if (!onAuthFailure && !items?.length && list.status !== "error" && list.pageNumber === 1) return null;
+  const isShown = Boolean(onAuthFailure || items?.length || (list.status === "error" && isFailureShown) || list.pageNumber !== 1);
+  useEffect(() => onShownChange?.(isShown), [isShown, onShownChange]);
+  if (!isShown) return null;
   const refresh = (id?: string | null) => {
     // A decision can move a request across the pending/closed page boundary.
     for (const queryKey of [signatureKeys.list(access), signatureKeys.list(access, undefined, true),
@@ -238,7 +250,8 @@ export function SignatureRequests(props: Props) {
       (policy
         ? <IconButton variant="ghost" icon={<Icon icon="oc:add" />} label={t("seals.request")} tooltip={t("seals.request")} onClick={() => setCreating(true)} />
         : <Button variant="secondary" label={t("seals.agreement")} onClick={() => setCreating(true)} />)}>
-      {list.status === "error" && <Banner status="error" title={t("policies.couldNotLoadSignatureRequests")} />}
+      {list.status === "error" && isFailureShown && <PageFailure kind="load" title={t("policies.couldNotLoadSignatureRequests")}
+        onRetry={() => list.load()} isRetrying={list.busy} />}
       {items?.length ?
         <Rows kind="records" aria-label={t("policies.signatureRequests")}>
           {items.map((item) => <RequestRow key={item.id} access={access} item={item} refresh={() => refresh(item.policyId)} />)}

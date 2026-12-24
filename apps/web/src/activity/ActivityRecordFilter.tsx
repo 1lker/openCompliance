@@ -23,6 +23,7 @@ import {
 } from "./transport";
 import { activityKeys, canReadRecordChoices, isActivityScopeFailure } from "./useWorkspaceActivity";
 import { STALE_TIME } from "../shared/queryTiming";
+import { testTitle } from "../i18n/testTitles";
 
 type RecordItem = SearchableItem<{ record: ActivityRecord | null; description?: string }>;
 
@@ -62,19 +63,24 @@ const eventRecordFields: Partial<Record<ActivityRecordType, readonly [id: keyof 
   test: ["testRuleId", "testTitle"],
 };
 
+/** Whether the record carries a test's title, which the server writes in English. */
+const namesTest = (recordType: ActivityRecordType) => recordType === "check" || recordType === "test";
+
 function eventRecordTitle(recordType: ActivityRecordType, recordId: string, events: readonly ActivityEvent[]): string | null {
   const fields = eventRecordFields[recordType];
   if (!fields) return null;
   const [idField, titleField] = fields;
   for (const event of events) {
     const title = event[titleField];
-    if (event[idField] === recordId && typeof title === "string") return title;
+    if (event[idField] === recordId && typeof title === "string") return namesTest(recordType) ? testTitle(title) : title;
   }
   return null;
 }
 
 function recordLabel(recordType: ActivityRecordType, record: ActivityRecord): string {
-  return record.title.trim() || (recordType === "member" ? translate("activityRecordUnnamed") : record.id);
+  const title = record.title.trim();
+  if (namesTest(recordType)) return testTitle(title) || record.id;
+  return title || (recordType === "member" ? translate("activityRecordUnnamed") : record.id);
 }
 
 /**

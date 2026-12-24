@@ -1602,6 +1602,6 @@ pub fn result(
                     AlertStanding::OverdueTriage | AlertStanding::OverdueInvestigation
                 )
             })
-            .map(|a| ("alert", a.id.as_str())),
+            .map(|a| (("alert", a.id.as_str()), a.title.as_deref())),
     )
 }

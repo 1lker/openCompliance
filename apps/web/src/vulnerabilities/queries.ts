@@ -12,8 +12,8 @@ import type { VulnerabilityListFilters } from "./types";
 export const vulnerabilityKeys = {
   all: (access: WorkspaceAccess) => ["vulnerabilities", ...sessionScopeKey(access)] as const,
   lists: (access: WorkspaceAccess) => [...vulnerabilityKeys.all(access), "list"] as const,
-  list: (access: WorkspaceAccess, filters: VulnerabilityListFilters, before: string | null) =>
-    [...vulnerabilityKeys.lists(access), buildVulnerabilityListQuery(filters, before).toString()] as const,
+  list: (access: WorkspaceAccess, filters: VulnerabilityListFilters) =>
+    [...vulnerabilityKeys.lists(access), buildVulnerabilityListQuery(filters).toString()] as const,
   details: (access: WorkspaceAccess) => [...vulnerabilityKeys.all(access), "detail"] as const,
   detail: (access: WorkspaceAccess, id: string) => [...vulnerabilityKeys.details(access), id] as const,
   histories: (access: WorkspaceAccess, id: string) => [...vulnerabilityKeys.all(access), "history", id] as const,
@@ -25,11 +25,10 @@ export const vulnerabilityKeys = {
 export function vulnerabilityListQuery(
   access: WorkspaceAccess,
   filters: VulnerabilityListFilters,
-  before: string | null,
 ) {
   return {
-    queryKey: vulnerabilityKeys.list(access, filters, before),
-    queryFn: ({ signal }: { signal: AbortSignal }) => listVulnerabilities(access, filters, before, signal),
+    queryKey: vulnerabilityKeys.list(access, filters),
+    queryFn: ({ signal }: { signal: AbortSignal }) => listVulnerabilities(access, filters, signal),
   };
 }
 

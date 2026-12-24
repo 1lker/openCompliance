@@ -5,6 +5,9 @@ allowBuilds:
 
 overrides:
   "css-what@^8.0.0": "^8.1.0"
+  # The Astryx CLI's HTML parser (linkedom) asks for older releases; these carry the domutils 4.1.0 security fixes.
+  "domutils@^4.0.0": "^4.1.2"
+  "linkedom>htmlparser2": "^12.0.0"
 
 # PDF.js lists a native canvas for running in Node.js; the app only runs PDF.js in the browser, so it is never installed.
 ignoredOptionalDependencies:

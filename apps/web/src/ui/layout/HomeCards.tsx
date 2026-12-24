@@ -476,12 +476,14 @@ export function HomeFocus({ main, coverage, coverageLabel }: {
 }) {
   const id = useId();
   return (
-    <div className="oc-home-focus" data-has-main={main ? "true" : undefined}>
-      {main && <div className="oc-home-focus-main">{main}</div>}
-      <section className="oc-home-focus-coverage" aria-labelledby={id}>
-        <VisuallyHidden as="h2" id={id}>{coverageLabel}</VisuallyHidden>
-        {coverage}
-      </section>
+    <div className="oc-home-focus-frame">
+      <div className="oc-home-focus" data-has-main={main ? "true" : undefined}>
+        {main && <div className="oc-home-focus-main">{main}</div>}
+        <section className="oc-home-focus-coverage" aria-labelledby={id}>
+          <VisuallyHidden as="h2" id={id}>{coverageLabel}</VisuallyHidden>
+          {coverage}
+        </section>
+      </div>
     </div>
   );
 }

@@ -765,7 +765,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
   // With a fine pointer on a wide screen the checkbox column is slim and sits inside the row, in its fill, before the
-  // title (ui.css): the checkbox's hit box (--spacing-6) with --spacing-2 before it and --spacing-1 after. The checkbox
+  // title (ui.css): the checkbox's hit box (--spacing-6) with --spacing-3 before it. The checkbox
   // shows on hover, on focus and once a row is selected.
   const gutterSelection = useMediaQuery(GUTTER_SELECTION_QUERY);
   const selectionWidth = gutterSelection ? 36 : kind === "log" ? 52 : 56;
@@ -979,6 +979,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         data-oc-gutter-selection={gutterSelection ? "true" : undefined}
         data-oc-select-all-only={hidesHeaderLabel ? "true" : undefined}
         data-oc-row-hover={hasHover ? "true" : undefined}
+        data-oc-top-aligned={narrow || verticalAlign === "top" ? "true" : undefined}
         data-oc-whole-words={keepsWholeWords ? "true" : undefined}
         data-oc-empty={data.length === 0 && emptyState ? "true" : undefined}
       >

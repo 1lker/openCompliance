@@ -1,4 +1,5 @@
 import { PeekBand } from "../ui/overlay/ResultCard";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -65,7 +66,7 @@ export default function RequirementConnectors({ access, framework, edition, iden
                         <Link href={coverageHref(connector.provider)} color="inherit">{providerDisplay[connector.provider].label}</Link>
                       </Text>
                     </Mark>
-                    <Text type="supporting" color="secondary">{test.title}</Text>
+                    <Text type="supporting" color="secondary">{testTitle(test.title)}</Text>
                     <ConnectorHealthText state={health} reason={detail} settingsMissing={settingsMissing(connector)} size="supporting" />
                   </TightStack>
                 );

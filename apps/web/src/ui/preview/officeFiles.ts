@@ -110,10 +110,11 @@ function sheetHead(part: Uint8Array): { text: string; isCut: boolean } {
   const start = /<((?:[\w.-]+:)?)sheetData[\s>]/.exec(text);
   if (!start) return { text, isCut: false };
   const prefix = start[1] ?? "";
-  const rowTag = new RegExp(`<${prefix.replace(/[.]/g, "\\.")}row[\\s>]`, "g");
+  const rowTag = /<((?:[\w.-]+:)?)row[\s>]/g;
   rowTag.lastIndex = start.index;
   let count = 0;
   for (let match = rowTag.exec(text); match; match = rowTag.exec(text)) {
+    if (match[1] !== prefix) continue;
     if (count === MAX_SHEET_ROWS) {
       return { text: `${text.slice(0, match.index)}</${prefix}sheetData></${prefix}worksheet>`, isCut: true };
     }

@@ -37,6 +37,7 @@ import {
 import { rememberNewHires } from "./queries";
 import { todayUtc } from "./today";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened = { kind: "add" } | { kind: "recorded"; step: NewHireRecordedStep }
   | { kind: "assign" | "archive"; step: NewHireTeamStep };
@@ -90,8 +91,8 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
     },
     onError: (failure) => {
       if (!(failure instanceof ControlScopeError) && !isAuthError(failure)) return;
-      setOpened(null);
       onScopeError(failure);
+      closeAfterRefusal(failure, () => setOpened(null));
     },
   });
   const code = apiErrorCode(save.error);

@@ -41,13 +41,12 @@ export function serializeChangeFilters(filters: ChangeListFilters): string {
     systemId: filters.systemId ?? null,
     source: filters.source ?? null,
     sort: filters.sort ?? "newest",
-    after: filters.after ?? null,
     page: filters.page ?? 1,
   });
 }
 
 /**
- * Cursor-paged register list backed by `usePagedRecordsQuery`. Keeps loaded rows visible under a
+ * Register list paged by number, backed by `usePagedRecordsQuery`. Keeps loaded rows visible under a
  * refresh failure banner with Retry and load timestamp, and withdraws immediately on scope failure.
  */
 export function useChangeRegisterQuery(
@@ -65,7 +64,6 @@ export function useChangeRegisterQuery(
   } | null>(null);
   const keptRef = useRef<{
     items: ChangeRecord[];
-    nextAfter: string | null;
     hasMore: boolean;
     total: number;
     settings: ChangeSettings;
@@ -79,17 +77,16 @@ export function useChangeRegisterQuery(
     }
   }, [onAccessChange]);
 
-  const read = useCallback(async (before: string | null, signal: AbortSignal) => {
+  const read = useCallback(async (_before: string | null, signal: AbortSignal) => {
     const page: ChangeListPage = await listChanges(
       access,
-      { ...filters, after: before ?? filters.after ?? null },
+      filters,
       withRequestTimeout(signal),
     );
     const loadedAt = new Date().toISOString();
     setMeta({ filterKey, total: page.total, settings: page.settings, loadedAt });
     keptRef.current = {
       items: page.changes,
-      nextAfter: page.nextAfter,
       hasMore: page.hasMore,
       total: page.total,
       settings: page.settings,
@@ -99,15 +96,12 @@ export function useChangeRegisterQuery(
   }, [access, filterKey, filters]);
 
   const records = usePagedRecordsQuery<ChangeRecord>(queryKey, read, onAccessError, {
-    serverOrder: (filters.sort ?? "newest") !== "newest",
+    serverOrder: (filters.sort ?? "newest") !== "newest" || (filters.page ?? 1) > 1,
   });
 
   const items = records.status === "unavailable"
     ? undefined
     : records.page?.items ?? keptRef.current?.items;
-  const nextAfter = records.status === "unavailable"
-    ? null
-    : records.page ? records.page.nextBefore : (keptRef.current?.nextAfter ?? null);
   const total = records.status === "unavailable"
     ? 0
     : meta?.filterKey === filterKey ? meta.total : (keptRef.current?.total ?? items?.length ?? 0);
@@ -124,7 +118,6 @@ export function useChangeRegisterQuery(
 
   return {
     items,
-    nextAfter,
     hasMore,
     total,
     settings,

@@ -5,6 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import type { Observation } from "../api";
 import { DateText } from "../ui/DateText";
 import { InlineFacts, Rows } from "../ui/layout";
+import { shortenDigests } from "../ui/truncate";
 import { partOf } from "./checkFinding";
 import { ObservationDetailText } from "./ObservationDetailText";
 
@@ -26,13 +27,13 @@ export function CompactObservations({ observations, checkedAt }: {
   const first = observations[0];
   const sharedSource = first !== undefined && observations.every((item) => item.source === first.source);
   const facts = (observation: Observation) => [
-    sharedSource ? undefined : <bdi key="source">{observation.source}</bdi>,
+    sharedSource ? undefined : <bdi key="source">{shortenDigests(observation.source)}</bdi>,
     sameMinute(observation.recordedAt, checkedAt) ? undefined : <DateText key="time" value={observation.recordedAt} withTime />,
   ].filter((item) => item !== undefined);
   return (
     <>
       {sharedSource && (
-        <Text type="supporting" color="secondary"><bdi>{first.source}</bdi></Text>
+        <Text type="supporting" color="secondary"><bdi>{shortenDigests(first.source)}</bdi></Text>
       )}
       <Rows kind="log" aria-label={t("evidence.observations")}>
         {observations.map((observation) => {

@@ -6,6 +6,10 @@
     "formerMember": "元メンバー",
     "inProgress": "進行中"
   },
+  "field": {
+    "changeToSave": "変更してから保存してください。",
+    "fillIn": "{{name}}を入力してください。"
+  },
   "change": {
     "notConfirmed": "確認できませんでした。再試行してください。"
   },
@@ -19,7 +23,8 @@
   "record": {
     "properties": "プロパティ",
     "technicalDetails": "技術的な詳細",
-    "sections": "記録のセクション"
+    "sections": "記録のセクション",
+    "linkedDocument": "リンク済みの文書"
   },
   "timeline": {
     "showFull": "版全体を表示",
@@ -451,7 +456,8 @@
       "on_time": "期限内",
       "late": "期限超過",
       "open": "未完了",
-      "overdue": "期限超過"
+      "overdue": "期限超過",
+      "nothing_to_check": "確認対象なし"
     },
     "new_hire": {
       "in_progress": "進行中",
@@ -473,7 +479,8 @@
       "on_time": "期限内に解除",
       "late": "期限後に解除",
       "open": "未完了",
-      "overdue": "期限超過"
+      "overdue": "期限超過",
+      "nothing_to_check": "確認対象なし"
     },
     "training": {
       "complete": "完了",

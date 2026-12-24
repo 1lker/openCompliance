@@ -1,4 +1,5 @@
 import { evidenceCount } from "./messages";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -15,7 +16,6 @@ import {
   type CheckCursor,
   type CheckPage,
   type CheckSource,
-  type CheckStatus,
   type CheckSummary,
 } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
@@ -42,13 +42,7 @@ import {
   parseEvidenceRoute,
   type EvidenceFilters,
 } from "./route";
-
-const RESULT_OPTIONS: { value: CheckStatus; label: string }[] = [
-  { value: "failed", get label() { return CHECK_RESULT_FORMS.failed.label; } },
-  { value: "insufficient_evidence", get label() { return CHECK_RESULT_FORMS.insufficient_evidence.label; } },
-  { value: "passed", get label() { return CHECK_RESULT_FORMS.passed.label; } },
-  { value: "not_applicable", get label() { return CHECK_RESULT_FORMS.not_applicable.label; } },
-];
+import { RESULT_OPTIONS } from "./resultOptions";
 
 function connectorOptions(): { value: CheckSource["provider"]; label: string }[] {
   return (Object.keys(providerDisplay) as CheckSource["provider"][])
@@ -290,7 +284,7 @@ export function CheckTable({
     const subject = accountId ? identifierEnding(accountId) : check.repository;
     const label = check.selfReported
       ? t("evidence.rowTitle", { title: check.title, subject, source: t("evidence.selfReported") })
-      : showSubject ? t("evidence.rowTitleSimple", { title: check.title, subject }) : check.title;
+      : showSubject ? t("evidence.rowTitleSimple", { title: testTitle(check.title), subject }) : testTitle(check.title);
     // The source's own name stands where one account makes the subject the same on every row; a wide list says it in words.
     const subjectFact = accountId
       ? <Identifier key="subject" value={accountId} label={t("evidence.subject")} isShort />
@@ -316,7 +310,7 @@ export function CheckTable({
                 onSelect(check);
               }}
             >
-              {check.title}
+              {testTitle(check.title)}
             </Link>
           </CheckTitle>
         )}

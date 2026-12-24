@@ -8,6 +8,8 @@ import { buildDocs } from "./lib/docs.mjs";
 import { site } from "./site.config.mjs";
 import { markup } from "./lib/html.mjs";
 import { absolute, layout } from "./lib/layout.mjs";
+import { lastChanged } from "./lib/dates.mjs";
+import { llms, llmsFull, robots } from "./lib/crawlers.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const dist = join(root, "dist");
@@ -54,6 +56,7 @@ const pages = buildDocs(root, dist, { css: docsCss.href, js: docsJs.href });
 for (const file of readdirSync(join(root, "pages")).sort()) {
   if (!file.endsWith(".mjs")) continue;
   const page = (await import(pathToFileURL(join(root, "pages", file)).href)).default;
+  page.file = `website/pages/${file}`;
   pages.push(page);
   const output = page.output ?? outputFile(page.path);
   mkdirSync(dirname(join(dist, output)), { recursive: true });
@@ -64,8 +67,9 @@ for (const file of readdirSync(join(root, "pages")).sort()) {
 // from Vercel without publishing the contributor documents or indexing them.
 if (directories) {
   const { redirects } = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8"));
-  for (const { source, destination } of redirects) {
-    if (!source.startsWith("/docs/")) continue;
+  for (const { source, destination, has } of redirects) {
+    // A redirect that depends on a request header has no static equivalent.
+    if (has || !source.startsWith("/docs/")) continue;
     const output = join(dist, outputFile(source));
     mkdirSync(dirname(output), { recursive: true });
     writeFileSync(output, String(markup`<!doctype html>
@@ -78,10 +82,14 @@ if (directories) {
   }
 }
 
-const today = new Date().toISOString().slice(0, 10);
+// The day a page was last reviewed, or the last commit to its source. A page with neither has no date.
+const changed = lastChanged(site.repo);
 const indexed = pages.filter((p) => p.sitemap !== false && !p.noindex).sort((a, b) => a.path.localeCompare(b.path));
-const urls = indexed.map((p) => markup`  <url><loc>${absolute(p.path)}</loc><lastmod>${p.updated ?? today}</lastmod></url>
-`);
+const urls = indexed.map((p) => {
+  const date = p.updated ?? changed.get(p.file);
+  return markup`  <url><loc>${absolute(p.path)}</loc>${date && markup`<lastmod>${date}</lastmod>`}</url>
+`;
+});
 writeFileSync(
   join(dist, "sitemap.xml"),
   String(markup`<?xml version="1.0" encoding="UTF-8"?>
@@ -89,7 +97,9 @@ writeFileSync(
 ${urls}</urlset>
 `),
 );
-writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n`);
+writeFileSync(join(dist, "robots.txt"), robots());
+writeFileSync(join(dist, "llms.txt"), llms(indexed));
+writeFileSync(join(dist, "llms-full.txt"), llmsFull(indexed));
 
 const expires = new Date(Date.now() + 1000 * 60 * 60 * 24 * 300).toISOString().replace(/\.\d+Z$/, "Z");
 mkdirSync(join(dist, ".well-known"), { recursive: true });

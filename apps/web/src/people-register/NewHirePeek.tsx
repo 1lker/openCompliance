@@ -35,6 +35,7 @@ import {
   type NewHireStep,
 } from "./newHiresTransport";
 import { PeopleStatus } from "./PeopleStatus";
+import { contactLine } from "./PersonParts";
 import { peopleKeys, rememberNewHires } from "./queries";
 import { peopleHref } from "./route";
 import { todayUtc } from "./today";
@@ -42,6 +43,7 @@ import { NewHireChanges } from "./NewHireChanges";
 import NewHireChecklist from "./NewHireChecklist";
 import { useProofDocument } from "./useProofDocument";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened = { kind: "confirm" | "withdraw"; step: NewHireStep } | { kind: "dismiss" };
 
@@ -91,8 +93,8 @@ export default function NewHirePeek({
 
   const fail = (failure: unknown, fallback: string) => {
     if (failure instanceof ControlScopeError || isAuthError(failure)) {
-      setOpened(null);
       onScopeError(failure);
+      closeAfterRefusal(failure, () => setOpened(null));
       return;
     }
     const code = apiErrorCode(failure);
@@ -153,7 +155,7 @@ export default function NewHirePeek({
     <>
       <PeekPanel
         title={record?.person.displayName ?? t("newHires.newHire")}
-        subtitle={record && ([record.person.email, record.person.department].filter(Boolean).join(" · ") || undefined)}
+        subtitle={record && contactLine(record.person)}
         isOpen={opened === null}
         wholeTimes
         onClose={onClose}

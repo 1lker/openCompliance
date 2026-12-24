@@ -219,7 +219,7 @@ pub const CATALOG: [CatalogRule; 10] = [
     CatalogRule {
         rule: LEAVERS_REMOVED,
         resource_scope: "Every person recorded as having left on the workspace's latest HR people roster, matched against the Vercel team member list and unexpired email invitations.",
-        how_to_fix: "Remove departed personnel under Team Settings > Members and cancel any pending invitations, or configure Enterprise Directory Sync (SCIM). Connect an HR system, set Leaver grace days in this test's Settings section, and run the check again.",
+        how_to_fix: "Remove departed personnel under Team Settings > Members and cancel any pending invitations, or configure Enterprise Directory Sync (SCIM). Choose a source of people (People, Source), set Leaver grace days in this test's Settings section, and run the check again.",
         versions: &[RuleVersion {
             version: LEAVERS_REMOVED.version,
             checks: "Joins the complete Vercel team member list and unexpired email invitations against the latest complete HR people roster by work email without regard to case. A leaver still present after their end date plus Leaver grace days fails.",
@@ -1296,12 +1296,13 @@ impl EvalContext<'_> {
 /// Collect before trimming observations. One unnamed failure invalidates the entire list.
 #[derive(Default)]
 struct Failures {
-    resources: BTreeSet<FailingResource>,
+    /// By ID, so a certificate that covers several domains is one resource with one name.
+    resources: BTreeMap<String, FailingResource>,
     unnamed: bool,
 }
 
 impl Failures {
-    fn add(&mut self, kind: &str, id: &str) {
+    fn add(&mut self, kind: &str, id: &str, name: Option<&str>) {
         if self.unnamed {
             return;
         }
@@ -1309,12 +1310,14 @@ impl Failures {
             self.unnamed = true;
             return;
         }
+        let key = format!("{kind}/{id}");
         self.resources
-            .insert(FailingResource::new(format!("{kind}/{id}"), id));
+            .entry(key.clone())
+            .or_insert_with(|| FailingResource::named_or_id(key, name, id));
         self.unnamed = self.resources.len() > FAILING_RESOURCES_MAX;
     }
 
-    fn project_env(&mut self, project: &str, env: &EnvVarMetadata) {
+    fn project_env(&mut self, project: &str, project_name: &str, env: &EnvVarMetadata) {
         if !valid_resource_id(project) {
             self.unnamed = true;
             return;
@@ -1322,6 +1325,7 @@ impl Failures {
         self.add(
             &format!("project-env/{project}"),
             env.id.as_deref().unwrap_or_default(),
+            Some(&format!("{project_name}:{}", env.key)),
         );
     }
 
@@ -1329,7 +1333,7 @@ impl Failures {
         if self.unnamed || result.collection().coverage.state() != CoverageState::Complete {
             return result;
         }
-        let result = result.with_failing_resources(Some(self.resources.into_iter().collect()));
+        let result = result.with_failing_resources(Some(self.resources.into_values().collect()));
         portable::without_unfit_resources(ctx.workspace, result)
     }
 }
@@ -1911,7 +1915,7 @@ fn eval_leavers_removed(
     else {
         let detail = match &inputs.hr_roster {
             None => {
-                "No HR connector has recorded a people roster for this workspace yet. Connect an HR system, run it, and run Vercel checks again."
+                "This workspace has no people list. Choose a source of people under People, Source, and run this check again."
                     .to_owned()
             }
             Some(snapshot) if !snapshot.roster.sources.is_empty() => {
@@ -2287,7 +2291,11 @@ fn eval_leavers_removed(
     }
     for leaver in &evaluated[..failing_count] {
         for identity in &leaver.matched {
-            failures.add(identity.resource_kind, &identity.id);
+            failures.add(
+                identity.resource_kind,
+                &identity.id,
+                leaver.person.work_email.as_deref(),
+            );
         }
     }
     let leaver_facts: Vec<Observation> = evaluated.iter().map(build_leaver_obs).collect();
@@ -2665,7 +2673,7 @@ fn eval_audit_log_drain(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
     let mut failures = Failures::default();
     if healthy_count == 0 {
         for drain in &audit_drains {
-            failures.add("drain", &drain.id);
+            failures.add("drain", &drain.id, drain.name.as_deref());
         }
     }
     let items: Vec<Observation> = audit_drains
@@ -2852,7 +2860,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                                 || (team_plan.as_deref() == Some("pro")
                                     && !is_priority_project(project));
                             if owasp_entitled {
-                                failures.add("project", &project.id);
+                                failures.add("project", &project.id, Some(&project.name));
                                 failing_count = failing_count.saturating_add(1);
                                 prioritized_items.push((
                                     0,
@@ -2911,7 +2919,7 @@ fn eval_waf_enabled(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResult {
                             }
                         }
                         Some(false) => {
-                            failures.add("project", &project.id);
+                            failures.add("project", &project.id, Some(&project.name));
                             failing_count = failing_count.saturating_add(1);
                             prioritized_items.push((
                                 0,
@@ -3411,7 +3419,7 @@ fn eval_preview_deployment_protection(
                         .to_owned(),
                 )
             } else {
-                failures.add("project", &project.id);
+                failures.add("project", &project.id, Some(&project.name));
                 (
                     0,
                     format!("Unprotected preview: {}", project.name),
@@ -3520,7 +3528,7 @@ fn eval_git_fork_protection(ctx: &EvalContext<'_>, inputs: &Inputs) -> CheckResu
                 ));
             }
             Some(false) => {
-                failures.add("project", &project.id);
+                failures.add("project", &project.id, Some(&project.name));
                 disabled_count = disabled_count.saturating_add(1);
                 prioritized_items.push((
                     0,
@@ -3829,7 +3837,7 @@ fn eval_tls_certificates_valid(
             .max_by_key(|cert| cert.expires_at);
         match covering {
             None => {
-                failures.add("domain", domain);
+                failures.add("domain", domain, None);
                 missing_domains = missing_domains.saturating_add(1);
                 prioritized_items.push((
                     0,
@@ -3847,7 +3855,7 @@ fn eval_tls_certificates_valid(
                 let days_left = (cert.expires_at - now).num_days();
                 let ok = cert.expires_at > threshold;
                 if !ok {
-                    failures.add("certificate", &cert.id);
+                    failures.add("certificate", &cert.id, Some(domain));
                     expiring_or_expired = expiring_or_expired.saturating_add(1);
                 }
                 let (priority, label) = if cert.expires_at <= now {
@@ -3889,7 +3897,7 @@ fn eval_tls_certificates_valid(
         let days_left = (cert.expires_at - now).num_days();
         let ok = cert.expires_at > threshold;
         if !ok {
-            failures.add("certificate", &cert.id);
+            failures.add("certificate", &cert.id, Some(cn));
             expiring_or_expired = expiring_or_expired.saturating_add(1);
         }
         let (priority, label) = if cert.expires_at <= now {
@@ -4503,7 +4511,7 @@ fn eval_env_no_readable_secrets_with(
                     exempt_count = exempt_count.saturating_add(1);
                     continue;
                 }
-                failures.project_env(&project_read.project_id, env);
+                failures.project_env(&project_read.project_id, &project_read.project_name, env);
                 let obs_key = unique_env_obs_key(&prefix, env, &mut used_keys);
                 flagged_items.push(ctx.observation(
                     obs_key,
@@ -4531,7 +4539,11 @@ fn eval_env_no_readable_secrets_with(
                 exempt_count = exempt_count.saturating_add(1);
                 continue;
             }
-            failures.add("shared-env", env.id.as_deref().unwrap_or_default());
+            failures.add(
+                "shared-env",
+                env.id.as_deref().unwrap_or_default(),
+                Some(&env.key),
+            );
             let obs_key = unique_env_obs_key("env-shared", env, &mut used_keys);
             flagged_items.push(ctx.observation(
                 obs_key,
@@ -4803,7 +4815,7 @@ fn eval_production_secrets_separated(
                     exempt_count = exempt_count.saturating_add(1);
                     continue;
                 }
-                failures.project_env(&project_read.project_id, env);
+                failures.project_env(&project_read.project_id, &project_read.project_name, env);
                 let obs_key = unique_env_obs_key(&prefix, env, &mut used_keys);
                 shared_secret_items.push(ctx.observation(
                     obs_key,
@@ -4832,7 +4844,11 @@ fn eval_production_secrets_separated(
                 exempt_count = exempt_count.saturating_add(1);
                 continue;
             }
-            failures.add("shared-env", env.id.as_deref().unwrap_or_default());
+            failures.add(
+                "shared-env",
+                env.id.as_deref().unwrap_or_default(),
+                Some(&env.key),
+            );
             let obs_key = unique_env_obs_key("split-shared", env, &mut used_keys);
             shared_secret_items.push(ctx.observation(
                 obs_key,

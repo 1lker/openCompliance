@@ -338,6 +338,7 @@ export function ManualEvidenceDrawer({
       <FormSection title={t("providers.bitbucket.check")} description={t("providers.bitbucket.recordsSettingsPageEvidenceForAnAdminOnly")}>
       <Selector
         label={t("providers.bitbucket.check")}
+        isLabelHidden
         value={ruleId}
         isDisabled={busy}
         options={MANUAL_RULES.map((rule) => ({

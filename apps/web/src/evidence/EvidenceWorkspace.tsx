@@ -15,6 +15,7 @@ import { usePageGroups } from "../ui/layout/GroupedRegister";
 import { CheckFilters, CheckTable, useCheckSearch } from "./CheckTable";
 import { EMPTY_EVIDENCE_FILTERS, evidencePageSearch, openCheckSearch, type EvidenceFilters } from "./route";
 import { useCheckDetailData } from "./useCheckDetailData";
+import { testTitle } from "../i18n/testTitles";
 
 function focusCompactDetail(target: HTMLElement | null) {
   if (window.matchMedia(COMPACT_MEDIA_QUERY).matches) target?.focus();
@@ -108,7 +109,7 @@ export default function EvidenceWorkspace({
   // opens a check in the standard side peek instead (`?peek=`), like every other list (Linear's peek).
   const isFullRecord = Boolean(fullRecordId || check || openingId || detailFailed || missingCheckId);
   const search = useCheckSearch({ cursor, filters, active: !isFullRecord, onFiltersChange });
-  useRecordTitle(missingCheckId ? t("evidence.checkNotFound") : openDetail ? check?.title : undefined);
+  useRecordTitle(missingCheckId ? t("evidence.checkNotFound") : openDetail && check ? testTitle(check.title) : undefined);
 
   const detailData = useCheckDetailData({
     check,

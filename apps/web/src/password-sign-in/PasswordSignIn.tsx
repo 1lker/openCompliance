@@ -3,12 +3,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../shared/apiError";
-import { Actions, ContentStack, Region, TightStack } from "../ui/layout";
+import { takeFilledFields } from "../shared/filledFields";
+import { focusFirstInvalidNextFrame } from "../shared/formFocus";
+import { useMissingInput, type MissingInput } from "../ui/forms/useMissingInput";
+import { Actions, ContentStack, Region } from "../ui/layout";
 import { Notice } from "../ui/states";
-import { SignInBlocked } from "../workspace-session/SignInBlocked";
 import { signInErrorNotice, type SignInErrorNotice } from "../workspace-session/signInError";
 import { PasskeyDismissed, signInWithPasskey } from "./passkeys";
 import { finishPasswordSignIn, requestPasswordReset, signInWithPassword } from "./transport";
@@ -19,10 +21,11 @@ type Step = "password" | "code" | "recovery" | "forgot" | "sent";
  * A wrong password, code or email reads the same from the server; the text names what was just typed. Any other
  * refusal (a company that signs in another way, an access that ended) is not about what was typed, and says so.
  */
-function failureNotice(failure: unknown, wrong: string, refused: string): SignInErrorNotice {
+function failureNotice(failure: unknown, wrong: string, refused: string, unreadable: string): SignInErrorNotice {
   if (failure instanceof ApiError && failure.status === 401) {
     return { kind: "error", title: failure.code === "credentials_invalid" ? wrong : refused };
   }
+  if (failure instanceof ApiError && failure.code === "authenticator_unreadable") return { kind: "error", title: unreadable };
   return signInErrorNotice(failure);
 }
 
@@ -57,12 +60,18 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   const [code, setCode] = useState("");
   const [error, setError] = useState<SignInErrorNotice | null>(null);
   const [busy, setBusy] = useState(false);
+  // A sent form starts again: what the refusal emptied is not also named as missing.
+  const [attempt, setAttempt] = useState(0);
   // The device's own prompt is open, or its answer is on the way.
   const [askingDevice, setAskingDevice] = useState(false);
   // Coming back from the second step, the form takes the focus the pressed button had.
   const [returned, setReturned] = useState(takesFocus);
   const submitting = useRef(false);
-  const blockedId = useId();
+  const missingEmail: MissingInput<"email" | "password" | "code"> | null = email.trim() ? null : ["email", t("signIn.resetBlocked")];
+  const missing = step === "password" ? missingEmail ?? (password ? null : ["password", t("signIn.passwordBlocked")] as const)
+    : step === "forgot" ? missingEmail
+      : step !== "sent" && !code.trim() ? ["code", t("signIn.codeBlocked")] as const : null;
+  const { showMissing, missingStatus } = useMissingInput(missing, `${step}:${attempt}`);
   const throttled = error?.kind === "throttled";
   // Once the link is asked for, the form is gone; the one button left takes the focus it had.
   const sentAction = useRef<HTMLButtonElement>(null);
@@ -73,12 +82,13 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   async function run(work: () => Promise<void>, wrong: string, refused = t("signIn.passwordRefused"), failed?: string) {
     if (submitting.current) return;
     submitting.current = true;
+    setAttempt((previous) => previous + 1);
     setBusy(true);
     setError(null);
     try {
       await work();
     } catch (failure) {
-      const notice = failureNotice(failure, wrong, refused);
+      const notice = failureNotice(failure, wrong, refused, t("signIn.authenticatorUnreadable"));
       setError(failed && notice.kind === "error" ? { kind: "error", title: failed } : notice);
     } finally {
       submitting.current = false;
@@ -86,8 +96,18 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
     }
   }
 
-  function submitPassword(event: FormEvent<HTMLFormElement>) {
+  /** Names the field that is still empty instead of sending the form. */
+  function stopsAtMissing(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!showMissing) return false;
+    setError(null);
+    showMissing();
+    focusFirstInvalidNextFrame(event.currentTarget);
+    return true;
+  }
+
+  function submitPassword(event: FormEvent<HTMLFormElement>) {
+    if (stopsAtMissing(event)) return;
     void run(async () => {
       try {
         await signInWithPassword({ email: email.trim(), password });
@@ -116,7 +136,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   }
 
   function submitCode(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+    if (stopsAtMissing(event)) return;
     const typed = code.trim();
     void run(async () => {
       try {
@@ -129,7 +149,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   }
 
   function submitForgot(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+    if (stopsAtMissing(event)) return;
     const failed = t("signIn.resetFailed");
     void run(async () => {
       await requestPasswordReset({ email: email.trim() });
@@ -157,10 +177,9 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   const primary = secondary ? "secondary" : "primary";
 
   if (step === "password") {
-    const blocked = (!email.trim() || !password) && !busy && !throttled;
     return (
       <Region title={t("signIn.withPassword")} level={headingLevel}>
-        <form onSubmit={submitPassword}>
+        <form onSubmitCapture={(event) => takeFilledFields(event, { email: setEmail, password: setPassword })} onSubmit={submitPassword}>
           <ContentStack>
             <FormLayout defaultOptionality="required">
               <TextInput
@@ -172,6 +191,7 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
                 hasAutoFocus={returned && !email}
                 isRequired
                 isDisabled={busy}
+                status={missingStatus("email")}
                 value={email}
                 onChange={setEmail}
               />
@@ -183,26 +203,24 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
                 hasAutoFocus={returned && Boolean(email)}
                 isRequired
                 isDisabled={busy}
+                status={missingStatus("password")}
                 value={password}
                 onChange={setPassword}
               />
             </FormLayout>
             {notice}
-            <TightStack>
-              {blocked && <SignInBlocked id={blockedId}>{t("signIn.passwordBlocked")}</SignInBlocked>}
-              <Actions>
-                <Button type="submit" variant={primary} label={t("signIn.continue")} isLoading={busy && !askingDevice}
-                  isDisabled={!email.trim() || !password || askingDevice} aria-describedby={blocked ? blockedId : undefined} />
-                {passkey && (
-                  <Button variant="secondary" label={t("signIn.usePasskey")} isLoading={askingDevice}
-                    isDisabled={busy && !askingDevice} onClick={submitPasskey} />
-                )}
-                <Button variant="secondary" label={t("signIn.useLink")} isDisabled={busy} onClick={onUseLink} />
-                {reset && (
-                  <Button variant="ghost" label={t("signIn.forgotPassword")} isDisabled={busy} onClick={() => show("forgot")} />
-                )}
-              </Actions>
-            </TightStack>
+            <Actions>
+              <Button type="submit" variant={primary} label={t("signIn.continue")} isLoading={busy && !askingDevice}
+                isDisabled={askingDevice} />
+              {passkey && (
+                <Button variant="secondary" label={t("signIn.usePasskey")} isLoading={askingDevice}
+                  isDisabled={busy && !askingDevice} onClick={submitPasskey} />
+              )}
+              <Button variant="secondary" label={t("signIn.useLink")} isDisabled={busy} onClick={onUseLink} />
+              {reset && (
+                <Button variant="ghost" label={t("signIn.forgotPassword")} isDisabled={busy} onClick={() => show("forgot")} />
+              )}
+            </Actions>
           </ContentStack>
         </form>
       </Region>
@@ -223,10 +241,9 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   }
 
   if (step === "forgot") {
-    const blocked = !email.trim() && !busy && !throttled;
     return (
       <Region title={t("signIn.resetTitle")} level={headingLevel}>
-        <form onSubmit={submitForgot}>
+        <form onSubmitCapture={(event) => takeFilledFields(event, { email: setEmail })} onSubmit={submitForgot}>
           <ContentStack>
             <Text as="p" color="secondary">{t("signIn.resetHelp")}</Text>
             <FormLayout defaultOptionality="required">
@@ -239,19 +256,16 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
                 hasAutoFocus
                 isRequired
                 isDisabled={busy}
+                status={missingStatus("email")}
                 value={email}
                 onChange={setEmail}
               />
             </FormLayout>
             {notice}
-            <TightStack>
-              {blocked && <SignInBlocked id={blockedId}>{t("signIn.resetBlocked")}</SignInBlocked>}
-              <Actions>
-                <Button type="submit" variant={primary} label={t("signIn.sendResetLink")} isLoading={busy}
-                  isDisabled={!email.trim()} aria-describedby={blocked ? blockedId : undefined} />
-                <BackLink label={t("signIn.backToSignIn")} isDisabled={busy} onClick={() => show("password")} />
-              </Actions>
-            </TightStack>
+            <Actions>
+              <Button type="submit" variant={primary} label={t("signIn.sendResetLink")} isLoading={busy} />
+              <BackLink label={t("signIn.backToSignIn")} isDisabled={busy} onClick={() => show("password")} />
+            </Actions>
           </ContentStack>
         </form>
       </Region>
@@ -259,10 +273,9 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
   }
 
   const recovery = step === "recovery";
-  const blocked = !code.trim() && !busy && !throttled;
   return (
     <Region title={t(recovery ? "signIn.recoveryStep" : "signIn.codeStep")} level={headingLevel}>
-      <form onSubmit={submitCode}>
+      <form onSubmitCapture={(event) => takeFilledFields(event, { [recovery ? "recovery-code" : "one-time-code"]: setCode })} onSubmit={submitCode}>
         <ContentStack>
           <Text as="p" color="secondary">{t(recovery ? "signIn.recoveryHelp" : "signIn.codeHelp")}</Text>
           <FormLayout defaultOptionality="required">
@@ -276,21 +289,18 @@ export function PasswordSignIn({ headingLevel, onSuccess, onUseLink, secondary, 
               hasAutoFocus
               isRequired
               isDisabled={busy}
+              status={missingStatus("code")}
               value={code}
               onChange={setCode}
             />
           </FormLayout>
           {notice}
-          <TightStack>
-            {blocked && <SignInBlocked id={blockedId}>{t("signIn.codeBlocked")}</SignInBlocked>}
-            <Actions>
-              <Button type="submit" variant={primary} label={t("signIn.submit")} isLoading={busy} isDisabled={!code.trim()}
-                aria-describedby={blocked ? blockedId : undefined} />
-              <Button variant="secondary" label={t(recovery ? "signIn.useAppCode" : "signIn.useRecoveryCode")}
-                isDisabled={busy} onClick={() => show(recovery ? "code" : "recovery")} />
-              <BackLink label={t("signIn.startAgain")} isDisabled={busy} onClick={() => show("password")} />
-            </Actions>
-          </TightStack>
+          <Actions>
+            <Button type="submit" variant={primary} label={t("signIn.submit")} isLoading={busy} />
+            <Button variant="secondary" label={t(recovery ? "signIn.useAppCode" : "signIn.useRecoveryCode")}
+              isDisabled={busy} onClick={() => show(recovery ? "code" : "recovery")} />
+            <BackLink label={t("signIn.startAgain")} isDisabled={busy} onClick={() => show("password")} />
+          </Actions>
         </ContentStack>
       </form>
     </Region>

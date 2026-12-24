@@ -1,4 +1,5 @@
 import { i18n } from "../i18n";
+import { testTitle } from "../i18n/testTitles";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { formatCount } from "../ui/format";
 import type { TestTicket, TicketDraft, TicketProvider } from "./transport";
@@ -71,7 +72,7 @@ export function draftedTicket(draft: TicketDraft, testUrl: string) {
   const room = TICKET_DESCRIPTION_MAX - [...before, ...after].length;
   const failing = { counted: failingText(draft, false, room), named: failingText(draft, true, room) };
   return {
-    title: clipped(ticketText("tickets.body.title", { test: draft.title }), TICKET_TITLE_MAX),
+    title: clipped(ticketText("tickets.body.title", { test: testTitle(draft.title) }), TICKET_TITLE_MAX),
     description: clipped([before, failing.counted, "", after].join("\n"), TICKET_DESCRIPTION_MAX),
     failing,
   };

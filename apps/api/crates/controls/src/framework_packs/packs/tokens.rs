@@ -74,7 +74,12 @@ pub async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let (mut packs, next_before) = page(&mut tx, &token.creator, before).await?;
     packs.retain(|p| !p.superseded);
-    let judged = judge_active(&mut tx, &token.creator, &packs, window.map(|w| w.0)).await?;
+    // The guard resolves the workspace's window for member routes only.
+    let window =
+        open_compliance_core::due_soon::window(&mut tx, &token.workspace_id, window.map(|w| w.0))
+            .await
+            .map_err(open_compliance_core::errors::database_unavailable)?;
+    let judged = judge_active(&mut tx, &token.creator, &packs, window).await?;
     let mut groups: Vec<TokenFramework> = Vec::new();
     let mut seen = HashMap::<String, HashSet<i64>>::new();
     for pack in packs {

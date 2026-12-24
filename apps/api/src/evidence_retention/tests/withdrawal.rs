@@ -3,7 +3,6 @@ use super::*;
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn ac7_per_record_auditor_withdrawal_blocks_reviewer_and_preserves_handoff_history() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -424,7 +423,6 @@ async fn ac7_per_record_auditor_withdrawal_blocks_reviewer_and_preserves_handoff
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p1_1_reviewer_metadata_and_withdrawn_report_feedback_guards() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();
@@ -961,7 +959,6 @@ async fn challenger_p1_1_reviewer_metadata_and_withdrawn_report_feedback_guards(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn challenger_p1_2_restricted_redacted_then_withdrawn_doc_verifies_offline() {
-    let _job_guard = job_run_once_turn(false).await;
     let pool = test_pool().await;
     let (_dir, _store, app) = build_signed_app(pool.clone());
     let workspace = access::random_token().unwrap();

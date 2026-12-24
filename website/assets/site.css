@@ -44,7 +44,7 @@ code, pre { font-family: var(--mono); }
 .menu-panel a { padding: 10px 12px; border-radius: 8px; text-decoration: none; color: var(--ink); font-size: 15px; }
 .menu-panel a:hover { background: var(--surface); }
 @media (max-width: 900px) { .nav, .get-started { display: none; } .menu { display: block; } }
-@media (max-width: 440px) { .github-btn span:not(.stars) { display: none; } }
+@media (max-width: 440px) { .github-btn span:not(.stars) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
 /* Landing page. Every section heading has one size; space separates the sections. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

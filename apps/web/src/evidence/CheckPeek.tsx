@@ -1,4 +1,5 @@
 import { evidenceText } from "./messages";
+import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -12,6 +13,7 @@ import { useConnectorRemediation, type Assignment } from "../connector-remediati
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { PeekBand, PeekDetails } from "../ui/overlay/ResultCard";
+import { failureFix } from "../test-catalog/PeekGuidance";
 import { ResultPeek, summarySentence } from "../test-catalog/ResultPeek";
 import { DateText } from "../ui/DateText";
 import { ContentStack, Facts, PageFailure } from "../ui/layout";
@@ -89,13 +91,14 @@ export default function CheckPeek({
     || (query.isError && (query.error instanceof CheckScopeError || isAuthError(query.error)));
   const failed = query.isError && !unavailable;
   const check = !unavailable ? query.data : undefined;
+  const fix = failureFix(check?.howToFix);
   const loadFailed = failed && !check;
   const refreshFailed = failed && Boolean(check);
   const loading = query.isPending && !check;
 
-  const title = check?.title
-    ?? fallbackTitle
-    ?? (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
+  const recorded = check?.title ?? fallbackTitle;
+  const title = recorded !== undefined ? testTitle(recorded)
+    : (loading ? t("evidence.loadingCheck") : loadFailed ? t("evidence.couldNotLoadCheck") : t("evidence.check"));
   // A summary that already names the subject (Google Workspace's) is not followed by the same name under the title.
   const subtitle = omitRowFacts ? undefined : check
     ? (!check.selfReported && namesSubject(check.description, check.repository)
@@ -165,7 +168,7 @@ export default function CheckPeek({
         title={title}
         mark={provider ? { kind: "connector", id: provider } : undefined}
         subtitle={provider ? providerDisplay[provider].label : subtitle}
-        status={check ? <CheckResultBadge result={check.status} /> : undefined}
+        status={check && !omitRowFacts ? <CheckResultBadge result={check.status} /> : undefined}
         isOpen={!assignOpen}
         wholeTimes
         onClose={onClose}
@@ -196,6 +199,7 @@ export default function CheckPeek({
       ) : (
         <>
           {omitRowFacts && <ResultPeek access={access} result={check.status} check={check} openHref={openHref} hasPrimaryAction={canAssignNow} />}
+          {fix && <PeekBand title={t("security-operations:tests.peekHowToFix")}><WrittenText>{fix}</WrittenText></PeekBand>}
           <ContentStack>
             {refreshFailed && (
               <PageFailure

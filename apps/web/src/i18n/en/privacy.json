@@ -1,5 +1,7 @@
 {
   "assessment": {
+    "riskRequired": "Add at least one risk before approval.",
+    "approveAloneRequired": "Confirm this to approve the assessment.",
     "draft": "Draft",
     "in_review": "In review",
     "approved": "Approved",
@@ -17,7 +19,6 @@
     "proposedApprover": "Proposed approver",
     "stale": "The source record changed. Reopen the latest version before saving.",
     "screenFirst": "The primary activity needs a screening that calls for a DPIA before sign-off.",
-    "required": "Complete the required fields and each risk. Approval also needs a risk assessment, an approver and review dates.",
     "denied": "You don’t have access to these assessments",
     "missing": "Assessment not found",
     "empty_dpia": "No data protection impact assessments yet",
@@ -54,7 +55,7 @@
     "supplementary": "Supplementary measures",
     "technical": "Technical measures",
     "contractual": "Contractual measures",
-    "organisational": "Organisational measures",
+    "organisational": "Organizational measures",
     "measures": "Safeguards in place",
     "conclusion": "Transfer conclusion",
     "processing": "Purpose and justification",
@@ -228,11 +229,13 @@
     "error": "Couldn’t load the cookie settings.",
     "saveError": "Couldn’t publish the banner. Check your entries and try again.",
     "conflict": "Someone published a newer version. Refresh before editing.",
-    "invalid": "Enter an HTTPS origin, choose at least one optional category and complete one or more languages.",
+    "originInvalid": "Enter the exact HTTPS address, such as https://example.com.",
+    "categoryRequired": "Turn on at least one optional category.",
+    "languageRequired": "Turn on at least one language.",
     "republish": "Publishing a new version asks returning visitors to choose again."
   },
   "gdpr": {
-    "overview": "Counts from your own records. It organises evidence and does not decide whether you comply with the law.",
+    "overview": "Counts from your own records. It organizes evidence and does not decide whether you comply with the law.",
     "empty": "Nothing recorded",
     "requirements": "Requirements",
     "requirementsMet": "Requirements met",
@@ -614,6 +617,7 @@
       "completed": "DPIA completed"
     },
     "assessmentHint": "Record the impact assessment, linked risks, mitigating measures, DPO advice, and approval decision.",
+    "noDpiaYet": "No DPIA recorded yet",
     "loadingEvents": "Loading activity",
     "eventsFailed": "Some activity events could not be loaded.",
     "loadingOlderEvents": "Loading older activity",
@@ -1684,6 +1688,8 @@
     "ratingSaved": "Rating saved",
     "saveRatingFailed": "The rating could not be saved. Try again.",
     "added": "Risk added to the register",
+    "alreadyAdded": "Rating saved. This threat already has a risk in the register.",
+    "alreadyLinked": "Someone else linked a risk to this threat first. Your risk is in the register too, without a link to the threat.",
     "addFailed": "The risk could not be added. Try again.",
     "saveRating": "Save rating",
     "saveRisk": "Save to risk register",
@@ -2097,7 +2103,7 @@
         },
         "fire-or-flood": {
           "title": "Fire or flood at a facility",
-          "description": "A fire, flood or similar event destroys office or datacentre equipment holding ePHI."
+          "description": "A fire, flood or similar event destroys office or data center equipment holding ePHI."
         },
         "power-loss": {
           "title": "Power or utility outage",
@@ -2327,7 +2333,7 @@
     "invalidAnswer": "Check the question and the answer, then save again.",
     "editAnswer": "Edit answer",
     "questionHint": "Word it the way customers usually ask it. Questions with the same words get this answer suggested.",
-    "fileUnreadable": "Upload a CSV file, an Excel workbook (.xlsx) or a PDF form (.pdf).",
+    "fileUnreadable": "Upload a CSV file, an Excel workbook (.xlsx), a Word document (.docx) or a PDF form (.pdf).",
     "fileEmpty": "No questions were found. Choose the question column of a sheet, or put the questions in a column headed Question.",
     "fileTooLong": "A question or section in this file is too long to keep.",
     "fileTooLarge": "This file is too large to upload.",
@@ -2342,7 +2348,7 @@
     "uploadFailed": "Could not upload the questionnaire. Try again.",
     "upload": "Upload",
     "file": "File",
-    "fileHint": "A CSV file, an Excel workbook (.xlsx) or a PDF form (.pdf). Every sheet with a column headed Question is read, in any language the app offers, and you can change the columns once the file is chosen. In a PDF, every form field that says what it asks is read.",
+    "fileHint": "A CSV file, an Excel workbook (.xlsx), a Word document (.docx) or a PDF form (.pdf). Every sheet or table with a column headed Question is read, in any language the app offers, and you can change the columns once the file is chosen. In a document, questions written as text are read too. In a PDF, every form field that says what it asks is read.",
     "name": "Name",
     "senderHint": "The customer or prospect who asked for it.",
     "dueDate": "Due date (UTC)",
@@ -2465,7 +2471,7 @@
       "accessibility": "Accessibility"
     },
     "fileProblem": {
-      "not_excel": "Can't be filled in: it is neither an Excel workbook (.xlsx) nor a PDF form.",
+      "not_excel": "Can't be filled in: it is not an Excel workbook (.xlsx), a Word document (.docx) or a PDF form.",
       "unsafe": "Can't be filled in: it has macros or scripts, a digital signature, links to other files or parts that can't be checked.",
       "no_answer_cells": "Can't be filled in: no answer column was chosen, or the file has no place that can take the answers.",
       "no_storage": "Can't be filled in: this installation stores no files."
@@ -2483,8 +2489,16 @@
     "chooseChoice": "Choose an option",
     "choiceRequired": "Choose an option before approving.",
     "replacesText": "The approved answer replaces this text in cell {{cell}}",
+    "replacesDocumentText": "The approved answer replaces this text in the document",
     "choiceOnly": "The file takes only the choice",
     "choiceOnlyHint": "It has no place for your text. The text stays here and in the CSV.",
+    "goesIntoTable": "Goes into “{{table}}”, row {{row}}",
+    "textIntoComment": "The text goes into “{{comment}}”.",
+    "goesBelow": "Goes below the question",
+    "goesBelowUnder": "Goes below the question, under “{{heading}}”",
+    "tableNumber": "Table {{number}}",
+    "writtenQuestions": "Questions in the text",
+    "readPart": "Read these questions",
     "goesInto": "Goes into {{sheet}}, cell {{cell}}",
     "goesIntoBoth": "Goes into {{sheet}}: the choice in {{cell}}, the text in {{comment}}",
     "filePdfNoFields": "This PDF has no form fields that say what they ask. Upload a PDF with form fields, an Excel workbook or a CSV file.",

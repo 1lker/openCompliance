@@ -49,6 +49,7 @@ import { isFailure, useEmailDomains } from "./useEmailDomains";
 import { setupGuide } from "../connector-coverage/display";
 import { SetupGuideLinks } from "../ui/GuideLinks";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
+import { testTitle } from "../i18n/testTitles";
 
 export const ADD_DOMAIN_BUTTON_ID = "add-email-domain";
 
@@ -173,7 +174,7 @@ function domainTestRows(
       : undefined,
     menu: (
       <MoreMenu
-        label={connectorText("providers.emailDomains.actionsForOn", { v0: result.title, v1: domain })}
+        label={connectorText("providers.emailDomains.actionsForOn", { v0: testTitle(result.title), v1: domain })}
         alignment="end"
         items={[
           { label: connectorText("providers.emailDomains.viewRecords"), onClick: () => onOpen(domain, result) },

@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Icon } from "@astryxdesign/core/Icon";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
@@ -436,7 +435,7 @@ export default function Iso27001IsmsWorkspace({
     </>
   ) : null;
 
-  return withRegisterLocale(
+  return (
     <Page
       type="register"
       title={pageTitle}

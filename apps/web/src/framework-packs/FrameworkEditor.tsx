@@ -14,14 +14,19 @@ import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { FRAMEWORK_EDITION_MAX, ID_MAX, TITLE_MAX, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import type { SavedChange } from "../shared/savedChanges";
+import { withRequestTimeout } from "../shared/timeouts";
 import { starterKeys } from "../starter-controls/queries";
 import { useActionToast } from "../ui/feedback";
 import { Actions } from "../ui/layout";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { choices, controlOptions, editorKey, itemProblems, loadVersion, newVersion, saveVersion, slug,
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { choices, controlOptions, editorKey, itemProblems, loadVersion, newVersion, saveVersion, slug, withParentIds,
   type Document, type Item, type Version } from "./editor";
 import { packHref } from "./pack-display";
+import { parentPositions, type Outline } from "./mergeOutline";
+import { entryTitle, mergeVersion, type MergedVersion } from "./mergeVersion";
 import { packKeys } from "./queries";
 import { EmptyState } from "../ui/states";
 
@@ -34,7 +39,6 @@ type Props = {
 function failureMessage(error: unknown) {
   if (error instanceof ApiError) {
     if (error.code === "framework_id_taken") return translate("thisFrameworkIDIsTakenChooseAnotherID");
-    if (error.code === "stale_revision") return translate("theFrameworkChangedReopenTheEditorToLoad");
     if (error.code === "pack_edition_exists") return translate("thisEditionAlreadyExistsChooseANewEdition");
     if (error.code === "control_retired") return translate("aMappedControlWasRetiredRemoveItBefore");
     if (error.status === 400) return translate("checkTheNamesIDsSectionAssignmentsAndNotes");
@@ -42,6 +46,30 @@ function failureMessage(error: unknown) {
   }
   return translate("couldNotSaveTheFrameworkYourEditsAre");
 }
+
+/** What a colleague left behind while the form was open. `merged` is absent when they discarded the draft. */
+type Newer = { saved: Version; isDraft: boolean; merged?: MergedVersion };
+
+/** The version changed under the open form, so nothing was saved. */
+class VersionChangedError extends Error {
+  constructor(readonly newer: Newer) {
+    super("The framework changed since the editor opened");
+    this.name = "VersionChangedError";
+  }
+}
+
+/** The draft to discard is gone because a colleague published it. */
+class DraftPublishedError extends Error {
+  constructor(readonly edition: string) {
+    super("The draft was published before it was discarded");
+    this.name = "DraftPublishedError";
+  }
+}
+
+const isRefusedWith = (failure: unknown, code: string) => failure instanceof ApiError && failure.code === code;
+const isNotFound = (failure: unknown) => failure instanceof ApiError && failure.status === 404;
+
+type Save = { value: Version; publish: boolean; discard?: boolean; outline?: Outline };
 
 const status = (message?: string) => message ? { type: "error" as const, message } : undefined;
 
@@ -57,9 +85,16 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
   const [edited, setEdited] = useState<Document>();
   // Row positions keep children attached while a section ID is being rewritten.
   const [parents, setParents] = useState<(number | null)[]>([]);
+  // Which entry of `initial` each row came from, so a colleague's newer version can be merged row by row.
+  const [origins, setOrigins] = useState<(number | null)[]>([]);
+  const [changes, setChanges] = useState<readonly SavedChange[]>([]);
+  const [isOutdated, setIsOutdated] = useState(false);
+  /** The form holds a saved draft, not a copy of the published edition. */
+  const [isDraft, setIsDraft] = useState(false);
   const [index, setIndex] = useState(0);
   const [error, setError] = useState("");
-  const [checked, setChecked] = useState(false);
+  /** What the last refused press asked for: a draft needs a name and an ID, publishing needs every field. */
+  const [checked, setChecked] = useState<"draft" | "publish" | null>(null);
   const [blurred, setBlurred] = useState<string[]>([]);
   const catalogue = useQuery({
     queryKey: editorKey(access), queryFn: ({ signal }) => choices(access, signal),
@@ -74,13 +109,48 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
     enabled: Boolean(initial), retry: false, gcTime: 0,
   });
   const save = useMutation({
-    mutationFn: ({ value, publish, discard = false }: { value: Version; publish: boolean; discard?: boolean }) => {
-      const body = JSON.stringify([value, publish, discard]);
-      if (lastRequest.current?.body !== body) lastRequest.current = { body, id: createRequestId() };
-      return saveVersion(access, value, publish, discard, lastRequest.current.id);
+    mutationFn: async ({ value, publish, discard = false, outline }: Save) => {
+      const send = (version: Version) => {
+        const body = JSON.stringify([version, publish, discard]);
+        if (lastRequest.current?.body !== body) lastRequest.current = { body, id: createRequestId() };
+        return saveVersion(access, version, publish, discard, lastRequest.current.id);
+      };
+      try {
+        await send(value);
+      } catch (failure) {
+        if (discard && isNotFound(failure)) {
+          const published = await publishedEdition();
+          if (published !== null && published !== value.baseEdition) throw new DraftPublishedError(published);
+          // A colleague discarded the draft first, which is what this person asked for.
+          return;
+        }
+        const isStale = isRefusedWith(failure, "stale_revision") || (source !== "@new" && isRefusedWith(failure, "framework_id_taken"));
+        if (!isStale || !initial || !outline) throw failure;
+        const newer = await newerVersion(initial, value.document, outline);
+        if (!newer.merged || newer.merged.changes.length > 0) throw new VersionChangedError(newer);
+        // The newer version differs in nothing this form shows, so the save goes out once more on it.
+        await send({ ...newer.saved, document: withParentIds(newer.merged.document, newer.merged.outline.parents) });
+      }
     },
-    onError: (failure) => {
+    onError: (failure, { discard }) => {
+      if (failure instanceof VersionChangedError) {
+        showNewer(failure.newer);
+        return;
+      }
+      if (failure instanceof DraftPublishedError) {
+        setConfirmDiscard(false);
+        setError(t("draftPublishedMeanwhile", { edition: failure.edition }));
+        for (const queryKey of [editorKey(access), editorKey(access, source), packKeys.list(access), packKeys.activation(access)]) {
+          void client.invalidateQueries({ queryKey, exact: true });
+        }
+        return;
+      }
       if (isAuthError(failure)) onAccessChange(failure);
+      if (discard && isRefusedWith(failure, "stale_revision")) {
+        setIsOutdated(true);
+        for (const queryKey of [editorKey(access), editorKey(access, source)]) void client.invalidateQueries({ queryKey, exact: true });
+        return;
+      }
       setError(failureMessage(failure));
     },
     onSuccess: (_, { value, publish, discard }) => {
@@ -98,6 +168,51 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
     },
   });
 
+  /** The edition of this framework that is published now, or `null` when there is none. */
+  async function publishedEdition(): Promise<string | null> {
+    try {
+      return (await loadVersion(access, source, withRequestTimeout())).baseEdition;
+    } catch (failure) {
+      if (isNotFound(failure)) return null;
+      throw failure;
+    }
+  }
+
+  /** Reads what a colleague saved and merges it into the form. */
+  async function newerVersion(opened: Version, document: Document, outline: Outline): Promise<Newer> {
+    const signal = withRequestTimeout();
+    const hasDraft = (await choices(access, signal)).some((choice) => choice.framework === source && choice.draft);
+    try {
+      const saved = await loadVersion(access, source, signal);
+      // Discarding a draft leaves the published edition it started from; the person's own text is all that is left of it.
+      if (isDraft && !hasDraft && saved.baseEdition === opened.baseEdition) {
+        return { saved: { ...saved, document: opened.document }, isDraft: false };
+      }
+      return { saved, isDraft: hasDraft, merged: mergeVersion(t, opened, saved, document, outline) };
+    } catch (failure) {
+      if (!isNotFound(failure)) throw failure;
+      return { saved: { revision: 0, baseEdition: null, document: opened.document }, isDraft: false };
+    }
+  }
+
+  function showNewer({ saved, isDraft: hasDraft, merged }: Newer) {
+    setInitial(saved);
+    setIsDraft(hasDraft);
+    if (!merged) {
+      // The draft is saved nowhere now, so closing the form asks first, also when nothing was typed yet.
+      setEdited((current) => current ?? saved.document);
+      setError(t("draftDiscardedMeanwhile"));
+      return;
+    }
+    setEdited(merged.document);
+    setParents(merged.outline.parents);
+    setOrigins(merged.outline.origins);
+    setChanges(merged.changes);
+    setIndex(merged.firstConflict ?? merged.positions[index] ?? 0);
+    // Rows moved, so a field that was left before has another name now. A new publication asks for another edition.
+    setBlurred(saved.baseEdition !== initial?.baseEdition ? ["edition"] : []);
+  }
+
   const doc = edited ?? initial?.document;
   if (!initial || !doc) {
     const draft = catalogue.data?.find((choice) => choice.framework === source && choice.draft);
@@ -107,8 +222,9 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       const value = version.data;
       return (
         <FormDrawer title={t("discardSharedDraft")} size="wide" stepKey="discard" onClose={onClose}
-          isDirty={false} isSubmitting={save.isPending} submitLabel={t("discardDraft")} error={error || undefined}
-          onBack={() => { setConfirmDiscard(false); setError(""); }}
+          isDirty={false} isSubmitting={save.isPending} isSubmitDisabled={isOutdated} submitLabel={t("discardDraft")}
+          error={isOutdated ? t("shell-home:savedChanges.decideAgain") : error || undefined}
+          onBack={() => { setConfirmDiscard(false); setIsOutdated(false); setError(""); }}
           onSubmit={() => save.mutate({ value, publish: false, discard: true })}>
           <Text>{t("discardForEveryone", { name: draft.name })}</Text>
         </FormDrawer>
@@ -120,15 +236,17 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
         isSubmitDisabled={loading || Boolean(failed) || (source !== "@new" && !version.data)}
         secondaryActions={draft && version.data && !loading && !failed
           ? <Button label={t("discardDraft")} variant="secondary" onClick={() => setConfirmDiscard(true)} /> : undefined}
-        error={failed ? t("couldNotLoadCustomFrameworks") : undefined}
+        error={failed ? t("couldNotLoadCustomFrameworks") : error || undefined}
         onSubmit={() => {
           const selected = source === "@new" ? newVersion() : version.data;
           if (!selected) return;
-          const positions = new Map(selected.document.items.map((item, i) => [item.identifier, i]));
-          setParents(selected.document.items.map((item) => item.parent === null ? null : positions.get(item.parent) ?? null));
+          setParents(parentPositions(selected.document.items));
+          setOrigins(selected.document.items.map((_, i) => i));
+          setIsDraft(Boolean(draft));
+          setError("");
           setInitial(selected);
         }}>
-        <Selector label={t("framework")} labelTooltip={t("createAFrameworkResumeASharedDraftOr")} value={source} onChange={(value) => setSource(value ?? "@new")}
+        <Selector label={t("framework")} labelTooltip={t("createAFrameworkResumeASharedDraftOr")} value={source} onChange={(value) => { setSource(value ?? "@new"); setError(""); }}
           options={[{ value: "@new", label: t("createCustomFramework") }, ...(catalogue.data ?? []).map((choice) => ({
             value: choice.framework, label: t(choice.draft ? "resumeDraft" : "newVersion", { name: choice.name }),
           }))]} hasSearch />
@@ -153,9 +271,9 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
     sourceNote: doc.sourceNote.trim() && doc.sourceNote.length <= TEXT_MAX ? undefined : t("enterASourceNoteOfUpTo1", { value: TEXT_MAX }),
     licenceNote: doc.licenceNote.trim() && doc.licenceNote.length <= TEXT_MAX ? undefined : t("enterALicenceNoteOfUpTo1", { value: TEXT_MAX }),
   };
-  function check(field: string, problem?: string) {
+  function check(field: string, problem: string | undefined, stopsDraft: boolean) {
     return {
-      status: status(checked || blurred.includes(field) ? problem : undefined),
+      status: status(checked === "publish" || (checked === "draft" && stopsDraft) || blurred.includes(field) ? problem : undefined),
       onBlur: () => setBlurred((current) => current.includes(field) ? current : [...current, field]),
     };
   }
@@ -169,6 +287,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
   };
   const add = (section: boolean) => {
     setParents([...parents, section ? null : item?.section ? index : parentPosition]);
+    setOrigins([...origins, null]);
     setIndex(doc.items.length);
     change({ items: [...doc.items, {
       identifier: "", title: "", description: null, section, controlIds: [], parent: null,
@@ -180,9 +299,9 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
       : doc.items[i]!.identifier.length > ID_MAX || doc.items[i]!.title.length > TITLE_MAX || Boolean(problem.description));
     const oversized = doc.edition.length > FRAMEWORK_EDITION_MAX || doc.sourceNote.length > TEXT_MAX || doc.licenceNote.length > TEXT_MAX;
     if (Object.values(publish ? fields : basic).some(Boolean) || oversized || invalid >= 0) {
-      setChecked(true);
+      setChecked(publish ? "publish" : "draft");
       if (invalid >= 0) setIndex(invalid);
-      setError(t("correctTheHighlightedFields"));
+      setError("");
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       return;
     }
@@ -192,42 +311,42 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
     }
     const invalidParent = parents.find((position) => position !== null && problems[position]?.identifier);
     if (invalidParent != null) {
-      setChecked(true);
+      // Only the parent's ID stops this draft: mark that field, not what publishing asks for.
+      setBlurred((current) => [...current, "id" + invalidParent]);
       setIndex(invalidParent);
       setError(t("giveTheParentAUniqueIDBeforeSaving"));
       return;
     }
-    const items = doc.items.map((row, i) => {
-      const position = parents[i];
-      return { ...row, parent: position == null ? null : doc.items[position]?.identifier ?? null };
-    });
-    save.mutate({ value: { ...initial, document: { ...doc, items } }, publish });
+    setChanges([]);
+    setError("");
+    save.mutate({ value: { ...initial, document: withParentIds(doc, parents) }, publish, outline: { items: doc.items, parents, origins } });
   };
   const options = controls.data ?? [];
   const missing = item?.controlIds.filter((id) => !options.some((option) => option.value === id)) ?? [];
   const hasChildren = parents.includes(index);
   return (
     <FormDrawer title={initial.baseEdition ? t("publishANewVersion") : t("customFramework")} size="wide"
-      stepKey="edit" formRef={form} onBack={!edited ? () => { setInitial(undefined); setIndex(0); setBlurred([]); setChecked(false); setError(""); } : undefined} onClose={onClose} isDirty={Boolean(edited)} error={error || undefined}
+      stepKey="edit" formRef={form} onBack={!edited ? () => { setInitial(undefined); setIndex(0); setBlurred([]); setChecked(null); setError(""); } : undefined} onClose={onClose} isDirty={Boolean(edited)} error={error || undefined}
       isSubmitting={busy && Boolean(save.variables?.publish)} isSecondarySubmitting={busy && !save.variables?.publish}
       secondaryActions={<Button variant="secondary" label={t("saveDraft")} isDisabled={busy}
         isLoading={busy && !save.variables?.publish} onClick={() => submit(false)} />}
       onSubmit={() => submit(true)} submitLabel={t("publishVersion")}>
+      {changes.length > 0 && <SavedChangesNotice changes={changes} />}
       <FormSection title={t("basics")} description={initial.baseEdition ? t("editingACopyOfEdition1PublishingKeeps", { value: initial.baseEdition }) : t("useYourOwnWordsPublishingActivatesThisEdition")}>
         <TextInput label={t("frameworkName")} value={doc.name} isDisabled={busy}
-          {...check("name", fields.name)} onChange={(name) => change({ name })} />
+          {...check("name", fields.name, true)} onChange={(name) => change({ name })} />
         <FieldPair>
           <TextInput label={t("frameworkID")} value={doc.framework} labelTooltip={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy || source !== "@new"}
-            {...check("framework", fields.framework)} onChange={(framework) => change({ framework })} />
+            {...check("framework", fields.framework, true)} onChange={(framework) => change({ framework })} />
           <TextInput label={t("edition")} value={doc.edition} labelTooltip={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy}
-            {...check("edition", fields.edition)} onChange={(edition) => change({ edition })} />
+            {...check("edition", fields.edition, doc.edition.length > FRAMEWORK_EDITION_MAX)} onChange={(edition) => change({ edition })} />
         </FieldPair>
       </FormSection>
       <FormSection title={t("sourceAndLicence")}>
         <TextArea label={t("sourceNote")} value={doc.sourceNote} isDisabled={busy}
-          {...check("sourceNote", fields.sourceNote)} onChange={(sourceNote) => change({ sourceNote })} />
+          {...check("sourceNote", fields.sourceNote, doc.sourceNote.length > TEXT_MAX)} onChange={(sourceNote) => change({ sourceNote })} />
         <TextArea label={t("licenceNote")} value={doc.licenceNote} isDisabled={busy}
-          {...check("licenceNote", fields.licenceNote)} onChange={(licenceNote) => change({ licenceNote })} />
+          {...check("licenceNote", fields.licenceNote, doc.licenceNote.length > TEXT_MAX)} onChange={(licenceNote) => change({ licenceNote })} />
       </FormSection>
       <FormSection title={t("outline")}>
         <Actions>
@@ -237,14 +356,14 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
         {item && <>
           <Selector label={t("sectionsAndRequirements")} hasSearch value={String(index)} isDisabled={busy}
             options={doc.items.map((row, i) => ({ value: String(i),
-              label: t("titleOfEntry", { type: row.section ? t("section") : t("requirement"), id: row.identifier || formatCount(i + 1), title: row.title || t("untitled") }) }))}
+              label: entryTitle(t, row, i) }))}
             onChange={(value) => setIndex(Number(value))} />
           <TextInput label={item.section ? t("sectionID") : t("requirementID")} value={item.identifier} isDisabled={busy}
-            {...check("id" + index, problems[index]?.identifier)} onChange={(identifier) => update({ identifier })} />
+            {...check("id" + index, problems[index]?.identifier, item.identifier.length > ID_MAX)} onChange={(identifier) => update({ identifier })} />
           <TextInput label={t("title")} value={item.title} isDisabled={busy}
-            {...check("title" + index, problems[index]?.title)} onChange={(title) => update({ title })} />
+            {...check("title" + index, problems[index]?.title, item.title.length > TITLE_MAX)} onChange={(title) => update({ title })} />
           <TextArea label={t("description")} value={item.description ?? ""}
-            {...check("description" + index, problems[index]?.description)} isOptional isDisabled={busy}
+            {...check("description" + index, problems[index]?.description, true)} isOptional isDisabled={busy}
             onChange={(description) => update({ description: description || null })} />
           {!item.section && <>
             <Selector label={t("section")} value={parentPosition === null ? null : String(parentPosition)}
@@ -269,6 +388,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
                 const next = position === index ? parentPosition : position;
                 return next !== null && next > index ? next - 1 : next;
               }));
+              setOrigins(origins.filter((_, i) => i !== index));
               change({ items: doc.items.filter((_, i) => i !== index) });
               setIndex(Math.max(0, index - 1));
             }} />

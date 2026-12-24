@@ -226,7 +226,7 @@ pub const CATALOG_INCIDENT_TIMINGS: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: INCIDENT_TIMINGS_VERSION,
         checks: "Checks that PagerDuty incidents record valid acknowledgement and resolution timestamps. Reads GET /incidents (time_zone=UTC, include[]=priorities) over the lookback window and GET /incidents/{id}/log_entries?is_overview=true for resolved incidents and acknowledged incidents without inline acknowledgements, verifying timestamps are present and ordered consistently.",
-        passes_when: "The incident listing and required log entry reads completed in full with valid timestamp ordering, and every resolved incident records both acknowledgement and resolution timestamps while every acknowledged incident records an acknowledgement timestamp (0 incidents in a complete listing also passes).",
+        passes_when: "The incident listing and required log entry reads completed in full with valid timestamp ordering, and every resolved incident records both acknowledgement and resolution timestamps while every acknowledged incident records an acknowledgement timestamp (0 incidents in a complete listing also passes). An incident merged into another one in the window is not judged on its own.",
         fails_when: "The incident listing and log entry reads completed in full, and at least one resolved incident is missing an acknowledgement or resolution timestamp, or an acknowledged incident is missing an acknowledgement timestamp.",
         insufficient_when: "Credentials were refused or unreadable, incidents.read was not granted, PagerDuty rate-limited requests beyond the retry budget, the incident listing or log entry fan-out truncated, timed out, or exceeded PagerDuty's 10,000-record ceiling, or PagerDuty returned an unknown status or impossible timestamp ordering (such as resolved_at before acknowledged_at).",
         ..RuleVersion::BASE
@@ -240,7 +240,7 @@ pub const CATALOG_POST_INCIDENT_REVIEWS: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: POST_INCIDENT_REVIEWS_VERSION,
         checks: "Checks that resolved major PagerDuty incidents have completed reviews and closed follow-ups. Reads GET /incidents, GET /incidents/reviews, and GET /incidents/reviews/action_items over the lookback window, verifying every resolved major incident (high urgency by default, or configured major_incident_priorities) has a completed Post-Incident Review and zero incomplete follow-up action items.",
-        passes_when: "Incident, Post-Incident Review, and action-item listings all completed in full with consistent provider data, and every resolved major incident in the window has a completed review with all follow-up action items completed (0 resolved major incidents in complete listings also passes).",
+        passes_when: "Incident, Post-Incident Review, and action-item listings all completed in full with consistent provider data, and every resolved major incident in the window has a completed review with all follow-up action items completed (0 resolved major incidents in complete listings also passes). A major incident merged into another resolved major one in the window needs no review of its own.",
         fails_when: "All listings completed in full and at least one resolved major incident has no Post-Incident Review, has a review that is not completed, or has one or more incomplete follow-up action items.",
         insufficient_when: "Post-Incident Reviews are not included on the connected PagerDuty plan (HTTP 402, error code 2014, or plan-gating 403), credentials were refused or unreadable, incidents.read or incident_reviews.read was not granted, a listing failed, truncated, looped, or timed out, or PagerDuty returned conflicting duplicate reviews, an unrecognized review status, or impossible action-item counts.",
         ..RuleVersion::BASE
@@ -660,6 +660,10 @@ pub struct Incident {
     pub log_acknowledged_at: Option<DateTime<Utc>>,
     /// Latest `resolve_log_entry` timestamp from `GET /incidents/{id}/log_entries?is_overview=true`.
     pub log_resolved_at: Option<DateTime<Utc>>,
+    /// The incident this one was merged into, from `resolve_reason`. PagerDuty resolves a merged
+    /// incident itself and the work goes on in the other one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_into: Option<String>,
 }
 
 /// One PagerDuty Post-Incident Review read from `GET /incidents/reviews`.
@@ -1398,27 +1402,32 @@ fn service_observation(row: &ServiceCoverageRow, observed_at: DateTime<Utc>) -> 
     }
 }
 
-// Use the service or incident the rule judged, never a responder or a mutable title.
+// The service or incident the rule judged, matched by ID and named by its title, never by a responder.
 fn failing_resources<'a>(
     outcome: Outcome,
     coverage: CoverageState,
     kind: &str,
-    ids: impl Iterator<Item = &'a str>,
+    failures: impl Iterator<Item = (&'a str, &'a str)>,
 ) -> Option<Vec<FailingResource>> {
     if outcome != Outcome::Failed || coverage != CoverageState::Complete {
         return None;
     }
-    ids.map(|id| {
-        if id.is_empty()
-            || !id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-        {
-            return None;
-        }
-        Some(FailingResource::new(format!("{kind}/{id}"), id))
-    })
-    .collect()
+    failures
+        .map(|(id, name)| {
+            if id.is_empty()
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            {
+                return None;
+            }
+            Some(FailingResource::named_or_id(
+                format!("{kind}/{id}"),
+                Some(name),
+                id,
+            ))
+        })
+        .collect()
 }
 
 /// Builds the portable [`CheckResult`] for Rule 1 (`pagerduty-service-oncall-coverage`), attaching
@@ -1444,7 +1453,7 @@ pub fn service_coverage_result(
             .services
             .iter()
             .filter(|row| row.status != ServiceCoverageStatus::Covered)
-            .map(|row| row.service_id.as_str()),
+            .map(|row| (row.service_id.as_str(), row.service_name.as_str())),
     );
 
     let summary_detail = if !judged_inputs.complete {
@@ -1616,6 +1625,65 @@ fn dedup_incidents(incidents: &[Incident]) -> Vec<&Incident> {
         }
     }
     unique
+}
+
+/// The resolved incidents that were merged into one of `judged`, which answers for them. One
+/// merged into an incident that is not judged itself stays and is judged on its own.
+fn merged_into_judged(judged: &[&Incident]) -> BTreeSet<String> {
+    let ids: BTreeSet<&str> = judged.iter().map(|incident| incident.id.as_str()).collect();
+    judged
+        .iter()
+        .filter(|incident| incident.status.trim().eq_ignore_ascii_case("resolved"))
+        .filter(|incident| {
+            incident
+                .merged_into
+                .as_deref()
+                .is_some_and(|target| target != incident.id && ids.contains(target))
+        })
+        .map(|incident| incident.id.clone())
+        .collect()
+}
+
+/// The configured priority names of a major incident, normalised; none when the setting is empty.
+fn major_priorities(settings: &Settings) -> Option<Vec<String>> {
+    settings
+        .names(MAJOR_INCIDENT_PRIORITIES.key)
+        .map(|names| normalize_priority_names(&names))
+        .filter(|names| !names.is_empty())
+}
+
+/// The observation that says how many incidents of the window a test left out because one it
+/// judged answers for them; none when there is no such incident. `judges` is the test's own scope.
+fn merged_observation(
+    inputs: &Inputs,
+    window_from: Option<DateTime<Utc>>,
+    judged_ids: &BTreeSet<&str>,
+    judges: impl Fn(&Incident) -> bool,
+) -> Option<Observation> {
+    let count = dedup_incidents(&inputs.incidents)
+        .into_iter()
+        .filter(|incident| {
+            incident.merged_into.is_some()
+                && window_from.is_some_and(|from| incident.created_at >= from)
+                && judges(incident)
+                && !judged_ids.contains(incident.id.as_str())
+        })
+        .count();
+    let detail = match count {
+        0 => return None,
+        1 => "1 more incident was merged into one of those counted above and is not judged on its own."
+            .to_owned(),
+        _ => format!(
+            "{count} more incidents were merged into one of those counted above and are not judged on their own."
+        ),
+    };
+    Some(Observation {
+        key: "incidents-merged".to_owned(),
+        label: "Merged incidents".to_owned(),
+        detail,
+        source: SOURCE.to_owned(),
+        observed_at: inputs.observed_at,
+    })
 }
 
 fn resolve_lookback_window(
@@ -1844,6 +1912,8 @@ pub fn evaluate_incident_timings(
         .into_iter()
         .filter(|incident| incident.created_at >= effective_from)
         .collect();
+    let merged = merged_into_judged(&in_window);
+    in_window.retain(|incident| !merged.contains(&incident.id));
     in_window.sort_by(|a, b| (a.created_at, a.id.as_str()).cmp(&(b.created_at, b.id.as_str())));
 
     let mut rows = Vec::with_capacity(in_window.len());
@@ -2262,7 +2332,7 @@ pub fn incident_timings_result(
             .incidents
             .iter()
             .filter(|row| row.timing_status == IncidentTimingStatus::MissingLifecycleTimestamps)
-            .map(|row| row.incident_id.as_str()),
+            .map(|row| (row.incident_id.as_str(), row.title.as_str())),
     );
 
     let summary_detail = if !judged_inputs.complete {
@@ -2291,6 +2361,20 @@ pub fn incident_timings_result(
         source: SOURCE.to_owned(),
         observed_at: finished_at,
     }];
+
+    if judged_inputs.complete {
+        let judged_ids: BTreeSet<&str> = assessment
+            .incidents
+            .iter()
+            .map(|row| row.incident_id.as_str())
+            .collect();
+        facts.extend(merged_observation(
+            inputs,
+            assessment.window_from,
+            &judged_ids,
+            |_| true,
+        ));
+    }
 
     if !judged_inputs.complete {
         let missing_scopes: BTreeSet<&str> = inputs
@@ -2640,13 +2724,10 @@ pub fn evaluate_post_incident_reviews(
         }
     }
 
-    let normalized_priorities = settings
-        .names(MAJOR_INCIDENT_PRIORITIES.key)
-        .map(|names| normalize_priority_names(&names));
-    let major_priority_set: Option<BTreeSet<&str>> = normalized_priorities
-        .as_deref()
-        .filter(|list| !list.is_empty())
-        .map(|list| list.iter().map(String::as_str).collect());
+    let major_priorities = major_priorities(settings);
+    let major_priority_set: Option<BTreeSet<&str>> = major_priorities
+        .as_ref()
+        .map(|names| names.iter().map(String::as_str).collect());
 
     let mut major_resolved: Vec<&Incident> = dedup_incidents(&inputs.incidents)
         .into_iter()
@@ -2656,6 +2737,8 @@ pub fn evaluate_post_incident_reviews(
                 && is_major_incident(incident, major_priority_set.as_ref())
         })
         .collect();
+    let merged = merged_into_judged(&major_resolved);
+    major_resolved.retain(|incident| !merged.contains(&incident.id));
     major_resolved
         .sort_by(|a, b| (a.created_at, a.id.as_str()).cmp(&(b.created_at, b.id.as_str())));
 
@@ -3031,7 +3114,7 @@ pub fn post_incident_reviews_result(
             .incidents
             .iter()
             .filter(|row| row.status != ReviewCheckStatus::Completed)
-            .map(|row| row.incident_id.as_str()),
+            .map(|row| (row.incident_id.as_str(), row.title.as_str())),
     );
 
     let summary_detail = if !judged_inputs.complete {
@@ -3060,6 +3143,27 @@ pub fn post_incident_reviews_result(
         source: SOURCE.to_owned(),
         observed_at: finished_at,
     }];
+
+    if judged_inputs.complete {
+        let judged_ids: BTreeSet<&str> = assessment
+            .incidents
+            .iter()
+            .map(|row| row.incident_id.as_str())
+            .collect();
+        let priorities = major_priorities(settings);
+        let priorities = priorities
+            .as_ref()
+            .map(|names| names.iter().map(String::as_str).collect());
+        facts.extend(merged_observation(
+            inputs,
+            assessment.window_from,
+            &judged_ids,
+            |incident| {
+                incident.status.trim().eq_ignore_ascii_case("resolved")
+                    && is_major_incident(incident, priorities.as_ref())
+            },
+        ));
+    }
 
     if !judged_inputs.complete {
         let missing_scopes: BTreeSet<&str> = inputs

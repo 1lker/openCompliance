@@ -9,6 +9,7 @@ use super::{
 };
 use crate::{
     checks::SelfReportedSource,
+    evidence_documents::NamesDocuments,
     people::{NamesPeople, PersonRef},
 };
 
@@ -117,12 +118,29 @@ pub struct RemediationTask {
     history: Vec<RemediationHistoryEntry>,
 }
 
+impl NamesDocuments for RemediationTask {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        let steps = self
+            .history
+            .iter_mut()
+            .filter_map(|entry| entry.fix_document.as_mut());
+        self.fix_document
+            .iter_mut()
+            .chain(steps)
+            .map(|document| &mut document.title)
+            .collect()
+    }
+}
+
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FixDocument {
     id: String,
     version: i32,
-    title: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    title: Option<String>,
     /// The name of the API token the fix document version was uploaded through; absent when a
     /// member uploaded it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

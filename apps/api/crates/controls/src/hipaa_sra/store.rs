@@ -455,7 +455,8 @@ async fn rating(
         .ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))
 }
 
-/// Links an applicable threat to a risk of the same workspace's register, which it only reads.
+/// Links an applicable threat to a risk of the same workspace's register, which it only reads. A threat that
+/// already has another risk keeps it, so the second of two people who add it at once cannot replace the first's.
 pub(super) async fn link(
     db: &mut PgConnection,
     member: &Member,
@@ -482,7 +483,7 @@ pub(super) async fn link(
     let linked: Option<String> = sqlx::query_scalar(
         "UPDATE hipaa_sra_threat_ratings SET risk_id = $5
          WHERE workspace_id = $1 AND assessment_id = $2 AND version = $3 AND threat_key = $4
-           AND applicable
+           AND applicable AND (risk_id IS NULL OR risk_id = $5)
          RETURNING threat_key",
     )
     .bind(&member.workspace_id)
@@ -494,7 +495,15 @@ pub(super) async fn link(
     .await
     .map_err(database_input)?;
     if linked.is_none() {
-        return Err(conflict(ErrorCode::ThreatNotApplicable));
+        let applicable = ratings(db, member, id, version, Some(threat))
+            .await?
+            .pop()
+            .is_some_and(|rating| rating.applicable);
+        return Err(conflict(if applicable {
+            ErrorCode::ThreatAlreadyLinked
+        } else {
+            ErrorCode::ThreatNotApplicable
+        }));
     }
     record(db, member, RISK_LINKED, id).await?;
     rating(db, member, id, version, threat).await

@@ -326,7 +326,7 @@ async fn antimalware_policy_non_compliant_unassigned_and_missing_policy_cases() 
         let failed = check.failing_resources();
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].id, format!("device/{DEV_WIN_OK}"));
-        assert_eq!(failed[0].name, DEV_WIN_OK);
+        assert_eq!(failed[0].name, "LAPTOP-WIN-01");
     }
 
     let mut inputs = res.receipt.inputs.clone();

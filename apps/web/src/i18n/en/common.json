@@ -6,6 +6,10 @@
     "formerMember": "Former member",
     "inProgress": "In progress"
   },
+  "field": {
+    "changeToSave": "Make a change to save.",
+    "fillIn": "Fill in “{{name}}”."
+  },
   "change": {
     "notConfirmed": "Not confirmed. Try again."
   },
@@ -19,7 +23,8 @@
   "record": {
     "properties": "Properties",
     "technicalDetails": "Technical details",
-    "sections": "Record sections"
+    "sections": "Record sections",
+    "linkedDocument": "Linked document"
   },
   "timeline": {
     "showFull": "Show full revision",
@@ -451,7 +456,8 @@
       "on_time": "On time",
       "late": "Late",
       "open": "Open",
-      "overdue": "Overdue"
+      "overdue": "Overdue",
+      "nothing_to_check": "Nothing to check"
     },
     "new_hire": {
       "in_progress": "In progress",
@@ -473,7 +479,8 @@
       "on_time": "Removed on time",
       "late": "Removed late",
       "open": "Open",
-      "overdue": "Overdue"
+      "overdue": "Overdue",
+      "nothing_to_check": "Nothing to check"
     },
     "training": {
       "complete": "Complete",

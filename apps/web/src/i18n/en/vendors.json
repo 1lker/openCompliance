@@ -58,13 +58,15 @@
     "schedule": "A renewal date adds a task to the vendor owner’s My work queue.",
     "future": "The signing date cannot be in the future.",
     "reversed": "Renewal cannot precede signing.",
-    "required": "Complete the required fields.",
+    "required": "Complete this field.",
     "save": "Save changes",
     "revision": "{{name}} · Section revision {{number}}",
     "confirm": "Remove “{{name}}”?",
     "removeAgreement": "This removes the agreement and its renewal from {{name}}. The file stays in Evidence documents.",
     "removeRow": "This removes the entry from the vendor record for {{name}}.",
-    "conflict": "The record changed or a file is unavailable. Close this form and check the latest section before trying again.",
+    "gone": "Someone removed or replaced this entry after you opened it. Nothing was saved yet. Save again to add yours as a new entry.",
+    "roleTaken": "Someone else already recorded a person for this role. Choose another role, or close this form and edit that entry.",
+    "fileDeleted": "A file attached to one of these agreements was deleted under retention. Attach another version or remove the file, then save again.",
     "failed": "Could not load this vendor section",
     "loading": "Loading member…",
     "unknown": "Member unavailable"
@@ -660,6 +662,7 @@
     "reviewedEnd": "The last review, on {{date}}, decided to end the relationship.",
     "reviewed": "This vendor was last reviewed on {{date}}.",
     "notReviewed": "This vendor has not been reviewed yet.",
+    "approvedUnreviewed": "This vendor was approved without a recorded review.",
     "ended": "The relationship with this vendor ended on {{date}}.",
     "endedUndated": "The relationship with this vendor has ended.",
     "dataUnknown": "How your data was handled is not recorded.",
@@ -710,6 +713,36 @@
       "email_lost": "SPF or DMARC test no longer passes",
       "security_txt_lost": "security.txt no longer met",
       "security_page_gone": "Security page not found"
+    }
+  },
+  "suggestions": {
+    "tab": "Suggested",
+    "list": "Suggested vendors",
+    "add": "Add",
+    "addName": "Add {{name}}",
+    "dismiss": "Dismiss",
+    "dismissName": "Dismiss {{name}}",
+    "restore": "Restore",
+    "restoreName": "Restore {{name}}",
+    "connected": "Connected",
+    "signInApp": "Listed in {{provider}}",
+    "sendsMail": "Sends email for {{domain}}",
+    "dismissDone": "{{name}} dismissed",
+    "restoreDone": "{{name}} restored",
+    "dismissFailed": "{{name}} could not be dismissed",
+    "restoreFailed": "{{name}} could not be restored",
+    "dismissedCount": "{{number}} dismissed",
+    "dismissedList": "Dismissed vendors",
+    "loading": "Loading suggested vendors",
+    "loadFailed": "Suggested vendors could not be loaded",
+    "empty": "No vendors to suggest",
+    "emptyHint": "Suggestions come from connected services, the services that send email for your domains and the apps your identity provider lists.",
+    "allowGuide": "How to allow it",
+    "unreadDomains": "The SPF record of {{domains}} has not been read yet, so services that send email for it are not suggested.",
+    "appList": {
+      "not_granted": "{{provider}} can suggest more vendors from its list of apps. This needs one more read permission, which nothing else uses.",
+      "failed": "The apps in {{provider}} could not be read in the last run. The next run tries again.",
+      "not_read_yet": "The next {{provider}} run reads its list of apps."
     }
   }
 }

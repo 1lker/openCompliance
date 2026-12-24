@@ -22,6 +22,7 @@ import {
   isValidIsoDate,
 } from "./helpers";
 import { fetchJson } from "./transport";
+import { i18n } from "../i18n";
 
 export const EVIDENCE_CANDIDATE_FILTER_KINDS = [
   "check",
@@ -554,7 +555,7 @@ export async function listEvidenceCandidates(
   const search = params.search?.trim();
   const queryParams: SchemaCandidateQuery = {
     ...(params.limit !== undefined ? { limit: params.limit } : {}),
-    ...(search ? { search } : {}),
+    ...(search ? { search, language: i18n.language } : {}),
     ...(params.kinds && params.kinds.length > 0 ? { kind: [...new Set(params.kinds)].sort().join(",") } : {}),
     ...(params.results && params.results.length > 0 ? { result: [...new Set(params.results)].sort().join(",") } : {}),
     ...(params.cursor

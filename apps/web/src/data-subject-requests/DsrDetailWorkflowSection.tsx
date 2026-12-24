@@ -14,6 +14,9 @@ import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import { type ApiError, isAuthError } from "../shared/apiError";
+import {
+  hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
+} from "../shared/savedChanges";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import {
@@ -29,6 +32,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -37,7 +41,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { meets } from "../workspace-session/capabilities";
-import { dsrErrorKey, updateDataSubjectRequestWorkflow } from "./api";
+import { dsrErrorKey, getDataSubjectRequest, updateDataSubjectRequestWorkflow } from "./api";
 import { DsrArt19Text, DsrSystemExecutionText } from "./DsrStatus";
 import { EmptyState } from "../ui/states";
 import {
@@ -140,13 +144,76 @@ function initialWorkflowDraft(request: DataSubjectRequestDetail): WorkflowDraft 
   };
 }
 
+type WorkflowValues = Record<string, string | boolean>;
+
+/** The draft with each step and each system's fields apart, so that a merge keeps a colleague's change beside ours. */
+function workflowValues({ steps, systems, ...fields }: WorkflowDraft): WorkflowValues {
+  return Object.assign({ ...steps, ...fields }, ...systems.map((system) => ({
+    [`${system.scopeEntryId}.executionStatus`]: system.executionStatus,
+    [`${system.scopeEntryId}.completedOn`]: system.completedOn,
+    [`${system.scopeEntryId}.note`]: system.note,
+  })));
+}
+
+/** `values` as a draft with the systems that `saved` lists. */
+function draftFromValues(values: WorkflowValues, saved: WorkflowDraft): WorkflowDraft {
+  const pick = <T extends object>(fields: T, prefix = ""): T =>
+    Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, values[prefix + key] ?? value])) as T;
+  const { steps, systems, ...fields } = saved;
+  return {
+    ...pick(fields),
+    steps: pick(steps),
+    systems: systems.map((system) => pick(system, `${system.scopeEntryId}.`)),
+  };
+}
+
+/** The fields the form shows, as the notice of a refused save names them. A system's task sets its status. */
+function shownFields(request: DataSubjectRequestDetail): SavedField<WorkflowValues>[] {
+  const text = (value: unknown) => (value ? String(value) : translate("dsr.notSet"));
+  return [
+    ...WORKFLOW_STEP_DEFS.map(({ key, titleKey }): SavedField<WorkflowValues> => ({
+      key, label: translate(titleKey), show: (values) => translate(values[key] ? "dsr.done" : "dsr.pending"),
+    })),
+    {
+      key: "thirdPartyRedacted",
+      label: translate("dsr.thirdPartyRedacted"),
+      show: (values) => translate(values.thirdPartyRedacted ? "dsr.confirmed" : "dsr.unconfirmed"),
+    },
+    ...(request.art19Applicable ? [
+      {
+        key: "art19Status",
+        label: translate("dsr.article19Notice"),
+        show: (values: WorkflowValues) => ART19_STATUS_LABELS[values.art19Status as DsrArt19Status],
+      },
+      {
+        key: "art19NotifiedOn",
+        label: translate("dsr.recipientsNotified"),
+        show: (values: WorkflowValues) => (values.art19NotifiedOn ? <DateText value={String(values.art19NotifiedOn)} /> : text("")),
+      },
+      { key: "art19RecipientsNote", label: translate("dsr.recipientNote"), show: (values: WorkflowValues) => text(values.art19RecipientsNote) },
+    ] : []),
+    ...request.affectedSystems.flatMap(({ scopeEntryId, name, remediationTask }) => {
+      const status = `${scopeEntryId}.executionStatus`;
+      const note = `${scopeEntryId}.note`;
+      return [
+        ...(remediationTask ? [] : [{
+          key: status,
+          label: name,
+          show: (values: WorkflowValues) => SYSTEM_EXECUTION_LABELS[values[status] as DsrSystemExecutionStatus],
+        }]),
+        { key: note, label: translate("dsr.executionNote", { name }), show: (values: WorkflowValues) => text(values[note]) },
+      ];
+    }),
+  ];
+}
+
 /**
  * Multi-field workflow editor hosted in `FormDrawer` (DESIGN.md §1.1 & §1.6) with dirty-close
  * confirmation, clearable Art. 19 fields, and per-system completion tracking.
  */
 function UpdateWorkflowDrawer({
   access,
-  request,
+  request: current,
   onClose,
   onSaved,
   onAccessChange,
@@ -158,7 +225,10 @@ function UpdateWorkflowDrawer({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("privacy");
-  const [opened] = useState<WorkflowDraft>(() => initialWorkflowDraft(request));
+  // The request as the form opened it, not as a background refresh has it: a save must not write over a change unseen.
+  const [request, setRequest] = useState(current);
+  const [savedChanges, setSavedChanges] = useState<SavedChange[]>([]);
+  const [opened, setOpened] = useState<WorkflowDraft>(() => initialWorkflowDraft(request));
   const [steps, setSteps] = useState<DsrWorkflowSteps>(opened.steps);
   const [art19Status, setArt19Status] = useState<DsrArt19Status>(opened.art19Status);
   const [art19NotifiedOn, setArt19NotifiedOn] = useState(opened.art19NotifiedOn);
@@ -173,23 +243,9 @@ function UpdateWorkflowDrawer({
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  const isDirty =
-    steps.intakeDone !== opened.steps.intakeDone
-    || steps.verificationDone !== opened.steps.verificationDone
-    || steps.assessmentDone !== opened.steps.assessmentDone
-    || steps.executionDone !== opened.steps.executionDone
-    || steps.deliveryDone !== opened.steps.deliveryDone
-    || art19Status !== opened.art19Status
-    || art19NotifiedOn !== opened.art19NotifiedOn
-    || art19RecipientsNote !== opened.art19RecipientsNote
-    || thirdPartyRedacted !== opened.thirdPartyRedacted
-    || systems.some((item, index) => {
-      const prior = opened.systems[index];
-      return !prior
-        || item.executionStatus !== prior.executionStatus
-        || item.completedOn !== prior.completedOn
-        || item.note !== prior.note;
-    });
+  const draft: WorkflowDraft = { steps, art19Status, art19NotifiedOn, art19RecipientsNote, thirdPartyRedacted, systems };
+  const openedValues = workflowValues(opened);
+  const isDirty = hasSavedChanges(openedValues, workflowValues(draft), Object.keys(openedValues));
 
   const art19DateError = request.art19Applicable && art19Status === "sent" && art19NotifiedOn !== ""
     ? !asIsoDate(art19NotifiedOn)
@@ -208,8 +264,25 @@ function UpdateWorkflowDrawer({
     setErrorKey("");
   }
 
+  /** Brings the form up to date after a refused save: what the person entered stays, and the changes are named. */
+  function showSavedChanges(saved: DataSubjectRequestDetail) {
+    const next = initialWorkflowDraft(saved);
+    const merged = mergeSavedChanges(openedValues, workflowValues(next), workflowValues(draft), shownFields(saved));
+    const mergedDraft = draftFromValues(merged.draft, next);
+    setRequest(saved);
+    setOpened(next);
+    setSteps(mergedDraft.steps);
+    setArt19Status(mergedDraft.art19Status);
+    setArt19NotifiedOn(mergedDraft.art19NotifiedOn);
+    setArt19RecipientsNote(mergedDraft.art19RecipientsNote);
+    setThirdPartyRedacted(mergedDraft.thirdPartyRedacted);
+    setSystems(mergedDraft.systems);
+    setSavedChanges(merged.changes);
+  }
+
   async function submit() {
     setSubmitted(true);
+    setSavedChanges([]);
     if (busy || art19DateError) return;
     setBusy(true);
     setErrorKey("");
@@ -223,36 +296,53 @@ function UpdateWorkflowDrawer({
           || system.completedOn !== prior.completedOn
           || system.note.trim() !== prior.note.trim();
       });
-      const response = await updateDataSubjectRequestWorkflow(
-        access,
-        request.id,
-        {
-          ...steps,
-          ...(request.art19Applicable ? {
-            art19NoticeStatus: art19Status,
-            art19RecipientsNote: art19RecipientsNote.trim() || null,
-            art19NotifiedOn: art19Status === "sent" && asIsoDate(art19NotifiedOn) ? art19NotifiedOn : null,
-          } : {}),
-          thirdPartyRightsRedacted: thirdPartyRedacted,
-          ...(changedSystems.length > 0 ? {
-            systemUpdates: changedSystems.map((system) => ({
-              scopeEntryId: system.scopeEntryId,
-              executionStatus: system.executionStatus,
-              completedOn: system.executionStatus === "completed"
-                ? (asIsoDate(system.completedOn) ? system.completedOn : (todayUtcDate() >= request.receivedOn ? todayUtcDate() : request.receivedOn))
-                : null,
-              note: system.note.trim() || null,
-            })),
-          } : {}),
-        },
-        next.signal,
-      );
+      const response = await saveOverRead({
+        opened: request,
+        save: (read) => updateDataSubjectRequestWorkflow(
+          access,
+          read.id,
+          {
+            expectedUpdatedAt: read.updatedAt,
+            ...steps,
+            ...(request.art19Applicable ? {
+              art19NoticeStatus: art19Status,
+              art19RecipientsNote: art19RecipientsNote.trim() || null,
+              art19NotifiedOn: art19Status === "sent" && asIsoDate(art19NotifiedOn) ? art19NotifiedOn : null,
+            } : {}),
+            thirdPartyRightsRedacted: thirdPartyRedacted,
+            ...(changedSystems.length > 0 ? {
+              systemUpdates: changedSystems.map((system) => {
+                const byTask = read.affectedSystems.find((entry) => entry.scopeEntryId === system.scopeEntryId && entry.remediationTask);
+                const status = byTask?.executionStatus ?? system.executionStatus;
+                const completedOn = byTask?.completedOn ?? system.completedOn;
+                return {
+                  scopeEntryId: system.scopeEntryId,
+                  executionStatus: status,
+                  completedOn: status === "completed"
+                    ? (asIsoDate(completedOn) ? completedOn : (todayUtcDate() >= request.receivedOn ? todayUtcDate() : request.receivedOn))
+                    : null,
+                  note: system.note.trim() || null,
+                };
+              }),
+            } : {}),
+          },
+          next.signal,
+        ),
+        reload: async () => (await getDataSubjectRequest(request.id, next.signal)).request,
+        changesForm: (saved) => hasSavedChanges(
+          openedValues, workflowValues(initialWorkflowDraft(saved)), shownFields(saved).map(({ key }) => key),
+        ),
+      });
       if (next.signal.aborted) return;
       onSaved(response.request, translate("dsr.workflowSaved"));
     } catch (failure) {
       if (next.signal.aborted) return;
       if (isAuthError(failure)) {
         onAccessChange(failure);
+        return;
+      }
+      if (failure instanceof RecordChangedError) {
+        showSavedChanges(failure.saved);
         return;
       }
       setErrorKey(dsrErrorKey(failure, "dsr.workflowFailed"));
@@ -277,6 +367,9 @@ function UpdateWorkflowDrawer({
       error={errorKey ? t(errorKey) : undefined}
       formRef={formRef}
     >
+      {savedChanges.length > 0 && (
+        <SavedChangesNotice changes={savedChanges} lastChange={request.updatedBy ? { by: request.updatedBy, at: request.updatedAt } : undefined} />
+      )}
       <FormSection title={t("dsr.workflowTitle")}>
         {WORKFLOW_STEP_DEFS.map((step) => (
           <CheckboxInput
@@ -526,7 +619,7 @@ export function DsrDetailWorkflowSection({
                       key={system.scopeEntryId}
                       label={(
                         <InlineRow>
-                          <Text>{system.name}</Text>
+                          <Text wordBreak="break-word">{system.name}</Text>
                           <DsrSystemExecutionText status={system.executionStatus} />
                         </InlineRow>
                       )}

@@ -1,13 +1,11 @@
 import type { ConnectorActions } from "./connector-screen/ConnectorActions";
 import ConnectorScreen from "./connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "./connectors/connectorText";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { cloneElement, useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { cloneElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
 import { connectionHeaderLinks } from "./connectors/connectionMenu";
@@ -15,12 +13,13 @@ import { useConnectionRemoval } from "./connectors/useConnectionRemoval";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { onConnectorsReloaded } from "./connectors/connectorSettings";
 import { rowReason } from "./connectors/ConnectorResults";
+import { withheldRow } from "./connectors/countedRows";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { loadInventory, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
 import { isRecord } from "./shared/decoders";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
-import ConnectionVerification from "./github-connection/ConnectionVerification";
+import { useConnectionVerification } from "./github-connection/ConnectionVerification";
 import { useCreateGitHubApp } from "./github-connection/CreateGitHubApp";
 import GitHubNotSetUp from "./github-connection/GitHubNotSetUp";
 import { useExampleIdentity } from "./example-roles/useExampleRoster";
@@ -32,15 +31,14 @@ import {
   selectedRepositories,
   type SelectedRepository,
 } from "./github-connection/RepositorySelect";
-import { githubCatalogQuery } from "./github-connection/queries";
+import { githubCatalogQuery, githubConnectionKeys } from "./github-connection/queries";
 import { githubTestRows, repositoryTestRows, type TestedRepository } from "./github-connection/testRows";
-import SettingsTests, { SettingsTestsDrawer } from "./github-connection/SettingsTests";
-import RecordedGitHubCoverage from "./github-connection/RecordedGitHubCoverage";
+import { PermissionsBanner, SettingsTestsDrawer, withOpenTests } from "./github-connection/SettingsTests";
 import { useRepositories } from "./github-connection/useRepositories";
 import { useSettingsTests } from "./github-connection/useSettingsTests";
 import {
-  EnableGitHubSchedule,
   GitHubRunHistory,
+  githubScheduleActions,
   GitHubScheduleDialog,
   GitHubScheduleFact,
   scheduleNextRun,
@@ -51,8 +49,10 @@ import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { DateText } from "./ui/DateText";
 import { useActionToast } from "./ui/feedback";
-import { Actions, ContentStack, Facts, MachineText, PageFailure, Region } from "./ui/layout";
+import { ContentStack, Facts, MachineText, PageFailure } from "./ui/layout";
+import { CollectionCoverageText } from "./collection-coverage/CollectionCoverageText";
 import { ConfirmDialog } from "./ui/overlay/Dialogs";
+import { FormDrawer } from "./ui/overlay/FormDrawer";
 import { refuseUnlessDeferred } from "./ui/overlay/formAuthGuard";
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "./ui/states/PageSkeleton";
@@ -153,6 +153,7 @@ function CapturePullRequest({
   selected,
   onAccessFailure,
   onHealthChanged,
+  onClose,
 }: {
   connection: ConfiguredConnection;
   signal: AbortSignal;
@@ -160,6 +161,7 @@ function CapturePullRequest({
   selected: SelectedRepository[];
   onAccessFailure: (error: unknown) => boolean;
   onHealthChanged: () => void;
+  onClose: () => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const [number, setNumber] = useState("");
@@ -173,8 +175,7 @@ function CapturePullRequest({
   const valid = /^[0-9]+$/.test(value) && pullRequest > 0 && pullRequest <= maxPullRequestNumber
     && (selected.length < 2 || repositoryId !== undefined);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submit() {
     if (signal.aborted || submitting.current || !valid || blocked) return;
     submitting.current = true;
     setBusy(true);
@@ -207,33 +208,28 @@ function CapturePullRequest({
   }
 
   return (
-    <Region title={t("providers.github.singlePullRequest")}>
-      <form onSubmit={(event) => void submit(event)}>
-        <ContentStack>
-          <RepositorySelect selected={selected} value={chosen} onChange={setChosen} isDisabled={busy} />
-          <TextInput
-            label={t("providers.common.pullRequestNumber")}
-            type="text"
-            inputMode="numeric"
-            enterKeyHint="go"
-            isRequired
-            isDisabled={busy}
-            value={number}
-            onChange={setNumber}
-          />
-          {error && <Banner status="error" role="alert" title={error} />}
-          <Actions stretchBelow="narrow">
-            <Button
-              type="submit"
-              label={t("providers.github.recordPullRequest")}
-              variant="secondary"
-              isLoading={busy}
-              isDisabled={!valid || blocked}
-            />
-          </Actions>
-        </ContentStack>
-      </form>
-    </Region>
+    <FormDrawer
+      title={t("providers.github.singlePullRequest")}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+      submitLabel={t("providers.github.recordPullRequest")}
+      isSubmitting={busy}
+      isSubmitDisabled={!valid || blocked}
+      isDirty={number !== "" || chosen !== ""}
+      error={error || undefined}
+    >
+      <RepositorySelect selected={selected} value={chosen} onChange={setChosen} isDisabled={busy} />
+      <TextInput
+        label={t("providers.common.pullRequestNumber")}
+        type="text"
+        inputMode="numeric"
+        enterKeyHint="go"
+        isRequired
+        isDisabled={busy}
+        value={number}
+        onChange={setNumber}
+      />
+    </FormDrawer>
   );
 }
 
@@ -263,21 +259,45 @@ function ConfiguredView({
   onConnectorChange: (next: Connector) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const { onAccessChange } = useWorkspaceRoute();
-  const schedule = useGitHubSchedule(access, onAccessChange);
+  const { onAccessChange, search, onNavigateSearch } = useWorkspaceRoute();
+  const queryClient = useQueryClient();
+  const schedule = useGitHubSchedule(access, onAccessChange, runEnded);
   const catalog = useQuery(githubCatalogQuery(access));
   // What changes the connection's health also changes which results count.
   const healthChanged = () => {
     onHealthChanged();
     void catalog.refetch();
   };
-  const settingsTests = useSettingsTests(connection, signal, onAccessFailure, healthChanged);
+  const settingsTests = useSettingsTests(connection, signal, onAccessFailure, (succeeded) => void runAnswered(succeeded));
   const reloadResults = () => {
     settingsTests.reload();
     void catalog.refetch();
   };
   const repositories = useRepositories(connection, signal, onAccessFailure, healthChanged, reloadResults);
+  const verification = useConnectionVerification({ scope: connection, signal, onAccessFailure, onHealthChanged: healthChanged });
+  /** The form for collecting by hand that is open. */
+  const [collecting, setCollecting] = useState<"pull-request" | "window">();
   const toast = useActionToast();
+  /** Run again was pressed here, and its end is still to be said. */
+  const awaitingEnd = useRef(false);
+
+  /** The settings tests have answered; the pull requests of the same run may still be read. */
+  async function runAnswered(succeeded: boolean) {
+    awaitingEnd.current = succeeded;
+    if (await schedule.refresh()) healthChanged();
+    else runEnded();
+  }
+
+  function runEnded() {
+    if (signal.aborted) return;
+    healthChanged();
+    settingsTests.reload();
+    repositories.reload();
+    if (!awaitingEnd.current) return;
+    awaitingEnd.current = false;
+    toast.done(t("providers.github.testsRan"));
+  }
+
   const repositoriesHeading = useId();
   const [decidingRepositoryId, setDecidingRepositoryId] = useState<string>();
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
@@ -291,6 +311,16 @@ function ConfiguredView({
   const block = collectionBlock(connector);
   const blocked = block !== undefined;
   const disconnected = block === "disconnected";
+  // An answer about the connection as it was before a disconnect or a reconnect holds passes that no longer count.
+  const wasDisconnected = useRef(disconnected);
+  useLayoutEffect(() => {
+    if (wasDisconnected.current === disconnected) return;
+    wasDisconnected.current = disconnected;
+    void queryClient.resetQueries({ queryKey: githubConnectionKeys.catalog(access), exact: true });
+  }, [access, disconnected, queryClient]);
+  // One kept from an earlier visit may be from before the disconnect too.
+  const isOutdated = disconnected && catalog.isError;
+  const isRunning = settingsTests.running || schedule.running;
   const hasRan = (settingsTests.state.kind === "ready" && settingsTests.state.report.lastRunAt !== null)
     || Boolean(connector?.lastCompleteRunAt);
   const report = settingsTests.state.kind === "ready" ? settingsTests.state.report : undefined;
@@ -301,8 +331,11 @@ function ConfiguredView({
   const repositoryResults = (testedRepositories ?? []).map(({ targetId, name }) => ({
     targetId,
     name,
-    rows: catalog.data && repositoryTestRows({ targetId, name }, report, catalog.data.entries),
+    rows: isOutdated ? undefined : catalog.data && repositoryTestRows({ targetId, name }, report, catalog.data.entries),
   }));
+  const repositoryNames = new Map(repositories.state.kind === "ready"
+    ? repositories.state.report.repositories.map(({ repositoryId, fullName }) => [repositoryId, fullName])
+    : []);
   const canRunTests = !blocked && settingsTests.state.kind === "ready" && (testedRepositories?.length ?? 0) > 0;
   const showFacts = (connector && connector.collection !== "disconnected") || Boolean(connection.repository && bootstrapRead);
 
@@ -315,7 +348,6 @@ function ConfiguredView({
       const updated = await setConnected(operatorAccess, "github", false);
       if (signal.aborted) return;
       onConnectorChange(updated);
-      void catalog.refetch();
       setConfirmingDisconnect(false);
       toast.done(t("providers.github.githubIsDisconnected"));
     } catch (failure) {
@@ -329,14 +361,18 @@ function ConfiguredView({
   const connected = Boolean(connector && connector.collection !== "disconnected");
   const headerActions: ConnectorActions = {
     label: t("providers.github.moreGitHubConnectionActions"),
-    secondary: <EnableGitHubSchedule state={schedule} />,
+    schedule: githubScheduleActions(schedule),
     primary: {
       label: hasRan ? t("providers.common.runAgain") : t("providers.common.runNow"),
-      loading: settingsTests.running,
+      loading: isRunning,
       disabled: !canRunTests,
       start: () => void settingsTests.run(),
     },
     items: [
+      { label: t("providers.common.verifyConnection"), isDisabled: disconnected || verification.checking, onClick: () => void verification.verify() },
+      { label: t("providers.github.recordPullRequest"), isDisabled: blocked, onClick: () => setCollecting("pull-request") },
+      { label: t("connectors.githubSchedule.dateCollection"), isDisabled: blocked, onClick: () => setCollecting("window") },
+      { type: "divider" as const },
       ...connectionHeaderLinks,
       ...(connected
         ? [
@@ -379,14 +415,18 @@ function ConfiguredView({
             <GitHubScheduleFact state={schedule} />
           </MetadataListItem>
         )}
-        {connected && connector && (
-          <MetadataListItem label={t("providers.github.lastCompleteRun")}>
-            {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : t("providers.github.noneYet")}
-          </MetadataListItem>
-        )}
         {(connected || nextRunAt) && (
           <MetadataListItem label={t("providers.common.nextRun")}>
             {nextRunAt ? <DateText value={nextRunAt} withTime /> : t("providers.common.notScheduled")}
+          </MetadataListItem>
+        )}
+        {schedule.summary?.coverage ? (
+          <MetadataListItem label={t("providers.common.coverage")}>
+            <CollectionCoverageText coverage={schedule.summary.coverage} hasReason={false} />
+          </MetadataListItem>
+        ) : connected && connector && (
+          <MetadataListItem label={t("providers.github.lastCompleteRun")}>
+            {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : t("providers.github.noneYet")}
           </MetadataListItem>
         )}
         {connection.repository && bootstrapRead && (
@@ -420,12 +460,36 @@ function ConfiguredView({
         onClose={() => setDecidingRepositoryId(undefined)}
       />
       {removal.dialog}
+      <OverlayPresence value={collecting === "pull-request"}>
+        <CapturePullRequest
+          connection={connection}
+          signal={signal}
+          blocked={blocked}
+          selected={selected}
+          onAccessFailure={onAccessFailure}
+          onHealthChanged={healthChanged}
+          onClose={() => setCollecting(undefined)}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={collecting === "window"}>
+        <GitHubWindow
+          workspaceId={connection.workspaceId}
+          memberId={connection.memberId}
+          signal={signal}
+          blocked={blocked}
+          repositories={selected}
+          onAccessFailure={onAccessFailure}
+          onHealthChanged={healthChanged}
+          onClose={() => setCollecting(undefined)}
+        />
+      </OverlayPresence>
       <SettingsTestsDrawer repositories={repositoryResults} />
       <GitHubScheduleDialog state={schedule} />
     </>
   );
 
-  const rows = githubTestRows(report, catalog.data?.entries ?? [], testedRepositories);
+  const testRows = githubTestRows(report, catalog.data?.entries ?? [], testedRepositories);
+  const rows = isOutdated ? testRows.map((row) => withheldRow(row, "unavailable")) : testRows;
   const isReadingResults = catalog.isPending || settingsTests.state.kind === "loading" || repositories.state.kind === "loading";
   // Until these reads are in the page has no sentence to say. A later read that fails keeps the last results.
   const hasResults = catalog.data !== undefined && repositories.state.kind !== "loading" && (report !== undefined || settingsTests.state.kind === "unavailable");
@@ -442,11 +506,14 @@ function ConfiguredView({
       onRetry={reloadResults}
     />
   ) : undefined;
-  const notice = refreshNotice || resultsNotice || collectionNotice ? (
+  const permissionsNotice = report && report.missingPermissions.length > 0 ? <PermissionsBanner report={report} /> : undefined;
+  const notice = refreshNotice || resultsNotice || collectionNotice || verification.notice || permissionsNotice ? (
     <ContentStack>
       {refreshNotice}
       {resultsNotice}
       {collectionNotice}
+      {verification.notice}
+      {permissionsNotice}
     </ContentStack>
   ) : undefined;
 
@@ -456,63 +523,40 @@ function ConfiguredView({
       actions={headerActions}
       notice={notice}
       facts={facts}
-      plainFacts
       overlays={overlays}
-      results={hasResults ? {
-        rows,
+      results={hasResults || disconnected ? {
+        rows: hasResults ? rows : [],
         reasonOf: rowReason,
         withTime: true,
         isCounted: true,
         connection: {
           disconnected,
-          running: settingsTests.running,
+          running: isRunning,
+          pending: hasResults ? undefined : catalog.isError && !catalog.isFetching ? "unavailable" : "loading",
           nextRunAt,
           latestRun: connector?.health === "failing" ? { failure: true, isAnyAttempt: true } : null,
         },
       } : undefined}
     >
       {isReadingResults && <RegionSkeleton label={t("connectors.say.loading")} />}
-      {!catalog.data && catalog.isError && (
+      {((!catalog.data && catalog.isError) || settingsTests.state.kind === "error") && (
         <PageFailure
           kind="load"
           title={t("providers.github.couldNotLoadTheTestResults")}
-          isRetrying={catalog.isFetching}
-          onRetry={() => void catalog.refetch()}
+          isRetrying={catalog.isFetching || settingsTests.reloading}
+          onRetry={reloadResults}
         />
       )}
       <GitHubRepositories
         repositories={repositories}
         headingId={repositoriesHeading}
         disconnected={disconnected}
+        results={repositoryResults}
+        isReadingResults={catalog.isPending}
         onSelectRepository={setDecidingRepositoryId}
+        onOpenTests={(repositoryId) => onNavigateSearch(withOpenTests(search, repositoryId))}
       />
-      <SettingsTests tests={settingsTests} repositories={repositoryResults} isReadingResults={catalog.isPending} blocked={blocked} />
-      <GitHubRunHistory state={schedule} />
-      <RecordedGitHubCoverage access={access} onAccessChange={onAccessChange} placement="connector" />
-      <ConnectionVerification
-        scope={connection}
-        signal={signal}
-        disconnected={disconnected}
-        onAccessFailure={onAccessFailure}
-        onHealthChanged={healthChanged}
-      />
-      <CapturePullRequest
-        connection={connection}
-        signal={signal}
-        blocked={blocked}
-        selected={selected}
-        onAccessFailure={onAccessFailure}
-        onHealthChanged={healthChanged}
-      />
-      <GitHubWindow
-        workspaceId={connection.workspaceId}
-        memberId={connection.memberId}
-        signal={signal}
-        blocked={blocked}
-        repositories={selected}
-        onAccessFailure={onAccessFailure}
-        onHealthChanged={healthChanged}
-      />
+      <GitHubRunHistory state={schedule} repositoryNames={repositoryNames} />
     </ConnectorScreen>
   );
 }

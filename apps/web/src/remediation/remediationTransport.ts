@@ -17,7 +17,7 @@ export type ControlReviewSource = {
 
 export type TaskCheckResult = "passed" | "failed" | "insufficient_evidence" | "not_applicable";
 export type TaskObservation = { label: string; detail: string; recordedAt: string };
-export type FixDocumentRef = { id: string; version: number; title: string; uploadedThrough?: string };
+export type FixDocumentRef = { id: string; version: number; title?: string; uploadedThrough?: string };
 export type TaskHistoryKind = "assigned" | "fixed" | "returned" | "verified" | "closed_without_proof";
 
 export type TaskHistoryEntry = {
@@ -154,7 +154,7 @@ function decodePerson(value: unknown): PersonRecord | null {
 function decodeFixDocument(value: unknown): FixDocumentRef | null {
   if (value === null || value === undefined) return null;
   const document = requireRecord(value);
-  if (typeof document.id !== "string" || typeof document.version !== "number" || typeof document.title !== "string") {
+  if (typeof document.id !== "string" || typeof document.version !== "number" || (document.title !== undefined && typeof document.title !== "string")) {
     throw new ApiError(500);
   }
   const { uploadedThrough } = document;

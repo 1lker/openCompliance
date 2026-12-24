@@ -28,8 +28,11 @@ use crate::{
         AwsConfig, AzureConfig, EntraConfig, GoogleCloudConfig, JumpcloudConfig, OktaConfig,
         PlatformConfigs, RipplingConfig,
     },
+    test_title_search,
 };
-use sources::{SOURCES, exception_decisions, review_follow_ups, setup};
+use sources::{
+    SOURCES, check_results::UNPROVEN_CHECKS, exception_decisions, review_follow_ups, setup,
+};
 
 pub mod bulk;
 pub mod sources;
@@ -74,6 +77,8 @@ pub enum WorkKind {
     Vulnerability,
     ChangeRecord,
     SecurityIncident,
+    /// The next report of a law to an authority about an incident.
+    IncidentReport,
     IncidentFollowUp,
     PolicyAcknowledgementsOverdue,
     PolicyAcknowledgementRenewal,
@@ -100,6 +105,8 @@ pub enum WorkKind {
     VulnerabilityDecision,
     /// An unfinished action of a risk's treatment plan.
     RiskTreatmentItem,
+    /// The periodic review of an open risk.
+    RiskReview,
     /// The periodic review of a policy in force.
     PolicyReview,
     /// An approved policy nobody published yet.
@@ -114,6 +121,8 @@ pub enum WorkKind {
     AiSystemReview,
     /// The next review of a legal or contractual obligation.
     ObligationReview,
+    /// The next review of a process in the business impact analysis.
+    ProcessReview,
     /// The next review of a data protection impact assessment.
     DpiaReview,
     /// The next review of a transfer assessment.
@@ -123,7 +132,7 @@ pub enum WorkKind {
 }
 
 impl WorkKind {
-    const ALL: [Self; 58] = [
+    const ALL: [Self; 61] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -157,6 +166,7 @@ impl WorkKind {
         Self::Vulnerability,
         Self::ChangeRecord,
         Self::SecurityIncident,
+        Self::IncidentReport,
         Self::IncidentFollowUp,
         Self::PolicyAcknowledgementsOverdue,
         Self::PolicyAcknowledgementRenewal,
@@ -172,6 +182,7 @@ impl WorkKind {
         Self::ChangeApproval,
         Self::VulnerabilityDecision,
         Self::RiskTreatmentItem,
+        Self::RiskReview,
         Self::PolicyReview,
         Self::PolicyPublication,
         Self::PolicyChanges,
@@ -179,6 +190,7 @@ impl WorkKind {
         Self::PrivacyApproval,
         Self::AiSystemReview,
         Self::ObligationReview,
+        Self::ProcessReview,
         Self::DpiaReview,
         Self::TransferAssessmentReview,
         Self::ManagementReviewAction,
@@ -219,6 +231,7 @@ impl WorkKind {
             Self::Vulnerability => "vulnerability",
             Self::ChangeRecord => "change_record",
             Self::SecurityIncident => "security_incident",
+            Self::IncidentReport => "incident_report",
             Self::IncidentFollowUp => "incident_follow_up",
             Self::PolicyAcknowledgementsOverdue => "policy_acknowledgements_overdue",
             Self::PolicyAcknowledgementRenewal => "policy_acknowledgement_renewal",
@@ -234,6 +247,7 @@ impl WorkKind {
             Self::ChangeApproval => "change_approval",
             Self::VulnerabilityDecision => "vulnerability_decision",
             Self::RiskTreatmentItem => "risk_treatment_item",
+            Self::RiskReview => "risk_review",
             Self::PolicyReview => "policy_review",
             Self::PolicyPublication => "policy_publication",
             Self::PolicyChanges => "policy_changes",
@@ -241,6 +255,7 @@ impl WorkKind {
             Self::PrivacyApproval => "privacy_approval",
             Self::AiSystemReview => "ai_system_review",
             Self::ObligationReview => "obligation_review",
+            Self::ProcessReview => "process_review",
             Self::DpiaReview => "dpia_review",
             Self::TransferAssessmentReview => "transfer_assessment_review",
             Self::ManagementReviewAction => "management_review_action",
@@ -331,6 +346,7 @@ pub(crate) enum WorkAction {
     DecideVulnerabilityAcceptance,
     ConfirmFalsePositive,
     OpenRiskTreatment,
+    ReviewRisk,
     RecordPolicyReview,
     RevisePolicy,
     SignDocument,
@@ -392,6 +408,7 @@ impl WorkAction {
             Self::DecideVulnerabilityAcceptance => "decide_vulnerability_acceptance",
             Self::ConfirmFalsePositive => "confirm_false_positive",
             Self::OpenRiskTreatment => "open_risk_treatment",
+            Self::ReviewRisk => "review_risk",
             Self::RecordPolicyReview => "record_policy_review",
             Self::RevisePolicy => "revise_policy",
             Self::SignDocument => "sign_document",
@@ -589,29 +606,47 @@ impl WorkGroup {
     }
 
     fn finalize(mut self, member: &Member) -> Self {
-        let manages_program = MANAGE_PROGRAM.admits(member);
-        for item in &mut self.items {
-            if !manages_program {
-                item.owner_active = None;
-            }
-            if manages_program && item.count == 1 {
-                item.can_assign_owner = kind_assigns_owner(item.kind, item.primary_action);
-                item.can_move_due_date = item.can_move_due_date
-                    && matches!(
-                        item.kind,
-                        WorkKind::EvidenceRequest
-                            | WorkKind::CorrectiveAction
-                            | WorkKind::ControlReview
-                    );
-            } else {
-                item.can_assign_owner = false;
-                item.can_move_due_date = false;
-            }
-        }
-        people::as_seen_by(member.role, &mut self.items);
+        finalize_items(&mut self.items, member);
         self
     }
 }
+
+/// What `member` may see of the items and do with them in bulk.
+fn finalize_items(items: &mut [WorkItem], member: &Member) {
+    let manages_program = MANAGE_PROGRAM.admits(member);
+    for item in &mut *items {
+        if !manages_program {
+            item.owner_active = None;
+        }
+        if manages_program && item.count == 1 {
+            item.can_assign_owner = kind_assigns_owner(item.kind, item.primary_action);
+            item.can_move_due_date = item.can_move_due_date
+                && matches!(
+                    item.kind,
+                    WorkKind::EvidenceRequest
+                        | WorkKind::CorrectiveAction
+                        | WorkKind::ControlReview
+                );
+        } else {
+            item.can_assign_owner = false;
+            item.can_move_due_date = false;
+        }
+    }
+    people::as_seen_by(member.role, items);
+}
+
+/// How much of the waiting group one kind of work holds.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct WaitingKind {
+    kind: WorkKind,
+    /// Records of this kind in the group, counted like the group's `records`.
+    records: i64,
+}
+
+/// How many items of each waiting kind the first read of the queue holds at least: the rows Home lists
+/// under one tab.
+const WAITING_KIND_ITEMS: usize = 5;
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -735,6 +770,8 @@ impl Cursor {
 struct Snapshot {
     as_of: DateTime<Utc>,
     groups: DbJson<WorkGroups>,
+    waiting_kinds: DbJson<Vec<WaitingKind>>,
+    waiting_more: DbJson<Vec<WorkItem>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -745,12 +782,18 @@ pub struct MyWork {
     /// Queue scope returned: `mine`, `everyone`, or `no_owner`.
     #[schema(required = false)]
     scope: WorkScope,
-    /// Days ahead of today that count as due soon; null when the deployment sets no window.
+    /// Days ahead of today that count as due soon; null when neither the workspace nor the
+    /// server sets a window.
     #[schema(required = true)]
     due_soon_days: Option<u16>,
     /// The kinds of work available in this scope for this member, in source order.
     asked: Vec<WorkKind>,
     groups: WorkGroups,
+    /// The kinds of work in the waiting group with their records, which add up to the group's `records`.
+    waiting_kinds: Vec<WaitingKind>,
+    /// The first five waiting items of each kind that the waiting group's first page does not hold, in
+    /// the group's order, so a kind is never missing because another fills the page.
+    waiting_more: Vec<WorkItem>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -770,6 +813,7 @@ pub struct QueueQuery {
     scope: Option<WorkScope>,
     kind: Option<String>,
     q: Option<String>,
+    language: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -779,6 +823,7 @@ pub struct PageQuery {
     scope: Option<WorkScope>,
     kind: Option<String>,
     q: Option<String>,
+    language: Option<String>,
 }
 
 /// Parses a comma-separated list of `WorkKind` filters; absent or empty matches every kind.
@@ -811,8 +856,7 @@ pub enum Rows {
 
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
-    NULL::date AS due_on,NULL::timestamptz AS waiting_since,NULL::boolean AS self_reported,
-    NULL::timestamptz AS connector_disconnected_at,NULL::text AS owner_member_id,
+    NULL::date AS due_on,NULL::timestamptz AS waiting_since,NULL::text AS owner_member_id,
     NULL::boolean AS owner_active,NULL::boolean AS can_move_due_date,NULL::text AS state_override,
     NULL::jsonb AS check_account
     WHERE false AND $1::text IS NULL AND $2::text IS NULL AND $9::bigint[] IS NULL
@@ -827,37 +871,46 @@ const WAITING_SINCE_DAY: &str = "(waiting_since AT TIME ZONE 'UTC')::date";
 fn item_json() -> String {
     format!(
         "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
-            'checkAccount',CASE WHEN NOT self_reported THEN check_account END,
+            'checkAccount',CASE WHEN NOT shown.self_reported THEN check_account END,
             'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
-            'dueOn',due_on,'waitingSince',{WAITING_SINCE_DAY},'waitingSinceAt',waiting_since,'count',count,'selfReported',self_reported,
-            'connectorDisconnected',connector_disconnected_at IS NOT NULL,'connectorDisconnectedAt',connector_disconnected_at,
+            'dueOn',due_on,'waitingSince',{WAITING_SINCE_DAY},'waitingSinceAt',waiting_since,'count',count,'selfReported',shown.self_reported,
+            'connectorDisconnected',shown.disconnected_at IS NOT NULL,'connectorDisconnectedAt',shown.disconnected_at,
             'owner',{owner},'ownerActive',owner_active,'canMoveDueDate',COALESCE(can_move_due_date,false))",
         owner = person_json("$1", "ranked.owner_member_id"),
     )
 }
 
-/// SQL: whether the check of a check result item is one a script pushed for a custom rule.
-const SELF_REPORTED_CHECK: &str = "EXISTS (SELECT 1 FROM custom_rule_results custom
-    WHERE (custom.workspace_id,custom.check_id)=($1,item.check_id)
-      AND custom.api_token_id IS NOT NULL)";
-
-/// SQL: when the connector of a remediation task item was disconnected, or NULL while connected.
-/// A connector removed from Open Compliance (migration 0573) counts as disconnected since then.
-const REMEDIATION_CONNECTOR_DISCONNECTED_AT: &str =
-    "(SELECT COALESCE(connector_disconnected_at(task.workspace_id,
-    CASE WHEN task.source_kind='connector_check'
-              AND record.provider IS NOT NULL
-              AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
-         WHEN task.source_kind='github_scheduled_check'
-           OR (task.source_kind='connector_check' AND task.failure_run_id IS NOT NULL)
-         THEN 'github' END),
-    CASE WHEN task.source_kind IN ('connector_check','github_scheduled_check')
-         THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
-               WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END)
-    FROM remediation_tasks task
-    LEFT JOIN connector_check_records record
-      ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)
-    WHERE task.workspace_id=$1 AND task.id::text=item.id)";
+/// SQL: what a listed row says of its connector: whether its check is one a script pushed for a custom
+/// rule, and when the connector of its remediation task was disconnected, or NULL while connected. A
+/// connector removed from Open Compliance (migration 0573) counts as disconnected since then. Read for
+/// the rows of a page and not for every item the totals count.
+fn shown_facts() -> String {
+    format!(
+        "SELECT ranked.kind IN ('{failed}','{insufficient}') AND EXISTS (
+                    SELECT 1 FROM custom_rule_results custom
+                    WHERE (custom.workspace_id,custom.check_id)=($1,ranked.check_id)
+                      AND custom.api_token_id IS NOT NULL) AS self_reported,
+                CASE WHEN ranked.kind='{task}' THEN (
+                    SELECT COALESCE(connector_disconnected_at(task.workspace_id,
+                    CASE WHEN task.source_kind='connector_check'
+                              AND record.provider IS NOT NULL
+                              AND record.target_id NOT LIKE 'prowler:%' THEN record.provider
+                         WHEN task.source_kind='github_scheduled_check'
+                           OR (task.source_kind='connector_check' AND task.failure_run_id IS NOT NULL)
+                         THEN 'github' END),
+                    CASE WHEN task.source_kind IN ('connector_check','github_scheduled_check')
+                         THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
+                               WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END)
+                    FROM remediation_tasks task
+                    LEFT JOIN connector_check_records record
+                      ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)
+                    WHERE task.workspace_id=$1
+                      AND task.id=CASE WHEN ranked.kind='{task}' THEN ranked.id::bigint END) END AS disconnected_at",
+        failed = WorkKind::FailedCheck.as_str(),
+        insufficient = WorkKind::InsufficientEvidence.as_str(),
+        task = WorkKind::RemediationTask.as_str(),
+    )
+}
 
 /// The sources active for `member` in `scope`, in source order, with the SQL builder for each.
 fn sources_for<'a>(
@@ -886,6 +939,11 @@ fn sources_for<'a>(
     })
 }
 
+/// SQL: whether a later run proved the fix of the remediation task aliased `task`. Every source of
+/// [`queue_sql_for`] that lists or hides tasks reads it from the queue's `proven_tasks`, so the runs
+/// after a task's failure are looked through once.
+const PROVEN_TASK: &str = "(task.id IN (SELECT id FROM proven_tasks))";
+
 /// SQL for the queue of one member in `WorkScope::Mine`: every source that asks them, grouped by
 /// time state.
 pub fn queue_sql(member: &Member, rows: Rows) -> String {
@@ -897,7 +955,8 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
 /// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
 /// `$8` ID); all four are NULL for the first page of every group. `$9` holds the exception
 /// proposals that can no longer be decided, which are not work. Totals always count the whole
-/// group: `total` counts a row of a grouped kind once, `records` every record it stands for.
+/// group: `total` counts a row of a grouped kind once, `records` every record it stands for. The
+/// first page of every group also counts the waiting work by kind and adds each kind's first items.
 pub(crate) fn queue_sql_for(
     member: &Member,
     scope: WorkScope,
@@ -914,7 +973,7 @@ pub(crate) fn queue_sql_for(
         .fold(EMPTY_ITEMS.to_owned(), |sql, (source, items_sql)| {
             format!(
                 "{sql} UNION ALL SELECT '{kind}','{action}',item.id,item.parent_id,item.revision,item.check_id,
-                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,{self_reported},{disconnected_at},
+                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since,
                     item.owner_member_id,item.owner_active,item.can_move_due_date,{state_override},{check_account}
                  FROM ({items}) item",
                 kind = source.kind.as_str(),
@@ -927,17 +986,7 @@ pub(crate) fn queue_sql_for(
                 } else {
                     "NULL::jsonb"
                 },
-                self_reported = if matches!(source.kind, WorkKind::FailedCheck | WorkKind::InsufficientEvidence) {
-                    SELF_REPORTED_CHECK
-                } else {
-                    "FALSE"
-                },
-                disconnected_at = if matches!(source.kind, WorkKind::RemediationTask) {
-                    REMEDIATION_CONNECTOR_DISCONNECTED_AT
-                } else {
-                    "NULL::timestamptz"
-                },
-                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::ChangeApproval | WorkKind::SecurityIncident) {
+                state_override = if matches!(source.kind, WorkKind::ChangeRecord | WorkKind::ChangeApproval | WorkKind::SecurityIncident | WorkKind::IncidentReport) {
                     "item.state_override"
                 } else {
                     "NULL::text"
@@ -947,6 +996,7 @@ pub(crate) fn queue_sql_for(
     // Date-based work due today leaves the window's group, so a day's work reads as due today.
     let dated_state = work_date_state("due_on", "$4::int");
     let item_json = item_json();
+    let shown = shown_facts();
     let group = |state: WorkState| {
         let state = state.as_str();
         format!(
@@ -954,12 +1004,19 @@ pub(crate) fn queue_sql_for(
                 'total',(SELECT count(*) FROM collapsed WHERE state='{state}'),
                 'records',(SELECT COALESCE(sum(count),0)::bigint FROM collapsed WHERE state='{state}'),
                 'items',COALESCE((SELECT jsonb_agg({item_json} ORDER BY item_rank)
-                                  FROM ranked WHERE state='{state}' AND item_rank<=$3::bigint),'[]'::jsonb)
+                                  FROM ranked CROSS JOIN LATERAL ({shown}) shown
+                                  WHERE state='{state}' AND item_rank<=$3::bigint),'[]'::jsonb)
               ))"
         )
     };
     format!(
-        "WITH items AS ({items}), classified AS (
+        "WITH proven_tasks AS MATERIALIZED (
+             SELECT id FROM remediation_tasks
+             WHERE workspace_id=$1 AND source_kind='connector_check' AND verified_at IS NULL
+               AND connector_check_fixed_by($1,failure_check_id) IS NOT NULL
+         ), unproven_checks AS MATERIALIZED (
+             {UNPROVEN_CHECKS}
+         ), items AS ({items}), classified AS (
              SELECT items.*,
                     COALESCE(due_on,{WAITING_SINCE_DAY},'infinity'::date) AS sort_on,
                     CASE WHEN state_override IS NOT NULL THEN state_override
@@ -969,6 +1026,7 @@ pub(crate) fn queue_sql_for(
              FROM items
              WHERE $20::text IS NULL OR strpos(lower(title), lower($20)) > 0
                 OR (kind='audit_request' AND strpos(lower(detail), lower($20)) > 0)
+                OR (check_id IS NOT NULL AND title ^@ ANY($21::text[]))
          ), collapsed AS (
              SELECT classified.*,1::bigint AS count FROM classified
              WHERE kind <> ALL (ARRAY[{grouped}]::text[])
@@ -989,7 +1047,16 @@ pub(crate) fn queue_sql_for(
              'overdue',{overdue_group},'dueToday',{due_today_group},'dueSoon',{due_soon_group},
              'upcoming',{upcoming_group},
              'waiting',{waiting_group},'noDate',{no_date_group}
-         ) AS groups",
+         ) AS groups,
+         COALESCE((SELECT jsonb_agg(jsonb_build_object('kind',kind,'records',records) ORDER BY kind COLLATE \"C\")
+                   FROM (SELECT kind,sum(count)::bigint AS records FROM collapsed
+                         WHERE $5::text IS NULL AND state='{waiting}' GROUP BY kind) held),'[]'::jsonb) AS waiting_kinds,
+         COALESCE((SELECT jsonb_agg({item_json} ORDER BY item_rank)
+                   FROM (SELECT waiting.*,row_number() OVER (PARTITION BY kind ORDER BY item_rank) AS kind_rank
+                         FROM ranked waiting WHERE $5::text IS NULL AND state='{waiting}') ranked
+                   CROSS JOIN LATERAL ({shown}) shown
+                   WHERE kind_rank<={WAITING_KIND_ITEMS} AND item_rank>=$3::bigint),'[]'::jsonb) AS waiting_more",
+        waiting = WorkState::Waiting.as_str(),
         overdue_group = group(WorkState::Overdue),
         due_today_group = group(WorkState::DueToday),
         due_soon_group = group(WorkState::DueSoon),
@@ -1022,6 +1089,7 @@ async fn read_queue(
     page: Option<(WorkState, Option<&Cursor>)>,
     inputs: &QueueInputs,
     search: Option<&str>,
+    language: Option<&str>,
     github_installation: Option<NonZeroU64>,
 ) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
@@ -1050,6 +1118,7 @@ async fn read_queue(
     .bind(&inputs.setup.policy_unconditional)
     .bind(&inputs.setup.step_parent_ids)
     .bind(search.map(str::trim).filter(|q| !q.is_empty()))
+    .bind(test_title_search::english_titles(search, language))
     .fetch_one(connection)
     .await
 }
@@ -1075,7 +1144,7 @@ pub struct DueWork {
 }
 
 impl DueWork {
-    /// `due_soon_days` is the deployment's due-soon window. Work due today is read as due soon
+    /// `due_soon_days` is the workspace's due-soon window. Work due today is read as due soon
     /// exactly when a window is set, as it was before it had a group of its own.
     pub fn from_groups(groups: WorkGroups, due_soon_days: Option<u16>) -> Self {
         let groups = groups.paged();
@@ -1125,6 +1194,7 @@ pub async fn due_work(
         Rows::PerRecord,
         None,
         &inputs,
+        None,
         None,
         github_installation,
     )
@@ -1182,6 +1252,7 @@ async fn prepare_inputs(
     only_group: Option<WorkState>,
 ) -> Result<QueueInputs, AppError> {
     crate::skip_query_compilation(tx).await?;
+    crate::reuse_query_plans(tx).await?;
     let has_kind = |predicate: fn(WorkKind) -> bool| {
         sources_for(member, scope, kinds).any(|(source, _)| predicate(source.kind))
     };
@@ -1232,10 +1303,11 @@ fn rows_for_scope(scope: WorkScope) -> Rows {
     params(
         ("scope" = Option<WorkScope>, Query, description = "Queue scope: mine (default), everyone, or no_owner (program managers only)"),
         ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include"),
-        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title")
+        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title"),
+        ("language" = Option<String>, Query, description = "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.")
     ),
     responses(
-        (status = 200, description = "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group", body = MyWork),
+        (status = 200, description = "Open work grouped as overdue, due today, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group, and the waiting work counted by kind", body = MyWork),
         (status = 400, description = "Unknown query parameter, scope, or kind", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Team scopes require program management", body = ApiError),
@@ -1299,6 +1371,7 @@ pub async fn list(
         None,
         &inputs,
         query.q.as_deref(),
+        query.language.as_deref(),
         github_installation,
     )
     .await
@@ -1312,6 +1385,8 @@ pub async fn list(
         }
     }
     let groups = snapshot.groups.0.paged().finalize(&member);
+    let mut waiting_more = snapshot.waiting_more.0;
+    finalize_items(&mut waiting_more, &member);
     Ok(Json(MyWork {
         access: member,
         as_of: snapshot.as_of,
@@ -1319,6 +1394,8 @@ pub async fn list(
         due_soon_days,
         asked,
         groups,
+        waiting_kinds: snapshot.waiting_kinds.0,
+        waiting_more,
     }))
 }
 
@@ -1329,7 +1406,8 @@ pub async fn list(
         ("cursor" = Option<String>, Query, description = "Use nextCursor from the preceding page"),
         ("scope" = Option<WorkScope>, Query, description = "Queue scope: mine (default), everyone, or no_owner (program managers only)"),
         ("kind" = Option<String>, Query, description = "Comma-separated WorkKind values to include"),
-        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title")
+        ("q" = Option<String>, Query, description = "Case-insensitive substring of the work title"),
+        ("language" = Option<String>, Query, description = "Interface language code, for example tr. With it, q also matches a built-in test's title as that language shows it.")
     ),
     responses(
         (status = 200, description = "Up to 30 open items in one group, continuing after the cursor", body = MyWorkPage),
@@ -1403,6 +1481,7 @@ pub async fn list_group(
         Some((group, cursor.as_ref())),
         &inputs,
         query.q.as_deref(),
+        query.language.as_deref(),
         github_installation,
     )
     .await

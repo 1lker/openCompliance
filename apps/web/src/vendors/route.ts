@@ -26,16 +26,18 @@ export const VENDOR_SORT_OPTIONS: { value: VendorSort; label: string }[] = [
 
 const display = listDisplay("tier", ["tier", "owner", "review", "certificate", "signals", "threads"]);
 
+/** The page's lists: the register's two, and the vendors suggested for it. */
+export type VendorListView = VendorView | "suggested";
+const LIST_VIEWS: readonly VendorListView[] = ["subprocessors", "suggested"];
+
 export interface VendorRoute extends ListDisplay {
-  view: VendorView;
+  view: VendorListView;
   search: string;
   status: VendorStatus[];
   tier: VendorTierFilter[];
   owner: string[];
   sort: VendorSort;
-  /** Cursor (`nextBefore` from the preceding page) of the newest order; null on the first page. */
-  before: string | null;
-  /** Page number (from 1) of every order but newest. */
+  /** Page number, from 1. */
   page: number;
   /** Vendor open in the side peek over the register list. */
   peekId: string | null;
@@ -74,19 +76,16 @@ function parsePeek(raw: string | null): string | null {
 
 /**
  * The register's state lives in the URL:
- * `?view=vendors&list=subprocessors&q=mail&status=in_use&tier=high&owner=priya&before=30&peek=vendor:12`
- * (newest first, paged by cursor), `?view=vendors&sort=name_asc&page=2` (any other order, paged by number)
+ * `?view=vendors&list=subprocessors&q=mail&status=in_use&tier=high&owner=priya&sort=name_asc&page=2&peek=vendor:12`
  * or `?view=vendors&vendor=12&tab=history`; `item=41` opens the reviews at that remediation item.
  */
 export function parseVendorRoute(search: string): VendorRoute {
   const params = new URLSearchParams(search);
   const rawTab = params.get("tab");
-  const before = params.get("before");
   const vendorId = params.get("vendor");
   const reviewId = params.get("review");
   const questionnaire = vendorId !== null && rawTab === "questionnaire";
-  const view: VendorView = params.get("list") === "subprocessors" ? "subprocessors" : "all";
-  const sort = parseSort(params.get("sort"));
+  const view = LIST_VIEWS.find((known) => known === params.get("list")) ?? "all";
   return {
     view,
     search: params.get("q") ?? "",
@@ -96,9 +95,8 @@ export function parseVendorRoute(search: string): VendorRoute {
     tier: listOf(params, "tier").filter((value): value is VendorTierFilter => VENDOR_TIER_FILTERS.includes(value as VendorTierFilter)),
     owner: listOf(params, "owner").filter(isValidMemberId),
     ...display.read(params),
-    sort,
-    before: sort === "newest" && isProgramRecordId(before) ? before : null,
-    page: sort === "newest" ? 1 : parsePage(params.get("page")),
+    sort: parseSort(params.get("sort")),
+    page: parsePage(params.get("page")),
     peekId: vendorId === null ? parsePeek(params.get("peek")) : null,
     vendorId,
     tab: tabs.includes(rawTab as VendorTab) ? rawTab as VendorTab : "reviews",
@@ -116,12 +114,8 @@ export function buildVendorSearch(route: VendorRoute): string {
   if (route.tier.length > 0) params.set("tier", route.tier.join(","));
   if (route.owner.length > 0) params.set("owner", route.owner.join(","));
   display.write(params, route);
-  if (route.sort !== "newest") {
-    params.set("sort", route.sort);
-    if (route.page > 1) params.set("page", String(route.page));
-  } else if (route.before) {
-    params.set("before", route.before);
-  }
+  if (route.sort !== "newest") params.set("sort", route.sort);
+  if (route.page > 1) params.set("page", String(route.page));
   if (route.vendorId !== null) {
     params.set("vendor", route.vendorId);
     if (route.questionnaire) params.set("tab", "questionnaire");
@@ -157,7 +151,7 @@ export function vendorQuestionnaireHref(route: VendorRoute, id: string): string 
 /** URL of one vendor record, or of one remediation item of its findings. */
 export function vendorHref(id: string, item: string | null = null, tab: VendorTab = "reviews"): string {
   return hrefForViewSearch(buildVendorSearch({
-    view: "all", search: "", status: [], tier: [], owner: [], sort: "newest", before: null, page: 1, peekId: null,
+    view: "all", search: "", status: [], tier: [], owner: [], sort: "newest", page: 1, peekId: null,
     vendorId: id, tab, questionnaire: false, item,
   }));
 }
