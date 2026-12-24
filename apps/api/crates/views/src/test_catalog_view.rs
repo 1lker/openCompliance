@@ -446,8 +446,8 @@ pub(crate) struct CatalogEntry {
     /// The latest recorded health of the source connection, separate from any result.
     pub(crate) connector_health: HealthState,
     state: RuleState,
-    /// Present and true when runs are recorded although the state is `never_run`: none of them counts
-    /// for the source as it is connected now, as when the only account the test read was removed.
+    /// Present and true when runs are recorded although the state is `never_run`: none of them gives the
+    /// test a result now, as when the only account it read was removed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     has_past_runs: bool,
     /// Whether the workspace follows the test's results: false when the workspace (or the test's

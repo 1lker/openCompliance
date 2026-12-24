@@ -220454,7 +220454,7 @@
           },
           "hasPastRuns": {
             "type": "boolean",
-            "description": "Present and true when runs are recorded although the state is `never_run`: none of them counts\nfor the source as it is connected now, as when the only account the test read was removed."
+            "description": "Present and true when runs are recorded although the state is `never_run`: none of them gives the\ntest a result now, as when the only account it read was removed."
           },
           "howToFix": {
             "type": "string"
