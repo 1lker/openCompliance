@@ -51,8 +51,13 @@ function offeredReviewDate(initial?: Risk): string {
   return isFutureReviewDate(planned) ? planned : aYearFromToday();
 }
 
-/** The form's fields as the risk has them, or as a new risk starts. */
-function riskValues(risk: Risk | undefined, rating: RiskLevel | undefined, access: WorkspaceAccess) {
+/**
+ * The form's fields as the risk has them, or as a new risk starts. `knownReviewOn` is the review date the form knew:
+ * when someone cleared it since, the form shows no date instead of offering one.
+ */
+function riskValues(
+  risk: Risk | undefined, rating: RiskLevel | undefined, access: WorkspaceAccess, knownReviewOn: string | null = null,
+) {
   const scores = riskScoresOf(risk ?? { likelihood: rating, impact: rating });
   return {
     title: risk?.title ?? "",
@@ -67,7 +72,7 @@ function riskValues(risk: Risk | undefined, rating: RiskLevel | undefined, acces
     annexACodes: risk?.annexACodes ?? [],
     strategy: (risk?.treatment?.strategy ?? null) as string | null,
     rationale: risk?.treatment?.rationale ?? "",
-    nextReviewOn: toDateValue(offeredReviewDate(risk)),
+    nextReviewOn: knownReviewOn !== null && !risk?.review?.nextReviewOn ? undefined : toDateValue(offeredReviewDate(risk)),
   };
 }
 type RiskValues = ReturnType<typeof riskValues>;
@@ -110,6 +115,8 @@ export default function RiskForm({
   const [strategy, setStrategy] = useState(start.strategy);
   const [rationale, setRationale] = useState(start.rationale);
   const [nextReviewOn, setNextReviewOn] = useState(start.nextReviewOn);
+  const reviewOn = initial?.review?.nextReviewOn ?? null;
+  const [knownReviewOn, setKnownReviewOn] = useState(reviewOn);
   const [problems, setProblems] = useState<FieldProblems<RiskField>>({});
   const formRef = useRef<HTMLFormElement>(null);
   const previousStrategy = useRef(strategy);
@@ -188,8 +195,9 @@ export default function RiskForm({
     { key: "nextReviewOn", label: t("risks.nextReview"), show: (shown) => (shown.nextReviewOn ? <DateText value={shown.nextReviewOn} /> : t("risks.notSet")) },
   ];
   const newer = useNewerRecord<RiskValues>({
-    record: initial,
-    valuesOf: () => riskValues(initial, initialRating, access),
+    // A review moves the date without a new revision.
+    record: initial && { revision: `${initial.revision}/${reviewOn ?? ""}` },
+    valuesOf: () => riskValues(initial, initialRating, access, knownReviewOn),
     draft: {
       title, riskStatement, scenarios, ownerMemberId, scopeEntries, likelihood, impact, residualLikelihood, residualImpact,
       annexACodes, strategy, rationale, nextReviewOn,
@@ -209,6 +217,7 @@ export default function RiskForm({
       setStrategy(merged.strategy);
       setRationale(merged.rationale);
       setNextReviewOn(merged.nextReviewOn);
+      setKnownReviewOn(reviewOn);
     },
     isBusy: busy,
     hasError: error !== "",

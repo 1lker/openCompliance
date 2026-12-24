@@ -325,6 +325,7 @@
   "unknownReach": "Reikwijdte van de rol onbekend",
   "noMember": "Geen overeenkomend lid in de werkruimte",
   "decidedByPerson": "Beslist door {{person}}",
+  "earlierDecision": "Eerder besluit: {{decision}}",
   "highAccess": "Hoge rechten",
   "usualAccessHint": "Geen signaal, geen hoge rechten en geen ontbrekende gegevens. Google Workspace noemt alleen superbeheerders, dus een andere beheerdersrol is hier niet zichtbaar.",
   "gapMfa_one": "{{systems}} heeft niet gemeld of een account MFA gebruikt.",

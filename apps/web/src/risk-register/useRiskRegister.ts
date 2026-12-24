@@ -391,12 +391,14 @@ export function useRiskRegister(
         .catch(async (failure: unknown) => {
           if (!initial || !(failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed")) throw failure;
           // The form takes the newer revision and keeps what the person entered (`useNewerRecord`).
-          const latest = await reloadRisk(initial, signal).catch((unread: unknown) => {
+          // A review may have moved only its date, at the same revision.
+          const latest = await reloadRisk(initial, signal, initial.revision).catch((unread: unknown) => {
             // Unlike the save, this read has not told the session of a refusal yet.
             if (!isAuthError(unread)) throw unread;
             records.rejectScope(unread);
             return undefined;
           });
+          if (latest?.revision === initial.revision && latest.review?.nextReviewOn === initial.review?.nextReviewOn) throw failure;
           if (latest && !signal.aborted) setForm(latest);
           return undefined;
         });

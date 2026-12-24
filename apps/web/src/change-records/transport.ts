@@ -579,16 +579,17 @@ export async function updateChangeRecord(
   return decodeChangeRecord(payload.change);
 }
 
+/** Submits `read`, the version the requester confirmed; a record that changed since answers `revision_changed`. */
 export async function submitChangeForApproval(
   access: WorkspaceAccess,
-  changeId: string,
+  read: Pick<ChangeRecord, "id" | "updatedAt">,
   requestId: string,
   signal: AbortSignal,
 ): Promise<ChangeRecord> {
-  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(changeId)}/submit`, access, {
+  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(read.id)}/submit`, access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ requestId }),
+    body: JSON.stringify({ requestId, expectedUpdatedAt: read.updatedAt }),
     signal,
   });
   return decodeChangeRecord(payload.change);

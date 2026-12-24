@@ -151,6 +151,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Three tests no longer fail for something that is in order: a PagerDuty incident merged into another judged one needs no
   acknowledgement or review of its own, DMARC reports may go to another subdomain of the same organisation without an
   authorisation record, and SPF terms after `all` no longer count toward the lookup limit.
+- The Rippling and Qualys setup guides say when a saved token or password can be changed in place and when the connection
+  has to be removed and set up again.
+- Two connectors ask for less access. Snowflake no longer needs the database roles `GOVERNANCE_VIEWER` and
+  `OBJECT_VIEWER`, and Jira no longer needs the scope `read:jira-user`. Existing connections keep working, and you can
+  take the extra access away ([Snowflake](docs/snowflake-setup.md), [Jira](docs/connectors/jira-cloud-setup.md)).
+- Azure DevOps keeps the rest of a run when the organization refuses only the optional question whether the account may
+  read the audit log. The whole run used to end as a refused sign-in.
 - Processing activities, privacy requests, the follow-ups of incidents, vulnerabilities and changes page by number, so
   **Previous** goes back one page after a reload too. `GET /api/processing-activities`, `/api/data-subject-requests` and
   `/api/incidents/follow-ups` also take `page`; the cursor keeps working.
@@ -158,6 +165,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
   team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
   organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
+- Evidence opens in about a second or less for an auditor or a task owner in a workspace with a million test
+  results, where a task owner waited ten seconds or more. For members who read every result, its connector,
+  repository and latest result filters are faster, and so is its search on a server with several processors.
 - In a workspace with a long history of test results, the coverage of Connectors opens several times as fast, and so
   does Evidence without a search or connector filter for members who read every result. Frameworks, ISO 27001 and
   Controls find the later failure that replaces an attached pass with fewer reads.
@@ -176,6 +186,45 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   (`expected_draft_edits` for an assistant). If the draft was saved since, the answer is `409 revision_changed`.
   Without the field only the first in-place save of a revision, by anyone, still works. Later ones answer
   `400 expected_draft_edits_required` and change nothing ([Create and update records](docs/api.md#create-and-update-records)).
+- **Change for API clients.** Changing an incident's state can no longer reopen an incident that someone closed in the
+  meantime. The app says so and asks to decide again. `POST /api/incidents/{id}/state` takes the state you read in
+  `expectedState` and answers `409 revision_changed` if the incident moved on. Reopening a closed incident without the
+  field answers `400 expected_state_required`. For an AI assistant `expected_state` is required.
+- **Change for API clients.** A change can no longer be submitted in a version nobody read: someone may have edited it
+  after you opened it, and a standard change is approved at once. `POST /api/changes/{id}/submit` now needs the
+  `updatedAt` you read in `expectedUpdatedAt`, as updating, approving and rejecting a change already do. Without it the
+  answer is `400 expected_updated_at_required`, and `409 revision_changed` if the change was edited since.
+- **Change for API clients.** A policy draft can no longer be submitted for review in a text nobody read. If someone
+  saved the draft after you opened it, the app asks to load the policy again. The submit routes take the `draftEdits`
+  you read in `expectedDraftEdits` (`expected_draft_edits` for an assistant) and answer `409 revision_changed` if the
+  draft was saved since. Without the field only a draft that was never saved in place can be submitted. Others answer
+  `400 expected_draft_edits_required`.
+- **Change for AI assistants.** An assistant can no longer replace a newer title or summary of a Trust Center document without a word.
+  `update_trust_center_document` now needs the `updatedAt` it read, or `publishedAt` for a document that was never
+  changed, in `expected_updated_at`. The app already sent it.
+- Reload any page that was open before the update. Until then it cannot submit a change, submit a policy draft that was
+  saved again after it was started, or reopen a closed incident; the attempt is refused and changes nothing.
+- A risk form that was open while a colleague pressed **Mark reviewed** no longer replaces the new review date without
+  a word: it shows the new date and keeps what you typed. API clients can send the date they read in
+  `expectedNextReviewOn` and then get `409 revision_changed`.
+- The **GitHub** page names each repository once, with its scope entry, its test counts and why it is not covered in
+  full; press a repository for its tests. Repositories that wait for a decision come first. **Verify connection**,
+  **Record pull request**, **Date-window collection** and the schedule's actions are in the page's menu. The sections
+  **Not covered**, **Repository settings tests** and **Recorded GitHub coverage** are gone from this page.
+- **Change for AI assistants.** Two people working on one audit no longer replace each other's changes without a word.
+  This covers its type, framework, scope and auditor firm, the owner and internal due date of a request, and the dates
+  of its plan. The app shows what changed and keeps what you typed, so you can save again. API clients can send the
+  values they read in `expected` (`expectedPhases` for the plan) and then get `409 revision_changed` if one changed.
+  For an AI assistant this argument is required in `update_audit`, `assign_audit_request` and `update_audit_phases`.
+- Five more forms no longer replace a colleague's change without a word: the progress and the identity check of a
+  privacy request, the decision on an account in an access review, the export restrictions of an audit, and the review
+  cadences of internal audits. The form shows what changed and keeps what you entered. API clients can send what they
+  read (`expectedUpdatedAt`, `expectedDecidedAt`, `expectedExportClasses`) and then get `409 revision_changed`.
+- An access review keeps the decisions that a later one replaced, each with its reason, who made it and when. They show
+  on the account and in the exported evidence, whose CSV has a new column `earlier_decisions`. Decisions replaced
+  before this update were not kept.
+- On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
+  Google Workspace administrator roster keeps its text off its frame.
 - An approved policy counts as evidence without uploading it again. An evidence item that asks for a policy or for the
   Statement of Applicability rests on the approved one, always in the version in force, and is missing again once it
   is retired. A policy made from the template an item asks for is linked when it is published; for any other, press

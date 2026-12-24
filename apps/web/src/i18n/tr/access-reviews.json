@@ -325,6 +325,7 @@
   "unknownReach": "Rolün kapsamı bilinmiyor",
   "noMember": "Eşleşen çalışma alanı üyesi yok",
   "decidedByPerson": "Karar veren: {{person}}",
+  "earlierDecision": "Önceki karar: {{decision}}",
   "highAccess": "Yüksek yetki",
   "usualAccessHint": "Dikkat çeken bir durum, yüksek yetki veya sistemin bildirmediği bir bilgi yok. Google Workspace yalnızca süper yöneticileri bildirir; oradaki başka bir yönetici rolü burada görünmez.",
   "gapMfa_one": "{{systems}} bir hesabın MFA kullanıp kullanmadığını bildirmedi.",

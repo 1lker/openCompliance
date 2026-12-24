@@ -186,6 +186,8 @@
   "noReviewersInThisWorkspaceYet": "Ainda não há revisores neste espaço de trabalho",
   "restrictExportToRedactedCopies": "Exportar apenas cópias com ocultações",
   "optionalForTheChosenRecordTypesReviewersAndHandoff": "Opcional. Para os tipos escolhidos, os revisores e os pacotes de auditoria recebem apenas cópias com ocultações.",
+  "yes": "Sim",
+  "no": "Não",
   "uploadedDocuments": "Documentos enviados",
   "connectorCheckReceipts": "Comprovantes de verificação dos conectores",
   "optionalReviewersSeeTheVersionsYouPickHereEven": "Opcional. Os revisores verão as versões escolhidas aqui, mesmo que mudem depois.",

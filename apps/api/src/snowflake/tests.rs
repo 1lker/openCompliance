@@ -243,24 +243,12 @@ async fn snowflake_role_boundaries_fixtures_coverage_and_offline_replay() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(conn["configured"], true);
     let perms = conn["permissions"].as_array().unwrap();
-    assert_eq!(perms.len(), 4);
+    assert_eq!(perms.len(), 2);
     assert!(
         conn["setupGuide"]
             .as_str()
             .unwrap()
             .contains("SNOWFLAKE.SECURITY_VIEWER")
-    );
-    assert!(
-        conn["setupGuide"]
-            .as_str()
-            .unwrap()
-            .contains("SNOWFLAKE.GOVERNANCE_VIEWER")
-    );
-    assert!(
-        conn["setupGuide"]
-            .as_str()
-            .unwrap()
-            .contains("SNOWFLAKE.OBJECT_VIEWER")
     );
     assert_no_key_leak("GET connection", &conn.to_string(), &key_path_str);
 
@@ -391,6 +379,40 @@ async fn snowflake_role_boundaries_fixtures_coverage_and_offline_replay() {
             .unwrap();
         assert_eq!(verified.check_id, cid);
         assert_eq!(verified.outcome, crate::connector_contract::Outcome::Passed);
+
+        // A check recorded while the rule still asked for two more roles verifies as before.
+        let earlier = bundle.recorded_with_permissions(&[
+            "SNOWFLAKE.SECURITY_VIEWER",
+            "SNOWFLAKE.GOVERNANCE_VIEWER",
+            "SNOWFLAKE.OBJECT_VIEWER",
+            "USAGE on warehouse",
+        ]);
+        assert_ne!(earlier.check_id, cid);
+        assert!(
+            earlier
+                .replay_judged(replayable_rules(), &replay_judges())
+                .is_ok()
+        );
+    }
+
+    // An earlier run that held the two dropped roles still replays as passed, and one that missed
+    // a role it asked for then keeps its insufficient evidence.
+    let stored: Value = sqlx::query_scalar(
+        "SELECT receipt FROM snowflake_runs WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (held, outcome) in [
+        (true, super::rules::Outcome::Passed),
+        (false, super::rules::Outcome::InsufficientEvidence),
+    ] {
+        let mut earlier = stored.clone();
+        earlier["inputs"]["collection"]["roleCheck"]["governanceViewer"] = json!(held);
+        earlier["inputs"]["collection"]["roleCheck"]["objectViewer"] = json!(true);
+        let earlier: super::Receipt = serde_json::from_value(earlier).unwrap();
+        assert_eq!(earlier.replay_mfa().outcome, outcome);
     }
 
     // 4. Fixture B: MFA off + enabled leaver -> both Failed, offline replay Failed.
@@ -566,7 +588,7 @@ async fn snowflake_live_setup_probe_validates_key_file_without_secret_leak() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn snowflake_unavailable_role_check_reports_null_for_all_four_permissions() {
+async fn snowflake_unavailable_role_check_reports_null_for_every_permission() {
     let pool = pool().await;
     let workspace = access::random_token().unwrap();
     let dir = tempfile::tempdir().unwrap();
@@ -606,7 +628,7 @@ async fn snowflake_unavailable_role_check_reports_null_for_all_four_permissions(
     let (st, conn) = get(&deployment, "/api/connectors/snowflake", &operator).await;
     assert_eq!(st, StatusCode::OK);
     let perms = conn["permissions"].as_array().unwrap();
-    assert_eq!(perms.len(), 4);
+    assert_eq!(perms.len(), 2);
     for perm in perms {
         assert_eq!(
             perm["granted"],

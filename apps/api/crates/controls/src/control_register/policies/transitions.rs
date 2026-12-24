@@ -146,6 +146,10 @@ pub struct SubmitPolicy {
     workspace_id: String,
     member_id: String,
     request_id: String,
+    /// The revision's `draftEdits` as the member read it. If someone saved the draft since, the submission is refused
+    /// with `revision_changed`. Required once the draft was saved in place.
+    #[serde(default)]
+    expected_draft_edits: Option<i32>,
 }
 
 #[derive(Clone, Copy)]
@@ -162,6 +166,19 @@ impl Schedule {
                     .next_review_on
                     .is_none_or(|day| next_review_on == Some(day))
         })
+    }
+}
+
+/// Refuses a step on a revision whose text was saved in place since it was read, or that does not say what was read.
+fn require_read_text(read: Option<i32>, current: &PolicyRevision) -> Result<(), AppError> {
+    match read {
+        Some(edits) if edits != current.draft_edits => {
+            Err(errors::conflict(ErrorCode::RevisionChanged))
+        }
+        None if current.draft_edits > 0 => {
+            Err(errors::invalid_code(ErrorCode::ExpectedDraftEditsRequired))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -240,11 +257,11 @@ async fn add_review_interval(
     responses(
         (status=200,description="Original submission for an exact retry",body=PolicyRevisionResponse),
         (status=201,description="Draft revision submitted for review",body=PolicyRevisionResponse),
-        (status=400,description="Invalid submission",body=ApiError),
+        (status=400,description="Invalid submission, or expected_draft_edits_required once the draft was saved in place",body=ApiError),
         (status=401,description="Sign-in required",body=ApiError),
         (status=403,description="Origin or actor binding refused",body=ApiError),
         (status=404,description="Policy unavailable in this scope",body=ApiError),
-        (status=409,description="Stale revision, revision past draft, retired policy or conflicting retry",body=ApiError),
+        (status=409,description="Stale revision, draft saved since it was read, revision past draft, retired policy or conflicting retry",body=ApiError),
         (status=422,description="The draft still carries a placeholder of a starter policy template; nothing was submitted",body=PlaceholdersNotFilled),
         (status=500,description="Submission could not be saved",body=ApiError)
     )
@@ -288,6 +305,7 @@ pub async fn submit(
         if draft.state != PolicyLifecycleState::Draft {
             return Err(errors::conflict(ErrorCode::RevisionNotDraft));
         }
+        require_read_text(input.expected_draft_edits, &draft)?;
         refuse_placeholders(&draft.title, &draft.content)?;
         super::signatures::validate(&mut tx, &member, id, number).await?;
         sqlx::query(
@@ -407,15 +425,7 @@ pub async fn review(
         if current.review.is_some() {
             return Err(errors::conflict(ErrorCode::RevisionAlreadyReviewed));
         }
-        match input.expected_draft_edits {
-            Some(read) if read != current.draft_edits => {
-                return Err(errors::conflict(ErrorCode::RevisionChanged));
-            }
-            None if current.draft_edits > 0 => {
-                return Err(errors::invalid_code(ErrorCode::ExpectedDraftEditsRequired));
-            }
-            _ => {}
-        }
+        require_read_text(input.expected_draft_edits, &current)?;
         if input.decision == PolicyReviewDecision::Approved {
             refuse_placeholders(&current.title, &current.content)?;
             let own = current.created_by_member_id == member.member_id

@@ -325,6 +325,7 @@
   "unknownReach": "Reach of the role unknown",
   "noMember": "No matching workspace member",
   "decidedByPerson": "Decided by {{person}}",
+  "earlierDecision": "Earlier decision: {{decision}}",
   "highAccess": "High access",
   "usualAccessHint": "No flag, no high access, and nothing the system left out. Google Workspace names super admins only, so another admin role there does not show.",
   "gapMfa_one": "{{systems}} did not report whether an account uses MFA.",

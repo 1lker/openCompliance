@@ -287,4 +287,21 @@ async fn governance_registers_isolate_links_and_reject_stale_revisions() {
     let (_, page) = get(&app, &read, &owner).await;
     assert_eq!(page["records"][0]["revision"], 2);
     assert_eq!(page["records"][0]["links"], json!([]));
+
+    let cadence = "/api/governance/cadence";
+    let input = |days: i32, expected: Value| {
+        json!({
+            "workspaceId": workspace, "memberId": "owner", "effectivenessCheckDays": days,
+            "expectedUpdatedAt": expected,
+        })
+    };
+    let (status, set) = put(&app, cadence, &owner, input(30, Value::Null)).await;
+    assert_eq!(status, StatusCode::OK, "{set}");
+    let (status, refused) = put(&app, cadence, &owner, input(60, Value::Null)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(refused["error"], "revision_changed");
+    let read = set["cadence"]["updatedAt"].clone();
+    let (status, set) = put(&app, cadence, &owner, input(60, read)).await;
+    assert_eq!(status, StatusCode::OK, "{set}");
+    assert_eq!(set["cadence"]["effectivenessCheckDays"], 60);
 }
