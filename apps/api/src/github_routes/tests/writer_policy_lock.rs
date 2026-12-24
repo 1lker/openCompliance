@@ -3128,6 +3128,23 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         body: |_, _| json!({"idleMinutes":60,"maxMinutes":1440}),
         event: Some("session_settings_changed"),
     };
+    let periods = Writer {
+        name: "set the workspace's periods",
+        method: Method::PUT,
+        path: "/api/workspace/periods",
+        body: |_, _| {
+            json!({"criticalDays":7,"highDays":14,"mediumDays":60,"lowDays":120,
+                "proofNoticeDays":60,"auditorAccessMaxDays":90,"apiAccessMaxDays":90})
+        },
+        event: Some("workspace_periods_changed"),
+    };
+    let notices = Writer {
+        name: "set how long notices are kept",
+        method: Method::PUT,
+        path: "/api/retention/notices",
+        body: |_, _| json!({"retentionDays":180}),
+        event: Some("retention_rule_updated"),
+    };
     let session_activity = Writer {
         name: "record session activity",
         method: Method::POST,
@@ -3230,6 +3247,8 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             branding,
             areas,
             session_length,
+            periods,
+            notices,
             session_activity,
             connect_provider,
             sign_in_provider,

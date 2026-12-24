@@ -52,6 +52,7 @@ const NO_OWNER_KINDS: readonly WorkKind[] = [
   "privacy_approval",
   "ai_system_review",
   "obligation_review",
+  "process_review",
   "dpia_review",
   "transfer_assessment_review",
   "management_review_action",

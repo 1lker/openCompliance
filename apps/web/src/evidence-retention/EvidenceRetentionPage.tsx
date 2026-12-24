@@ -35,7 +35,7 @@ import {
   RETENTION_REASON_MAX,
   type EvidenceRetentionClass,
   type LegalHoldStatusFilter,
-  type RetentionRuleSummary,
+  type RetentionSubject,
   type RetentionTab,
 } from "./types";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -104,7 +104,7 @@ export default function EvidenceRetentionPage({
   const previewQuery = useRetentionPreview(access, route.evidenceClass, route.tab === "preview" && !scopeUnavailable);
   const runMutation = useRunRetentionMutation(access);
 
-  const [configuringRule, setConfiguringRule] = useState<RetentionRuleSummary | null>(null);
+  const [configuringRule, setConfiguringRule] = useState<RetentionSubject | null>(null);
   const [placeHoldOpen, setPlaceHoldOpen] = useState(false);
   const [runDialogOpen, setRunDialogOpen] = useState(false);
   const [runReason, setRunReason] = useState("");
@@ -299,8 +299,9 @@ export default function EvidenceRetentionPage({
     })
     : undefined;
 
-  const classCount = overview?.rules.length ?? 0;
-  const ruleCount = overview?.rules.filter((rule) => rule.retentionDays !== null).length ?? 0;
+  const subjects: RetentionSubject[] = overview ? [...overview.rules, overview.notices] : [];
+  const classCount = subjects.length;
+  const ruleCount = subjects.filter((rule) => rule.retentionDays !== null).length;
   const rulesFilterCount = overview
     ? t("retention.page.rulesCount", {
       count: classCount, classes: formatNumber(classCount), rules: formatNumber(ruleCount),

@@ -2024,6 +2024,20 @@ pub(crate) const TOOLS: &[Tool] = &[
         arguments: &[REGISTER_PAGE, select("records", "id")],
     },
     Tool {
+        name: "list_business_processes",
+        title: "Business processes",
+        description: "Business impact analysis: processes with tolerable downtime and recovery targets.",
+        path: "/governance?kind=process",
+        arguments: &[REGISTER_PAGE],
+    },
+    Tool {
+        name: "get_business_process",
+        title: "Business process",
+        description: "Business process details. Use the ID from list_business_processes.",
+        path: "/governance?kind=process",
+        arguments: &[REGISTER_PAGE, select("records", "id")],
+    },
+    Tool {
         name: "list_isms_records",
         title: "ISMS records",
         description: "Context, parties, roles, metrics, software or continuity records from the selected register.",

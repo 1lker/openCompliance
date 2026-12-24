@@ -473,6 +473,8 @@
   "recoveryObjectives": "Hersteldoelen",
   "recoveryTimeRto": "Hersteltijd (RTO)",
   "recoveryPointRpo": "Herstelpunt (RPO)",
+  "rehearsedProcess": "Geoefend proces",
+  "rehearsedProcessHelp": "Vult de hersteldoelen in die voor het proces zijn ingesteld.",
   "recoveryTimeNotMeasured": "Waarom de hersteltijd niet is gemeten",
   "recoveryPointNotMeasured": "Waarom het herstelpunt niet is gemeten",
   "aTargetHasNoMeasuredResult": "Voor een doel ontbreekt een meetresultaat",

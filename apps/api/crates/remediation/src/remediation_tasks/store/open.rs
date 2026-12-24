@@ -1,6 +1,7 @@
 use std::num::NonZeroU64;
 
 use chrono::NaiveDate;
+use open_compliance_core::workspace_periods;
 use sqlx::{Postgres, Transaction};
 
 use super::{
@@ -219,7 +220,8 @@ pub(crate) async fn open(
             if found.left_behind {
                 return Err(Error::NotEligible);
             }
-            let default_due_on = severity.default_due_on(found.discovered_on)?;
+            let periods = workspace_periods::read(tx, workspace).await?;
+            let default_due_on = severity.default_due_on(found.discovered_on, &periods)?;
             let due_on = input.due_on.unwrap_or(default_due_on);
             if due_on != default_due_on && input.due_reason.is_none() {
                 return Err(Error::DueReasonRequired);
