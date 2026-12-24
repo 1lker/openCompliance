@@ -697,6 +697,48 @@ async fn restart_seeding_restores_the_roster_and_keeps_removed_members_removed()
     .await
     .unwrap();
     assert_eq!((profiles, deactivated, added), (1, 1, 1));
+
+    // A public example that runs for long renews its own old results, also when its imported scan,
+    // which records findings under the same rules, is recent.
+    let scan_findings = sqlx::query(
+        "UPDATE checks SET checked_at = now() - interval '34 hours'
+         WHERE workspace_id = $1 AND id LIKE 'prowler-%' AND id IN (
+             SELECT check_id FROM connector_check_records
+             WHERE workspace_id = $1 AND rule_id = 'aws-root-mfa')",
+    )
+    .bind(WORKSPACE)
+    .execute(&pool)
+    .await
+    .unwrap()
+    .rows_affected();
+    assert!(scan_findings > 0, "the scan records under a shipped rule");
+    sqlx::query(
+        "UPDATE checks SET checked_at = checked_at - interval '9 days'
+         WHERE workspace_id = $1 AND id NOT LIKE 'prowler-%' AND id IN (
+             SELECT check_id FROM connector_check_records WHERE workspace_id = $1)",
+    )
+    .bind(WORKSPACE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let recent_results = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM connector_check_records record
+             JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+             WHERE record.workspace_id = $1 AND checks.id NOT LIKE 'prowler-%'
+               AND checks.checked_at > now() - interval '1 day'",
+        )
+        .bind(WORKSPACE)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(recent_results().await, 0);
+    content::renew(&state(&pool, true)).await.unwrap();
+    let renewed = recent_results().await;
+    assert!(renewed > 0);
+    content::renew(&state(&pool, true)).await.unwrap();
+    assert_eq!(recent_results().await, renewed, "recent results stay");
 }
 
 async fn get(app: &Router, cookie: &str, path: &str) -> Value {
