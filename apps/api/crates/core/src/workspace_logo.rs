@@ -198,6 +198,12 @@ impl PrintLogo {
         self.workspace_name.as_deref()
     }
 
+    /// The colour the logo stands on: the ground it brings, or the one it was drawn for.
+    pub fn ground(&self) -> [u8; 3] {
+        image::RgbaImage::from_raw(self.width, self.height, self.rgba.clone())
+            .map_or(SHARE_GROUND_LIGHT, |picture| share_ground(&picture))
+    }
+
     /// The picture as a PNG file.
     pub fn png(&self) -> Option<Vec<u8>> {
         let mut file = Cursor::new(Vec::new());

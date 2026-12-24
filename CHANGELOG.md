@@ -454,6 +454,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
   that shares their controls can go up or down after the update. Workspaces without the FTC Safeguards Rule see no
   change in their figures. There is no migration.
+- A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
+  the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
+  mappings, and an audit under way stays on it. Migration `0662_framework_edition_moves`.
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.
@@ -530,9 +533,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   are closed to the internet, public servers have a firewall, servers have backups, public load balancers use HTTPS
   and certificates are valid. Hetzner does not show who can sign in or their two-factor authentication
   ([Hetzner setup](docs/connectors/hetzner-setup.md)). Migration `0661_hetzner_connector`.
-- A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
-  the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
-  mappings, and an audit under way stays on it. Migration `0662_framework_edition_moves`.
+- Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
+  about, one button, and for failed checks and the digest a list with the source or the due date. The end says why it
+  came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
+  email, so nothing is loaded from a server, and the plain text for other mail programs stays
+  ([Notifications](docs/notifications.md#what-an-email-looks-like)).
 
 ## 0.3.1 (2026-12-24)
 
