@@ -6908,7 +6908,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["executeDataSubjectRequestErasure"];
         delete?: never;
         options?: never;
@@ -12917,7 +12917,7 @@ export interface paths {
         };
         get: operations["listLegalHolds"];
         put?: never;
-        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, and `account_asset:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["placeLegalHold"];
         delete?: never;
         options?: never;
@@ -26435,7 +26435,8 @@ export interface components {
         DsrSettings: {
             /**
              * Format: int32
-             * @description Server-configured due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or `null` when unset.
+             * @description Due-soon window in days: the workspace's, else the server's (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), or
+             *     `null` when there is none.
              */
             dueSoonDays: number | null;
             /**
@@ -27213,8 +27214,9 @@ export interface components {
              *     `bitbucket_identity:<user_uuid>`, `gitlab_identity:<project_id>:<username_lower>`,
              *     `gitlab_mr_author:<project_id>:<mr_iid>`,
              *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
-             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or
-             *     `account_asset:<asset_id>` (with deterministic `:sha256:<64-hex>` compact form when a
+             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
+             *     `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or
+             *     `person:<person_id>` (with deterministic `:sha256:<64-hex>` compact form when a
              *     code-host key exceeds 256 characters or starts with `sha256:`).
              */
             recordId: string;
@@ -27937,7 +27939,9 @@ export interface components {
          *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion
          *       snapshots (`training_snapshot:<provider>`), people-joins import rows
          *       (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts
-         *       in the asset inventory (`account_asset:<asset_id>`). When a
+         *       in the asset inventory (`account_asset:<asset_id>`), Okta and Microsoft Entra ID administrator
+         *       accounts (`okta_admin:<user_id>` and `entra_admin:<object_id>`), and people without a
+         *       membership (`person:<person_id>`); these three are erased on request and never by age. When a
          *       code-host key would push its plain record ID past `256` characters or begins with `sha256:`,
          *       the canonical compact form replaces the text key segment with `sha256:<64-lowercase-hex>`.
          *     - `activity_log`: workspace activity events (`<event_id>`).
@@ -35148,7 +35152,8 @@ export interface components {
             asked: components["schemas"]["WorkKind"][];
             /**
              * Format: int32
-             * @description Days ahead of today that count as due soon; null when the deployment sets no window.
+             * @description Days ahead of today that count as due soon; null when neither the workspace nor the
+             *     server sets a window.
              */
             dueSoonDays: number | null;
             groups: components["schemas"]["WorkGroups"];
@@ -38614,8 +38619,9 @@ export interface components {
              *     `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<user_uuid>`,
              *     `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
              *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
-             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, and
-             *     `account_asset:<asset_id>` (using `:sha256:<64-hex>` for long code-host keys).
+             *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
+             *     `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, and
+             *     `person:<person_id>` (using `:sha256:<64-hex>` for long code-host keys).
              */
             recordId?: string | null;
             requestId: string;
@@ -42032,6 +42038,11 @@ export interface components {
             department: string | null;
             displayName: string;
             email: string | null;
+            /**
+             * @description Whether a privacy request can erase their details through this entry (`person:<id>`): they left,
+             *     details of them are still here, and they never had an account or their account was erased before.
+             */
+            erasable: boolean;
             /** @description Why an active workspace-wide exclusion takes them out of the counts. */
             excludedReason: string | null;
             groups: components["schemas"]["PersonGroup"][];
@@ -43087,6 +43098,10 @@ export interface components {
          */
         RequiredPolicyStatus: "missing" | "in_force" | "due_for_review";
         Requirement: {
+            /**
+             * @description The controls mapped to it. On a section, the ones mapped before a release divided it, which
+             *     count for none of the requirements inside it until the team maps them there.
+             */
             controls: components["schemas"]["MappedControl"][];
             description: string | null;
             /** @description What the pack's source says about the requirement, when it says anything. */
@@ -47064,6 +47079,11 @@ export interface components {
             mappingUpdates: components["schemas"]["MappingUpdate"][];
             name: string;
             note: string;
+            /**
+             * @description Requirements of active shipped frameworks that a control the team wrote itself is mapped to,
+             *     directly or through a section above them. A starter control for them could double that one.
+             */
+            ownCoverage: components["schemas"]["RequirementRef"][];
             /** @description Shipped packs the library maps to. */
             packs: components["schemas"]["LibraryPack"][];
             /** Format: int32 */
@@ -90105,7 +90125,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Pack inactive or requirement is a section */
+            /** @description Pack inactive */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -90584,7 +90604,7 @@ export interface operations {
                 q?: string;
                 owner?: string;
                 status?: string;
-                /** @description overdue, upcoming (next 30 days), or unscheduled */
+                /** @description overdue, upcoming (today or due soon), or unscheduled */
                 due?: string;
                 /** @description Read the selected revision in this engagement */
                 engagement?: string;
@@ -105410,6 +105430,8 @@ export interface operations {
                 overdue?: boolean;
                 /** @description Only people in this group. */
                 group?: string;
+                /** @description Only people whose details a privacy request can erase through their entry. */
+                erasable?: boolean;
                 /** @description 1-based page number. */
                 page?: string;
             };
@@ -118529,7 +118551,7 @@ export interface operations {
             path: {
                 /** @description Evidence retention class */
                 evidence_class: components["schemas"]["EvidenceRetentionClass"];
-                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, or `account_asset:<asset_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
+                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or `person:<person_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
                 record_id: string;
             };
             cookie?: never;

@@ -412,6 +412,9 @@ async fn keep(
     {
         return Ok(());
     }
+    store::remove_erased(&mut *connection, &read.workspace, read.provider)
+        .await
+        .map_err(errors::database_unavailable)?;
     // Members first, so an account of someone who signs in here is matched to them.
     ensure_workspace_members_present_in_tx(&mut *connection, &read.workspace).await?;
     apply(connection, &read.workspace, actor_member_id, None).await

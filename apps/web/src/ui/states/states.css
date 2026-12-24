@@ -633,6 +633,13 @@
   margin-inline-start: auto;
 }
 
+/* Beside the tabs a narrower page folds its facets into one Filters button, so one chip stands for them. */
+@media (width < 80rem) {
+  .oc-skeleton-toolbar[data-variant="tabs-filters"] .oc-skeleton-toolbar-chip ~ .oc-skeleton-toolbar-chip {
+    display: none;
+  }
+}
+
 @media (width < 40rem) {
   .oc-skeleton-toolbar {
     --oc-skeleton-control: var(--spacing-11);

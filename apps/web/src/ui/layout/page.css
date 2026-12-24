@@ -1044,6 +1044,13 @@ ol.oc-rows {
   border-block-color: transparent;
 }
 
+/* On a phone a plain item's name wraps: Astryx keeps it on one line and cuts what a longer language adds. */
+@media (width < 40rem) {
+  .oc-rows > .astryx-list-item > span > span {
+    white-space: normal;
+  }
+}
+
 /*
  * An Astryx `ListItem` that can be pressed (`href` or `onClick`) inside a `Rows` list takes the same fill as a
  * `ListRow`. Astryx squares the corners of a pressable row in a divided list and paints its fill from text edge to
@@ -2317,7 +2324,12 @@ button.oc-list-row-trigger {
   align-items: baseline;
 }
 
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text:has(> .oc-status-mark) {
+  align-items: center;
+}
+
 .oc-list-row-meta .oc-facts-line .oc-fact > .oc-person > .oc-person-text,
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text > .oc-status-mark + *,
 .oc-list-row-meta .oc-facts-line .oc-status-badge > :last-child {
   align-self: baseline;
 }

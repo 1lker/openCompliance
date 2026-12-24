@@ -2949,6 +2949,9 @@
       "heldHint": "Qui appaiono i record scaduti protetti da un blocco attivo.",
       "noHeld": "Nessun record bloccato",
       "expectedAdmin": "Amministratore Google Workspace previsto",
+      "expectedOktaAdmin": "Amministratore Okta previsto",
+      "expectedEntraAdmin": "Amministratore Microsoft Entra ID previsto",
+      "worksHere": "Persona che lavora qui",
       "remediation": "Intervento correttivo: {{title}}",
       "remediationId": "Attività di intervento correttivo n. {{id}}",
       "roster": "Elenco del personale ({{provider}})",
@@ -3052,6 +3055,12 @@
     },
     "source": {
       "googleAdmin": "Amministratore Google Workspace",
+      "oktaAdmin": "Amministratore Okta",
+      "entraAdmin": "Amministratore Microsoft Entra ID",
+      "objectId": "ID oggetto",
+      "person": "Persona senza account",
+      "personId": "ID persona",
+      "personNone": "Non c’è nessuno i cui dati possano essere cancellati qui.",
       "userId": "ID utente",
       "userExample": "user-1",
       "hrRoster": "Elenco del personale",
@@ -3098,7 +3107,8 @@
       "remediation": "Citato in un’attività di intervento correttivo aperta",
       "member": "Il membro appartiene attualmente all’area di lavoro",
       "reviewer": "Revisore assegnato a un incarico di audit aperto",
-      "expected": "Account presente tra quelli previsti nell’elenco degli amministratori"
+      "expected": "Account presente tra quelli previsti nell’elenco degli amministratori",
+      "worksHere": "La persona risulta in Persone come attualmente al lavoro qui"
     }
   },
   "confirmation": "Conferma",
