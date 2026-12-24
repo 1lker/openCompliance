@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [main, ilker/project-thread-vq2lf6]
+        ref: [ilker/project-thread-vq2lf6]
     steps:
       # The runner's git turns line endings into CRLF, as Git for Windows does by default.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,10 +37,4 @@ jobs:
           t web-build pnpm --dir apps/web build
           t playwright-install pnpm --dir apps/web exec playwright install --only-shell chromium
           t web-test pnpm --dir apps/web test
-          t generate-api pnpm --dir apps/web generate:api
-          t cargo-fmt cargo fmt --all -- --check
           git status --short | head
-          t test-budget node scripts/test-budget.mjs
-          cargo fetch --locked
-          t cli-build cargo build --locked --manifest-path apps/cli/Cargo.toml
-          t api-check cargo check --locked -p open-compliance-api

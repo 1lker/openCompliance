@@ -4,9 +4,10 @@
 // "No reports recorded yet.") is used anywhere but inside an `<EmptyState>` or a prop that hands it to one.
 // A string that is a value rather than a place (a fact that reads "No owner") does not match the pattern.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const src = new URL("../src/", import.meta.url).pathname;
+const src = fileURLToPath(new URL("../src/", import.meta.url));
 const announcesEmpty = /^No\s[^.]{1,80}?\s(yet|recorded yet|have been recorded|has run yet)\b/;
 // Props whose value a shared component draws through `EmptyState` (or that never show on their own).
 const emptyProps = /\b(emptyState|emptyLabel|emptyText|emptyMessage|emptyTitle|emptyHint|empty|emptyDescription|noResults|hint)\s*=\s*\{?$/;
@@ -31,7 +32,7 @@ for (const file of readdirSync(join(src, "i18n/en"))) {
 
 // Lines that predate this check (mostly the bespoke connector pages, which move to the shared connector screen).
 // The list may only shrink: a fixed line must be removed from it, and nothing may be added.
-const baselinePath = new URL("./empty-state-baseline.json", import.meta.url).pathname;
+const baselinePath = fileURLToPath(new URL("./empty-state-baseline.json", import.meta.url));
 const baseline = new Map(Object.entries(JSON.parse(readFileSync(baselinePath, "utf8"))));
 const found = new Map();
 const failures = [];
@@ -56,7 +57,7 @@ function check(path) {
     const close = Math.max(...hosts.map((name) => before.lastIndexOf(`</${name}>`)), selfClosedSince(before, open));
     if (open > close) continue;
     if (insideEmptyProp(before)) continue;
-    const file = relative(src, path);
+    const file = relative(src, path).split(sep).join("/");
     const key = namespace === undefined ? match[2] : `${namespace}:${match[2]}`;
     const entry = `${file} ${key}`;
     found.set(entry, (found.get(entry) ?? 0) + 1);
