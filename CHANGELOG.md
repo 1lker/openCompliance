@@ -346,6 +346,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
   was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
   they removed stays in your form and can be saved again as a new one.
+- The search window (⌘K or Ctrl K) stands in the middle of the screen over a dimmed page and keeps its size while results
+  change. Keys are drawn flat wherever one is shown.
 
 ## 0.3.1 (2026-12-24)
 

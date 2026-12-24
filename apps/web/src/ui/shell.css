@@ -69,8 +69,8 @@ dialog.oc-command-menu {
   margin: auto;
 }
 
-/* A phone's keyboard takes the lower half of the screen, so there the menu stands at the top, level with its side margins. */
-@media (width < 40rem) {
+/* A phone's or a tablet's keyboard takes the lower half of the screen, so there the menu stands at the top. */
+@media (width < 40rem), (pointer: coarse) {
   dialog.oc-command-menu {
     block-size: min(30rem, calc(100dvh - 2 * var(--spacing-4)));
     margin-block: var(--spacing-4) auto;
@@ -100,8 +100,36 @@ dialog.oc-command-menu {
   block-size: 100%;
   padding: var(--spacing-1) var(--oc-command-inset) var(--oc-command-fade);
   scroll-padding-block: var(--spacing-8) var(--oc-command-fade);
-  scrollbar-width: none;
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--oc-command-fade)), transparent);
+}
+
+/*
+ * The scrollbar takes exactly the inset at the end of the rows, so a filled row is as far from both edges. Its colour and
+ * when it shows are the app's (`ui.css`); a browser without these selectors draws the app's own thin bar.
+ */
+@media (hover: hover) {
+  @supports selector(::-webkit-scrollbar) {
+    .oc-command-menu .astryx-command-palette-list {
+      overflow-y: scroll;
+      padding-inline-end: 0;
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+
+    .oc-command-menu .astryx-command-palette-list::-webkit-scrollbar {
+      inline-size: var(--oc-command-inset);
+    }
+
+    .oc-command-menu .astryx-command-palette-list::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: var(--radius-full);
+      background-clip: content-box;
+    }
+
+    .oc-command-menu .astryx-command-palette-list:is(:hover, [data-oc-scrolling])::-webkit-scrollbar-thumb {
+      background-color: var(--color-border-emphasized);
+    }
+  }
 }
 
 .oc-command-menu .astryx-command-palette-empty {
