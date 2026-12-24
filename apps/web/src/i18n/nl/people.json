@@ -62,7 +62,7 @@
     "incomplete": "Onvolledig",
     "notRemovedYet": "Nog niet verwijderd",
     "overdue": "Te laat",
-    "late": "Te laat",
+    "late": "Na de termijn",
     "removedLate": "Te laat verwijderd",
     "onTime": "Op tijd",
     "removedOnTime": "Op tijd verwijderd",
@@ -1106,7 +1106,7 @@
     },
     "offboarding_checklist": {
       "on_time": "Op tijd",
-      "late": "Te laat voltooid",
+      "late": "Na de termijn",
       "open": "Open",
       "overdue": "Te laat",
       "nothing_to_check": "Niets te controleren"
