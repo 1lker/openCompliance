@@ -670,6 +670,8 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         // The engagement reads that the revision has no exception; the handoff leaves it out.
         assert_eq!(receipt.remove("exception"), Some(Value::Null));
         assert_eq!(receipt.remove("coveredBy"), Some(Value::Null));
+        // The engagement reads the decisions behind the result; the handoff leaves them out.
+        assert!(receipt.remove("basis").is_some());
         receipt.insert("checkId".into(), selection["checkId"].clone());
         assert!(
             handoff["checks"]

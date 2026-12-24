@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import type { Check, WorkspaceAccess } from "../api";
@@ -27,11 +28,13 @@ const RESULT_ON = {
  * The first thing on a check's page: what it found or why it could not decide, in one sentence, then what it looked at
  * and where a gap is fixed. A finding too long for the sentence stands whole under it.
  */
-export function CheckOutcome({ check, access, opensWithSummary = false }: {
+export function CheckOutcome({ check, access, opensWithSummary = false, mark }: {
   check: Check;
   access?: WorkspaceAccess;
   /** An undecided check opens with its own summary, where that says what could not be read, not with the general reason. */
   opensWithSummary?: boolean;
+  /** The way to say that the check's test does not apply. */
+  mark?: ReactNode;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const howToFix = failureFix(check.howToFix);
@@ -82,7 +85,7 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
         t(`evidence.say.${check.status === "failed" ? "failedDate" : "undecidedDate"}`, { date }),
       ].join(" ")}
     >
-      {(hasFindings || !hidesSummary || howToFix || roster || fix) && (
+      {(hasFindings || !hidesSummary || howToFix || roster || fix || mark) && (
         <OutcomeDetails>
           <ContentStack>
             {hasFindings && (
@@ -112,10 +115,11 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
                 <WrittenText as="p">{howToFix}</WrittenText>
               </TightStack>
             )}
-            {(roster || fix) && (
+            {(roster || fix || mark) && (
               <ResultActions>
                 {roster && <Button variant="primary" {...roster} />}
                 {fix && <Button variant={roster ? "secondary" : "primary"} {...fix} />}
+                {mark}
               </ResultActions>
             )}
           </ContentStack>

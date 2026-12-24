@@ -404,6 +404,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.
+- Tests that could only say "insufficient evidence" now have two ways out, both with a reason and a history an auditor
+  can read. A workspace without an HR system or directory can confirm the people list it keeps by hand (**People**,
+  **Source**): tests about people judge by it for 90 days. A test that cannot give an answer, for example because the
+  product is not in use, can be marked as not applicable; it never counts as passed, and it counts again when a run
+  passes or fails. Both can be undone. Upgrade applies migration `0656_reasoned_ways_out`.
 
 ## 0.3.1 (2026-12-24)
 
