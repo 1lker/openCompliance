@@ -199,4 +199,248 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             "framework_draft_discarded"
         ]
     );
+    // Moving from one edition to another. The new edition keeps A.1, rewords A.2, gives the words of A.3 to B.1 and
+    // the number A.3 to something else, and drops A.4.
+    let edition = |edition: &str, items: Value| {
+        let requirements: Vec<Value> = items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| {
+                let mut entry = json!({"identifier":item[0],"title":item[1]});
+                if !item[2].is_null() {
+                    entry["parent"] = item[2].clone();
+                }
+                entry
+            })
+            .collect();
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":format!("import-{edition}"),
+            "format":"json","content":json!({"formatVersion":1,"framework":"moving","name":"Moving checks",
+                "edition":edition,"sourceNote":"Workspace exercise","licenceNote":"Internal use",
+                "requirements":requirements}).to_string()})
+    };
+    let earlier = edition(
+        "2024",
+        json!([
+            ["A", "Logs"],
+            ["A.1", "Daily check", "A"],
+            ["A.2", "Weekly check", "A"],
+            ["A.3", "Yearly check", "A"],
+            ["A.4", "Paper copies", "A"],
+            ["A.5", "Unused", "A"]
+        ]),
+    );
+    let later = edition(
+        "2026",
+        json!([
+            ["A", "Logs"],
+            ["A.1", "Daily  check", "A"],
+            ["A.2", "Weekly check by two people", "A"],
+            ["A.3", "Alerts", "A"],
+            ["B", "Reviews"],
+            ["B.1", "Yearly check", "B"]
+        ]),
+    );
+    let import = "/api/framework-packs/imports";
+    for pack in [earlier, later] {
+        let (status, imported) = call(&app, import, Some(&operator), Some(pack)).await;
+        assert_eq!(status, StatusCode::CREATED, "{imported}");
+    }
+    let path =
+        |edition: &str, rest: &str| format!("/api/framework-packs/custom/moving/{edition}/{rest}");
+    for (index, identifier) in ["A.1", "A.2", "A.3", "A.4"].iter().enumerate() {
+        let (status, mapped) = call(
+            &app,
+            &path("2024", "mappings"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId":workspace,"memberId":"operator","requestId":format!("map-{index}"),
+                "requirementIdentifier":identifier,"controlId":control
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{mapped}");
+    }
+    let compare = path("2026", "comparison?from=2024");
+    let (status, comparison) = call(&app, &compare, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{comparison}");
+    let differences: Vec<Value> = comparison["differences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            json!([
+                row["change"],
+                row["earlier"]["identifier"],
+                row["later"]["identifier"],
+                row["controls"].as_array().unwrap().len()
+            ])
+        })
+        .collect();
+    assert_eq!(
+        json!(differences),
+        json!([
+            ["unchanged", "A.1", "A.1", 1],
+            ["changed", "A.2", "A.2", 1],
+            ["new", null, "A.3", 0],
+            ["moved", "A.3", "B.1", 1],
+            ["removed", "A.4", null, 1],
+            ["removed", "A.5", null, 0]
+        ])
+    );
+    assert_eq!(comparison["differences"][0]["controls"][0]["id"], *control);
+    assert_eq!(comparison["statedOnTrustCenter"], false);
+    let refused = [
+        (&foreign, compare.clone(), StatusCode::NOT_FOUND),
+        (
+            &operator,
+            path("2027", "comparison?from=2024"),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            &operator,
+            path("2024", "comparison?from=2024"),
+            StatusCode::BAD_REQUEST,
+        ),
+        // The other way round: a workspace moves to an edition it recorded later.
+        (
+            &operator,
+            path("2024", "comparison?from=2026"),
+            StatusCode::BAD_REQUEST,
+        ),
+    ];
+    for (cookie, target, expected) in refused {
+        assert_eq!(
+            call(&app, &target, Some(cookie), None).await.0,
+            expected,
+            "{target}"
+        );
+    }
+
+    let target = path("2026", "move");
+    let mut moving = json!({"workspaceId":workspace,"memberId":"operator","requestId":"move","from":"2024",
+        "placements":[{"earlierIdentifier":"A.2","laterIdentifiers":["A.2"]},
+                      {"earlierIdentifier":"A.3","laterIdentifiers":["A.3", "B.1"]}]});
+    // A.4 has a control and no decision yet.
+    let (status, undecided) = call(&app, &target, Some(&operator), Some(moving.clone())).await;
+    assert_eq!(
+        (status, &undecided["error"]),
+        (StatusCode::CONFLICT, &json!("stale_revision"))
+    );
+    let mut unknown = moving.clone();
+    unknown["placements"][0]["laterIdentifiers"] = json!(["B"]);
+    assert_eq!(
+        call(&app, &target, Some(&operator), Some(unknown)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    moving["placements"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"earlierIdentifier":"A.4","laterIdentifiers":[]}));
+    let mut elsewhere = moving.clone();
+    elsewhere["workspaceId"] = json!(other);
+    assert_eq!(
+        call(&app, &target, Some(&foreign), Some(elsewhere)).await,
+        missing
+    );
+    let (status, moved) = call(&app, &target, Some(&operator), Some(moving.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(
+        (
+            &moved["pack"]["edition"],
+            &moved["pack"]["active"],
+            &moved["pack"]["mappedRequirementCount"]
+        ),
+        (&json!("2026"), &json!(true), &json!(4))
+    );
+    assert_eq!(
+        call(&app, &target, Some(&operator), Some(moving.clone()))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let mut reused = moving.clone();
+    reused["from"] = json!("2025");
+    assert_eq!(
+        call(&app, &target, Some(&operator), Some(reused)).await.1["error"],
+        "request_id_reused"
+    );
+    moving["requestId"] = json!("move-again");
+    assert_eq!(
+        call(&app, &target, Some(&operator), Some(moving)).await.1["error"],
+        "pack_superseded"
+    );
+    // The earlier edition stays as it was judged, and takes no new mapping.
+    let (_, kept) = call(&app, &path("2024", "requirements"), Some(&operator), None).await;
+    assert_eq!(
+        (&kept["superseded"], &kept["counts"]["mapped"]),
+        (&json!(true), &json!(4))
+    );
+
+    // A shipped edition that the product no longer ships stays listed, and moves to the one that ships.
+    sqlx::query(
+        "WITH pack AS (
+             INSERT INTO framework_packs (workspace_id, origin, framework, edition, name, source_note, licence_note,
+                 content_digest, recorded_by_member_id, request_id)
+             VALUES ($1, 'shipped', 'iso-iec-27001', '2013', 'ISO/IEC 27001', 'Source', 'Licence', repeat('0', 64),
+                 'operator', 'shipped-2013') RETURNING id)
+         INSERT INTO framework_pack_activations (workspace_id, pack_id, active, recorded_by_member_id, request_id)
+         SELECT $1, id, true, 'operator', 'shipped-2013' FROM pack",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO trust_center_frameworks (workspace_id, pack_id, status)
+         SELECT workspace_id, id, 'compliant' FROM framework_packs WHERE workspace_id = $1 AND edition = '2013'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let shipped = "/api/framework-packs/shipped/iso-iec-27001/2022";
+    let (_, comparison) = call(
+        &app,
+        &format!("{shipped}/comparison?from=2013"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(comparison["statedOnTrustCenter"], true, "{comparison}");
+    let (status, shipped) = call(&app, &format!("{shipped}/move"), Some(&operator), Some(json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"move-shipped","from":"2013","placements":[]
+    }))).await;
+    assert_eq!(
+        (status, &shipped["pack"]["active"]),
+        (StatusCode::OK, &json!(true)),
+        "{shipped}"
+    );
+    let (_, list) = call(
+        &app,
+        "/api/framework-packs?readiness=false",
+        Some(&operator),
+        None,
+    )
+    .await;
+    let editions: Vec<Value> = list["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|pack| pack["framework"] == "iso-iec-27001")
+        .map(|pack| json!([pack["edition"], pack["superseded"] == true]))
+        .collect();
+    assert_eq!(json!(editions), json!([["2022", false], ["2013", true]]));
+    let recorded = sqlx::query_scalar::<_, Value>(
+        "SELECT program_record->'displayName' FROM access_events
+         WHERE workspace_id = $1 AND kind = 'framework_edition_moved' ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        json!(recorded),
+        json!(["Moving checks (2024 → 2026)", "ISO/IEC 27001 (2013 → 2022)"])
+    );
 }

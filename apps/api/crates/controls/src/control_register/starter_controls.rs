@@ -52,7 +52,8 @@ struct ActivePack {
     legacy_framework: Option<String>,
 }
 
-/// Every pack currently active in the workspace, shipped and custom.
+/// Every pack currently active in the workspace, shipped and custom. An edition that another one
+/// replaced is read-only and takes no mapping.
 async fn active_packs(
     connection: &mut PgConnection,
     member: &Member,
@@ -65,7 +66,7 @@ async fn active_packs(
              WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
              ORDER BY a.id DESC LIMIT 1
          ) latest ON latest.active
-         WHERE p.workspace_id = $1
+         WHERE p.workspace_id = $1 AND NOT p.superseded
          ORDER BY p.id",
     )
     .bind(&member.workspace_id)

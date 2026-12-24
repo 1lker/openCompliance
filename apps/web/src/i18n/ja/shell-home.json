@@ -1564,6 +1564,7 @@
     "scope_entry_first_day_corrected": "<target/>：適用範囲の開始日を修正",
     "framework_activated": "<target/>：フレームワークを有効化",
     "framework_deactivated": "<target/>：フレームワークを無効化",
+    "framework_edition_moved": "<target/>：フレームワークの版を変更",
     "people_person_added": "<target/>：人を追加",
     "people_person_corrected": "<target/>：人の情報を修正",
     "people_person_left": "<target/>：退職済みとして記録",

@@ -7717,6 +7717,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/framework-packs/{origin}/{framework}/{edition}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compareFrameworkEditions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/framework-packs/{origin}/{framework}/{edition}/mappings": {
         parameters: {
             query?: never;
@@ -7744,6 +7760,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["unmapControlFromFrameworkRequirement"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/framework-packs/{origin}/{framework}/{edition}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["moveToFrameworkEdition"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -26399,6 +26431,41 @@ export interface components {
          * @enum {string}
          */
         EditableVulnerabilityStatus: "open" | "in_progress";
+        /**
+         * @description What became of a requirement between two editions.
+         * @enum {string}
+         */
+        EditionChange: "unchanged" | "changed" | "moved" | "new" | "removed";
+        EditionComparison: {
+            access: components["schemas"]["Member"];
+            /** @description The later edition's requirements in its order, then those only the earlier one has. */
+            differences: components["schemas"]["EditionDifference"][];
+            /** @description The Trust Center states a status or a proof for the earlier edition, which the later one does not take over. */
+            statedOnTrustCenter: boolean;
+        };
+        EditionControl: {
+            id: string;
+            title: string;
+        };
+        EditionDifference: {
+            change: components["schemas"]["EditionChange"];
+            /** @description Controls in use that are mapped to the earlier requirement. */
+            controls: components["schemas"]["EditionControl"][];
+            earlier: components["schemas"]["EditionRequirement"] | null;
+            later: components["schemas"]["EditionRequirement"] | null;
+        };
+        /** @description Where the controls of one earlier requirement go. */
+        EditionPlacement: {
+            /** @description The requirement in the earlier edition. */
+            earlierIdentifier: string;
+            /** @description Requirements of the later edition its controls are mapped to; empty leaves them unmapped. */
+            laterIdentifiers: string[];
+        };
+        EditionRequirement: {
+            description: string | null;
+            identifier: string;
+            title: string;
+        };
         EditorChoice: {
             draft: boolean;
             framework: string;
@@ -28786,6 +28853,8 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description Counts over the whole pack, independent of the filters. */
             counts: components["schemas"]["StateCounts"];
+            /** @description A later edition of this framework that the workspace can move to. */
+            laterEdition?: string | null;
             pack: components["schemas"]["PackSummary"];
             /** @description Requirements in pack order after filters; the ancestors of each match are kept for context. */
             requirements: components["schemas"]["Requirement"][];
@@ -34859,6 +34928,12 @@ export interface components {
             /** Format: date-time */
             notAfter?: string | null;
             subject?: string | null;
+        };
+        MoveEdition: components["schemas"]["WriteBinding"] & {
+            /** @description The earlier edition the workspace moves from. */
+            from: string;
+            /** @description One decision for every earlier requirement that has controls and is not unchanged. */
+            placements: components["schemas"]["EditionPlacement"][];
         };
         MyDevices: {
             access: components["schemas"]["Member"];
@@ -89504,6 +89579,90 @@ export interface operations {
             };
         };
     };
+    compareFrameworkEditions: {
+        parameters: {
+            query: {
+                /** @description The earlier edition, which this workspace recorded */
+                from: string;
+            };
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description The later edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What changed between the two editions and the controls mapped to the earlier one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionComparison"];
+                };
+            };
+            /** @description Invalid edition, or the same edition twice */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description An edition is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description One of the editions was already replaced */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The editions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     mapControlToFrameworkRequirement: {
         parameters: {
             query?: never;
@@ -89673,6 +89832,91 @@ export interface operations {
                 };
             };
             /** @description The mapping could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    moveToFrameworkEdition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description The later edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveEdition"];
+            };
+        };
+        responses: {
+            /** @description The later edition is active with the controls mapped; the earlier one is read-only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackResponse"];
+                };
+            };
+            /** @description Invalid input, or a requirement the later edition does not have */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description An edition is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description One of the editions was already replaced, request ID reused, or the mappings changed since the comparison was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The move could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

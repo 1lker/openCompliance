@@ -1031,7 +1031,7 @@ pub(super) const TABLES: &[Table] = &[
     table!(framework_packs, Export(Workspace),
         Export(Portable) => [workspace_id, id, framework, edition, name, source_note, licence_note,
             legacy_framework, recorded_by_member_id, recorded_at, request_id, source_edition,
-            superseded],
+            superseded, moved_to_pack_id, moved_by_member_id, moved_at, move_request_id],
         Export(Project) => [origin],
         Never(Operational) => [content_digest],
     ),

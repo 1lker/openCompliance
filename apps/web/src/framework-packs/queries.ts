@@ -5,7 +5,7 @@ import { ControlScopeError } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { listPacks, packKey, readGaps, readReadiness, type PackKey, type PackSummary, type ReadinessReading } from "./transport";
+import { compareEditions, listPacks, packKey, readGaps, readReadiness, type PackKey, type PackSummary, type ReadinessReading } from "./transport";
 import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys of the framework packs, all scoped to the signed-in session. */
@@ -24,6 +24,8 @@ export const packKeys = {
   /** Keyed by the mapped controls too, so mapping a control reads the linked requirements again. */
   crosswalks: (access: WorkspaceAccess, pack: PackKey, identifier: string, controlIds: string[]) =>
     [...packKeys.all(access), "crosswalks", packKey(pack), identifier, ...controlIds] as const,
+  comparison: (access: WorkspaceAccess, pack: PackKey, laterEdition: string) =>
+    [...packKeys.all(access), "comparison", packKey(pack), laterEdition] as const,
   /** Every reading of one framework's readiness: today's and each closed audit period's. */
   readinessReadings: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.all(access), "readiness", packKey(pack)] as const,
   readiness: (access: WorkspaceAccess, pack: PackKey, period: string | null) =>
@@ -129,6 +131,16 @@ export function previewGapsQuery(access: WorkspaceAccess, pack: PackKey) {
     queryKey: packKeys.preview(access, pack),
     queryFn: ({ signal }) => readGaps(access, pack, withRequestTimeout(signal), { preview: true }),
     staleTime: STALE_TIME.standard,
+  });
+}
+
+/** What changes between an edition and a later one. Read again every time the form opens: mappings may have changed. */
+export function comparisonQuery(access: WorkspaceAccess, pack: PackKey, laterEdition: string) {
+  return queryOptions({
+    queryKey: packKeys.comparison(access, pack, laterEdition),
+    queryFn: ({ signal }) => compareEditions(access, pack, laterEdition, withRequestTimeout(signal)),
+    staleTime: 0,
+    gcTime: 0,
   });
 }
 

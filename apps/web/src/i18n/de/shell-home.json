@@ -1564,6 +1564,7 @@
     "scope_entry_first_day_corrected": "hat die Korrektur des ersten Tages im Geltungsbereich für <target/> erfasst",
     "framework_activated": "hat <target/> aktiviert",
     "framework_deactivated": "hat <target/> deaktiviert",
+    "framework_edition_moved": "hat die Ausgabe von <target/> gewechselt",
     "people_person_added": "hat <target/> als Person hinzugefügt",
     "people_person_corrected": "hat die Angaben von <target/> korrigiert",
     "people_person_left": "hat <target/> als ausgeschieden markiert",

@@ -1609,6 +1609,7 @@
     "scope_entry_first_day_corrected": "corrigió el primer día de una entrada de alcance · <target/>",
     "framework_activated": "activó el marco · <target/>",
     "framework_deactivated": "desactivó el marco · <target/>",
+    "framework_edition_moved": "cambió la edición del marco · <target/>",
     "people_person_added": "añadió a una persona · <target/>",
     "people_person_corrected": "corrigió los datos de una persona · <target/>",
     "people_person_left": "marcó a una persona como baja · <target/>",

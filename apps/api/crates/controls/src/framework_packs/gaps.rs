@@ -16,7 +16,7 @@ use sqlx::{FromRow, PgConnection, types::Json as JsonColumn};
 use utoipa::ToSchema;
 
 use super::{
-    Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack,
+    Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack, editions,
     format::RequirementDetails,
     packs,
     readiness::{self, ControlEvidence, PreloadedPack, RequirementReadiness},
@@ -39,7 +39,7 @@ use crate::{
 };
 
 /// Current owner and applicability of a control, from its latest revision.
-const CONTROL_SNAPSHOT: &str = "LEFT JOIN LATERAL (
+pub(super) const CONTROL_SNAPSHOT: &str = "LEFT JOIN LATERAL (
              SELECT r.definition FROM program_control_revisions r
              WHERE (r.workspace_id, r.control_id) = (c.workspace_id, c.id)
              ORDER BY r.revision DESC LIMIT 1
@@ -154,6 +154,10 @@ pub struct GapView {
     pub(super) superseded: bool,
     access: Member,
     pack: packs::PackSummary,
+    /// A later edition of this framework that the workspace can move to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    later_edition: Option<String>,
     /// Counts over the whole pack, independent of the filters.
     counts: StateCounts,
     /// Requirements in pack order after filters; the ancestors of each match are kept for context.
@@ -343,6 +347,11 @@ pub async fn requirements(
     } else {
         HashMap::new()
     };
+    let later_edition = if pack.summary.superseded {
+        None
+    } else {
+        editions::later_edition(&mut tx, &member, &path, pack.id).await?
+    };
     tx.commit().await.map_err(database_unavailable)?;
 
     let mut by_requirement: HashMap<i64, Vec<MappedControl>> = HashMap::new();
@@ -431,6 +440,7 @@ pub async fn requirements(
         requirements.retain(|requirement| keep.contains(&requirement.identifier));
     }
     Ok(Json(GapView {
+        later_edition,
         superseded: summary.superseded,
         access: member,
         pack: summary,
@@ -493,6 +503,7 @@ fn preview_response(
         requirements.retain(|requirement| keep.contains(&requirement.identifier));
     }
     Ok(Json(GapView {
+        later_edition: None,
         superseded: summary.superseded,
         access,
         pack: summary,

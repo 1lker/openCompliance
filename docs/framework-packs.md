@@ -127,7 +127,7 @@ A section groups requirements, is not counted and cannot be mapped; every other 
 An operator imports a pack file or a CSV from the Frameworks view. A CSV has the columns `identifier,title,parent` (a header row is optional, `parent` may be empty, fields may be quoted); the framework identifier, name, edition and notes are entered beside it.
 
 - `Check file` validates without storing and lists the problems by line. Nothing is imported while any problem remains.
-- Importing records the pack and activates it. Importing the same content again changes nothing. Different content under the same framework and edition is refused; updates between editions are not supported yet.
+- Importing records the pack and activates it. Importing the same content again changes nothing. Different content under the same framework and edition is refused; give the new content a new edition, then [move to it](#moving-to-another-edition).
 - Custom packs are labelled `Custom` in the list, the gap view and the API (`origin: custom`) and are never presented as an official edition.
 - **ISO/IEC 42001 EPUB.** In Import custom pack, choose ISO/IEC 42001 EPUB and select a licensed English 2023 copy. The API accepts publisher `iso_iec_42001` with base64 content in the 2 MiB request limit (just under 1.5 MiB of file data). The reader expects numbered XHTML headings in reading order. It imports clauses 4–10 as 32 requirements under 11 headings, excluding annexes. The workspace supplies the text. No standard is distributed with the reader.
 - **BSI C5 and VDA ISA from the publisher's own file.** Both are licensed CC BY-ND 4.0, which lets an operator use them in their own workspace but does not let this project ship them, so the repository holds only the readers and no C5 or ISA text. The operator downloads the file from the publisher and imports it unchanged with `BSI C5 archive` or `VDA ISA workbook`; the web app sends its bytes as base64 (`format: publisher`, `publisher: bsi_c5` or `vda_isa`) and the API reads it into a custom pack:
@@ -144,6 +144,19 @@ An operator imports a pack file or a CSV from the Frameworks view. A CSV has the
 - A mapping links a control to a requirement and records the control revision current at the time, who mapped it and when. Mapping the same control again returns the existing mapping.
 - Deactivating a pack keeps its mappings and history; reactivating shows them again.
 - Existing free-text framework citations on controls are left as recorded. The gap view lists citations not yet mapped to the pack as `Unmapped citations`, with the matching requirement when there is one.
+
+## Moving to another edition
+
+When a framework has a later edition, the page of the active one says so and offers **Compare and move**. For a shipped framework that is the edition the product ships now; for a custom one it is the edition the workspace imported or published last. A workspace never moves by itself: after an update that ships a new edition, the old one stays active and listed until someone moves.
+
+- The comparison goes by the requirements' numbers and words. A requirement is **unchanged** (same number, words, section and details), **changed** (same number, other words or details), **moved** (same words under another number, or in another section), **new** or **removed**. Line breaks and repeated spaces do not count. Words that several requirements share are never followed to another number.
+- Controls of unchanged requirements move with them. For every other requirement that has controls, a person chooses the requirement they go to or leaves them unmapped; nothing is chosen in advance, and the move waits until each one is decided. Retired controls stay behind.
+- Moving activates the later edition, records its mappings against the controls' current revisions and makes the earlier edition read-only. It happens as a whole or not at all. If someone changes a mapping between the comparison and the move, the move is refused and the comparison is read again.
+- The earlier edition keeps its mappings and its readiness, and can still be opened. An audit engagement stays on the edition it was created with. Deactivate the earlier edition when nobody needs it on the list of active frameworks.
+- What the Trust Center states about a framework belongs to one edition. After a move visitors read only the framework's name until somebody sets the status and the proof of the later edition; the form says so beforehand.
+- The Activity log records the move with both editions, and each mapping it made. A move cannot be undone: the earlier edition stays read-only.
+
+`GET /api/framework-packs/{origin}/{framework}/{edition}/comparison?from=<earlier edition>` returns the comparison and `POST …/{edition}/move` makes the move, with one entry in `placements` for every requirement that needs a decision (`409 stale_revision` when one is missing or no longer needed).
 
 ## Crosswalks
 

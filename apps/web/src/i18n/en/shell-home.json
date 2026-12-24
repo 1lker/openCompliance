@@ -1564,6 +1564,7 @@
     "scope_entry_first_day_corrected": "recorded scope entry first day corrected for <target/>",
     "framework_activated": "turned on <target/>",
     "framework_deactivated": "turned off <target/>",
+    "framework_edition_moved": "changed the edition of <target/>",
     "people_person_added": "added <target/> to People",
     "people_person_corrected": "corrected the details of <target/>",
     "people_person_left": "marked <target/> as left",

@@ -643,6 +643,7 @@
     "people_person_corrected": "Informations d’une personne corrigées",
     "framework_activated": "Référentiel activé",
     "framework_deactivated": "Référentiel désactivé",
+    "framework_edition_moved": "Passage à une autre édition du référentiel",
     "people_person_added": "Personne ajoutée",
     "people_person_left": "Départ d’une personne enregistré",
     "people_departure_undone": "Départ annulé",

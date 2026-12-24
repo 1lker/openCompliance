@@ -46827,6 +46827,125 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/framework-packs/{origin}/{framework}/{edition}/comparison": {
+      "get": {
+        "tags": [
+          "framework_packs::editions"
+        ],
+        "operationId": "compareFrameworkEditions",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "The later edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "The earlier edition, which this workspace recorded",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What changed between the two editions and the controls mapped to the earlier one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionComparison"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid edition, or the same edition twice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An edition is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "One of the editions was already replaced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The editions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/framework-packs/{origin}/{framework}/{edition}/mappings": {
       "post": {
         "tags": [
@@ -47073,6 +47192,126 @@
           },
           "500": {
             "description": "The mapping could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/framework-packs/{origin}/{framework}/{edition}/move": {
+      "post": {
+        "tags": [
+          "framework_packs::editions"
+        ],
+        "operationId": "moveToFrameworkEdition",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "The later edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveEdition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The later edition is active with the controls mapped; the earlier one is read-only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or a requirement the later edition does not have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An edition is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "One of the editions was already replaced, request ID reused, or the mappings changed since the comparison was read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The move could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -139927,6 +140166,143 @@
           "in_progress"
         ]
       },
+      "EditionChange": {
+        "type": "string",
+        "description": "What became of a requirement between two editions.",
+        "enum": [
+          "unchanged",
+          "changed",
+          "moved",
+          "new",
+          "removed"
+        ]
+      },
+      "EditionComparison": {
+        "type": "object",
+        "required": [
+          "access",
+          "differences",
+          "statedOnTrustCenter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditionDifference"
+            },
+            "description": "The later edition's requirements in its order, then those only the earlier one has."
+          },
+          "statedOnTrustCenter": {
+            "type": "boolean",
+            "description": "The Trust Center states a status or a proof for the earlier edition, which the later one does not take over."
+          }
+        }
+      },
+      "EditionControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "EditionDifference": {
+        "type": "object",
+        "required": [
+          "change",
+          "earlier",
+          "later",
+          "controls"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/EditionChange"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EditionControl"
+            },
+            "description": "Controls in use that are mapped to the earlier requirement."
+          },
+          "earlier": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EditionRequirement",
+                "description": "The requirement in the earlier edition; null for a new one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "later": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EditionRequirement",
+                "description": "The requirement in the later edition; null for a removed one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "EditionPlacement": {
+        "type": "object",
+        "description": "Where the controls of one earlier requirement go.",
+        "required": [
+          "earlierIdentifier",
+          "laterIdentifiers"
+        ],
+        "properties": {
+          "earlierIdentifier": {
+            "type": "string",
+            "description": "The requirement in the earlier edition."
+          },
+          "laterIdentifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Requirements of the later edition its controls are mapped to; empty leaves them unmapped."
+          }
+        },
+        "additionalProperties": false
+      },
+      "EditionRequirement": {
+        "type": "object",
+        "required": [
+          "identifier",
+          "title",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "EditorChoice": {
         "type": "object",
         "required": [
@@ -148584,6 +148960,13 @@
           "counts": {
             "$ref": "#/components/schemas/StateCounts",
             "description": "Counts over the whole pack, independent of the filters."
+          },
+          "laterEdition": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A later edition of this framework that the workspace can move to."
           },
           "pack": {
             "$ref": "#/components/schemas/PackSummary"
@@ -170651,6 +171034,33 @@
             ]
           }
         }
+      },
+      "MoveEdition": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "from",
+              "placements"
+            ],
+            "properties": {
+              "from": {
+                "type": "string",
+                "description": "The earlier edition the workspace moves from."
+              },
+              "placements": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EditionPlacement"
+                },
+                "description": "One decision for every earlier requirement that has controls and is not unchanged."
+              }
+            }
+          }
+        ]
       },
       "MyDevices": {
         "type": "object",
