@@ -114,6 +114,11 @@ pub(crate) const PUBLIC_PAGES: &[(Surface, &str, &str)] = &[
         "/apple-touch-icon.png",
         "The same for a phone's home screen icon: it is sent to the public picture made from the workspace's logo.",
     ),
+    (
+        Surface::TrustCenter,
+        "/trust-entries.js",
+        "The script another website loads to list the public entries; it is a file of the web app and carries no content.",
+    ),
 ];
 
 /// Whether `path` is one of [`PUBLIC_PAGES`] on `surface`.

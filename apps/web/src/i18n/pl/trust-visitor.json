@@ -6,7 +6,7 @@
     "emailHint": "Zespół przechowuje Twoje imię, nazwisko, adres e-mail i plik, aby odpowiedzieć, do czasu ich usunięcia lub odrzucenia kwestionariusza.",
     "file": "Kwestionariusz bezpieczeństwa",
     "format": "CSV, XLSX, DOCX lub formularz PDF, do {{size}} MB",
-    "hint": "Użyj kolumny z nagłówkiem „Question” albo wpisz jedno pytanie w każdym wierszu. Maksymalnie {{limit}} pytań. W pliku PDF każde pole formularza musi podawać swoje pytanie.",
+    "hint": "Użyj kolumny z nagłówkiem „Pytanie” albo wpisz jedno pytanie w każdym wierszu. Maksymalnie {{limit}} pytań. W pliku PDF każde pole formularza musi podawać swoje pytanie.",
     "submit": "Wyślij kwestionariusz",
     "sent": "Kwestionariusz wysłano do zespołu.",
     "invalidName": "Wpisz imię i nazwisko, maksymalnie 160 znaków.",
@@ -23,7 +23,7 @@
   "loadHint": "Nie udało się pobrać Centrum zaufania. Spróbuj ponownie.",
   "refreshError": "Nie udało się odświeżyć Centrum zaufania",
   "refreshHint": "Wyświetlane są ostatnio wczytane wyniki.",
-  "requestSent": "Prośba wysłana",
+  "requestSent": "Prośba wysłana. Po jej zatwierdzeniu otrzymasz prywatny link.",
   "updates": {
     "title": "Aktualizacje",
     "subscribe": "Subskrybuj",
@@ -51,14 +51,14 @@
     "description": "Otrzymasz e-mail za każdym razem, gdy to Centrum zaufania opublikuje aktualizację.",
     "submit": "Potwierdź subskrypcję",
     "done": "Subskrybujesz aktualizacje.",
-    "invalid": "Zasubskrybuj ponownie, aby otrzymać nowy link potwierdzający."
+    "invalid": "Jeśli subskrypcja jest już potwierdzona, pozostaje aktywna. Jeśli nie, zasubskrybuj ponownie, aby otrzymać nowy link potwierdzający."
   },
   "unsubscribe": {
     "title": "Zrezygnuj z aktualizacji",
     "description": "Przestaniesz otrzymywać e-maile o aktualizacjach tego Centrum zaufania.",
     "submit": "Zrezygnuj z subskrypcji",
     "done": "Zrezygnowano z aktualizacji.",
-    "invalid": "Użyj linku rezygnacji z ostatniej wiadomości z aktualizacją."
+    "invalid": "Jeśli ten link został już użyty, subskrypcja jest anulowana. Jeśli nie, użyj linku rezygnacji z ostatniej wiadomości z aktualizacją."
   },
   "privacy": {
     "title": "Wniosek dotyczący prywatności",

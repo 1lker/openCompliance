@@ -2319,6 +2319,7 @@
   "tooManyAssetsToDownload": "Trop d’actifs pour un seul fichier. Filtrez la liste et relancez le téléchargement.",
   "assetsNotDownloaded": "Impossible de télécharger les actifs. Réessayez.",
   "chooseAScopeEntry": "Choisissez un élément du périmètre.",
+  "scopeEntryPlaceholder": "Choisissez un élément du périmètre",
   "assetsOrScopeUnavailable": "L’élément du périmètre ou l’un des actifs n’est plus disponible. Rechargez la page et réessayez.",
   "couldNotSetScope": "Impossible de définir le périmètre. Réessayez.",
   "chooseTheirOwner_one": "Choisissez un nouveau responsable pour {{number}} actif sélectionné. Aucun changement si ce membre en est déjà responsable ou si l’actif est retiré.",

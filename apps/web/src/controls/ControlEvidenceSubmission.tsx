@@ -10,7 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { classificationLabels, type Classification } from "../evidence-documents/transport";
+import { classificationHelp, classificationLabels, type Classification } from "../evidence-documents/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { isValidText, trimProgramText } from "../shared/decoders";
@@ -19,9 +19,10 @@ import { useFileTitle } from "./fileTitle";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useServerError } from "../ui/feedback";
-import { Actions, ContentStack, MachineText, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Rows, TightStack } from "../ui/layout";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { ReferenceText } from "../ui/ReferenceText";
 import { firstProblem } from "./formProblems";
 import { WrittenText } from "../ui/WrittenText";
 import { listCustodyEvidence, type EvidenceChoice, type EvidenceRequest } from "./evidenceRequestTransport";
@@ -64,7 +65,7 @@ function ExistingEvidence({ access, request, selected, onSelect, onScopeError }:
             <ListItem key={item.id} label={<Text dir="auto">{item.title}</Text>} description={(
               <TightStack>
                 <EvidenceDates evidence={item} />
-                <MachineText type="supporting">{item.documentReference}</MachineText>
+                <ReferenceText value={item.documentReference} type="supporting" />
                 <Actions>
                   <Button label={selected?.id === item.id ? t("evidence1Chosen", { value: item.id }) : t("chooseEvidence1", { value: item.id })}
                     variant="secondary" aria-pressed={selected?.id === item.id} onClick={() => onSelect(item)} />
@@ -189,6 +190,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
           <TextInput label={t("evidenceTitle")} value={title} onChange={setTitle} status={status("title")} isDisabled={busy} />
           {method === "file" && (
             <Selector label={t("classification")} value={classification} isDisabled={busy}
+              description={classificationHelp(classification)}
               onChange={(value) => { if (value) setClassification(value as Classification); }}
               options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({ value, label: classificationLabels[value] }))} />
           )}

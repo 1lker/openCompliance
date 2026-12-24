@@ -44,7 +44,7 @@
   "review": "Update controleren",
   "cancel": "Annuleren",
   "confirm": "‘{{title}}’ publiceren?",
-  "confirmEmail": "Deze update verschijnt openbaar op {{site}}. Je kunt e-mails aan bevestigde abonnees niet terughalen.",
+  "confirmEmail": "Deze update verschijnt openbaar op {{site}}. Na publicatie kun je de update niet meer bewerken en de e-mails aan bevestigde abonnees niet terughalen.",
   "confirmPublic": "Deze update verschijnt openbaar op {{site}}. Na publicatie kun je de update niet meer bewerken.",
   "keepEditing": "Verder bewerken",
   "publish": "Update publiceren",
