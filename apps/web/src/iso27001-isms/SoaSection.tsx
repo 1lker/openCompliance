@@ -1,6 +1,7 @@
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
+import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -11,6 +12,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
 import { TITLE_MAX } from "../shared/limits";
@@ -62,6 +64,7 @@ import {
   seedIso27001SoaFromAdopted,
   type Iso27001SoaDetail,
   type Iso27001SoaEntry,
+  type Iso27001SoaFormat,
   type Iso27001SoaHeader,
   type Iso27001SoaSummary,
 } from "./transport";
@@ -233,7 +236,8 @@ export default function SoaSection({
   onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { t } = useTranslation("incidents-actions-registers");
+  const { t, i18n } = useTranslation("incidents-actions-registers");
+  const incompletePdf = useIncompletePdf();
   const narrow = useIsNarrow();
   const queryClient = useQueryClient();
   const toast = useActionToast();
@@ -420,14 +424,16 @@ export default function SoaSection({
     }
   }
 
-  async function handleExport(ver: Iso27001SoaHeader) {
+  async function handleExport(ver: Iso27001SoaHeader, format: Iso27001SoaFormat, allowMissingCharacters = false) {
     if (exportingId) return;
     exportControllerRef.current?.abort();
     const controller = new AbortController();
     exportControllerRef.current = controller;
     setExportingId(ver.id);
     try {
-      const downloaded = await exportIso27001SoaVersion(access, ver.id, ver.versionNumber, controller.signal);
+      const downloaded = await exportIso27001SoaVersion(
+        access, ver.id, ver.versionNumber, format, i18n.language, controller.signal, allowMissingCharacters,
+      );
       if (controller.signal.aborted) return;
       saveBlob(downloaded.blob, downloaded.filename);
       toast.done(t("statementOfApplicabilityVExported", { versionNumber: formatCount(ver.versionNumber) }));
@@ -437,13 +443,29 @@ export default function SoaSection({
         onAccessChange(failure);
         return;
       }
-      toast.failed(t("couldNotExportTheStatementOfApplicability"));
+      if (!incompletePdf.offer(failure, () => void handleExport(ver, format, true))) {
+        toast.failed(t("couldNotExportTheStatementOfApplicability"));
+      }
     } finally {
       if (exportControllerRef.current === controller) {
         exportControllerRef.current = null;
         if (!controller.signal.aborted) setExportingId(null);
       }
     }
+  }
+
+  function exportMenu(ver: Iso27001SoaHeader, variant: "secondary" | "ghost") {
+    return (
+      <DropdownMenu
+        button={{ label: t("exportAction"), variant, isLoading: exportingId === ver.id }}
+        hasChevron
+        alignment="end"
+      >
+        <DropdownMenuItem label={t("downloadFormat", { name: t("pdf") })} onClick={() => void handleExport(ver, "pdf")} />
+        <DropdownMenuItem label={t("downloadFormat", { name: t("docx") })} onClick={() => void handleExport(ver, "docx")} />
+        <DropdownMenuItem label={t("exportJSON")} onClick={() => void handleExport(ver, "json")} />
+      </DropdownMenu>
+    );
   }
 
   function handleOpenEntry(event: MouseEvent<HTMLElement>, code: string) {
@@ -655,14 +677,7 @@ export default function SoaSection({
               onNavigate({ section: "soa", version: ver.id, entry: null }, true);
             }}
           />
-          {canManageSoa && ver.status === "approved" && (
-            <Button
-              label={t("exportJSON")}
-              variant="ghost"
-              isLoading={exportingId === ver.id}
-              onClick={() => void handleExport(ver)}
-            />
-          )}
+          {canManageSoa && ver.status === "approved" && exportMenu(ver, "ghost")}
         </Actions>
       ),
     },
@@ -756,14 +771,7 @@ export default function SoaSection({
                       onClick={() => setStartAgainOpen(true)}
                     />
                   )}
-                  {canManageSoa && currentVersion?.status === "approved" && (
-                    <Button
-                      label={t("exportJSON")}
-                      variant="secondary"
-                      isLoading={exportingId === currentVersion.id}
-                      onClick={() => void handleExport(currentVersion)}
-                    />
-                  )}
+                  {canManageSoa && currentVersion?.status === "approved" && exportMenu(currentVersion, "secondary")}
                 </Actions>
               ) : undefined
             }
@@ -935,6 +943,8 @@ export default function SoaSection({
           )}
         </>
       )}
+
+      {incompletePdf.dialog}
 
       <ConfirmDialog
         isOpen={startAgainOpen}

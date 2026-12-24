@@ -237,7 +237,7 @@ export function useGoogleWorkspaceConnector(
     setAttempt((value) => value + 1);
   }, [access.workspaceId]);
 
-  const startConsent = useCallback(async () => {
+  const startConsent = useCallback(async (suggestVendors: boolean) => {
     const lifetime = lifetimeRef.current;
     if (
       !lifetime
@@ -253,7 +253,7 @@ export function useGoogleWorkspaceConnector(
     const signal = withRequestTimeout(AbortSignal.any([lifetime.signal, controller.signal]));
 
     try {
-      const { authorizationUrl } = await startGoogleWorkspaceConsent(access, signal);
+      const { authorizationUrl } = await startGoogleWorkspaceConsent(access, { suggestVendors }, signal);
       if (signal.aborted) return;
       window.location.assign(authorizationUrl);
     } catch (failure) {
