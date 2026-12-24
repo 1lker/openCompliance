@@ -313,7 +313,12 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* A plain section a step goes to stops under the phone's fixed top bar as well. */
+/* A plain section a step or a link goes to stops clear of the edge, so the button beside its title is whole. */
+.oc-region-title-row [id][tabindex="-1"] {
+  scroll-margin-block-start: var(--spacing-4);
+}
+
+/* On a phone it stops under the fixed top bar as well. */
 @media (width < 40rem) {
   .oc-region-title-row [id][tabindex="-1"] {
     scroll-margin-block-start: calc(var(--oc-inset-header-size) + var(--spacing-4));
