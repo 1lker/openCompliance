@@ -2553,7 +2553,7 @@
         "kubernetes.privileged-pods@1",
         "google-cloud.iam-basic-roles-not-used@1",
         "slack.admins-2fa-or-sso@1",
-        "slack.owner-admin-count@1",
+        "slack.owner-admin-count@2",
         "aws-root-mfa@1",
         "aws-root-no-access-keys@1",
         "microsoft-entra-id-admin-mfa@1",

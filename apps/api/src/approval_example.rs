@@ -17,6 +17,7 @@ use crate::{
 
 mod assets;
 mod audit_requests;
+mod business_impact;
 mod connectors;
 pub(crate) mod content;
 mod demo_pack;

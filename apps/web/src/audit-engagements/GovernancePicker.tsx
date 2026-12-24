@@ -19,7 +19,7 @@ export function GovernancePicker({ access, disabled, selected, held, onSelect, o
   function picker(kind: Kind) {
     const chosen = selected.filter(record => record.kind === kind);
     return <SearchPicker<Revision> access={access} isOptional isDisabled={disabled}
-      label={t(kind === "ai_system" ? "pinSystem" : "pinObligation")}
+      label={t(kind === "process" ? "pinProcess" : kind === "ai_system" ? "pinSystem" : "pinObligation")}
       value={null}
       words={{ placeholder: g("pick"), emptyList: g("pickEmpty"), noMatch: g("pickNone"),
         moreMatch: g("pickMore"), loadFailed: g("pickFailure") }}
@@ -31,6 +31,7 @@ export function GovernancePicker({ access, disabled, selected, held, onSelect, o
   }
   return <TightStack>
     <FieldPair>{picker("obligation")}{picker("ai_system")}</FieldPair>
+    {picker("process")}
     <Text type="supporting" color="secondary">{t("pinHelp")}</Text>
   </TightStack>;
 }

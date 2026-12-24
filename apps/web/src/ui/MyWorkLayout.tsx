@@ -45,7 +45,7 @@ const WORK_GLYPHS: Record<string, LucideIcon> = {
   audit_request: MessageCircleQuestion,
   evidence_review: FileUp, change_approval: GitPullRequest, vulnerability_decision: ShieldAlert,
   risk_treatment_item: Target, policy_review: FileText, policy_publication: FileText, policy_changes: FileText, document_signature: FileText,
-  ai_system_review: Scale, obligation_review: Scale, privacy_approval: IdCard, dpia_review: IdCard, transfer_assessment_review: IdCard, management_review_action: CalendarCheck,
+  ai_system_review: Scale, obligation_review: Scale, process_review: Scale, privacy_approval: IdCard, dpia_review: IdCard, transfer_assessment_review: IdCard, management_review_action: CalendarCheck,
 };
 
 /**

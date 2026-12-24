@@ -5808,10 +5808,8 @@
       "freeProOrBusiness": "Free, Pro oder Business+",
       "install": "Installieren",
       "installTheAppOnTheWholeOrganizationAs": "Installieren Sie die App als Org Owner oder Admin für die gesamte Organisation. Sie liest dann auch den Zwei-Faktor- und SSO-Status jedes Mitglieds. So können die Zwei-Faktor-Tests auch fehlschlagen.",
-      "leaveEmptyOrEnterAWholeNumberOf": "Lassen Sie das Feld leer oder geben Sie eine ganze Zahl ab 0 ein.",
       "membersUseTwoFactorAuthentication": "Mitglieder nutzen Zwei-Faktor-Authentifizierung",
       "membersWhoSignInThroughSSOThenCount": "Mitglieder, die sich über SSO anmelden, gelten dann als Nutzer der Zwei-Faktor-Authentifizierung.",
-      "mostOwnersAndAdmins": "Höchstzahl der Inhaber und Administratoren",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Compliance liest nur die Mitgliederliste und schreibt keine Daten in Slack.",
       "noSSOInThisWorkspace": "Wir nutzen in diesem Slack-Workspace kein SSO",
       "noSSOThenTwoFactorOffFails": "Ein Mitglied mit deaktivierter Zwei-Faktor-Authentifizierung besteht die Zwei-Faktor-Tests dann nicht. Ohne diese Angabe kann Slack nicht zeigen, ob es sich über SSO anmeldet, und die Tests bleiben unentschieden.",
@@ -5854,10 +5852,9 @@
       "testsThatNeedMissingScopesRecordInsufficientEvidence": "Bei Tests, die fehlende Berechtigungen benötigen, reichen die Nachweise nicht aus, bis Slack die Berechtigungen erteilt.",
       "theConnectionCouldNotBeReadTryAgain": "Die Verbindung konnte nicht ausgelesen werden. Versuchen Sie es erneut.",
       "theConnectorSSlackTokenIsRevokedAnd": "Das Slack-Token des Konnektors wird widerrufen und gelöscht. Geplante Tests für Slack werden gestoppt, bis Sie die Verbindung wiederherstellen. Erfasste Ergebnisse bleiben erhalten.",
-      "theTestsReadTheMemberListOnlySlack": "Die Tests lesen nur die Mitgliederliste. Slack gibt keine Anzahl für Inhaber und Administratoren vor. Legen Sie die für Sie akzeptable Obergrenze fest.",
+      "theTestsReadTheMemberListOnlySlack": "Die Tests lesen nur die Mitgliederliste.",
       "thisWorkspaceBelongsToAnEnterpriseOrganizationBut": "Dieser Arbeitsbereich gehört zu einer Enterprise-Organisation, aber die Verbindung kann den Zwei-Faktor- und SSO-Status nicht lesen. Stellen Sie die Verbindung erneut her, damit die Zwei-Faktor-Tests anhand tatsächlicher Daten fehlschlagen können.",
-      "twoFactorAndSSOStateCannotBeRead": "Der Zwei-Faktor- und SSO-Status ist noch nicht lesbar. Daher können die Zwei-Faktor-Tests nicht aufgrund tatsächlicher Daten fehlschlagen.",
-      "withoutALimitTheCountTestRecordsInsufficient": "Ohne Obergrenze reichen die Nachweise für den Test der Anzahl nicht aus."
+      "twoFactorAndSSOStateCannotBeRead": "Der Zwei-Faktor- und SSO-Status ist noch nicht lesbar. Daher können die Zwei-Faktor-Tests nicht aufgrund tatsächlicher Daten fehlschlagen."
     },
     "snyk": {
       "aSnykRunIsAlreadyInProgress": "Für Snyk wird bereits ein Lauf ausgeführt.",

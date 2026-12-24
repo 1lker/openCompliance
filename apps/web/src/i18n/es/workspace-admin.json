@@ -1766,6 +1766,7 @@
       "document_signature": "Firma",
       "ai_system_review": "Revisión de sistema de IA",
       "obligation_review": "Revisión de obligación",
+      "process_review": "Revisión de proceso de negocio",
       "dpia_review": "Revisión de EIPD",
       "privacy_approval": "Aprobación de privacidad",
       "transfer_assessment_review": "Revisión de evaluación de transferencia",
@@ -2839,9 +2840,11 @@
       "uploaded_documents": "Documentos subidos",
       "people_records": "Registros de personas",
       "activity_log": "Registro de actividad",
+      "notices": "Avisos",
       "all": "Todas las clases"
     },
     "classesHint": {
+      "notices": "Los avisos de la bandeja de entrada de los miembros y las novedades ya enviadas en los resúmenes por correo.",
       "connector_receipts": "Resultados de comprobaciones automáticas, registros de conectores y comprobantes de revisión.",
       "uploaded_documents": "Documentos de evidencia subidos y versiones de archivos.",
       "people_records": "Perfiles de miembros desactivados, cuentas de directorio, listas de RR. HH., identidades de repositorios de código y contactos de proveedores tras su eliminación o baja.",
@@ -2902,6 +2905,7 @@
       "limit": "Introduzca como máximo {{limit}} caracteres."
     },
     "configure": {
+      "noticesHint": "Los avisos más antiguos desaparecen de la bandeja de entrada de todos los miembros. El registro de los recordatorios enviados se conserva.",
       "daysRequired": "Indique un plazo de conservación en días o elija la conservación indefinida.",
       "wholeDays": "Introduzca un número entero de días.",
       "positiveDays": "Introduzca un número entero positivo de días.",
@@ -3160,7 +3164,7 @@
     "failed": "No se pudo guardar el cambio. Inténtelo de nuevo.",
     "about": {
       "vulnerabilities": "Hallazgos de escáneres y pruebas de penetración, con sus plazos de corrección.",
-      "governance": "Los registros de obligaciones legales y contractuales y de sistemas de IA.",
+      "governance": "Los registros de obligaciones legales y contractuales, de sistemas de IA y de procesos de negocio con sus metas de recuperación.",
       "privacy": "Solicitudes de interesados, actividades de tratamiento y evaluaciones para GDPR, UK GDPR y KVKK.",
       "trust-center": "La página pública que comparte sus políticas y documentos con los clientes."
     }
@@ -3202,6 +3206,32 @@
     "part": "Qué pruebas cuentan",
     "loadError": "No se pudo cargar qué pruebas cuentan",
     "refreshError": "No se pudo actualizar qué pruebas cuentan"
+  },
+  "periods": {
+    "title": "Plazos",
+    "severity": "Plazo de corrección por gravedad",
+    "severityHint": "Cuánto tiempo después de detectarse vence una prueba fallida, un hallazgo de revisión o una no conformidad. Las fechas ya fijadas se mantienen.",
+    "severityValue": "Crítico {{critical}} · Alto {{high}} · Medio {{medium}} · Bajo {{low}} días",
+    "change": "Cambiar",
+    "critical": "Crítico (días)",
+    "high": "Alto (días)",
+    "medium": "Medio (días)",
+    "low": "Bajo (días)",
+    "save": "Guardar plazos",
+    "range": "Introduzca un número entero de días entre 1 y {{max}}.",
+    "notice": "Avisar antes de que venza un documento publicado",
+    "noticeHint": "Para los certificados e informes del Trust Center que tienen fecha de vencimiento.",
+    "auditor": "Acceso máximo de auditores",
+    "auditorHint": "Cuentan el primer y el último día. Los accesos ya concedidos conservan sus fechas. Si el servidor tiene un límite menor, se aplica ese.",
+    "token": "Duración máxima de un token de API",
+    "tokenHint": "Se aplica a los tokens nuevos y a las conexiones de asistentes de IA. Si el servidor tiene un límite menor, se aplica ese.",
+    "noLimit": "Sin límite de la empresa",
+    "saved": "Plazos guardados",
+    "failed": "No se pudieron guardar los plazos. Inténtelo de nuevo.",
+    "loading": "Cargando los plazos",
+    "part": "plazos",
+    "loadError": "No se pudieron cargar los plazos",
+    "refreshError": "No se pudieron actualizar los plazos"
   },
   "sessions": {
     "idle": "Cerrar sesión tras no usarse durante",

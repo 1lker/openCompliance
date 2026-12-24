@@ -11,7 +11,7 @@ use crate::{
     hr_roster::{Person, Recorded, Roster, Status},
     slack_connector::{
         client::{AdminListing, Listing, Member, Profile},
-        rules::{Parameters, Plan, REQUIRED_SCOPES, Reading, USERS_READ_EMAIL},
+        rules::{OWNER_ADMIN_COUNT_PARAMETERS, Plan, REQUIRED_SCOPES, Reading, USERS_READ_EMAIL},
     },
     test_settings::{Settings, Value},
 };
@@ -279,7 +279,7 @@ fn missing_email_scope_or_unreadable_emails_is_insufficient_evidence_never_a_pas
     let results = |listing: &Listing| {
         let mut read = reading(listing, None, Some(Plan::NotEnterprise), &[]);
         read.sso_not_used = true;
-        read.results(Parameters::default())
+        read.results(&Settings::defaults(OWNER_ADMIN_COUNT_PARAMETERS.parameters))
     };
     let checks = results(&listing);
     let admin = FailingResource::new("slack-user/U0PRIYA", "Priya Shah");

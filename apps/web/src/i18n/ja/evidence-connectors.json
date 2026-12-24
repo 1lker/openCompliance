@@ -5808,10 +5808,8 @@
       "freeProOrBusiness": "Free、ProまたはBusiness+",
       "install": "インストール",
       "installTheAppOnTheWholeOrganizationAs": "組織のオーナーまたは管理者として、組織全体にアプリをインストールしてください。各メンバーの2要素認証とSSOの状態も読み取るため、2要素認証テストで不合格も判定できます。",
-      "leaveEmptyOrEnterAWholeNumberOf": "空欄にするか、0以上の整数を入力してください。",
       "membersUseTwoFactorAuthentication": "メンバーが2要素認証を使用している",
       "membersWhoSignInThroughSSOThenCount": "この場合、SSOでサインインするメンバーは2要素認証を使用していると見なします。",
-      "mostOwnersAndAdmins": "オーナーと管理者の上限人数",
       "openComplianceReadsTheMemberListOnlyAnd": "Open Complianceはメンバー一覧のみを読み取り、Slackには何も書き込みません。",
       "noSSOInThisWorkspace": "このSlackワークスペースではSSOを使用していない",
       "noSSOThenTwoFactorOffFails": "この場合、2要素認証がオフのメンバーは2要素認証のテストに不合格となります。確認がない場合、SlackはSSOでサインインしているかを示せず、テストは未判定のままです。",
@@ -5854,10 +5852,9 @@
       "testsThatNeedMissingScopesRecordInsufficientEvidence": "Slackが不足しているスコープを付与するまで、そのスコープが必要なテストは「証拠不足」と記録されます。",
       "theConnectionCouldNotBeReadTryAgain": "接続情報を読み取れませんでした。もう一度お試しください。",
       "theConnectorSSlackTokenIsRevokedAnd": "コネクタのSlackトークンを取り消して削除します。Slackテストの定期実行は再接続まで停止します。記録済みの結果は保持されます。",
-      "theTestsReadTheMemberListOnlySlack": "テストはメンバー一覧のみを読み取ります。Slackではオーナーと管理者の人数が規定されていないため、許容する上限を設定してください。",
+      "theTestsReadTheMemberListOnlySlack": "テストはメンバー一覧のみを読み取ります。",
       "thisWorkspaceBelongsToAnEnterpriseOrganizationBut": "このワークスペースはEnterprise組織に属していますが、現在の接続では2要素認証とSSOの状態を読み取れません。実際の状態に基づいて2要素認証テストの不合格を判定できるよう、再接続してください。",
-      "twoFactorAndSSOStateCannotBeRead": "2要素認証とSSOの状態をまだ読み取れないため、実際の状態に基づいて2要素認証テストの不合格を判定できません。",
-      "withoutALimitTheCountTestRecordsInsufficient": "上限がない場合、人数のテストは「証拠不足」と記録されます。"
+      "twoFactorAndSSOStateCannotBeRead": "2要素認証とSSOの状態をまだ読み取れないため、実際の状態に基づいて2要素認証テストの不合格を判定できません。"
     },
     "snyk": {
       "aSnykRunIsAlreadyInProgress": "Snykはすでに実行中です。",
