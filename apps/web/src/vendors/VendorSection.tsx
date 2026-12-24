@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
@@ -87,10 +87,14 @@ export function VendorSection({ access, vendor, section, isLinked, onAccessChang
   const [action, setAction] = useState<Action>();
   const query = useQuery(vendorSectionQuery(access, vendor.id, section));
   const headingId = useId();
-  const isRead = !query.isPending;
+  // The page goes there once, after what was loading above the section has come.
+  const isSettled = useIsFetching() === 0 && !query.isPending;
+  const hasArrived = useRef(false);
   useEffect(() => {
-    if (isLinked && isRead) goToSection(headingId);
-  }, [isLinked, isRead, headingId]);
+    if (!isLinked || !isSettled || hasArrived.current) return;
+    hasArrived.current = true;
+    goToSection(headingId, { isArrival: true });
+  }, [isLinked, isSettled, headingId]);
   const key = vendorKeys.section(access, vendor.id, section);
   const save = useMutation({
     mutationFn: ({ item, ...sent }: Action & { item?: Item }) => saveOverRead({
