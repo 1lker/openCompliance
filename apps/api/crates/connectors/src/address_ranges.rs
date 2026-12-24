@@ -1,7 +1,7 @@
 //! Whether the source addresses of a firewall rule open it to the public internet, however the
 //! provider writes them.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 
 /// The ranges that hold every IPv4 and every IPv6 address.
 pub const EVERY_ADDRESS: [&str; 2] = ["0.0.0.0/0", "::/0"];
@@ -63,6 +63,24 @@ fn cover(mut spans: Vec<Span>, wanted: Span) -> bool {
         }
     }
     false
+}
+
+/// The first and last IPv4 address that can come from the internet: `0.0.0.0/8` and everything from
+/// `224.0.0.0` are never a client's address there.
+const INTERNET_IPV4: Span = (
+    IpAddr::V4(Ipv4Addr::new(1, 0, 0, 0)),
+    IpAddr::V4(Ipv4Addr::new(223, 255, 255, 255)),
+);
+
+/// Whether ranges a provider writes as a first and a last address (Azure SQL) together let every
+/// internet IPv4 address in. A range that does not parse counts as none.
+pub fn ranges_hold_internet<'a>(ranges: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
+    let spans = ranges
+        .into_iter()
+        .filter_map(|(first, last)| Some((first.trim().parse().ok()?, last.trim().parse().ok()?)))
+        .filter(|(first, last): &Span| first <= last)
+        .collect();
+    cover(spans, INTERNET_IPV4)
 }
 
 /// The `sources` of one rule that reach a value of `public`: a source with the same name (case

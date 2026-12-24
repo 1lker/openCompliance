@@ -470,6 +470,23 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   says so instead of dropping your choice without a word.
 - An answer you just saved in a security questionnaire no longer turns back into the earlier one while the page
   refreshes, and the control list loads its rows after you sign in again with a form open.
+- Tests of Google Cloud, DigitalOcean and Render no longer pass when the account has none of what they check, for
+  example no database or no storage bucket: they read **Not applicable**, as with the other cloud providers. So do the
+  MongoDB Atlas cluster tests of an organization without a cluster and the Oracle Cloud bucket test of a tenancy
+  without a bucket, which stayed undecided until now. After the next run the number of passed tests, and the readiness
+  of a requirement that only such a pass supported, can go down. Recorded results do not change; only the Oracle Cloud
+  screen, which works out the latest run again, already shows such a run as Not applicable.
+- The Azure SQL test also fails when firewall rules let every internet address in without being exactly
+  0.0.0.0 to 255.255.255.255, alone or together, so a server can fail it that passed before.
+- A new MongoDB Atlas cluster that has no first snapshot yet is undecided for 24 hours instead of failing the backup
+  test. Oracle Cloud answers the same for a resource that is missing and one the connection may not read: the test now
+  names the permission instead of saying that the source was unavailable. The OpenAI and Anthropic tests for people who
+  left say when the workspace has no people list.
+- Access reviews and the account list name a delegated administrator of Google Workspace **Delegated admin** instead of
+  **User**. No permission is added. Accounts already recorded keep their role until the next read.
+- A Prowler import no longer files the hardware MFA check of the AWS root user under the root MFA test, which accepts any
+  MFA device. It is kept as a finding of its own; an exception approved for it under the root MFA test has to be
+  approved again.
 
 ## 0.3.1 (2026-12-24)
 

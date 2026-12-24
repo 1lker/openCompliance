@@ -486,6 +486,8 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
 
     let outcome = if violations > 0 {
         Outcome::Failed
+    } else if has_no_cluster(ctx, &coverage) {
+        Outcome::NotApplicable
     } else if undecided > 0 || evaluated == 0 || coverage.state() != CoverageState::Complete {
         Outcome::InsufficientEvidence
     } else {
@@ -498,6 +500,7 @@ pub(super) fn eval_tls_min_version_and_ciphers(ctx: &EvalCtx<'_>) -> CheckResult
         Outcome::Failed => format!(
             "TLS and cipher configuration check found {violations} violation(s) across {evaluated} dedicated cluster(s)."
         ),
+        Outcome::NotApplicable => NO_CLUSTER.to_owned(),
         _ => format!(
             "TLS configuration could not be verified for all clusters ({evaluated} M10+ evaluated, {out_of_licence} Free/Flex out of licence)."
         ),
@@ -737,6 +740,20 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
                 );
                 continue;
             }
+            if cluster.backup_snapshots.is_empty() && is_new(cluster.create_date, now) {
+                undecided = undecided.saturating_add(1);
+                coverage = coverage.and(true, CoverageReason::TooEarly);
+                facts.push_gap(
+                    format!("young-cluster-{}-{}", slug(&group.id), slug(&cluster.name)),
+                    "New cluster without a snapshot yet",
+                    format!(
+                        "Cluster {} in project {} is less than {FIRST_SNAPSHOT_HOURS} hours old and has no snapshot yet.",
+                        cluster.name, group.name
+                    ),
+                    "GET /api/atlas/v2/groups/{groupId}/clusters",
+                );
+                continue;
+            }
             evaluate_snapshot_freshness(
                 &mut facts,
                 &mut violations,
@@ -753,11 +770,9 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
         }
 
         for flex in &group.flex_clusters {
-            if flex
-                .create_date
-                .is_some_and(|created| now.signed_duration_since(created) < Duration::hours(24))
-            {
+            if is_new(flex.create_date, now) {
                 undecided = undecided.saturating_add(1);
+                coverage = coverage.and(true, CoverageReason::TooEarly);
                 facts.push_gap(
                     format!("young-flex-{}-{}", slug(&group.id), slug(&flex.name)),
                     "New Flex cluster (< 24h)",
@@ -843,6 +858,8 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
 
     let outcome = if violations > 0 {
         Outcome::Failed
+    } else if has_no_cluster(ctx, &coverage) {
+        Outcome::NotApplicable
     } else if undecided > 0 || evaluated == 0 || coverage.state() != CoverageState::Complete {
         Outcome::InsufficientEvidence
     } else {
@@ -861,6 +878,7 @@ pub(super) fn eval_cloud_backups_enabled(ctx: &EvalCtx<'_>, v1: bool) -> CheckRe
         Outcome::Failed => format!(
             "Cloud Backups check found {violations} violation(s) across {evaluated} cluster(s)."
         ),
+        Outcome::NotApplicable => NO_CLUSTER.to_owned(),
         _ => "Cloud Backups could not be confirmed for all clusters (Free M0 tier gate, <24h Flex, paused, omitted flag, or read error).".to_owned(),
     };
     ctx.finish(rule, scope, None, coverage, outcome, facts, description)
@@ -1101,6 +1119,8 @@ pub(super) fn eval_supported_mongodb_version(ctx: &EvalCtx<'_>) -> CheckResult {
 
     let outcome = if violations > 0 {
         Outcome::Failed
+    } else if has_no_cluster(ctx, &coverage) {
+        Outcome::NotApplicable
     } else if evaluated == 0 || coverage.state() != CoverageState::Complete {
         Outcome::InsufficientEvidence
     } else {
@@ -1113,6 +1133,7 @@ pub(super) fn eval_supported_mongodb_version(ctx: &EvalCtx<'_>) -> CheckResult {
         Outcome::Failed => format!(
             "Found {violations} cluster(s) running an unsupported or end-of-life MongoDB version."
         ),
+        Outcome::NotApplicable => NO_CLUSTER.to_owned(),
         _ => "MongoDB version support could not be verified across all clusters.".to_owned(),
     };
     ctx.finish(
@@ -1596,6 +1617,8 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
 
     let outcome = if violations > 0 {
         Outcome::Failed
+    } else if has_no_cluster(ctx, &coverage) {
+        Outcome::NotApplicable
     } else if evaluated == 0 || coverage.state() != CoverageState::Complete {
         Outcome::InsufficientEvidence
     } else {
@@ -1608,6 +1631,7 @@ pub(super) fn eval_cmk_encryption_at_rest(ctx: &EvalCtx<'_>) -> CheckResult {
         Outcome::Failed => format!(
             "CMK encryption at rest check found {violations} violation(s) across {evaluated} dedicated cluster(s)."
         ),
+        Outcome::NotApplicable => NO_CLUSTER.to_owned(),
         _ => "CMK encryption at rest could not be verified across all clusters (Free/Flex tier gate, paused, omitted field, or read error).".to_owned(),
     };
     ctx.finish(
@@ -2300,6 +2324,8 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
 
     let outcome = if violations > 0 {
         Outcome::Failed
+    } else if has_no_cluster(ctx, &coverage) {
+        Outcome::NotApplicable
     } else if evaluated == 0 || coverage.state() != CoverageState::Complete {
         Outcome::InsufficientEvidence
     } else {
@@ -2312,6 +2338,7 @@ pub(super) fn eval_backup_pitr_and_retention(ctx: &EvalCtx<'_>, v1: bool) -> Che
         Outcome::Failed => format!(
             "Backup PITR and retention check found {violations} violation(s) across {evaluated} dedicated cluster(s)."
         ),
+        Outcome::NotApplicable => NO_CLUSTER.to_owned(),
         _ if v1 => "Backup PITR and retention could not be verified for all clusters (Free/Flex tier gate, paused, omitted field, or read error).".to_owned(),
         _ => "Backup PITR and retention could not be verified for all clusters (Free/Flex tier gate, Atlas Infinite cross-region preview limitation, paused, omitted field, or read error).".to_owned(),
     };
@@ -3528,6 +3555,8 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
 
     let outcome = if violations > 0 {
         Outcome::Failed
+    } else if has_no_cluster(ctx, &coverage) {
+        Outcome::NotApplicable
     } else if evaluated == 0 || coverage.state() != CoverageState::Complete {
         Outcome::InsufficientEvidence
     } else {
@@ -3540,6 +3569,7 @@ pub(super) fn eval_cluster_hardening_process_args(ctx: &EvalCtx<'_>) -> CheckRes
         Outcome::Failed => format!(
             "Cluster hardening check found {violations} violation(s) across {evaluated} dedicated cluster(s)."
         ),
+        Outcome::NotApplicable => NO_CLUSTER.to_owned(),
         _ => "Cluster hardening could not be verified across all clusters (Free/Flex tier gate, paused, omitted field, or read error).".to_owned(),
     };
     ctx.finish(
@@ -4009,6 +4039,29 @@ pub(super) fn eval_project_ai_and_data_explorer_settings(ctx: &EvalCtx<'_>) -> C
         facts,
         description,
     )
+}
+
+/// How long Atlas can take for the first daily snapshot of a new cluster.
+const FIRST_SNAPSHOT_HOURS: i64 = 24;
+
+/// The description of a cluster rule when the organization has no cluster at all.
+const NO_CLUSTER: &str = "The organization's projects have no cluster to check.";
+
+/// Whether every project was read in full and none has a cluster, so a cluster rule has nothing
+/// to judge. Paused and Free clusters count as clusters.
+fn has_no_cluster(ctx: &EvalCtx<'_>, coverage: &Coverage) -> bool {
+    coverage.state() == CoverageState::Complete
+        && ctx
+            .inputs
+            .groups
+            .iter()
+            .all(|group| group.clusters.is_empty() && group.flex_clusters.is_empty())
+}
+
+fn is_new(created: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
+    created.is_some_and(|created| {
+        now.signed_duration_since(created) < Duration::hours(FIRST_SNAPSHOT_HOURS)
+    })
 }
 
 fn record_cluster_listing_gaps(
