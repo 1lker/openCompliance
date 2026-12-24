@@ -564,6 +564,8 @@
     "risk_method_updated": "Método de apreciación del riesgo actualizado",
     "risk_reopened": "Riesgo reabierto",
     "risk_revised": "Riesgo modificado",
+    "risk_reviewed": "Riesgo revisado",
+    "risk_review_date_changed": "Fecha de revisión del riesgo modificada",
     "risk_snapshot_created": "Se fijó la instantánea de la apreciación del riesgo",
     "risk_snapshot_exported": "Instantánea de la apreciación del riesgo exportada",
     "risk_treatment_item_created": "Elemento del plan de tratamiento del riesgo añadido",

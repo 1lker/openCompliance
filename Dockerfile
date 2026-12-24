@@ -125,6 +125,13 @@ COPY apps/web/src/i18n/it/test-titles.json apps/web/src/i18n/it/
 COPY apps/web/src/i18n/pt-BR/test-titles.json apps/web/src/i18n/pt-BR/
 COPY apps/web/src/i18n/nl/test-titles.json apps/web/src/i18n/nl/
 COPY apps/web/src/i18n/ja/test-titles.json apps/web/src/i18n/ja/
+COPY apps/web/src/i18n/de/trust-mail.json apps/web/src/i18n/de/
+COPY apps/web/src/i18n/fr/trust-mail.json apps/web/src/i18n/fr/
+COPY apps/web/src/i18n/es/trust-mail.json apps/web/src/i18n/es/
+COPY apps/web/src/i18n/it/trust-mail.json apps/web/src/i18n/it/
+COPY apps/web/src/i18n/pt-BR/trust-mail.json apps/web/src/i18n/pt-BR/
+COPY apps/web/src/i18n/nl/trust-mail.json apps/web/src/i18n/nl/
+COPY apps/web/src/i18n/ja/trust-mail.json apps/web/src/i18n/ja/
 COPY deploy/github/app-manifest.json deploy/github/
 RUN cargo build --locked --release -p open-compliance-api
 

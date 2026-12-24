@@ -21,18 +21,22 @@ pub enum MailFailure {
 
 pub type MailFuture<'a> = Pin<Box<dyn Future<Output = Result<(), MailFailure>> + Send + 'a>>;
 
-/// Sends one email, written as plain text. With the workspace's `logo` the same text also goes
+/// Sends one email, written as plain text in `language` (a code such as `pt-BR`). With the workspace's `logo` the same text also goes
 /// out as an HTML part under the logo, which travels inside the message; without one the email is
 /// plain text only.
 pub trait OutboundMail: Send + Sync {
     fn send<'a>(
         &'a self,
         to: &'a str,
+        language: &'a str,
         subject: String,
         body: String,
         logo: Option<PrintLogo>,
     ) -> MailFuture<'a>;
 }
+
+/// The language of an email whose text has no translations.
+pub const UNTRANSLATED: &str = "en";
 
 /// The server's mailer, present as an extension only when email is configured.
 pub type Mailer = Arc<dyn OutboundMail>;
