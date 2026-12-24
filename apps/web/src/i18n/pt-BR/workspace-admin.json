@@ -3115,7 +3115,8 @@
       "member": "O membro pertence ao espaço de trabalho atualmente",
       "reviewer": "Revisor designado em um trabalho de auditoria em aberto",
       "expected": "Conta indicada como esperada na lista de administradores",
-      "worksHere": "A pessoa consta em Pessoas como alguém que trabalha aqui"
+      "worksHere": "A pessoa consta em Pessoas como alguém que trabalha aqui",
+      "sharedLink": "Aberto por um link privado da Central de Confiança"
     }
   },
   "confirmation": "Confirmação",

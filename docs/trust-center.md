@@ -15,6 +15,8 @@ A certificate or report that ends can have a **Valid until** day. Set it when yo
 
 A PDF downloaded on request names its requester at the foot of every page. An encrypted PDF cannot carry that line, and auditors often lock their reports this way. When you share such a file on request, the app asks first: choose **Share as uploaded** to send it unchanged, or upload a copy that is not encrypted. The document and its access requests then say that downloads do not name the requester, and each download is still counted there. A PDF that needs a password to open still needs it, so send visitors the password yourself. If downloads of an encrypted PDF that was shared on request before the app asked this still fail, withdraw the document and publish it again to get the question.
 
+A private link opens the versions that were current when you approved it, also after you publish a newer one. Evidence retention keeps those versions until the link ends. **Revoke access** turns a link off at once. If that visitor's work domain is approved on arrival, their next request waits for you.
+
 You can ask visitors to accept confidentiality terms before they open such a document. The PDF record of that acceptance has to show the terms and the visitor's name, so the app refuses terms with [characters a PDF cannot show](policies.md#characters-a-pdf-cannot-show) and asks a visitor with such a name to write it in Latin letters.
 
 Check the published entry from a signed-out browser. Verify the download behavior as well as the title. When the source changes, review the replacement version before publishing it.

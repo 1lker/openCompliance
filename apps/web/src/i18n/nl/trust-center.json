@@ -60,7 +60,9 @@
     "newLink": "Nieuwe link",
     "revoke": "Toegang intrekken",
     "erase": "Contactgegevens wissen",
-    "erased": "Contactgegevens gewist"
+    "erased": "Contactgegevens gewist",
+    "refreshFailed": "Kan toegangsverzoeken niet vernieuwen",
+    "titleWithdrawn": "{{title}} (teruggetrokken)"
   },
   "access": {
     "daysError": "Voer een geheel aantal dagen in van 1 tot en met {{max}}.",
@@ -97,7 +99,7 @@
     "download": "Via een privélink kunnen ze {{titles}} downloaden. Je deelt de huidige versies.",
     "downloadNda": "Na aanvaarding van je geheimhoudingsovereenkomst kunnen ze {{titles}} downloaden via een privélink. Je deelt de huidige versies.",
     "termsVersion": "Versie {{version}}, te accepteren vóór elke eerste download",
-    "defaultDays_one": "Standaard {{number}} dagen",
+    "defaultDays_one": "Standaard {{number}} dag",
     "defaultDays_other": "Standaard {{number}} dagen"
   },
   "validation": {
@@ -137,7 +139,7 @@
     "invalid": "Voer een hostnaam in, zoals trust.example.com.",
     "edit": "Eigen domein bewerken",
     "add": "Eigen domein toevoegen",
-    "hint": "Publiceer na het opslaan de getoonde DNS-records en controleer ze daarna. De server haalt vervolgens zelf het HTTPS-certificaat op en toont de pagina op dat adres.",
+    "hint": "Publiceer na het opslaan de getoonde DNS-records en controleer ze daarna. Een server die zijn eigen HTTPS-certificaten beheert, toont de pagina dan vanzelf op dat adres. Stel anders het adres en het certificaat in op je proxy.",
     "save": "Domein opslaan",
     "name": "Domein",
     "example": "Elk adres op een domein dat je beheert, zoals trust.example.com of security.example.com. Laat het veld leeg om het te verwijderen.",
@@ -158,7 +160,10 @@
     "pending": "de server haalt het HTTPS-certificaat op, meestal binnen enkele minuten",
     "wrongAddress": "het domein verwijst nog niet naar deze server; publiceer het {{kind}}-record hieronder",
     "refused": "de certificaatautoriteit weigerde; de server vraagt het elke 10 minuten opnieuw aan",
-    "suggestions": "Of kies een adres"
+    "suggestions": "Of kies een adres",
+    "stop": "Stoppen met {{domain}}?",
+    "stopHint": "De pagina en alle privélinks die je met dit adres hebt verstuurd, openen daar niet meer.",
+    "stopAction": "Stoppen"
   },
   "faq": {
     "missingQuestion": "Voer een vraag in.",
@@ -176,7 +181,8 @@
     "up": "Omhoog",
     "down": "Omlaag",
     "empty": "Nog geen vragen",
-    "emptyHint": "Beantwoord veelgestelde vragen van kopers zodat ze het antwoord vinden voordat ze contact opnemen."
+    "emptyHint": "Beantwoord veelgestelde vragen van kopers zodat ze het antwoord vinden voordat ze contact opnemen.",
+    "full": "De pagina bevat maximaal {{max}} vragen. Verwijder er een om een andere toe te voegen."
   },
   "framework": {
     "unset": "Niet vermeld",
@@ -524,7 +530,7 @@
     "disabled": "Deze link is uitgeschakeld",
     "expired": "Deze link is verlopen",
     "missing": "Link niet gevonden",
-    "ask": "Vraag de organisatie die de link heeft gedeeld om een nieuwe link.",
+    "ask": "Open het Trust Center en vraag opnieuw toegang aan.",
     "check": "Controleer of je de hele link hebt gekopieerd of vraag de organisatie die deze heeft gedeeld om een nieuwe link.",
     "open": "Trust Center openen",
     "title": "Gedeelde documenten",
@@ -539,7 +545,7 @@
     "agree": "Ik heb deze overeenkomst gelezen en ga ermee akkoord",
     "continue": "Accepteren en doorgaan",
     "none": "Geen documenten beschikbaar",
-    "withdrawn": "De met jou gedeelde documenten zijn teruggetrokken. Vraag de organisatie om een nieuwe link.",
+    "withdrawn": "De met jou gedeelde documenten zijn teruggetrokken. In het Trust Center staat wat de organisatie nu deelt.",
     "after": "Na je akkoord",
     "error": "Kan je akkoord niet vastleggen. Probeer het opnieuw.",
     "pageTitle": "{{title}}: gedeelde documenten",
@@ -642,7 +648,8 @@
       "people": "Mensen",
       "document": "Document",
       "monitoring": "Monitoring"
-    }
+    },
+    "full": "De pagina bevat maximaal {{max}} toezeggingen. Verwijder er een om een andere toe te voegen."
   },
   "cancel": "Annuleren"
 }

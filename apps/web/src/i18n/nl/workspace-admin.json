@@ -3032,7 +3032,8 @@
       "member": "Lid hoort momenteel bij de werkruimte",
       "reviewer": "Toegewezen beoordelaar bij een openstaande auditopdracht",
       "expected": "Account staat als verwacht in de beheerderslijst",
-      "worksHere": "Persoon staat bij Personen als iemand die hier werkt"
+      "worksHere": "Persoon staat bij Personen als iemand die hier werkt",
+      "sharedLink": "Wordt geopend via een privélink van het Trust Center"
     }
   },
   "confirmation": "Bevestiging",

@@ -3115,7 +3115,8 @@
       "member": "Il membro appartiene attualmente all’area di lavoro",
       "reviewer": "Revisore assegnato a un incarico di audit aperto",
       "expected": "Account presente tra quelli previsti nell’elenco degli amministratori",
-      "worksHere": "La persona risulta in Persone come attualmente al lavoro qui"
+      "worksHere": "La persona risulta in Persone come attualmente al lavoro qui",
+      "sharedLink": "Aperto da un link privato del Trust Center"
     }
   },
   "confirmation": "Conferma",

@@ -346,6 +346,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
   was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
   they removed stays in your form and can be saved again as a new one.
+- The Trust Center opens again on a phone when its tab names are long, as in Turkish. The screen could fail to load.
+- Trust Center access requests: every open link stays on the list, however many requests came after it. A visitor whose
+  access was turned off waits for a person, also when their work domain is approved on arrival. Evidence retention
+  keeps a version while a private link still opens it.
+- Trust Center visitors: an ended link says how to ask again, a link that was turned off says so on the open page,
+  dialogs are in the visitor's language in all 14 languages, a link to a section scrolls there, and the page prints.
+  A `HEAD` request no longer counts as a download.
+- Trust Center settings: removing or changing a verified domain asks first, **Publish newer version** no longer
+  suggests an older one, a damaged favicon is refused, and the embed code uses the Trust Center's own address. An
+  email address needs a whole domain, such as `security@example.com`.
 
 ## 0.3.1 (2026-12-24)
 

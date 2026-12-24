@@ -56,7 +56,7 @@ export function PublicDocumentsSection({
                   {doc.access === "on_request" && <InlineFact>{t("visitor.shared")}</InlineFact>}
                   <InlineFact><bdi>{doc.fileName}</bdi></InlineFact>
                   <InlineFact>{formatBytes(doc.sizeBytes)}</InlineFact>
-                  <InlineFact>{t("filter.published")} <DateText value={doc.publishedAt} /></InlineFact>
+                  <InlineFact>{t("document.column.published")} <DateText value={doc.publishedAt} /></InlineFact>
                 </InlineFacts>
               )}
             >

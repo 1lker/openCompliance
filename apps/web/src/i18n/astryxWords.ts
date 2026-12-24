@@ -6,7 +6,7 @@ type Messages = NonNullable<ComponentProps<typeof InternationalizationProvider>[
 /**
  * Astryx's own words (a field's "Required", the file field's "Choose file", a calendar's months) in each of our
  * languages Astryx ships, with Astryx's name for it. Each is its own chunk, read only by someone who reads that
- * language; Indonesian has none and keeps English.
+ * language. Astryx has no Indonesian, so the few words the public Trust Center shows are ours.
  */
 const COMPONENT_WORDS: Readonly<Record<string, readonly [string, () => Promise<{ default: Messages }>]>> = {
   tr: ["tr-TR", () => import("@astryxdesign/core/locales/tr-TR.generated.js")],
@@ -17,6 +17,7 @@ const COMPONENT_WORDS: Readonly<Record<string, readonly [string, () => Promise<{
   "pt-BR": ["pt-BR", () => import("@astryxdesign/core/locales/pt-BR.generated.js")],
   nl: ["nl-NL", () => import("@astryxdesign/core/locales/nl-NL.generated.js")],
   ja: ["ja-JP", () => import("@astryxdesign/core/locales/ja-JP.generated.js")],
+  id: ["id-ID", () => import("./astryxIndonesian")],
   "zh-CN": ["zh-CN", () => import("@astryxdesign/core/locales/zh-CN.generated.js")],
   ko: ["ko-KR", () => import("@astryxdesign/core/locales/ko-KR.generated.js")],
   pl: ["pl-PL", () => import("@astryxdesign/core/locales/pl-PL.generated.js")],

@@ -39,7 +39,7 @@ use crate::{
     people::{PersonRef, person_json},
     route_guard::MANAGE_PROGRAM,
     valid_id,
-    validation::{optional_text, single_line_text, valid_email},
+    validation::{optional_text, single_line_text, valid_mailbox},
 };
 
 pub mod watermark;
@@ -505,9 +505,13 @@ pub async fn list(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let statement = format!(
         "{} WHERE r.workspace_id = $1
-         ORDER BY (r.status = 'pending') DESC, r.requested_at DESC, r.id DESC
-         LIMIT greatest($2, (SELECT count(*) FROM trust_center_access_requests
-                             WHERE workspace_id = $1 AND status = 'pending'))",
+           AND (r.status = 'pending'
+                OR (r.status = 'approved' AND r.expires_at > statement_timestamp())
+                OR r.id IN (SELECT newest.id FROM trust_center_access_requests newest
+                            WHERE newest.workspace_id = $1
+                            ORDER BY newest.requested_at DESC, newest.id DESC
+                            LIMIT $2))
+         ORDER BY (r.status = 'pending') DESC, r.requested_at DESC, r.id DESC",
         request_select_sql()
     );
     let requests: Vec<TrustCenterAccessRequest> =
@@ -968,7 +972,7 @@ pub async fn create(
     let Json(input) = payload.map_err(|_| invalid())?;
     let name = single_line_text(&input.name, TITLE_MAX).ok_or_else(invalid)?;
     let organisation = single_line_text(&input.organisation, TITLE_MAX).ok_or_else(invalid)?;
-    let email = valid_email(&input.email).ok_or_else(invalid)?;
+    let email = valid_mailbox(&input.email).ok_or_else(invalid)?;
     let purpose = optional_text(input.purpose.as_deref(), TEXT_MAX)?;
     let mut document_ids = input.document_ids;
     document_ids.sort();
@@ -1162,9 +1166,31 @@ struct DomainApproval {
     nda: bool,
 }
 
+/// Whether a member turned off the access this address was last given. Its next request waits for
+/// a person, so that an approved work domain never undoes that decision.
+async fn last_access_was_revoked(
+    connection: &mut PgConnection,
+    slug: &str,
+    email: &str,
+) -> Result<bool, AppError> {
+    let last: Option<String> = sqlx::query_scalar(
+        "SELECT status FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND lower(requester_email) = lower($2)
+           AND status IN ('approved', 'revoked')
+         ORDER BY decided_at DESC, id DESC
+         LIMIT 1",
+    )
+    .bind(slug)
+    .bind(email)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(last.as_deref() == Some("revoked"))
+}
+
 /// Approves the waiting request `id` when the requester's address is at one of the Trust
 /// Center's approved work domains, exactly as a member's approval would, with the default length
-/// and the terms in force.
+/// and the terms in force. An address whose last access was turned off waits for a member.
 async fn approve_by_domain(
     connection: &mut PgConnection,
     slug: &str,
@@ -1201,6 +1227,9 @@ async fn approve_by_domain(
     let Some(domain) = extras::approved_domain(email, &domains) else {
         return Ok(None);
     };
+    if last_access_was_revoked(connection, slug, email).await? {
+        return Ok(None);
+    }
     sqlx::query(
         "UPDATE trust_center_access_request_documents rd
          SET document_id = t.document_id,

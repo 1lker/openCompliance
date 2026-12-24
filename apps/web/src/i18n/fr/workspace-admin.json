@@ -3115,7 +3115,8 @@
       "member": "Le membre fait actuellement partie de l’espace de travail",
       "reviewer": "Examinateur désigné pour une mission d’audit ouverte",
       "expected": "Compte attendu dans la liste des administrateurs",
-      "worksHere": "La personne est indiquée dans Personnes comme travaillant ici"
+      "worksHere": "La personne est indiquée dans Personnes comme travaillant ici",
+      "sharedLink": "Accessible par un lien privé du Trust Center"
     }
   },
   "confirmation": "Confirmation",

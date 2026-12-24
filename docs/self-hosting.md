@@ -210,7 +210,7 @@ Look for `Verification: OK` and `Negotiated TLS1.3 group: X25519MLKEM768`. Repea
 
 A workspace's Trust Center can have its own host name, for example `trust.example.com`, next to the app's. The app then serves it on a separate listener that answers only the published Trust Center page, its document downloads, the web app's assets, `robots.txt`, `sitemap.xml` and the two icon addresses. Sign-in, sessions and every other API route do not exist there, so the site can be public while the app is not.
 
-**On a server installed from [deploy/cloud](../deploy/cloud/README.md)** an administrator chooses the address in the app, under **Trust Center → Settings → Custom domain**: type any address on a domain you control, publish the two DNS records the app shows, and press **Check DNS**. Within a few minutes the server gets a Let's Encrypt certificate for the address and serves the page there. Nobody signs in to the server, and nothing restarts but the proxy. The same row shows how the certificate request went. Changing the address there moves the site; removing it takes the site down.
+**On a server installed from [deploy/cloud](../deploy/cloud/README.md)** an administrator chooses the address in the app, under **Trust Center → Branding and domain → Custom domain**: type any address on a domain you control, publish the two DNS records the app shows, and press **Check DNS**. Within a few minutes the server gets a Let's Encrypt certificate for the address and serves the page there. Nobody signs in to the server, and nothing restarts but the proxy. The same row shows how the certificate request went. Changing the address there moves the site; removing it takes the site down.
 
 **With Docker Compose**, point a DNS record for the site's host name at the proxy, get a certificate for that name the way you get the app's, and add the overlay to the HTTPS deployment above:
 
@@ -237,11 +237,11 @@ Both host names share the proxy's address and port; the proxy picks the certific
 | `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` | The workspace whose Trust Center the site serves. Default `default`. |
 | `OPEN_COMPLIANCE_TRUST_CENTER_BIND` | The site listener's `ip:port`, for example `0.0.0.0:3001`. Without it, the site's origin only sets the canonical address and the address shown under **Trust Center**. |
 
-Set the listener without an origin to let an administrator choose the address in the app instead: the listener then serves the domain verified under **Trust Center → Settings → Custom domain**, and changes with it without a restart. Routing that name to the listener and its certificate stay yours.
+Set the listener without an origin to let an administrator choose the address in the app instead: the listener then serves the domain verified under **Trust Center → Branding and domain → Custom domain**, and changes with it without a restart. Routing that name to the listener and its certificate stay yours.
 
 ### Each workspace's own address on a shared installation
 
-With `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`, set only `OPEN_COMPLIANCE_TRUST_CENTER_BIND`. Each workspace's administrator chooses an address under **Trust Center → Settings → Custom domain** and proves it with the DNS records the app shows. The listener then reads the host name of each request and serves the Trust Center of the workspace that proved it, with its downloads and access links. An address belongs to one workspace at a time, and a change applies without a restart.
+With `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`, set only `OPEN_COMPLIANCE_TRUST_CENTER_BIND`. Each workspace's administrator chooses an address under **Trust Center → Branding and domain → Custom domain** and proves it with the DNS records the app shows. The listener then reads the host name of each request and serves the Trust Center of the workspace that proved it, with its downloads and access links. An address belongs to one workspace at a time, and a change applies without a restart.
 
 Every other host name gets `404` on every path, as does a request that names none. The listener never falls back to a workspace, so point your load balancer's health check at the app's own listener instead.
 

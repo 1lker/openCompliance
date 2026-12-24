@@ -43,6 +43,9 @@ const SITEMAP_MAX_URLS: usize = 50_000;
 /// Used when the web app's build is missing, so the page still carries its content.
 const FALLBACK_TEMPLATE: &str = "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n    <title>Open Compliance</title>\n  </head>\n  <body>\n    <div id=\"root\"></div>\n  </body>\n</html>\n";
 
+/// The web app's file that lists the public entries on another website.
+const ENTRIES_SCRIPT: &str = "/trust-entries.js";
+
 /// The renderer `route_guard` calls for every page path that is not a file of the web app.
 pub fn renderer() -> PageRenderer {
     Arc::new(|state: AppState, request: PageRequest| Box::pin(render(state, request)))
@@ -74,6 +77,18 @@ async fn render(state: AppState, request: PageRequest) -> Option<Response> {
         (Surface::TrustCenter, "/apple-touch-icon.png") => Some(
             Redirect::temporary(&branding::share_image_route(site?.workspace())).into_response(),
         ),
+        // The script another website loads to list what the Trust Center publishes. The app serves
+        // it with the web app's other files.
+        (Surface::TrustCenter, ENTRIES_SCRIPT) => {
+            let script = tokio::fs::read_to_string(
+                request
+                    .web_dist
+                    .join(ENTRIES_SCRIPT.trim_start_matches('/')),
+            )
+            .await
+            .ok()?;
+            Some(text("text/javascript; charset=utf-8", script))
+        }
         (Surface::TrustCenter, path) if path.starts_with("/access/") => {
             let site = site?;
             let token = path.strip_prefix("/access/")?;
@@ -299,19 +314,24 @@ fn long_date(at: DateTime<Utc>) -> String {
     at.format("%B %-d, %Y").to_string()
 }
 
+/// Writes each line of `text` as a paragraph of its own.
+fn paragraphs(out: &mut String, text: &str) {
+    for paragraph in text
+        .split('\n')
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        let _ = write!(out, "<p>{}</p>", escape(paragraph));
+    }
+}
+
 /// The page's content as plain HTML, for crawlers that do not run the web app. The web app
 /// replaces it when it starts.
 fn content(payload: &PublicTrustCenter) -> String {
     let mut out = String::from("<main class=\"oc-prerender\">");
     let _ = write!(out, "<h1>{}</h1>", escape(&payload.title));
     if let Some(summary) = payload.summary.as_deref() {
-        for paragraph in summary
-            .split('\n')
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-        {
-            let _ = write!(out, "<p>{}</p>", escape(paragraph));
-        }
+        paragraphs(&mut out, summary);
     }
     if let Some(updated_at) = payload.updated_at {
         let _ = write!(
@@ -341,7 +361,7 @@ fn content(payload: &PublicTrustCenter) -> String {
                 }
             }
             if let Some(summary) = document.summary.as_deref() {
-                let _ = write!(out, "<p>{}</p>", escape(summary));
+                paragraphs(&mut out, summary);
             }
             let _ = write!(
                 out,
@@ -408,14 +428,7 @@ fn content(payload: &PublicTrustCenter) -> String {
                 let _ = write!(out, "{}: ", escape(label));
             }
             let _ = write!(out, "{}</{level}>", escape(&commitment.title));
-            for paragraph in commitment
-                .description
-                .split('\n')
-                .map(str::trim)
-                .filter(|line| !line.is_empty())
-            {
-                let _ = write!(out, "<p>{}</p>", escape(paragraph));
-            }
+            paragraphs(&mut out, &commitment.description);
         }
         out.push_str("</section>");
     }
@@ -423,14 +436,7 @@ fn content(payload: &PublicTrustCenter) -> String {
         out.push_str("<section><h2>Questions and answers</h2>");
         for faq in &payload.faqs {
             let _ = write!(out, "<h3>{}</h3>", escape(&faq.question));
-            for paragraph in faq
-                .answer
-                .split('\n')
-                .map(str::trim)
-                .filter(|line| !line.is_empty())
-            {
-                let _ = write!(out, "<p>{}</p>", escape(paragraph));
-            }
+            paragraphs(&mut out, &faq.answer);
         }
         out.push_str("</section>");
     }
@@ -443,12 +449,13 @@ fn content(payload: &PublicTrustCenter) -> String {
         for post in &payload.updates {
             let _ = write!(
                 out,
-                "<article><h3>{}</h3><time datetime=\"{}\">{}</time><p>{}</p></article>",
+                "<article><h3>{}</h3><time datetime=\"{}\">{}</time>",
                 escape(&post.title),
                 post.published_at.format("%Y-%m-%d"),
-                escape(&long_date(post.published_at)),
-                escape(&post.body)
+                escape(&long_date(post.published_at))
             );
+            paragraphs(&mut out, &post.body);
+            out.push_str("</article>");
         }
         out.push_str("</section>");
     }
@@ -547,6 +554,7 @@ const CONTENT_STYLE: &str = "\
     font-family:var(--font-family-body,system-ui,sans-serif);line-height:1.5;overflow-wrap:anywhere}\
     .oc-prerender h1{font-size:1.75rem;font-weight:600;margin-block:0 var(--spacing-2,0.5rem)}\
     .oc-prerender h2{font-size:1.125rem;font-weight:600;margin-block:var(--spacing-8,2rem) var(--spacing-4,1rem)}\
+    .oc-prerender :is(h3,h4){font-size:1rem;font-weight:600;margin-block:var(--spacing-4,1rem) var(--spacing-1,0.25rem)}\
     .oc-prerender a{color:inherit;text-decoration:underline;font-weight:600}\
     .oc-prerender ul{padding-inline-start:0;list-style:none}\
     .oc-prerender li+li{margin-block-start:var(--spacing-4,1rem)}\
@@ -632,32 +640,46 @@ fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: 
         )),
         script_json(&serde_json::to_value(payload).expect("the payload serializes")),
     );
-    head.push_str("<style>");
-    // Without the web app's build nothing replaces the content, so it stays readable.
-    if template != FALLBACK_TEMPLATE {
-        head.push_str(HIDE_UNTIL_REPLACED);
-    }
-    head.push_str(CONTENT_STYLE);
-    head.push_str("</style>");
+    head.push_str(&prerender_style(template));
     fill(template, title, &head, &content(payload))
 }
 
 fn not_found_page(template: &str, site_slug: Option<&str>) -> String {
-    fill(
+    status_page(
         template,
+        site_slug,
         "Trust Center not found",
-        &status_head(site_slug),
-        "",
+        "Check the address, or ask the organization for its Trust Center link.",
     )
 }
 
 fn unavailable_page(template: &str, site_slug: Option<&str>) -> String {
-    fill(
+    status_page(
         template,
+        site_slug,
         "Trust Center unavailable",
-        &status_head(site_slug),
-        "",
+        "The page could not be read. Try again in a few minutes.",
     )
+}
+
+/// A page that is not the Trust Center itself: its title and what to do, for a reader without
+/// scripts. The web app replaces both with its own.
+fn status_page(template: &str, site_slug: Option<&str>, title: &str, next: &str) -> String {
+    let mut head = status_head(site_slug);
+    head.push_str(&prerender_style(template));
+    let root = format!("<main class=\"oc-prerender\"><h1>{title}</h1><p>{next}</p></main>");
+    fill(template, title, &head, &root)
+}
+
+/// The styles of what the server writes, for the page's head.
+fn prerender_style(template: &str) -> String {
+    // Without the web app's build nothing replaces the content, so it stays readable.
+    let hide = if template == FALLBACK_TEMPLATE {
+        ""
+    } else {
+        HIDE_UNTIL_REPLACED
+    };
+    format!("<style>{hide}{CONTENT_STYLE}</style>")
 }
 
 /// The head of a page that is not the Trust Center itself: kept out of search, and on the site
