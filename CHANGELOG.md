@@ -517,6 +517,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A check's page and side panel name the connection it was read through only when that connection is not
   working. One that needs attention says why. A working connection is no longer listed beside the result.
 - The search window opens with the work that waits for you and the records you opened last, above the commands.
+  Listing them records no view in Activity.
 - Email sent from an address without a name now shows **Open Compliance** as its sender instead of the part before the @.
   The email settings offer only the ports the chosen provider documents, and say which access a Resend key needs.
 - Several screens now say what is so. A control with a required document missing no longer shows a green bar of passed
