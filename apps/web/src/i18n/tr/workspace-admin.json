@@ -9,6 +9,7 @@
     "saved": "İzin verilen siteler kaydedildi",
     "failed": "İzin verilen siteler yüklenemedi.",
     "retry": "Tekrar dene",
+    "changed": "Bu listeyi başka biri değiştirdi, bu yüzden hiçbir şey kaydedilmedi. Şu anda izin verilen siteler bunlar. Hepsini engellemek için listeyi boşaltıp yeniden kaydedin.",
     "saveFailed": "Siteler kaydedilemedi. Tekrar deneyin.",
     "origins": "İzin verilen HTTPS adresleri",
     "hint": "Her satıra https://portal.example.org biçiminde bir adres yazın. En fazla 16 adres ekleyebilirsiniz. Bir siteyi kaldırdığınızda o sitedeki gömülü oturumlar sona erer. Tüm siteleri engellemek için boş bırakın.",

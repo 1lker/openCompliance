@@ -1,6 +1,8 @@
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
+import { applyListChanges, saveOverRead } from "../shared/savedChanges";
+import { withRequestTimeout } from "../shared/timeouts";
 import { isNullableString, isNullableTimestamp, isRecord, isStringArray } from "../shared/decoders";
 
 export type Connector = components["schemas"]["ConnectorInventoryItem"];
@@ -157,8 +159,20 @@ export async function loadInventory(access: WorkspaceAccess, signal: AbortSignal
   return (await loadInventoryRead(access, signal)).connectors;
 }
 
-export async function changeScope(access: WorkspaceAccess, provider: ConnectorProvider, resources: string[]): Promise<Connector> {
-  return decodeConnector(await write(access, actionPath(provider, "scope"), "PUT", { resources }));
+/** Saves only the repositories the person added or removed: one that someone else selected since `connector` was read stays. */
+export async function changeScope(access: WorkspaceAccess, connector: Connector, resources: string[]): Promise<Connector> {
+  return saveOverRead({
+    opened: connector,
+    save: async (read) => decodeConnector(await write(access, actionPath(connector.provider, "scope"), "PUT", {
+      resources: applyListChanges(connector.resources, resources, read.resources), expectedResources: read.resources,
+    })),
+    reload: async () => {
+      const saved = (await loadInventory(access, withRequestTimeout())).find(({ provider }) => provider === connector.provider);
+      if (!saved) throw new Error("The connector is no longer listed");
+      return saved;
+    },
+    changesForm: () => false,
+  });
 }
 
 export async function rotateSecretReference(access: WorkspaceAccess, provider: ConnectorProvider, reference: string): Promise<Validation> {

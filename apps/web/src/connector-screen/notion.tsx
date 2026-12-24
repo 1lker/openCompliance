@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
-import { isAuthError } from "../shared/apiError";
+import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { PUBLIC_MAIL_DOMAINS } from "../shared/publicMailDomains";
 import { changeSetting } from "../test-catalog/settings";
 import { changesSettings } from "../test-catalog/TestSettings";
@@ -59,7 +59,7 @@ function UseDomain({ domain }: { domain: string }) {
   const { mutate, isPending } = useMutation({
     mutationFn: () => {
       if (!access) throw new Error("No workspace access");
-      return changeSetting(access, RULE_ID, "allowed_email_domains", { state: "operator", value: { kind: "names", names: [domain] } });
+      return changeSetting(access, RULE_ID, "allowed_email_domains", { state: "operator", value: { kind: "names", names: [domain] }, expectedNames: [] });
     },
     onSuccess: () => {
       toast.done(t("connections.domainSet", { domain }));
@@ -73,6 +73,10 @@ function UseDomain({ domain }: { domain: string }) {
       // The query client sends a refused or expired session down its one path.
       if (isAuthError(failure)) return;
       toast.failed(t("connections.domainSetFailed"));
+      // Someone else set the domains first: show theirs.
+      if (access && apiErrorCode(failure) === "revision_changed") {
+        void queryClient.invalidateQueries({ queryKey: connectorQueryKeys("notion", access).connection, exact: true });
+      }
     },
   });
   if (!access || !changesSettings(access)) return null;

@@ -207,6 +207,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A risk form that was open while a colleague pressed **Mark reviewed** no longer replaces the new review date without
   a word: it shows the new date and keeps what you typed. API clients can send the date they read in
   `expectedNextReviewOn` and then get `409 revision_changed`.
+- The **GitHub** page names each repository once, with its scope entry, its test counts and why it is not covered in
+  full; press a repository for its tests. Repositories that wait for a decision come first. **Verify connection**,
+  **Record pull request**, **Date-window collection** and the schedule's actions are in the page's menu. The sections
+  **Not covered**, **Repository settings tests** and **Recorded GitHub coverage** are gone from this page.
 - **Change for AI assistants.** Two people working on one audit no longer replace each other's changes without a word.
   This covers its type, framework, scope and auditor firm, the owner and internal due date of a request, and the dates
   of its plan. The app shows what changed and keeps what you typed, so you can save again. API clients can send the
@@ -221,6 +225,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   before this update were not kept.
 - On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
   Google Workspace administrator roster keeps its text off its frame.
+- Changing one item of a shared list keeps what a colleague added or removed meanwhile: the people and linked records of
+  task sync, the sites that may embed the app, the areas in the menu, the repositories a connector reads, and a test's
+  list settings. API clients can send what they read (`expectedUpdatedAt`, `expectedOrigins`, `expectedHidden`,
+  `expectedResources`, `expectedNames`) and then get `409 revision_changed`.
 - The HIPAA Security Rule shows the automated tests that support it: 208 tests for 19 of its 74 requirements, instead of
   one test for one. They cover leavers, background checks, access requests, training, anti-malware, password rules,
   incidents, backups and restores, access control, idle sessions, encryption, activity logs, sign-in and TLS. The other
