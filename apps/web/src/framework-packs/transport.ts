@@ -108,7 +108,7 @@ function isEditionRequirement(value: unknown) {
 function isEditionDifference(value: unknown): value is EditionDifference {
   return isRecord(value) && typeof value.change === "string" && EDITION_CHANGES.includes(value.change)
     && (value.earlier === null ? value.change === "new" : isEditionRequirement(value.earlier))
-    && (value.later === null ? value.change === "removed" : isEditionRequirement(value.later))
+    && (value.later === null ? value.change === "removed" || value.change === "divided" : isEditionRequirement(value.later))
     && Array.isArray(value.controls) && value.controls.every((control) => isRecord(control)
       && typeof control.id === "string" && typeof control.title === "string");
 }

@@ -27024,10 +27024,10 @@ export interface components {
          * @description What became of a requirement between two editions.
          * @enum {string}
          */
-        EditionChange: "unchanged" | "changed" | "moved" | "new" | "removed";
+        EditionChange: "unchanged" | "changed" | "moved" | "divided" | "new" | "removed";
         EditionComparison: {
             access: components["schemas"]["Member"];
-            /** @description The later edition's requirements in its order, then those only the earlier one has. */
+            /** @description The later edition's requirements in its order, then what only the earlier one has. */
             differences: components["schemas"]["EditionDifference"][];
             /** @description The Trust Center states a status or a proof for the earlier edition, which the later one does not take over. */
             statedOnTrustCenter: boolean;

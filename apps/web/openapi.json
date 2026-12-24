@@ -143216,6 +143216,7 @@
           "unchanged",
           "changed",
           "moved",
+          "divided",
           "new",
           "removed"
         ]
@@ -143236,7 +143237,7 @@
             "items": {
               "$ref": "#/components/schemas/EditionDifference"
             },
-            "description": "The later edition's requirements in its order, then those only the earlier one has."
+            "description": "The later edition's requirements in its order, then what only the earlier one has."
           },
           "statedOnTrustCenter": {
             "type": "boolean",
@@ -143293,7 +143294,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/EditionRequirement",
-                "description": "The requirement in the later edition; null for a removed one."
+                "description": "The requirement in the later edition; null for a divided or removed one."
               },
               {
                 "type": "null"
