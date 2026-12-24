@@ -130,13 +130,11 @@ export function RecordReportDrawer({
         />
       </FormSection>
 
-      <FormSection title={t("reportDocument")}>
+      <FormSection title={t("reportDocument")} isDescriptionShown
+        description={fileLimits === null ? t("fileStorageIsNotSetUpHere") : undefined}>
         <RadioList
           label={t("reportDocument")}
           isLabelHidden
-          description={fileLimits === null
-            ? t("fileStorageIsNotSetUpHere")
-            : undefined}
           value={documentMode}
           onChange={(value) => onDocumentModeChange(value as ReportDocumentMode)}
           isDisabled={busy}
