@@ -278,6 +278,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   history stay as they were. The document or check itself is not deleted, and it can be linked again. Members who may
   change the control may unlink. API: `DELETE /api/controls/{id}/document-pins/{pin}` and
   `DELETE /api/controls/{id}/evidence-links/{link}`. Upgrade applies migration `0647_control_evidence_removal`.
+- A document linked to a control says **Control changed, review the document** when the title, objective or scope of the
+  control changed after it was linked. It keeps counting. **Confirm still valid** in the menu of its row clears the
+  note until the next change, and **Activity** records who confirmed it and when. API:
+  `POST /api/controls/{id}/document-pins/{pin}/confirm`. Upgrade applies migration `0660_control_document_confirmation`.
 - A second pass over Home, My work, Controls, Policies, Frameworks and Audits: names of checks, evidence and people are
   no longer cut in panels, a list that failed to load says so and offers **Retry** instead of saying that it is
   loading, and a page no longer reloads again and again when it cannot read an answer from the server.
