@@ -5,8 +5,9 @@ import { personName } from "../ui/personName";
 /** Whether `value` is the person object a response sends for member `memberId`. */
 export function isPersonOf(value: unknown, memberId: string | null): value is PersonRecord {
   if (!isRecord(value)) return false;
-  const { id, displayName, active } = value;
-  return id === memberId && typeof displayName === "string" && (active === undefined || typeof active === "boolean");
+  const { id, displayName, active, canOpen } = value;
+  return id === memberId && typeof displayName === "string"
+    && (active === undefined || typeof active === "boolean") && (canOpen === undefined || typeof canOpen === "boolean");
 }
 
 /**
@@ -22,9 +23,12 @@ export function optionalPersonOf(person: unknown, memberId: string | null | unde
 export function personOf(value: unknown, memberId: string | null): PersonRecord | null | undefined {
   if (value === undefined || value === null) return null;
   if (!isPersonOf(value, memberId)) return undefined;
-  return value.active === undefined
-    ? { id: value.id, displayName: value.displayName }
-    : { id: value.id, displayName: value.displayName, active: value.active };
+  return {
+    id: value.id,
+    displayName: value.displayName,
+    ...(value.active !== undefined ? { active: value.active } : {}),
+    ...(value.canOpen !== undefined ? { canOpen: value.canOpen } : {}),
+  };
 }
 
 /** A record type whose person objects (`K`) may be missing, as on a server that sends only member IDs. */

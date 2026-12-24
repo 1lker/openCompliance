@@ -11,6 +11,17 @@ pub(super) struct MailCopy {
     instructions: String,
     ignore: String,
     unsubscribe: String,
+    pub(super) access: AccessCopy,
+}
+
+/// The words of the email that carries an access link.
+#[derive(Deserialize)]
+pub(super) struct AccessCopy {
+    pub(super) subject: String,
+    pub(super) body: String,
+    pub(super) replaced: String,
+    pub(super) terms: String,
+    pub(super) ignore: String,
 }
 
 /// The words of each language in the web catalogues, read once.
@@ -39,8 +50,8 @@ mail_copy! {
     JAPANESE = "ja";
 }
 
-/// The words for a subscriber's stored language, English when it has none.
-fn mail_words(language: &str) -> &'static MailCopy {
+/// The words for a visitor's stored language, English when it has none.
+pub(super) fn mail_words(language: &str) -> &'static MailCopy {
     match language {
         "tr" => &TURKISH,
         "de" => &GERMAN,

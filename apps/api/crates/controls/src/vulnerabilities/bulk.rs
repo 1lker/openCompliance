@@ -34,12 +34,13 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState,
-    access::{self, Member, Role},
+    access::{self, Member},
     config::DueSoonWindow,
     control_register::revisions::{
         OwnerBatchResult, batch_ids, owner_batch_digest, record_owner_batch, replay_owner_batch,
     },
     errors::{self, invalid},
+    route_guard::ANY_INTERNAL_MEMBER,
     valid_id,
 };
 
@@ -256,7 +257,7 @@ async fn run(
         return Ok((StatusCode::OK, outcome));
     }
     if let Change::Owner(owner) = change {
-        access::require_workspace_role(tx, &member.workspace_id, owner, Role::Operator).await?;
+        access::require_owner(tx, &member.workspace_id, owner, &ANY_INTERNAL_MEMBER).await?;
     }
 
     // Lock every row in ID order, so two batches over the same vulnerabilities cannot wait on each

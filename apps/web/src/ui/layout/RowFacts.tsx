@@ -1,18 +1,26 @@
 import { Icon } from "@astryxdesign/core/Icon";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import type { ReactNode } from "react";
 import type { OcIconName } from "../icons";
 import "../icons";
-import { personName, type PersonRecord } from "../Person";
+import { isShutOutOwner, personFact, personName, type PersonRecord } from "../Person";
 import { PersonAvatar } from "../PersonAvatar";
 import { formatCount } from "../format";
 import "./row-facts.css";
 
-/** A person in a list's column: initials and name on one line; the words are the ones the row's other layout shows. */
+/**
+ * A person in a list's column: initials and name on one line; the words are the ones the row's other layout shows.
+ * That an owner cannot open the record has no room beside the name: it shows on hover and is read to screen readers.
+ */
 export function PersonCell({ person, label }: { person: PersonRecord; label: string }) {
+  const name = personName(person);
+  const onlyName = isShutOutOwner(person) && label === personFact(person);
   return (
     <span className="oc-person-cell">
-      <PersonAvatar name={personName(person)} />
-      <span>{label}</span>
+      <PersonAvatar name={name} />
+      {onlyName
+        ? <span title={label}>{name}<VisuallyHidden>{label.slice(name.length)}</VisuallyHidden></span>
+        : <span>{label}</span>}
     </span>
   );
 }
