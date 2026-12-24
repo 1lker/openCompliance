@@ -387,12 +387,10 @@ const RESULT_PRIORITY: readonly CheckResult[] = ["failed", "insufficient_evidenc
  * The latest result a test counts under: the worst of its scopes' latest results, or not run while its connected source
  * has recorded none. A test whose source is no longer connected keeps a recorded failure or insufficient evidence, so
  * neither hides behind Disabled, but nothing else it recorded counts: no current run proves a pass. A lapsed result
- * counts nowhere, as on the server, and neither do past runs of a source that reads something else now. Null when the
- * test counts under no result.
+ * counts nowhere, as on the server. Null when the test counts under no result.
  */
 export function testEntryResult(entry: CountedEntry): CheckResult | null {
   const disabled = entry.state === "disabled";
-  if (entry.hasPastRuns) return null;
   if (entry.scopes.length === 0) return disabled ? null : "not_run";
   if (entry.state === "never_run") return "not_run";
   const counted = entry.scopes.filter((scope) => !scope.lapsed);
@@ -506,8 +504,8 @@ export function NarrowEntryState({ entry, reviewer = false }: { entry: TestCatal
   if (entry.notApplicable) return <CheckResultBadge result="not_applicable" />;
   if (testEntryNotNeeded(entry, reviewer)) return <Text color="secondary">{t("tests.notCounted")}</Text>;
   const result = testEntryResult(entry);
-  if (result) return <CheckResultBadge result={result} />;
-  if (testEntryLapsed(entry)) return <Text color="secondary">{t("tests.noCurrentResult")}</Text>;
+  if (result && !entry.hasPastRuns) return <CheckResultBadge result={result} />;
+  if (entry.hasPastRuns || testEntryLapsed(entry)) return <Text color="secondary">{t("tests.noCurrentResult")}</Text>;
   return reviewer && entry.scopes.length === 0
     ? <Text color="secondary">{t("tests.sharedEvidence")}</Text>
     : <LifecycleText kind="test" state="disabled" />;
