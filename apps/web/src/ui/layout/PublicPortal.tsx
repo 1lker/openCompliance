@@ -335,16 +335,18 @@ export function PublicDocumentRow({ icon, children, facts, action }: {
  * Saves one published file under its own name. It is the row's one action, so it is drawn as the button `Request` is on
  * the rows beside it.
  */
-export function PublicDownload({ href, fileName, label, "aria-label": ariaLabel }: {
+export function PublicDownload({ href, fileName, label, onDownload, "aria-label": ariaLabel }: {
   href: string;
   /** Left out, the file keeps the name the server gives it. */
   fileName?: string;
   label: string;
+  /** Runs beside the browser's own download, which tells the page nothing when it fails. */
+  onDownload?: () => void;
   "aria-label"?: string;
 }) {
   // Astryx's Button types only a button's attributes; with an `href` it renders an anchor and passes `download` to it.
   const file: object = { download: fileName ?? true };
-  return <Button variant="secondary" label={label} aria-label={ariaLabel} href={href} {...file} />;
+  return <Button variant="secondary" label={label} aria-label={ariaLabel} href={href} onClick={onDownload} {...file} />;
 }
 
 /** Terms to accept before the documents open: the text on the soft surface, then the fields that sign it at a form's width. */

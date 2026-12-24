@@ -15,7 +15,9 @@ use super::{
     VPC_CUSTOM_ISOLATION, checked_days, firewall_ports_cover, obs, open_to_internet,
     parse_ssh_public_key,
 };
-use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity};
+use crate::connector_contract::{
+    Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity, passed_unless_empty,
+};
 
 const APPROVED_NON_RSA_SSH_ALGORITHMS: &[&str] = &[
     "ssh-ed25519",
@@ -101,7 +103,7 @@ pub(super) fn spaces_keys_least_privilege(
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.spaces_keys.len())
     };
     let total = inputs.spaces_keys.len();
     Evaluation {
@@ -228,7 +230,7 @@ pub(super) fn spaces_keys_rotated(
     } else if missing_timestamp {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.spaces_keys.len())
     };
     let total = inputs.spaces_keys.len();
     Evaluation {
@@ -376,7 +378,7 @@ pub(super) fn ssh_keys_strong_algorithms(
     } else if undetermined {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.ssh_keys.len())
     };
     let total = inputs.ssh_keys.len();
     Evaluation {
@@ -469,7 +471,7 @@ pub(super) fn ssh_keys_approved_inventory(
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
-        Outcome::Passed
+        passed_unless_empty(inputs.ssh_keys.len())
     };
     let total = inputs.ssh_keys.len();
     Evaluation {
@@ -864,7 +866,7 @@ pub(super) fn microvm_tokens_expire(
         return Evaluation {
             rule: MICROVM_TOKENS_EXPIRE,
             coverage,
-            evaluated: Outcome::Passed,
+            evaluated: Outcome::NotApplicable,
             evaluated_count: 0,
             failures: Default::default(),
             observations,
@@ -1164,7 +1166,7 @@ pub(super) fn firewall_no_open_admin_ports(
     } else if unparseable_ports || unfiltered {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule: FIREWALL_NO_OPEN_ADMIN_PORTS,
@@ -1301,7 +1303,7 @@ pub(super) fn firewall_no_open_sensitive_ports(
     } else if unparseable_ports || unfiltered {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule: FIREWALL_NO_OPEN_SENSITIVE_PORTS,
@@ -1405,7 +1407,7 @@ pub(super) fn droplets_have_firewall(
     let evaluated = if failing > 0 {
         Outcome::Failed
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule: DROPLETS_HAVE_FIREWALL,
@@ -1926,7 +1928,7 @@ pub(super) fn lb_https_and_redirect(
     } else if https_unknown {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule: LB_HTTPS_AND_REDIRECT,
@@ -2034,7 +2036,7 @@ pub(super) fn lb_strong_tls_cipher_policy(
     } else if missing_policy {
         Outcome::InsufficientEvidence
     } else {
-        Outcome::Passed
+        passed_unless_empty(evaluated_count)
     };
     Evaluation {
         rule: LB_STRONG_TLS_CIPHER_POLICY,

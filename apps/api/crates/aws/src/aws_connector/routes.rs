@@ -108,6 +108,9 @@ pub(crate) struct Account {
     name: Option<String>,
     #[schema(required = true)]
     role_name: Option<String>,
+    /// The role an administrator gave an added account; null for the connection's own account.
+    #[schema(required = true)]
+    role_arn: Option<String>,
     /// The selected Regions; empty means every Region enabled for the account.
     regions: Vec<String>,
     /// Null for the connection's own account, which only the AWS settings change.
@@ -292,6 +295,7 @@ pub(super) async fn read_connection(
             account_id: account.account_id().to_owned(),
             name: account.account_name.clone(),
             role_name: account.role_name().map(str::to_owned),
+            role_arn: added_at.and(account.role_arn()).map(str::to_owned),
             regions: account
                 .regions()
                 .map(<[String]>::to_vec)
@@ -1299,10 +1303,15 @@ pub struct AccountRequest {
     /// The read-only role in the account to read; the account ID is the one it names.
     role_arn: String,
     /// The external ID the role's trust policy requires. It is stored and never returned.
+    #[serde(default)]
     external_id: String,
     /// The Regions to read; left out or empty reads every Region enabled for the account.
     #[serde(default)]
     regions: Vec<String>,
+    /// The ID of a connected account to change; left out, the account is added. An account that is
+    /// changed keeps its external ID when none is given, and its results.
+    #[serde(default)]
+    account_id: Option<String>,
 }
 
 /// An account request whose fields have the right shape.
@@ -1364,15 +1373,39 @@ pub(super) const ROLE_ARN_MAX: usize = 2048;
 /// More Regions than AWS has, so a request cannot name an unbounded list.
 const REGIONS_MAX: usize = 60;
 
-/// Refuses an account that is connected already, a name in use and one account too many.
+/// The external ID saved for a connected account that is changed without a new one.
+async fn saved_external_id(
+    connection: &mut PgConnection,
+    config: &Config,
+    account_id: &str,
+) -> Result<String, AppError> {
+    accounts::added(connection, config)
+        .await
+        .map_err(errors::database_unavailable)?
+        .into_iter()
+        .find(|current| current.account_id == account_id)
+        .map(|current| current.external_id)
+        .ok_or_else(errors::not_found)
+}
+
+/// Refuses an account that is connected already, a name in use and one account too many; for a
+/// change, an account that is not connected and a name another account has.
 async fn room_for(
     connection: &mut PgConnection,
     config: &Config,
     account: &NewAccount,
+    changes: bool,
 ) -> Result<(), AppError> {
-    let added = accounts::added(connection, config)
+    let mut added = accounts::added(connection, config)
         .await
         .map_err(errors::database_unavailable)?;
+    if changes {
+        let connected = added.len();
+        added.retain(|current| current.account_id != account.account_id);
+        if added.len() == connected {
+            return Err(errors::not_found());
+        }
+    }
     if account.account_id == config.account_id()
         || added
             .iter()
@@ -1386,7 +1419,7 @@ async fn room_for(
     {
         return Err(errors::conflict(ErrorCode::AwsAccountNameTaken));
     }
-    if added.len() >= accounts::ADDED_ACCOUNTS_MAX {
+    if !changes && added.len() >= accounts::ADDED_ACCOUNTS_MAX {
         return Err(errors::conflict(ErrorCode::AwsAccountLimitReached));
     }
     Ok(())
@@ -1412,11 +1445,11 @@ pub(super) async fn require_connected(
     operation_id = "addAwsAccount",
     request_body = AccountRequest,
     responses(
-        (status = 200, description = "The account is connected; the next run, due now, reads it with the others", body = Connection),
+        (status = 200, description = "The account is connected or changed; the next run, due now, reads it with the others", body = Connection),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
-        (status = 404, description = "No AWS account is connected to this workspace", body = ApiError),
+        (status = 404, description = "No AWS account is connected to this workspace, or not the one to change", body = ApiError),
         (status = 409, description = "The account is already connected (aws_account_already_connected), another account has the name (aws_account_name_taken), the workspace has as many accounts as it may add (aws_account_limit_reached), the role belongs to another account (aws_account_mismatch), or the connector is disconnected in the inventory (connector_disconnected)", body = ApiError),
         (status = 500, description = "The account could not be saved", body = ApiError),
         (status = 502, description = "The role could not be assumed, or no Region is set to sign in to", body = ApiError)
@@ -1430,9 +1463,21 @@ pub async fn add_account(
 ) -> Result<Json<Connection>, AppError> {
     state.access.require_origin(&headers)?;
     let member = access::current_member(&state, &headers).await?;
-    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    let Json(mut payload) = payload.map_err(|_| errors::invalid())?;
     same_member(&member, &payload.workspace_id, &payload.member_id)?;
     let config = config_for(&aws, &member).ok_or_else(errors::not_found)?;
+    let changed = payload.account_id.take();
+    let changes = changed.is_some();
+    if let Some(account_id) = &changed
+        && payload.external_id.trim().is_empty()
+    {
+        let mut connection = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        payload.external_id = saved_external_id(&mut connection, &config, account_id).await?;
+    }
     let account = NewAccount::read(
         &payload.name,
         &payload.role_arn,
@@ -1440,6 +1485,9 @@ pub async fn add_account(
         &payload.regions,
     )
     .ok_or_else(errors::invalid)?;
+    if changed.is_some_and(|account_id| account_id != account.account_id) {
+        return Err(errors::conflict(ErrorCode::AwsAccountMismatch));
+    }
     {
         let mut connection = state
             .pool
@@ -1447,24 +1495,26 @@ pub async fn add_account(
             .await
             .map_err(errors::database_unavailable)?;
         require_connected(&mut connection, &member.workspace_id).await?;
-        room_for(&mut connection, &config, &account).await?;
+        room_for(&mut connection, &config, &account, changes).await?;
     }
     // Only a role that opens the account it names is saved.
     Session::open(&account.config(&config))
         .await
         .map_err(session_error)?;
-    save_opened(&state, &headers, member, &config, &[account])
+    save_opened(&state, &headers, member, &config, &[account], changes)
         .await
         .map(Json)
 }
 
-/// Saves accounts whose roles opened, all or none, and makes one run that reads them due.
+/// Saves accounts whose roles opened, all or none, and makes one run that reads them due. With
+/// `changes` they are connected already and only how they are read changes.
 pub(super) async fn save_opened(
     state: &AppState,
     headers: &HeaderMap,
     member: Member,
     config: &Config,
     opened: &[NewAccount],
+    changes: bool,
 ) -> Result<Connection, AppError> {
     let mut tx = state
         .pool
@@ -1486,10 +1536,13 @@ pub(super) async fn save_opened(
     .map_err(errors::database_unavailable)?;
     require_connected(&mut tx, &member.workspace_id).await?;
     for account in opened {
-        room_for(&mut tx, config, account).await?;
-        save_account(&mut tx, &member, account)
-            .await
-            .map_err(errors::database_input)?;
+        room_for(&mut tx, config, account, changes).await?;
+        if changes {
+            change_account(&mut tx, &member, account).await
+        } else {
+            save_account(&mut tx, &member, account).await
+        }
+        .map_err(errors::database_input)?;
     }
     // The first account added also turns on a schedule nobody had set.
     if !scheduled
@@ -1521,6 +1574,34 @@ async fn schedule_on(connection: &mut PgConnection, workspace: &str) -> Result<b
     )
     .bind(workspace)
     .fetch_one(connection)
+    .await
+}
+
+/// Saves how a connected account is read. It is the same account, so its results stay.
+async fn change_account(
+    connection: &mut PgConnection,
+    member: &Member,
+    account: &NewAccount,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE aws_accounts SET name = $3, role_arn = $4, external_id = $5, regions = $6
+         WHERE workspace_id = $1 AND account_id = $2 AND removed_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&account.account_id)
+    .bind(&account.name)
+    .bind(&account.role_arn)
+    .bind(&account.external_id)
+    .bind(&account.regions)
+    .execute(&mut *connection)
+    .await?;
+    access::event(
+        connection,
+        &member.workspace_id,
+        &member.member_id,
+        "connector_settings_saved",
+        None,
+    )
     .await
 }
 

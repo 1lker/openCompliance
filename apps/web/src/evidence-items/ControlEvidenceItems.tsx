@@ -18,6 +18,7 @@ import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DocumentPinDrawer } from "../controls/DocumentPinDrawer";
 import { listAllDocumentPins, type DocumentPin } from "../controls/documentPinsTransport";
 import { UnlinkEvidenceDialog, unlinkItem, type LinkedEvidence } from "../controls/UnlinkEvidenceDialog";
+import { useConfirmDocument } from "../controls/useConfirmDocument";
 import type { ControlTest } from "../controls/controlTestsTransport";
 import { checkReading, controlTestRow, type ControlProof } from "../controls/useControlProof";
 import type { EvidenceInterval } from "../controls/transport";
@@ -115,7 +116,7 @@ type Task =
   | { kind: "unlink_record"; item: EvidenceItem; record: LinkedRecord }
   | { kind: "use_policy"; item: EvidenceItem; policy: PolicyControlLink["policy"] }
   | { kind: "unlink"; item: EvidenceItem; evidence: LinkedEvidence }
-  | { kind: "edit" | "link_record" | "not_applicable" | "applicable" | "link" | "link_check" | "retire" | "history"; item: EvidenceItem };
+  | { kind: "edit" | "link_record" | "not_applicable" | "applicable" | "confirm" | "link" | "link_check" | "retire" | "history"; item: EvidenceItem };
 
 type DatedResult = { checkedAt: string; result: NonNullable<EvidenceItem["testResult"]>["result"] };
 
@@ -248,6 +249,7 @@ function proofFacts(
           </Text>
         )
     ),
+    item.latestDocument?.changedControlRevision !== undefined && translate("controlChangedReviewDocument"),
     item.latestDocument?.uploadedThrough && <>{translate("uploaded")}<ThroughApiToken name={item.latestDocument.uploadedThrough} /></>,
     // An approved record is said like a document, and opens where its approved version stands.
     ...item.records.map((record) => {
@@ -342,6 +344,7 @@ function ItemRow({ item, controlInterval, busy, canChange, isRetired, isSettled,
           { label: t("linkCheck"), onClick: () => onTask({ kind: "link_check", item }) },
         ])
       : []),
+    ...(applicable && item.latestDocument?.changedControlRevision ? [{ label: t("confirmStillValid"), onClick: () => onTask({ kind: "confirm", item }) }] : []),
     { label: t("edit"), onClick: () => onTask({ kind: "edit", item }) },
     { label: t("viewHistory"), onClick: () => onTask({ kind: "history", item }) },
     applicable
@@ -521,9 +524,19 @@ export default function ControlEvidenceItems({
     },
   });
 
+  const { confirm, isConfirming } = useConfirmDocument(access, controlId, onAccessError, () => {
+    void queryClient.invalidateQueries({ queryKey: key, exact: true });
+    onEvidenceChange?.("document");
+  });
+
   function open(next: Task) {
     setError("");
     toast.clearFailures();
+    if (next.kind === "confirm") {
+      const document = next.item.latestDocument;
+      if (document?.changedControlRevision) confirm({ ...document, revision: document.changedControlRevision });
+      return;
+    }
     if (next.kind === "applicable") {
       const item = next.item;
       void run({
@@ -597,7 +610,7 @@ export default function ControlEvidenceItems({
     enabled: linkedItemId !== undefined,
   });
 
-  const busy = mutation.isPending;
+  const busy = mutation.isPending || isConfirming;
   const save = (definition: EvidenceItemDefinition) => {
     const item = task?.kind === "edit" ? task.item : undefined;
     void run({

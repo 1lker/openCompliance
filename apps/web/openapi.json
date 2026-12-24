@@ -17565,7 +17565,7 @@
         },
         "responses": {
           "200": {
-            "description": "The account is connected; the next run, due now, reads it with the others",
+            "description": "The account is connected or changed; the next run, due now, reads it with the others",
             "content": {
               "application/json": {
                 "schema": {
@@ -17605,7 +17605,7 @@
             }
           },
           "404": {
-            "description": "No AWS account is connected to this workspace",
+            "description": "No AWS account is connected to this workspace, or not the one to change",
             "content": {
               "application/json": {
                 "schema": {
@@ -34830,7 +34830,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved. The server reloads its connectors, unless it hosts several workspaces. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.",
+            "description": "Saved. The server reloads its connectors, unless it hosts several workspaces. An edit of a connected connector keeps its schedule. Either makes a read due at once unless scheduling is off.",
             "content": {
               "application/json": {
                 "schema": {
@@ -34840,7 +34840,7 @@
             }
           },
           "400": {
-            "description": "A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed",
+            "description": "A value is empty, too long or not one line, the server would refuse the settings, the server address changed without its secret, or the request is malformed",
             "content": {
               "application/json": {
                 "schema": {
@@ -35633,7 +35633,7 @@
         },
         "responses": {
           "200": {
-            "description": "Original pin for the exact request",
+            "description": "Original pin for the exact request, also when the document was unlinked since; send a new request ID to link it again",
             "content": {
               "application/json": {
                 "schema": {
@@ -35815,6 +35815,117 @@
           },
           "500": {
             "description": "The pin could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/controls/{id}/document-pins/{pin}/confirm": {
+      "post": {
+        "tags": [
+          "control_register::document_pins"
+        ],
+        "operationId": "confirmControlDocumentPin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pin",
+            "in": "path",
+            "description": "Document pin ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmDocumentPin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The document still fits the control as it reads now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPinConfirmedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID, pin ID or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control, pin or its document unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Control is retired or changed again (revision_changed), or the document was unlinked (link_already_ended)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The confirmation could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -36461,7 +36572,7 @@
         },
         "responses": {
           "200": {
-            "description": "The link already recorded for this request ID or this attached version",
+            "description": "The link already recorded for this request ID, also when the document was unlinked since (send a new request ID to link it again), or for this attached version",
             "content": {
               "application/json": {
                 "schema": {
@@ -58005,7 +58116,7 @@
         },
         "responses": {
           "200": {
-            "description": "Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member.",
+            "description": "Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Both addresses are then told by email that it changed, without the other address, when the server can send email. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member.",
             "content": {
               "application/json": {
                 "schema": {
@@ -92461,7 +92572,7 @@
         "operationId": "listTrustCenterAccessRequests",
         "responses": {
           "200": {
-            "description": "Every waiting access request, then the most recent decided ones, with the documents each names and their downloads",
+            "description": "Every waiting access request and every one whose link is open, with the most recent decided ones, the documents each names and their downloads",
             "content": {
               "application/json": {
                 "schema": {
@@ -110903,6 +111014,17 @@
               }
             ]
           },
+          "linkedEvidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityLinkedEvidence",
+                "description": "The evidence a `control_evidence_removed` or `control_evidence_confirmed` event is about, and who linked it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "managementReviewTitle": {
             "type": [
               "string",
@@ -111096,17 +111218,6 @@
           "recordedAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "removedEvidence": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ActivityRemovedEvidence",
-                "description": "What a `control_evidence_removed` event took off the control, and who had linked it."
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "reportFileId": {
             "type": [
@@ -111394,6 +111505,43 @@
           }
         }
       },
+      "ActivityLinkedEvidence": {
+        "type": "object",
+        "description": "Evidence a member took off a control, or confirmed after the control changed.",
+        "required": [
+          "title",
+          "linkedAt"
+        ],
+        "properties": {
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Absent when no member linked it: the starter library matched the policy or statement."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the document, the check, or the approved policy or statement."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The document version; absent for any other evidence."
+          }
+        }
+      },
       "ActivityNameChange": {
         "type": "object",
         "description": "A name before and after it was changed. AI assistants never receive either.",
@@ -111553,43 +111701,6 @@
           "removed",
           "deleted"
         ]
-      },
-      "ActivityRemovedEvidence": {
-        "type": "object",
-        "description": "Evidence a member took off a control.",
-        "required": [
-          "title",
-          "linkedAt"
-        ],
-        "properties": {
-          "linkedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "linkedBy": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PersonRef",
-                "description": "Absent when no member linked it: the starter library matched the policy or statement."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "title": {
-            "type": "string",
-            "description": "The title of the document, the check, or the approved policy or statement."
-          },
-          "version": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The document version; absent for any other evidence."
-          }
-        }
       },
       "ActivityResponsibility": {
         "type": "object",
@@ -118668,6 +118779,7 @@
           "accountId",
           "name",
           "roleName",
+          "roleArn",
           "regions",
           "addedAt",
           "latestRun"
@@ -118708,6 +118820,13 @@
               "type": "string"
             },
             "description": "The selected Regions; empty means every Region enabled for the account."
+          },
+          "roleArn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The role an administrator gave an added account; null for the connection's own account."
           },
           "roleName": {
             "type": [
@@ -118758,10 +118877,16 @@
           "workspaceId",
           "memberId",
           "name",
-          "roleArn",
-          "externalId"
+          "roleArn"
         ],
         "properties": {
+          "accountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of a connected account to change; left out, the account is added. An account that is\nchanged keeps its external ID when none is given, and its results."
+          },
           "externalId": {
             "type": "string",
             "description": "The external ID the role's trust policy requires. It is stored and never returned."
@@ -127390,6 +127515,28 @@
           }
         ]
       },
+      "ConfirmDocumentPin": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control revision the member read: `changedControlRevision` of the pin."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConfirmIdentityConflict": {
         "type": "object",
         "description": "Conflict response returned when an administrator attempts to confirm a `drill` installation as\n`production`.",
@@ -128864,6 +129011,7 @@
           "secret",
           "optional",
           "alternative",
+          "movesSecrets",
           "source"
         ],
         "properties": {
@@ -128881,6 +129029,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "movesSecrets": {
+            "type": "boolean",
+            "description": "Changing it sends the saved secrets to another address, so they are entered again with it."
           },
           "optional": {
             "type": "boolean"
@@ -141931,9 +142083,26 @@
           "pinnedByMemberId",
           "pinnedAt",
           "latestVersion",
-          "newerVersionExists"
+          "newerVersionExists",
+          "newestOnItem"
         ],
         "properties": {
+          "changedControlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision when its title, objective or scope changed since the document was pinned or\nlast confirmed; absent when nothing did. The document keeps counting."
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When and by whom the document was last confirmed after a change of the control."
+          },
+          "confirmedByMemberId": {
+            "type": "string"
+          },
+          "confirmedByName": {
+            "type": "string"
+          },
           "contentType": {
             "type": "string"
           },
@@ -141973,6 +142142,10 @@
             "type": "boolean",
             "description": "Whether the document has a version newer than the pinned one. Operators may pin it."
           },
+          "newestOnItem": {
+            "type": "boolean",
+            "description": "Whether this is the newest linked document of an active evidence item, whose row then names it. False for an\nolder document of an item, and for one of an item that is retired or not applicable."
+          },
           "pinnedAt": {
             "type": "string",
             "format": "date-time"
@@ -142003,6 +142176,17 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "DocumentPinConfirmedResponse": {
+        "type": "object",
+        "required": [
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
           }
         }
       },
@@ -146884,6 +147068,7 @@
           "connector_scope_set_by_repository_selection",
           "connector_secret_required",
           "connector_setting_set_by_environment",
+          "connector_settings_refused",
           "connector_unavailable",
           "control_already_linked",
           "control_excluded",
@@ -170198,6 +170383,11 @@
           "evidenceOn"
         ],
         "properties": {
+          "changedControlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision when its title, objective or scope changed since the document was linked or\nlast confirmed; absent when nothing did. The document keeps counting."
+          },
           "documentId": {
             "type": "string"
           },
@@ -173853,6 +174043,13 @@
           },
           "clusterType": {
             "type": "string"
+          },
+          "createDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "effectiveDatabaseEdition": {
             "type": [
@@ -179098,7 +179295,8 @@
         "enum": [
           "passed",
           "failed",
-          "insufficient_evidence"
+          "insufficient_evidence",
+          "not_applicable"
         ]
       },
       "OciPermission": {
@@ -210632,6 +210830,17 @@
               "checkId"
             ],
             "properties": {
+              "basis": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckBasis",
+                    "description": "The members' decisions the check's result stands on, with their history: a confirmation of\na people list kept by hand, and whether the check's test applies. Left out when nothing\nwas decided."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "checkId": {
                 "type": "string"
               },
@@ -211411,6 +211620,13 @@
           "frozen": {
             "type": "boolean",
             "description": "True when frozen immediately at selection in `audit_engagement_policy_versions`."
+          },
+          "outdatedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was marked as possibly out of date when the revision was\napproved; absent when neither was, and wherever `secondText` is."
           },
           "policyId": {
             "type": "string"

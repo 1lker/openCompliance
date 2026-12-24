@@ -335,7 +335,7 @@ pub async fn add_accounts(
             .await
             .map_err(errors::database_unavailable)?
     } else {
-        save_opened(&state, &headers, member, &config, &opened).await?
+        save_opened(&state, &headers, member, &config, &opened, false).await?
     };
     Ok(Json(Added {
         access,

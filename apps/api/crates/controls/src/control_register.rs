@@ -1230,6 +1230,8 @@ pub(crate) enum ControlActivity {
     EvidenceRemoved(RemovedEvidence),
     /// An approved policy or statement was unlinked from an evidence item; the link by its ID.
     RecordUnlinked(i64),
+    /// A document pinned before the control changed was confirmed to still fit; its pin.
+    EvidenceConfirmed(i64),
     ManualEvidenceRecorded,
     EvidenceRequested,
     EvidenceSubmitted,
@@ -1269,6 +1271,7 @@ async fn record_activity_through(
         ControlActivity::EvidenceRemoved(_) | ControlActivity::RecordUnlinked(_) => {
             "control_evidence_removed"
         }
+        ControlActivity::EvidenceConfirmed(_) => "control_evidence_confirmed",
         ControlActivity::ManualEvidenceRecorded => "control_manual_evidence_recorded",
         ControlActivity::EvidenceRequested => "control_evidence_requested",
         ControlActivity::EvidenceSubmitted => "control_evidence_submitted",
@@ -1283,9 +1286,8 @@ async fn record_activity_through(
         ControlActivity::EvidenceRequestDueDateChanged(item) | ControlActivity::Reviewed(item) => {
             Some(item.to_string())
         }
-        ControlActivity::EvidenceRemoved(RemovedEvidence::Document(pin)) => {
-            Some(format!("document:{pin}"))
-        }
+        ControlActivity::EvidenceRemoved(RemovedEvidence::Document(pin))
+        | ControlActivity::EvidenceConfirmed(pin) => Some(format!("document:{pin}")),
         ControlActivity::EvidenceRemoved(RemovedEvidence::Check(link)) => {
             Some(format!("check:{link}"))
         }

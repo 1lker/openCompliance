@@ -65,7 +65,9 @@
     "newLinkEmail": "Yeni bağlantıyı e-postala",
     "revoke": "Erişimi iptal et",
     "erase": "İletişim bilgilerini sil",
-    "erased": "İletişim bilgileri silindi"
+    "erased": "İletişim bilgileri silindi",
+    "refreshFailed": "Erişim talepleri yenilenemedi",
+    "titleWithdrawn": "{{title}} (yayından kaldırıldı)"
   },
   "access": {
     "daysError": "Gün sayısı için 1 ile {{max}} arasında bir tam sayı girin.",
@@ -143,7 +145,7 @@
     "invalid": "trust.example.com gibi bir ana bilgisayar adı girin.",
     "edit": "Özel alan adını düzenle",
     "add": "Özel alan adı ekle",
-    "hint": "Kaydettikten sonra gösterilen DNS kayıtlarını yayımlayın ve kontrol edin. Ardından sunucu HTTPS sertifikasını kendisi alır ve sayfayı o adreste yayımlar.",
+    "hint": "Kaydettikten sonra gösterilen DNS kayıtlarını yayımlayın ve kontrol edin. HTTPS sertifikasını kendisi alan bir sunucu, sayfayı o adreste kendiliğinden yayımlar. Diğer durumda adresi ve sertifikasını proxy'nizde ayarlayın.",
     "save": "Alan adını kaydet",
     "name": "Alan adı",
     "example": "trust.example.com ya da security.example.com gibi, yönetimi size ait bir alan adındaki herhangi bir adres. Kaldırmak için boş bırakın.",
@@ -164,7 +166,10 @@
     "pending": "sunucu HTTPS sertifikasını alıyor, genellikle birkaç dakika sürer",
     "wrongAddress": "alan adı henüz bu sunucuyu göstermiyor; aşağıdaki {{kind}} kaydını yayımlayın",
     "refused": "sertifika kurumu isteği reddetti; sunucu 10 dakikada bir yeniden dener",
-    "suggestions": "Ya da bir adres seçin"
+    "suggestions": "Ya da bir adres seçin",
+    "stop": "{{domain}} artık kullanılmasın mı?",
+    "stopHint": "Sayfa, bu adresle gönderdiğiniz özel bağlantılar ve başka sitelere eklediğiniz kodlar bu adreste artık çalışmaz.",
+    "stopAction": "Kullanımı durdur"
   },
   "faq": {
     "missingQuestion": "Bir soru girin.",
@@ -182,7 +187,8 @@
     "up": "Yukarı taşı",
     "down": "Aşağı taşı",
     "empty": "Henüz soru yok",
-    "emptyHint": "Alıcıların en sık sorduğu soruları yanıtlayın, böylece size yazmadan önce yanıtları bulabilirler."
+    "emptyHint": "Alıcıların en sık sorduğu soruları yanıtlayın, böylece size yazmadan önce yanıtları bulabilirler.",
+    "full": "Sayfada en fazla {{max}} soru olabilir. Yenisini eklemek için birini kaldırın."
   },
   "framework": {
     "unset": "Belirtilmedi",
@@ -530,7 +536,7 @@
     "disabled": "Bu bağlantı devre dışı bırakıldı",
     "expired": "Bu bağlantının süresi doldu",
     "missing": "Bağlantı bulunamadı",
-    "ask": "Bağlantıyı paylaşan kuruluştan yeni bir bağlantı isteyin.",
+    "ask": "Güven Merkezi’ni açıp yeniden erişim isteyin.",
     "check": "Bağlantının tamamını kopyaladığınızdan emin olun veya bağlantıyı paylaşan kuruluştan yenisini isteyin.",
     "open": "Güven Merkezi’ni aç",
     "title": "Paylaşılan belgeler",
@@ -545,7 +551,7 @@
     "agree": "Bu sözleşmeyi okudum ve kabul ediyorum",
     "continue": "Kabul et ve devam et",
     "none": "Kullanılabilir belge yok",
-    "withdrawn": "Sizinle paylaşılan belgeler yayından kaldırıldı. Kuruluştan yeni bir bağlantı isteyin.",
+    "withdrawn": "Sizinle paylaşılan belgeler yayından kaldırıldı. Kuruluşun şu anda paylaştığı belgeleri Güven Merkezi’nde görebilirsiniz.",
     "after": "Kabul ettikten sonra",
     "error": "Onayınız kaydedilemedi. Tekrar deneyin.",
     "pageTitle": "{{title}} için paylaşılan belgeler",
@@ -648,7 +654,8 @@
       "people": "Kişiler",
       "document": "Belge",
       "monitoring": "İzleme"
-    }
+    },
+    "full": "Sayfada en fazla {{max}} taahhüt olabilir. Yenisini eklemek için birini kaldırın."
   },
   "cancel": "İptal"
 }

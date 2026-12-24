@@ -232,6 +232,14 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/controls/{id}/document-pins/{pin}/confirm",
+            route_guard::post(
+                Members(OWN_CONTROLS),
+                control_register::document_pins::confirm,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/controls/{id}/evidence-links/{link}",
             route_guard::delete(
                 Members(OWN_CONTROLS),

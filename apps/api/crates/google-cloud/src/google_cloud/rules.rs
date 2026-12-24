@@ -310,6 +310,26 @@ impl Evaluation {
         self.resources = resources;
         self
     }
+
+    /// Records a rule that would pass as not applicable, and says so, when the project has
+    /// none of the resource it judges.
+    pub(crate) fn not_applicable_when_none(
+        mut self,
+        judged: usize,
+        what: &str,
+        source: &'static str,
+    ) -> Self {
+        if judged == 0 && self.outcome == Outcome::Passed {
+            self.outcome = Outcome::NotApplicable;
+            self.facts.push(Fact {
+                key: "nothing-to-check".to_owned(),
+                label: "Nothing to check",
+                detail: format!("The project has no {what}."),
+                source,
+            });
+        }
+        self
+    }
 }
 
 impl From<Evaluation> for RuleEvaluation {
@@ -588,6 +608,11 @@ fn bucket_not_public(snapshot: &Snapshot, parameters: &Parameters) -> Evaluation
         coverage: coverage(!snapshot.buckets.items.is_empty(), &gaps),
         facts,
     }
+    .not_applicable_when_none(
+        snapshot.buckets.items.len(),
+        "Cloud Storage bucket",
+        STORAGE_SOURCE,
+    )
 }
 
 fn bucket_uniform_access(snapshot: &Snapshot) -> Evaluation {
@@ -618,6 +643,11 @@ fn bucket_uniform_access(snapshot: &Snapshot) -> Evaluation {
         coverage: coverage(!snapshot.buckets.items.is_empty(), &snapshot.buckets.gaps),
         facts,
     }
+    .not_applicable_when_none(
+        snapshot.buckets.items.len(),
+        "Cloud Storage bucket",
+        STORAGE_SOURCE,
+    )
 }
 
 fn no_default_network(snapshot: &Snapshot) -> Evaluation {
@@ -870,6 +900,11 @@ fn sql_not_open(snapshot: &Snapshot) -> Evaluation {
         ),
         facts,
     }
+    .not_applicable_when_none(
+        snapshot.sql_instances.items.len(),
+        "Cloud SQL instance",
+        SQL_SOURCE,
+    )
 }
 
 fn sql_ssl_enforced(snapshot: &Snapshot) -> Evaluation {
@@ -910,6 +945,11 @@ fn sql_ssl_enforced(snapshot: &Snapshot) -> Evaluation {
         ),
         facts,
     }
+    .not_applicable_when_none(
+        snapshot.sql_instances.items.len(),
+        "Cloud SQL instance",
+        SQL_SOURCE,
+    )
 }
 
 fn evaluate(

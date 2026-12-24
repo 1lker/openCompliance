@@ -21,5 +21,13 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB"
   },
-  "languageFailed": "Tidak dapat memuat bahasa {{language}}. Muat ulang halaman untuk mencoba lagi. Perubahan yang belum disimpan akan hilang."
+  "languageFailed": "Tidak dapat memuat bahasa {{language}}. Muat ulang halaman untuk mencoba lagi. Perubahan yang belum disimpan akan hilang.",
+  "dialog": {
+    "cancel": "Batal",
+    "close": "Tutup",
+    "discardTitle": "Buang perubahan?",
+    "discardBody": "Perubahan Anda di “{{subject}}” akan hilang.",
+    "discard": "Buang perubahan",
+    "keep": "Lanjutkan mengedit"
+  }
 }

@@ -140,6 +140,7 @@ define_error_codes! {
     ConnectorScopeSetByRepositorySelection => "connector_scope_set_by_repository_selection",
     ConnectorSecretRequired => "connector_secret_required",
     ConnectorSettingSetByEnvironment => "connector_setting_set_by_environment",
+    ConnectorSettingsRefused => "connector_settings_refused",
     ConnectorUnavailable => "connector_unavailable",
     ControlAlreadyLinked => "control_already_linked",
     ControlExcluded => "control_excluded",

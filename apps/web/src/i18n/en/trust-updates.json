@@ -44,7 +44,7 @@
   "review": "Review update",
   "cancel": "Cancel",
   "confirm": "Publish “{{title}}”?",
-  "confirmEmail": "This update will appear publicly on {{site}}. Emails to confirmed subscribers can’t be recalled.",
+  "confirmEmail": "This update will appear publicly on {{site}}. You can’t edit it after publication or recall the emails to confirmed subscribers.",
   "confirmPublic": "This update will appear publicly on {{site}}. You can’t edit it after publication.",
   "keepEditing": "Keep editing",
   "publish": "Publish update",

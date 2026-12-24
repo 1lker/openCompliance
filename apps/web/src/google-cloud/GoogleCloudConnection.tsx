@@ -3,19 +3,21 @@ import type { ConnectorTestRow } from "../connectors/connectorTestRow";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { connectorCount, connectorText } from "../connectors/connectorText";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { useMutation } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
+import { setConnected } from "../connectors/transport";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
-import type { ApiError } from "../shared/apiError";
+import { isAuthError, type ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
@@ -28,11 +30,11 @@ import {
   Region,
   TightStack,
 } from "../ui/layout";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { serverHealthHref } from "../settings/links";
-import { views } from "../workspace-nav";
 import { leftOutProjectCount } from "./exclusions";
 import LeaveOutDrawer from "./LeaveOutDrawer";
 import LeftOutRegion from "./LeftOutRegion";
@@ -218,17 +220,32 @@ function VerificationAccess({ verification, isPartLeftOut }: { verification: Goo
   );
 }
 
+const LABEL = providerDisplay.google_cloud.label;
+
 export default function GoogleCloudConnection({ access, onAccessChange }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const removal = useConnectionRemoval(access, "google_cloud");
   const { t } = useTranslation("evidence-connectors");
+  const { t: tCommon } = useTranslation("workspace-admin");
   const { state, action, verification, scheduleError, refresh, verify, run, changeSchedule, readResourceAgain, show } =
     useGoogleCloudConnection(access, onAccessChange);
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [leavingOut, setLeavingOut] = useState(false);
+  const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
+  const connect = useMutation({
+    mutationFn: (connected: boolean) => setConnected(access, "google_cloud", connected),
+    onSuccess: (_, connected) => {
+      setConfirmingDisconnect(false);
+      toast.done(tCommon(connected ? "connections.reconnected" : "connections.disconnectedMessage", { label: LABEL }));
+      refresh();
+    },
+    onError: (error, connected) => {
+      if (connected && !isAuthError(error)) toast.failed(tCommon("connections.reconnectFailed", { label: LABEL }));
+    },
+  });
 
   const openSchedule = useCallback(() => {
     toast.clearFailures();
@@ -276,11 +293,10 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
 
   const headerActions: ConnectorActions = {
     label: t("providers.googleCloud.googleCloudActions"),
-    // Google Cloud is connected again from the list of connectors.
-    primary: disconnected ? { label: t("providers.common.openConnectors"), href: views.connectors.href } : {
+    primary: {
       label: runLabel,
       loading: action === "running",
-      disabled: busy,
+      disabled: busy || disconnected,
       start: () => void run(),
     },
     schedule: {
@@ -292,10 +308,17 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     },
     beforeSchedule: isOrganization && !disconnected
       ? [{ label: t("providers.googleCloud.leftOut.action"), onClick: openLeaveOut }, { type: "divider" }] : [],
-    items: [
-      ...credentials.items,
-      ...removal.items(disconnected, true),
-    ],
+    items: credentials.items,
+    lifecycle: {
+      disconnected,
+      busy: connect.isPending,
+      reconnect: () => connect.mutate(true),
+      confirmDisconnect: () => {
+        connect.reset();
+        setConfirmingDisconnect(true);
+      },
+      removal: removal.items(disconnected),
+    },
   };
 
   const facts = (
@@ -322,6 +345,17 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
 
   const overlays = (
     <>
+      <OverlayPresence value={confirmingDisconnect}>
+        <ConfirmDialog
+          onClose={() => setConfirmingDisconnect(false)}
+          title={tCommon("connections.confirmDisconnect", { label: LABEL })}
+          description={tCommon("connections.disconnectHint")}
+          actionLabel={tCommon("connections.disconnect")}
+          isBusy={connect.isPending}
+          error={connect.error && !isAuthError(connect.error) ? tCommon("connections.disconnectFailed", { label: LABEL }) : undefined}
+          onConfirm={() => connect.mutate(false)}
+        />
+      </OverlayPresence>
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog
           enabled={scheduleOn}
@@ -364,7 +398,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         />
       )}
       facts={facts}
-      overlays={<>{overlays}{removal.dialog}{credentials.isOpen && <ConnectorConnect provider="google_cloud" access={access} onReplacementClose={credentials.close} />}</>}
+      overlays={<>{overlays}{removal.dialog}{credentials.dialog}</>}
       results={{
         rows: connection.tests.map((test) => summarizeTest(test, projects)),
         connection: {

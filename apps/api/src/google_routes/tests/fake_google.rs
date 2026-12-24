@@ -452,6 +452,7 @@ fn user_resource(directory: &Directory, id: &str, user: &User) -> Value {
         "id": id,
         "customerId": CUSTOMER,
         "isAdmin": super_admin,
+        "isDelegatedAdmin": directory.delegated.iter().any(|admin| admin == id),
         "suspended": user.suspended,
         "archived": user.archived,
         "isEnrolledIn2Sv": user.enrolled,
@@ -543,10 +544,11 @@ async fn user(State(directory): State<Shared>, Path(id): Path<String>) -> Respon
         return StatusCode::NOT_FOUND.into_response();
     };
     let mut resource = user_resource(&directory, &id, user);
-    // A single account read asks for no organizational unit, sign-in time or aliases.
+    // A single account read asks for no organizational unit, sign-in time, aliases or delegated role.
     resource.as_object_mut().unwrap().remove("orgUnitPath");
     resource.as_object_mut().unwrap().remove("lastLoginTime");
     resource.as_object_mut().unwrap().remove("aliases");
+    resource.as_object_mut().unwrap().remove("isDelegatedAdmin");
     Json(resource).into_response()
 }
 

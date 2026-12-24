@@ -9,7 +9,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
-import { ConnectorConnect } from "../connectors/ConnectorConnect";
 import { useCredentialChange } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -499,7 +498,7 @@ export default function JamfProConnection({ access }: {
 
   const overlays = (
     <>
-      {credentials.isOpen && <ConnectorConnect provider="jamf_pro" access={access} onReplacementClose={credentials.close} />}
+      {credentials.dialog}
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog

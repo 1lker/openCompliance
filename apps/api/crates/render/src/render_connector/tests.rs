@@ -793,6 +793,13 @@ fn rules_19_to_29_ha_disks_env_groups_kv_deploys_web_ip_subdomain_hsts_autoscali
         check_of(&base, "render-postgres-high-availability").outcome(),
         Outcome::Passed
     );
+    // An account without a database proves nothing about databases, so it does not pass.
+    let mut none = base.clone();
+    none.postgres.clear();
+    assert_eq!(
+        check_of(&none, "render-postgres-high-availability").outcome(),
+        Outcome::NotApplicable
+    );
     let mut fail = base.clone();
     fail.postgres[0].high_availability_enabled = Some(false);
     assert_eq!(

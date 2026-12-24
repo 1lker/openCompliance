@@ -1,5 +1,5 @@
-//! The words of the emails about an account: an invitation, a sign-in link, a password reset and a
-//! company's registration, in every language of the app.
+//! The words of the emails about an account: an invitation, a sign-in link, a password reset, a
+//! changed email address and a company's registration, in every language of the app.
 
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -37,6 +37,10 @@ pub struct AccountMail {
     pub sign_in_body: String,
     pub reset_subject: String,
     pub reset_body: String,
+    pub email_changed_subject: String,
+    /// To the address the account had, and to the one it has now. Neither names the other.
+    pub email_changed_old_body: String,
+    pub email_changed_new_body: String,
     pub confirm_subject: String,
     pub confirm_body: String,
     pub registered_subject: String,

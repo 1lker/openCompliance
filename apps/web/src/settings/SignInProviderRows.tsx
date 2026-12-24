@@ -23,6 +23,7 @@ import {
 } from "./signInProviders";
 import { canManageSignIn } from "../workspace-session/capabilities";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { SecretField } from "../ui/forms/SecretField";
 
 /** Gives a server that runs without an encryption secret one. */
 const ENCRYPTION_GUIDE = guide("install", "add-storage-to-a-server-you-already-have");
@@ -198,7 +199,7 @@ function ProviderDrawer({ access, kind, settings, close, saved }: {
     : custom && !/^https?:\/\/\S+$/.test(issuer.trim()) ? ["issuer", t("signInProviders.issuerNeeded")]
       : !clientId.trim() ? ["clientId", t("signInProviders.clientIdNeeded")]
         : secretNeeded && !secret.trim()
-          ? ["secret", t(issuerChanged ? "signInProviders.secretAgain" : "signInProviders.secretNeeded")] : null);
+          ? ["secret", t("signInProviders.secretNeeded")] : null);
   return (
     <FormDrawer
       title={t(custom ? "signInProviders.oidcTitle" : "signInProviders.googleTitle")}
@@ -229,9 +230,9 @@ function ProviderDrawer({ access, kind, settings, close, saved }: {
         )}
         <TextInput label={t("signInProviders.clientId")} status={missingStatus("clientId")} type="text" isRequired hasSpellCheck={false}
           isDisabled={save.isPending} value={clientId} onChange={setClientId} />
-        <TextInput label={t("signInProviders.clientSecret")} status={missingStatus("secret")} type="password" autoComplete="off"
-          labelTooltip={secretNeeded ? undefined : t("signInProviders.secretKept")}
-          isRequired={secretNeeded} isOptional={!secretNeeded} isDisabled={save.isPending} value={secret} onChange={setSecret} />
+        <SecretField label={t("signInProviders.clientSecret")} status={missingStatus("secret")}
+          isSaved={!secretNeeded} note={issuerChanged ? t("signInProviders.secretAgain") : undefined}
+          isRequired={secretNeeded} isDisabled={save.isPending} value={secret} onChange={setSecret} />
       </FormLayout>
       <Text color="secondary">{t("signInProviders.who")}</Text>
     </FormDrawer>
