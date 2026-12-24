@@ -925,11 +925,18 @@ pub(super) async fn issuer(acr: &'static [&'static str]) -> Issuer {
     Issuer { base, task }
 }
 
+/// A loopback port that refuses connections. It stays bound but never listens, so while the
+/// socket is held no other test can be given the port and receive the request meant to fail.
+fn refusing_port() -> tokio::net::TcpSocket {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind(([127, 0, 0, 1], 0).into()).unwrap();
+    socket
+}
+
 #[test]
 fn a_wrong_issuer_fails_the_live_check_with_the_discovery_reason_and_prints_no_secret() {
-    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
-    let issuer = format!("http://{}/realms/fixture", closed.local_addr().unwrap());
-    drop(closed);
+    let refusing = refusing_port();
+    let issuer = format!("http://{}/realms/fixture", refusing.local_addr().unwrap());
     let store = tempfile::tempdir().unwrap();
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
@@ -950,6 +957,7 @@ fn a_wrong_issuer_fails_the_live_check_with_the_discovery_reason_and_prints_no_s
 }
 
 async fn healthcheck(port_state: Option<(StatusCode, &'static str)>) -> i32 {
+    let refusing = refusing_port();
     let (bind, server) = match port_state {
         Some((status, body)) => {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -967,10 +975,7 @@ async fn healthcheck(port_state: Option<(StatusCode, &'static str)>) -> i32 {
                 })),
             )
         }
-        None => {
-            let closed = TcpListener::bind("127.0.0.1:0").unwrap();
-            (closed.local_addr().unwrap().to_string(), None)
-        }
+        None => (refusing.local_addr().unwrap().to_string(), None),
     };
     let exit = tokio::task::spawn_blocking(move || {
         run(&["healthcheck"], None, &[("APP_BIND", bind.as_str())]).0
