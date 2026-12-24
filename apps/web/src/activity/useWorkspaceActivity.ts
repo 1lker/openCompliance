@@ -27,6 +27,9 @@ import { STALE_TIME } from "../shared/queryTiming";
 export type ActivityPageData = {
   events: ActivityEvent[];
   nextBefore: string | null;
+  /** The cursor and filters this page was read with: while another page loads, the rows shown are still these. */
+  before: string | null;
+  filterScope: string;
 };
 
 export type FilterChoice = {
@@ -84,7 +87,11 @@ export function useWorkspaceActivity(
 
   const query = useQuery<ActivityPageData>({
     queryKey: activityKeys.page(access, before, filters),
-    queryFn: ({ signal }) => listActivity(access, before, withRequestTimeout(signal), filters),
+    queryFn: async ({ signal }) => ({
+      ...await listActivity(access, before, withRequestTimeout(signal), filters),
+      before,
+      filterScope: activityFilterScopeKey(filters),
+    }),
     placeholderData: keepPreviousData,
     enabled: !activeUnavailable,
   });

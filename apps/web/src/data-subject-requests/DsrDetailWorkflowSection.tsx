@@ -18,6 +18,7 @@ import {
   hasSavedChanges, mergeSavedChanges, RecordChangedError, saveOverRead, type SavedChange, type SavedField,
 } from "../shared/savedChanges";
 import { DateField } from "../ui/DateField";
+import { DescriptionTip } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import {
   ContentStack,
@@ -493,7 +494,7 @@ export type DsrDetailWorkflowSectionProps = {
 };
 
 /**
- * 5-step GDPR DSR workflow checklist, Art. 19 recipient notification check,
+ * 5-step GDPR DSR workflow checklist (each step's guidance behind its (i)), Art. 19 recipient notification check,
  * third-party redaction safeguard, and affected program scope systems (unframed, aligned on left edge).
  */
 export function DsrDetailWorkflowSection({
@@ -548,8 +549,7 @@ export function DsrDetailWorkflowSection({
             return (
               <ListItem
                 key={step.key}
-                label={<Text>{t(step.titleKey)}</Text>}
-                description={<Text color="secondary">{t(step.guidanceKey)}</Text>}
+                label={<Text>{t(step.titleKey)}<DescriptionTip inline title={t(step.titleKey)} description={t(step.guidanceKey)} /></Text>}
                 endContent={
                   <StatusMark
                     form={done ? "done" : "plain"}

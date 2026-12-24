@@ -1260,6 +1260,7 @@
     "csvHint": "UTF-8-CSV met kopregel, maximaal {{limit}} MiB.",
     "requiredColumns": "Vereiste kolommen: {{columns}}.",
     "optionalColumns": "Optionele kolommen: {{columns}}.",
+    "timeToFix": "Tijd om te verhelpen",
     "policyDays_one": "{{number}} dag ingesteld bij vastlegging",
     "policyDays_other": "{{number}} dagen ingesteld bij vastlegging",
     "scopeKind": "{{name}} ({{kind}})",

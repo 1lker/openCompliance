@@ -62,7 +62,7 @@
     "incomplete": "不完全",
     "notRemovedYet": "未解除",
     "overdue": "期限超過",
-    "late": "期限超過",
+    "late": "期限後",
     "removedLate": "期限後に解除",
     "onTime": "期限内",
     "removedOnTime": "期限内に解除",
@@ -1106,7 +1106,7 @@
     },
     "offboarding_checklist": {
       "on_time": "期限内",
-      "late": "期限超過",
+      "late": "期限後",
       "open": "未完了",
       "overdue": "期限超過",
       "nothing_to_check": "確認対象なし"

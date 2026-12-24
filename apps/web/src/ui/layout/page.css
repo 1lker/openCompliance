@@ -903,6 +903,7 @@
 .oc-home-card,
 .oc-home-panel,
 .oc-panel .oc-peek-block,
+.oc-peek-band .oc-row-section,
 .oc-panel-card,
 .oc-form-section,
 .oc-panel .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
@@ -1476,6 +1477,13 @@ ol.oc-rows {
 
 .oc-list-row-leading {
   margin-block-start: var(--spacing-0-5);
+}
+
+/* A step's title starts lower and stands taller on a phone, and its mark goes with it. */
+@media (width < 40rem) {
+  .oc-list-row-item[data-rows-kind="steps"] > .oc-list-row-leading {
+    margin-block-start: var(--spacing-2);
+  }
 }
 
 .oc-setup-step-mark,
