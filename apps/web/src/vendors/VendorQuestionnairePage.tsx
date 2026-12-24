@@ -854,6 +854,9 @@ function LoadedQuestionnairePage({
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
       facts={summaryFacts}
+      plainFacts
+      leadFacts={[tVendor("answered"), tVendor("draft")]}
+      keepsLeadFacts
       notice={notice}
       overlays={overlays}
     >

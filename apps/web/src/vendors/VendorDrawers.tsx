@@ -1118,7 +1118,7 @@ export function ReviewDrawer({
             )}
           </FormSection>
           <FormSection title={t("decision")}>
-          <RadioList label={t("decision")} status={missingStatus("decision")} value={decision ?? ""} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
+          <RadioList label={t("decision")} isLabelHidden status={missingStatus("decision")} value={decision ?? ""} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
             {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
           </RadioList>
           <TextArea label={t("notes")} isOptional value={notes} onChange={setNotes} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
@@ -1268,7 +1268,6 @@ export function ReopenVendorDialog({ access, vendor, onClose, onSaved, onAccessC
       actionLabel={t("reopenVendor")}
       actionVariant="primary"
       isSubmitting={write.busy}
-      isSubmitDisabled={Boolean(reasonError)}
       error={write.error ?? undefined}
       onSubmit={() => {
         setTouched(true);

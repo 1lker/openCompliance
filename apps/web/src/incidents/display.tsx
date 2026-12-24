@@ -1,4 +1,4 @@
-import { translate } from "../i18n/incidents-actions-registers";
+import { formatDateTime, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
@@ -6,6 +6,7 @@ import { DateText } from "../ui/DateText";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { LevelMark } from "../ui/status/LevelMark";
 import { StatusMark } from "../ui/status/StatusMark";
+import { RowDeadline } from "./reporting/ReportClock";
 import {
   INCIDENT_STATE_LABELS,
   NOTIFICATION_DECISION_LABELS,
@@ -76,15 +77,28 @@ export function BreachClockFact({
   const { t } = useTranslation("incidents-actions-registers");
   const { clockState, notificationDeadlineAt: deadlineAt, authorityNotifiedAt: notifiedAt } = breach;
   const urgent = (text: ReactNode) => <Text type="supporting" color="primary">{text}</Text>;
+  const deadline = (at: string) => {
+    const isPast = clockState === "past_deadline";
+    const sentence = translate(isPast ? "incidentOutcome.deadlinePassed" : "incidentOutcome.deadline", { date: formatDateTime(at) });
+    return (
+      <RowDeadline
+        name={t("reporting.breachInRow")}
+        at={at}
+        isPast={isPast}
+        isPending={clockState === "pending"}
+        sentence={`${t("personalDataBreach")}: ${sentence}`}
+      />
+    );
+  };
   switch (clockState) {
     case "past_deadline":
-      return urgent(deadlineAt ? <><Trans ns="incidents-actions-registers" i18nKey="notificationWasDue" components={{ date: <DateText value={deadlineAt} withTime /> }} /></> : t("notificationPastDeadline"));
+      return deadlineAt ? deadline(deadlineAt) : urgent(t("notificationPastDeadline"));
     case "notified_late":
       return urgent(notifiedAt ? <><Trans ns="incidents-actions-registers" i18nKey="notifiedLateOn" components={{ date: <DateText value={notifiedAt} withTime /> }} /></> : t("notifiedLate"));
     case "due_soon":
-      return urgent(deadlineAt ? <><Trans ns="incidents-actions-registers" i18nKey="notificationDue" components={{ date: <DateText value={deadlineAt} withTime /> }} /></> : t("notificationDueSoon"));
+      return deadlineAt ? deadline(deadlineAt) : urgent(t("notificationDueSoon"));
     case "pending":
-      return deadlineAt ? <><Trans ns="incidents-actions-registers" i18nKey="notificationDue" components={{ date: <DateText value={deadlineAt} withTime /> }} /></> : <>{t("notificationClockRunning")}</>;
+      return deadlineAt ? deadline(deadlineAt) : <>{t("notificationClockRunning")}</>;
     case "notified_on_time":
       return notifiedAt ? <><Trans ns="incidents-actions-registers" i18nKey="notifiedOn" components={{ date: <DateText value={notifiedAt} withTime /> }} /></> : <>{t("notifiedOnTime")}</>;
     case "not_required":

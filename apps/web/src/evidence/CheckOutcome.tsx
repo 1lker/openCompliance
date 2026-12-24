@@ -6,6 +6,7 @@ import type { Check, WorkspaceAccess } from "../api";
 import { asSentence } from "../connectors/connectorText";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { viewForPath } from "../routes/paths";
+import { failureFix } from "../test-catalog/PeekGuidance";
 import { reasonText, rosterAction } from "../test-catalog/display";
 import { needsNoRepair } from "../test-catalog/gapSteps";
 import { formatCount, formatDate } from "../ui/format";
@@ -33,6 +34,7 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
   opensWithSummary?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const howToFix = failureFix(check.howToFix);
   const date = formatDate(check.checkedAt);
   const reasons = check.status === "insufficient_evidence" ? check.source?.coverageReasons ?? [] : [];
   const gap = reasons.length > 0
@@ -80,7 +82,7 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
         t(`evidence.say.${check.status === "failed" ? "failedDate" : "undecidedDate"}`, { date }),
       ].join(" ")}
     >
-      {(hasFindings || !hidesSummary || roster || fix) && (
+      {(hasFindings || !hidesSummary || howToFix || roster || fix) && (
         <OutcomeDetails>
           <ContentStack>
             {hasFindings && (
@@ -102,6 +104,12 @@ export function CheckOutcome({ check, access, opensWithSummary = false }: {
               <TightStack>
                 <Text type="supporting" color="secondary">{t("evidence.peekDescription")}</Text>
                 <WrittenText as="p" color="secondary">{summary}</WrittenText>
+              </TightStack>
+            )}
+            {howToFix && (
+              <TightStack>
+                <Text type="supporting" color="secondary">{t("security-operations:tests.peekHowToFix")}</Text>
+                <WrittenText as="p">{howToFix}</WrittenText>
               </TightStack>
             )}
             {(roster || fix) && (

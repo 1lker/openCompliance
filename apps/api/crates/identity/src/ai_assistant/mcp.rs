@@ -75,7 +75,7 @@ fn initialize(params: Option<&Value>) -> Value {
         "serverInfo": {
             "name": "open-compliance",
             "title": "Open Compliance",
-            "version": env!("CARGO_PKG_VERSION"),
+            "version": open_compliance_core::release::release(),
         },
         "instructions": INSTRUCTIONS,
     })

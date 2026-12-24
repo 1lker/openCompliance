@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -32,6 +33,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import { meets } from "../workspace-session/capabilities";
 import { PeopleStatus } from "./PeopleStatus";
+import ConfirmRemovalsDrawer from "./ConfirmRemovalsDrawer";
 import UndoDepartureDialog from "./UndoDepartureDialog";
 import { contactLine } from "./PersonParts";
 import { undoDepartureItem } from "./undoDepartureItem";
@@ -156,6 +158,7 @@ export default function LeaverPeek({
   const [reference, setReference] = useState("");
   const [error, setError] = useState("");
   const [undoing, setUndoing] = useState(false);
+  const [confirmsSeveral, setConfirmsSeveral] = useState(false);
   const proofFile = useProofDocument(access, { isAsking: opened?.kind === "confirm", isAllowed: !readOnly });
   const { file, limits } = proofFile;
   const close = () => { setOpened(null); setError(""); proofFile.reset(); };
@@ -163,29 +166,26 @@ export default function LeaverPeek({
     ? t("leaverPeek.proofTooLarge", { size: formatBytes(limits.maxBytes) })
     : undefined;
 
-  const fail = (failure: unknown, fallback: string) => {
+  /** The words of a refusal, or undefined when it ends the session's access and closes the form. */
+  const failureText = (failure: unknown, fallback: string, closeForm: () => void) => {
     if (failure instanceof ControlScopeError || isAuthError(failure)) {
       onScopeError(failure);
-      closeAfterRefusal(failure, () => setOpened(null));
-      return;
+      closeAfterRefusal(failure, closeForm);
+      return undefined;
     }
     const code = apiErrorCode(failure);
     const task = opened?.item.kind === "checklist";
-    if (code === "offboarding_removal_date_invalid") {
-      setError(t("leaverPeek.invalidDate"));
-    } else if (code === "offboarding_removal_before_start") {
-      setError(t("leaverPeek.beforeStart"));
-    } else if (code === "offboarding_self_confirmation") {
-      setError(t(task ? "leaverPeek.ownDeparture" : "leaverPeek.ownRemoval"));
-    } else if (code === "offboarding_already_confirmed") {
-      setError(t(task ? "leaverPeek.confirmedItem" : "leaverPeek.confirmedRemoval"));
-    } else if (code === "document_type_not_allowed" || code === "document_too_large") {
-      setError(t("leaverPeek.proofRefused"));
-    } else if (isNotFoundError(failure)) {
-      setError(t(task ? "leaverPeek.inapplicableItem" : "leaverPeek.inapplicableSystem"));
-    } else {
-      setError(fallback);
-    }
+    if (code === "offboarding_removal_date_invalid") return t("leaverPeek.invalidDate");
+    if (code === "offboarding_removal_before_start") return t("leaverPeek.beforeStart");
+    if (code === "offboarding_self_confirmation") return t(task ? "leaverPeek.ownDeparture" : "leaverPeek.ownRemoval");
+    if (code === "offboarding_already_confirmed") return t(task ? "leaverPeek.confirmedItem" : "leaverPeek.confirmedRemoval");
+    if (code === "document_type_not_allowed" || code === "document_too_large") return t("leaverPeek.proofRefused");
+    if (isNotFoundError(failure)) return t(task ? "leaverPeek.inapplicableItem" : "leaverPeek.inapplicableSystem");
+    return fallback;
+  };
+  const fail = (failure: unknown, fallback: string) => {
+    const text = failureText(failure, fallback, () => setOpened(null));
+    if (text) setError(text);
   };
 
   const confirm = useMutation({
@@ -220,6 +220,9 @@ export default function LeaverPeek({
   const order: Record<OffboardingItem["state"], number> = { overdue: 0, open: 1, late: 2, on_time: 3, nothing_to_check: 4 };
   const hasChecklist = record?.items.some((item) => item.kind === "checklist");
   const items = record ? [...record.items].sort((a, b) => order[a.state] - order[b.state]) : [];
+  // What a person removes by hand and records with one ticket: a rotated credential or a checklist task says more.
+  const removable = readOnly ? [] : items.filter((item) => (item.kind === "connector" || item.kind === "system")
+    && item.state !== "on_time" && item.state !== "late" && !item.confirmation && item.evidence !== "still_active");
   // Connected systems no complete run has listed this person in yet all carry one reason: it is said once above the
   // list instead of on every row, and a row keeps its own line only when it says something else.
   const unverified = items.filter((item) => item.kind === "connector" && item.evidence === "not_verified" && !item.confirmation);
@@ -238,13 +241,16 @@ export default function LeaverPeek({
       <PeekPanel
         title={record?.person.displayName ?? t("leaverPeek.leaver")}
         subtitle={record ? contactLine(record.person) ?? removalText(record) : undefined}
-        isOpen={opened === null}
+        isOpen={opened === null && !confirmsSeveral}
         wholeTimes
         onClose={onClose}
         onPrevious={onPrevious}
         onNext={onNext}
         hasNavigation={hasNavigation}
         focusKey={record?.id}
+        footer={removable.length > 1 ? (
+          <Button variant="primary" label={t("leaverPeek.confirmSeveral")} onClick={() => setConfirmsSeveral(true)} />
+        ) : undefined}
         headerEndContent={record?.undoable && !readOnly && (
           <MoreMenu label={t("leaverPeek.actions", { name: record.person.displayName })} alignment="end"
             items={[undoDepartureItem(access, record.appMembership, () => setUndoing(true))]} />
@@ -401,6 +407,14 @@ export default function LeaverPeek({
               />
             )}
           </FormDrawer>
+        )}
+      </OverlayPresence>
+
+      <OverlayPresence value={confirmsSeveral ? record ?? null : null}>
+        {(leaver) => (
+          <ConfirmRemovalsDrawer access={access} record={leaver} items={removable} itemName={itemName}
+            onClose={() => setConfirmsSeveral(false)}
+            onFailure={(failure) => failureText(failure, t("leaverPeek.couldNotConfirmTheRemovalTryAgain"), () => setConfirmsSeveral(false))} />
         )}
       </OverlayPresence>
 

@@ -726,6 +726,145 @@ async fn breach_72h_deadline_late_delay_reason_and_close_refusal() {
         assert_eq!(st, StatusCode::BAD_REQUEST, "{err}");
         assert_eq!(err["error"], "invalid_timestamp_order");
     }
+
+    reports_of_nis2_and_dora_count_from_the_moment_their_article_names(&f, order_id).await;
+}
+
+/// The deadlines on one incident, from the wording of Directive (EU) 2022/2555 Article 23(4) and Delegated
+/// Regulation (EU) 2025/301 Article 5.
+async fn reports_of_nis2_and_dora_count_from_the_moment_their_article_names(
+    f: &Fixture,
+    incident_id: &str,
+) {
+    let path = format!("{INCIDENTS}/{incident_id}");
+    let read = || async {
+        let (st, body) = send_json(&f.app, Method::GET, &path, Some(&f.operator), None).await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        body["incident"].clone()
+    };
+    let save = |target: &'static str, mut fields: Value| {
+        let (path, read) = (&path, &read);
+        async move {
+            let request = access::random_token().unwrap().to_lowercase();
+            fields["workspaceId"] = json!(f.workspace);
+            fields["memberId"] = json!("priya");
+            fields["requestId"] = json!(&request[..32]);
+            if fields.get("expectedUpdatedAt").is_none() {
+                fields["expectedUpdatedAt"] = read().await["updatedAt"].clone();
+            }
+            let uri = format!("{path}/reporting/{target}");
+            send_json(&f.app, Method::PUT, &uri, Some(&f.operator), Some(fields)).await
+        }
+    };
+    let due = |body: &Value, law: usize, report: &str| {
+        let reports = body["incident"]["reporting"][law]["reports"]
+            .as_array()
+            .unwrap();
+        let found = reports.iter().find(|item| item["report"] == report);
+        found.unwrap()["dueAt"].clone()
+    };
+
+    // Nobody decided, so nothing is counted; a report cannot be recorded either.
+    assert_eq!(read().await["reporting"][0]["decision"], Value::Null);
+    let sent = json!({"submittedAt": "2026-01-30T09:00:00Z"});
+    let (st, _) = save("nis2/reports/early_warning", sent.clone()).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    let nis2 = json!({"decision": "applies", "awareAt": "2026-01-29T22:00:00Z"});
+    let mut stale = nis2.clone();
+    stale["expectedUpdatedAt"] = json!("2026-01-01T00:00:00Z");
+    let (st, err) = save("nis2", stale).await;
+    assert_eq!(
+        (st, &err["error"]),
+        (StatusCode::CONFLICT, &json!("revision_changed"))
+    );
+    let (st, body) = save("nis2", nis2.clone()).await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert_eq!(due(&body, 0, "early_warning"), "2026-01-30T22:00:00Z");
+    assert_eq!(
+        due(&body, 0, "incident_notification"),
+        "2026-02-01T22:00:00Z"
+    );
+    assert_eq!(due(&body, 0, "final_report"), Value::Null);
+    assert_eq!(body["incident"]["nextReport"]["report"], "early_warning");
+    let mut trust = nis2.clone();
+    trust["trustService"] = json!(true);
+    let (_, body) = save("nis2", trust).await;
+    assert_eq!(
+        due(&body, 0, "incident_notification"),
+        "2026-01-30T22:00:00Z"
+    );
+    save("nis2", nis2.clone()).await;
+
+    let (st, err) = save("nis2/reports/final_report", sent).await;
+    assert_eq!(
+        (st, &err["error"]),
+        (StatusCode::BAD_REQUEST, &json!("earlier_report_required"))
+    );
+    // A month ends on the last day of a month that has no such day.
+    let notified = json!({"submittedAt": "2026-01-31T10:00:00Z"});
+    let (_, body) = save("nis2/reports/incident_notification", notified).await;
+    assert_eq!(due(&body, 0, "final_report"), "2026-02-28T10:00:00Z");
+    // Still ongoing at that time: the final report counts from the end of handling.
+    let progress = json!({"submittedAt": "2026-02-27T10:00:00Z"});
+    let (_, body) = save("nis2/reports/progress_report", progress).await;
+    assert_eq!(due(&body, 0, "final_report"), Value::Null);
+    let mut handled = nis2;
+    handled["handledAt"] = json!("2026-04-10T09:00:00Z");
+    let (_, body) = save("nis2", handled).await;
+    assert_eq!(due(&body, 0, "final_report"), "2026-05-10T09:00:00Z");
+    let (st, err) = save(
+        "nis2/reports/incident_notification",
+        json!({"submittedAt": null}),
+    )
+    .await;
+    assert_eq!(
+        (st, &err["error"]),
+        (StatusCode::BAD_REQUEST, &json!("earlier_report_required"))
+    );
+
+    let mut classified_body = Value::Null;
+    // DORA: four hours from the classification and at most 24 from awareness, unless it was classified later.
+    for (classified, expected) in [
+        ("2026-03-01T10:00:00Z", "2026-03-01T14:00:00Z"),
+        ("2026-03-02T06:00:00Z", "2026-03-02T08:00:00Z"),
+        ("2026-03-03T06:00:00Z", "2026-03-03T10:00:00Z"),
+    ] {
+        let (st, body) = save(
+            "dora",
+            json!({"decision": "applies", "awareAt": "2026-03-01T08:00:00Z", "classifiedAt": classified}),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        assert_eq!(due(&body, 1, "initial_notification"), expected);
+        classified_body = body;
+    }
+    // The last classification came after the 24 hours had ended.
+    let initial = &classified_body["incident"]["reporting"][1]["reports"][0];
+    assert_eq!(initial["limits"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        initial["lapsedLimits"],
+        json!([{"from": "aware", "amount": 24, "unit": "hours"}])
+    );
+    let mut late = json!({"submittedAt": "2026-03-03T12:00:00Z"});
+    let (st, err) = save("dora/reports/initial_notification", late.clone()).await;
+    assert_eq!(
+        (st, &err["error"]),
+        (StatusCode::BAD_REQUEST, &json!("delay_reason_required"))
+    );
+    late["delayReason"] = json!("The authority's portal was down.");
+    let (_, body) = save("dora/reports/initial_notification", late).await;
+    assert_eq!(due(&body, 1, "intermediate_report"), "2026-03-06T12:00:00Z");
+    let updated =
+        json!({"submittedAt": "2026-03-05T12:00:00Z", "latestUpdateAt": "2026-03-10T12:00:00Z"});
+    let (_, body) = save("dora/reports/intermediate_report", updated).await;
+    assert_eq!(due(&body, 1, "final_report"), "2026-04-10T12:00:00Z");
+
+    // A law ruled out keeps what was recorded and counts nothing.
+    save("dora", json!({"decision": "not_applicable"})).await;
+    let (_, body) = save("nis2", json!({"decision": "not_applicable"})).await;
+    assert_eq!(body["incident"]["reporting"][0]["reports"], json!([]));
+    assert_eq!(body["incident"]["nextReport"], Value::Null);
 }
 
 #[tokio::test]
