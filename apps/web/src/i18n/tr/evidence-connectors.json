@@ -2209,7 +2209,7 @@
       "disconnectAWS": "AWS bağlantısı kesilsin mi?",
       "everyRegionEnabledForTheAccount": "Hesap için etkinleştirilen tüm bölgeler",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "AWS entegrasyonu henüz kurulmamışken Prowler (açık kaynaklı AWS tarayıcısı) güvenlik taraması raporlarını içe aktarın.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Prowler (açık kaynaklı AWS tarayıcısı) güvenlik taraması raporlarını içe aktarın.",
       "leaverGraceDays": "Ayrılanlara tanınan ek gün sayısı",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Varsayılan salt okunur role (<code>SecurityAudit</code> ve <code>OpenComplianceBackupRestoreReadOnly</code>) isteğe bağlı ekleme. <code>ssm:GetParameter</code> ve <code>logs:FilterLogEvents</code>, SSM parametre değerlerini ve CloudWatch günlük olaylarının içeriğini okuduğu için varsayılan role dâhil değildir. Yalnızca ISM-1660 CloudWatch uygulama kontrolü günlük kaydı testini etkinleştirirseniz bu sınırlı satır içi politikayı (<policy/>) <role/> rolüne ekleyin.",
@@ -2247,7 +2247,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "Role {{v0}} izinleri verilene kadar bu izinleri gerektiren testlerin sonucu yetersiz kanıt olarak kaydedilir.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Tekrar deneyin. Nedeni çalışma alanı ayarlarında görebilirsiniz.",
       "usersAllowedToHoldAdministratorPermissionSets": "Yönetici izin kümelerine sahip olmasına izin verilen kullanıcılar.",
-      "verifiedRegions": "Doğrulanan bölgeler"
+      "verifiedRegions": "Doğrulanan bölgeler",
+      "policyText": "Politika metni"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Yapılandırılan her abonelik salt okunur bir kimlikle okunur. Open Compliance Azure belirteci saklamaz.",
@@ -3649,7 +3650,9 @@
       "throughAGroup": "Grup üzerinden",
       "throughAGroup2": "grup üzerinden",
       "until": "Bitiş",
-      "until2": "· Bitiş"
+      "until2": "· Bitiş",
+      "permissionsAndLicences": "İzinler ve lisanslar",
+      "otherPermissionsAndLicences": "Diğer izinler ve lisanslar"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Bir liste farkı henüz karara bağlanmadı.",

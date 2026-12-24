@@ -280,7 +280,7 @@ export function RowSection({ label, mark, count, description, meta, add, help, c
   children?: ReactNode;
 }) {
   const heading = (
-    <HStack as="span" gap={2} vAlign="center" className={compact ? "oc-compact-group" : undefined}>
+    <HStack as="span" gap={2} vAlign="center" wrap={meta && !compact ? "wrap" : undefined} className={compact ? "oc-compact-group" : undefined}>
       {mark}
       <Text weight="medium" maxLines={compact && !meta ? 1 : undefined}>{compact && typeof label === "string" ? <span title={label}>{label}</span> : label}</Text>
       {count === undefined ? null : (

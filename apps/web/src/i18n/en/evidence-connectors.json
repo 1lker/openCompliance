@@ -2209,7 +2209,7 @@
       "disconnectAWS": "Disconnect AWS?",
       "everyRegionEnabledForTheAccount": "Every Region enabled for the account",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Import AWS security scan reports from Prowler (open-source AWS scanner) while the AWS connector is not set up.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Import AWS security scan reports from Prowler (open-source AWS scanner).",
       "leaverGraceDays": "Leaver grace days",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Opt-in addition to the default read-only role (<code>SecurityAudit</code> and <code>OpenComplianceBackupRestoreReadOnly</code>). <code>ssm:GetParameter</code> and <code>logs:FilterLogEvents</code> are excluded from the default role because they read SSM parameter values and CloudWatch log event bodies. Attach this scoped inline policy (<policy/>) to <role/> only if you enable the ISM-1660 CloudWatch application control logging test.",
@@ -2247,7 +2247,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "The tests that need {{v0}} record insufficient evidence until the role is granted them.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Try again. Workspace settings names the reason.",
       "usersAllowedToHoldAdministratorPermissionSets": "Users allowed to hold administrator permission sets.",
-      "verifiedRegions": "Verified Regions"
+      "verifiedRegions": "Verified Regions",
+      "policyText": "Policy text"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "A read-only identity reads each configured subscription. Open Compliance keeps no Azure token.",
@@ -3649,7 +3650,9 @@
       "throughAGroup": "Through a group",
       "throughAGroup2": "through a group",
       "until": "Until",
-      "until2": "· Until"
+      "until2": "· Until",
+      "permissionsAndLicences": "Permissions and licenses",
+      "otherPermissionsAndLicences": "Other permissions and licenses"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "A roster difference is not yet decided.",

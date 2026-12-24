@@ -2260,7 +2260,7 @@
       "disconnectAWS": "Déconnecter AWS ?",
       "everyRegionEnabledForTheAccount": "Toutes les régions activées pour le compte",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Tant que le connecteur AWS n’est pas configuré, importez les rapports d’analyse de sécurité AWS de Prowler (outil d’analyse AWS open source).",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Importez les rapports d’analyse de sécurité AWS de Prowler (outil d’analyse AWS open source).",
       "leaverGraceDays": "Délai de grâce après le départ (jours)",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Ajout facultatif au rôle par défaut en lecture seule (<code>SecurityAudit</code> et <code>OpenComplianceBackupRestoreReadOnly</code>). Ce rôle exclut <code>ssm:GetParameter</code> et <code>logs:FilterLogEvents</code>, qui lisent les valeurs des paramètres SSM et le contenu des événements des journaux CloudWatch. N’associez cette politique intégrée à portée limitée (<policy/>) à <role/> que si vous activez le test ISM-1660 de journalisation du contrôle des applications dans CloudWatch.",
@@ -2299,7 +2299,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "Les tests qui nécessitent {{v0}} indiquent des preuves insuffisantes tant que le rôle n’a pas ces autorisations.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Réessayez. Le motif figure dans les paramètres de l’espace de travail.",
       "usersAllowedToHoldAdministratorPermissionSets": "Utilisateurs autorisés à détenir des ensembles d’autorisations d’administration.",
-      "verifiedRegions": "Régions vérifiées"
+      "verifiedRegions": "Régions vérifiées",
+      "policyText": "Texte de la politique"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Une identité en lecture seule lit chaque abonnement configuré. Open Compliance ne conserve aucun jeton Azure.",
@@ -3727,7 +3728,9 @@
       "throughAGroup": "Via un groupe",
       "throughAGroup2": "via un groupe",
       "until": "Jusqu’au",
-      "until2": "· Jusqu’au"
+      "until2": "· Jusqu’au",
+      "permissionsAndLicences": "Autorisations et licences",
+      "otherPermissionsAndLicences": "Autres autorisations et licences"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Un écart avec la liste reste à trancher.",

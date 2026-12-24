@@ -91,6 +91,12 @@
   padding-inline-start: calc(2rem + var(--spacing-3));
 }
 
+/* The button for the rest starts its label on the listed titles, past their tile. */
+.inbox-show-all {
+  list-style: none;
+  padding-inline-start: calc(2rem + var(--spacing-3) + 1.375rem);
+}
+
 .inbox-reading-list .oc-list-row-item {
   padding-block: var(--spacing-2);
 }
@@ -150,6 +156,7 @@
 
 .inbox-list .oc-list-row-meta-line > .oc-list-row-date {
   flex: 0 0 auto;
+  margin-inline-start: auto;
 }
 
 /* The button sits on the meta line without making its row taller than the others; its label ends under the time. */
@@ -216,5 +223,9 @@
 @media (width < 40rem) {
   .inbox-list .oc-list-row-item:has(.inbox-lead[data-nested]) {
     padding-inline-start: var(--spacing-3);
+  }
+
+  .inbox-show-all {
+    padding-inline-start: calc(var(--spacing-3) + 1.375rem);
   }
 }

@@ -3,6 +3,7 @@ import { OutcomePanel, OutcomeSteps, type OutcomeStep } from "../ui/layout/Outco
 import { inOrderOfEvents } from "../ui/layout/outcomeStepOrder";
 import { personName, type PersonRecord } from "../ui/Person";
 import { SegmentedBar } from "../ui/SegmentedBar";
+import { hasDeadlineRecord } from "./DsrDetailDeadlineSection";
 import { isDsrClosed, openSystemTaskCount, requiresSystemTasks, verificationStatusLabel } from "./format";
 import { requestOpening } from "./openingSentence";
 import { DSR_SECTION_IDS } from "./sections";
@@ -26,7 +27,10 @@ export function RequestOutcome({ request }: { request: DataSubjectRequestDetail 
   const needsAnswer = isIdentityDone && (!needsAcceptance || Boolean(request.acceptedAt)) && openTasks === 0;
 
   const steps: OutcomeStep[] = [
-    { key: "received", label: t("dsr.received"), state: "done", date: request.receivedOn, target: { sectionId: DSR_SECTION_IDS.deadline } },
+    {
+      key: "received", label: t("dsr.received"), state: "done", date: request.receivedOn,
+      target: hasDeadlineRecord(request) ? { sectionId: DSR_SECTION_IDS.deadline } : undefined,
+    },
     {
       key: "identity", label: t("dsr.opening.identityStep"), target: { sectionId: DSR_SECTION_IDS.requester },
       ...(identity === "verified"

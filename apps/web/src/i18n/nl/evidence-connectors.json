@@ -2209,7 +2209,7 @@
       "disconnectAWS": "Verbinding met AWS verbreken?",
       "everyRegionEnabledForTheAccount": "Alle regio’s die zijn ingeschakeld voor het account",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Importeer AWS-beveiligingsscanrapporten van Prowler (een opensourcescanner voor AWS) zolang de AWS-connector nog niet is ingesteld.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Importeer AWS-beveiligingsscanrapporten van Prowler (een opensourcescanner voor AWS).",
       "leaverGraceDays": "Uitlooptermijn na vertrek (dagen)",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Optionele aanvulling op de standaardrol met alleen leestoegang (<code>SecurityAudit</code> en <code>OpenComplianceBackupRestoreReadOnly</code>). De standaardrol bevat geen <code>ssm:GetParameter</code> en <code>logs:FilterLogEvents</code> omdat deze de waarden van SSM-parameters en de inhoud van CloudWatch-logboekgebeurtenissen lezen. Voeg dit beperkte inlinebeleid (<policy/>) alleen toe aan <role/> als je de ISM-1660-test voor het loggen van applicatiebeheer in CloudWatch inschakelt.",
@@ -2247,7 +2247,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "De tests waarvoor {{v0}} nodig zijn, registreren onvoldoende bewijs totdat de rol deze machtigingen krijgt.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Probeer het opnieuw. Je vindt de reden in de werkruimte-instellingen.",
       "usersAllowedToHoldAdministratorPermissionSets": "Gebruikers die machtigingensets voor beheerders mogen hebben.",
-      "verifiedRegions": "Geverifieerde regio’s"
+      "verifiedRegions": "Geverifieerde regio’s",
+      "policyText": "Beleidstekst"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Een identiteit met alleen leestoegang leest elk ingesteld abonnement uit. Open Compliance bewaart geen Azure-token.",
@@ -3649,7 +3650,9 @@
       "throughAGroup": "Via een groep",
       "throughAGroup2": "via een groep",
       "until": "Tot en met",
-      "until2": "· Tot en met"
+      "until2": "· Tot en met",
+      "permissionsAndLicences": "Machtigingen en licenties",
+      "otherPermissionsAndLicences": "Overige machtigingen en licenties"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Er is nog niet beslist over een verschil met de lijst.",

@@ -43,6 +43,7 @@ import {
   ProseMeasure,
   Region,
   RegisterTable,
+  ListRow,
   Rows,
   TabPanel,
   TightStack,
@@ -55,6 +56,7 @@ import { Pager } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
+import { SetupStepMark } from "../ui/status/SetupStageText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -116,6 +118,7 @@ import {
   type IncidentFollowUp,
   type IncidentSettings,
   type IncidentTimelineEntry,
+  type ChecklistItemDefinition,
 } from "./types";
 import { timelineText } from "./timelineText";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -125,6 +128,17 @@ type DetailDrawer = "edit" | "links" | "timeline" | "breach" | "close" | "exerci
 
 function cleanChecklistLabel(label: string): string {
   return label.trim().replace(/\.+$/, "");
+}
+
+/** One step of a notification checklist: its mark stands level with the first line of its text. */
+function BreachChecklistItem({ item, isDone }: { item: ChecklistItemDefinition; isDone: boolean }) {
+  return (
+    <ListRow
+      leading={<SetupStepMark state={isDone ? "done" : "not_started"} />}
+      title={cleanChecklistLabel(item.label)}
+      meta={item.citation || undefined}
+    />
+  );
 }
 
 function TimelineEntryRow({ entry }: { entry: IncidentTimelineEntry }) {
@@ -464,38 +478,14 @@ function BreachAssessmentTab({
         title={t("authorityNotificationChecklist")}
         meta={t("gdprArt33OfComplete", { size: formatCount(art33Checked.size), length: formatCount(art33Items.length) })}
       >
-        <Rows aria-label={t("gdprArticle33Checklist")}>
-          {art33Items.map((item) => {
-            const label = cleanChecklistLabel(item.label);
-            const citation = item.citation || undefined;
-            return (
-              <ListItem
-                key={item.id}
-                label={art33Checked.has(item.id)
-                  ? <StatusMark form="done" appearance="plain" label={label} />
-                  : <StatusMark form="plain" appearance="plain" icon="oc:notRun" label={label} />}
-                description={citation}
-              />
-            );
-          })}
+        <Rows kind="steps" aria-label={t("gdprArticle33Checklist")}>
+          {art33Items.map((item) => <BreachChecklistItem key={item.id} item={item} isDone={art33Checked.has(item.id)} />)}
         </Rows>
       </Region>
 
       <Region title={t("dataSubjectNoticeChecklist")} meta={t("gdprArt34OfComplete", { size: formatCount(art34Checked.size), length: formatCount(art34Items.length) })}>
-        <Rows aria-label={t("gdprArticle34Checklist")}>
-          {art34Items.map((item) => {
-            const label = cleanChecklistLabel(item.label);
-            const citation = item.citation || undefined;
-            return (
-              <ListItem
-                key={item.id}
-                label={art34Checked.has(item.id)
-                  ? <StatusMark form="done" appearance="plain" label={label} />
-                  : <StatusMark form="plain" appearance="plain" icon="oc:notRun" label={label} />}
-                description={citation}
-              />
-            );
-          })}
+        <Rows kind="steps" aria-label={t("gdprArticle34Checklist")}>
+          {art34Items.map((item) => <BreachChecklistItem key={item.id} item={item} isDone={art34Checked.has(item.id)} />)}
         </Rows>
       </Region>
     </>
@@ -1155,6 +1145,7 @@ export default function IncidentDetailPage({
     </TabList>
   );
 
+  const breach = incident.breachAssessment ?? incident.breach;
   const facts = (
     <Facts
       placement="page"
@@ -1163,8 +1154,9 @@ export default function IncidentDetailPage({
         { label: t("severity"), value: <IncidentSeverityMark severity={incident.severity} settings={settings} /> },
         { label: t("detected"), value: <DateText value={incident.detectedAt} withTime /> },
         { label: t("reporter"), value: <Person person={incident.reporter} emptyLabel={t("notSet")} /> },
-        ...(hasBreach
-          ? [{ label: t("label72HourDeadline"), value: <BreachClockText breach={incident.breachAssessment ?? incident.breach} /> }]
+        // Until the clock starts, the panel on the timeline tab already says that it has not.
+        ...(hasBreach && !(activeTab === "timeline" && breach?.clockState === "unstarted")
+          ? [{ label: t("label72HourDeadline"), value: <BreachClockText breach={breach} /> }]
           : []),
         ...(incident.affectedSystems.length > 0
           ? [{

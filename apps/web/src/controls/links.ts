@@ -1,5 +1,4 @@
 import type { WorkspaceAccess } from "../api";
-import type { OcIconName } from "../ui/icons";
 import { translate } from "../i18n/controlsFrameworks";
 import { type Control } from "./transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
@@ -13,15 +12,6 @@ export type ControlTab = (typeof CONTROL_TABS)[number];
 export function controlTabs(access: WorkspaceAccess): readonly ControlTab[] {
   return lacksViewCapability(access, "activity") ? CONTROL_TABS.filter((tab) => tab !== "activity") : CONTROL_TABS;
 }
-
-export const CONTROL_TAB_ICONS = {
-  evidence: "oc:evidence",
-  details: "oc:partDetails",
-  mappings: "oc:frameworks",
-  history: "oc:activityLog",
-  activity: "oc:partActivity",
-  comments: "oc:markChat",
-} as const satisfies Record<ControlTab, OcIconName>;
 
 export const CONTROL_TAB_LABELS: Record<ControlTab, string> = {
   get evidence() { return translate("evidence"); },
