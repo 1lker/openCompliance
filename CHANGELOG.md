@@ -207,6 +207,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A risk form that was open while a colleague pressed **Mark reviewed** no longer replaces the new review date without
   a word: it shows the new date and keeps what you typed. API clients can send the date they read in
   `expectedNextReviewOn` and then get `409 revision_changed`.
+- The **GitHub** page names each repository once, with its scope entry, its test counts and why it is not covered in
+  full; press a repository for its tests. Repositories that wait for a decision come first. **Verify connection**,
+  **Record pull request**, **Date-window collection** and the schedule's actions are in the page's menu. The sections
+  **Not covered**, **Repository settings tests** and **Recorded GitHub coverage** are gone from this page.
 - **Change for AI assistants.** Two people working on one audit no longer replace each other's changes without a word.
   This covers its type, framework, scope and auditor firm, the owner and internal due date of a request, and the dates
   of its plan. The app shows what changed and keeps what you typed, so you can save again. API clients can send the

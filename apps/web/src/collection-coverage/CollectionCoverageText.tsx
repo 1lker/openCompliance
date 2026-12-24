@@ -11,7 +11,11 @@ import { type CoverageLag, formatBehind, RUN_REASONS } from "./coverageText";
  * within one interval of now, as the server computed it, with how far behind it is
  * and why the last run stopped short.
  */
-export function CollectionCoverageText({ coverage }: { coverage: CoverageLag }) {
+export function CollectionCoverageText({ coverage, hasReason = true }: {
+  coverage: CoverageLag;
+  /** Left out where the runs beside it say why the last one stopped short. */
+  hasReason?: boolean;
+}) {
   const { t } = useTranslation("evidence-connectors");
   const reason = coverage.lastIncompleteReason
     ? RUN_REASONS.get(coverage.lastIncompleteReason) ?? t("connectors.incompleteRun")
@@ -34,7 +38,7 @@ export function CollectionCoverageText({ coverage }: { coverage: CoverageLag }) 
           <CoverageText coverage="not_started" />
         )}
       </Text>
-      {reason && coverage.incompleteRuns > 0 && (
+      {hasReason && reason && coverage.incompleteRuns > 0 && (
         <Text type="supporting" color="secondary">
           {t("connectors.incompleteRuns", {
             count: coverage.incompleteRuns,
