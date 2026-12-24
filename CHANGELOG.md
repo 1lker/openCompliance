@@ -158,6 +158,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   take the extra access away ([Snowflake](docs/snowflake-setup.md), [Jira](docs/connectors/jira-cloud-setup.md)).
 - Azure DevOps keeps the rest of a run when the organization refuses only the optional question whether the account may
   read the audit log. The whole run used to end as a refused sign-in.
+- Processing activities, privacy requests, the follow-ups of incidents, vulnerabilities and changes page by number, so
+  **Previous** goes back one page after a reload too. `GET /api/processing-activities`, `/api/data-subject-requests` and
+  `/api/incidents/follow-ups` take `page` instead of `before`; the cursor keeps working.
+- The starter controls dialog shows long control names in full on a phone.
+- **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
+  team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
+  organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
+- In a workspace with a long history of test results, the coverage of Connectors opens several times as fast, and so
+  does Evidence without a search or connector filter for members who read every result. Frameworks, ISO 27001 and
+  Controls find the later failure that replaces an attached pass with fewer reads.
 
 ## 0.3.0 (2026-12-24)
 

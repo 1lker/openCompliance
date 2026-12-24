@@ -599,7 +599,7 @@ export default function StarterControlsDrawer({ access, search, openOn, entryId,
               <CheckboxList label={t("starterControls")} isLabelHidden value={selectedIds} isDisabled={busy}
                 onChange={(value) => { setEntryIds(value); changed(); }}>
                 {offered.map((entry) => (
-                  <CheckboxListItem key={entry.id} value={entry.id} label={entry.title}
+                  <CheckboxListItem key={entry.id} value={entry.id} align="first-line" label={<Text>{entry.title}</Text>}
                     description={(
                       <TightStack>
                         <Text color="secondary">{entry.objective}</Text>

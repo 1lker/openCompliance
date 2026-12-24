@@ -349,7 +349,7 @@ pub struct RunTxOutcome {
 }
 
 /// Whether a legal hold covers every record of the class.
-async fn class_on_hold(
+pub(crate) async fn class_on_hold(
     connection: &mut PgConnection,
     workspace_id: &str,
     class: EvidenceRetentionClass,

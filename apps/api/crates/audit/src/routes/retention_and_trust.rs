@@ -176,6 +176,14 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
         )
         .route(
+            "/trust-center/access-requests/{id}/erase-requester",
+            route_guard::post(
+                DirectMembers(MANAGE_PROGRAM),
+                access_requests::erase_requester,
+            )
+            .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
+        )
+        .route(
             "/trust-center/access-requests/{id}/nda-record",
             route_guard::get(Members(MANAGE_PROGRAM), access_requests::nda_record),
         )

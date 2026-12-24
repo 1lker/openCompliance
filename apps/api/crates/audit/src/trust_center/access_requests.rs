@@ -28,6 +28,10 @@ use crate::{
     control_register::policies::pdf::require_printable,
     errors::{self, conflict, invalid, not_found},
     evidence_documents,
+    evidence_retention::{
+        EvidenceRetentionClass,
+        engine::{class_on_hold, lock_lifecycle_exclusive},
+    },
     limits::{BODY_LIMIT_2K, BODY_LIMIT_8K, TEXT_MAX, TITLE_MAX},
     notices::{self, Approvers, Change},
     notification_events::{ACCESS_REQUEST_TARGET, NotificationEventKind},
@@ -65,6 +69,9 @@ const EVENT_APPROVED: &str = "trust_center_access_approved";
 const EVENT_DECLINED: &str = "trust_center_access_declined";
 const EVENT_REVOKED: &str = "trust_center_access_revoked";
 const EVENT_LINK_REISSUED: &str = "trust_center_access_link_reissued";
+const EVENT_REQUESTER_ERASED: &str = "trust_center_requester_erased";
+/// What stands in the record of an acceptance where the erased details of the requester were.
+const ERASED: &str = "—";
 
 /// Where an access request stands. `expired` is an approved request whose end has passed.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -103,8 +110,15 @@ pub struct AccessRequestDocument {
 #[serde(rename_all = "camelCase")]
 pub struct TrustCenterAccessRequest {
     id: String,
-    requester_name: String,
-    requester_email: String,
+    /// Null once the requester's details were erased.
+    #[schema(required = true)]
+    requester_name: Option<String>,
+    /// Null once the requester's details were erased.
+    #[schema(required = true)]
+    requester_email: Option<String>,
+    /// When a member erased the requester's details; null while they are here.
+    #[schema(required = true)]
+    requester_erased_at: Option<DateTime<Utc>>,
     organisation: String,
     #[schema(required = true)]
     purpose: Option<String>,
@@ -129,7 +143,7 @@ pub struct TrustCenterAccessRequest {
     nda_version: Option<i32>,
     #[schema(required = true)]
     nda_accepted_at: Option<DateTime<Utc>>,
-    /// Name the requester typed when accepting the terms.
+    /// Name the requester typed when accepting the terms; null also once their details were erased.
     #[schema(required = true)]
     nda_accepted_name: Option<String>,
     /// The address or work domain that let the grant open without the terms; null otherwise.
@@ -182,7 +196,7 @@ pub struct DeclineAccessRequest {
     reason: Option<String>,
 }
 
-/// Request body to revoke an approved request or to issue it a new link.
+/// Request body to revoke an approved request, to issue it a new link or to erase its requester.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccessRequestAction {
@@ -279,8 +293,9 @@ pub struct AcceptAccessTerms {
 #[derive(FromRow)]
 struct StoredRequest {
     id: String,
-    requester_name: String,
-    requester_email: String,
+    requester_name: Option<String>,
+    requester_email: Option<String>,
+    requester_erased_at: Option<DateTime<Utc>>,
     organisation: String,
     purpose: Option<String>,
     status: String,
@@ -323,6 +338,7 @@ impl From<StoredRequest> for TrustCenterAccessRequest {
             id: row.id,
             requester_name: row.requester_name,
             requester_email: row.requester_email,
+            requester_erased_at: row.requester_erased_at,
             organisation: row.organisation,
             purpose: row.purpose,
             status,
@@ -349,7 +365,8 @@ impl From<StoredRequest> for TrustCenterAccessRequest {
 
 fn request_select_sql() -> String {
     format!(
-        "SELECT r.id, r.requester_name, r.requester_email, r.organisation, r.purpose, r.status,
+        "SELECT r.id, r.requester_name, r.requester_email, r.requester_erased_at, r.organisation,
+                r.purpose, r.status,
                 (r.status = 'approved' AND r.expires_at <= statement_timestamp()) AS expired,
                 r.requested_at, r.decided_at, {decided_by} AS decided_by,
                 r.auto_approved_domain, r.decline_reason,
@@ -803,6 +820,119 @@ pub async fn reissue_link(
         access: member,
         request,
         access_url: Some(access_url),
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/trust-center/access-requests/{id}/erase-requester",
+    operation_id = "eraseTrustCenterRequester",
+    params(("id" = String, Path, description = "Access request ID")),
+    request_body = AccessRequestAction,
+    responses(
+        (status = 200, description = "The name, the email, the stated purpose, the team's note on a decline and the signed record are erased from every request of this requester's address. Open access ends and waiting requests are declined first. The decisions, the documents, the downloads, and the accepted version of the terms with its time stay", body = AccessRequestDecision),
+        (status = 400, description = "Invalid request", body = crate::ApiError),
+        (status = 404, description = "Access request not found in this workspace", body = crate::ApiError),
+        (status = 409, description = "The requester was already erased (invalid_state_transition), or a legal hold covers every people record (legal_hold_active)", body = crate::ApiError),
+        (status = 500, description = "The erasure could not be stored", body = crate::ApiError)
+    )
+)]
+pub async fn erase_requester(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<AccessRequestAction>, JsonRejection>,
+) -> Result<Json<AccessRequestDecision>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if !valid_request_id(&id) {
+        return Err(not_found());
+    }
+    // As an erasure under Evidence retention does, so no hold is placed while this one runs.
+    lock_lifecycle_exclusive(
+        &mut tx,
+        &member.workspace_id,
+        &[EvidenceRetentionClass::PeopleRecords],
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    // One person can have asked more than once: every request of the address is locked, in one order.
+    // now() is the same in both statements, so what is recorded is what was changed.
+    let requests: Vec<(String, String, bool)> = sqlx::query_as(
+        "SELECT r.id, r.status, coalesce(r.expires_at <= now(), false)
+         FROM trust_center_access_requests r
+         WHERE r.workspace_id = $1 AND r.requester_erased_at IS NULL
+           AND lower(r.requester_email) = (
+               SELECT lower(asked.requester_email) FROM trust_center_access_requests asked
+               WHERE asked.workspace_id = $1 AND asked.id = $2)
+         ORDER BY r.id
+         FOR UPDATE OF r",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !requests.iter().any(|(found, ..)| *found == id) {
+        lock_request(&mut tx, &member.workspace_id, &id).await?;
+        return Err(conflict(ErrorCode::InvalidStateTransition));
+    }
+    // A hold names either one people record or all of them; a request is no record it can name.
+    let held = class_on_hold(
+        &mut tx,
+        &member.workspace_id,
+        EvidenceRetentionClass::PeopleRecords,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    if held {
+        return Err(conflict(ErrorCode::LegalHoldActive));
+    }
+    let ids: Vec<&str> = requests.iter().map(|(id, ..)| id.as_str()).collect();
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET decided_by_member_id = CASE status WHEN 'pending' THEN $3 ELSE decided_by_member_id END,
+             decided_at = CASE status WHEN 'pending' THEN statement_timestamp() ELSE decided_at END,
+             revoked_by_member_id = CASE WHEN status = 'approved' AND expires_at > now()
+                 THEN $3 ELSE revoked_by_member_id END,
+             revoked_at = CASE WHEN status = 'approved' AND expires_at > now()
+                 THEN statement_timestamp() ELSE revoked_at END,
+             status = CASE WHEN status = 'pending' THEN 'declined'
+                 WHEN status = 'approved' AND expires_at > now() THEN 'revoked'
+                 ELSE status END,
+             requester_name = NULL, requester_email = NULL, purpose = NULL,
+             decline_reason = NULL,
+             nda_accepted_name = NULL, nda_pdf = NULL,
+             nda_exempt_match = CASE WHEN nda_exempt_match LIKE '%@%' THEN $4 ELSE nda_exempt_match END,
+             requester_erased_at = statement_timestamp()
+         WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&ids)
+    .bind(&member.member_id)
+    .bind(ERASED)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    for (id, status, expired) in &requests {
+        match status.as_str() {
+            "pending" => {
+                record_event(&mut tx, &member, EVENT_DECLINED, id).await?;
+                drop_waiting_notice(&mut tx, &member.workspace_id, id).await?;
+            }
+            "approved" if !expired => record_event(&mut tx, &member, EVENT_REVOKED, id).await?,
+            _ => {}
+        }
+        record_event(&mut tx, &member, EVENT_REQUESTER_ERASED, id).await?;
+    }
+    let request = load_request(&mut tx, &member.workspace_id, &id)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(AccessRequestDecision {
+        access: member,
+        request,
+        access_url: None,
     }))
 }
 
@@ -1261,7 +1391,8 @@ struct StoredGrant {
     nda_accepted_at: Option<DateTime<Utc>>,
 }
 
-/// The grant a token opens. An unknown token answers 404, a revoked or expired one 410.
+/// The grant a token opens. An unknown token answers 404, a revoked or expired one 410: also one
+/// whose requester was erased, which is always revoked or past its end.
 async fn open_grant(
     connection: &mut PgConnection,
     slug: &str,
@@ -1270,7 +1401,9 @@ async fn open_grant(
 ) -> Result<StoredGrant, AppError> {
     let digest = access::digest_token(token).ok_or_else(not_found)?;
     let statement = format!(
-        "SELECT r.id, coalesce(s.title, $3) AS title, r.requester_name, r.requester_email,
+        "SELECT r.id, coalesce(s.title, $3) AS title,
+                coalesce(r.requester_name, '') AS requester_name,
+                coalesce(r.requester_email, '') AS requester_email,
                 r.organisation, r.status,
                 r.expires_at, r.expires_at <= statement_timestamp() AS expired,
                 n.body AS nda_text, r.nda_version, r.nda_accepted_at
@@ -1580,7 +1713,8 @@ pub async fn download(
 }
 
 /// The stored PDF record of a grant's acceptance. A grant accepted before records were kept
-/// gets one rendered from what it stored, with the same content.
+/// gets one rendered from what it stored, with the same content, and so does one whose requester
+/// was erased, without their details.
 async fn nda_record_bytes(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -1590,10 +1724,10 @@ async fn nda_record_bytes(
     struct Row {
         nda_pdf: Option<Vec<u8>>,
         title: String,
-        requester_name: String,
-        requester_email: String,
+        requester_name: Option<String>,
+        requester_email: Option<String>,
         organisation: String,
-        nda_accepted_name: String,
+        nda_accepted_name: Option<String>,
         nda_accepted_at: DateTime<Utc>,
         nda_version: i32,
         nda_text: String,
@@ -1620,10 +1754,10 @@ async fn nda_record_bytes(
                 nda_pdf::render(&nda_pdf::NdaRecord {
                     trust_center_title: &row.title,
                     request_id: id,
-                    requester_name: &row.requester_name,
-                    requester_email: &row.requester_email,
+                    requester_name: row.requester_name.as_deref().unwrap_or(ERASED),
+                    requester_email: row.requester_email.as_deref().unwrap_or(ERASED),
                     organisation: &row.organisation,
-                    accepted_name: &row.nda_accepted_name,
+                    accepted_name: row.nda_accepted_name.as_deref().unwrap_or(ERASED),
                     accepted_at: row.nda_accepted_at,
                     nda_version: row.nda_version,
                     nda_text: &row.nda_text,

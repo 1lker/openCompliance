@@ -26,9 +26,7 @@ export interface IncidentsRegisterRoute extends ListDisplay {
   states: IncidentState[];
   mode: IncidentsListMode;
   sort: IncidentSort;
-  /** Cursor of the Follow-ups list; the incident lists page by `page` alone. */
-  before: string | null;
-  /** Page number, from 1, of the incident lists. */
+  /** Page number, from 1. */
   page: number;
   peekId: string | null;
   openCreate: boolean;
@@ -86,7 +84,6 @@ function parsePeekId(raw: string | null): string | null {
 export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRoute {
   const params = new URLSearchParams(search);
   const modeParam = params.get("mode");
-  const beforeRaw = params.get("before")?.trim() || null;
   if (modeParam === "follow-ups") {
     const statusParam = params.get("followUp");
     const owner = params.get("owner")?.trim() ?? "";
@@ -97,8 +94,7 @@ export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRo
       states: [],
       mode: "follow-ups",
       sort: "newest",
-      before: beforeRaw,
-      page: 1,
+      page: parsePage(params.get("page")),
       peekId: null,
       openCreate: false,
       followUpStatus: statusParam === "completed" || statusParam === "all" ? statusParam : "open",
@@ -113,7 +109,6 @@ export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRo
     mode: modeParam === "exercises" ? "exercises" : "incidents",
     ...display.read(params),
     sort: parseSort(params.get("sort")),
-    before: null,
     page: parsePage(params.get("page")),
     peekId: parsePeekId(params.get("peek")),
     openCreate: params.get("new") === "incident",
@@ -129,7 +124,7 @@ export function buildIncidentsRegisterSearch(route: IncidentsRegisterRoute): str
     params.set("mode", "follow-ups");
     if (route.followUpStatus !== "open") params.set("followUp", route.followUpStatus);
     if (route.followUpOwner) params.set("owner", route.followUpOwner);
-    if (route.before) params.set("before", route.before);
+    if (route.page > 1) params.set("page", String(route.page));
     return `?${params}`;
   }
   const trimmed = route.search.trim();
@@ -215,7 +210,6 @@ export function followUpsListRoute(route: IncidentsRegisterRoute): IncidentsRegi
   return {
     ...route,
     mode: "follow-ups",
-    before: null,
     page: 1,
     peekId: null,
     openCreate: false,

@@ -483,8 +483,10 @@ impl NamesPeople for EngagementProcessingExport {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[into_params(parameter_in = Query)]
 pub struct ListActivitiesQuery {
-    /// Use nextBefore from the preceding page.
+    /// Use nextBefore from the preceding page; cannot be combined with page.
     pub before: Option<String>,
+    /// 1-based page number; cannot be combined with before.
+    pub page: Option<String>,
     /// Case-insensitive search across name, purpose, and controller details.
     pub q: Option<String>,
     /// Filter by controller or processor role.

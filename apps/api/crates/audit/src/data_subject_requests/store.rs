@@ -54,7 +54,7 @@ use crate::{
     },
     route_guard::{Admits, Internal, PRIVACY},
     trust_center::privacy,
-    validation::positive_id,
+    validation::{page_start, positive_id},
 };
 
 /// Internal operators who may own a data subject request.
@@ -562,7 +562,7 @@ pub async fn list(
     ),
     AppError,
 > {
-    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let (before, offset) = page_start(query.before.as_deref(), query.page.as_deref())?;
     let search = query
         .search
         .as_deref()
@@ -625,7 +625,7 @@ pub async fn list(
          {pause_join}
          WHERE {filter_where} AND ($9::bigint IS NULL OR d.id < $9)
          ORDER BY d.id DESC
-         LIMIT $10",
+         LIMIT $10 OFFSET $11",
         cols = dsr_select_columns(),
     )))
     .bind(&member.workspace_id)
@@ -638,6 +638,7 @@ pub async fn list(
     .bind(search)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(offset)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;

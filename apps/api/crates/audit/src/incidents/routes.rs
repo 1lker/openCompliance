@@ -22,7 +22,7 @@ use crate::{
     errors::{self, conflict, invalid, invalid_code, not_found},
     notices::{self, Change},
     people, valid_id,
-    validation::{positive_id, text},
+    validation::{page_start, positive_id, text},
 };
 
 use super::{
@@ -112,6 +112,7 @@ pub struct CursorQuery {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FollowUpListQuery {
     pub before: Option<String>,
+    pub page: Option<String>,
     pub owner: Option<String>,
     pub status: Option<String>,
     pub incident_id: Option<String>,
@@ -2177,14 +2178,15 @@ pub async fn close(
 #[utoipa::path(
     get, path = "/api/incidents/follow-ups", operation_id = "listIncidentFollowUps",
     params(
-        ("before" = Option<String>, Query, description = "Cursor from nextBefore on the preceding page"),
+        ("before" = Option<String>, Query, description = "Cursor from nextBefore on the preceding page; cannot be combined with page"),
+        ("page" = Option<String>, Query, description = "1-based page number; cannot be combined with before"),
         ("owner" = Option<String>, Query, description = "Filter by owner member ID"),
         ("status" = Option<String>, Query, description = "Filter by status: open or completed"),
         ("incidentId" = Option<String>, Query, description = "Filter to follow-up items of one incident")
     ),
     responses(
         (status = 200, description = "Owned follow-up items created from incident closing reviews, newest first", body = IncidentFollowUpPage),
-        (status = 400, description = "Invalid filter or cursor", body = ApiError),
+        (status = 400, description = "Invalid filter, cursor or page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
         (status = 404, description = "Follow-ups unavailable in this scope", body = ApiError),
@@ -2198,7 +2200,7 @@ pub async fn list_follow_up_items(
 ) -> Result<Json<IncidentFollowUpPage>, AppError> {
     let (mut tx, member, _) = incident_member(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let start = page_start(query.before.as_deref(), query.page.as_deref())?;
     let owner = query
         .owner
         .as_deref()
@@ -2213,7 +2215,7 @@ pub async fn list_follow_up_items(
     let (mut follow_ups, total, next_before) = list_follow_ups(
         &mut tx,
         &member.workspace_id,
-        before,
+        start,
         owner,
         status,
         incident_id,

@@ -38,18 +38,20 @@ On an erasure request, use **Execute evidence erasure** for each record that nam
 | Activity event | The event | Nothing but the tombstone |
 | The person who made the request | Name and contact details, with **Anonymize request** after the request is closed | The request, its dates and its outcome, which prove that you answered in time |
 | Security questionnaire from the Trust Center | Name, email and the original file, with **Erase contact details** on a finished questionnaire. Declining an unfinished one deletes it. | The approved answers |
+| Trust Center access request | Name, email, typed name, stated purpose, your team's note on a decline and the signed record, from every request of the same address, with **Erase contact details** under **Trust Center → Access requests**. Open access ends and waiting requests are declined first. | The organisation, the documents, the decisions and the downloads, and which version of the agreement was accepted and when. A new record of the acceptance, without the person, can be downloaded. |
 
 Some records name people and have no erasure of their own, because changing them would change evidence:
 
 - the name, email and typed name on a policy acknowledgement, and the accounts listed in an access review;
 - signed documents and their signatures;
-- Trust Center access requests, with the NDA a visitor accepted;
 - what an audit engagement froze when its scope was released, and exported packages;
 - text that people typed themselves, such as comments, notes, incident timelines and meeting attendees. Edit or delete these where the screen allows it.
 
 Record why you keep them in the request's closure note.
 
 An account that is gone from the source of people and belongs to nobody in **People** keeps its name, email, department and title until you change or remove that source.
+
+A legal hold on every people record also stops the erasure of a Trust Center requester. Files they downloaded before keep their email at the foot of each page. An address you typed in the list that skips the agreement stays until you remove it there.
 
 A subscriber to Trust Center updates leaves with the link in every email, which deletes the address. An address that was never confirmed is deleted after 24 hours. Inbox items go after 180 days.
 
