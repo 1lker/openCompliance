@@ -2734,9 +2734,11 @@
       "uploaded_documents": "Uploaded documents",
       "people_records": "People records",
       "activity_log": "Activity log",
+      "notices": "Notices",
       "all": "All classes"
     },
     "classesHint": {
+      "notices": "Members’ inbox items and the updates already sent in email summaries.",
       "connector_receipts": "Automated check results, connector records, and review receipts.",
       "uploaded_documents": "Uploaded evidence documents and file versions.",
       "people_records": "Deactivated member profiles, directory accounts, HR rosters, code-host identities, and vendor contacts after removal or offboarding.",
@@ -2796,6 +2798,7 @@
       "limit": "Enter at most {{limit}} characters."
     },
     "configure": {
+      "noticesHint": "Older notices leave every member’s inbox. The record of which reminders were sent stays.",
       "daysRequired": "Enter a retention period in days, or keep indefinitely.",
       "wholeDays": "Enter a whole number of days.",
       "positiveDays": "Enter a positive whole number of days.",
@@ -3089,6 +3092,32 @@
     "part": "Which tests count",
     "loadError": "Could not load which tests count",
     "refreshError": "Could not refresh which tests count"
+  },
+  "periods": {
+    "title": "Periods",
+    "severity": "Time to fix, by severity",
+    "severityHint": "How long after it is found a failed check, a review finding or a nonconformity is due. Dates already set stay.",
+    "severityValue": "Critical {{critical}} · High {{high}} · Medium {{medium}} · Low {{low}} days",
+    "change": "Change",
+    "critical": "Critical (days)",
+    "high": "High (days)",
+    "medium": "Medium (days)",
+    "low": "Low (days)",
+    "save": "Save periods",
+    "range": "Enter a whole number of days from 1 to {{max}}.",
+    "notice": "Tell us before a published document ends",
+    "noticeHint": "For certificates and reports on the Trust Center that have an end date.",
+    "auditor": "Longest auditor access",
+    "auditorHint": "Counts the first and the last day. Access already given keeps its dates. A shorter limit of the server still applies.",
+    "token": "Longest API token life",
+    "tokenHint": "Applies to new tokens and AI assistant connections. A shorter limit of the server still applies.",
+    "noLimit": "No company limit",
+    "saved": "Periods saved",
+    "failed": "Could not save the periods. Try again.",
+    "loading": "Loading periods",
+    "part": "periods",
+    "loadError": "Could not load periods",
+    "refreshError": "Periods could not be refreshed"
   },
   "sessions": {
     "idle": "Sign out after no use for",

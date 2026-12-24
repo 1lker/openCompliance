@@ -13005,6 +13005,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/retention/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateNoticeRetention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/retention/overview": {
         parameters: {
             query?: never;
@@ -16101,6 +16117,22 @@ export interface paths {
         };
         get?: never;
         put: operations["renameWorkspace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readWorkspacePeriods"];
+        put: operations["changeWorkspacePeriods"];
         post?: never;
         delete?: never;
         options?: never;
@@ -36031,6 +36063,27 @@ export interface components {
          * @enum {string}
          */
         NotIncludedKind: "dataSubjectRequests" | "processingRecords" | "impactAssessments" | "transferAssessments" | "responsibilityRegister";
+        /** @description How long the workspace keeps the notices of its members: inbox items and mailed summary lines. */
+        NoticeRetention: {
+            /**
+             * Format: int64
+             * @description Inbox items the workspace holds now.
+             */
+            recordCount: number;
+            /**
+             * Format: int32
+             * @description Days a notice is kept, or `null` to keep notices (the default).
+             */
+            retentionDays: number | null;
+            /** Format: date-time */
+            updatedAt: string | null;
+            updatedBy: components["schemas"]["PersonRef"] | null;
+        };
+        /** @description Response for `PUT /api/retention/notices`. */
+        NoticeRetentionResponse: {
+            access: components["schemas"]["Member"];
+            notices: components["schemas"]["NoticeRetention"];
+        };
         /**
          * @description Canonical notification category shared across `notification_events`, `in_app_notifications`,
          *     `member_notification_preferences`, and `notification_destinations.events`.
@@ -43745,6 +43798,7 @@ export interface components {
             canConfigureRetention: boolean;
             canManageLegalHolds: boolean;
             lastRun: components["schemas"]["RetentionRunSummary"] | null;
+            notices: components["schemas"]["NoticeRetention"];
             rules: components["schemas"]["RetentionRuleSummary"][];
             /** Format: int64 */
             tombstoneCount: number;
@@ -50328,6 +50382,15 @@ export interface components {
             tracked: boolean;
             workspaceId: string;
         };
+        /** @description Request body for `PUT /api/retention/notices`. */
+        UpdateNoticeRetentionRequest: {
+            reason?: string | null;
+            /**
+             * Format: int32
+             * @description Days a notice is kept (1 to 36,500), or `null` to keep notices.
+             */
+            retentionDays: number | null;
+        };
         UpdateNotificationDestinationRequest: {
             enabled?: boolean | null;
             events?: components["schemas"]["NotificationCategory"][] | null;
@@ -52041,6 +52104,45 @@ export interface components {
         WorkspaceNotificationSettingsResponse: {
             access: components["schemas"]["Member"];
             settings: components["schemas"]["WorkspaceNotificationSettings"];
+        };
+        WorkspacePeriodSettings: {
+            /**
+             * Format: int32
+             * @description The longest life of a new API token in days (1 to 3,650), or `null` for no limit of the
+             *     workspace's own. The server's own limit still applies.
+             */
+            apiAccessMaxDays: number | null;
+            /**
+             * Format: int32
+             * @description The longest access an audit gives its auditors, in days counting the first and the last
+             *     (1 to 3,650), or `null` for no limit of the workspace's own. The server's own limit still applies.
+             */
+            auditorAccessMaxDays: number | null;
+            /**
+             * Format: int32
+             * @description Days after discovery by which a critical failed check, finding or nonconformity is due (1 to 3,650).
+             */
+            criticalDays: number;
+            /**
+             * Format: int32
+             * @description The same for high severity (1 to 3,650).
+             */
+            highDays: number;
+            /**
+             * Format: int32
+             * @description The same for low severity (1 to 3,650).
+             */
+            lowDays: number;
+            /**
+             * Format: int32
+             * @description The same for medium severity (1 to 3,650).
+             */
+            mediumDays: number;
+            /**
+             * Format: int32
+             * @description Days before its last valid day a Trust Center proof is announced (1 to 365).
+             */
+            proofNoticeDays: number;
         };
         /** @description An active reviewer member available to invite to an audit engagement. */
         WorkspaceReviewer: {
@@ -56105,7 +56207,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The window would exceed the deployment's maximum */
+            /** @description The window would exceed the longest access the workspace or the server allows */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -119295,6 +119397,66 @@ export interface operations {
             };
         };
     };
+    updateNoticeRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNoticeRetentionRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved choice; older notices are removed in the background */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeRetentionResponse"];
+                };
+            };
+            /** @description The period is out of range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description role_not_allowed: the privacy capability is required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The choice could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getRetentionOverview: {
         parameters: {
             query?: never;
@@ -136390,6 +136552,113 @@ export interface operations {
                 };
             };
             /** @description The name could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readWorkspacePeriods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The periods the workspace chose, or the defaults */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePeriodSettings"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The periods could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeWorkspacePeriods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspacePeriodSettings"];
+            };
+        };
+        responses: {
+            /** @description The saved periods; what exists already keeps its dates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePeriodSettings"];
+                };
+            };
+            /** @description A period is out of range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The periods could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
