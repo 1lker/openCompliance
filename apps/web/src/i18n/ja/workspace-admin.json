@@ -942,6 +942,36 @@
       "viewer": "閲覧者",
       "no_access": "アクセスなし"
     },
+    "terraformApprovalRule": "Terraformの本番変更の承認",
+    "terraformTwoFactorRule": "Terraformの2要素認証の必須化",
+    "terraformAdminRule": "Terraformのオーナーと管理者の数",
+    "terraformSso": "シングルサインオン",
+    "terraformVisible": "トークンから見えるワークスペース",
+    "terraformSetup": "トークンは読み取り専用のチームのものです。何かを変更できるトークンや、変数またはステートを読み取れるトークンは拒否されます。",
+    "terraformRefused": "組織名とチームのアクセス権を確認してから、テストを再実行してください。",
+    "terraformRequired": "本番変更の承認、2要素認証、管理者アクセスを確認するには、Terraformの組織を接続してください。",
+    "terraformWorkspaces": "本番ワークスペース",
+    "terraformProjects": "本番プロジェクト",
+    "terraformNamed": "本番として指定",
+    "terraformRole": {
+      "owner": "オーナー",
+      "administrator": "管理者",
+      "service_account": "トークンアカウント"
+    },
+    "terraformMaxAdmins": "オーナーと管理者の上限数",
+    "terraformWorkspace": "ワークスペース",
+    "terraformProject": "プロジェクト",
+    "terraformWorkspaceUnit": "ワークスペース",
+    "terraformApprovalLatest": "最新の実行での承認",
+    "terraformWorkspacesFailed": "最新の実行ではワークスペースを読み取れませんでした。",
+    "terraformNoWorkspaces": "最新の実行では本番ワークスペースが見つかりませんでした。",
+    "terraformAdmins": "オーナーと管理者",
+    "terraformAdminsLatest": "最新の実行でのオーナーと管理者",
+    "terraformPeople": "人数",
+    "terraformTokenAccounts": "トークンアカウント（対象外）",
+    "terraformTeams": "チーム",
+    "terraformAdminsFailed": "最新の実行ではチームを読み取れませんでした。",
+    "terraformNoAdmins": "最新の実行ではオーナーも管理者も表示されませんでした。",
     "kubernetesCluster": "クラスター",
     "kubernetesBindings": "cluster-adminのバインディング",
     "kubernetesPolicies": "各名前空間のNetworkPolicy",
@@ -1311,6 +1341,12 @@
       "not_read": "権限を読み取れません",
       "excluded": "除外"
     },
+    "terraform_workspace": {
+      "needs_approval": "承認を待つ",
+      "applies_automatically": "自動で適用",
+      "runs_locally": "ローカルで実行",
+      "not_reported": "報告なし"
+    },
     "sophos_central_computer": {
       "covered": "対象内",
       "unhealthy": "異常",
@@ -1410,6 +1446,14 @@
     "dopplerServiceAccounts": {
       "label": "サービスアカウントトークン(任意)",
       "purpose": "サービスアカウントと、その API トークンの有効期限と最終使用日時を一覧します。シークレットを読めないよう、アカウントにはプロジェクトへのアクセス権を与えないでください。"
+    },
+    "terraformWorkspaces": {
+      "label": "プロジェクトアクセス: Read、runsもRead",
+      "purpose": "ワークスペースとその適用設定、プロジェクトを一覧します。トークンのチームにはCustomアクセスを付与し、runsをRead、variablesとstateをNo accessにします。"
+    },
+    "terraformMember": {
+      "label": "組織のメンバー",
+      "purpose": "組織のサインインポリシーと、表示されているチームとそのメンバーを読み取ります。すべてのチームにこの権限があります。ownersチームをVisibleにしてください。"
     },
     "fleet": {
       "label": "閲覧者",

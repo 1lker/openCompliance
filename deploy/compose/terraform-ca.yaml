@@ -1,0 +1,11 @@
+# connector-overlay: an installed server adds this file when OC_CONNECTORS names it
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_TERRAFORM_CA_FILE: /run/secrets/terraform_ca
+    secrets:
+      - terraform_ca
+
+secrets:
+  terraform_ca:
+    file: "${OPEN_COMPLIANCE_TERRAFORM_CA_FILE:?Set the host path to the certificate authority of the Terraform Enterprise server}"

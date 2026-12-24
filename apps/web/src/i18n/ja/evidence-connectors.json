@@ -880,6 +880,8 @@
     "openDoppler": "Doppler を開く",
     "clerkResources": "組織の管理者とMFA",
     "dopplerResources": "ワークプレイス",
+    "openTerraform": "Terraformを開く",
+    "terraformResources": "組織",
     "openKubernetes": "Kubernetesを開く",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "クラスターへのアクセス、名前空間、Pod",
@@ -910,6 +912,7 @@
     "openOpenai": "OpenAIを開く",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "terraform": "Terraform",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1520,6 +1523,22 @@
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "認証トークン",
         "hint": "Settings > Custom Integrations から。Member を Read にした内部インテグレーション"
+      },
+      "TERRAFORM_URL": {
+        "label": "Terraformのアドレス",
+        "hint": "app.terraform.ioの場合は空欄。ヨーロッパは https://app.eu.terraform.io、または自社のTerraform Enterpriseのアドレス"
+      },
+      "TERRAFORM_ORGANIZATION": {
+        "label": "組織名",
+        "hint": "Terraformのアドレスで /app/ の後の部分。app.terraform.io/app/example なら example"
+      },
+      "TERRAFORM_TOKEN_FILE": {
+        "label": "チームAPIトークン",
+        "hint": "読み取り専用のチームのもの。runsはRead、variablesとstateはNo access"
+      },
+      "TERRAFORM_CA_FILE": {
+        "label": "プライベート認証局",
+        "hint": "PEM証明書。公的な認証局の署名がないTerraform Enterpriseサーバーの場合のみ"
       },
       "NOTION_NAME": {
         "label": "Notion ワークスペース名",

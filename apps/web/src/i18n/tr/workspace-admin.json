@@ -942,6 +942,36 @@
       "viewer": "Görüntüleyici",
       "no_access": "Erişim yok"
     },
+    "terraformApprovalRule": "Terraform'da üretim değişikliklerine onay",
+    "terraformTwoFactorRule": "Terraform'da iki adımlı doğrulama zorunluluğu",
+    "terraformAdminRule": "Terraform sahip ve yönetici sayısı",
+    "terraformSso": "Tek oturum açma",
+    "terraformVisible": "Token'ın gördüğü çalışma alanı",
+    "terraformSetup": "Token yalnızca okuyabilen bir takıma aittir. Değişiklik yapabilen ya da değişkenleri veya state'i okuyabilen bir token reddedilir.",
+    "terraformRefused": "Kuruluş adını ve takımın erişimini kontrol edin, ardından testleri yeniden çalıştırın.",
+    "terraformRequired": "Üretim onaylarını, iki adımlı doğrulamayı ve yönetici erişimini doğrulamak için bir Terraform kuruluşu bağlayın.",
+    "terraformWorkspaces": "Üretim çalışma alanları",
+    "terraformProjects": "Üretim projeleri",
+    "terraformNamed": "Üretim olarak belirtilenler",
+    "terraformRole": {
+      "owner": "Sahip",
+      "administrator": "Yönetici",
+      "service_account": "Token hesabı"
+    },
+    "terraformMaxAdmins": "En fazla sahip ve yönetici sayısı",
+    "terraformWorkspace": "Çalışma alanı",
+    "terraformProject": "Proje",
+    "terraformWorkspaceUnit": "çalışma alanı",
+    "terraformApprovalLatest": "Son çalıştırmada onay",
+    "terraformWorkspacesFailed": "Son çalıştırmada çalışma alanları okunamadı.",
+    "terraformNoWorkspaces": "Son çalıştırmada üretim çalışma alanı bulunamadı.",
+    "terraformAdmins": "Sahipler ve yöneticiler",
+    "terraformAdminsLatest": "Son çalıştırmada sahipler ve yöneticiler",
+    "terraformPeople": "Kişi",
+    "terraformTokenAccounts": "Sayılmayan token hesapları",
+    "terraformTeams": "Takımlar",
+    "terraformAdminsFailed": "Son çalıştırmada takımlar okunamadı.",
+    "terraformNoAdmins": "Son çalıştırmada görünen bir sahip veya yönetici yoktu.",
     "kubernetesCluster": "Küme",
     "kubernetesBindings": "Cluster-admin rol bağlamaları",
     "kubernetesPolicies": "Her ad alanında ağ ilkesi",
@@ -1311,6 +1341,12 @@
       "not_read": "İzinler okunamadı",
       "excluded": "Hariç tutuldu"
     },
+    "terraform_workspace": {
+      "needs_approval": "Onaya tabi",
+      "applies_automatically": "Otomatik uygulanıyor",
+      "runs_locally": "Yerelde çalışıyor",
+      "not_reported": "Bildirilmedi"
+    },
     "sophos_central_computer": {
       "covered": "Korunuyor",
       "unhealthy": "Sorunlu",
@@ -1410,6 +1446,14 @@
     "dopplerServiceAccounts": {
       "label": "Hizmet hesabı token'ı (isteğe bağlı)",
       "purpose": "Hizmet hesaplarını ve API token'larının bitiş tarihini ve son kullanımını listeler. Gizli değerleri okuyamaması için hesaba hiçbir proje erişimi vermeyin."
+    },
+    "terraformWorkspaces": {
+      "label": "Proje erişimi: Read, runs için Read",
+      "purpose": "Çalışma alanlarını uygulama ayarlarıyla birlikte ve projeleri listeler. Token'ın takımına özel erişim verin: runs için Read, variables ve state için No access."
+    },
+    "terraformMember": {
+      "label": "Kuruluş üyeliği",
+      "purpose": "Kuruluşun oturum açma politikasını ve görünür takımları üyeleriyle birlikte okur. Bu her takımda vardır; owners takımını Visible yapın."
     },
     "fleet": {
       "label": "Observer",

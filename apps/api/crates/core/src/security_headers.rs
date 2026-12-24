@@ -111,6 +111,7 @@ impl FrameOrigins {
                     | "openai"
                     | "clerk"
                     | "doppler"
+                    | "terraform"
                     | "kubernetes"
                     | "sentry"
                     | "posthog"

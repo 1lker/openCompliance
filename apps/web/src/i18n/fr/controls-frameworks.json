@@ -1756,6 +1756,7 @@
   "openaiOrganization": "Organisation OpenAI",
   "clerkInstance": "Instance Clerk",
   "dopplerWorkplace": "Workplace Doppler",
+  "terraformOrganization": "Organisation Terraform",
   "kubernetesCluster": "Cluster Kubernetes",
   "sentryOrganization": "Organisation Sentry",
   "notionWorkspace": "Espace de travail Notion",

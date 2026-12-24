@@ -16,6 +16,7 @@ import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
+  certificateSettings,
   readAgainAfterConnectorReload,
   readAgainNow,
   connectorSettingsKey,
@@ -310,7 +311,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
   const current = replacing ? {
     ...settings.data,
     fields: settings.data.fields.filter((field) => field.source === "app"
-      && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE"
+      && !certificateSettings.has(field.key)
       && (field.secret || retargeting || field.key === "OPEN_COMPLIANCE_MONGODB_ATLAS_CLIENT_ID"
         || field.key === "OPEN_COMPLIANCE_AWS_ACCESS_KEY_ID" || field.key === "OPEN_COMPLIANCE_OCI_FINGERPRINT"))
       .map((field) => replacePair ? { ...field, source: "unset" as const } : field),

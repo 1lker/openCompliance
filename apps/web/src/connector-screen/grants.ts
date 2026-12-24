@@ -8,6 +8,8 @@ const grantKeys = new Map([
   ["Clerk instance secret key", "clerk"],
   ["Doppler Audit token", "dopplerAudit"],
   ["Service account token: View Service Accounts and their API tokens", "dopplerServiceAccounts"],
+  ["Terraform project access: Read, with runs Read", "terraformWorkspaces"],
+  ["Terraform organization member", "terraformMember"],
   ["Observer", "fleet"],
   ["personio:persons:read", "personio"],
   ["read:mfa_policies", "auth0Policies"],

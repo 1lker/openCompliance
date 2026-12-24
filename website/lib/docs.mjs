@@ -35,6 +35,7 @@ const groups = {
     "connectors/sentinelone-setup", "connectors/sentry-setup", "connectors/slack-setup",
     "connectors/snowflake-setup", "connectors/snyk-setup", "connectors/sophos-central-setup",
     "connectors/supabase-setup", "connectors/tailscale-setup", "connectors/tenable-vulnerability-management-setup",
+    "connectors/terraform-setup",
     "connectors/vercel-setup", "connectors/zendesk-setup",
     "jamf-pro-setup", "kandji-setup",
     "microsoft-intune-setup", "qualys-vmdr-setup", "snowflake-setup",

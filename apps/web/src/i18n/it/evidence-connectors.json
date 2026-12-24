@@ -895,6 +895,8 @@
     "openDoppler": "Apri Doppler",
     "clerkResources": "Amministratori dell’organizzazione e MFA",
     "dopplerResources": "Workplace",
+    "openTerraform": "Apri Terraform",
+    "terraformResources": "Organizzazione",
     "openKubernetes": "Apri Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Accesso al cluster, namespace e pod",
@@ -925,6 +927,7 @@
     "openOpenai": "Apri OpenAI",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "terraform": "Terraform",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1554,6 +1557,22 @@
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Token di autenticazione",
         "hint": "Da Settings > Custom Integrations: un’integrazione interna con Member su Read"
+      },
+      "TERRAFORM_URL": {
+        "label": "Indirizzo di Terraform",
+        "hint": "Lascia vuoto per app.terraform.io; https://app.eu.terraform.io per l’Europa o l’indirizzo del tuo Terraform Enterprise"
+      },
+      "TERRAFORM_ORGANIZATION": {
+        "label": "Nome dell’organizzazione",
+        "hint": "La parte dopo /app/ nell’indirizzo di Terraform, come example in app.terraform.io/app/example"
+      },
+      "TERRAFORM_TOKEN_FILE": {
+        "label": "Token API del team",
+        "hint": "Di un team che può solo leggere: runs su Read, variables e state su No access"
+      },
+      "TERRAFORM_CA_FILE": {
+        "label": "Autorità di certificazione privata",
+        "hint": "Certificato PEM, solo per un server Terraform Enterprise non firmato da un’autorità pubblica"
       },
       "NOTION_NAME": {
         "label": "Nome del workspace Notion",

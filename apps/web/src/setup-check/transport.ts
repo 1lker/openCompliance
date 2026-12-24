@@ -45,7 +45,7 @@ const probeIds = new Set<string>([
   "oci_connection", "oci_workspace",
   "anthropic_connection", "anthropic_workspace",
   "openai_connection", "openai_workspace",
-  "clerk_connection", "clerk_workspace", "doppler_connection", "doppler_workspace",
+  "clerk_connection", "clerk_workspace", "doppler_connection", "doppler_workspace", "terraform_connection", "terraform_workspace",
   "kubernetes_connection", "kubernetes_workspace",
   "sentry_connection", "sentry_workspace",
   "posthog_connection", "posthog_workspace",

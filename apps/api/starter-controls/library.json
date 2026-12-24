@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 88,
+  "version": 89,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -2583,7 +2583,8 @@
         "ado-collection-admins-approved@1",
         "bitbucket-workspace-admins-approved@1",
         "aws-identity-center-privileged-access-approved@1",
-        "okta.super-admin-count@1"
+        "okta.super-admin-count@1",
+        "terraform.admin-count@1"
       ],
       "mappings": [
         {
@@ -2936,7 +2937,8 @@
         "doppler.service-account-tokens@1",
         "okta.users-mfa-required@1",
         "okta.password-policy@2",
-        "okta.session-limits@1"
+        "okta.session-limits@1",
+        "terraform.two-factor-required@1"
       ],
       "mappings": [
         {
@@ -3249,7 +3251,8 @@
         "gitlab-author-and-committers-cannot-approve@1",
         "gitlab-approvals-reset-on-push@1",
         "jira.change-and-access-approvals@2",
-        "linear.change-and-access-approvals@3"
+        "linear.change-and-access-approvals@3",
+        "terraform.apply-approval@1"
       ],
       "mappings": [
         {

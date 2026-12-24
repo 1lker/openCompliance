@@ -1,0 +1,637 @@
+//! Bounded GET requests to one Terraform address. Never follow redirects or response links, and
+//! never ask for state, variables, runs or plans.
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
+
+use chrono::Utc;
+use open_compliance_connectors::{http::retry_after_header, saved_settings, secret_file};
+use open_compliance_core::{
+    http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT, USER_AGENT},
+    net_guard::{ServerResolver, is_refused_address},
+};
+use reqwest::{Certificate, Client, StatusCode, header, redirect::Policy};
+use serde::{Deserialize, Serialize};
+use tokio::time::Instant;
+use url::Url;
+
+use super::{
+    CA_FILE,
+    constants::{
+        ADMIN_ACCESS, CHANGING_PERMISSIONS, HOSTED, ID_MAX, MAX_PAGES, MEDIA_TYPE, NAME_MAX,
+        ORGANIZATIONS_PATH, OWNERS_TEAM, PAGE_SIZE, SECRET_PERMISSIONS, TOKEN_MARK,
+    },
+    rules::SourceError,
+};
+use crate::connector_contract::Provider;
+
+/// A Terraform API token held in memory only for one run; never prints and is wiped on drop.
+pub struct AuthToken(String);
+
+impl fmt::Debug for AuthToken {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("AuthToken(..)")
+    }
+}
+
+impl Drop for AuthToken {
+    fn drop(&mut self) {
+        secret_file::wipe_string(&mut self.0);
+    }
+}
+
+impl AuthToken {
+    /// Trims surrounding whitespace; `None` when empty or holding whitespace, control characters
+    /// or non-ASCII bytes.
+    pub fn new(value: &str) -> Option<Self> {
+        let trimmed = value.trim();
+        if trimmed.is_empty() || !trimmed.bytes().all(|byte| byte.is_ascii_graphic()) {
+            return None;
+        }
+        Some(Self(format!("Bearer {trimmed}")))
+    }
+
+    fn secret(&self) -> &str {
+        self.0.trim_start_matches("Bearer ")
+    }
+
+    fn header_value(&self) -> Result<header::HeaderValue, SourceError> {
+        let mut value =
+            header::HeaderValue::from_str(&self.0).map_err(|_| SourceError::Authentication)?;
+        value.set_sensitive(true);
+        Ok(value)
+    }
+}
+
+/// The certificates of a PEM bundle, or `None` when it holds none.
+pub fn certificates(pem: &str) -> Option<Vec<Certificate>> {
+    Certificate::from_pem_bundle(pem.as_bytes())
+        .ok()
+        .filter(|certificates| !certificates.is_empty())
+}
+
+/// One Terraform address and the organization read there.
+pub struct Terraform {
+    origin: Url,
+    organization: String,
+    ca_file: Option<PathBuf>,
+    /// The client of a test server on this computer, which the address rule would refuse.
+    fixture: Option<Client>,
+}
+
+/// One run's connection.
+pub(super) struct Session<'a> {
+    client: Client,
+    terraform: &'a Terraform,
+    token: &'a AuthToken,
+    deadline: Instant,
+    backoff_unit: Duration,
+}
+
+/// Whether HashiCorp runs the server at `origin`, on the usual HTTPS port.
+fn hosted(origin: &Url) -> bool {
+    origin.port().is_none() && origin.host_str().is_some_and(|host| HOSTED.contains(&host))
+}
+
+fn plain_text(value: &str, max: usize) -> bool {
+    !value.is_empty()
+        && value.len() <= max
+        && !value.contains(char::is_control)
+        && !value.contains(TOKEN_MARK)
+}
+
+fn plain_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= ID_MAX
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+impl Terraform {
+    pub(super) fn new(origin: Url, organization: String, ca_file: Option<PathBuf>) -> Self {
+        Self {
+            origin,
+            organization,
+            ca_file,
+            fixture: None,
+        }
+    }
+
+    pub(super) fn ca_file(&self) -> Option<&std::path::Path> {
+        self.ca_file.as_deref()
+    }
+
+    #[cfg(feature = "test-support")]
+    pub(super) fn fixture(address: std::net::SocketAddr, organization: &str) -> Self {
+        assert!(address.ip().is_loopback());
+        Self {
+            origin: Url::parse(&format!("http://{address}")).unwrap(),
+            organization: organization.into(),
+            ca_file: None,
+            fixture: Some(
+                Client::builder()
+                    .no_proxy()
+                    .redirect(Policy::none())
+                    .timeout(REQUEST_TIMEOUT)
+                    .build()
+                    .unwrap(),
+            ),
+        }
+    }
+
+    async fn client(&self) -> Result<Client, SourceError> {
+        if let Some(client) = &self.fixture {
+            return Ok(client.clone());
+        }
+        let mut client = Client::builder()
+            .https_only(true)
+            .redirect(Policy::none())
+            .timeout(REQUEST_TIMEOUT)
+            .user_agent(USER_AGENT);
+        if !hosted(&self.origin) {
+            let host = self.origin.domain().ok_or(SourceError::AddressRefused)?;
+            client = client.dns_resolver(Arc::new(ServerResolver::new(host)));
+            if let Some(file) = &self.ca_file {
+                let roots =
+                    saved_settings::credential(Provider::Terraform, CA_FILE, file, certificates)
+                        .await
+                        .ok_or(SourceError::CertificateUnreadable)?;
+                for root in roots {
+                    client = client.add_root_certificate(root);
+                }
+            }
+        }
+        client.build().map_err(|_| SourceError::Unavailable)
+    }
+
+    pub(super) async fn session<'a>(
+        &'a self,
+        token: &'a AuthToken,
+        deadline: Instant,
+    ) -> Result<Session<'a>, SourceError> {
+        Ok(Session {
+            client: self.client().await?,
+            terraform: self,
+            token,
+            deadline,
+            backoff_unit: BACKOFF_UNIT,
+        })
+    }
+}
+
+impl Session<'_> {
+    async fn fetch_page(&self, url: Url) -> Result<Vec<u8>, SourceError> {
+        use open_compliance_core::connector_response_limit::{BodyReadError, read_response_body};
+        let deadline = self.deadline;
+        let mut rate_limited = false;
+        let mut retries = 0u32;
+        let ran_out = |rate_limited: bool| {
+            if rate_limited {
+                SourceError::RateLimited
+            } else {
+                SourceError::Unavailable
+            }
+        };
+        loop {
+            if Instant::now() >= deadline {
+                return Err(ran_out(rate_limited));
+            }
+            let request = self
+                .client
+                .get(url.clone())
+                .header(header::ACCEPT, MEDIA_TYPE)
+                .header(header::AUTHORIZATION, self.token.header_value()?);
+            let response = match tokio::time::timeout_at(deadline, request.send()).await {
+                Ok(Ok(response)) => response,
+                Ok(Err(error)) if is_refused_address(&error) => {
+                    return Err(SourceError::AddressRefused);
+                }
+                Ok(Err(_)) => return Err(SourceError::Unavailable),
+                Err(_) => return Err(ran_out(rate_limited)),
+            };
+            match response.status() {
+                StatusCode::OK => {
+                    return match read_response_body(response, Some(deadline), None).await {
+                        Ok(bytes) => Ok(bytes),
+                        Err(BodyReadError::TooLarge) => Err(SourceError::ResponseTooLarge),
+                        Err(BodyReadError::TimedOut) => Err(ran_out(rate_limited)),
+                        Err(BodyReadError::Transport) => Err(SourceError::Unavailable),
+                    };
+                }
+                StatusCode::UNAUTHORIZED => return Err(SourceError::Authentication),
+                StatusCode::FORBIDDEN => return Err(SourceError::PermissionDenied),
+                StatusCode::NOT_FOUND => return Err(SourceError::NotFound),
+                StatusCode::TOO_MANY_REQUESTS => {
+                    rate_limited = true;
+                    if retries > BACKOFF_DOUBLINGS {
+                        return Err(SourceError::RateLimited);
+                    }
+                    let wait = retry_after_header(response.headers(), Utc::now())
+                        .filter(|wait| !wait.is_zero())
+                        .unwrap_or_else(|| self.backoff_unit.saturating_mul(2u32.pow(retries)));
+                    if wait >= deadline.saturating_duration_since(Instant::now()) {
+                        return Err(SourceError::RateLimited);
+                    }
+                    tokio::time::sleep(wait).await;
+                    retries += 1;
+                }
+                _ => return Err(SourceError::Unavailable),
+            }
+        }
+    }
+
+    /// Reads `path` below the organization.
+    async fn read<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &[&str],
+        query: &[(&str, String)],
+    ) -> Result<T, SourceError> {
+        let mut url = self.terraform.origin.clone();
+        url.set_path(ORGANIZATIONS_PATH);
+        url.path_segments_mut()
+            .map_err(|()| SourceError::InvalidResponse)?
+            .push(&self.terraform.organization)
+            .extend(path);
+        for (key, value) in query {
+            url.query_pairs_mut().append_pair(key, value);
+        }
+        let bytes = self.fetch_page(url).await?;
+        let body = std::str::from_utf8(&bytes).map_err(|_| SourceError::InvalidResponse)?;
+        if body.contains(self.token.secret()) {
+            return Err(SourceError::InvalidResponse);
+        }
+        serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)
+    }
+
+    /// Reads every page of a listing. Complete only when each page names itself as the one asked
+    /// for, no record repeats and as many records came as the last page says there are.
+    async fn list<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        include: Option<&str>,
+    ) -> Result<Vec<(Resource<T>, Vec<serde_json::Value>)>, SourceError> {
+        let mut all = Vec::new();
+        let mut seen = BTreeSet::new();
+        for number in 1..=MAX_PAGES {
+            let mut query = vec![
+                ("page[number]", number.to_string()),
+                ("page[size]", PAGE_SIZE.to_string()),
+            ];
+            if let Some(include) = include {
+                query.push(("include", include.to_owned()));
+            }
+            let page: Page<T> = self.read(&[path], &query).await?;
+            if page.meta.pagination.current_page != number {
+                return Err(SourceError::PaginationGap);
+            }
+            let mut included = page.included;
+            for item in page.data {
+                if !plain_id(&item.id) {
+                    return Err(SourceError::InvalidResponse);
+                }
+                if !seen.insert(item.id.clone()) {
+                    return Err(SourceError::PaginationGap);
+                }
+                all.push((item, std::mem::take(&mut included)));
+            }
+            match page.meta.pagination.next_page {
+                None if all.len() == page.meta.pagination.total_count => return Ok(all),
+                Some(next) if next == number + 1 => {}
+                _ => return Err(SourceError::PaginationGap),
+            }
+        }
+        Err(SourceError::PaginationGap)
+    }
+
+    /// Reads the organization and refuses a token that could change it.
+    pub(super) async fn organization(&self) -> Result<Organization, SourceError> {
+        let one: One<OrganizationFields> = self.read(&[], &[]).await?;
+        let fields = one.data.attributes;
+        if !fields
+            .name
+            .eq_ignore_ascii_case(&self.terraform.organization)
+        {
+            return Err(SourceError::NotFound);
+        }
+        read_only(&fields.permissions)?;
+        Ok(Organization {
+            sign_in_policy: fields
+                .collaborator_auth_policy
+                .filter(|policy| plain_id(policy)),
+            sso: fields.saml_enabled,
+        })
+    }
+
+    /// Reads every workspace the token's team sees and refuses a token that could change one or
+    /// read its variables or state.
+    pub(super) async fn workspaces(&self) -> Result<Vec<Workspace>, SourceError> {
+        self.list::<WorkspaceFields>("workspaces", None)
+            .await?
+            .into_iter()
+            .map(|(item, _)| {
+                let fields = item.attributes;
+                read_only(&fields.permissions)?;
+                let project = item
+                    .relationships
+                    .get("project")
+                    .and_then(|project| project.pointer("/data/id"))
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|id| plain_id(id))
+                    .map(str::to_owned);
+                if !plain_text(&fields.name, NAME_MAX) {
+                    return Err(SourceError::InvalidResponse);
+                }
+                Ok(Workspace {
+                    id: item.id,
+                    name: fields.name,
+                    project,
+                    execution: fields.execution_mode.filter(|mode| plain_id(mode)),
+                    auto_apply: fields.auto_apply,
+                    auto_apply_run_trigger: fields.auto_apply_run_trigger,
+                })
+            })
+            .collect()
+    }
+
+    /// Reads the name of every project the token's team sees, by ID.
+    pub(super) async fn projects(&self) -> Result<BTreeMap<String, String>, SourceError> {
+        self.list::<ProjectFields>("projects", None)
+            .await?
+            .into_iter()
+            .map(|(item, _)| {
+                read_only(&item.attributes.permissions)?;
+                let name = item.attributes.name;
+                if !plain_text(&name, NAME_MAX) {
+                    return Err(SourceError::InvalidResponse);
+                }
+                Ok((item.id, name))
+            })
+            .collect()
+    }
+
+    /// Reads the visible teams and keeps the owners and those with [`ADMIN_ACCESS`], with their
+    /// members.
+    pub(super) async fn admin_teams(&self) -> Result<Vec<AdminTeam>, SourceError> {
+        let mut users = BTreeMap::new();
+        let mut listed = Vec::new();
+        for (item, included) in self.list::<TeamFields>("teams", Some("users")).await? {
+            for user in included {
+                let user: Resource<UserFields> =
+                    serde_json::from_value(user).map_err(|_| SourceError::InvalidResponse)?;
+                users.insert(user.id, user.attributes);
+            }
+            listed.push(item);
+        }
+        let mut teams = Vec::new();
+        for item in listed {
+            let fields = item.attributes;
+            let owners = fields.name == OWNERS_TEAM;
+            let access = match &fields.organization_access {
+                Some(access) => ADMIN_ACCESS
+                    .into_iter()
+                    .filter(|key| {
+                        access.get(*key).and_then(serde_json::Value::as_bool) == Some(true)
+                    })
+                    .map(str::to_owned)
+                    .collect(),
+                None if owners => Vec::new(),
+                None => return Err(SourceError::InvalidResponse),
+            };
+            if !owners && access.is_empty() {
+                continue;
+            }
+            if !plain_text(&fields.name, NAME_MAX) {
+                return Err(SourceError::InvalidResponse);
+            }
+            let members: Vec<Reference> = item
+                .relationships
+                .get("users")
+                .and_then(|related| related.get("data"))
+                .and_then(|data| serde_json::from_value(data.clone()).ok())
+                .ok_or(SourceError::InvalidResponse)?;
+            if members.len() < fields.users_count {
+                return Err(SourceError::PaginationGap);
+            }
+            let members = members
+                .into_iter()
+                .map(|member| {
+                    let user = users.get(&member.id).ok_or(SourceError::InvalidResponse)?;
+                    if !plain_id(&member.id) {
+                        return Err(SourceError::InvalidResponse);
+                    }
+                    Ok(Person {
+                        name: user
+                            .username
+                            .clone()
+                            .filter(|name| plain_text(name, NAME_MAX)),
+                        service_account: user.is_service_account,
+                        id: member.id,
+                    })
+                })
+                .collect::<Result<_, _>>()?;
+            teams.push(AdminTeam {
+                name: fields.name,
+                owners,
+                members,
+            });
+        }
+        Ok(teams)
+    }
+}
+
+/// Refuses rights that change something or show what may hold secrets. Rights the connector does
+/// not know are left alone, so a new right of the provider does not stop a read-only token.
+fn read_only(permissions: &BTreeMap<String, serde_json::Value>) -> Result<(), SourceError> {
+    let holds = |names: &[&str]| {
+        names
+            .iter()
+            .any(|name| permissions.get(*name).and_then(serde_json::Value::as_bool) == Some(true))
+    };
+    if holds(&CHANGING_PERMISSIONS) {
+        Err(SourceError::TokenCanChange)
+    } else if holds(&SECRET_PERMISSIONS) {
+        Err(SourceError::TokenReadsSecrets)
+    } else {
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+struct One<T> {
+    data: Resource<T>,
+}
+
+#[derive(Deserialize)]
+struct Page<T> {
+    data: Vec<Resource<T>>,
+    #[serde(default)]
+    included: Vec<serde_json::Value>,
+    meta: Meta,
+}
+
+#[derive(Deserialize)]
+struct Meta {
+    pagination: Pagination,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct Pagination {
+    current_page: usize,
+    next_page: Option<usize>,
+    total_count: usize,
+}
+
+#[derive(Deserialize)]
+struct Resource<T> {
+    id: String,
+    attributes: T,
+    #[serde(default)]
+    relationships: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct Reference {
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct OrganizationFields {
+    name: String,
+    #[serde(default)]
+    collaborator_auth_policy: Option<String>,
+    #[serde(default)]
+    saml_enabled: Option<bool>,
+    permissions: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct WorkspaceFields {
+    name: String,
+    #[serde(default)]
+    execution_mode: Option<String>,
+    #[serde(default)]
+    auto_apply: Option<bool>,
+    #[serde(default)]
+    auto_apply_run_trigger: Option<bool>,
+    permissions: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct ProjectFields {
+    name: String,
+    #[serde(default)]
+    permissions: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct TeamFields {
+    name: String,
+    users_count: usize,
+    #[serde(default)]
+    organization_access: Option<BTreeMap<String, serde_json::Value>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct UserFields {
+    #[serde(default)]
+    username: Option<String>,
+    #[serde(default)]
+    is_service_account: bool,
+}
+
+/// The organization's sign-in settings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Organization {
+    /// `two_factor_mandatory` or `password`; `None` when Terraform did not say.
+    pub sign_in_policy: Option<String>,
+    /// Whether SAML single sign-on is on.
+    pub sso: Option<bool>,
+}
+
+/// One workspace and the settings that decide whether an apply waits for a person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Workspace {
+    pub id: String,
+    pub name: String,
+    /// The ID of its project.
+    pub project: Option<String>,
+    /// `remote`, `agent` or `local`.
+    pub execution: Option<String>,
+    pub auto_apply: Option<bool>,
+    pub auto_apply_run_trigger: Option<bool>,
+}
+
+/// A team that administers the whole organization.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminTeam {
+    pub name: String,
+    pub owners: bool,
+    pub members: Vec<Person>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    pub id: String,
+    pub name: Option<String>,
+    /// The account behind a team's API token, not a person.
+    pub service_account: bool,
+}
+
+/// Everything one run read. A part that could not be read is an error, never an empty list.
+#[derive(Serialize, Deserialize)]
+pub struct Data {
+    pub organization: Result<Organization, SourceError>,
+    pub workspaces: Result<Vec<Workspace>, SourceError>,
+    pub projects: Result<BTreeMap<String, String>, SourceError>,
+    pub teams: Result<Vec<AdminTeam>, SourceError>,
+}
+
+impl Data {
+    /// Nothing was read, for one reason.
+    pub fn unread(error: SourceError) -> Self {
+        Self {
+            organization: Err(error),
+            workspaces: Err(error),
+            projects: Err(error),
+            teams: Err(error),
+        }
+    }
+}
+
+/// Reads the organization with `token`. A token that is refused, or may do more than read
+/// settings, reads nothing further, and what it read before is dropped.
+pub(super) async fn collect(terraform: &Terraform, token: &AuthToken, deadline: Instant) -> Data {
+    let session = match terraform.session(token, deadline).await {
+        Ok(session) => session,
+        Err(error) => return Data::unread(error),
+    };
+    let organization = session.organization().await;
+    if let Err(error) = organization {
+        return Data::unread(error);
+    }
+    let workspaces = session.workspaces().await;
+    if let Err(error @ (SourceError::TokenCanChange | SourceError::TokenReadsSecrets)) = workspaces
+    {
+        return Data::unread(error);
+    }
+    let projects = session.projects().await;
+    if let Err(error @ (SourceError::TokenCanChange | SourceError::TokenReadsSecrets)) = projects {
+        return Data::unread(error);
+    }
+    Data {
+        organization,
+        workspaces,
+        projects,
+        teams: session.admin_teams().await,
+    }
+}

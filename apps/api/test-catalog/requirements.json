@@ -21988,6 +21988,159 @@
       ]
     },
     {
+      "rule": "terraform.apply-approval",
+      "source": {
+        "file": "docs/connectors/terraform-setup.md#terraform-setup",
+        "test": "terraform-apply-approval"
+      },
+      "review": "Evidences that a person must confirm every infrastructure change to the workspaces the operator named as production, because Terraform's own auto-apply settings are off there. It does not show that the person confirming is someone other than the author, so it is not mapped to separation of duties (ISO 27001 A.5.3, NIS2 CIR-1.2.5).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "terraform.two-factor-required",
+      "source": {
+        "file": "docs/connectors/terraform-setup.md#terraform-setup",
+        "test": "terraform-two-factor-required"
+      },
+      "review": "Evidences that the organization's sign-in policy (collaborator-auth-policy) requires two-factor authentication from every member. Single sign-on and HCP Europe leave the second factor to another system, so the test reports missing evidence there instead of a pass.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.312(d)"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "terraform.admin-count",
+      "source": {
+        "file": "docs/connectors/terraform-setup.md#terraform-setup",
+        "test": "terraform-admin-count"
+      },
+      "review": "Checks the number of people who own or administer the Terraform organization against the operator's maximum.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.3.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "slack.admins-2fa-or-sso",
       "source": {
         "file": "tests-slack.json",

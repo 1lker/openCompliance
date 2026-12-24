@@ -117,6 +117,20 @@ fn writers() -> [Writer; 282] {
             event: Some("doppler_schedule_configured"),
         },
         Writer {
+            name: "run Terraform checks",
+            method: Method::POST,
+            path: "/api/connectors/terraform/runs",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
+            event: Some("terraform_collected"),
+        },
+        Writer {
+            name: "schedule Terraform checks",
+            method: Method::POST,
+            path: "/api/connectors/terraform/schedule",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"enabled":true,"intervalHours":24}),
+            event: Some("terraform_schedule_configured"),
+        },
+        Writer {
             name: "kubernetes/runs",
             method: Method::POST,
             path: "/api/connectors/kubernetes/runs",

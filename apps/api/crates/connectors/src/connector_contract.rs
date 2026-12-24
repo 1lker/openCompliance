@@ -95,6 +95,7 @@ pub enum Provider {
     Openai,
     Clerk,
     Doppler,
+    Terraform,
     Kubernetes,
     Sentry,
     Posthog,
@@ -148,6 +149,7 @@ impl Provider {
                 | Self::Openai
                 | Self::Clerk
                 | Self::Doppler
+                | Self::Terraform
                 | Self::Kubernetes
                 | Self::Sentry
                 | Self::Posthog
@@ -209,6 +211,7 @@ impl Provider {
             Self::Openai => "openai",
             Self::Clerk => "clerk",
             Self::Doppler => "doppler",
+            Self::Terraform => "terraform",
             Self::Kubernetes => "kubernetes",
             Self::Sentry => "sentry",
             Self::Posthog => "posthog",

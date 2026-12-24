@@ -1,0 +1,45 @@
+# Terraform setup
+
+This connector reads one organization of HCP Terraform (formerly Terraform Cloud) or Terraform Enterprise. It shows whether production changes wait for a person before Terraform applies them, whether everyone needs two-factor sign-in, and who owns or administers the organization. Open Compliance sends only GET requests and follows no redirects. It never reads state, variables, runs or plan output, because they can hold secrets, and it refuses a token that could.
+
+You need a plan with team management: HCP Terraform Essentials, Standard or Premium, or Terraform Enterprise. The free plan has only the **owners** team, whose token can change everything, so it cannot be connected.
+
+## Connect Terraform step by step
+
+1. Sign in as an organization owner. Under **Settings** > **Teams**, create a team such as `open-compliance`. Give it no organization access and add no people.
+2. Open each project whose workspaces you want to check, choose **Settings** > **Team access** > **Add team and permissions**, and pick the team. Choose **Custom** permissions: project access **Read**, runs **Read**, variables **No access**, state **No access**, and nothing else. The ready-made **Read** permission also shows state and variables, so Open Compliance refuses it.
+3. Still under **Settings** > **Teams**, open the **owners** team and set its visibility to **Visible**. Do the same for other teams with organization access. Without this the token cannot see who administers the organization.
+4. Under **Settings** > **API tokens** > **Team Tokens**, create a token for the team and copy it. Choose an expiration you can keep track of.
+5. In Open Compliance, open **Connectors** > **Terraform** > **Connect Terraform** as an administrator. Leave **Terraform address** empty for `app.terraform.io`, or enter `https://app.eu.terraform.io` or your Terraform Enterprise address. Enter the organization name and the token, and choose **Save and connect**.
+6. In **Tests** > **Settings**, name your production workspaces or projects under **Terraform production applies need approval**, and set **Maximum owners and admins** under **Terraform owners and admins within the limit**.
+7. Choose **Run now**. Turn on a schedule if you want repeat runs.
+
+If your Terraform Enterprise certificate comes from a private authority, add that authority's PEM certificate as **Private certificate authority**.
+
+## Terraform settings
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_TERRAFORM_WORKSPACE` | Private workspace ID, excluding `demo` |
+| `OPEN_COMPLIANCE_TERRAFORM_URL` | Optional. The `https://` address of HCP Terraform Europe or Terraform Enterprise, with a DNS name and no path. Unset reads `https://app.terraform.io` |
+| `OPEN_COMPLIANCE_TERRAFORM_ORGANIZATION` | Organization name, as in the address of its Terraform pages |
+| `OPEN_COMPLIANCE_TERRAFORM_TOKEN_FILE` | Path to a regular file containing the team token, at most 64 KiB |
+| `OPEN_COMPLIANCE_TERRAFORM_CA_FILE` | Optional. Path to a regular file with the PEM certificate of a private authority, at most 64 KiB |
+
+With Docker Compose, include `deploy/compose/terraform.yaml` to mount the token at `/run/secrets/terraform_token`, and `deploy/compose/terraform-ca.yaml` as well for a private certificate authority. The server reads both files on each run.
+
+## Terraform Enterprise on your own network
+
+The address must use HTTPS and a DNS name. Private network addresses work, so the server can stay on your internal network as long as Open Compliance can reach it. An address that leads to Open Compliance's own server, a link-local address or a cloud metadata service is refused, also when a DNS name points there. The address is checked at every connection, and certificates are always verified. A saved token goes only to the address it was entered for. To change the address, the organization or the certificate, choose **Remove connection** and connect again with the token; earlier results stay. **Change credentials** replaces the token alone.
+
+## What the checks read
+
+**Terraform production applies need approval** (`terraform.apply-approval@1`) lists the [workspaces](https://developer.hashicorp.com/terraform/cloud-docs/api-docs/workspaces) and [projects](https://developer.hashicorp.com/terraform/cloud-docs/api-docs/projects) the token can see. You say which are production, by workspace name (`*` stands for any text, such as `*-prod`) or by project. A production workspace fails when it applies plans, or runs started by a run trigger, automatically. The result stays undecided when a name matches nothing the token sees, or when a workspace uses local execution, because its applies then happen on people's own computers. The connector does not see a workspace its team has no access to, so name production workspaces in full where you can.
+
+The test reads settings, not runs, because a run can carry variables. Two things follow. Someone who may apply can still confirm on the command line with `-auto-approve`, and the test does not see it. It also does not show whether the person who confirmed is someone other than the author.
+
+**Terraform two-factor sign-in required** (`terraform.two-factor-required@1`) reads the sign-in policy of the [organization](https://developer.hashicorp.com/terraform/cloud-docs/api-docs/organizations). It passes when two-factor authentication is required. With single sign-on, or in HCP Europe, another system holds the second factor, so the test reports missing evidence unless Terraform itself also requires it. Check it in your identity provider or in HashiCorp Cloud Platform.
+
+**Terraform owners and admins within the limit** (`terraform.admin-count@1`) lists the [teams](https://developer.hashicorp.com/terraform/cloud-docs/api-docs/teams) the token can see with their members. It counts each person once who is in the owners team or in a team that may manage all workspaces, all projects, membership, teams or organization access. Accounts behind team tokens are shown but not counted. A **Secret** team is invisible to the connector and is not counted.
+
+Receipts keep workspace and project names, their apply settings, and the user names and teams of owners and admins for offline replay.

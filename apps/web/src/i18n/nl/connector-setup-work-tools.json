@@ -102,6 +102,14 @@
     "serviceAccount": "Optioneel, voor de tokentest (Team- of Enterprise-abonnement): maak onder Team → Service Accounts een account, geef het een inline rol met alleen View Service Accounts en View Service Account API Tokens en geen projecttoegang, en voeg daarna een API-token toe. Het begint met dp.sa.",
     "connect": "Kies „Verbinding maken met Doppler”, voer de workplace-ID en het audittoken in (en het serviceaccounttoken als je dat hebt gemaakt), sla op en voer de tests uit."
   },
+  "terraform": {
+    "plan": "Meld je bij Terraform aan als eigenaar van de organisatie. Je hebt HCP Terraform Essentials, Standard of Premium nodig, of Terraform Enterprise: het gratis abonnement heeft alleen het team owners, waarvan het token alles kan wijzigen.",
+    "team": "Open Settings > Teams en maak een team zoals open-compliance, zonder organisatietoegang en zonder personen.",
+    "project": "Open in elk project dat je wilt controleren Settings > Team access > Add team and permissions en kies Custom: project access op Read, runs op Read, variables op No access, state op No access en verder niets.",
+    "owners": "Zet onder Settings > Teams het team owners en elk team met organisatietoegang op Visible, zodat het token ziet wie de organisatie beheert.",
+    "token": "Maak onder Settings > API tokens > Team Tokens een token voor het nieuwe team en kopieer het.",
+    "connect": "Kies „Verbinding maken met Terraform”, laat het adres leeg voor app.terraform.io, voer de organisatienaam en het token in en sla op. Noem daarna je productieworkspaces of -projecten in de instellingen van de goedkeuringstest."
+  },
   "kubernetes": {
     "role": "Vraag een clusterbeheerder om een apart ServiceAccount te maken in een namespace die jij beheert.",
     "create": "Maak een ClusterRole die alleen list toestaat op namespaces, pods, NetworkPolicies en ClusterRoleBindings.",

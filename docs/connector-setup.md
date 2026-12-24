@@ -405,6 +405,10 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ## [Sentry setup](connectors/sentry-setup.md)
 
+## [Terraform setup](connectors/terraform-setup.md)
+
+### [Connect Terraform step by step](connectors/terraform-setup.md#connect-terraform-step-by-step)
+
 ## [Notion setup](connectors/notion-setup.md)
 
 ### [Connect Notion step by step](connectors/notion-setup.md#connect-notion-step-by-step)

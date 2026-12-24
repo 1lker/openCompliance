@@ -532,6 +532,33 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Terraform,
+        "Terraform",
+        "OPEN_COMPLIANCE_TERRAFORM_WORKSPACE",
+        [
+            optional(
+                "OPEN_COMPLIANCE_TERRAFORM_URL",
+                "Terraform address",
+                "Leave empty for app.terraform.io; https://app.eu.terraform.io for Europe, or your own Terraform Enterprise address"
+            ),
+            text(
+                "OPEN_COMPLIANCE_TERRAFORM_ORGANIZATION",
+                "Organization name",
+                "The part after /app/ in your Terraform address, such as example in app.terraform.io/app/example"
+            ),
+            secret(
+                "OPEN_COMPLIANCE_TERRAFORM_TOKEN_FILE",
+                "Team API token",
+                "From a team that can only read: runs Read, variables and state No access"
+            ),
+            optional_secret(
+                "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
+                "Private certificate authority",
+                "PEM certificate, only for a Terraform Enterprise server that a public authority did not sign"
+            ),
+        ]
+    ),
+    connection!(
         Posthog,
         "PostHog",
         "OPEN_COMPLIANCE_POSTHOG_WORKSPACE",

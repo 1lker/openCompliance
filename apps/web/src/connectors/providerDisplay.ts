@@ -394,6 +394,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "identity",
     get setup() { return connectorSetup("doppler", connectorText("connectors.openDoppler"), "doppler-setup"); },
   },
+  terraform: {
+    get label() { return connectorText("connectors.terraform"); },
+    get resources() { return connectorText("connectors.terraformResources"); },
+    category: "cloud",
+    get setup() { return connectorSetup("terraform", connectorText("connectors.openTerraform"), "terraform-setup"); },
+  },
   kubernetes: {
     get label() { return connectorText("connectors.kubernetes"); },
     get resources() { return connectorText("connectors.kubernetesResources"); },

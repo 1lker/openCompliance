@@ -1474,6 +1474,7 @@ const KNOWN_FILES: [&str; 65] = [
     "crates/openai/src/openai.rs",
     "crates/clerk/src/clerk.rs",
     "crates/doppler/src/doppler.rs",
+    "crates/terraform/src/terraform.rs",
     "crates/kubernetes/src/kubernetes.rs",
     "crates/sentry/src/sentry.rs",
     "crates/posthog/src/posthog.rs",

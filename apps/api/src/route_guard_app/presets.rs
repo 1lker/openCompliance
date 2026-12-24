@@ -455,10 +455,13 @@ async fn a_control_owner_changes_their_own_controls_reads_the_others_and_manages
         (Method::POST, "/api/connectors/openai/schedule"),
         (Method::GET, "/api/connectors/clerk"),
         (Method::GET, "/api/connectors/doppler"),
+        (Method::GET, "/api/connectors/terraform"),
         (Method::POST, "/api/connectors/clerk/runs"),
         (Method::POST, "/api/connectors/doppler/runs"),
+        (Method::POST, "/api/connectors/terraform/runs"),
         (Method::POST, "/api/connectors/clerk/schedule"),
         (Method::POST, "/api/connectors/doppler/schedule"),
+        (Method::POST, "/api/connectors/terraform/schedule"),
         (Method::GET, "/api/connectors/kubernetes"),
         (Method::POST, "/api/connectors/kubernetes/runs"),
         (Method::POST, "/api/connectors/kubernetes/schedule"),
@@ -1081,6 +1084,7 @@ const ANTHROPIC: &str = "/api/connectors/anthropic";
 const OPENAI: &str = "/api/connectors/openai";
 const CLERK: &str = "/api/connectors/clerk";
 const DOPPLER: &str = "/api/connectors/doppler";
+const TERRAFORM: &str = "/api/connectors/terraform";
 const KUBERNETES: &str = "/api/connectors/kubernetes";
 const SENTRY: &str = "/api/connectors/sentry";
 const POSTHOG: &str = "/api/connectors/posthog";
@@ -1321,6 +1325,10 @@ const PINNED_ANSWERS: [(Preset, &str, &str, Pinned); 231] = [
     (Preset::Administrator, "GET", DOPPLER, Pinned::Admitted),
     (Preset::ComplianceManager, "GET", DOPPLER, Pinned::Refused),
     (Preset::Contributor, "GET", DOPPLER, Pinned::Refused),
+    // And Terraform.
+    (Preset::Administrator, "GET", TERRAFORM, Pinned::Admitted),
+    (Preset::ComplianceManager, "GET", TERRAFORM, Pinned::Refused),
+    (Preset::Contributor, "GET", TERRAFORM, Pinned::Refused),
     // And Kubernetes.
     (Preset::Administrator, "GET", KUBERNETES, Pinned::Admitted),
     (

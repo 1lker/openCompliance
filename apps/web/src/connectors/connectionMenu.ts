@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import { connectorSettingsQueryOptions } from "./connectorSettings";
+import { certificateSettings, connectorSettingsQueryOptions } from "./connectorSettings";
 import type { ConnectorProvider } from "./transport";
 import { connectorText } from "./connectorText";
 import type { MoreMenuProps } from "@astryxdesign/core/MoreMenu";
@@ -18,7 +18,7 @@ export const connectionHeaderLinks: MoreMenuProps["items"] = [
 const verifiedProviders = new Set<ConnectorProvider>([
   "anthropic", "openai", "onepassword", "kandji", "personio", "tailscale", "sentinelone", "fleet",
   "okta", "jamf_pro", "crowdstrike_falcon", "sophos_central", "snowflake", "jira", "linear", "bamboohr",
-  "azure", "entra", "google_cloud", "intune", "microsoft_defender_endpoint", "clerk", "doppler",
+  "azure", "entra", "google_cloud", "intune", "microsoft_defender_endpoint", "clerk", "doppler", "terraform",
   "aws", "oci", "kubernetes", "snyk", "posthog",
   "digitalocean", "jumpcloud", "render", "mongodb_atlas", "azure_devops", "bitbucket", "gitlab",
   "cloudflare", "vercel", "supabase", "netlify", "auth0", "sentry", "zendesk", "confluence",
@@ -46,7 +46,7 @@ export function useCredentialChange(access: WorkspaceAccess, provider: Connector
   const canChange = enabled && settings.isSuccess && (!needsIdentity || (settings.data.verifiedAccount
     && settings.data.fields.every((field) => !field.secret || field.source !== "environment")))
     && settings.data.canSaveSecrets && !settings.data.turnedOff
-    && settings.data.fields.some((field) => field.secret && field.key !== "OPEN_COMPLIANCE_KUBERNETES_CA_FILE" && field.source === "app");
+    && settings.data.fields.some((field) => field.secret && !certificateSettings.has(field.key) && field.source === "app");
   const items: MoreMenuProps["items"] = canChange ? [
     {
       label: connectorText(retargetableProviders.has(provider) ? "connectors.editConnection" : "connectors.changeCredentials"),

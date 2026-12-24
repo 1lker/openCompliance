@@ -38,6 +38,7 @@ export const INVENTORY_PROVIDERS = [
   "openai",
   "clerk",
   "doppler",
+  "terraform",
   "kubernetes",
   "sentry",
   "posthog",

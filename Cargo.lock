@@ -3693,6 +3693,7 @@ dependencies = [
  "open-compliance-supabase",
  "open-compliance-tailscale",
  "open-compliance-tenable-vm",
+ "open-compliance-terraform",
  "open-compliance-vercel",
  "open-compliance-views",
  "open-compliance-zendesk",
@@ -4049,6 +4050,7 @@ dependencies = [
  "open-compliance-supabase",
  "open-compliance-tailscale",
  "open-compliance-tenable-vm",
+ "open-compliance-terraform",
  "open-compliance-vercel",
  "open-compliance-zendesk",
  "pdf-writer",
@@ -5068,6 +5070,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-compliance-terraform"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "open-compliance-vercel"
 version = "0.1.0"
 dependencies = [
@@ -5153,6 +5173,7 @@ dependencies = [
  "open-compliance-supabase",
  "open-compliance-tailscale",
  "open-compliance-tenable-vm",
+ "open-compliance-terraform",
  "open-compliance-vercel",
  "open-compliance-zendesk",
  "reqwest",

@@ -296,6 +296,7 @@
     "openai": "Log in om OpenAI te bekijken",
     "clerk": "Log in om Clerk te bekijken",
     "doppler": "Meld je aan om Doppler te bekijken",
+    "terraform": "Meld je aan om Terraform te bekijken",
     "kubernetes": "Log in om Kubernetes te bekijken",
     "sentry": "Log in om Sentry te bekijken",
     "posthog": "Log in om PostHog te bekijken",

@@ -133,6 +133,7 @@ pub(super) async fn verify(
         Provider::MicrosoftDefenderEndpoint => configs.microsoft_defender_endpoint.is_some(),
         Provider::Clerk => configs.clerk.is_some(),
         Provider::Doppler => configs.doppler.is_some(),
+        Provider::Terraform => configs.terraform.is_some(),
         Provider::Posthog => configs.posthog.is_some(),
         Provider::Aws => configs.aws.is_some(),
         Provider::Oci => configs.oci.is_some(),
@@ -304,7 +305,7 @@ pub(super) async fn verify(
     };
     // Keep the active authentication method. Do not silently switch between
     // an OAuth application and a personal token or add a second credential.
-    if key == "OPEN_COMPLIANCE_KUBERNETES_CA_FILE"
+    if saved_settings::PUBLIC_CERTIFICATES.contains(&key.as_str())
         || !connection.field(key).is_some_and(|field| field.secret)
         || !fence.settings.iter().any(|(name, _)| name == key)
     {
@@ -337,6 +338,7 @@ pub(super) async fn verify(
                 .ok_or_else(changed)?;
             Box::pin(config.accepts_replacement(key, value.trim())).await
         }
+        Provider::Terraform => verify!(terraform),
         Provider::Azure => verify_file!(crate::azure::routes::configured_for(
             configs.azure.clone(),
             workspace

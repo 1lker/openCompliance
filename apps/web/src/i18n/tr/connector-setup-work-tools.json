@@ -102,6 +102,14 @@
     "serviceAccount": "İsteğe bağlı, token testi için (Team veya Enterprise planı): Team → Service Accounts altında bir hesap oluşturun, ona yalnızca View Service Accounts ve View Service Account API Tokens izinlerini içeren bir satır içi rol verin ve proje erişimi vermeyin, ardından bir API token'ı ekleyin. dp.sa. ile başlar.",
     "connect": "“Doppler bağlantısını kur”u seçin, workplace kimliğini ve Audit token'ını (oluşturduysanız hizmet hesabı token'ını da) girin, ardından kaydedip testleri çalıştırın."
   },
+  "terraform": {
+    "plan": "Terraform'da kuruluş sahibi olarak oturum açın. HCP Terraform Essentials, Standard veya Premium ya da Terraform Enterprise gerekir: ücretsiz planda yalnızca owners takımı vardır ve onun token'ı her şeyi değiştirebilir.",
+    "team": "Settings > Teams bölümünü açın ve open-compliance gibi bir takım oluşturun. Kuruluş erişimi vermeyin ve takıma kimseyi eklemeyin.",
+    "project": "Doğrulanacak her projede Settings > Team access > Add team and permissions bölümünü açın ve Custom'ı seçin: project access için Read, runs için Read, variables için No access, state için No access. Başka izin vermeyin.",
+    "owners": "Settings > Teams altında owners takımını ve kuruluş erişimi olan her takımı Visible yapın. Böylece token kuruluşu kimlerin yönettiğini görebilir.",
+    "token": "Settings > API tokens > Team Tokens altında yeni takım için bir token oluşturup kopyalayın.",
+    "connect": "“Terraform bağlantısını kur”u seçin, app.terraform.io için adresi boş bırakın, kuruluş adını ve token'ı girip kaydedin. Ardından onay testinin ayarlarında üretim çalışma alanlarınızı veya projelerinizi belirtin."
+  },
   "kubernetes": {
     "role": "Küme yöneticisinden yönettiğiniz bir ad alanında bu bağlantıya özel bir ServiceAccount oluşturmasını isteyin.",
     "create": "Yalnızca ad alanları, podlar, NetworkPolicy ve ClusterRoleBinding nesneleri için list izni veren bir ClusterRole oluşturun.",
