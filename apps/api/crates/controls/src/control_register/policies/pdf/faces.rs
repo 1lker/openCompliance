@@ -364,8 +364,11 @@ impl Font {
         let plan = program.plans[usize::from(is_right_to_left)]
             .get_or_init(|| ShapePlan::new(&program.data, direction, Some(script), None, &[]));
         let options = ShapeOptions::new().plan(Some(plan));
-        if shape(&ShaperFont::new(&program.data), &mut buffer, options).is_err() {
-            // Only a plan that does not match the buffer fails: print marks and report the text.
+        if shape(&ShaperFont::new(&program.data), &mut buffer, options).is_err()
+            || !buffer.allocation_successful()
+        {
+            // The plan does not match the buffer, or the text needs more work than the layout
+            // allows, which leaves it half laid out: print marks and report its characters.
             self.draw_plain(text, out);
             return;
         }
