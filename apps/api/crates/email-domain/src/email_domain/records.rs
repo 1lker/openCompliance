@@ -68,26 +68,38 @@ pub struct Spf {
     pub(crate) redirect: Option<String>,
 }
 
-/// Whether a text record is an SPF record: it begins `v=spf1` as a whole word.
+/// The version section every SPF record starts with.
+const SPF_VERSION: &str = "v=spf1";
+
+/// Whether a text record is an SPF record: it begins with exactly `v=spf1`, then a space or the
+/// end (RFC 7208 section 4.5). Receivers discard any other, also one with a space in front.
 pub fn is_spf(text: &str) -> bool {
-    let text = text.trim_start();
-    text.len() >= 6
-        && text.is_char_boundary(6)
-        && text[..6].eq_ignore_ascii_case("v=spf1")
-        && text[6..].chars().next().is_none_or(char::is_whitespace)
+    text.get(..SPF_VERSION.len())
+        .is_some_and(|version| version.eq_ignore_ascii_case(SPF_VERSION))
+        && matches!(text.as_bytes().get(SPF_VERSION.len()), None | Some(b' '))
 }
 
+/// A domain an SPF term names, without the dot that may end it.
+fn spf_target(name: &str) -> String {
+    name.strip_suffix('.').unwrap_or(name).to_ascii_lowercase()
+}
+
+/// Reads an SPF record's terms. Mechanisms after `all` are left out: receivers ignore them
+/// (RFC 7208 section 5.1).
 pub fn parse_spf(text: &str) -> Spf {
     let mut spf = Spf {
         mechanisms: Vec::new(),
         redirect: None,
     };
-    for term in text.trim_start()[6..].split_whitespace() {
+    for term in text[SPF_VERSION.len()..].split_whitespace() {
         let name_end = term.find([':', '/', '=']).unwrap_or(term.len());
         if term[name_end..].starts_with('=') {
             if term[..name_end].eq_ignore_ascii_case("redirect") {
-                spf.redirect = Some(term[name_end + 1..].to_ascii_lowercase());
+                spf.redirect = Some(spf_target(&term[name_end + 1..]));
             }
+            continue;
+        }
+        if spf.all().is_some() {
             continue;
         }
         let (qualifier, rest) = match term.as_bytes().first() {
@@ -101,9 +113,7 @@ pub fn parse_spf(text: &str) -> Spf {
         spf.mechanisms.push(Mechanism {
             qualifier,
             name: rest[..name_end].to_ascii_lowercase(),
-            argument: rest[name_end..]
-                .strip_prefix(':')
-                .map(str::to_ascii_lowercase),
+            argument: rest[name_end..].strip_prefix(':').map(spf_target),
         });
     }
     spf

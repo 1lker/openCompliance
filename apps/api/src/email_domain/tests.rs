@@ -194,6 +194,58 @@ async fn a_parked_domain_must_refuse_all_mail() {
         ("_dmarc.example.com", &["v=DMARC1; p=none"]),
     ]);
     assert_outcome(parked(), &weak, &[(Rule::ParkedDomain, Outcome::Failed)]).await;
+    for unenforced in ["v=DMARC1; p=reject; t=y", "v=DMARC1; p=reject; pct=50"] {
+        let resolver = Recorded::new(&[
+            ("example.com", &["v=spf1 -all"]),
+            ("_dmarc.example.com", &[unenforced]),
+        ]);
+        assert_outcome(
+            parked(),
+            &resolver,
+            &[(Rule::ParkedDomain, Outcome::Failed)],
+        )
+        .await;
+    }
+    // Without sp, a weaker p applies to subdomains too.
+    let inherited = recorded_with(&[("_dmarc.example.com", Some("v=DMARC1; p=none"))]);
+    assert_outcome(
+        sending(),
+        &inherited,
+        &[(Rule::DmarcSubdomainPolicy, Outcome::Failed)],
+    )
+    .await;
+    // Reports may go to a sibling domain of the same organisation, and only there, unasked.
+    for (address, outcome) in [
+        ("reports.example.com", Outcome::Passed),
+        ("reports.example.net", Outcome::Failed),
+    ] {
+        let policy = format!("v=DMARC1; p=reject; rua=mailto:dmarc@{address}");
+        let mut resolver = recorded_with(&[("_dmarc.mail.example.com", Some(&policy))]);
+        resolver.answers.insert(
+            "mail.example.com".to_owned(),
+            Ok(Answer {
+                // Receivers ignore what follows all, and a name may end in a dot.
+                texts: vec![
+                    "v=spf1 include:_spf.google.com. -all include:gone.example.com".to_owned(),
+                ],
+                alias: None,
+                nonexistent: false,
+            }),
+        );
+        let domain = Domain {
+            name: "mail.example.com".to_owned(),
+            ..sending()
+        };
+        assert_outcome(
+            domain,
+            &resolver,
+            &[
+                (Rule::DmarcReportAuthorised, outcome),
+                (Rule::SpfLookupLimit, Outcome::Passed),
+            ],
+        )
+        .await;
+    }
     let timeout = Recorded::new(&[("_dmarc.example.com", &["v=DMARC1; p=reject"])])
         .failing("example.com", Reason::Timeout);
     assert_outcome(

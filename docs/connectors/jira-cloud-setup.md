@@ -43,14 +43,14 @@ Never grant write or admin scopes (`write:jira-work`, `manage:jira-project`, `ma
 
 | Scope | Access | Why Open Compliance needs it |
 | --- | --- | --- |
-| `read:jira-work` | Read-only (`GET`) | Check the connection with one small read while no test is set up yet (`GET /rest/api/3/project/search`, one project, nothing kept), search issues in configured projects (`GET /rest/api/3/search/jql`, metadata fields only including `project.projectTypeKey` and `labels`), read native status transition history (`GET /rest/api/3/issue/{key}/changelog`), and read remote pull request links (`GET /rest/api/3/issue/{key}/remotelink`) |
+| `read:jira-work` | Read-only (`GET`) | Check the connection with one small read while no test is set up yet (`GET /rest/api/3/project/search`, one project, nothing kept), check that the account can browse every configured project (the same address, filtered by project key), search issues in configured projects (`GET /rest/api/3/search/jql`, metadata fields only including `project.projectTypeKey` and `labels`), read native status transition history (`GET /rest/api/3/issue/{key}/changelog`), and read remote pull request links (`GET /rest/api/3/issue/{key}/remotelink`) |
 | `read:servicedesk-request` | Read-only (`GET`, `service_desk` projects only) | Read Jira Service Management approval records (`GET /rest/servicedeskapi/request/{key}/approval`: `finalDecision`, `approvers`, `createdDate`, and `completedDate`); never requested and not required when no `service_desk` project is in scope |
 | `read:jira-user` | Read-only (`GET`) | Read requester and approver account identities (`accountId` and `displayName`) on issues, changelogs, and approval records so separation of duties is verified on immutable account IDs rather than display names |
 
 
 In addition to token scopes, the dedicated read-only Atlassian user needs these Jira permissions:
 
-- **Browse projects** (labeled **Browse spaces** in newer Jira UI) on every configured project; without it, Jira silently omits issues.
+- **Browse projects** (labeled **Browse spaces** in newer Jira UI) on every configured project; without it, Jira silently omits issues. Each run asks Jira which of the configured projects the account can browse. A project that is missing from the answer, also because its key is mistyped or has changed, is named in the result, and the test then records insufficient evidence instead of a pass.
 - **Issue security level** access for every security level applied to change or access tickets; otherwise Jira silently omits secured tickets.
 - **Customer-request view permission** on Jira Service Management (`service_desk`) projects so `/rest/servicedeskapi/request/{key}/approval` is readable.
 - **Project-type rule selection and JSM plan note:** Each ticket's Jira Cloud `projectTypeKey` decides the rule:

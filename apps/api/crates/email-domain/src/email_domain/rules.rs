@@ -839,14 +839,28 @@ fn governing_policy(record: &records::Dmarc, at: &str, domain: &str) -> Option<P
     }
 }
 
+/// What keeps receivers from applying a record's policy to every message: a `pct` below 100 or
+/// the testing flag, both of which count for `p`, `sp` and `np` alike.
+fn enforcement_gaps(record: &records::Dmarc) -> Vec<String> {
+    let mut gaps = Vec::new();
+    if let Some(percentage) = record
+        .percentage()
+        .filter(|percentage| *percentage < MIN_DMARC_PERCENTAGE)
+    {
+        gaps.push(format!("pct is {percentage} instead of 100"));
+    }
+    if record.testing() {
+        gaps.push("testing flag t=y is set".to_owned());
+    }
+    gaps
+}
+
 fn dmarc_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
     match dmarc_lookup(tally, domain) {
         Some(DmarcLookup::Found { at, record, .. }) => {
             let policy = governing_policy(&record, &at, domain);
             let weak = policy.is_none_or(|policy| policy < MINIMUM_DMARC_POLICY);
-            let partial = record
-                .percentage()
-                .is_some_and(|percentage| percentage < MIN_DMARC_PERCENTAGE);
+            let gaps = enforcement_gaps(&record);
             let detail = format!(
                 "Policy {}, percentage {}, testing flag {}.",
                 policy.map_or("missing", Policy::as_str),
@@ -861,7 +875,7 @@ fn dmarc_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
             } else {
                 format!("Inherited DMARC record from {at}")
             };
-            if weak || partial || record.testing() {
+            if weak || !gaps.is_empty() {
                 let mut causes = Vec::new();
                 if weak {
                     match policy {
@@ -871,12 +885,7 @@ fn dmarc_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
                         None => causes.push("policy tag is missing".to_owned()),
                     }
                 }
-                if partial && let Some(pct) = record.percentage() {
-                    causes.push(format!("pct is {pct} instead of 100"));
-                }
-                if record.testing() {
-                    causes.push("testing flag t=y is set".to_owned());
-                }
+                causes.extend(gaps);
                 (
                     Outcome::Failed,
                     format!("{origin} fails: {}.", causes.join(", ")),
@@ -905,14 +914,15 @@ fn dmarc_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
 fn dmarc_subdomain_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
     match dmarc_lookup(tally, domain) {
         Some(DmarcLookup::Found { at, record, .. }) => {
-            let weaker =
-                |policy: Option<Policy>| policy.is_some_and(|policy| policy < MINIMUM_DMARC_POLICY);
+            // Without sp the policy p applies to subdomains, and without np the one of sp.
+            let existing = record.subdomain_policy().or_else(|| record.policy());
             tally.dns_note(
                 "subdomain",
                 "DMARC subdomain policy",
                 &walk::dmarc_name(&at),
                 format!(
-                    "sp {}, np {}.",
+                    "p {}, sp {}, np {}.",
+                    record.policy().map_or("missing", Policy::as_str),
                     record.subdomain_policy().map_or("absent", Policy::as_str),
                     record
                         .non_existent_policy()
@@ -924,25 +934,32 @@ fn dmarc_subdomain_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Stri
             } else {
                 format!("Inherited DMARC record from {at}")
             };
-            let mut weak_tags = Vec::new();
-            if let Some(sp) = record
-                .subdomain_policy()
-                .filter(|p| *p < MINIMUM_DMARC_POLICY)
-            {
-                weak_tags.push(format!("sp={}", sp.as_str()));
+            let mut causes = Vec::new();
+            match existing {
+                None => causes.push("the policy tag is missing".to_owned()),
+                Some(policy) if policy < MINIMUM_DMARC_POLICY => {
+                    let tag = if record.subdomain_policy().is_some() {
+                        "sp"
+                    } else {
+                        "no sp, so p"
+                    };
+                    causes.push(format!("{tag}={}", policy.as_str()));
+                }
+                Some(_) => {}
             }
             if let Some(np) = record
                 .non_existent_policy()
                 .filter(|p| *p < MINIMUM_DMARC_POLICY)
             {
-                weak_tags.push(format!("np={}", np.as_str()));
+                causes.push(format!("np={}", np.as_str()));
             }
-            if weaker(record.subdomain_policy()) || weaker(record.non_existent_policy()) {
+            causes.extend(enforcement_gaps(&record));
+            if !causes.is_empty() {
                 (
                     Outcome::Failed,
                     format!(
-                        "{origin} sets a subdomain policy weaker than reject ({}).",
-                        weak_tags.join(", ")
+                        "{origin} does not enforce reject for subdomains ({}).",
+                        causes.join(", ")
                     ),
                 )
             } else if let Some(sp) = record.subdomain_policy() {
@@ -953,7 +970,7 @@ fn dmarc_subdomain_policy(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Stri
             } else {
                 (
                     Outcome::Passed,
-                    format!("{origin} does not weaken the subdomain policy below reject."),
+                    format!("{origin} has no sp tag, so its reject policy covers subdomains."),
                 )
             }
         }
@@ -1098,7 +1115,10 @@ fn dmarc_report_authorised(tally: &mut Tally<'_>, domain: &str) -> (Outcome, Str
                 }
                 let detail = match &destination.status {
                     Authorisation::Internal => {
-                        format!("{} is on the policy domain.", destination.address)
+                        format!(
+                            "{} is on a domain of the same organisation.",
+                            destination.address
+                        )
                     }
                     Authorisation::Authorised => {
                         format!("{} authorises these reports.", destination.address)
@@ -1179,7 +1199,8 @@ fn parked_domain(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
     let dmarc_ok = match &dmarc {
         Some(DmarcLookup::Found { at, record, .. }) => Some(
             governing_policy(record, at, domain)
-                .is_some_and(|policy| policy >= MINIMUM_DMARC_POLICY),
+                .is_some_and(|policy| policy >= MINIMUM_DMARC_POLICY)
+                && enforcement_gaps(record).is_empty(),
         ),
         Some(DmarcLookup::Several { .. }) | Some(DmarcLookup::Missing { .. }) => Some(false),
         Some(DmarcLookup::Unreadable { .. }) | None => None,
@@ -1188,7 +1209,7 @@ fn parked_domain(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
         (Some(false), Some(false)) => (
             Outcome::Failed,
             format!(
-                "Parked domain {domain} is missing both v=spf1 -all and a DMARC reject policy."
+                "Parked domain {domain} is missing both v=spf1 -all and an enforced DMARC reject policy."
             ),
         ),
         (Some(false), _) => (
@@ -1197,11 +1218,13 @@ fn parked_domain(tally: &mut Tally<'_>, domain: &str) -> (Outcome, String) {
         ),
         (_, Some(false)) => (
             Outcome::Failed,
-            format!("Parked domain {domain} does not have a DMARC reject policy."),
+            format!("Parked domain {domain} does not have an enforced DMARC reject policy."),
         ),
         (Some(true), Some(true)) => (
             Outcome::Passed,
-            format!("Parked domain {domain} publishes v=spf1 -all and a DMARC reject policy."),
+            format!(
+                "Parked domain {domain} publishes v=spf1 -all and an enforced DMARC reject policy."
+            ),
         ),
         _ => (
             Outcome::InsufficientEvidence,

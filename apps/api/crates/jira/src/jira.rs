@@ -380,6 +380,7 @@ fn empty_inputs(observed_at: DateTime<Utc>) -> Inputs {
         queried: false,
         listing_error: None,
         missing_scopes: Vec::new(),
+        unseen_projects: Vec::new(),
         tickets: Vec::new(),
     }
 }
@@ -424,8 +425,18 @@ async fn collect_tickets(
     );
     let listing = config.client.search_issues(auth, &jql, spec.deadline).await;
     inputs.listing_error = listing.error;
+    if inputs.listing_error.is_none() {
+        match config
+            .client
+            .unseen_projects(auth, spec.project_keys, spec.deadline)
+            .await
+        {
+            Ok(unseen) => inputs.unseen_projects = unseen,
+            Err(error) => inputs.listing_error = Some(error),
+        }
+    }
 
-    match listing.error {
+    match inputs.listing_error {
         Some(SourceError::Authentication) => {
             state.auth_revoked = true;
             state.failure = Some(Failure::TokenRefused);

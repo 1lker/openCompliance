@@ -105,7 +105,7 @@ rule!(
     "email-domain-parked-domains-reject-mail",
     "email-parked",
     "Parked domain refuses mail",
-    "Every parked domain must publish the SPF record v=spf1 -all and a DMARC policy of reject."
+    "Every parked domain must publish the SPF record v=spf1 -all and an enforced DMARC policy of reject."
 );
 
 pub(crate) fn identity(rule: Rule) -> RuleIdentity {
@@ -230,12 +230,12 @@ pub const CATALOG: [CatalogRule; 12] = [
     CatalogRule {
         rule: DMARC_SUBDOMAIN_POLICY,
         resource_scope: SENDING,
-        how_to_fix: "Remove the weaker sp or np tag, or set it to the same policy as p.",
+        how_to_fix: "Set p to reject, remove a weaker sp or np tag or set it to reject, and remove t=y and a pct below 100.",
         versions: &[RuleVersion {
             version: DMARC_SUBDOMAIN_POLICY.version,
-            checks: "Compares the sp tag (existing subdomains) and the np tag (subdomains that do not exist) of the record that applies, when present, with reject.",
-            passes_when: "Each of sp and np is absent or reject.",
-            fails_when: "A record sets sp or np to a policy weaker than reject. With no DMARC record there is nothing to compare and the test is not applicable.",
+            checks: "Compares the policy for existing subdomains (the sp tag, or p when there is none) and for subdomains that do not exist (the np tag, or else the policy for existing ones) of the record that applies with reject, and reads the legacy pct tag and the t testing flag.",
+            passes_when: "Both policies are reject, the pct tag is absent or 100, and the record does not carry t=y.",
+            fails_when: "The policy for either kind of subdomain is weaker than reject, pct is below 100, or the record carries t=y. With no DMARC record there is nothing to compare and the test is not applicable.",
             insufficient_when: "A DNS lookup failed. Receivers that implement only RFC 7489 ignore the np tag.",
             ..RuleVersion::BASE
         }],
@@ -272,8 +272,8 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Ask the owner of the address domain (often a DMARC reporting service) to publish the authorisation TXT record, or use an address on your own domain.",
         versions: &[RuleVersion {
             version: DMARC_REPORT_AUTHORISED.version,
-            checks: "For each rua or ruf address on a domain other than the policy domain, reads <policy-domain>._report._dmarc.<address domain> and its wildcard form, looking for a record beginning v=DMARC1. A domain under or above the policy domain counts as the same domain.",
-            passes_when: "Every report address on another domain has an authorisation record, or every address is on the policy domain.",
+            checks: "For each rua or ruf address on a domain other than the policy domain, reads <policy-domain>._report._dmarc.<address domain> and its wildcard form, looking for a record beginning v=DMARC1. No record is needed for a domain under or above the policy domain, or for one with the same Organizational Domain (as the tree walk of RFC 9989 finds it).",
+            passes_when: "Every report address on another domain has an authorisation record, or needs none.",
             fails_when: "A report address on another domain has no authorisation record, so receivers do not deliver reports to it.",
             insufficient_when: "A DNS lookup failed. A domain whose record names no report address has nothing to authorise and is not applicable.",
             ..RuleVersion::BASE
@@ -285,9 +285,9 @@ pub const CATALOG: [CatalogRule; 12] = [
         how_to_fix: "Publish v=spf1 -all and v=DMARC1; p=reject; at each domain that never sends mail, including an unused onmicrosoft.com domain.",
         versions: &[RuleVersion {
             version: PARKED_DOMAIN.version,
-            checks: "Reads the SPF record and the DMARC policy that applies to each parked domain.",
-            passes_when: "The SPF record is exactly v=spf1 -all and the DMARC policy is reject.",
-            fails_when: "A parked domain has no SPF record, one that lists senders or does not end in -all, or a DMARC policy weaker than reject.",
+            checks: "Reads the SPF record and the DMARC policy that applies to each parked domain, with its legacy pct tag and t testing flag.",
+            passes_when: "The SPF record is exactly v=spf1 -all, the DMARC policy is reject, the pct tag is absent or 100, and the record does not carry t=y.",
+            fails_when: "A parked domain has no SPF record, one that lists senders or does not end in -all, a DMARC policy weaker than reject, or one with pct below 100 or t=y.",
             insufficient_when: "A DNS lookup failed.",
             ..RuleVersion::BASE
         }],

@@ -338,6 +338,39 @@ pub(crate) fn same_organisation(left: &str, right: &str) -> bool {
     left == right || left.ends_with(&format!(".{right}")) || right.ends_with(&format!(".{left}"))
 }
 
+/// A domain's Organizational Domain by RFC 9989 section 4.10.2, or why a name could not be read,
+/// with the names the walk read. A domain with no record on the way up is its own.
+fn organisational_domain(
+    reads: &Reads,
+    domain: &str,
+) -> Step<(Result<String, Reason>, Vec<String>)> {
+    let mut read = Vec::new();
+    let mut organisational = domain.to_owned();
+    for candidate in dmarc_candidates(domain) {
+        let name = dmarc_name(&candidate);
+        let entry = need!(reads, &name);
+        read.push(name);
+        let texts = match &entry.read {
+            Err(reason) => return Step::Done((Err(*reason), read)),
+            Ok(answer) => &answer.texts,
+        };
+        let DmarcAt::One(text) = dmarc_at(texts) else {
+            continue;
+        };
+        let record = Dmarc::parse(text);
+        if record.public_suffix() {
+            let labels = candidate.split('.').count() + 1;
+            organisational = last_labels(domain, labels).to_owned();
+            break;
+        }
+        organisational = candidate;
+        if record.organisational() {
+            break;
+        }
+    }
+    Step::Done((Ok(organisational), read))
+}
+
 /// A report address and whether its domain authorises reports from the policy domain.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Destination {
@@ -348,7 +381,7 @@ pub(crate) struct Destination {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Authorisation {
-    /// The address is on the policy domain (or one of its subdomains), so none is needed.
+    /// The address is on a domain of the policy domain's own organisation, so none is needed.
     Internal,
     Authorised,
     Missing,
@@ -396,10 +429,34 @@ pub(crate) fn destinations(reads: &Reads, lookup: &DmarcLookup) -> Step<Vec<Dest
         {
             status = Authorisation::Unreadable(reason);
         }
+        let mut names = names.to_vec();
+        if status == Authorisation::Missing && !record.public_suffix() {
+            // Two domains of one organisation need no authorisation (RFC 9990 section 4), also
+            // when neither is above the other.
+            let mut organisations = Vec::new();
+            for side in [at.as_str(), domain.as_str()] {
+                match organisational_domain(reads, side) {
+                    Step::Need(name) => return Step::Need(name),
+                    Step::Done((organisation, read)) => {
+                        names.extend(read);
+                        organisations.push(organisation);
+                    }
+                }
+            }
+            match organisations.as_slice() {
+                [Ok(policy), Ok(address)] if policy == address => {
+                    status = Authorisation::Internal;
+                }
+                [Err(reason), _] | [_, Err(reason)] => {
+                    status = Authorisation::Unreadable(*reason);
+                }
+                _ => {}
+            }
+        }
         found.push(Destination {
             address,
             status,
-            names: names.to_vec(),
+            names,
         });
     }
     Step::Done(found)

@@ -287,6 +287,23 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
     assert!(!key_receipt_json.contains(API_KEY));
     assert!(!key_bundle_json.contains(API_KEY));
 
+    // PagerDuty resolves a merged incident without an acknowledgement; the one it went into
+    // answers for it. Merged into one that was not read, it still counts itself.
+    let mut merged = collected_key.receipt.inputs.clone();
+    let mut source = merged.incidents[0].clone();
+    source.id = "PINC1-MERGED".to_owned();
+    source.acknowledgements.clear();
+    source.log_acknowledged_at = None;
+    source.merged_into = Some(merged.incidents[0].id.clone());
+    merged.incidents.push(source);
+    let assessed = super::rules::assess_all(&merged, &settings);
+    assert_eq!(assessed.incident_timings.outcome, Outcome::Passed);
+    assert_eq!(assessed.post_incident_reviews.outcome, Outcome::Passed);
+    merged.incidents.last_mut().unwrap().merged_into = Some("PUNREAD".to_owned());
+    let assessed = super::rules::assess_all(&merged, &settings);
+    assert_eq!(assessed.incident_timings.outcome, Outcome::Failed);
+    assert_eq!(assessed.post_incident_reviews.outcome, Outcome::Failed);
+
     let mut inputs = collected_key.receipt.inputs.clone();
     inputs.services[0].escalation_policy_id = None;
     inputs.services[1].escalation_policy_id = None;

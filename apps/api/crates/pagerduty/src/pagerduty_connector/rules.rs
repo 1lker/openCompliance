@@ -226,7 +226,7 @@ pub const CATALOG_INCIDENT_TIMINGS: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: INCIDENT_TIMINGS_VERSION,
         checks: "Checks that PagerDuty incidents record valid acknowledgement and resolution timestamps. Reads GET /incidents (time_zone=UTC, include[]=priorities) over the lookback window and GET /incidents/{id}/log_entries?is_overview=true for resolved incidents and acknowledged incidents without inline acknowledgements, verifying timestamps are present and ordered consistently.",
-        passes_when: "The incident listing and required log entry reads completed in full with valid timestamp ordering, and every resolved incident records both acknowledgement and resolution timestamps while every acknowledged incident records an acknowledgement timestamp (0 incidents in a complete listing also passes).",
+        passes_when: "The incident listing and required log entry reads completed in full with valid timestamp ordering, and every resolved incident records both acknowledgement and resolution timestamps while every acknowledged incident records an acknowledgement timestamp (0 incidents in a complete listing also passes). An incident merged into another one in the window is not judged on its own.",
         fails_when: "The incident listing and log entry reads completed in full, and at least one resolved incident is missing an acknowledgement or resolution timestamp, or an acknowledged incident is missing an acknowledgement timestamp.",
         insufficient_when: "Credentials were refused or unreadable, incidents.read was not granted, PagerDuty rate-limited requests beyond the retry budget, the incident listing or log entry fan-out truncated, timed out, or exceeded PagerDuty's 10,000-record ceiling, or PagerDuty returned an unknown status or impossible timestamp ordering (such as resolved_at before acknowledged_at).",
         ..RuleVersion::BASE
@@ -240,7 +240,7 @@ pub const CATALOG_POST_INCIDENT_REVIEWS: CatalogRule = CatalogRule {
     versions: &[RuleVersion {
         version: POST_INCIDENT_REVIEWS_VERSION,
         checks: "Checks that resolved major PagerDuty incidents have completed reviews and closed follow-ups. Reads GET /incidents, GET /incidents/reviews, and GET /incidents/reviews/action_items over the lookback window, verifying every resolved major incident (high urgency by default, or configured major_incident_priorities) has a completed Post-Incident Review and zero incomplete follow-up action items.",
-        passes_when: "Incident, Post-Incident Review, and action-item listings all completed in full with consistent provider data, and every resolved major incident in the window has a completed review with all follow-up action items completed (0 resolved major incidents in complete listings also passes).",
+        passes_when: "Incident, Post-Incident Review, and action-item listings all completed in full with consistent provider data, and every resolved major incident in the window has a completed review with all follow-up action items completed (0 resolved major incidents in complete listings also passes). A major incident merged into another resolved major one in the window needs no review of its own.",
         fails_when: "All listings completed in full and at least one resolved major incident has no Post-Incident Review, has a review that is not completed, or has one or more incomplete follow-up action items.",
         insufficient_when: "Post-Incident Reviews are not included on the connected PagerDuty plan (HTTP 402, error code 2014, or plan-gating 403), credentials were refused or unreadable, incidents.read or incident_reviews.read was not granted, a listing failed, truncated, looped, or timed out, or PagerDuty returned conflicting duplicate reviews, an unrecognized review status, or impossible action-item counts.",
         ..RuleVersion::BASE
@@ -660,6 +660,10 @@ pub struct Incident {
     pub log_acknowledged_at: Option<DateTime<Utc>>,
     /// Latest `resolve_log_entry` timestamp from `GET /incidents/{id}/log_entries?is_overview=true`.
     pub log_resolved_at: Option<DateTime<Utc>>,
+    /// The incident this one was merged into, from `resolve_reason`. PagerDuty resolves a merged
+    /// incident itself and the work goes on in the other one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_into: Option<String>,
 }
 
 /// One PagerDuty Post-Incident Review read from `GET /incidents/reviews`.
@@ -1623,6 +1627,23 @@ fn dedup_incidents(incidents: &[Incident]) -> Vec<&Incident> {
     unique
 }
 
+/// The resolved incidents that were merged into one of `judged`, which answers for them. One
+/// merged into an incident that is not judged itself stays and is judged on its own.
+fn merged_into_judged(judged: &[&Incident]) -> BTreeSet<String> {
+    let ids: BTreeSet<&str> = judged.iter().map(|incident| incident.id.as_str()).collect();
+    judged
+        .iter()
+        .filter(|incident| incident.status.trim().eq_ignore_ascii_case("resolved"))
+        .filter(|incident| {
+            incident
+                .merged_into
+                .as_deref()
+                .is_some_and(|target| target != incident.id && ids.contains(target))
+        })
+        .map(|incident| incident.id.clone())
+        .collect()
+}
+
 fn resolve_lookback_window(
     inputs: &Inputs,
     settings: &Settings,
@@ -1849,6 +1870,8 @@ pub fn evaluate_incident_timings(
         .into_iter()
         .filter(|incident| incident.created_at >= effective_from)
         .collect();
+    let merged = merged_into_judged(&in_window);
+    in_window.retain(|incident| !merged.contains(&incident.id));
     in_window.sort_by(|a, b| (a.created_at, a.id.as_str()).cmp(&(b.created_at, b.id.as_str())));
 
     let mut rows = Vec::with_capacity(in_window.len());
@@ -2297,6 +2320,35 @@ pub fn incident_timings_result(
         observed_at: finished_at,
     }];
 
+    if judged_inputs.complete {
+        let judged_ids: BTreeSet<&str> = assessment
+            .incidents
+            .iter()
+            .map(|row| row.incident_id.as_str())
+            .collect();
+        let merged = dedup_incidents(&inputs.incidents)
+            .into_iter()
+            .filter(|incident| {
+                incident.merged_into.is_some()
+                    && assessment
+                        .window_from
+                        .is_some_and(|from| incident.created_at >= from)
+                    && !judged_ids.contains(incident.id.as_str())
+            })
+            .count();
+        if merged > 0 {
+            facts.push(Observation {
+                key: "incidents-merged".to_owned(),
+                label: "Merged incidents".to_owned(),
+                detail: format!(
+                    "{merged} more incidents were merged into one of those counted above and are not judged on their own."
+                ),
+                source: SOURCE.to_owned(),
+                observed_at: finished_at,
+            });
+        }
+    }
+
     if !judged_inputs.complete {
         let missing_scopes: BTreeSet<&str> = inputs
             .missing_scopes
@@ -2661,6 +2713,8 @@ pub fn evaluate_post_incident_reviews(
                 && is_major_incident(incident, major_priority_set.as_ref())
         })
         .collect();
+    let merged = merged_into_judged(&major_resolved);
+    major_resolved.retain(|incident| !merged.contains(&incident.id));
     major_resolved
         .sort_by(|a, b| (a.created_at, a.id.as_str()).cmp(&(b.created_at, b.id.as_str())));
 

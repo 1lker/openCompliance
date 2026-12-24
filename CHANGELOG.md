@@ -123,6 +123,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   sub-clauses**, so today's readiness can drop after the update. Evidence, tests and applicability choices stay on the
   controls, and an audit whose period has ended keeps its 100 requirements and its figure, as do earlier days in Trends.
   Upgrade applies migration `0641_iso_27001_sub_clauses`.
+- Some connector tests read their source more strictly. The Jira approval tests record insufficient evidence and name
+  the project when the account cannot browse one of the configured projects. For email domains, the DMARC
+  policy of parked domains and of subdomains counts only without `t=y` or a `pct` below 100, and the subdomain test
+  also fails when there is no `sp` tag and the domain's own policy is weaker than reject. The Defender vulnerability
+  test records insufficient evidence when the export holds no record at all. Results can change with the next run.
+- Three tests no longer fail for something that is in order: a PagerDuty incident merged into another judged one needs no
+  acknowledgement or review of its own, DMARC reports may go to another subdomain of the same organisation without an
+  authorisation record, and SPF terms after `all` no longer count toward the lookup limit.
 
 ## 0.3.0 (2026-12-24)
 
