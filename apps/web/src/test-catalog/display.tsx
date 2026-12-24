@@ -8,6 +8,7 @@ import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { RUN_REASONS } from "../collection-coverage/coverageText";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { workspaceHref } from "../routes/paths";
+import { formatDate } from "../ui/format";
 import { InlineRow, MachineText, TightStack } from "../ui/layout";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { LIFECYCLES, LifecycleText } from "../ui/status/LifecycleText";
@@ -151,6 +152,11 @@ export function isUnreadTarget(scope: TestScopeState) {
     && scope.coverageReasons.length === 1 && scope.coverageReasons[0] === "source_unavailable";
 }
 
+/** That an approved exception in force accepts all the target's failed result found, and until when. */
+export function coveredText(scope: TestScopeState): string | undefined {
+  return scope.exceptionUntil ? translate("tests.coveredUntil", { date: formatDate(scope.exceptionUntil) }) : undefined;
+}
+
 /** Why a scope's latest run could not decide, in the same words as the GitHub schedule. */
 export function scopeReason(scope: TestScopeState, ruleId?: string) {
   if (isUnreadTarget(scope)) return translate("tests.notReadYet");
@@ -203,6 +209,8 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
   ruleKnown?: boolean;
   ruleId?: string;
 }) {
+  // Beside a heading that names the only result, the result card says that an exception covers it.
+  const covered = resultInHeading ? undefined : coveredText(scope);
   const reason = scopeReason(scope, ruleId) ?? (scope.lapsed ? undefined : enteredSettingsText(scope.enteredSettings));
   // No heading says that a result no longer counts, so its row does.
   const headingSays = resultInHeading && !scope.lapsed;
@@ -220,6 +228,7 @@ export function ScopeResult({ scope, showTarget, ruleKnown = true, ruleId, resul
         </InlineRow>
       )}
       {reason && <Text color="secondary">{reason}</Text>}
+      {covered && <Text color="secondary">{covered}</Text>}
       {ruleKnown && !scope.versionKnown && <LifecycleText kind="test_rule" state="unknown_version" />}
     </TightStack>
   );
@@ -250,12 +259,19 @@ export function disabledReason(entry: TestCatalogEntry): string {
 
 /**
  * Why a test's latest result could not decide, in the words its peek uses: the reason of the first scope that
- * recorded insufficient evidence. For a pass, the unchecked value it rests on. Nothing otherwise.
+ * recorded insufficient evidence. For a pass, the unchecked value it rests on. For a failure, the exception when every
+ * failed scope is covered by one, until the first of them expires. Nothing otherwise.
  */
 export function resultReason(entry: TestCatalogEntry): string | undefined {
   const result = testEntryResult(entry);
   if (result === "passed") {
     return enteredSettingsText([...new Set(entry.scopes.filter((scope) => !scope.lapsed).flatMap((scope) => scope.enteredSettings ?? []))]);
+  }
+  if (result === "failed") {
+    const failed = entry.scopes.filter((scope) => scope.result === "failed" && !scope.lapsed);
+    if (!failed.every((scope) => scope.exceptionUntil)) return undefined;
+    const [first] = failed.sort((a, b) => Date.parse(a.exceptionUntil!) - Date.parse(b.exceptionUntil!));
+    return first && coveredText(first);
   }
   if (result !== "insufficient_evidence") return undefined;
   for (const scope of entry.scopes) {

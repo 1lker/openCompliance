@@ -2158,7 +2158,7 @@
     "listFailed": "No se pudieron cargar las excepciones",
     "listRetry": "Intente cargar las excepciones de nuevo.",
     "openHint": "Las excepciones propuestas para comprobaciones fallidas aparecen aquí hasta que se tome una decisión y mientras estén vigentes.",
-    "closedHint": "Aquí aparecen las excepciones caducadas, rechazadas, retiradas o para las que nunca se tomó una decisión.",
+    "closedHint": "Aquí aparecen las excepciones caducadas, rechazadas, retiradas, para las que nunca se tomó una decisión o cuya prueba se superó después.",
     "noOpen": "Sin excepciones abiertas",
     "noClosed": "Sin excepciones cerradas",
     "openList": "Excepciones abiertas",
@@ -2219,7 +2219,16 @@
     "chooseResources": "Elija al menos un recurso o acepte la prueba completa.",
     "accepts": "Acepta",
     "stillFailing": "Sigue fallando",
-    "partlyAccepted": "Aceptado en parte por una excepción"
+    "partlyAccepted": "Aceptado en parte por una excepción",
+    "passedEnds": "La prueba se superó el <date/>, así que esta excepción no cubre ningún fallo posterior.",
+    "passedSince": "La prueba se ha superado desde entonces, el <date/>.",
+    "openPass": "Abrir la comprobación superada",
+    "testPassed": "Prueba superada",
+    "countPassed_one": "{{value}} con la prueba superada",
+    "countPassed_other": "{{value}} con la prueba superada",
+    "decideOnCheck": "Abrir la comprobación para decidir",
+    "openCheck": "Abrir la comprobación",
+    "countPassed_many": "{{value}} con la prueba superada"
   },
   "status": {
     "ended": "Finalizada",

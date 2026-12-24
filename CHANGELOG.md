@@ -94,6 +94,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   roles as a possible reason.
 - Five database indexes that repeated another one are gone, and the job that hands out policies for acknowledgement no
   longer runs twice. A retention run that takes several steps shows its full count in Activity. Migration `0640`.
+- A failed test that an approved exception covers says so, with the date the exception ends, in the Tests list and
+  on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
+  opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
+  time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
 
 ## 0.3.0 (2026-12-24)
 
