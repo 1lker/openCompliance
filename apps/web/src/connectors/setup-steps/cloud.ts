@@ -186,6 +186,15 @@ Allow group Default/OCReaders to read all-resources in tenancy where request.ope
     { text: text("digitalocean.scopes"), code: DIGITALOCEAN_SCOPES },
     { text: text("digitalocean.connect") },
   ],
+  hetzner: () => [
+    {
+      text: text("hetzner.project"),
+      link: { href: "https://console.hetzner.com/projects", label: text("hetzner.openConsole") },
+    },
+    { text: text("hetzner.createToken") },
+    { text: text("hetzner.connect") },
+    { text: text("hetzner.moreProjects") },
+  ],
   render: () => [
     {
       text: text("render.createKey"),

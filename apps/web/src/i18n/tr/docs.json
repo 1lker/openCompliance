@@ -23,6 +23,7 @@
   "connectors/bitbucket-cloud-setup": "Bitbucket Cloud kurulumu",
   "connectors/clerk-setup": "Clerk kurulumu",
   "connectors/doppler-setup": "Doppler kurulumu",
+  "connectors/hetzner-setup": "Hetzner kurulumu",
   "connectors/cloudflare-setup": "Cloudflare kurulumu",
   "connectors/confluence-setup": "Confluence kurulumu",
   "connectors/crowdstrike-falcon-setup": "CrowdStrike Falcon kurulumu",

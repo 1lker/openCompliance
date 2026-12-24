@@ -488,6 +488,47 @@ pub const CONNECTIONS: &[Connection] = &[
         ]
     ),
     connection!(
+        Hetzner,
+        "Hetzner",
+        "OPEN_COMPLIANCE_HETZNER_WORKSPACE",
+        [
+            text(
+                "OPEN_COMPLIANCE_HETZNER_PROJECT",
+                "Project name",
+                "The name you see in Hetzner Console. Hetzner does not send it, so results use the name you enter here."
+            ),
+            secret(
+                "OPEN_COMPLIANCE_HETZNER_TOKEN_FILE",
+                "API token",
+                "Made in this project under Security, API tokens, with the Read permission."
+            ),
+            optional("OPEN_COMPLIANCE_HETZNER_PROJECT_2", "Name of project 2", ""),
+            optional_secret(
+                "OPEN_COMPLIANCE_HETZNER_TOKEN_2_FILE",
+                "API token of project 2",
+                "Made in that project, with the Read permission."
+            ),
+            optional("OPEN_COMPLIANCE_HETZNER_PROJECT_3", "Name of project 3", ""),
+            optional_secret(
+                "OPEN_COMPLIANCE_HETZNER_TOKEN_3_FILE",
+                "API token of project 3",
+                "Made in that project, with the Read permission."
+            ),
+            optional("OPEN_COMPLIANCE_HETZNER_PROJECT_4", "Name of project 4", ""),
+            optional_secret(
+                "OPEN_COMPLIANCE_HETZNER_TOKEN_4_FILE",
+                "API token of project 4",
+                "Made in that project, with the Read permission."
+            ),
+            optional("OPEN_COMPLIANCE_HETZNER_PROJECT_5", "Name of project 5", ""),
+            optional_secret(
+                "OPEN_COMPLIANCE_HETZNER_TOKEN_5_FILE",
+                "API token of project 5",
+                "Made in that project, with the Read permission."
+            ),
+        ]
+    ),
+    connection!(
         Kubernetes,
         "Kubernetes",
         "OPEN_COMPLIANCE_KUBERNETES_WORKSPACE",

@@ -36,8 +36,8 @@ use crate::{
     vercel,
 };
 use crate::{
-    anthropic, clerk, confluence, doppler, kubernetes, notion, oci, openai, posthog, sentry,
-    zendesk,
+    anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
+    sentry, zendesk,
 };
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -77,6 +77,7 @@ pub(crate) type AnthropicConfig = Option<Extension<Arc<anthropic::Config>>>;
 pub(crate) type OpenaiConfig = Option<Extension<Arc<openai::Config>>>;
 pub(crate) type ClerkConfig = Option<Extension<Arc<clerk::Config>>>;
 pub(crate) type DopplerConfig = Option<Extension<Arc<doppler::Config>>>;
+pub(crate) type HetznerConfig = Option<Extension<Arc<hetzner::Config>>>;
 pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
 pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Config>>>;
@@ -133,6 +134,7 @@ pub struct PlatformConfigs {
     pub openai: OpenaiConfig,
     pub clerk: ClerkConfig,
     pub doppler: DopplerConfig,
+    pub hetzner: HetznerConfig,
     pub kubernetes: KubernetesConfig,
     pub sentry: SentryConfig,
     pub posthog: PosthogConfig,
@@ -292,6 +294,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             doppler: parts
                 .extensions
                 .get::<Arc<doppler::Config>>()
+                .cloned()
+                .map(Extension),
+            hetzner: parts
+                .extensions
+                .get::<Arc<hetzner::Config>>()
                 .cloned()
                 .map(Extension),
             kubernetes: parts
@@ -979,6 +986,14 @@ pub(crate) async fn sources(
         "doppler_check_schedules",
     )
     .await?;
+    let (hetzner, hetzner_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Hetzner,
+        hetzner::routes::configured_for(&platforms.hetzner, workspace).is_some(),
+        "hetzner_check_schedules",
+    )
+    .await?;
     let (kubernetes, kubernetes_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -1621,6 +1636,7 @@ pub(crate) async fn sources(
             (Provider::Openai, openai),
             (Provider::Clerk, clerk),
             (Provider::Doppler, doppler),
+            (Provider::Hetzner, hetzner),
             (Provider::Kubernetes, kubernetes),
             (Provider::Sentry, sentry),
             (Provider::Posthog, posthog),
@@ -1678,6 +1694,7 @@ pub(crate) async fn sources(
         openai_interval_hours,
         clerk_interval_hours,
         doppler_interval_hours,
+        hetzner_interval_hours,
         kubernetes_interval_hours,
         sentry_interval_hours,
         posthog_interval_hours,
