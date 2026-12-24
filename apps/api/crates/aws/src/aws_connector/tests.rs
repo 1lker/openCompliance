@@ -3769,7 +3769,33 @@ mod lease {
             (None, true, 1)
         );
 
-        let proof = record_encryption(pool, config, &healthy(), 3).await;
+        // Another database that fails while the first is left out is a new failure. Once the first
+        // is tested again, its own failure was never over.
+        fake.db_instances.insert(
+            (region.clone(), None),
+            page(vec![
+                db_instance("trial-db", Some(false), stored(None, Some(false))),
+                db_instance("orders-db", Some(false), stored(None, Some(false))),
+            ]),
+        );
+        for (minutes, over) in [(3, true), (4, false)] {
+            let failed = record_encryption(pool, config, &fake, minutes).await;
+            assert_eq!(failed.1, "failed");
+            let was_over: bool = sqlx::query_scalar(
+                "SELECT connector_check_fixed_before($1, $2, $3)
+                         AND connector_check_over($1, $2)",
+            )
+            .bind(workspace)
+            .bind(&failure.0)
+            .bind(&failed.0)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(was_over, over);
+            fake.left_out = Arc::default();
+        }
+
+        let proof = record_encryption(pool, config, &healthy(), 5).await;
         assert_eq!(
             proof_of(pool, workspace, &failure.0, &proof.0).await,
             (Some(proof.0), false, 0)

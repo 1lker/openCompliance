@@ -378,7 +378,7 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     assert_eq!(hidden, missing);
 
     // Only an approver of the workspace leaves a resource out of the tests, with a reason. What its
-    // source lists again after it was gone is tested again.
+    // source lists again after it was gone, or as another resource, is tested again.
     let tests = format!("{ASSETS}/{id}/tests");
     let leave = json!({"tested": false, "reason": "A trial bucket."});
     let decide = |path: String, cookie: String, body: Value| {
@@ -397,10 +397,17 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     assert_eq!(repository.await.0, StatusCode::CONFLICT);
     let gone = decide(tests.clone(), operator.clone(), leave.clone()).await;
     assert_eq!(gone.0, StatusCode::CONFLICT, "{}", gone.1);
-    let listed_on = |days: u64, listing: &'static [&'static str]| {
-        let (pool, workspace, bucket) = (pool.clone(), workspace.clone(), bucket.clone());
+    // What AWS lists on a later day: the bucket with this resource ID, or nothing.
+    let listed_on = |days: u64, resource: Option<&'static str>| {
+        let (pool, workspace, mut bucket) = (pool.clone(), workspace.clone(), bucket.clone());
         async move {
-            let rows: Vec<Observed> = listing.iter().map(|_| bucket.clone()).collect();
+            let rows: Vec<Observed> = resource
+                .map(|id| {
+                    bucket.details.insert("resourceId".into(), json!(id));
+                    bucket
+                })
+                .into_iter()
+                .collect();
             let mut connection = pool.acquire().await.unwrap();
             let at = now + Days::new(days);
             asset_inventory::reconcile(&mut connection, &workspace, source, at, Some(&rows))
@@ -408,7 +415,7 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
                 .unwrap();
         }
     };
-    listed_on(41, &["example-archive"]).await;
+    listed_on(41, Some("example-archive")).await;
     let (status, _) = decide(tests.clone(), operator.clone(), json!({"tested": false})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, left_out) = decide(tests.clone(), operator.clone(), leave.clone()).await;
@@ -419,9 +426,16 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     let (_, tested) = decide(tests.clone(), operator.clone(), json!({"tested": true})).await;
     assert_eq!(tested["tests"]["leftOut"], Value::Null);
     assert!(tested["history"].to_string().contains("tested_again"));
+    decide(tests.clone(), operator.clone(), leave.clone()).await;
+    listed_on(42, Some("example-archive")).await;
+    let (_, same) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
+    assert_eq!(same["tests"]["leftOut"]["reason"], "A trial bucket.");
+    listed_on(43, Some("another-archive")).await;
+    let (_, replaced) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
+    assert_eq!(replaced["tests"]["leftOut"], Value::Null);
     decide(tests.clone(), operator.clone(), leave).await;
-    listed_on(42, &[]).await;
-    listed_on(43, &["example-archive"]).await;
+    listed_on(44, None).await;
+    listed_on(45, Some("another-archive")).await;
     let (_, returned) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
     assert_eq!(returned["tests"]["leftOut"], Value::Null);
 

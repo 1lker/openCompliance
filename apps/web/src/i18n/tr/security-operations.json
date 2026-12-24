@@ -2724,6 +2724,6 @@
     "peopleList": "Kişi listesi",
     "listConfirmed": "Elle tutuluyor ve onaylandı",
     "leftOut": "Bu testin dışında bırakılanlar",
-    "leftOutHint": "Birisi bunların test edilmemesine karar verdi. Hiçbiri geçti sayılmaz."
+    "leftOutHint": "Bir üye bunların test edilmemesine karar verdi. Hiçbiri geçti sayılmaz."
   }
 }

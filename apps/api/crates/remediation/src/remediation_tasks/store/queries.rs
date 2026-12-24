@@ -190,6 +190,7 @@ pub(super) async fn source(
                    AND earlier.tombstoned_at IS NULL
                    AND earlier.status = 'failed' AND earlier.checked_at <= c.checked_at
                    AND connector_check_fixed_by($1, earlier.id) IS NULL
+                   AND NOT connector_check_fixed_before($1, earlier.id, c.id)
                    AND NOT {earlier_settled}
                  ORDER BY earlier.checked_at, earlier.id
                  LIMIT 1

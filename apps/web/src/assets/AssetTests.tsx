@@ -71,7 +71,7 @@ export function AssetTestsDialog({ asset, access, testsAgain, onClose, onSaved, 
     <ReasonDialog
       title={t("assetTests.leaveOut")}
       subtitle={asset.name}
-      consequence={t("assetTests.consequence")}
+      consequence={t(asset.details?.service === "S3" ? "assetTests.consequenceBucket" : "assetTests.consequence")}
       reasonLabel={t("assetTests.reason")}
       reasonPlaceholder={t("assetTests.placeholder")}
       reasonValue={reason}

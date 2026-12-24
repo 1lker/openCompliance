@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { assetHref } from "../assets/route";
+import { DateText } from "../ui/DateText";
 import { InlineFacts } from "../ui/layout";
 import { DecisionGroup } from "../ui/layout/DecisionRows";
 import { ProofRow } from "../ui/layout/ProofRows";
@@ -29,8 +30,7 @@ export function LeftOutResources({ resources, access }: { resources: readonly Le
           title={resource.name}
           detail={<InlineFacts items={[resource.service, resource.region].filter(Boolean)} />}
           body={<WrittenText as="p">{resource.reason}</WrittenText>}
-          state={personName(resource.decidedBy)}
-          date={resource.decidedAt}
+          state={<InlineFacts items={[personName(resource.decidedBy), <DateText key="at" value={resource.decidedAt} />]} />}
           href={opensAssets ? assetHref(resource.assetId, null) : undefined}
         />
       ))}

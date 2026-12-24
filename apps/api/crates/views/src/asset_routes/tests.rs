@@ -1,7 +1,7 @@
 //! Leaving one resource out of the tests, with a reason, and taking that back. The decision is an
 //! entry of the asset's history. The connector's tests follow it from their next run
 //! (`aws_connector::left_out`), and it ends by itself when the source lists the asset again after
-//! it was gone (`asset_left_out_of_tests` in the database).
+//! it was gone, gives it another resource ID, or a member retires it (`asset_left_out_of_tests` in the database).
 
 use axum::{
     Json,
@@ -136,7 +136,7 @@ pub async fn decide(
             if input.tested {
                 Value::Null
             } else {
-                json!({ "reason": reason })
+                json!({ "reason": reason, "resourceId": current.details.0.get("resourceId") })
             },
         )
         .await?;

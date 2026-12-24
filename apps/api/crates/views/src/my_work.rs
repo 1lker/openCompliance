@@ -900,7 +900,8 @@ fn shown_facts() -> String {
                          THEN 'github' END),
                     CASE WHEN task.source_kind IN ('connector_check','github_scheduled_check')
                          THEN (SELECT removed.removed_at FROM removed_connector_check_records removed
-                               WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)) END)
+                               WHERE (removed.workspace_id,removed.check_id)=(task.workspace_id,task.failure_check_id)
+                               AND NOT removed.left_out) END)
                     FROM remediation_tasks task
                     LEFT JOIN connector_check_records record
                       ON (record.workspace_id,record.check_id)=(task.workspace_id,task.failure_check_id)

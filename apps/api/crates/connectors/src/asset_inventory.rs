@@ -139,7 +139,8 @@ impl ResourceType {
 
 /// The products of `aws` whose resources a member can leave out of the tests: those whose every
 /// test judges one listed resource at a time. A server or a function is judged through what other
-/// services say about it, which its own tests join, so it stays in.
+/// services say about it, which its own tests join, so it stays in. The Object Lock and CloudTrail
+/// log tests still judge the buckets that a setting or a trail names for them.
 pub const LEAVES_TESTS: [&str; 7] = [
     "RDS",
     "RDS cluster",

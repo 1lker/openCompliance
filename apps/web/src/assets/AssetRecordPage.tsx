@@ -481,9 +481,7 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
     if (message) toast.done(message);
   };
 
-  const testAgain = detail.data && canTestAgain(access, detail.data)
-    ? [{ label: t("assetTests.testAgain"), onClick: () => setTask("testAgain") }] : [];
-  const menu: MoreMenuProps["items"] = retired ? testAgain : [
+  const menu: MoreMenuProps["items"] = retired ? [] : [
     // A repository's scope is the decision on the GitHub screen, so it is not changed here.
     ...(scopedOnGitHub(asset) ? [] : [{ label: t("changeScopeEntry"), onClick: () => setTask("scope") }]),
     { label: t("changeClassification"), onClick: () => setTask("classification") },
@@ -494,7 +492,7 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
       ]
       : []),
     ...(detail.data && canLeaveOut(access, detail.data) ? [{ label: t("assetTests.leaveOut"), onClick: () => setTask("leaveOut") }] : []),
-    ...testAgain,
+    ...(detail.data && canTestAgain(access, detail.data) ? [{ label: t("assetTests.testAgain"), onClick: () => setTask("testAgain") }] : []),
     { type: "divider" as const },
     { label: t("retireAction"), variant: "destructive" as const, onClick: () => setTask("retire") },
   ];

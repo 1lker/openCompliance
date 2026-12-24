@@ -2293,6 +2293,7 @@
     "back": "Weer in de tests",
     "testAgain": "Opnieuw testen",
     "consequence": "Vanaf de volgende uitvoering beoordelen de tests dit niet meer. Het telt nooit als geslaagd: de tests tonen het met uw reden en uw naam.",
+    "consequenceBucket": "Vanaf de volgende uitvoering beoordelen de tests dit niet meer. Het telt nooit als geslaagd: de tests tonen het met uw reden en uw naam. Een bucket die uw instellingen voor back-ups noemen, wordt nog steeds op Object Lock getest, en een bucket met CloudTrail-logboeken op de bescherming daarvan.",
     "reason": "Reden",
     "placeholder": "Bijvoorbeeld: dit is een proefserver zonder echte gegevens.",
     "reasonMissing": "Geef aan waarom het wordt uitgesloten.",

@@ -2236,7 +2236,7 @@ pub(super) const TABLES: &[Table] = &[
             closed_not_relevant],
     ),
     table!(removed_connector_check_records, Export(Workspace),
-        Export(Portable) => [workspace_id, check_id, provider, removed_at],
+        Export(Portable) => [workspace_id, check_id, provider, removed_at, left_out],
         Export(Project) => [record],
     ),
     table!(render_check_schedules, Export(Workspace),

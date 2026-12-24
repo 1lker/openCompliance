@@ -2342,6 +2342,7 @@
     "back": "Di nuovo nei test",
     "testAgain": "Testa di nuovo",
     "consequence": "Dalla prossima esecuzione i test non lo valutano più. Non conta mai come superato: i test lo elencano con il motivo e il nome di chi ha deciso.",
+    "consequenceBucket": "Dalla prossima esecuzione i test non lo valutano più. Non conta mai come superato: i test lo elencano con il motivo e il nome di chi ha deciso. Un bucket indicato nelle impostazioni per i backup viene ancora testato per Object Lock, e uno che contiene i log di CloudTrail per la loro protezione.",
     "reason": "Motivo",
     "placeholder": "Ad esempio, è un server di prova senza dati reali.",
     "reasonMissing": "Indica perché viene escluso.",

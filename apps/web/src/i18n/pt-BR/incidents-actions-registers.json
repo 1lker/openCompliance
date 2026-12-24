@@ -2342,6 +2342,7 @@
     "back": "De volta aos testes",
     "testAgain": "Testar novamente",
     "consequence": "A partir da próxima execução, os testes deixam de avaliá-lo. Ele nunca conta como aprovado: os testes o listam com o seu motivo e o seu nome.",
+    "consequenceBucket": "A partir da próxima execução, os testes deixam de avaliá-lo. Ele nunca conta como aprovado: os testes o listam com o seu motivo e o seu nome. Um bucket que suas configurações indicam para backups continua sendo testado quanto ao Object Lock, e um que guarda logs do CloudTrail, quanto à proteção deles.",
     "reason": "Motivo",
     "placeholder": "Por exemplo, é um servidor de avaliação sem dados reais.",
     "reasonMissing": "Diga por que ele fica de fora.",

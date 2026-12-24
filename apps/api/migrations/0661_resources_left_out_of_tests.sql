@@ -20,15 +20,19 @@ ALTER TABLE asset_events ADD CONSTRAINT asset_events_left_out_reason CHECK (
 );
 
 -- The entry that leaves an asset out of the tests now; null while it is tested. It ends when a
--- member takes it back, and when the source lists the asset again after it was gone: what has the
--- same name then may be another resource.
+-- member takes it back or retires the asset, when the source lists the asset again after it was
+-- gone, and when the source gives it another resource ID than it had: what has the same name then
+-- is another resource.
 CREATE FUNCTION asset_left_out_of_tests(p_workspace text, p_asset bigint)
 RETURNS bigint LANGUAGE sql STABLE AS $$
-    SELECT CASE WHEN newest.event = 'left_out_of_tests' THEN newest.id END
-    FROM (SELECT event.event, event.id FROM asset_events event
+    SELECT newest.id
+    FROM (SELECT event.event, event.id, event.after FROM asset_events event
           WHERE (event.workspace_id, event.asset_id) = (p_workspace, p_asset)
-            AND event.event IN ('left_out_of_tests', 'tested_again', 'returned')
+            AND event.event IN ('left_out_of_tests', 'tested_again', 'returned', 'retired')
           ORDER BY event.id DESC LIMIT 1) newest
+    JOIN assets asset ON (asset.workspace_id, asset.id) = (p_workspace, p_asset)
+    WHERE newest.event = 'left_out_of_tests'
+      AND newest.after->>'resourceId' IS NOT DISTINCT FROM asset.details->>'resourceId'
 $$;
 
 -- The resources a run left out of one check, each with the decision it followed.
@@ -77,6 +81,82 @@ RETURNS text LANGUAGE sql STABLE AS $$
     ORDER BY proof.checked_at, proof.id
     LIMIT 1
 $$;
+
+-- Whether a failure was over before the run `run`: a complete pass between the two tested all that
+-- the failed run did, or at least all that `run` did, so that what `run` found is new.
+CREATE FUNCTION connector_check_fixed_before(workspace text, failure_check text, run text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM connector_check_records failure_record
+        JOIN checks failure
+          ON (failure.workspace_id, failure.id) = (failure_record.workspace_id, failure_record.check_id)
+        JOIN checks later_run ON (later_run.workspace_id, later_run.id) = (workspace, run)
+        JOIN connector_check_records passed
+          ON (passed.workspace_id, passed.provider, passed.rule_id, passed.target_id)
+           = (failure_record.workspace_id, failure_record.provider, failure_record.rule_id, failure_record.target_id)
+        JOIN checks proof ON (proof.workspace_id, proof.id) = (passed.workspace_id, passed.check_id)
+        WHERE failure_record.workspace_id = workspace AND failure_record.check_id = failure_check
+          AND passed.coverage = 'complete' AND proof.status = 'passed'
+          AND proof.checked_at > failure.checked_at AND proof.checked_at < later_run.checked_at
+          AND (NOT connector_check_leaves_out_more(workspace, passed.check_id, failure_check)
+               OR NOT connector_check_leaves_out_more(workspace, passed.check_id, run)))
+$$;
+
+-- Whether a failure is over now, which asks less than a proof that it was fixed
+-- (`connector_check_fixed_by`): a complete pass came after it, and nothing that pass left out is
+-- tested again since. A later run that could not decide changes nothing.
+CREATE FUNCTION connector_check_over(workspace text, failure_check text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT COALESCE((
+        SELECT (latest.coverage = 'complete' AND run.status = 'passed' AND run.checked_at > failure.checked_at)
+               OR connector_check_fixed_before(workspace, failure_check, run.id)
+        FROM connector_check_records failure_record
+        JOIN checks failure
+          ON (failure.workspace_id, failure.id) = (failure_record.workspace_id, failure_record.check_id)
+        JOIN connector_check_records latest
+          ON (latest.workspace_id, latest.provider, latest.rule_id, latest.target_id)
+           = (failure_record.workspace_id, failure_record.provider, failure_record.rule_id, failure_record.target_id)
+        JOIN checks run ON (run.workspace_id, run.id) = (latest.workspace_id, latest.check_id)
+        WHERE failure_record.workspace_id = workspace AND failure_record.check_id = failure_check
+          AND run.status IN ('passed', 'failed')
+        ORDER BY run.checked_at DESC, run.id DESC
+        LIMIT 1
+    ), false)
+$$;
+
+-- As in 0532, with the end of the accepted failure told by the function above.
+CREATE OR REPLACE FUNCTION connector_check_covering_exception(workspace text, check_id text)
+RETURNS bigint LANGUAGE sql STABLE AS $$
+    SELECT proposal.id
+    FROM connector_check_records run_record
+    JOIN checks run ON (run.workspace_id, run.id) = (run_record.workspace_id, run_record.check_id)
+    JOIN connector_check_records excepted_record
+      ON (excepted_record.workspace_id, excepted_record.provider, excepted_record.rule_id,
+          excepted_record.rule_version, excepted_record.target_id)
+       = (run_record.workspace_id, run_record.provider, run_record.rule_id,
+          run_record.rule_version, run_record.target_id)
+    JOIN check_exception_proposals proposal
+      ON (proposal.workspace_id, proposal.check_id) = (excepted_record.workspace_id, excepted_record.check_id)
+    JOIN check_exception_decisions decision
+      ON (decision.workspace_id, decision.check_id, decision.exception_id)
+       = (proposal.workspace_id, proposal.check_id, proposal.id)
+    WHERE run_record.workspace_id = workspace
+      AND run_record.check_id = connector_check_covering_exception.check_id
+      AND run_record.rule_id <> 'github.change-approval'
+      AND run.status = 'failed'
+      AND decision.decision = 'approved'
+      AND run.checked_at > decision.decided_at
+      AND run.checked_at < proposal.expires_at
+      AND check_exception_accepts_run(workspace, run.id, proposal.accepted_resources)
+      AND NOT connector_check_fixed_before(workspace, proposal.check_id, run.id)
+    ORDER BY decision.decided_at DESC, proposal.id DESC
+    LIMIT 1
+$$;
+
+-- A failing check whose task may be closed without proof because later runs left resources out. Its
+-- source is still read, so no screen calls it disconnected.
+ALTER TABLE removed_connector_check_records ADD COLUMN left_out boolean NOT NULL DEFAULT false;
 
 DO $$
 DECLARE

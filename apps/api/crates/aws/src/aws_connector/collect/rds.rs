@@ -103,19 +103,29 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
                 |instance| &instance.id,
             )
         });
-        let encrypted_instances = instances.clone().map(|mut listed| {
-            listed.retain(|instance| {
-                !cluster_of(instance)
-                    .is_some_and(|cluster| left_out.holds(CLUSTERS, region, cluster))
-            });
-            listed
-        });
         let clusters = by(
             deadline,
             all_pages(|token| source.db_clusters(region, None, token)),
         )
-        .await
-        .map(|listed| {
+        .await;
+        // Only a cluster that AWS lists takes its instances with it: one that is missing from the
+        // listing stays a gap.
+        let skipped: Vec<String> = clusters
+            .iter()
+            .flatten()
+            .filter(|cluster| left_out.holds(CLUSTERS, region, &cluster.id))
+            .map(|cluster| cluster.id.clone())
+            .collect();
+        let encrypted_instances = instances.clone().map(|mut listed| {
+            listed.retain(|instance| {
+                !instance
+                    .cluster
+                    .as_ref()
+                    .is_some_and(|cluster| skipped.contains(cluster))
+            });
+            listed
+        });
+        let clusters = clusters.map(|listed| {
             left_out.keep(
                 &[rules::RDS_ENCRYPTED],
                 (CLUSTERS, region),

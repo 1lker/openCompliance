@@ -159,7 +159,7 @@ pub(crate) async fn read(
              SELECT asset_left_out_of_tests(asset.workspace_id, asset.id) AS event_id
          ) decision
          WHERE asset.workspace_id = $1 AND asset.provider = 'aws' AND asset.kind = 'system'
-           AND asset.state IN ('active', 'retired')
+           AND asset.state = 'active'
            AND asset.details->>'service' = ANY($2)
            AND decision.event_id IS NOT NULL
          ORDER BY asset.id",
@@ -216,10 +216,10 @@ pub(crate) async fn record(
          ), ended AS (
              DELETE FROM removed_connector_check_records marker USING followed
              WHERE (marker.workspace_id, marker.check_id) = ($1, followed.check_id)
-               AND marker.record IS NULL AND NOT followed.stands_on_less AND NOT followed.unknown
+               AND marker.left_out AND NOT followed.stands_on_less AND NOT followed.unknown
          )
-         INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at)
-         SELECT $1, check_id, 'aws', statement_timestamp() FROM followed WHERE stands_on_less
+         INSERT INTO removed_connector_check_records (workspace_id, check_id, provider, removed_at, left_out)
+         SELECT $1, check_id, 'aws', statement_timestamp(), true FROM followed WHERE stands_on_less
          ON CONFLICT (workspace_id, check_id) DO NOTHING",
     )
     .bind(workspace)
