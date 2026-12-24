@@ -327,6 +327,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
   kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
   never sent to an address that a colleague changed meanwhile.
+- PCI DSS shows the automated tests that support it: 143 tests for 37 of its 279 requirements, instead of none. They cover
+  network access, encrypted connections, anti-malware, code review, patches, access rights, multi-factor authentication,
+  audit logs and internal scans. The links rest on the summaries this project wrote, not on the standard's own text, so
+  check them against your copy. A test cannot tell which systems hold card data. In a workspace that uses PCI DSS and
+  counts only the tests its frameworks need, these tests now count, so failures that already exist can appear on Home,
+  in My work and as tasks of the tests' owners, and the readiness of every framework that shares their controls can go
+  up or down after the update. Workspaces without PCI DSS see no change in their figures. There is no migration.
 
 ## 0.3.1 (2026-12-24)
 
