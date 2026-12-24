@@ -348,6 +348,195 @@ fn team(handoff: &Value) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// The finding reports, also those withdrawn since they were selected.
+fn reports(handoff: &Value) -> Vec<Vec<String>> {
+    list(handoff, "reports")
+        .iter()
+        .map(|report| {
+            let withdrawn = report["withdrawn"] == true;
+            let (outcome, on) = if withdrawn {
+                ("Withdrawn".to_owned(), "/withdrawnAt")
+            } else {
+                (cell(report, Words("/outcome")), "/assessedOn")
+            };
+            vec![
+                cell(report, Text("/findingId")),
+                outcome,
+                cell(report, Day(on)),
+                cell(report, Text("/summary")),
+            ]
+        })
+        .collect()
+}
+
+/// The records `handoff.json` holds at most one of, a row for each that is present.
+fn single_records(handoff: &Value) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let statement = &handoff["applicabilityStatement"]["statement"];
+    if statement.is_object() {
+        rows.push(vec![
+            cell(statement, Text("/title")),
+            "Statement of Applicability".to_owned(),
+            format!("{} entries", cell(statement, Text("/entryCount"))),
+            cell(statement, Day("/createdAt")),
+        ]);
+    }
+    let soa = &handoff["iso27001Soa"]["version"];
+    if soa.is_object() {
+        rows.push(vec![
+            cell(soa, Text("/title")),
+            "ISO 27001 Statement of Applicability".to_owned(),
+            format!(
+                "Version {}: {} applicable, {} excluded",
+                cell(soa, Text("/versionNumber")),
+                cell(soa, Text("/applicableCount")),
+                cell(soa, Text("/excludedCount")),
+            ),
+            cell(soa, Day("/approvedAt")),
+        ]);
+    }
+    let sample = &handoff["githubWindowSample"];
+    if sample.is_object() {
+        rows.push(vec![
+            "GitHub change sample".to_owned(),
+            "Sample".to_owned(),
+            format!(
+                "{} of {} changes collected from {} until {}",
+                list(sample, "samples").len(),
+                cell(sample, Text("/window/populationCount")),
+                cell(sample, Day("/window/windowFrom")),
+                cell(sample, Day("/window/windowUntil")),
+            ),
+            cell(sample, Day("/window/recordedAt")),
+        ]);
+    }
+    let repositories = &handoff["githubRepositories"];
+    if repositories.is_object() {
+        rows.push(vec![
+            "GitHub repositories".to_owned(),
+            "Source coverage".to_owned(),
+            format!(
+                "{} of {} selected repositories complete, {} not covered",
+                cell(repositories, Text("/rollUp/complete")),
+                cell(repositories, Text("/rollUp/selected")),
+                cell(repositories, Text("/rollUp/notCovered")),
+            ),
+            cell(repositories, Day("/lastVerifiedAt")),
+        ]);
+    }
+    rows
+}
+
+/// Where a feedback event's record stands in `handoff.json`: the kind of its selection, the list,
+/// the pairs of pointers that match a record to the selection, and the pointer to its name.
+type RecordPlace = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static str,
+);
+const RECORD_PLACES: &[RecordPlace] = &[
+    (
+        "check",
+        "checks",
+        &[
+            ("/checkId", "/checkId"),
+            ("/evidenceRevisionDigest", "/evidenceRevisionDigest"),
+        ],
+        "/evidence/title",
+    ),
+    (
+        "manual_evidence",
+        "manualEvidence",
+        &[("/evidence/id", "/manualEvidenceId")],
+        "/evidence/title",
+    ),
+    (
+        "prowler_evidence",
+        "prowlerEvidence",
+        &[("/evidence/id", "/prowlerEvidenceId")],
+        "/evidence/checkId",
+    ),
+    (
+        "document_version",
+        "documentVersions",
+        &[("/documentId", "/documentId"), ("/version", "/version")],
+        "/documentTitle",
+    ),
+    (
+        "control",
+        "controls",
+        &[("/controlId", "/controlId"), ("/revision", "/revision")],
+        "/title",
+    ),
+    (
+        "policy_version",
+        "policies",
+        &[("/policyId", "/policyId"), ("/revision", "/revision")],
+        "/title",
+    ),
+    (
+        "policy_roster",
+        "policyRosters",
+        &[("/id", "/policyRosterId")],
+        "/policyTitle",
+    ),
+    (
+        "risk",
+        "risks",
+        &[("/id", "/riskId"), ("/revision", "/revision")],
+        "/title",
+    ),
+    (
+        "risk_snapshot",
+        "riskSnapshots",
+        &[("/id", "/snapshotId")],
+        "/title",
+    ),
+];
+
+/// The kind and name of the record a feedback event is about; its ID where the package no longer
+/// names it.
+fn record_of(handoff: &Value, selection: &Value) -> String {
+    let kind = selection["kind"].as_str().unwrap_or_default();
+    let (label, id) = match kind {
+        "check" => ("Check", "/checkId"),
+        "report" => ("Finding report", "/findingId"),
+        "manual_evidence" => ("Manual evidence", "/manualEvidenceId"),
+        "prowler_evidence" => ("Prowler finding", "/prowlerEvidenceId"),
+        "document_version" => ("Document", "/documentId"),
+        "control" => ("Control", "/controlId"),
+        "policy_version" => ("Policy", "/policyId"),
+        "policy_roster" => ("Policy acknowledgements", "/policyRosterId"),
+        "risk" => ("Risk", "/riskId"),
+        "risk_snapshot" => ("Risk snapshot", "/snapshotId"),
+        "applicability_statement" => ("Statement of Applicability", "/statementId"),
+        "iso27001_soa" => ("ISO 27001 Statement of Applicability", "/soaVersionId"),
+        _ => return words(kind),
+    };
+    let name = match kind {
+        "applicability_statement" => handoff.pointer("/applicabilityStatement/statement/title"),
+        "iso27001_soa" => handoff.pointer("/iso27001Soa/version/title"),
+        _ => RECORD_PLACES.iter().find(|place| place.0 == kind).and_then(
+            |(_, key, matches, name)| {
+                list(handoff, key)
+                    .iter()
+                    .find(|record| {
+                        matches.iter().all(|(at, selected)| {
+                            record.pointer(at).is_some()
+                                && record.pointer(at) == selection.pointer(selected)
+                        })
+                    })?
+                    .pointer(name)
+            },
+        ),
+    };
+    name.and_then(Value::as_str).map_or_else(
+        || format!("{label} {}", cell(selection, Text(id))),
+        |name| format!("{label}: {}", plain(name)),
+    )
+}
+
 /// The summary's text from the serialized `handoff.json`.
 fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
     let engagement = facts.engagement;
@@ -402,6 +591,18 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
             .collect();
         table(&mut content, shown.heading, &header, rows);
     }
+    table(
+        &mut content,
+        "Finding reports",
+        &["Finding", "Outcome", "Date", "Summary"],
+        reports(handoff),
+    );
+    table(
+        &mut content,
+        "Statements of Applicability and GitHub",
+        &["Record", "Kind", "What it holds", "Date"],
+        single_records(handoff),
+    );
     let feedback = list(handoff, "feedback")
         .iter()
         .map(|event| {
@@ -417,6 +618,7 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
                 cell(event, Day("/recordedAt")),
                 plain(author),
                 words(kind),
+                record_of(handoff, &event["selection"]),
                 cell(event, Text("/message")),
             ]
         })
@@ -424,7 +626,7 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
     table(
         &mut content,
         "Dispositions and follow-ups",
-        &["Date", "Person", "Kind", "Note"],
+        &["Date", "Person", "Kind", "Record", "Note"],
         feedback,
     );
     Report {
