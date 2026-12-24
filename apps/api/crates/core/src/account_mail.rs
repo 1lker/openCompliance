@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::outbound_mail::UNTRANSLATED;
 
-/// Stands for a workspace without a name.
+/// The product, which also stands for a workspace without a name.
 pub const PRODUCT: &str = "Open Compliance";
 
 /// The SQL for the language of an email to the member `m`: the member's own choice, or their

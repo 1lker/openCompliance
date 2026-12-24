@@ -11,12 +11,11 @@
 use std::collections::BTreeSet;
 
 use open_compliance_core::{
-    account_mail,
+    account_mail::{self, PRODUCT},
     email_page::{Drawing, Group, Link, Page, Row, RowIcon},
     workspace_logo::PrintLogo,
 };
 
-const PRODUCT: &str = "Open Compliance";
 /// The content ID of the workspace's logo.
 const LOGO: &str = "workspace-logo";
 /// The box the logo is shown in, in CSS pixels: half the printed picture's largest size at most.

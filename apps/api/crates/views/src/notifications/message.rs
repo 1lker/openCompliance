@@ -5,7 +5,7 @@ use serde_json::json;
 use sha2::Sha256;
 
 use open_compliance_core::{
-    account_mail::{self, fill},
+    account_mail::{self, PRODUCT, fill},
     email_page::{Drawing, Group, Link, Page, Row, RowIcon},
     outbound_mail::UNTRANSLATED,
 };
@@ -25,7 +25,6 @@ pub const TIMESTAMP_HEADER: &str = "x-open-compliance-timestamp";
 pub const DELIVERY_HEADER: &str = "x-open-compliance-delivery";
 pub const EVENT_HEADER: &str = "x-open-compliance-event";
 const SIGNATURE_PREFIX: &str = "v1=";
-const PRODUCT: &str = "Open Compliance";
 /// Maximum sanitized email subject length in Unicode scalar values (Plan §6.3).
 const EMAIL_SUBJECT_MAX: usize = 200;
 /// Maximum Slack Block Kit `header` `plain_text` length (`https://docs.slack.dev/reference/block-kit/blocks/header-block`).
