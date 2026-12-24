@@ -375,6 +375,9 @@ export default function AssignedPolicies({
   }
   if (screen.kind === "list") {
     // The list holds one page; acknowledge-all reads every assignment still to acknowledge when it opens.
+    // It is off only when the one page there is shows that nothing is left.
+    const nothingWaits = screen.page.number === 1 && screen.page.nextBefore === null
+      && screen.page.items.every((item) => item.acknowledgedAt !== null);
     return (
       <Page
         type="register"
@@ -383,6 +386,8 @@ export default function AssignedPolicies({
             label={t("ack.acknowledgeAll")}
             variant="secondary"
             isLoading={readingOutstanding}
+            isDisabled={nothingWaits}
+            tooltip={nothingWaits ? t("ack.noOutstanding") : undefined}
             onClick={() => void openAcknowledgeAll()}
           />
         ) : undefined}
