@@ -30628,7 +30628,7 @@ export interface components {
             name: string;
             /**
              * @description The projects left out for it: those the latest run found, or, before one did, those it held
-             *     when it was left out.
+             *     when it was left out. Where Google did not list all of them, those known before count too.
              */
             projects: string[];
             reason: string;

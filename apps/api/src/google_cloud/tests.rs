@@ -3898,13 +3898,22 @@ mod routes {
     }
 
     /// While the walk is incomplete no test counts, and the tests still show what the recorded
-    /// projects last read: the project that read whole, and the reason the one that could not.
-    fn assert_held_back_by_the_unreadable_project(seen: &serde_json::Value) {
+    /// projects last read: the project that read whole, and the reason the one that could not. A
+    /// firewall test reads whole only where every folder was listed once (`folders_read`).
+    fn assert_held_back_by_the_unreadable_project(seen: &serde_json::Value, folders_read: bool) {
         let tests = seen["tests"].as_array().unwrap();
         assert_eq!(tests.len(), crate::google_cloud::rules::RULES.len());
         for test in tests {
             assert_eq!(test["covers"], false, "{test}");
-            assert!(test["lastCompleteRunAt"].is_string(), "{test}");
+            let firewall = test["ruleId"]
+                .as_str()
+                .unwrap()
+                .starts_with("google-cloud.fw-no-public-");
+            assert_eq!(
+                test["lastCompleteRunAt"].is_string(),
+                folders_read || !firewall,
+                "{test}"
+            );
             assert_eq!(
                 test["partialReasons"],
                 json!(["missing_permission"]),
@@ -3969,7 +3978,7 @@ mod routes {
         assert_eq!(summary.listed, None);
         finished_run(&pool, &config, &summary).await;
         let seen = google_cloud_coverage(&state, &config, &operator).await;
-        assert_held_back_by_the_unreadable_project(&seen);
+        assert_held_back_by_the_unreadable_project(&seen, true);
 
         // A walk that listed every project says the other one is gone, and only that one.
         let left = || async {
@@ -4158,7 +4167,7 @@ mod routes {
         )
         .bind(&workspace)
         .bind(PROJECT)
-        .bind(rules::NO_PUBLIC_SSH.id)
+        .bind(crate::google_cloud::rules::NO_PUBLIC_SSH.id)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -4325,12 +4334,12 @@ mod routes {
         assert!(!summary.complete());
         assert_eq!(summary.listed, None);
         let seen = google_cloud_coverage(&state, &config, &operator).await;
-        assert_held_back_by_the_unreadable_project(&seen);
+        assert_held_back_by_the_unreadable_project(&seen, false);
 
         // The run ends with no listing of the organization, and the tests read the same.
         finished_run(&pool, &config, &summary).await;
         let seen = google_cloud_coverage(&state, &config, &operator).await;
-        assert_held_back_by_the_unreadable_project(&seen);
+        assert_held_back_by_the_unreadable_project(&seen, false);
     }
 
     #[tokio::test]

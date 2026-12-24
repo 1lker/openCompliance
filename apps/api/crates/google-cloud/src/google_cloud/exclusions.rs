@@ -347,21 +347,22 @@ pub(crate) async fn views(
         added_by: Stored<PersonRef>,
         added_at: DateTime<Utc>,
         projects: Vec<String>,
-        latest: Option<Stored<RecordedLeftOut>>,
-        latest_whole: Option<Stored<RecordedLeftOut>>,
+        /// What the runs say of it, the latest first, back to the last one that listed it whole.
+        recorded: Stored<Vec<RecordedLeftOut>>,
     }
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "SELECT resource, name, reason, added_at, projects,
-             (SELECT item FROM google_cloud_runs run
-              CROSS JOIN LATERAL jsonb_array_elements(run.left_out) item
-              WHERE run.workspace_id = excluded.workspace_id AND run.started_at >= excluded.added_at
-                AND item->>'resource' = excluded.resource
-              ORDER BY run.id DESC LIMIT 1) AS latest,
-             (SELECT item FROM google_cloud_runs run
-              CROSS JOIN LATERAL jsonb_array_elements(run.left_out) item
-              WHERE run.workspace_id = excluded.workspace_id AND run.started_at >= excluded.added_at
-                AND item->>'resource' = excluded.resource AND item->>'cutShort' = 'false'
-              ORDER BY run.id DESC LIMIT 1) AS latest_whole, ",
+             (SELECT COALESCE(jsonb_agg(entry.item ORDER BY entry.id DESC), '[]')
+              FROM (SELECT run.id, item,
+                           count(*) FILTER (WHERE item->>'cutShort' = 'false')
+                               OVER (ORDER BY run.id DESC ROWS BETWEEN UNBOUNDED PRECEDING
+                                                                   AND 1 PRECEDING) AS whole_since
+                    FROM google_cloud_runs run
+                    CROSS JOIN LATERAL jsonb_array_elements(run.left_out) item
+                    WHERE run.workspace_id = excluded.workspace_id
+                      AND run.started_at >= excluded.added_at
+                      AND item->>'resource' = excluded.resource) entry
+              WHERE entry.whole_since = 0) AS recorded, ",
         person_sql!("excluded.workspace_id", "excluded.added_by_member_id"),
         " AS added_by FROM google_cloud_exclusions excluded
          WHERE workspace_id = $1 AND organization_id = $2 AND removed_at IS NULL
@@ -374,26 +375,21 @@ pub(crate) async fn views(
     Ok(rows
         .into_iter()
         .map(|row| {
-            let known = match row.latest_whole {
-                Some(Stored(whole)) => whole.projects,
-                None => row.projects,
+            let Stored(recorded) = row.recorded;
+            let found = recorded.first().is_none_or(|latest| !latest.missing);
+            // Where Google did not list all of them, those known before may still be there.
+            let mut projects: BTreeSet<String> = match recorded.iter().all(|item| item.cut_short) {
+                true => row.projects.into_iter().collect(),
+                false => BTreeSet::new(),
             };
-            let (projects, found) = match row.latest {
-                // Google did not list all of them, so those known before may still be there.
-                Some(Stored(latest)) if latest.cut_short => {
-                    let all: BTreeSet<String> = known.into_iter().chain(latest.projects).collect();
-                    (all.into_iter().collect(), true)
-                }
-                Some(Stored(latest)) => (latest.projects, !latest.missing),
-                None => (known, true),
-            };
+            projects.extend(recorded.into_iter().flat_map(|item| item.projects));
             ExclusionView {
                 resource: row.resource,
                 name: row.name,
                 reason: row.reason,
                 added_by: row.added_by.0,
                 added_at: row.added_at,
-                projects,
+                projects: projects.into_iter().collect(),
                 found,
             }
         })

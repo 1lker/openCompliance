@@ -156048,7 +156048,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The projects left out for it: those the latest run found, or, before one did, those it held\nwhen it was left out."
+            "description": "The projects left out for it: those the latest run found, or, before one did, those it held\nwhen it was left out. Where Google did not list all of them, those known before count too."
           },
           "reason": {
             "type": "string"
