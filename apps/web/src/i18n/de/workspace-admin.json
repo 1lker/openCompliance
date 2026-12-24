@@ -952,7 +952,7 @@
     "terraformAdminRule": "Anzahl der Terraform-Inhaber und -Administratoren",
     "terraformSso": "Single Sign-on",
     "terraformVisible": "Für das Token sichtbare Workspaces",
-    "terraformSetup": "Das Token gehört zu einem Team, das nur lesen darf. Ein Token, das etwas ändern oder Variablen oder State lesen kann, wird abgelehnt.",
+    "terraformSetup": "Das Token gehört zu einem Team, das nur lesen darf. Ein Token, das etwas ändern oder Variablen oder State eines Workspace lesen kann, wird abgelehnt.",
     "terraformRefused": "Prüfen Sie den Organisationsnamen und den Zugriff des Teams und führen Sie die Tests erneut aus.",
     "terraformRequired": "Verbinden Sie eine Terraform-Organisation, um Produktionsfreigaben, Zwei-Faktor-Anmeldung und Administratorzugriff zu prüfen.",
     "terraformWorkspaces": "Produktions-Workspaces",

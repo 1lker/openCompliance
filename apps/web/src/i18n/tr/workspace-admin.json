@@ -952,7 +952,7 @@
     "terraformAdminRule": "Terraform sahip ve yönetici sayısı",
     "terraformSso": "Tek oturum açma",
     "terraformVisible": "Token'ın gördüğü çalışma alanı",
-    "terraformSetup": "Token yalnızca okuyabilen bir takıma aittir. Değişiklik yapabilen ya da değişkenleri veya state'i okuyabilen bir token reddedilir.",
+    "terraformSetup": "Token yalnızca okuyabilen bir takıma aittir. Değişiklik yapabilen ya da bir çalışma alanının değişkenlerini veya state'ini okuyabilen bir token reddedilir.",
     "terraformRefused": "Kuruluş adını ve takımın erişimini kontrol edin, ardından testleri yeniden çalıştırın.",
     "terraformRequired": "Üretim onaylarını, iki adımlı doğrulamayı ve yönetici erişimini doğrulamak için bir Terraform kuruluşu bağlayın.",
     "terraformWorkspaces": "Üretim çalışma alanları",

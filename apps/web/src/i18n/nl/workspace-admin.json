@@ -952,7 +952,7 @@
     "terraformAdminRule": "Aantal eigenaars en beheerders van Terraform",
     "terraformSso": "Eenmalige aanmelding",
     "terraformVisible": "Workspaces die het token ziet",
-    "terraformSetup": "Het token hoort bij een team dat alleen mag lezen. Een token dat iets kan wijzigen, of variabelen of state kan lezen, wordt geweigerd.",
+    "terraformSetup": "Het token hoort bij een team dat alleen mag lezen. Een token dat iets kan wijzigen, of variabelen of state van een workspace kan lezen, wordt geweigerd.",
     "terraformRefused": "Controleer de organisatienaam en de toegang van het team en voer de tests opnieuw uit.",
     "terraformRequired": "Koppel een Terraform-organisatie om productiegoedkeuringen, tweestapsverificatie en beheerderstoegang te controleren.",
     "terraformWorkspaces": "Productieworkspaces",

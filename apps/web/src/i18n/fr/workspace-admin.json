@@ -962,7 +962,7 @@
     "terraformAdminRule": "Nombre de propriétaires et d’administrateurs Terraform",
     "terraformSso": "Authentification unique",
     "terraformVisible": "Workspaces visibles par le jeton",
-    "terraformSetup": "Le jeton appartient à une équipe qui ne peut que lire. Un jeton qui peut modifier quelque chose, ou lire les variables ou le state, est refusé.",
+    "terraformSetup": "Le jeton appartient à une équipe qui ne peut que lire. Un jeton qui peut modifier quelque chose, ou lire les variables ou le state d'un workspace, est refusé.",
     "terraformRefused": "Vérifiez le nom de l’organisation et l’accès de l’équipe, puis relancez les tests.",
     "terraformRequired": "Connectez une organisation Terraform pour vérifier les approbations de production, l’authentification à deux facteurs et les accès administrateur.",
     "terraformWorkspaces": "Workspaces de production",

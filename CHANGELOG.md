@@ -9,7 +9,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Connect HCP Terraform or Terraform Enterprise under **Connectors**. Three tests show whether production changes wait
   for approval, whether two-factor sign-in is required, and how many people own or administer the organization. The
-  token must come from a team that can only read; one that can change something or read variables or state is refused.
+  token must come from a team that can only read; one that can change something or read the variables or state of a workspace is refused.
   Migration `0790_terraform_connector`. See [Terraform setup](docs/connectors/terraform-setup.md).
 - An incident counts the reports NIS2 and DORA ask for, next to the 72 hours for personal data breaches. A person says
   whether each law applies and when the team became aware; the incident then shows every deadline with its article, and

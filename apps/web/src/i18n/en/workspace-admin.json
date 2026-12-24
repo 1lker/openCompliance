@@ -952,7 +952,7 @@
     "terraformAdminRule": "Terraform owners and admins within the limit",
     "terraformSso": "Single sign-on",
     "terraformVisible": "Workspaces the token sees",
-    "terraformSetup": "The token belongs to a team that can only read. A token that can change something, or read variables or state, is refused.",
+    "terraformSetup": "The token belongs to a team that can only read. A token that can change something, or read the variables or state of a workspace, is refused.",
     "terraformRefused": "Check the organization name and the team's access, then run the tests again.",
     "terraformRequired": "Connect a Terraform organization to check production approvals, two-factor sign-in and admin access.",
     "terraformWorkspaces": "Production workspaces",

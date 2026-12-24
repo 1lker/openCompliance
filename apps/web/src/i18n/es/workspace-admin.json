@@ -962,7 +962,7 @@
     "terraformAdminRule": "Número de propietarios y administradores de Terraform",
     "terraformSso": "Inicio de sesión único",
     "terraformVisible": "Workspaces visibles para el token",
-    "terraformSetup": "El token pertenece a un equipo que solo puede leer. Se rechaza un token que pueda cambiar algo o leer variables o state.",
+    "terraformSetup": "El token pertenece a un equipo que solo puede leer. Se rechaza un token que pueda cambiar algo o leer las variables o el state de un workspace.",
     "terraformRefused": "Revise el nombre de la organización y el acceso del equipo y vuelva a ejecutar las pruebas.",
     "terraformRequired": "Conecte una organización de Terraform para comprobar las aprobaciones de producción, la autenticación de dos factores y el acceso de administrador.",
     "terraformWorkspaces": "Workspaces de producción",

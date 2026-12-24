@@ -952,7 +952,7 @@
     "terraformAdminRule": "Terraformのオーナーと管理者の数",
     "terraformSso": "シングルサインオン",
     "terraformVisible": "トークンから見えるワークスペース",
-    "terraformSetup": "トークンは読み取り専用のチームのものです。何かを変更できるトークンや、変数またはステートを読み取れるトークンは拒否されます。",
+    "terraformSetup": "トークンは読み取り専用のチームのものです。何かを変更できるトークンや、ワークスペースの変数またはステートを読み取れるトークンは拒否されます。",
     "terraformRefused": "組織名とチームのアクセス権を確認してから、テストを再実行してください。",
     "terraformRequired": "本番変更の承認、2要素認証、管理者アクセスを確認するには、Terraformの組織を接続してください。",
     "terraformWorkspaces": "本番ワークスペース",
