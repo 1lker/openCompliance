@@ -29,7 +29,7 @@
   },
   "entra": {
     "register": "No centro de administração do Microsoft Entra, abra Entra ID > App registrations > New registration. Dê um nome ao aplicativo, selecione Single tenant only para o seu locatário e escolha Register. Copie Application (client) ID e Directory (tenant) ID em Overview.",
-    "permissions": "Escolha API permissions > Add a permission > Microsoft Graph > Application permissions. Selecione estas para a MFA de administradores. Para outras verificações, adicione somente as permissões que o guia indica para elas. Escolha Add permissions.",
+    "permissions": "Escolha API permissions > Add a permission > Microsoft Graph > Application permissions. Selecione estas para a MFA de administradores. Para outras verificações, adicione somente as permissões que o guia indica para elas. Escolha Add permissions. Application.Read.All é opcional: serve apenas para sugerir fornecedores a partir dos seus aplicativos do Entra.",
     "connect": "Escolha {{button}}. Informe os IDs do locatário e do cliente e o valor do segredo ou o certificado PEM com sua chave privada RSA. Salve, execute a verificação e confirme ou exclua cada administrador."
   },
   "intune": {
@@ -45,7 +45,7 @@
   "okta": {
     "app": "Como Super Admin, abra Applications and Resources > Applications > Create App Integration no Okta Admin Console. Fora do Integrator Free Plan, escolha Classic experience. Selecione API Services, escolha Next, dê um nome ao aplicativo e escolha Save. Copie o Client ID em General.",
     "key": "Em General, na seção Client Credentials, escolha Edit > Public key/Private key. Mantenha Save keys in Okta. Escolha Add key > Generate new key > PEM. Copie a chave privada na hora. A Okta a mostra uma única vez. Escolha Done, depois Save, e confirme. Desmarque o requisito DPoP se estiver selecionado.",
-    "scopes": "Em Okta API Scopes, conceda estes quatro. Adicione okta.logStreams.read para a verificação de streaming de logs.",
+    "scopes": "Em Okta API Scopes, conceda estes quatro. Adicione okta.logStreams.read para a verificação de streaming de logs. okta.apps.read é opcional: serve apenas para sugerir fornecedores a partir dos seus aplicativos do Okta.",
     "roles": "Em Admin Roles > Edit assignments, atribua Read-only Administrator e uma função personalizada com View roles, resources, and admin assignments. Escolha Save Changes.",
     "connect": "Escolha {{button}}, informe seu endereço Okta sem -admin, o ID do cliente e a chave PEM e salve. Depois execute e confirme ou exclua cada administrador."
   },
