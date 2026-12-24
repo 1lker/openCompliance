@@ -541,7 +541,7 @@
   "restrictedFieldsRedacted": "Beperkt toegankelijke velden afgeschermd",
   "fullRecordShared": "Volledig record gedeeld",
   "removeFromEngagement": "Loskoppelen van auditopdracht",
-  "reporterAndDates": "Melder en datums",
+  "incidentDates": "Datums",
   "event": "Gebeurtenis",
   "activityDate": "· <date/>",
   "time": "Tijd",

@@ -119,6 +119,7 @@
     "number": "Revisão {{revision}}",
     "earlier": "Você está lendo a revisão {{revision}}, uma versão anterior",
     "openCurrent": "Abrir a atual",
+    "approvedMeanwhile": "Um colega aprovou este documento nesse meio-tempo. Nada foi salvo ainda e o que você preencheu continua aqui.",
     "newDraft": "Ao salvar, um novo rascunho é criado",
     "newDraftHint": "A revisão {{revision}} aprovada fica no histórico. O novo rascunho exige sua própria aprovação."
   },
@@ -153,7 +154,6 @@
     "sectionTooLong": "Use no máximo {{limit}} caracteres."
   },
   "refusal": {
-    "changed": "Alguém alterou este documento nesse meio-tempo. Copie seu texto, feche o formulário e recarregue a página.",
     "invalid": "Os dados não foram aceitos. Verifique as datas e o texto e tente novamente.",
     "incomplete": "O documento ainda tem lacunas. Preencha-as antes de aprovar.",
     "recordsChanged": "Seus registros mudaram depois desta redação. Feche esta janela e recarregue a página para compará-los.",

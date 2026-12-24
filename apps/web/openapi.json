@@ -84268,7 +84268,7 @@
             "description": "Confirm an IdP launch"
           },
           "303": {
-            "description": "Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`), or to the workspace settings for an administrator's connection test"
+            "description": "Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`, or `signIn=provider_no_member` when the account belongs to no member), or to the workspace settings for an administrator's connection test"
           }
         },
         "x-required-capability": "public"
@@ -107713,6 +107713,7 @@
         "required": [
           "access",
           "offered",
+          "companySignIn",
           "canReplace",
           "passkeysOffered",
           "passkeys",
@@ -107729,6 +107730,10 @@
           "canReplace": {
             "type": "boolean",
             "description": "Whether this session may replace a password the member no longer knows: it was opened\nby an administrator's link a moment ago."
+          },
+          "companySignIn": {
+            "type": "boolean",
+            "description": "Whether the member can sign in through their company's SAML connection."
           },
           "email": {
             "type": [
@@ -108354,6 +108359,13 @@
             ],
             "description": "The reason the operator gave for the roster decision."
           },
+          "governanceRecordTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of the governance record (an obligation or an AI system) an event is about."
+          },
           "id": {
             "type": "string"
           },
@@ -108573,6 +108585,13 @@
                 "type": "null"
               }
             ]
+          },
+          "processingActivityName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current name of the processing activity an event is about."
           },
           "programRecord": {
             "oneOf": [
@@ -121849,6 +121868,13 @@
           },
           "check": {
             "$ref": "#/components/schemas/Check"
+          },
+          "howToFix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The test's instructions for a failure, as on the test's page. Present on a failed check that a\nshipped test judged, for members of the workspace and not for external reviewers."
           },
           "outOfScope": {
             "oneOf": [

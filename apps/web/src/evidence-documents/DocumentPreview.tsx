@@ -104,14 +104,16 @@ function useSettled(key: string, delay: number): boolean {
 }
 
 /**
- * The file itself in the document panel (DESIGN.md "File preview"): the file's name, type and version over the top of
- * its first page, rows or lines, on a stage of fixed height, so the reader sees which file this is and what it says
- * before relying on it. `Full screen` in the stage's corner (shown on hover), or a click on the file, opens the
+ * The file itself in the document panel (DESIGN.md "File preview"): the top of its first page, rows or lines, on a stage
+ * of fixed height, so the reader sees what it says before relying on it. The panel names the current file once, under
+ * Versions; on the document's own page, and for an older version, its name, type and version stand over it. `Full screen` in the stage's corner (shown on hover), or a click on the file, opens the
  * whole file.
  */
-export function DocumentPreviewBand({ isPage = false, access, documentId, version, onOpenFull }: {
+export function DocumentPreviewBand({ isPage = false, isCurrent, access, documentId, version, onOpenFull }: {
   /** On the document's own page the file is a section under the page's title. */
   isPage?: boolean;
+  /** Whether this is the current version, which a panel names once, under Versions. An older one is named here too. */
+  isCurrent: boolean;
   access: WorkspaceAccess;
   documentId: string;
   version: DocumentVersion;
@@ -124,10 +126,12 @@ export function DocumentPreviewBand({ isPage = false, access, documentId, versio
   const title = t("evidence.preview.title");
   const file = (
     <>
-      <FileIdentity
-        fileName={version.fileName}
-        facts={[...(type ? [type] : []), t("evidence.version", { version: version.version })]}
-      />
+      {(isPage || !isCurrent) && (
+        <FileIdentity
+          fileName={version.fileName}
+          facts={[...(type ? [type] : []), t("evidence.version", { version: version.version })]}
+        />
+      )}
       <PreviewBody
         access={access}
         documentId={documentId}

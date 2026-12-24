@@ -567,6 +567,8 @@ impl ParsedActivityFilters {
                 }
                 for expr in [
                     "resolved.new_hire_name",
+                    "resolved.processing_activity_name",
+                    "resolved.governance_record_title",
                     "concat_ws(' ', a.person_change->'previous'->>'displayName', a.person_change->'previous'->>'email', a.person_change->'previous'->>'department')",
                     "concat_ws(' ', a.person_change->'new'->>'displayName', a.person_change->'new'->>'email', a.person_change->'new'->>'department')",
                 ] {

@@ -205,10 +205,10 @@ export default function RiskAcceptanceSection({ access, risk, host, disabled }: 
           serverProblem={vm.serverProblem} conflict={vm.conflict} onReload={vm.reload} save={vm.propose}
           cancel={vm.closeDrawer} />
       </OverlayPresence>
-      <OverlayPresence value={vm.drawer === "decide"}>
-        <AcceptanceDecisionForm notIndependent={vm.notIndependent} busy={vm.busy} error={vm.error}
+      <OverlayPresence value={acceptance !== null && vm.drawer === "decide" ? acceptance : null}>
+        {(proposal) => <AcceptanceDecisionForm proposal={proposal} notIndependent={vm.notIndependent} busy={vm.busy} error={vm.error}
           approverError={vm.approverError} serverProblem={vm.serverProblem} conflict={vm.conflict}
-          onReload={vm.reload} save={vm.decide} cancel={vm.closeDrawer} />
+          onReload={vm.reload} save={vm.decide} cancel={vm.closeDrawer} />}
       </OverlayPresence>
     </>
   );

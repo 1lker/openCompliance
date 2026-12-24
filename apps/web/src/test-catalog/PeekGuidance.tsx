@@ -22,6 +22,11 @@ function scheduledStep(reason: string | null) {
   }
 }
 
+/** How a failure of the test is fixed. Some entries append a separate instruction for insufficient evidence, left out here. */
+export function failureFix(howToFix: string | null | undefined): string | undefined {
+  return howToFix?.split(/\s+(?:When|If) evidence is insufficient\b/iu, 1)[0]?.trim() || undefined;
+}
+
 /** The catalog's remediation describes a failure. An incomplete read needs its own next step. */
 export function PeekGuidance({ entry, result, mayRun }: {
   entry: TestCatalogEntry;
@@ -32,8 +37,7 @@ export function PeekGuidance({ entry, result, mayRun }: {
   const { t } = useTranslation("security-operations");
   const title = t("tests.peekHowToFix");
   if (result === "failed") {
-    // Some catalog entries append a separate instruction specifically for insufficient evidence.
-    const fix = entry.howToFix.split(/\s+(?:When|If) evidence is insufficient\b/iu, 1)[0]?.trim();
+    const fix = failureFix(entry.howToFix);
     return fix ? <PeekBand title={title}>{fix}</PeekBand> : null;
   }
   if (result !== "insufficient_evidence" || heldBackByUnsharedAccounts(entry)) return null;

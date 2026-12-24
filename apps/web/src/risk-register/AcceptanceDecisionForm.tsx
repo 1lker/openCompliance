@@ -3,13 +3,20 @@ import { formatNumber } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
+import { MemberPerson } from "../people/useMemberPeople";
 import { TEXT_MAX } from "../shared/limits";
+import { DateText } from "../ui/DateText";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, useServerError, type FieldProblem, type FieldProblems, type FormFieldProblems } from "../ui/feedback";
+import { FormSection } from "../ui/forms/FormSection";
+import { Facts, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { riskApproverRefusals } from "./acceptance";
+import { WrittenText } from "../ui/WrittenText";
+import { riskAcceptanceReasons, riskApproverRefusals, type RiskAcceptance } from "./acceptance";
 import { focusFirstInvalid } from "../shared/formFocus";
 import { normalizeAcceptanceReason } from "./AcceptanceProposalForm";
 import type { AcceptanceDecision } from "./transport";
@@ -19,8 +26,10 @@ type DecisionField = "rationale" | "decision" | "approver";
 
 /** An approver's decision on a pending risk acceptance, in the form drawer an exception decision uses. */
 export default function AcceptanceDecisionForm({
-  notIndependent, busy, error, approverError, serverProblem, conflict, onReload, save, cancel,
+  proposal, notIndependent, busy, error, approverError, serverProblem, conflict, onReload, save, cancel,
 }: {
+  /** The pending proposal being decided. */
+  proposal: RiskAcceptance;
   /** Why the member deciding is not an independent approver, when they are not. */
   notIndependent?: NotIndependent;
   busy: boolean;
@@ -112,6 +121,19 @@ export default function AcceptanceDecisionForm({
         <Banner status="warning" role="alert" title={conflict} description={error || undefined}
           endContent={<Button type="button" label={t("risks.reload")} variant="secondary" isLoading={busy} onClick={onReload} />} />
       )}
+      <FormSection title={t("exceptions.proposal")}>
+        <Facts placement="peek">
+          <MetadataListItem label={t("risks.proposedBy")}>
+            <MemberPerson person={proposal.proposedBy} inline />
+          </MetadataListItem>
+          <MetadataListItem label={t("risks.requestedReview")}><DateText value={proposal.reviewOn} /></MetadataListItem>
+          <MetadataListItem label={t("risks.reason")}>{riskAcceptanceReasons[proposal.reasonCode].label}</MetadataListItem>
+        </Facts>
+        <TightStack>
+          <Text type="label">{t("risks.proposalRationale")}</Text>
+          <WrittenText as="p" color="secondary">{proposal.reason}</WrittenText>
+        </TightStack>
+      </FormSection>
       <RadioList label={t("risks.decision")} value={decision ?? ""} isDisabled={busy}
         description={notIndependent ? riskApproverRefusals[notIndependent] : undefined}
         status={fieldStatus(problems, "decision") ?? (decision !== "approved" ? refusalStatus : undefined)}

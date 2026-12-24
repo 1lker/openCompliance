@@ -407,7 +407,13 @@ export function ProwlerFindingsRegion({
     />
   ) : undefined;
 
-  const meta = t("prowler.finding.count", { count: scan.findingCount, value: formatNumber(scan.findingCount) });
+  // The filter row counts the findings on this page. When that is the whole scan, its total would say the same number twice.
+  const showsWholeScan = !filtered && findingsQuery.pageNumber === 1 && (findingsQuery.state.kind === "ready"
+    ? !findingsQuery.hasMore
+    : scan.findingCount <= REGISTER_PAGE_SIZE);
+  const meta = showsWholeScan
+    ? undefined
+    : t("prowler.finding.count", { count: scan.findingCount, value: formatNumber(scan.findingCount) });
 
   return (
     <Region
@@ -420,6 +426,7 @@ export function ProwlerFindingsRegion({
     >
       <ContentStack>
         <FilterBar
+          foldOnNarrow
           label={t("prowler.finding.filter")}
           count={countText}
           endContent={filtered ? (

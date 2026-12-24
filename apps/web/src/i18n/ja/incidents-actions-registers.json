@@ -541,7 +541,7 @@
   "restrictedFieldsRedacted": "制限項目はマスキング済み",
   "fullRecordShared": "記録全体を共有済み",
   "removeFromEngagement": "監査案件から外す",
-  "reporterAndDates": "報告者と日付",
+  "incidentDates": "日付",
   "event": "イベント",
   "activityDate": "· <date/>",
   "time": "日時",

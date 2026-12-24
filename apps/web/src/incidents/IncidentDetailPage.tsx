@@ -627,7 +627,6 @@ function DetailsTab({
   const canEditLinks = canManage && incident.state !== "closed";
 
   const closingMetadataItems: FactItem[] = [
-    { label: t("reporter"), value: <Person person={incident.reporter} emptyLabel={t("notSet")} /> },
     { label: t("reported"), value: <DateText value={incident.reportedAt} withTime /> },
     ...(incident.containedAt ? [{ label: t("contained"), value: <DateText value={incident.containedAt} withTime /> }] : []),
     ...(incident.resolvedAt ? [{ label: t("resolved"), value: <DateText value={incident.resolvedAt} withTime /> }] : []),
@@ -783,7 +782,7 @@ function DetailsTab({
         </Region>
       )}
 
-      <Region title={t("reporterAndDates")}>
+      <Region title={t("incidentDates")}>
         <Facts placement="page" items={closingMetadataItems} />
       </Region>
     </>

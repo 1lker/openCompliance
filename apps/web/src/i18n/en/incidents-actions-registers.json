@@ -541,7 +541,7 @@
   "restrictedFieldsRedacted": "Restricted fields redacted",
   "fullRecordShared": "Full record shared",
   "removeFromEngagement": "Remove from engagement",
-  "reporterAndDates": "Reporter and dates",
+  "incidentDates": "Dates",
   "event": "Event",
   "activityDate": "· <date/>",
   "time": "Time",

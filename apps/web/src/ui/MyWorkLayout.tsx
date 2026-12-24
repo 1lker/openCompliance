@@ -131,6 +131,8 @@ type WorkListRowProps = {
   titleId: string;
   title: string;
   detail?: string | null;
+  /** The whole line behind a shortened `detail`, for the row's tooltip. */
+  detailHint?: string | null;
   mark?: string;
   /** The row's kind of work, which picks its glyph when it has no connector mark. */
   glyph?: string;
@@ -155,13 +157,13 @@ type WorkListRowProps = {
 };
 
 export function WorkListRow({
-  titleId, title, detail, mark, glyph, lateness, tally, href, isCurrent, onActivate, kind, due, since, late,
+  titleId, title, detail, detailHint = detail, mark, glyph, lateness, tally, href, isCurrent, onActivate, kind, due, since, late,
   owner, ownerLabel, needsOwner, onComplete, onSelect, selected = false, bulk,
 }: WorkListRowProps) {
   const { t } = useTranslation("workspace-admin");
   // Reuse the title trigger so the menu follows the same link, peek or drawer and focus path.
   const open = () => document.getElementById(titleId)?.click();
-  const label = detail ? t("myWork.row.detail", { title, detail }) : title;
+  const label = detail ? t("myWork.row.detail", { title, detail: detailHint }) : title;
   return (
     <ListRow
       titleId={titleId}

@@ -337,7 +337,15 @@ export default function PolicyRecord({
     transitions.push({ label: t("policies.newDraftRevision"), action: "revise" });
   }
   if (canReview && isDraft && !retired) transitions.push({ label: t("policies.reviewRevision"), action: "review" });
+  // A policy in force that nobody was asked to read has not reached anyone: assigning it is then the main action, and a
+  // new draft is one item down in the menu.
+  const showAssign = canManage && Boolean(inForceRevision) && !retired;
+  const mayAssignFirst = showAssign && main?.action === "revise";
+  const isAssignMain = mayAssignFirst && acknowledgements.status === "ready" && acknowledgements.counts.requiredTotal === 0;
+  // Which of the two is the main action is known once the assignments are read; until then the button only keeps its place.
+  const isMainPending = mayAssignFirst && acknowledgements.status === "loading";
   const items: DropdownMenuOption[] = [];
+  if (isAssignMain) items.push({ label: main.label, isDisabled: disabled, onClick: () => run("revise") });
   if (canManage && isDraft) {
     items.push({ label: t("policies.editDraft"), isDisabled: disabled || retired, onClick: () => run("edit_draft") });
   }
@@ -519,7 +527,6 @@ export default function PolicyRecord({
       </>
     ) : undefined;
 
-  const showAssign = canManage && Boolean(inForceRevision) && !retired;
   const openAssign = (event: { currentTarget: HTMLElement }) => {
     // WebKit does not focus a clicked button, and the drawer returns focus to what had it.
     event.currentTarget.focus();
@@ -530,7 +537,7 @@ export default function PolicyRecord({
   const secondaryHeaderActions =
     showAssign || items.length > 0 ? (
       <>
-        {showAssign && (
+        {showAssign && !isAssignMain && (
           <Button
             label={t("policies.assignPolicy")}
             variant="secondary"
@@ -693,16 +700,20 @@ export default function PolicyRecord({
           )}
           {main && !retired && (
             <Button
-              data-create-action={main.action === "revise" ? "true" : undefined}
-              label={main.label}
+              data-create-action={main.action === "revise" && !isAssignMain ? "true" : undefined}
+              label={isAssignMain ? t("policies.assignPolicy") : main.label}
               data-record-action-row={narrow && main.action === "revise" ? "true" : undefined}
-              isIconOnly={narrow && main.action === "revise"}
-              icon={narrow && main.action === "revise" ? <Icon icon="oc:add" /> : undefined}
-              tooltip={narrow && main.action === "revise" ? main.label : undefined}
+              isIconOnly={narrow && main.action === "revise" && !isAssignMain}
+              icon={narrow && main.action === "revise" && !isAssignMain ? <Icon icon="oc:add" /> : undefined}
+              tooltip={narrow && main.action === "revise" && !isAssignMain ? main.label : undefined}
               variant="primary"
               isDisabled={disabled}
-              onClick={(event) => run(main.action, event)}
-            />
+              isLoading={isMainPending}
+              onClick={(event) => (isAssignMain ? openAssign(event) : run(main.action, event))}
+            >
+              {/* On a phone the button shares its line with the status, so it says only the verb; its name stays whole. */}
+              {narrow && isAssignMain ? t("policies.assignShort") : undefined}
+            </Button>
           )}
         </>
       )}
@@ -762,7 +773,7 @@ export default function PolicyRecord({
             onRouteChange?.({ tab: "acknowledgements", status: nextStatus });
           }}
           canManage={canManage}
-          onAssign={showAssign && !disabled ? openAssign : undefined}
+          onAssign={showAssign && !isAssignMain && !disabled ? openAssign : undefined}
           refreshKey={distributionVersion}
           preferredRoundId={preferredRoundId}
           onPreferredRoundApplied={() => setPreferredRoundId(undefined)}
