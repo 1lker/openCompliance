@@ -17,6 +17,9 @@
     "noOwner": "Sorumlu yok",
     "left": "Çalışma alanından ayrıldı",
     "formerOperator": "Artık operatör değil",
+    "cannotOpen": "Bu kaydı açamıyor",
+    "cannotOpenNamed": "{{name}} bu kaydı açamıyor.",
+    "ownerRefused": "Sorumlu olarak bu çalışma alanının etkin üyelerinden birini seçin.",
     "unnamed": "Ad belirtilmedi",
     "you": "Siz"
   },

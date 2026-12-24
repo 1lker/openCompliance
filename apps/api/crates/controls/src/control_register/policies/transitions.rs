@@ -88,8 +88,12 @@ pub(crate) struct PlaceholdersNotFilled {
 
 /// A draft with a placeholder left can be saved, but it is neither submitted nor approved: the
 /// answer names the placeholders so the author can fill them.
-fn refuse_placeholders(title: &str, content: &str) -> Result<(), AppError> {
-    let placeholders = policy_templates::unfilled_placeholders(&[title, content])?;
+fn refuse_placeholders(draft: &PolicyRevision) -> Result<(), AppError> {
+    let mut texts = vec![draft.title.as_str(), draft.content.as_str()];
+    if let Some(second) = &draft.second_text {
+        texts.extend([second.title.as_str(), second.content.as_str()]);
+    }
+    let placeholders = policy_templates::unfilled_placeholders(&texts)?;
     if !placeholders.is_empty() {
         return Err(AppError::with_payload(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -306,7 +310,7 @@ pub async fn submit(
             return Err(errors::conflict(ErrorCode::RevisionNotDraft));
         }
         require_read_text(input.expected_draft_edits, &draft)?;
-        refuse_placeholders(&draft.title, &draft.content)?;
+        refuse_placeholders(&draft)?;
         super::signatures::validate(&mut tx, &member, id, number).await?;
         sqlx::query(
             "INSERT INTO program_policy_submissions (workspace_id,policy_id,revision,submitted_by_member_id,request_id)
@@ -427,7 +431,7 @@ pub async fn review(
         }
         require_read_text(input.expected_draft_edits, &current)?;
         if input.decision == PolicyReviewDecision::Approved {
-            refuse_placeholders(&current.title, &current.content)?;
+            refuse_placeholders(&current)?;
             let own = current.created_by_member_id == member.member_id
                 || current.edited_by_member_ids.contains(&member.member_id);
             if own && !input.single_operator {
