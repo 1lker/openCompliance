@@ -1,7 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { RECENT_PREFIX } from "../src/command-search/recentStorage";
 import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
+import { sessionScopeKey } from "../src/shared/access";
 import { routeChecks } from "./support/checkRoutes";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -244,4 +246,21 @@ test("names every kind of open work on Home, the late work first, with Coverage 
   await page.goto(`/my-work?peek=remediation_task:${fixTask.id}`);
   await expect(page.getByRole("heading", { name: fixTask.title, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Record fix", exact: true })).toBeEnabled();
+
+  // Opening the search window records no view: a test and a finding opened here before are not read by their own routes,
+  // nor is the list of tests read unsearched, because both are written into Activity.
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Home", exact: true })).toBeVisible();
+  await page.evaluate(
+    ([key, ids]) => localStorage.setItem(key, ids),
+    [`${RECENT_PREFIX}${JSON.stringify(sessionScopeKey(operator))}`, JSON.stringify([`record:evidence:${checks[0]!.id}`, "record:finding:5", "record:risk:29"])] as const,
+  );
+  const requested: URL[] = [];
+  page.on("request", (request) => requested.push(new URL(request.url())));
+  const riskRead = page.waitForRequest("**/api/program/risks/29");
+  await page.getByRole("button", { name: /^Search/ }).click();
+  await riskRead;
+  const recordsView = ({ pathname, searchParams }: URL) => /^\/api\/(checks|external-findings)\//.test(pathname)
+    || (pathname === "/api/check-summaries" && !searchParams.has("search"));
+  expect(requested.filter(recordsView).map(String)).toEqual([]);
 });

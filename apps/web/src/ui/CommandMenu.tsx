@@ -6,7 +6,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 
 import { useIsNarrow } from "./breakpoints";
 import { followHref } from "./commandActions";
@@ -279,18 +279,25 @@ function CommandRow({ item }: { item: CommandItem }) {
   );
 }
 
+/** The typed words for which the member's chosen row left the list. Nothing is chosen for them after that. */
+type LostChoice = RefObject<string | null>;
+
+/** The chosen row while the list is asked for again under the same words, until the answer is here. */
+type WaitingChoice = RefObject<{ id: string; query: string } | null>;
+
 /**
  * Fills the first result as soon as the typed words are answered, so the member sees which row Enter opens. With nothing
  * typed no row is filled, because the first one may act on the open record.
  */
-function FirstResultHighlight() {
+function FirstResultHighlight({ lost, waiting }: { lost: LostChoice; waiting: WaitingChoice }) {
   const palette = useCommandPaletteContext();
   const isDue = Boolean(palette?.search.trim()) && !palette?.isBusy && palette?.highlightedIndex === -1
     && palette.selectableItems.length > 0;
   const highlight = palette?.setHighlightedIndex;
+  const query = palette?.search;
   useEffect(() => {
-    if (isDue) highlight?.(0);
-  }, [isDue, highlight]);
+    if (isDue && lost.current !== query && !waiting.current) highlight?.(0);
+  }, [isDue, highlight, lost, waiting, query]);
   return null;
 }
 
@@ -311,26 +318,77 @@ function LateRecords({ arrivals, onList }: { arrivals: number; onList: (keepsPla
   return null;
 }
 
-/** Takes the arrow keys past the rows that hold no record. */
-function StandInSkip() {
+/**
+ * Keeps the choice with its record: a list that is replaced under the chosen row does not hand the choice to whatever now
+ * stands there, and one that is asked for again under the same words keeps it. Also takes the arrow keys past the rows
+ * that hold no record.
+ */
+function ChosenRowGuard({ lost, waiting, askedAgain }: {
+  lost: LostChoice;
+  waiting: WaitingChoice;
+  askedAgain: RefObject<boolean>;
+}) {
   const palette = useCommandPaletteContext();
-  const last = useRef(-1);
+  const last = useRef<{ index: number; id?: string; list?: readonly unknown[] }>({ index: -1 });
   const highlighted = palette?.highlightedIndex ?? -1;
   const results = palette?.searchResults;
   const highlight = palette?.setHighlightedIndex;
+  const query = palette?.search ?? "";
+  const isBusy = palette?.isBusy ?? false;
   useLayoutEffect(() => {
+    if (lost.current !== query) lost.current = null;
+    if (waiting.current?.query !== query) waiting.current = null;
     const items = (results ?? []) as readonly CommandItem[];
     const isRecord = (item: CommandItem | undefined) => item !== undefined && !item.auxiliaryData?.standIn;
-    if (highlighted < 0 || !items[highlighted] || isRecord(items[highlighted])) {
-      last.current = highlighted;
+    const { index, id, list } = last.current;
+    if (highlighted < 0) {
+      // Asking again, which a change in the app behind the menu does, clears the highlight before the answer is here.
+      if (askedAgain.current && id !== undefined) waiting.current = { id, query };
+      askedAgain.current = false;
+      last.current = { index: highlighted, list: results };
+      // Until then the palette shows a narrowed copy of the old list, which says nothing about what the answer holds.
+      if (!waiting.current || isBusy) return;
+      const at = items.findIndex((item) => item.id === waiting.current?.id);
+      if (at < 0) {
+        lost.current = query;
+        waiting.current = null;
+        return;
+      }
+      highlight?.(at);
       return;
     }
-    const after = items.findIndex((item, index) => index > highlighted && isRecord(item));
-    const before = items.reduce((nearest, item, index) => (index < highlighted && isRecord(item) ? index : nearest), -1);
-    const [first, second] = highlighted > last.current ? [after, before] : [before, after];
+    waiting.current = null;
+    if (id !== undefined && list !== results && items[highlighted]?.id !== id) {
+      const moved = items.findIndex((item) => item.id === id);
+      last.current = { index: moved, id: moved >= 0 ? id : undefined, list: results };
+      if (moved < 0) lost.current = query;
+      highlight?.(moved);
+      return;
+    }
+    if (!items[highlighted] || isRecord(items[highlighted])) {
+      last.current = { index: highlighted, id: items[highlighted]?.id, list: results };
+      return;
+    }
+    const after = items.findIndex((item, at) => at > highlighted && isRecord(item));
+    const before = items.reduce((nearest, item, at) => (at < highlighted && isRecord(item) ? at : nearest), -1);
+    const [first, second] = highlighted > index ? [after, before] : [before, after];
     highlight?.(first >= 0 ? first : second);
-  }, [highlighted, results, highlight]);
+  }, [highlighted, results, highlight, query, isBusy, lost, waiting, askedAgain]);
   return null;
+}
+
+/** Closes as Escape does, which also drops the typed words and the list, so the next opening does not start on them. */
+function CloseButton({ label }: { label: string }) {
+  const palette = useCommandPaletteContext();
+  return (
+    <IconButton
+      className="oc-command-close"
+      label={label}
+      icon={<Icon icon="close" />}
+      variant="ghost"
+      onClick={() => palette?.onClose()}
+    />
+  );
 }
 
 /** Says that nothing matches only once every search has answered; until then the field's spinner is the answer. */
@@ -398,10 +456,26 @@ export function CommandMenu({
   const foundRecords = useRef(new Map<string, RecordCommand>());
   const opening = useRef<Opening | null>(null);
   const keepsPlaces = useRef(false);
+  const lostChoice = useRef<string | null>(null);
+  const waitingChoice = useRef<{ id: string; query: string } | null>(null);
+  /** The words the list was last asked for, and whether the newest request repeated them. */
+  const askedQuery = useRef<string | null>(null);
+  const askedAgain = useRef(false);
+  const noteAsked = useCallback((query: string) => {
+    askedAgain.current = askedQuery.current === query;
+    askedQuery.current = query;
+  }, []);
   const [arrivals, setArrivals] = useState(0);
-  const onList = useCallback((keeps: boolean) => { keepsPlaces.current = keeps; }, []);
+  // Once a row was chosen the places are kept until something is typed or the menu closes, however often it lists again.
+  const onList = useCallback((keeps: boolean) => { keepsPlaces.current ||= keeps; }, []);
   useEffect(() => {
-    if (!isOpen) opening.current = null;
+    if (isOpen) return;
+    opening.current = null;
+    keepsPlaces.current = false;
+    lostChoice.current = null;
+    waitingChoice.current = null;
+    askedQuery.current = null;
+    askedAgain.current = false;
   }, [isOpen]);
   /** The words the listed results answer: the list trails the typing while records are looked up. */
   const answeredQuery = useRef("");
@@ -426,12 +500,17 @@ export function CommandMenu({
     };
   }, [commands, items]);
   const source = useMemo<SearchSource<CommandItem>>(() => {
-    if (!searchRecords) return staticSource;
+    if (!searchRecords) {
+      return {
+        bootstrap: () => { noteAsked(""); return staticSource.bootstrap(); },
+        search: (query) => { noteAsked(query); return staticSource.search(query); },
+      };
+    }
     let controller: AbortController | null = null;
     return {
       async bootstrap() {
+        noteAsked("");
         const keeps = keepsPlaces.current;
-        keepsPlaces.current = false;
         if (openingRecords && opening.current?.from !== openingRecords) {
           const started: Opening = startOpening(openingRecords, () => {
             if (opening.current === started) setArrivals((count) => count + 1);
@@ -450,8 +529,10 @@ export function CommandMenu({
         controller = null;
       },
       async search(query) {
-        const local = await Promise.resolve(staticSource.search(query));
+        keepsPlaces.current = false;
+        noteAsked(query);
         const needle = query.trim();
+        const local = await Promise.resolve(staticSource.search(query));
         if (needle.length < RECORD_SEARCH_MIN) {
           answeredQuery.current = needle;
           return local;
@@ -477,7 +558,7 @@ export function CommandMenu({
         ];
       },
     };
-  }, [staticSource, searchRecords, openingRecords, t]);
+  }, [staticSource, searchRecords, openingRecords, noteAsked, t]);
 
   const handleValueChange = useCallback((value: string) => {
     const command = byId.get(value);
@@ -504,6 +585,8 @@ export function CommandMenu({
       const typed = input.value.trim();
       if (input.getAttribute("aria-activedescendant") || !typed) return;
       event.preventDefault();
+      // The chosen row left the list, or is still on its way back: Enter never opens a row nobody chose.
+      if (lostChoice.current === input.value || waitingChoice.current?.query === input.value) return;
       // The best match for the typed words, never the row that an earlier list still shows first.
       const [best] = rankCommands(items, typed);
       if (best) {
@@ -528,22 +611,14 @@ export function CommandMenu({
       maxHeight={MENU_MAX_HEIGHT}
       input={(
         <>
-          <FirstResultHighlight />
+          <FirstResultHighlight lost={lostChoice} waiting={waitingChoice} />
           <LateRecords arrivals={arrivals} onList={onList} />
-          <StandInSkip />
+          <ChosenRowGuard lost={lostChoice} waiting={waitingChoice} askedAgain={askedAgain} />
           <CommandPaletteInput
             // A phone has no room for the whole sentence beside the close button; the field's name still says it.
             placeholder={narrow ? t("shell.search") : fieldLabel}
             label={fieldLabel}
-            endContent={(
-              <IconButton
-                className="oc-command-close"
-                label={t("shell.peekClose")}
-                icon={<Icon icon="close" />}
-                variant="ghost"
-                onClick={() => onOpenChange(false)}
-              />
-            )}
+            endContent={<CloseButton label={t("shell.peekClose")} />}
           />
         </>
       )}
