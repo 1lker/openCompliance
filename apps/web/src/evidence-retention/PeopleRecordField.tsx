@@ -8,12 +8,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { listMembers, memberRoles, type MemberRow } from "../members/transport";
+import { listPeople, type RegisterPerson } from "../people-register/transport";
 import { distinctContactEmail, memberLabel } from "../people/personRecord";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { FormRow, PageFailure } from "../ui/layout";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
+import { personName } from "../ui/Person";
+import { describedItem, SearchPicker } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { meets, viewRequirements } from "../workspace-session/capabilities";
 import {
@@ -22,10 +25,21 @@ import {
   MEMBER_PEOPLE_RECORD_SOURCE,
   MEMBER_RECORD_PREFIX,
   parseExternalPeopleRecord,
+  PERSON_RECORD_SOURCE,
 } from "./peopleRecordSources";
 import { STALE_TIME } from "../shared/queryTiming";
 
 type PeopleRecordMode = "member" | "other";
+
+function personOption(person: RegisterPerson) {
+  return describedItem(person.id, personName(person), person.email ?? "");
+}
+
+/** People who left and whose details are still here: a member's entry goes with the member's own record. */
+async function searchFormerPeople(access: WorkspaceAccess, q: string, signal: AbortSignal) {
+  const result = await listPeople(access, { q, page: 1, status: "left", overdue: false, group: null, erasable: true }, signal);
+  return { items: result.people, hasMore: result.total > result.people.length };
+}
 
 async function listAllWorkspaceMembers(access: WorkspaceAccess, signal: AbortSignal): Promise<MemberRow[]> {
   const members: MemberRow[] = [];
@@ -63,6 +77,10 @@ export function PeopleRecordField({
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("workspace-admin");
+  const { t: people } = useTranslation("people");
+  const peopleRequires = viewRequirements.people?.requires;
+  const canReadPeople = peopleRequires !== undefined && meets(access, peopleRequires);
+  const [person, setPerson] = useState<RegisterPerson | null>(null);
   const membersRequires = viewRequirements.members?.requires;
   const canReadMembers = membersRequires !== undefined && meets(access, membersRequires);
   const canReadAssignmentMembers = meets(access, "contribution:own_controls");
@@ -257,7 +275,29 @@ export function PeopleRecordField({
             }}
             isDisabled={isDisabled}
           />
-          {activeSpec.secondLabelKey ? (
+          {activeSpec.prefix === PERSON_RECORD_SOURCE && canReadPeople ? (
+            <SearchPicker<RegisterPerson>
+              access={access}
+              label={t("retention.source.person")}
+              value={!activeFirst ? null
+                : person?.id === activeFirst ? personOption(person)
+                  : describedItem(activeFirst, `${t("retention.source.personId")} ${activeFirst}`, "")}
+              toItem={personOption}
+              onChange={(next) => {
+                setPerson(next);
+                updateExternal({ prefix: activeSpec.prefix, first: next?.id ?? "", second: "" });
+              }}
+              onAccessError={(failure) => onAccessChange?.(isAuthError(failure) ? failure : undefined)}
+              search={searchFormerPeople}
+              status={status}
+              isDisabled={isDisabled}
+              words={{
+                placeholder: people("managerDialog.searchByNameOrEmail"), emptyList: t("retention.source.personNone"),
+                noMatch: people("managerDialog.noMatchingPeople"), moreMatch: people("managerDialog.narrowYourSearchToSeeMorePeople"),
+                moreOnOpen: people("managerDialog.searchToFindMorePeople"), loadFailed: people("managerDialog.couldNotLoadPeople"),
+              }}
+            />
+          ) : activeSpec.secondLabelKey ? (
             <FormRow>
               <TextInput
                 label={t(activeSpec.firstLabelKey)}
