@@ -164,6 +164,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - In the example workspace, GitHub, Jamf Pro and Kandji show their account, schedule and runs beside the results, as
   every other connector does, and so does Azure DevOps before it is connected. My work has its search beside the
   filters, and the suggested interested parties of ISO 27001 read in full.
+- On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
+  Google Workspace administrator roster keeps its text off its frame.
 
 ## 0.3.0 (2026-12-24)
 

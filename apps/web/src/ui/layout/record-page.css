@@ -490,7 +490,7 @@
   .oc-page-type-connection .oc-region[data-phone-frame] {
     border: var(--border-width) solid var(--color-border);
     border-radius: var(--radius-container);
-    padding-block: var(--spacing-3);
+    padding: var(--spacing-3);
     background: var(--color-background-surface);
   }
 
