@@ -79,6 +79,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The Kubernetes setup steps give the connector a role of its own that only lists namespaces, pods, network policies
   and cluster role bindings, in place of the built-in `view` role. A connected cluster keeps working as it is; to
   narrow it, apply the role from the [guide](docs/connectors/kubernetes-setup.md) and remove the `view` binding.
+- PDF previews open in older browsers too: in Chrome and Edge before 147 and Firefox before 144 some or all PDFs did not
+  open or were drawn in another font. The first preview also downloads about a third of what it did.
 
 ## 0.3.0 (2026-12-24)
 
