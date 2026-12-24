@@ -16573,6 +16573,7 @@ export interface components {
         AccessRequestDecision: {
             access: components["schemas"]["Member"];
             accessUrl?: string | null;
+            linkEmail?: components["schemas"]["LinkEmail"] | null;
             request: components["schemas"]["TrustCenterAccessRequest"];
         };
         /** @description One document named by an access request, as operators see it. */
@@ -23181,6 +23182,7 @@ export interface components {
             documentIds: string[];
             /** @description Work email the link is sent to. */
             email: string;
+            language?: components["schemas"]["SubscriptionLanguage"] | null;
             /** @description Requester's name, up to 160 characters. */
             name: string;
             /** @description Requester's organisation, up to 160 characters. */
@@ -33994,6 +33996,11 @@ export interface components {
             readLanguage?: string | null;
             typedName: string;
         };
+        /**
+         * @description What became of the email that carries a new access link to the requester.
+         * @enum {string}
+         */
+        LinkEmail: "sent" | "failed" | "not_set_up" | "paused";
         LinkHipaaThreatRisk: {
             /** @description A risk of this workspace's register. */
             riskId: string;
@@ -48009,7 +48016,10 @@ export interface components {
             recordedAt: string;
             title: string;
         };
-        /** @enum {string} */
+        /**
+         * @description A language the Trust Center's emails are written in.
+         * @enum {string}
+         */
         SubscriptionLanguage: "en" | "tr" | "de" | "fr" | "es" | "it" | "pt-BR" | "nl" | "ja";
         SubscriptionToken: {
             token: string;
@@ -125699,7 +125709,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Request approved; the documents' current versions are pinned and the link is returned once */
+            /** @description Request approved; the documents' current versions are pinned. The link is returned once and emailed to the requester; linkEmail says whether it was sent, and an email that fails does not undo the approval */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -125942,7 +125952,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description A new link replaces the earlier one, which stops working; it is returned once and keeps the same end date */
+            /** @description A new link replaces the earlier one, which stops working; it is returned once, emailed to the requester as linkEmail says, and keeps the same end date */
             200: {
                 headers: {
                     [name: string]: unknown;

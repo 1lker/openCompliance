@@ -3,5 +3,12 @@
   "confirm": "Bestätigen Sie Ihr Abonnement",
   "instructions": "Öffnen Sie den folgenden Link, um den Erhalt von Mitteilungen per E-Mail zu bestätigen. Der Link läuft in 24 Stunden ab.",
   "ignore": "Falls Sie kein Abonnement angefordert haben, können Sie diese Nachricht ignorieren.",
-  "unsubscribe": "Mitteilungen abbestellen"
+  "unsubscribe": "Mitteilungen abbestellen",
+  "access": {
+    "subject": "Ihr Zugriff: {{site}}",
+    "body": "Die Dokumente, die Sie auf dieser Seite angefordert haben, stehen bereit: {{site}}. Öffnen Sie sie über den folgenden Link. Er ist gültig bis {{expires}}.",
+    "replaced": "Dieser Link ersetzt Ihren bisherigen Link, der nicht mehr funktioniert.",
+    "terms": "Vor dem ersten Download werden Sie gebeten, die Vertraulichkeitsvereinbarung zu akzeptieren.",
+    "ignore": "Wenn Sie diese Dokumente nicht angefordert haben, können Sie diese E-Mail ignorieren."
+  }
 }
