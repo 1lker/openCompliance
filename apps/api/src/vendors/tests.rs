@@ -6,6 +6,7 @@ use axum::{
     http::{Request, header},
 };
 use chrono::{Days, NaiveDate};
+use open_compliance_connectors::{connector_inventory, vendor_apps};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -13,6 +14,7 @@ use tower::ServiceExt;
 use super::*;
 use crate::{
     access::AccessPolicy,
+    connector_contract::Provider,
     control_register::tests::{ORIGIN, call, import_csv, outcomes, sign_in},
     github_routes::tests::harness::skewed_pool,
     my_work,
@@ -895,6 +897,8 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
     assert_eq!(foreign_rev_status, StatusCode::NOT_FOUND);
     assert_eq!(foreign_rev_body, missing_rev_body);
 
+    suggestions_stay_decided_and_in_their_workspace(&fx, &foreign).await;
+
     // A reviewer reads securityPageUrl and catalogVendorId only on vendors in their open engagement.
     let (status, engagement) = fx
         .engagement(
@@ -974,6 +978,98 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
             .0,
         StatusCode::NOT_FOUND
     );
+}
+
+/// Suggestions skip what the register holds, stay dismissed over a later read of the source, end
+/// once added under any name, and are neither read nor decided from another workspace.
+async fn suggestions_stay_decided_and_in_their_workspace(fx: &Fixture, foreign: &str) {
+    const SUGGESTIONS: &str = "/api/vendors/suggestions";
+    async fn read_apps(fx: &Fixture) {
+        let app = |name: &str, is_custom| vendor_apps::App {
+            name: name.to_owned(),
+            is_custom,
+        };
+        let read = vendor_apps::AppsRead::Read(vec![
+            app("Stripe", false),
+            app("Slack SSO", false),
+            app("Northwind Dental", false),
+            app("Payroll portal", true),
+        ]);
+        let mut connection = fx.pool.acquire().await.unwrap();
+        vendor_apps::record(&mut connection, &fx.workspace, Provider::Okta, &read)
+            .await
+            .unwrap();
+    }
+    let names = |list: &Value| -> Vec<String> {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    sqlx::query(
+        "INSERT INTO connector_health_events (workspace_id, provider, state)
+         VALUES ($1, 'okta', 'verified')",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    read_apps(fx).await;
+    let mut connection = fx.pool.acquire().await.unwrap();
+    let stored = "SELECT name FROM vendor_app_sightings WHERE workspace_id = $1 ORDER BY name";
+    let kept: Vec<String> = sqlx::query_scalar(stored)
+        .bind(&fx.workspace)
+        .fetch_all(&mut *connection)
+        .await
+        .unwrap();
+    assert_eq!(kept, ["Northwind Dental", "Slack SSO", "Stripe"]);
+
+    let (status, open) = call(&fx.app, SUGGESTIONS, Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{open}");
+    assert_eq!(
+        names(&open["suggestions"]),
+        ["Northwind Dental", "Okta", "Slack"]
+    );
+    let (_, elsewhere) = call(&fx.app, SUGGESTIONS, Some(foreign), None).await;
+    assert_eq!(elsewhere["suggestions"], json!([]));
+
+    let dismiss = format!("{SUGGESTIONS}/dismiss");
+    let decision = json!({
+        "workspaceId": fx.workspace, "memberId": "priya", "key": "catalog:slack"
+    });
+    let mut from_elsewhere = decision.clone();
+    from_elsewhere["workspaceId"] = elsewhere["access"]["workspaceId"].clone();
+    let (status, _) = call(&fx.app, &dismiss, Some(foreign), Some(from_elsewhere)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) = call(&fx.app, &dismiss, Some(&fx.operator), Some(decision)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let mut added = fx.vendor_body("suggested", "Northwind", "none", "none");
+    added["suggestionKey"] = json!("app:northwinddental");
+    let (status, body) = call(&fx.app, VENDORS, Some(&fx.operator), Some(added)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    read_apps(fx).await;
+    let (_, decided) = call(&fx.app, SUGGESTIONS, Some(&fx.operator), None).await;
+    assert_eq!(names(&decided["suggestions"]), ["Okta"]);
+    assert_eq!(names(&decided["dismissed"]), ["Slack"]);
+
+    connector_inventory::store::set_connected(
+        &mut connection,
+        &fx.workspace,
+        Provider::Okta,
+        false,
+        "priya",
+    )
+    .await
+    .unwrap();
+    let kept: Vec<String> = sqlx::query_scalar(stored)
+        .bind(&fx.workspace)
+        .fetch_all(&mut *connection)
+        .await
+        .unwrap();
+    assert!(kept.is_empty());
 }
 
 /// A reviewer sees an examined document of a review only while that version is shared, and not

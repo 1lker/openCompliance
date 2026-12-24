@@ -49,6 +49,7 @@ pub(crate) mod selection;
 pub mod signal_changes;
 pub mod signal_schedule;
 mod store;
+pub mod suggestions;
 pub mod tiering;
 pub mod transfers;
 mod types;

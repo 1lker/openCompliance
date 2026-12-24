@@ -367,6 +367,7 @@
     "addEvidenceItems": "Bewijsstukken toevoegen",
     "publishPolicies": "Beleid publiceren",
     "collectEvidence": "Bewijs verzamelen",
+    "noRequiredEvidence": "Nog geen vereist bewijsdocument verzameld",
     "recordProgramScope": "Toepassingsgebied programma vastleggen",
     "recordApplicability": "Toepasselijkheid vastleggen",
     "nameWhoIsAccountable": "Eindverantwoordelijke benoemen",

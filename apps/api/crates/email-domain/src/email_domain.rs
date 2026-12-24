@@ -22,6 +22,15 @@ pub async fn has_domains(
     Ok(!store::domains(connection, workspace).await?.is_empty())
 }
 
+/// Each listed domain that sends mail with the other domains its SPF record lets send it, as last
+/// read, for vendor suggestions; `None` for a domain whose record was never read.
+pub async fn spf_targets(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+) -> Result<Vec<(String, Option<Vec<String>>)>, sqlx::Error> {
+    store::spf_targets(connection, workspace).await
+}
+
 pub use catalog::CATALOG;
 pub use resolver::system_resolver;
 pub use schedule::run as run_scheduled;

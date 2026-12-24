@@ -457,7 +457,7 @@
     "wrongPassword": "Dat e-mailadres of wachtwoord klopt niet.",
     "wrongCode": "Die code werkte niet. Wacht op de volgende code, of begin opnieuw als het blijft mislukken.",
     "wrongRecoveryCode": "Die herstelcode werkte niet.",
-    "passwordBlocked": "Voer je e-mailadres en wachtwoord in om door te gaan.",
+    "passwordBlocked": "Voer je wachtwoord in om door te gaan.",
     "codeBlocked": "Voer de code in om door te gaan.",
     "usePasskey": "Een passkey gebruiken",
     "wrongPasskey": "Met die passkey ben je niet ingelogd.",
