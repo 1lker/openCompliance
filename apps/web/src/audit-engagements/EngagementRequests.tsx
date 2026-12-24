@@ -103,6 +103,8 @@ function failureText(failure: unknown, fallback: string) {
   switch (code) {
     case "audit_request_closed":
       return translate("thisRequestIsClosedOrWaitsOnTheAudit");
+    case "revision_changed":
+      return translate("shell-home:savedChanges.decideAgain");
     case "audit_request_limit_reached":
       return translate("thisEngagementHoldsTheMostRequestsItCan");
     case "answer_sender_is_preparer":
@@ -293,30 +295,35 @@ function ImportDrawer({ access, engagement, isOpen, onClose, onImported, onAuthF
 }
 
 /** Assign an owner and an internal due date: the audit team sees neither. */
-function AssignDrawer({ access, engagementId, request, isOpen, onClose, onSaved, onAuthFailure }: {
+function AssignDrawer({ access, engagementId, request: current, isOpen, onStale, onClose, onSaved, onAuthFailure }: {
   access: WorkspaceAccess;
   engagementId: string;
   request: AuditRequest;
   isOpen: boolean;
+  /** A refusal can mean that the request changed: reads it again beneath the drawer. */
+  onStale: () => void;
   onClose: () => void;
   onSaved: (detail: AuditRequestDetail) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const choosesOwner = reachesSection(access, "assignableMembers");
+  // The page reads the request again while the drawer is open; the assignment stays on what the drawer was opened with.
+  const [request] = useState(current);
   const [owner, setOwner] = useState(request.owner?.id ?? "");
   const [dueOn, setDueOn] = useState(request.internalDueOn ?? "");
   const write = useWrite(onAuthFailure);
 
   async function submit() {
     const saved = await write.run(
-      (signal) => assignRequest(access, engagementId, request.id, {
+      (signal) => assignRequest(access, engagementId, request, {
         ownerMemberId: owner || null,
         internalDueOn: dueOn || null,
       }, signal),
       auditT("theOwnerCouldNotBeSavedTryAgain"),
     );
     if (saved) onSaved(saved);
+    else onStale();
   }
 
   return (
@@ -710,6 +717,7 @@ function RequestPanel({ access, engagement, request, locked, onClose, onChanged,
       />
       {drawer === "assign" && (
         <AssignDrawer access={access} engagementId={engagement.id} request={current} isOpen onClose={() => setDrawer(null)}
+          onStale={() => void detail.refetch()}
           onAuthFailure={onAuthFailure} onSaved={(next) => saved(next, auditT("requestAssigned"))} />
       )}
       {drawer === "answer" && (

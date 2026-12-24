@@ -197,6 +197,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A risk form that was open while a colleague pressed **Mark reviewed** no longer replaces the new review date without
   a word: it shows the new date and keeps what you typed. API clients can send the date they read in
   `expectedNextReviewOn` and then get `409 revision_changed`.
+- **Change for AI assistants.** Two people working on one audit no longer replace each other's changes without a word.
+  This covers its type, framework, scope and auditor firm, the owner and internal due date of a request, and the dates
+  of its plan. The app says that the values changed and asks to decide again. API clients can send the values they read
+  in `expected` (`expectedPhases` for the plan) and then get `409 revision_changed` if one changed. For an AI assistant
+  this argument is required in `update_audit`, `assign_audit_request` and `update_audit_phases`.
 
 ## 0.3.0 (2026-12-24)
 

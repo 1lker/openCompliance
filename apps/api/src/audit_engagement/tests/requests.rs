@@ -210,6 +210,17 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     assert_eq!(status, StatusCode::OK, "{assigned}");
     assert_eq!(assigned["request"]["owner"]["id"], "second");
     assert_eq!(assigned["request"]["internalDueState"], "overdue");
+    // An assignment made on the request as it was before that is refused; the same one sent again is not.
+    for (owner, expected) in [
+        ("operator", StatusCode::CONFLICT),
+        ("second", StatusCode::OK),
+    ] {
+        let unread = json!({"ownerMemberId":owner,"internalDueOn":"2026-01-25",
+            "expected":{"ownerMemberId":null,"internalDueOn":null}});
+        let assign = format!("{one}/assign");
+        let (status, body) = call(&app, &assign, &operator, Some(with("operator", unread))).await;
+        assert_eq!(status, expected, "{body}");
+    }
     let (status, _) = call(
         &app,
         &format!("{one}/assign"),

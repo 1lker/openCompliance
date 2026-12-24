@@ -159,7 +159,7 @@ export async function addEngagementEvidence(
 
 /**
  * States the audit type of an engagement that has none and keeps its framework pack, scope and auditor firm: the
- * server replaces every assurance attribute. After release the change is logged with `reason`.
+ * server replaces every assurance attribute, and refuses with `revision_changed` when one changed since it was read. After release the change is logged with `reason`.
  */
 export async function setAuditType(
   access: WorkspaceAccess,
@@ -168,11 +168,15 @@ export async function setAuditType(
   signal: AbortSignal,
 ): Promise<AuditEngagement> {
   const pack = engagement.frameworkPack;
-  const body = {
-    assuranceType: input.assuranceType,
+  const kept = {
     ...(pack ? { frameworkPack: { origin: pack.origin, framework: pack.framework, edition: pack.edition } } : {}),
     scopeEntryIds: (engagement.scopeEntries ?? []).map((entry) => entry.id),
     ...(engagement.auditorFirm ? { auditorFirm: engagement.auditorFirm } : {}),
+  };
+  const body = {
+    ...kept,
+    assuranceType: input.assuranceType,
+    expected: { ...kept, assuranceType: engagement.assuranceType },
     ...(input.reason ? { reason: input.reason } : {}),
   };
   return decodeEngagement(await post(access, engagementPath(engagement.id, "assurance"), body, signal), access, engagement.id);

@@ -122,18 +122,22 @@ export function planPhases(plan: EngagementPhases, engagement: PlannedEngagement
   });
 }
 
-function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, onAuthFailure }: {
+function EditDatesDrawer({ access, engagement, plan, isOpen, onStale, onClose, onSaved, onAuthFailure }: {
   access: WorkspaceAccess;
   engagement: AuditEngagement;
   plan: EngagementPhases;
   isOpen: boolean;
+  /** The dates changed since the drawer opened: reads the plan again beneath it. */
+  onStale: () => void;
   onClose: () => void;
   onSaved: (plan: EngagementPhases) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const initial = (): PhaseDates[] => plan.phases.map(({ kind, startsOn, endsOn }) => ({ kind, startsOn, endsOn }));
-  const [dates, setDates] = useState(initial);
+  // The page reads the plan again while the drawer is open; the save stays on the dates the drawer was opened with.
+  const [read, setRead] = useState(initial);
+  const [dates, setDates] = useState(read);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
@@ -143,13 +147,14 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
   if (openKey !== isOpen) {
     setOpenKey(isOpen);
     if (isOpen) {
+      setRead(initial());
       setDates(initial());
       setError("");
       setSubmitted(false);
     }
   }
   const isDirty = dates.some((phase, index) =>
-    phase.startsOn !== plan.phases[index]?.startsOn || phase.endsOn !== plan.phases[index]?.endsOn);
+    phase.startsOn !== read[index]?.startsOn || phase.endsOn !== read[index]?.endsOn);
   // The first thing wrong with each phase, on the date it is about: its own range first, then its place after the phases
   // before it. Planning and the observation period start in either order, as the server allows.
   const problems = dates.map((phase, index): { field: "startsOn" | "endsOn"; message: string } | undefined => {
@@ -184,7 +189,7 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
     setBusy(true);
     setError("");
     try {
-      const saved = await savePhases(access, engagement.id, dates, withRequestTimeout(current.signal));
+      const saved = await savePhases(access, engagement.id, read, dates, withRequestTimeout(current.signal));
       if (current.signal.aborted) return;
       onSaved(saved);
     } catch (failure: unknown) {
@@ -194,6 +199,11 @@ function EditDatesDrawer({ access, engagement, plan, isOpen, onClose, onSaved, o
         return;
       }
       const code = failure instanceof EngagementApiError ? failure.code : undefined;
+      if (code === "revision_changed") {
+        setError(auditT("shell-home:savedChanges.decideAgain"));
+        onStale();
+        return;
+      }
       setError(code === "engagement_closed" ? auditT("plan.closedCannotChange") : auditT("plan.couldNotSave"));
     } finally {
       if (!current.signal.aborted) setBusy(false);
@@ -306,6 +316,7 @@ export function EditPlanDates({ access, engagement, plan, onAuthFailure }: {
         engagement={engagement}
         plan={plan}
         isOpen={editing}
+        onStale={() => void queryClient.invalidateQueries({ queryKey: auditEngagementKeys.phases(access, engagement.id) })}
         onClose={() => setEditing(false)}
         onAuthFailure={onAuthFailure}
         onSaved={(saved) => {

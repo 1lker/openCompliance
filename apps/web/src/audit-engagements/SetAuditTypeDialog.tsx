@@ -42,14 +42,18 @@ function failureMessage(failure: unknown): string {
  * point-in-time type for an engagement with an as-of date, a period type for one with a period. After release the
  * change is logged with a reason, as every change during fieldwork is.
  */
-export default function SetAuditTypeDialog({ access, engagement, onSaved, onCancel, onAuthFailure }: {
+export default function SetAuditTypeDialog({ access, engagement: current, onStale, onSaved, onCancel, onAuthFailure }: {
   access: WorkspaceAccess;
   engagement: AuditEngagement;
+  /** The engagement changed since the dialog opened: reads it again beneath the dialog. */
+  onStale: () => void;
   onSaved: () => void;
   onCancel: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
+  // The page reads the engagement again while the dialog is open; the change stays on what the dialog was opened with.
+  const [engagement] = useState(current);
   const pointInTime = Boolean(engagement.asOfOn);
   const options = assuranceTypes()
     .filter(({ value }) => isPointInTime(value) === pointInTime)
@@ -99,6 +103,7 @@ export default function SetAuditTypeDialog({ access, engagement, onSaved, onCanc
         return;
       }
       setError(failureMessage(failure));
+      if (failure instanceof EngagementApiError && failure.code === "revision_changed") onStale();
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }

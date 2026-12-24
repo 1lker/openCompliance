@@ -18276,6 +18276,7 @@ export interface components {
             scopeEntryId?: string | null;
         };
         AssignAuditRequest: {
+            expected?: components["schemas"]["ReadAssignment"] | null;
             /** Format: date */
             internalDueOn?: string | null;
             memberId: string;
@@ -41328,6 +41329,20 @@ export interface components {
         Reach: "assigned_work" | "own_controls" | "workspace";
         /** @enum {string} */
         Reachability: "reachable";
+        /** @description An audit request's assignment as it was read, null where nothing was set. */
+        ReadAssignment: {
+            /** Format: date */
+            internalDueOn?: string | null;
+            ownerMemberId?: string | null;
+        };
+        /** @description What an engagement assures as it was read; what was not set is null or left out. */
+        ReadAssurance: {
+            /** @description Left out for an engagement whose type was not stated. */
+            assuranceType?: components["schemas"]["AssuranceType"];
+            auditorFirm?: string | null;
+            frameworkPack?: components["schemas"]["FrameworkPackKey"] | null;
+            scopeEntryIds?: string[];
+        };
         ReadPeopleSource: {
             memberId: string;
             workspaceId: string;
@@ -44607,6 +44622,11 @@ export interface components {
             workspaceId: string;
         };
         SaveEngagementPhases: {
+            /**
+             * @description The dates of every phase as the member read them. If someone changed any since, the save is refused with
+             *     `revision_changed`.
+             */
+            expectedPhases?: components["schemas"]["PhaseDates"][] | null;
             memberId: string;
             /** @description Every phase of the engagement, in plan order. */
             phases: components["schemas"]["PhaseDates"][];
@@ -45781,6 +45801,7 @@ export interface components {
             assuranceType: components["schemas"]["AssuranceType"];
             /** @description An omitted firm is cleared. */
             auditorFirm?: string | null;
+            expected?: components["schemas"]["ReadAssurance"] | null;
             frameworkPack?: components["schemas"]["FrameworkPackKey"] | null;
             /**
              * @description Why the assurance changes. Required once the engagement is released to its audit team,
@@ -55791,7 +55812,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit) */
+            /** @description The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries), or the scope entries would take the engagement past 300 pinned records (audit_selection_limit), or a value changed since it was read (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -57733,7 +57754,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The engagement is completed or revoked */
+            /** @description The engagement is completed or revoked, or revision_changed when the dates are no longer the expected ones */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -59626,7 +59647,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The engagement or the request is closed */
+            /** @description The engagement or the request is closed, or revision_changed when the assignment is no longer the expected one */
             409: {
                 headers: {
                     [name: string]: unknown;
