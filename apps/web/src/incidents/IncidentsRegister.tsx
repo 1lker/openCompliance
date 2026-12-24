@@ -361,7 +361,7 @@ function IncidentsList({
         { type: "divider" },
         {
           id: "close",
-          label: t("closeIncident"),
+          label: incident.isExercise ? t("closeExercise") : t("closeIncident"),
           onClick: () => setDrawer({
             kind: "close",
             incidentId: incident.id,
@@ -615,7 +615,7 @@ function IncidentsList({
       </OverlayPresence>
 
       <OverlayPresence value={canManage && drawer?.kind === "close" && !closeIncidentTarget}>
-        <InfoDrawer title={t("closeIncident")} isOpen onClose={() => setDrawer(null)}>
+        <InfoDrawer title={isExercises ? t("closeExercise") : t("closeIncident")} isOpen onClose={() => setDrawer(null)}>
           {detailQuery.notFound ? (
             <PeekNotFound title={t("incidentNotFound")} description={t("itMayNotExistOrItMay")} />
           ) : detailQuery.isError ? (
