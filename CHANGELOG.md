@@ -502,6 +502,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A web address given as evidence is a link that opens in a new tab, with the whole address readable: on a control's
   evidence, in audits, on external findings and on privacy requests. Only http and https addresses without a user name
   or password become links, and Open Compliance fetches nothing from them.
+- A check's page and side panel name the connection it was read through only when that connection is not
+  working. One that needs attention says why. A working connection is no longer listed beside the result.
 
 ## 0.3.1 (2026-12-24)
 
