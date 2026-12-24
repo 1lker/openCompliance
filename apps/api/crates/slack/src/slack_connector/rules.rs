@@ -18,8 +18,10 @@ use crate::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, CoverageState,
         FailingResource, Observation, Outcome, Provider, RuleIdentity, Target,
         health::{HealthChange, HealthState},
+        portable::Judge,
     },
-    hr_roster, test_settings,
+    hr_roster,
+    test_settings::{self, Kind, Parameter, RuleParameters, Settings},
 };
 
 /// The scope `users.list` needs.
@@ -74,7 +76,7 @@ pub const MEMBERS_TWO_FACTOR: RuleIdentity = RuleIdentity {
 
 pub const OWNER_ADMIN_COUNT: RuleIdentity = RuleIdentity {
     id: "slack.owner-admin-count",
-    version: "slack.owner-admin-count@1",
+    version: "slack.owner-admin-count@2",
     provider: Provider::Slack,
     permissions: MEMBERS_AND_ADMIN_SCOPES,
     check_prefix: "slack-owner-admin-count",
@@ -82,6 +84,71 @@ pub const OWNER_ADMIN_COUNT: RuleIdentity = RuleIdentity {
     title: "Slack owners and admins within the limit",
     statement: "The number of active Slack owners and admins must be at most the limit the operator set.",
 };
+
+/// The version that read the limit from the Slack connection. Its records carry no setting.
+pub const OWNER_ADMIN_COUNT_V1: RuleIdentity = RuleIdentity {
+    version: "slack.owner-admin-count@1",
+    ..OWNER_ADMIN_COUNT
+};
+
+/// The largest number of active owners and admins the operator accepts. Slack states none, so it
+/// has no default.
+pub const MAX_OWNERS_AND_ADMINS: Parameter = Parameter {
+    key: "max_owners_and_admins",
+    label: "Maximum owners and admins",
+    description: "The largest number of active Slack owners and admins together. Slack states no number.",
+    kind: Kind::Count,
+    default: None,
+    valid_name: test_settings::any_name,
+    name_hint: "",
+    ignore_case: false,
+};
+
+/// The settings of the owner and admin count test.
+pub const OWNER_ADMIN_COUNT_PARAMETERS: RuleParameters = RuleParameters {
+    rule_id: OWNER_ADMIN_COUNT.id,
+    parameters: &[MAX_OWNERS_AND_ADMINS],
+};
+
+/// The count rule version whose records replay judges again with their recorded limit.
+pub const OWNER_ADMIN_COUNT_JUDGE: Judge = Judge {
+    rule_id: OWNER_ADMIN_COUNT.id,
+    rule_version: OWNER_ADMIN_COUNT.version,
+    judge: |judged| {
+        if !judged
+            .settings
+            .conforms(OWNER_ADMIN_COUNT_PARAMETERS.parameters)
+        {
+            return None;
+        }
+        let counted: OwnerAdminCount = serde_json::from_value(judged.judged.clone()).ok()?;
+        Some(counted.outcome(&judged.settings))
+    },
+};
+
+/// What the owner and admin count test judges.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OwnerAdminCount {
+    owners_and_admins: usize,
+    /// Slack said of every active member whether they are an owner or admin.
+    every_role_stated: bool,
+}
+
+impl OwnerAdminCount {
+    fn outcome(&self, settings: &Settings) -> Outcome {
+        let Some(limit) = settings.count(MAX_OWNERS_AND_ADMINS.key) else {
+            return Outcome::InsufficientEvidence;
+        };
+        if usize::try_from(limit).is_ok_and(|limit| self.owners_and_admins > limit) {
+            Outcome::Failed
+        } else if self.every_role_stated {
+            Outcome::Passed
+        } else {
+            Outcome::InsufficientEvidence
+        }
+    }
+}
 
 /// The Slack plan as the API exposes it: `auth.test` names an Enterprise organization, and
 /// says nothing to tell Free, Pro and Business+ apart.
@@ -141,13 +208,6 @@ impl Plan {
             ),
         }
     }
-}
-
-/// The operator's settings the tests read.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Parameters {
-    /// Largest number of active owners plus admins the operator accepts. Slack states none.
-    pub max_owners_and_admins: Option<i32>,
 }
 
 /// One reading of the workspace, the input of every test of a run.
@@ -442,7 +502,7 @@ impl Reading<'_> {
     }
 
     // The limit applies to the group. No individual holder is singled out as excess.
-    fn owner_admin_count(&self, parameters: Parameters) -> CheckResult {
+    fn owner_admin_count(&self, settings: &Settings) -> CheckResult {
         let mut coverage = self.coverage();
         let organization = self.organization_roles();
         let holders: Vec<&Member> = self
@@ -481,47 +541,36 @@ impl Reading<'_> {
             coverage = coverage.and(true, CoverageReason::NotStated);
         }
         observations.extend(unstated);
-        let evaluated = match parameters.max_owners_and_admins {
-            None => {
-                let observed_any = coverage.state() != CoverageState::Unknown;
-                coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
-                observations.push(Observation {
-                    key: "limit".to_owned(),
-                    label: "Limit".to_owned(),
-                    detail: "No limit on owners and admins is set, so the count cannot be judged."
-                        .to_owned(),
-                    source: "Open Compliance Slack connection".to_owned(),
-                    observed_at: self.finished_at,
-                });
-                Outcome::InsufficientEvidence
-            }
-            Some(limit) if usize::try_from(limit).is_ok_and(|limit| count <= limit) => {
-                if every_role_stated {
-                    Outcome::Passed
-                } else {
-                    Outcome::InsufficientEvidence
-                }
-            }
-            Some(_) => Outcome::Failed,
+        let limit = settings.count(MAX_OWNERS_AND_ADMINS.key);
+        if limit.is_none() {
+            let observed_any = coverage.state() != CoverageState::Unknown;
+            coverage = coverage.and(observed_any, CoverageReason::SettingNotSet);
+        }
+        let counted = OwnerAdminCount {
+            owners_and_admins: count,
+            every_role_stated,
         };
-        let limit = parameters.max_owners_and_admins.map_or_else(
+        let limit = limit.map_or_else(
             || "no limit set".to_owned(),
             |limit| format!("limit {limit}"),
         );
         CheckResult::new(
             self.collection(OWNER_ADMIN_COUNT, coverage),
-            evaluated,
+            counted.outcome(settings),
             observations,
             self.counted(format!(
                 "{count} active owners and admins in Slack {} ({limit}).",
                 self.team_name
             )),
         )
-        .with_blocking_settings(["Maximum owners and admins"])
+        .with_blocking_settings([MAX_OWNERS_AND_ADMINS.key])
+        .with_judged(serde_json::to_value(&counted).unwrap_or_default())
+        .with_settings(settings.clone())
     }
 
-    /// Every shipped test's result for this reading.
-    pub fn results(&self, parameters: Parameters) -> Vec<CheckResult> {
+    /// The result of every test but the leaver one for this reading, the count judged with
+    /// `count_settings`.
+    pub fn results(&self, count_settings: &Settings) -> Vec<CheckResult> {
         let organization = self.organization_roles();
         vec![
             self.two_factor(
@@ -540,7 +589,7 @@ impl Reading<'_> {
                 Member::active_person,
                 Vec::new(),
             ),
-            self.owner_admin_count(parameters),
+            self.owner_admin_count(count_settings),
         ]
     }
 
@@ -550,7 +599,7 @@ impl Reading<'_> {
         &self,
         workspace: &str,
         roster: impl Into<hr_roster::LatestRef<'a>>,
-        settings: &test_settings::Settings,
+        settings: &Settings,
     ) -> CheckResult {
         super::leavers::leavers_result(self, workspace, roster.into(), settings)
     }

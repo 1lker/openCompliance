@@ -1,12 +1,14 @@
 import { useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DividerRows, PageFailure, Region, TightStack } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { comparePolicyRevisions, type PolicyComparison as Comparison } from "./transport";
+import { nativeLanguageName } from "./secondText";
+import { comparePolicyRevisions, type PolicyComparison as Comparison, type PolicyRevision } from "./transport";
 
 type Changes = Comparison["changes"];
 const changeLabels: Record<Changes[number]["kind"], { label: string; mark: string }> = {
@@ -17,12 +19,14 @@ const changeLabels: Record<Changes[number]["kind"], { label: string; mark: strin
 
 const edgeNewlines = /^\n+|\n+$/g;
 
-export default function PolicyComparison({ access, policyId, from, to, onScopeError }: {
-  access: WorkspaceAccess; policyId: string; from: number; to: number; onScopeError: (failure: unknown) => boolean;
+export default function PolicyComparison({ access, policyId, from, to, secondText, onScopeError }: {
+  access: WorkspaceAccess; policyId: string; from: number; to: number;
+  /** The second text of either revision, whose languages name the two comparisons. */
+  secondText?: PolicyRevision["secondText"]; onScopeError: (failure: unknown) => boolean;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const headingId = useId();
-  const [changes, setChanges] = useState<Changes>();
+  const [changes, setChanges] = useState<Awaited<ReturnType<typeof comparePolicyRevisions>>>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -44,7 +48,16 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
         />
       )}
       {!changes && !failed && <RegionSkeleton label={t("policies.loadingComparison")} rows={2} />}
-      {changes && <TextChanges changes={changes} label={t("policies.comparison", { from: formatInlineCount(from), to: formatInlineCount(to) })} />}
+      {changes && secondText && changes.secondTextChanges ? (
+        <>
+          <Heading level={3}>{nativeLanguageName(secondText.firstLanguage)}</Heading>
+          <TextChanges changes={changes.changes} label={nativeLanguageName(secondText.firstLanguage)} />
+          <Heading level={3}>{nativeLanguageName(secondText.language)}</Heading>
+          <TextChanges changes={changes.secondTextChanges} label={nativeLanguageName(secondText.language)} />
+        </>
+      ) : changes && (
+        <TextChanges changes={changes.changes} label={t("policies.comparison", { from: formatInlineCount(from), to: formatInlineCount(to) })} />
+      )}
     </Region>
   );
 }

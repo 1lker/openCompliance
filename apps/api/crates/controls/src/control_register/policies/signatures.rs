@@ -12,13 +12,14 @@ use chrono::{DateTime, Utc};
 use open_compliance_core::canonical_json::{hex_lower, sha256_hex};
 use open_compliance_core::route_guard::{APPROVE, READ_POLICIES};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use utoipa::ToSchema;
 
 use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevisionResponse, bind_session, invalid,
     not_found, pdf, positive_id, record_event, require_current, require_policy, revision,
     revision_number,
+    second_text::{SecondText, second_text_sql, whole},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -160,26 +161,32 @@ pub(super) async fn request(
     n: i32,
 ) -> Result<(), AppError> {
     // The text is signed as a PDF, so it is refused here, while its author can still change it.
-    let printed: Option<String> = sqlx::query_scalar(
-        "SELECT title || E'\n' || content FROM program_policy_revisions r
+    let text: Option<(String, String, Option<SqlJson<SecondText>>)> = sqlx::query_as(concat!(
+            "SELECT r.title,r.content,",
+            second_text_sql!("r"),
+            " FROM program_policy_revisions r
          WHERE workspace_id=$1 AND policy_id=$2 AND revision=$3
            AND EXISTS (SELECT FROM policy_participants p WHERE p.duty='signatory'
-               AND (p.workspace_id,p.policy_id,p.revision)=(r.workspace_id,r.policy_id,r.revision))",
-    )
+               AND (p.workspace_id,p.policy_id,p.revision)=(r.workspace_id,r.policy_id,r.revision))"
+        ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(n)
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    if let Some(printed) = printed {
-        pdf::require_printable(&printed)?;
-    }
+    let Some((title, content, second)) = text else {
+        return Ok(());
+    };
+    // One signature covers a policy's two texts, so the signatory reads and signs both.
+    let (title, content) = whole(&title, &content, second.as_deref());
+    pdf::require_printable(&format!("{title}\n{content}"))?;
     sqlx::query("INSERT INTO document_signature_requests (workspace_id,document_kind,document_id,revision,member_id,title,content)
-        SELECT workspace_id,'policy',policy_id::text,revision,member_id,title,content
-        FROM policy_participants JOIN program_policy_revisions USING(workspace_id,policy_id,revision)
+        SELECT workspace_id,'policy',policy_id::text,revision,member_id,$4,$5
+        FROM policy_participants
         WHERE workspace_id=$1 AND policy_id=$2 AND revision=$3 AND duty='signatory'")
-        .bind(&member.workspace_id).bind(id).bind(n).execute(connection).await.map_err(errors::database_input)?;
+        .bind(&member.workspace_id).bind(id).bind(n).bind(&title).bind(&content)
+        .execute(connection).await.map_err(errors::database_input)?;
     Ok(())
 }
 

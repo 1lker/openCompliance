@@ -10,6 +10,7 @@ use utoipa::ToSchema;
 
 use super::{
     LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, document_pin_evidence_on,
+    evidence_items::records::control_records_sql,
     evidence_items::required_item_lacking_sql,
     evidence_links::counted_link_join,
     evidence_on,
@@ -202,7 +203,9 @@ pub async fn list(
                    linked_current AND {current_manual} AS has_manual,
                    pinned.total > 0 AS has_check,
                    linked_current AND {current_restore_drill} AS has_restore_drill,
-                   linked_current AND {current_document_pin} AS has_document_pin,
+                   linked_current AND ({current_document_pin}
+                       OR (control.definition->>'evidenceCadence' IS DISTINCT FROM 'periodic_manual'
+                           AND EXISTS ({current_records}))) AS has_document_pin,
                    pinned.passed,pinned.failed,pinned.insufficient_evidence,pinned.not_applicable,
                    pinned.not_reported,
                    freshness.freshness,freshness.freshness_on,
@@ -304,6 +307,7 @@ pub async fn list(
             "control.id",
             "control.revision"
         ),
+        current_records = control_records_sql("control.workspace_id", "control.id", None),
         freshness = freshness_join(
             "control.workspace_id",
             "control.id",

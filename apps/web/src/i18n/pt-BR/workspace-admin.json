@@ -2217,6 +2217,21 @@
     "changeRole": "Alterar função",
     "newRole": "Nova função",
     "changeRoleFor": "Alterar função de {{name}}",
+    "editEmail": {
+      "action": "Editar e-mail",
+      "add": "Adicionar e-mail",
+      "title": "E-mail de {{name}}",
+      "save": "Salvar e-mail",
+      "saved": "O e-mail de {{name}} foi salvo.",
+      "invalid": "Digite um e-mail como name@example.com.",
+      "first": "Se este servidor oferece senhas, um membro precisa de um e-mail para definir uma.",
+      "own": "Suas outras sessões e os links de login não usados terminam agora.",
+      "invited": "O convite enviado ao endereço antigo deixará de funcionar. Envie um novo depois de salvar.",
+      "effect": "A sessão de {{name}} será encerrada e os links não usados enviados ao endereço antigo deixarão de funcionar.",
+      "unlinked": "Se houver uma conta vinculada, como Google, ela será desvinculada.",
+      "saml": "O login com SAML é obrigatório para {{domains}}. Com um endereço desse tipo, esta sessão também termina e você entra com SAML.",
+      "taken": "Outro membro ou um convite pendente já tem este e-mail."
+    },
     "roleNow": "Função atual: {{role}}",
     "roleEffect": "A sessão de {{name}} será encerrada. O próximo login usará a nova função. As permissões de análise, os acessos a trabalhos de auditoria, as atribuições de constatações e as solicitações de ciência de políticas exclusivas da função atual terminam agora.",
     "refusal": {
@@ -2226,6 +2241,8 @@
       "last_operator": "O espaço de trabalho precisa de pelo menos um administrador. Primeiro conceda permissões de administrador a outro operador.",
       "role_unchanged": "Este membro já tem essa função.",
       "identity_linked": "Esta identidade ou membro já tem vínculo.",
+      "person_managed_elsewhere": "Este membro vem do seu provedor de identidade. Altere o e-mail lá.",
+      "member_email_unavailable": "Este e-mail não pode ser usado para este membro. Digite outro.",
       "sign_in_method_unavailable": "Este espaço de trabalho não usa links de login.",
       "request_id_reused": "Há um conflito com uma solicitação já salva. Confira os detalhes e tente novamente."
     },

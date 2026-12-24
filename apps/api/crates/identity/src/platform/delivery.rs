@@ -106,7 +106,7 @@ async fn retry(state: &AppState, workspace: &str) -> Result<Option<Delivery>, Ap
     // or send to a mailbox that is no longer the administrator's contact.
     let live: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM workspace_member_profiles
-         WHERE workspace_id=$1 AND member_id=$2 AND contact_email=$3 AND deactivated_at IS NULL)
+         WHERE workspace_id=$1 AND member_id=$2 AND lower(btrim(contact_email))=lower(btrim($3)) AND deactivated_at IS NULL)
          AND (EXISTS (SELECT 1 FROM access_codes WHERE workspace_id=$1 AND member_id=$2
                       AND digest=$4 AND expires_at>statement_timestamp())
            OR EXISTS (SELECT 1 FROM identity_invitations WHERE workspace_id=$1 AND member_id=$2

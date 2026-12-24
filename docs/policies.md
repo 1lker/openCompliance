@@ -6,6 +6,16 @@ In **Policies**, choose **New policy**. Start with a template or write the team'
 
 When a release changes a template, a policy started from an earlier version says that a newer one is available and shows the changes to compare. Nothing changes in the policy until you add the parts you want to a new draft revision.
 
+## Keep a policy in two languages
+
+On the draft, choose **Add a second language**. Name the language of each text, write the second one and choose which text prevails if the two differ. Nothing is translated for you. Both texts are submitted, approved, signed and published together, as one revision. A policy already in force gets a second language through a new draft revision and its approval.
+
+When only one text changes, the policy says that the other may be out of date. The approver sees this before deciding; it does not stop an approval. Change the other text too, or choose **I read both texts and they say the same.** when you save the draft. If two people change the two texts at the same time, the note stays until someone chooses that, or changes the text it names in a draft that has both changes.
+
+A reader's text opens in the language they use the app in when the policy has it, and otherwise in the text that prevails. They can switch. The acknowledgement records the language that was on the screen, also through an email link, and **Acknowledge all** names the language of each policy it records. A policy in two languages can't be acknowledged from Slack, which links to its page instead. The roster and the audit package show the language of each of these acknowledgements. An acknowledgement of a policy with one text names no language, and earlier ones stay as they are.
+
+Policy downloads, signed copies and the audit package hold both texts, the prevailing one first. A reader's own PDF holds the text they were reading. Search, the Trust Center, questionnaire suggestions and AI drafting use the first text only.
+
 ## Review and assign
 
 Submit the revision for review. Choose **Manage approvers** to name who must approve it; everyone listed must approve, and the last approver sets the date it takes effect. An earlier revision stays in force until then. If the policy needs signatures, each signatory receives a request after the approvals, and publication waits for every signature. Check which revision is in force before assigning it to the intended readers. A reader opens **Assigned policies**, reads the revision and acknowledges it.

@@ -367,6 +367,35 @@ pub async fn insert_pin(
     Ok(pin)
 }
 
+/// The pin that already attaches this document version to the control revision for the same date,
+/// so evidence that is already there is linked and not attached a second time.
+pub async fn attached(
+    connection: &mut PgConnection,
+    member: &Member,
+    (control_id, revision): (i64, i32),
+    (document, version): (i64, i32),
+    evidence_on: NaiveDate,
+) -> Result<Option<i64>, AppError> {
+    require_readable(&mut *connection, member, document).await?;
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT pin.id FROM control_document_pins pin
+         WHERE (pin.workspace_id, pin.control_id, pin.control_revision) = ($1, $2, $3)
+           AND (pin.document_id, pin.document_version, pin.evidence_on) = ($4, $5, $6)
+           AND pin.removed_at IS NULL AND {}
+         ORDER BY pin.id DESC LIMIT 1",
+        super::APPLICABLE_PIN
+    )))
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .bind(revision)
+    .bind(document)
+    .bind(version)
+    .bind(evidence_on)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 async fn by_request(
     connection: &mut PgConnection,
     member: &Member,

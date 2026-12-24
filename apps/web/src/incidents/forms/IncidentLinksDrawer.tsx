@@ -13,7 +13,7 @@ import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import { useIncidentCacheSync } from "../queries";
 import { updateIncident } from "../transport";
 import type { IncidentDetail } from "../types";
-import { focusFirstInvalid, MAX_LINKED_SELECTIONS, saveOverIncident, useIncidentWrite, withProblems } from "./formHelpers";
+import { focusFirstInvalid, MAX_LINKED_SELECTIONS, refusesOwner, saveOverIncident, useIncidentWrite, withProblems } from "./formHelpers";
 import {
   AffectedSystemsField,
   LinkedControlsField,
@@ -23,6 +23,7 @@ import {
   type LinkedOption,
 } from "./LinkedRecordsField";
 import { linkedValue, personValue } from "./savedValues";
+import { ownerRefusedLabel } from "../../ui/Person";
 
 export interface IncidentLinksDrawerProps {
   access: WorkspaceAccess;
@@ -215,6 +216,15 @@ function IncidentLinksDrawerBody({
       },
       undefined,
       (failure) => {
+        if (refusesOwner(failure)) {
+          // An owner who left while the drawer was open: the picker, with the message, has to show.
+          setIncident((current) => (
+            current.ownerMemberId === draft.ownerMemberId ? { ...current, ownerActive: false } : current
+          ));
+          setProblems((current) => withProblems(current, { field: "owner", message: ownerRefusedLabel() }));
+          setFocusCount((count) => count + 1);
+          return true;
+        }
         if (!(failure instanceof RecordChangedError)) return false;
         showSavedChanges(failure.saved);
         return true;
