@@ -6,7 +6,7 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, loadSignInOptions, startSaml } from "./api";
 import { NewPassword } from "./password-sign-in/NewPassword";
 import { PasswordSignIn } from "./password-sign-in/PasswordSignIn";
@@ -15,10 +15,9 @@ import { passkeysSupported } from "./password-sign-in/passkeys";
 import { loadOwnSignInWays, NO_OWN_SIGN_IN_WAYS, type SignInProviderOption } from "./password-sign-in/transport";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
-import { focusFirstInvalidNextFrame } from "./shared/formFocus";
-import { useMissingInput } from "./ui/forms/useMissingInput";
-import { Actions, ContentStack, PageFailure, Region } from "./ui/layout";
+import { Actions, ContentStack, PageFailure, Region, TightStack } from "./ui/layout";
 import { RegionSkeleton } from "./ui/states/PageSkeleton";
+import { SignInBlocked } from "./workspace-session/SignInBlocked";
 import { signInErrorNotice, type SignInErrorNotice } from "./workspace-session/signInError";
 import { Notice } from "./ui/states";
 import { codeFromInput } from "./workspace-session/signInLink";
@@ -89,10 +88,8 @@ export function EvidenceSignIn({
   const sectionLevel = showHeading ? 3 : 2;
   // A person who opened a reset link chooses the new password first.
   const providersShown = method === "code" && providers.length > 0 && !(way === "reset" && resetCode && passwordOffered);
-  // A person who opened an invitation or sign-in link signs in with it, so that form's button leads.
-  const linkLeads = !saml && way === "link" && Boolean(invitationCode);
-  // One primary action on the page: SAML's, else the opened link's, else the first provider's, else the form's own.
-  const formsSecondary = saml || (providersShown && !linkLeads);
+  // One primary action on the page: SAML's, else the first provider's, else the form's own.
+  const formsSecondary = saml || providersShown;
   return (
     <ContentStack as={showHeading ? "section" : "div"}>
       {showHeading && <Heading level={2}>{t("headings.evidence")}</Heading>}
@@ -113,7 +110,7 @@ export function EvidenceSignIn({
           invitationCode={invitationCode} secondary={saml} />
       )}
       {providersShown && (
-        <ProviderSignIn headingLevel={sectionLevel} providers={providers} returnTo={returnTo} secondary={saml || linkLeads} />
+        <ProviderSignIn headingLevel={sectionLevel} providers={providers} returnTo={returnTo} secondary={saml} />
       )}
       {method === "code" && passwordOffered && way === "reset" && resetCode && (
         <NewPassword headingLevel={sectionLevel} token={resetCode} secondary={saml} onSuccess={onSuccess}
@@ -135,15 +132,9 @@ function SamlSignIn({ workspace, returnTo, level }: { workspace: string | null; 
   const { t } = useTranslation();
   const [workspaceId, setWorkspaceId] = useState(workspace ?? "");
   const [status, setStatus] = useState<"idle" | "busy" | "failed">("idle");
-  const { showMissing, missingStatus } = useMissingInput(workspaceId.trim() ? null : ["workspace", t("signIn.required")]);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status === "busy") return;
-    if (showMissing) {
-      showMissing();
-      focusFirstInvalidNextFrame(event.currentTarget);
-      return;
-    }
+    if (status === "busy" || !workspaceId.trim()) return;
     setStatus("busy");
     void startSaml({ workspaceId: workspaceId.trim(), returnTo }, withRequestTimeout()).catch(() => setStatus("failed"));
   }
@@ -151,11 +142,11 @@ function SamlSignIn({ workspace, returnTo, level }: { workspace: string | null; 
     <Region title={t("signIn.workAccount")} level={level}>
       <form onSubmit={submit}>
         <ContentStack>
-          {!workspace && <TextInput label={t("signIn.id")} isRequired status={missingStatus("workspace")} value={workspaceId} onChange={setWorkspaceId} />}
+          {!workspace && <TextInput label={t("signIn.id")} isRequired value={workspaceId} onChange={setWorkspaceId} />}
           {status === "failed" && <Notice status="error" title={t("signIn.samlFailed")}
             description={t("signIn.samlRetry")} />}
           <Actions>
-            <Button type="submit" label={t("signIn.continueSaml")} variant="primary" isLoading={status === "busy"} />
+            <Button type="submit" label={t("signIn.continueSaml")} variant="primary" isLoading={status === "busy"} isDisabled={!workspaceId.trim()} />
           </Actions>
         </ContentStack>
       </form>
@@ -174,8 +165,9 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode, se
 }) {
   const { t } = useTranslation();
   const [workspaceId, setWorkspaceId] = useState("");
+  const blockedId = useId();
   const asksWorkspace = !invitationCode && !knownWorkspace;
-  const { showMissing, missingStatus } = useMissingInput(asksWorkspace && !workspaceId.trim() ? ["workspace", t("signIn.required")] : null);
+  const blocked = asksWorkspace && !workspaceId.trim();
   const submittedWorkspace = invitationCode ? "" : knownWorkspace ?? workspaceId;
   const encodedReturnTo = returnTo
     && new URLSearchParams({ workspaceId: submittedWorkspace, returnTo }).toString().length <= BODY_LIMIT_1K
@@ -184,12 +176,7 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode, se
 
   return (
     <Region title={t("signIn.sso")} level={headingLevel}>
-      <form method="post" action="/api/oidc/start" onSubmit={(event) => {
-        if (!showMissing) return;
-        event.preventDefault();
-        showMissing();
-        focusFirstInvalidNextFrame(event.currentTarget);
-      }}>
+      <form method="post" action="/api/oidc/start">
         {encodedReturnTo && <input type="hidden" name="returnTo" value={encodedReturnTo} />}
         {invitationCode && <input type="hidden" name="invitation" value={invitationCode} />}
         {!asksWorkspace && !invitationCode && <input type="hidden" name="workspaceId" value={submittedWorkspace} />}
@@ -211,15 +198,18 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode, se
                 hasAutoCorrect={false}
                 hasSpellCheck={false}
                 isRequired
-                status={missingStatus("workspace")}
                 value={workspaceId}
                 onChange={setWorkspaceId}
               />
             </FormLayout>
           )}
-          <Actions>
-            <Button type="submit" variant={secondary ? "secondary" : "primary"} label={t("signIn.continueSso")} />
-          </Actions>
+          <TightStack>
+            {blocked && <SignInBlocked id={blockedId}>{t("signIn.required")}</SignInBlocked>}
+            <Actions>
+              <Button type="submit" variant={secondary ? "secondary" : "primary"} label={t("signIn.continueSso")} isDisabled={blocked}
+                aria-describedby={blocked ? blockedId : undefined} />
+            </Actions>
+          </TightStack>
         </ContentStack>
       </form>
     </Region>
@@ -242,23 +232,15 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, 
   const [fromLink, setFromLink] = useState(Boolean(invitationCode));
   const [error, setError] = useState<SignInErrorNotice | null>(null);
   const [busy, setBusy] = useState(false);
-  // A sent form starts again: what the refusal emptied is not also named as missing.
-  const [attempt, setAttempt] = useState(0);
   const submitting = useRef(false);
-  const { showMissing, missingStatus } = useMissingInput(code.trim() ? null : ["code", t("signIn.blocked")], attempt);
+  const blockedId = useId();
   const throttled = error?.kind === "throttled";
+  const blocked = !code.trim() && !busy && !throttled;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting.current) return;
-    if (showMissing) {
-      setError(null);
-      showMissing();
-      focusFirstInvalidNextFrame(event.currentTarget);
-      return;
-    }
     submitting.current = true;
-    setAttempt((previous) => previous + 1);
     setBusy(true);
     setError(null);
     try {
@@ -300,7 +282,6 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, 
               hasAutoFocus={takesFocus}
               isRequired
               isDisabled={busy}
-              status={missingStatus("code")}
               value={code}
               onChange={setCode}
             />
@@ -312,10 +293,14 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary, 
               title={error.title}
             />
           )}
-          <Actions>
-            <Button type="submit" variant={secondary ? "secondary" : "primary"} label={t("signIn.submit")} isLoading={busy} />
-            {onUsePassword && <Button variant="secondary" label={t("signIn.usePassword")} isDisabled={busy} onClick={onUsePassword} />}
-          </Actions>
+          <TightStack>
+            {blocked && <SignInBlocked id={blockedId}>{t("signIn.blocked")}</SignInBlocked>}
+            <Actions>
+              <Button type="submit" variant={secondary ? "secondary" : "primary"} label={t("signIn.submit")} isLoading={busy} isDisabled={!code.trim()}
+                aria-describedby={blocked ? blockedId : undefined} />
+              {onUsePassword && <Button variant="secondary" label={t("signIn.usePassword")} isDisabled={busy} onClick={onUsePassword} />}
+            </Actions>
+          </TightStack>
         </ContentStack>
       </form>
     </Region>

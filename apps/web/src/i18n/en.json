@@ -455,7 +455,7 @@
     "wrongPassword": "That email or password is wrong.",
     "wrongCode": "That code did not work. Wait for the next code, or start again if it keeps failing.",
     "wrongRecoveryCode": "That recovery code did not work.",
-    "passwordBlocked": "Enter your password to continue.",
+    "passwordBlocked": "Enter your email and password to continue.",
     "codeBlocked": "Enter the code to continue.",
     "usePasskey": "Use a passkey",
     "wrongPasskey": "That passkey did not sign you in.",

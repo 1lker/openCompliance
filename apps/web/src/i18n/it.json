@@ -325,7 +325,7 @@
     "wrongPassword": "L’email o la password non sono corrette.",
     "wrongCode": "Il codice non ha funzionato. Attendere il codice successivo oppure ricominciare se continua a non funzionare.",
     "wrongRecoveryCode": "Il codice di recupero non ha funzionato.",
-    "passwordBlocked": "Inserire la password per continuare.",
+    "passwordBlocked": "Inserire email e password per continuare.",
     "codeBlocked": "Inserire il codice per continuare.",
     "usePasskey": "Usa una passkey",
     "wrongPasskey": "La passkey non ha consentito l’accesso.",

@@ -465,7 +465,7 @@
     "wrongPassword": "El correo electrónico o la contraseña no son correctos.",
     "wrongCode": "Ese código no funcionó. Espere al siguiente código o empiece de nuevo si sigue fallando.",
     "wrongRecoveryCode": "Ese código de recuperación no funcionó.",
-    "passwordBlocked": "Introduzca su contraseña para continuar.",
+    "passwordBlocked": "Introduzca su correo electrónico y su contraseña para continuar.",
     "codeBlocked": "Introduzca el código para continuar.",
     "usePasskey": "Usar una llave de acceso",
     "wrongPasskey": "Esa llave de acceso no inició su sesión.",

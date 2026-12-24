@@ -455,7 +455,7 @@
     "wrongPassword": "E-Mail-Adresse oder Passwort ist falsch.",
     "wrongCode": "Dieser Code hat nicht funktioniert. Warten Sie auf den nächsten Code oder beginnen Sie neu, falls es weiter fehlschlägt.",
     "wrongRecoveryCode": "Dieser Wiederherstellungscode hat nicht funktioniert.",
-    "passwordBlocked": "Geben Sie Ihr Passwort ein, um fortzufahren.",
+    "passwordBlocked": "Geben Sie Ihre E-Mail-Adresse und Ihr Passwort ein, um fortzufahren.",
     "codeBlocked": "Geben Sie den Code ein, um fortzufahren.",
     "usePasskey": "Passkey verwenden",
     "wrongPasskey": "Dieser Passkey hat Sie nicht angemeldet.",

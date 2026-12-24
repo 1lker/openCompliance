@@ -324,7 +324,7 @@
     "wrongPassword": "L’adresse e-mail ou le mot de passe est incorrect.",
     "wrongCode": "Ce code n’a pas fonctionné. Attendez le code suivant, ou recommencez si l’échec persiste.",
     "wrongRecoveryCode": "Ce code de récupération n’a pas fonctionné.",
-    "passwordBlocked": "Saisissez votre mot de passe pour continuer.",
+    "passwordBlocked": "Saisissez votre adresse e-mail et votre mot de passe pour continuer.",
     "codeBlocked": "Saisissez le code pour continuer.",
     "usePasskey": "Utiliser une clé d’accès",
     "wrongPasskey": "Cette clé d’accès ne vous a pas connecté.",

@@ -111,8 +111,8 @@ export function FullPageState({
   const homeLink = home ? <Button label={home.label} variant={kind === "load-failed" ? "secondary" : "primary"} href={home.href} /> : null;
   const actions = kind === "load-failed" ? (
     <>
-      {back ?? homeLink}
       {onRetry && <Button label={t("shell.retry")} variant="primary" isLoading={isRetrying} onClick={onRetry} />}
+      {back ?? homeLink}
     </>
   ) : (
     <>

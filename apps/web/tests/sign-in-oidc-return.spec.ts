@@ -26,13 +26,17 @@ test.describe("OIDC return-to deep link (IAN-347)", () => {
 
     await page.goto("/program-scope?show=active");
     const submit = page.getByRole("button", { name: "Continue with SSO", exact: true });
-    const workspace = page.getByLabel(/^Workspace ID/i);
-    await submit.click();
-    await expect(workspace).toBeFocused();
-    await expect(workspace).toHaveAttribute("aria-invalid", "true");
-    expect(posted).toEqual([]);
+    await expect(submit).toBeDisabled();
+    const reasonId = await submit.getAttribute("aria-describedby");
+    expect(reasonId).toBeTruthy();
+    const reason = page.locator(`[id="${reasonId!.split(/\s+/)[0]}"]`);
+    await expect(reason).toBeVisible();
+    await expect(reason).toHaveAttribute("role", "status");
 
-    await workspace.fill(workspaceId);
+    await page.getByLabel(/^Workspace ID/i).fill(workspaceId);
+    await expect(submit).toBeEnabled();
+    await expect(reason).toHaveCount(0);
+    expect(await submit.getAttribute("aria-describedby")).toBeNull();
     await submit.click();
 
     await expect(page).toHaveURL(/\/settings\/program-scope\?show=active$/);
