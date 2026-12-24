@@ -1280,6 +1280,8 @@
   "entityScope": "Entity scope",
   "appliesFrom": "Applies from",
   "annexIAppliesFrom": "Annex I applies from",
+  "applies20xFrom": "20x applies from",
+  "rev5AppliesFrom": "Rev5 applies from",
   "mandatoryFrom": "Mandatory from",
   "amendedBy": "Amended by",
   "amendedFrom": "Amended from",

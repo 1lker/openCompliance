@@ -976,7 +976,7 @@
     "pciSuggestion": "Sie speichern, verarbeiten oder übermitteln Zahlungskartendaten.",
     "hipaaSuggestion": "Sie verarbeiten Gesundheitsdaten in den USA.",
     "cyberEssentialsSuggestion": "Öffentliche Auftraggeber im Vereinigten Königreich verlangen Cyber Essentials.",
-    "nis2Suggestion": "Unternehmen mit mehr als 50 Personen in den betroffenen EU-Sektoren fallen unter NIS2.",
+    "nis2Suggestion": "Unternehmen ab 50 Personen in den betroffenen EU-Sektoren fallen unter NIS2.",
     "upTo10": "1–10",
     "upTo50": "11–50",
     "upTo200": "51–200",

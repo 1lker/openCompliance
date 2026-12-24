@@ -40,10 +40,14 @@ export function unusedLinkLabel(member: MemberRow): string {
   return invited(member) ? translate("members.invitationExpires") : translate("members.unusedUntil");
 }
 
-/** The menu item that issues a new link and shows it once; for an invited member it resends the invitation. */
+/** The menu item that issues a new link and shows it once, on every screen that offers it. */
+export function linkActionLabel({ signedIn, invitationIssued }: { signedIn: boolean; invitationIssued: boolean }): string {
+  if (signedIn) return translate("members.newLink");
+  return invitationIssued ? translate("members.resendInvitation") : translate("members.createInvitation");
+}
+
 export function newLinkLabel(member: MemberRow): string {
-  if (awaitsFirstSignIn(member)) return translate("members.createInvitation");
-  return invited(member) ? translate("members.resendInvitation") : translate("members.newLink");
+  return linkActionLabel({ signedIn: member.lastSignedInAt !== null, invitationIssued: member.invitationIssued });
 }
 
 /** Whether ending this membership withdraws an invitation nobody has used yet. */
