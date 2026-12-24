@@ -2062,5 +2062,6 @@
   "controlsToPlace_other": "{{value}} mesures à répartir",
   "controlsLinkedToTheWholeSection": "Ces mesures ne comptent pour aucun paragraphe tant que vous n’avez pas choisi ceux que chacune couvre.",
   "chooseSubClauses": "Choisir les paragraphes",
-  "chooseAtLeastOneSubClause": "Choisissez au moins un paragraphe."
+  "chooseAtLeastOneSubClause": "Choisissez au moins un paragraphe.",
+  "coveredByOwnControl": "Couverte par votre propre mesure"
 }

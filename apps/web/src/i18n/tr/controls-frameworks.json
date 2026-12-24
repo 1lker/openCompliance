@@ -2012,5 +2012,6 @@
   "controlsToPlace_other": "{{value}} kontrol yerleştirilecek",
   "controlsLinkedToTheWholeSection": "Siz karşıladıkları alt maddeleri seçene kadar bu kontroller hiçbirine sayılmaz.",
   "chooseSubClauses": "Alt madde seç",
-  "chooseAtLeastOneSubClause": "En az bir alt madde seçin."
+  "chooseAtLeastOneSubClause": "En az bir alt madde seçin.",
+  "coveredByOwnControl": "Kendi kontrolünüz karşılıyor"
 }

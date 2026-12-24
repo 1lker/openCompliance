@@ -2012,5 +2012,6 @@
   "controlsToPlace_other": "{{value}} Maßnahmen zuzuordnen",
   "controlsLinkedToTheWholeSection": "Diese Maßnahmen zählen für keinen Unterabschnitt, bis Sie für jede die abgedeckten auswählen.",
   "chooseSubClauses": "Unterabschnitte auswählen",
-  "chooseAtLeastOneSubClause": "Wählen Sie mindestens einen Unterabschnitt aus."
+  "chooseAtLeastOneSubClause": "Wählen Sie mindestens einen Unterabschnitt aus.",
+  "coveredByOwnControl": "Durch eigene Maßnahme abgedeckt"
 }

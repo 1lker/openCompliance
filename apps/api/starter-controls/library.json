@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 87,
+  "version": 88,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -13820,6 +13820,159 @@
           "edition": "2026",
           "requirements": [
             "99.21"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "program-operation",
+      "title": "Security program set up and running",
+      "objective": "The processes of the security program, their order and their owners are described, run as described and reviewed when something changes.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "4.4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "program-risks-and-opportunities",
+      "title": "Risks and opportunities for the security program",
+      "objective": "The team records what could keep the security program from reaching its goals or help it do better, decides an action for each and checks later whether the action worked.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "6.1.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "security-objectives",
+      "title": "Security objectives and plans",
+      "objective": "Security goals have a measure, an owner, a due date and the means to reach them, and progress is checked during the year.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "6.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "planned-program-changes",
+      "title": "Planned changes to the security program",
+      "objective": "A change to the program itself, such as its scope, roles or processes, has a reason, an owner, a plan and an approval before it starts.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "6.3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "program-resources",
+      "title": "Resources for the security program",
+      "objective": "Leadership reviews the people, budget and tools the security program needs, approves them and acts on shortfalls.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "7.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "security-competence",
+      "title": "Competence for security work",
+      "objective": "Skills needed for each role that affects security are written down, people are checked against them and gaps are closed and followed up.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "7.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "operational-planning",
+      "title": "Operational planning of security processes",
+      "objective": "Processes that carry out the security plans follow agreed criteria, leave records, and stay under control when they change or a supplier runs them.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "half_yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "8.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "security-measurement",
+      "title": "Security monitoring and measurement",
+      "objective": "The team decides what to measure about security, how and how often, a named person judges the results, and they are used to improve.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "9.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "continual-improvement",
+      "title": "Continual improvement of the security program",
+      "objective": "Ideas for improving the security program are collected from reviews, audits, incidents and staff, chosen by priority and followed until done.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "half_yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "10.1"
           ]
         }
       ]

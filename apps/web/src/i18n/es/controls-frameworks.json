@@ -2062,5 +2062,6 @@
   "controlsToPlace_other": "{{value}} controles por ubicar",
   "controlsLinkedToTheWholeSection": "Estos controles no cuentan para ningún apartado hasta que elija los que cubre cada uno.",
   "chooseSubClauses": "Elegir apartados",
-  "chooseAtLeastOneSubClause": "Elija al menos un apartado."
+  "chooseAtLeastOneSubClause": "Elija al menos un apartado.",
+  "coveredByOwnControl": "Cubierto por su propio control"
 }

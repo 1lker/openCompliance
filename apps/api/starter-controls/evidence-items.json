@@ -1,6 +1,6 @@
 {
  "formatVersion": 1,
- "version": 6,
+ "version": 7,
  "name": "Open Compliance starter evidence items",
  "note": "Written by the Open Compliance project in its own words from its audited evidence research. No standard text is reproduced. No item sets a collection interval; the team sets one where evidence should go stale.",
  "items": [
@@ -5379,6 +5379,166 @@
    "cadence": "periodic",
    "providingRole": "Legal and privacy",
    "need": "suggested"
+  },
+  {
+   "id": "program-operation/program-process-map",
+   "entry": "program-operation",
+   "name": "Overview of the program's processes and how they connect",
+   "description": "Each process of the security program with its owner, its inputs and results, and the process that uses them next.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "program-operation/program-calendar",
+   "entry": "program-operation",
+   "name": "Calendar of recurring program work with completion dates",
+   "description": "Planned reviews, audits, assessments and meetings of the year, each with the date it was done.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "program-risks-and-opportunities/program-risk-list",
+   "entry": "program-risks-and-opportunities",
+   "name": "List of risks and opportunities for the program with actions",
+   "description": "Each risk or opportunity for the program itself, the issue or expectation behind it, the action, its owner and its date.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "program-risks-and-opportunities/action-results",
+   "entry": "program-risks-and-opportunities",
+   "name": "Notes on whether the actions worked",
+   "description": "Dated follow-up of each action with its result and any further step.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "security-objectives/objectives-plan",
+   "entry": "security-objectives",
+   "name": "Security objectives with owner, measure, date and resources",
+   "description": "The approved list of objectives and, for each, what will be done, who does it, by when and how the result is judged.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Management",
+   "need": "required"
+  },
+  {
+   "id": "security-objectives/objectives-progress",
+   "entry": "security-objectives",
+   "name": "Progress records for the security objectives",
+   "description": "Dated status of each objective against its measure, with decisions where one is behind.",
+   "type": "record",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "suggested"
+  },
+  {
+   "id": "planned-program-changes/program-change-records",
+   "entry": "planned-program-changes",
+   "name": "Records of planned changes to the program",
+   "description": "For each change: its purpose, effects, resources, responsibilities, approval and completion date.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "program-resources/resource-plan",
+   "entry": "program-resources",
+   "name": "Approved resource plan or budget for security",
+   "description": "People, budget and tools assigned to the program for the period, with the approval.",
+   "type": "document",
+   "cadence": "periodic",
+   "providingRole": "Management",
+   "need": "required"
+  },
+  {
+   "id": "security-competence/skills-matrix",
+   "entry": "security-competence",
+   "name": "Skills needed for each security role and who meets them",
+   "description": "Roles that affect security, the education, training or experience each needs, and how each holder compares.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "HR",
+   "need": "required"
+  },
+  {
+   "id": "security-competence/competence-proof",
+   "entry": "security-competence",
+   "name": "Proof of competence",
+   "description": "Certificates, training records, references or work records of the people in those roles.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "required"
+  },
+  {
+   "id": "security-competence/gap-actions",
+   "entry": "security-competence",
+   "name": "Actions taken to close skill gaps and their results",
+   "description": "Training, mentoring or hiring for each gap, with a check that it helped.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "HR",
+   "need": "suggested"
+  },
+  {
+   "id": "operational-planning/process-criteria",
+   "entry": "operational-planning",
+   "name": "Operating criteria for security processes",
+   "description": "Written criteria or procedures for each process that carries out the plans, including those run by suppliers.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Operations",
+   "need": "required"
+  },
+  {
+   "id": "operational-planning/process-records",
+   "entry": "operational-planning",
+   "name": "Records that the processes ran as planned",
+   "description": "Completed tasks, tickets or reports, with reviews of unplanned changes and what was done about their effects.",
+   "type": "record",
+   "cadence": "when_it_happens",
+   "providingRole": "Operations",
+   "need": "required"
+  },
+  {
+   "id": "security-measurement/measurement-plan",
+   "entry": "security-measurement",
+   "name": "Plan of what is measured, how, when and by whom",
+   "description": "Each measure with its method, frequency, the person who measures and the person who judges the result.",
+   "type": "document",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "security-measurement/measurement-results",
+   "entry": "security-measurement",
+   "name": "Measurement results with their evaluation",
+   "description": "Dated results for each measure and the conclusion drawn from them.",
+   "type": "recurring",
+   "cadence": "periodic",
+   "providingRole": "Security",
+   "need": "required"
+  },
+  {
+   "id": "continual-improvement/improvement-log",
+   "entry": "continual-improvement",
+   "name": "Log of improvements with source, priority, owner and status",
+   "description": "Improvements to the program and where each came from, with the date it was finished and what it changed.",
+   "type": "record",
+   "cadence": "kept_current",
+   "providingRole": "Security",
+   "need": "required"
   }
  ]
 }

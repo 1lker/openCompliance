@@ -2868,6 +2868,9 @@
       "heldHint": "有効な保留で保護されている期限切れの記録をここに表示します。",
       "noHeld": "保留中の記録なし",
       "expectedAdmin": "想定されるGoogle Workspace管理者",
+      "expectedOktaAdmin": "想定されるOkta管理者",
+      "expectedEntraAdmin": "想定されるMicrosoft Entra ID管理者",
+      "worksHere": "在籍中の人",
       "remediation": "是正：{{title}}",
       "remediationId": "是正タスク #{{id}}",
       "roster": "人事名簿（{{provider}}）",
@@ -2969,6 +2972,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace管理者",
+      "oktaAdmin": "Okta管理者",
+      "entraAdmin": "Microsoft Entra ID管理者",
+      "objectId": "オブジェクトID",
+      "person": "アカウントのない人",
+      "personId": "人物ID",
+      "personNone": "ここで情報を消去できる人はいません。",
       "userId": "ユーザーID",
       "userExample": "user-1",
       "hrRoster": "人事名簿",
@@ -3015,7 +3024,8 @@
       "remediation": "未完了の是正タスクが参照中",
       "member": "現在ワークスペースに所属するメンバー",
       "reviewer": "進行中の監査案件のレビュー担当者",
-      "expected": "アカウントは想定どおり管理者名簿に記載されています"
+      "expected": "アカウントは想定どおり管理者名簿に記載されています",
+      "worksHere": "この人は在籍中として記録されています"
     }
   },
   "confirmation": "確認",
