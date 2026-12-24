@@ -5,7 +5,7 @@ import { queueRows, rowTitle, workKindLabel, WorkUrgency } from "../my-work/Work
 import type { RecordCommand } from "../ui/CommandMenu";
 import { workGlyph } from "../ui/MyWorkLayout";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import { asRecent, OPENING_ROWS, recentToRead, recordAtHref } from "./recent";
+import { asRecent, OPENING_ROWS, readRecent, recordAtHref } from "./recent";
 import { recordKinds } from "./recordKinds";
 
 /** The groups of My work that wait on the member now, the most urgent first. Later and undated work stays in My work. */
@@ -36,8 +36,8 @@ export function waitingRecords(work: MyWork, access: WorkspaceAccess, openId: st
 
 /**
  * The records the member opened last on this device, but not the one that is open now. The device keeps only their ids:
- * each is read again, so its name is current and a record that is gone or closed to the member is left out. A record
- * whose read would be recorded in Activity is not read. A row says only which register it is from.
+ * each is read again, so its name is current and a record that is gone or closed to the member is left out. A row says
+ * only which register it is from.
  */
 export async function recentRecords(
   key: string,
@@ -45,10 +45,10 @@ export async function recentRecords(
   access: WorkspaceAccess,
   signal: AbortSignal,
 ): Promise<RecordCommand[]> {
-  const reads = recentToRead(key, openId, access).flatMap(({ slug, recordId }) => {
+  const reads = readRecent(key).filter((id) => id !== openId).flatMap((id) => {
+    const [, slug, recordId] = /^record:([a-z-]+):(.+)$/.exec(id) ?? [];
     const kind = recordKinds.find((candidate) => candidate.slug === slug);
-    const read = kind?.read;
-    return kind && read && !isRoleRestricted(access, kind.view) ? [() => read(access, recordId, signal)] : [];
+    return kind && recordId && !isRoleRestricted(access, kind.view) ? [() => kind.read(access, recordId, signal)] : [];
   }).slice(0, OPENING_ROWS);
   const settled = await Promise.allSettled(reads.map((read) => read()));
   return settled.flatMap((result) => (result.status === "fulfilled" && result.value ? [asRecent({ ...result.value, hint: undefined })] : []));

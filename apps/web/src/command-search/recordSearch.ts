@@ -8,7 +8,7 @@ import { STALE_TIME } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { OpeningSection, RecordCommand } from "../ui/CommandMenu";
 import { isRoleRestricted } from "../workspace-session/selectors";
-import { groupRecent, OPENING_ROWS, readRecent, recentToRead, useRecentKey } from "./recent";
+import { groupRecent, OPENING_ROWS, readRecent, useRecentKey } from "./recent";
 
 /**
  * Record search for the command menu: asks each register the member may open for records matching the
@@ -81,7 +81,7 @@ function useOpeningRecords(access: WorkspaceAccess | undefined, recent: ReturnTy
       });
     };
     const orNone = (records: Promise<RecordCommand[]>) => records.catch((): RecordCommand[] => []);
-    const recentCount = recentToRead(recentKey, openId, access).length;
+    const recentCount = readRecent(recentKey).filter((id) => id !== openId).length;
     return [
       ...(isRoleRestricted(access, "my-work") ? [] : [
         { id: "waiting", group: workLabel("myWork.group.waitingForYou"), rows: OPENING_ROWS, records: orNone(readWork()) },

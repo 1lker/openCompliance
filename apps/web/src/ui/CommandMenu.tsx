@@ -6,7 +6,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { SearchableItem, SearchSource } from "@astryxdesign/core/Typeahead";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 
 import { useIsNarrow } from "./breakpoints";
 import { followHref } from "./commandActions";
@@ -279,18 +279,22 @@ function CommandRow({ item }: { item: CommandItem }) {
   );
 }
 
+/** The typed words for which the member's chosen row left the list. Nothing is chosen for them after that. */
+type LostChoice = RefObject<string | null>;
+
 /**
  * Fills the first result as soon as the typed words are answered, so the member sees which row Enter opens. With nothing
  * typed no row is filled, because the first one may act on the open record.
  */
-function FirstResultHighlight() {
+function FirstResultHighlight({ lost }: { lost: LostChoice }) {
   const palette = useCommandPaletteContext();
   const isDue = Boolean(palette?.search.trim()) && !palette?.isBusy && palette?.highlightedIndex === -1
     && palette.selectableItems.length > 0;
   const highlight = palette?.setHighlightedIndex;
+  const typed = palette?.search.trim();
   useEffect(() => {
-    if (isDue) highlight?.(0);
-  }, [isDue, highlight]);
+    if (isDue && lost.current !== typed) highlight?.(0);
+  }, [isDue, highlight, lost, typed]);
   return null;
 }
 
@@ -315,19 +319,22 @@ function LateRecords({ arrivals, onList }: { arrivals: number; onList: (keepsPla
  * Keeps the choice with its record: a list that is replaced under the chosen row does not hand the choice to whatever now
  * stands there. Also takes the arrow keys past the rows that hold no record.
  */
-function ChosenRowGuard() {
+function ChosenRowGuard({ lost }: { lost: LostChoice }) {
   const palette = useCommandPaletteContext();
   const last = useRef<{ index: number; id?: string; list?: readonly unknown[] }>({ index: -1 });
   const highlighted = palette?.highlightedIndex ?? -1;
   const results = palette?.searchResults;
   const highlight = palette?.setHighlightedIndex;
+  const typed = palette?.search.trim() ?? "";
   useLayoutEffect(() => {
+    if (lost.current !== typed) lost.current = null;
     const items = (results ?? []) as readonly CommandItem[];
     const isRecord = (item: CommandItem | undefined) => item !== undefined && !item.auxiliaryData?.standIn;
     const { index, id, list } = last.current;
     if (highlighted >= 0 && id !== undefined && list !== results && items[highlighted]?.id !== id) {
       const moved = items.findIndex((item) => item.id === id);
       last.current = { index: moved, id: moved >= 0 ? id : undefined, list: results };
+      if (moved < 0) lost.current = typed;
       highlight?.(moved);
       return;
     }
@@ -339,7 +346,7 @@ function ChosenRowGuard() {
     const before = items.reduce((nearest, item, index) => (index < highlighted && isRecord(item) ? index : nearest), -1);
     const [first, second] = highlighted > index ? [after, before] : [before, after];
     highlight?.(first >= 0 ? first : second);
-  }, [highlighted, results, highlight]);
+  }, [highlighted, results, highlight, lost, typed]);
   return null;
 }
 
@@ -422,6 +429,7 @@ export function CommandMenu({
   const foundRecords = useRef(new Map<string, RecordCommand>());
   const opening = useRef<Opening | null>(null);
   const keepsPlaces = useRef(false);
+  const lostChoice = useRef<string | null>(null);
   const [arrivals, setArrivals] = useState(0);
   // Once a row was chosen the places are kept until something is typed or the menu closes, however often it lists again.
   const onList = useCallback((keeps: boolean) => { keepsPlaces.current ||= keeps; }, []);
@@ -429,6 +437,7 @@ export function CommandMenu({
     if (isOpen) return;
     opening.current = null;
     keepsPlaces.current = false;
+    lostChoice.current = null;
   }, [isOpen]);
   /** The words the listed results answer: the list trails the typing while records are looked up. */
   const answeredQuery = useRef("");
@@ -531,6 +540,8 @@ export function CommandMenu({
       const typed = input.value.trim();
       if (input.getAttribute("aria-activedescendant") || !typed) return;
       event.preventDefault();
+      // The chosen row left the list: Enter waits for another choice instead of opening a row nobody chose.
+      if (lostChoice.current === typed) return;
       // The best match for the typed words, never the row that an earlier list still shows first.
       const [best] = rankCommands(items, typed);
       if (best) {
@@ -555,9 +566,9 @@ export function CommandMenu({
       maxHeight={MENU_MAX_HEIGHT}
       input={(
         <>
-          <FirstResultHighlight />
+          <FirstResultHighlight lost={lostChoice} />
           <LateRecords arrivals={arrivals} onList={onList} />
-          <ChosenRowGuard />
+          <ChosenRowGuard lost={lostChoice} />
           <CommandPaletteInput
             // A phone has no room for the whole sentence beside the close button; the field's name still says it.
             placeholder={narrow ? t("shell.search") : fieldLabel}
