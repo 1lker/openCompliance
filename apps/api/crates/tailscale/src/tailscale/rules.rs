@@ -17,7 +17,7 @@ use crate::{
         FAILING_RESOURCES_MAX, FailingResource, Observation, Outcome as ContractOutcome, Provider,
         RuleIdentity, Target,
         catalog::{CatalogRule, RuleVersion},
-        format_when,
+        checked_count, format_when,
         portable::{self, Judge, Judged},
         rebuilt_coverage,
     },
@@ -436,16 +436,6 @@ fn coverage(inputs: &Inputs) -> Coverage {
     coverage
 }
 
-fn checked_count<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Option<u32> {
-    let mut count = 0u32;
-    for item in items {
-        if predicate(item) {
-            count = count.checked_add(1)?;
-        }
-    }
-    Some(count)
-}
-
 pub(crate) fn source_error_reason(error: SourceError) -> String {
     match error {
         SourceError::SecretUnreadable => {
@@ -818,24 +808,7 @@ pub fn key_expiry_result(
         .with_settings(settings.clone())
         .with_blocking_settings(blocking_settings.iter().copied())
     };
-    fit_check(workspace, listed.len(), keeping)
-}
-
-fn fit_check(workspace: &str, count: usize, keeping: impl Fn(usize) -> CheckResult) -> CheckResult {
-    let whole = keeping(count);
-    if count == 0 || portable::fits(workspace, &whole) {
-        return whole;
-    }
-    let (mut fitting, mut over) = (0, count);
-    while over - fitting > 1 {
-        let middle = fitting + (over - fitting) / 2;
-        if portable::fits(workspace, &keeping(middle)) {
-            fitting = middle;
-        } else {
-            over = middle;
-        }
-    }
-    keeping(fitting)
+    portable::fit_check(workspace, listed.len(), keeping)
 }
 
 /// The stored receipt of one Tailscale run: all observed inputs (no token) and the key expiry

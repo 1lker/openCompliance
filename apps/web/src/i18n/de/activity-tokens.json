@@ -801,6 +801,7 @@
   "result": "Ergebnis",
   "retentionDue": "Aufbewahrungsfrist endet am",
   "retentionPeriod": "Aufbewahrungsfrist",
+  "retentionDeleted": "{{value}} gelöscht",
   "retentionResult": "{{deleted}} gelöscht und durch Löschvermerke ersetzt, {{held}} mit Löschsperre aufbewahrt",
   "retry": "Erneut versuchen",
   "retryLoading": "{{subject}} erneut laden",

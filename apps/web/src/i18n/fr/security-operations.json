@@ -659,7 +659,8 @@
       "noneShared": "Aucun résultat de ce test n’est partagé avec vous.",
       "noCurrent": "Ce test n’a pas de résultat actuel.",
       "sharedOnly": "Seuls les résultats partagés avec vous sont comptés."
-    }
+    },
+    "coveredUntil": "Couvert par une dérogation jusqu’au {{date}}"
   },
   "scope": {
     "noChecks": "Aucune vérification épinglée",

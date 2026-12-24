@@ -310,12 +310,17 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                 "/20160918/users" => json!([{
                     "lifecycleState": "ACTIVE", "name": "Sample",
                     "id": "ocid1.user.oc1..sample", "isMfaActivated": false
+                }, {
+                    "lifecycleState": "ACTIVE", "name": "Single sign-on",
+                    "id": "ocid1.user.oc1..federated", "isMfaActivated": false,
+                    "capabilities": { "canUseConsolePassword": false }
                 }]),
                 "/20160918/users/ocid1.user.oc1..sample/apiKeys" => json!([{
                     "lifecycleState": "ACTIVE",
                     "fingerprint": "00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff",
                     "timeCreated": "2001-01-01T00:00:00Z", "keyValue": "discard-me"
                 }]),
+                "/20160918/users/ocid1.user.oc1..federated/apiKeys" => json!([]),
                 "/20160918/compartments" => json!([]),
                 "/n/" => json!("example"),
                 "/n/example/b" => json!([{"name": "public"}]),
@@ -350,6 +355,13 @@ async fn platform_connector_live_probes_check_settings_fakes_isolation_and_secre
                 Outcome::InsufficientEvidence
             ]
         );
+        // A console password that is off also means sign-in through an identity provider: it counts.
+        let without_mfa: Vec<_> = checks[0]
+            .failing_resources()
+            .iter()
+            .map(|r| &r.name)
+            .collect();
+        assert_eq!(without_mfa, ["Single sign-on", "Sample"]);
         assert_eq!(checks[2].failing_resources()[0].name, "public");
         for check in checks {
             let bundle = portable::export("northwind", &check).unwrap();

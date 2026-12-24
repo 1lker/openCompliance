@@ -956,7 +956,7 @@
     "kubernetesPods": "Contenedores con privilegios",
     "kubernetesLabels": "Etiquetas de aplicación de Pod Security",
     "kubernetesSecrets": "Cifrado de Secrets en reposo",
-    "kubernetesSetup": "Use una ServiceAccount dedicada con view y permiso para listar ClusterRoleBindings.",
+    "kubernetesSetup": "Use una ServiceAccount dedicada que solo pueda listar namespaces, pods, NetworkPolicies y ClusterRoleBindings.",
     "kubernetesRefused": "Compruebe los permisos list de los recursos afectados.",
     "kubernetesRequired": "Conecte un clúster para recopilar evidencia de Kubernetes.",
     "kubernetesUnknown": "La API no puede verificar el cifrado del almacenamiento. No se lee ningún Secret.",

@@ -60281,6 +60281,17 @@
       "get": {
         "tags": [],
         "operationId": "getWorkspaceOverview",
+        "parameters": [
+          {
+            "name": "sourceCounts",
+            "in": "query",
+            "description": "false leaves out repositoryCount and tenantCount, which read every recorded check. Defaults to true.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Totals for the authorized current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
@@ -60288,6 +60299,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "sourceCounts is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -104740,7 +104761,7 @@
           {
             "name": "scope",
             "in": "query",
-            "description": "Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable",
+            "description": "Open (default) for pending and approved, closed for expired, lapsed, rejected, withdrawn and undecidable, and for approved ones whose test has passed since",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ExceptionReadinessScope"
@@ -141923,6 +141944,13 @@
               "null"
             ]
           },
+          "invitationIssued": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a sign-in link was issued since the reviewer last became a member, as the member list says it. False\nfor a member a directory provisioned, whom nobody invited. Only in the engagement that an operator reads."
+          },
           "invitedAt": {
             "type": "string",
             "format": "date-time"
@@ -142936,6 +142964,7 @@
           "audit_request_closed",
           "audit_request_limit_reached",
           "audit_selection_limit",
+          "authenticator_unreadable",
           "automated_rule_unknown",
           "aware_at_required",
           "aws_account_already_connected",
@@ -146198,6 +146227,7 @@
         "required": [
           "pending",
           "approved",
+          "passed",
           "rejected",
           "expired",
           "lapsed",
@@ -146207,7 +146237,8 @@
         "properties": {
           "approved": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Approved, before its date, and its test has not passed since."
           },
           "expired": {
             "type": "integer",
@@ -146218,6 +146249,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Proposed, never decided, and past its date."
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Approved, before its date, and its test has passed since."
           },
           "pending": {
             "type": "integer",
@@ -146319,7 +146355,8 @@
           "recordedDecision",
           "decidedAs",
           "singleOperator",
-          "hasVerifiedRetest"
+          "hasVerifiedRetest",
+          "passedAt"
         ],
         "properties": {
           "checkId": {
@@ -146362,6 +146399,14 @@
           "ownerMemberId": {
             "type": "string"
           },
+          "passedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For an approved exception before its expiry: when its test first passed again. It covers no\nfailure after that, so it is listed among the closed ones."
+          },
           "pinnedCheckResult": {
             "$ref": "#/components/schemas/PinnedExceptionCheckResult"
           },
@@ -146403,7 +146448,9 @@
           "earlierNextBefore",
           "coveredBy",
           "failingResources",
-          "partlyAccepted"
+          "partlyAccepted",
+          "laterPass",
+          "retestAvailable"
         ],
         "properties": {
           "access": {
@@ -146461,6 +146508,17 @@
             },
             "description": "The resources this run failed on, which a proposal may accept one by one; empty when the\nrun names none and an exception can only accept its whole rule and target."
           },
+          "laterPass": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LaterPass",
+                "description": "The first complete passing run of the check's rule and target after this failed run: an\nexception decided on this run covers no failure after it. Operators and approvers only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "latestExpiresAt": {
             "type": [
               "string",
@@ -146494,6 +146552,10 @@
               "null"
             ],
             "description": "The exception, proposed on another run of the check's rule and target, that a proposal or\nrenewal on this check waits for while an approver can still decide it. Set on the read, not\non write responses, and only when that exception is listed in `earlier`."
+          },
+          "retestAvailable": {
+            "type": "boolean",
+            "description": "Whether a remediation task of this check has a passing retest that the exception can link.\nOperators only."
           }
         }
       },
@@ -164056,6 +164118,23 @@
           }
         }
       },
+      "LaterPass": {
+        "type": "object",
+        "description": "The first complete passing run after a failed one, which ends what an exception covers.",
+        "required": [
+          "checkId",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "LatestRelease": {
         "type": "object",
         "required": [
@@ -177971,8 +178050,6 @@
           "passed",
           "failed",
           "insufficientEvidence",
-          "repositoryCount",
-          "tenantCount",
           "latestCheckedAt",
           "recentChecks"
         ],
@@ -178038,14 +178115,20 @@
             }
           },
           "repositoryCount": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Distinct repositories among checks whose source is neither a Google Workspace tenant nor a\ncustom rule's self-reported subject."
+            "description": "Distinct repositories among checks whose source is neither a Google Workspace tenant nor a\ncustom rule's self-reported subject. Absent when the request leaves the source counts out."
           },
           "tenantCount": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Distinct Google Workspace tenants among checks."
+            "description": "Distinct Google Workspace tenants among checks. Absent when the request leaves the source\ncounts out."
           },
           "total": {
             "type": "integer",
@@ -208039,6 +208122,7 @@
         "required": [
           "access",
           "offered",
+          "sealsSecrets",
           "redirectUrl",
           "providers"
         ],
@@ -208059,6 +208143,10 @@
           "redirectUrl": {
             "type": "string",
             "description": "The address to register with the provider as the redirect address of its client."
+          },
+          "sealsSecrets": {
+            "type": "boolean",
+            "description": "Whether the server has an encryption secret, so it keeps sign-in secrets encrypted."
           }
         }
       },
@@ -215744,6 +215832,11 @@
               "type": "string"
             },
             "description": "Labels of the settings a pass rests on although the source does not report their value:\nthey were entered in the workspace and are not checked."
+          },
+          "exceptionUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Until when an approved exception in force accepts everything the failed result found. The\nresult stays failed and keeps counting as such. Left out for a reviewer."
           },
           "lapsed": {
             "type": "boolean",

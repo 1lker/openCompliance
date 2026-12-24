@@ -650,7 +650,8 @@
       "noneShared": "Für Sie ist kein Ergebnis dieses Tests freigegeben.",
       "noCurrent": "Dieser Test hat kein aktuelles Ergebnis.",
       "sharedOnly": "Gezählt werden nur Ergebnisse, die für Sie freigegeben sind."
-    }
+    },
+    "coveredUntil": "Durch Ausnahme bis {{date}} abgedeckt"
   },
   "scope": {
     "noChecks": "Keine festgeschriebenen Prüfungen",

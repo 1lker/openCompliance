@@ -17,7 +17,6 @@ use crate::{
     access::{self, Member},
     control_register::{
         document_pins::insert_pin,
-        policies::roster::csv_safe_cell,
         retirement::require_not_retired,
         revisions::{current_revision, require_control, require_own_control},
     },
@@ -29,6 +28,10 @@ use crate::{
     evidence_store::sha256,
     people::PersonRef,
     validation,
+};
+use open_compliance_core::{
+    attachment::CSV_BOM,
+    csv_export::{CRLF, write_row},
 };
 
 /// The file every signed-off review is stored as.
@@ -161,11 +164,11 @@ pub(super) async fn suggested(
 }
 
 fn person(person: Option<&PersonRef>) -> String {
-    person.map_or_else(String::new, |person| csv_safe_cell(&person.display_name))
+    person.map_or_else(String::new, |person| person.display_name.clone())
 }
 
 fn text(value: Option<&str>) -> String {
-    value.map_or_else(String::new, csv_safe_cell)
+    value.unwrap_or_default().to_owned()
 }
 
 fn instant(value: Option<DateTime<Utc>>) -> String {
@@ -195,15 +198,10 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
         .collect::<Vec<_>>()
         .join("; ");
     let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
-    let mut writer = csv::WriterBuilder::new()
-        .terminator(csv::Terminator::CRLF)
-        .from_writer(
-            open_compliance_core::attachment::CSV_BOM
-                .as_bytes()
-                .to_vec(),
-        );
-    writer
-        .write_record([
+    let mut out = CSV_BOM.as_bytes().to_vec();
+    write_row(
+        &mut out,
+        [
             "system",
             "account",
             "name",
@@ -232,18 +230,21 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
             "signer_took_part",
             "decided_by_signer",
             "uninvolved_managers_who_lost_the_role_during_the_review",
-        ])
-        .map_err(|_| unavailable())?;
+        ],
+        CRLF,
+    )
+    .map_err(|_| unavailable())?;
     for account in accounts {
         let reviewer = review
             .system_reviewers
             .iter()
             .find(|system| account.provider.as_deref() == Some(system.provider.as_str()))
             .map_or(&review.reviewer, |system| &system.reviewer);
-        writer
-            .write_record([
+        write_row(
+            &mut out,
+            [
                 text(account.provider.as_deref()),
-                csv_safe_cell(&account.account),
+                account.account.clone(),
                 text(account.display_name.as_deref()),
                 text(account.email.as_deref()),
                 text(account.role.as_deref()),
@@ -284,7 +285,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                         .as_ref()
                         .map(|service| &service.responsible),
                 ),
-                csv_safe_cell(&review.system_name),
+                review.system_name.clone(),
                 instant(Some(account.fetched_at.unwrap_or(review.as_of))),
                 day(Some(review.due_on)),
                 person(review.signed_off_by.as_ref()),
@@ -294,11 +295,13 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                     account.decided_by.as_ref().map(|decided| &decided.id)
                         == review.signed_off_by.as_ref().map(|signer| &signer.id),
                 ),
-                csv_safe_cell(&former_managers),
-            ])
-            .map_err(|_| unavailable())?;
+                former_managers.clone(),
+            ],
+            CRLF,
+        )
+        .map_err(|_| unavailable())?;
     }
-    writer.into_inner().map_err(|_| unavailable())
+    Ok(out)
 }
 
 /// Names the review by ID, not by its system: the title is also shown to those who may not read the
