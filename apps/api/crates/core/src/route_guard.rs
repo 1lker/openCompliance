@@ -36,6 +36,7 @@ use crate::{
     access::{self, Member, Role},
     api_tokens::{self, Scope},
     capabilities::{self, Capability, PRESETS, Reach},
+    config::DueSoonWindow,
     trust_center_site::{
         PageRenderer, PageRequest, Source, Surface, TrustCenterSite, app_page_without_slash,
         is_public_page, requested_host,
@@ -566,7 +567,7 @@ async fn enforce(
 async fn guarded(
     requirement: Requirement,
     require_active_collection: bool,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
     if refused_as_read_only(&request) {
@@ -588,8 +589,17 @@ async fn guarded(
     if matches!(requirement, Requirement::MembersOrPublicDemo(_)) && state.access.public_demo {
         return next.run(request).await;
     }
-    match access::admit(&state, request.headers(), admission).await {
-        Ok(()) => {
+    let server_window = request.extensions().get::<DueSoonWindow>().copied();
+    match access::admit(&state, request.headers(), admission, server_window).await {
+        Ok(window) => {
+            match window {
+                Some(window) => {
+                    request.extensions_mut().insert(window);
+                }
+                None => {
+                    request.extensions_mut().remove::<DueSoonWindow>();
+                }
+            }
             if require_active_collection {
                 match crate::installation_identity::is_paused(&state.pool).await {
                     Ok(true) => {

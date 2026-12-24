@@ -754,7 +754,8 @@ pub struct MyWork {
     /// Queue scope returned: `mine`, `everyone`, or `no_owner`.
     #[schema(required = false)]
     scope: WorkScope,
-    /// Days ahead of today that count as due soon; null when the deployment sets no window.
+    /// Days ahead of today that count as due soon; null when neither the workspace nor the
+    /// server sets a window.
     #[schema(required = true)]
     due_soon_days: Option<u16>,
     /// The kinds of work available in this scope for this member, in source order.
@@ -1100,7 +1101,7 @@ pub struct DueWork {
 }
 
 impl DueWork {
-    /// `due_soon_days` is the deployment's due-soon window. Work due today is read as due soon
+    /// `due_soon_days` is the workspace's due-soon window. Work due today is read as due soon
     /// exactly when a window is set, as it was before it had a group of its own.
     pub fn from_groups(groups: WorkGroups, due_soon_days: Option<u16>) -> Self {
         let groups = groups.paged();

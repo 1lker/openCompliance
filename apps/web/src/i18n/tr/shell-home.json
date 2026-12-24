@@ -708,7 +708,7 @@
     "weeklyDay": "Haftalık özet günü",
     "weeklyHelp": "Haftalık özeti seçen üyelerin özeti aldığı gün.",
     "dueDays": "Yaklaşan işler (gün)",
-    "dueHelp": "Bu süre içinde son tarihi gelecek işler özette listelenir. Boş bırakırsanız yalnızca geciken işler gösterilir.",
+    "dueHelp": "Bu süre içinde son tarihi gelecek işler tüm sayfalarda ve özetlerde yaklaşan iş sayılır. Boş bırakırsanız özetlerde yalnızca geciken işler gösterilir.",
     "emailSetup": {
       "title": "E-posta gönderimi",
       "setUp": "Kur",

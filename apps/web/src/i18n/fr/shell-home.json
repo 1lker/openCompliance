@@ -716,7 +716,7 @@
     "weeklyDay": "Jour du récapitulatif hebdomadaire",
     "weeklyHelp": "Jour de réception du récapitulatif pour les membres qui ont choisi la fréquence hebdomadaire.",
     "dueDays": "Échéance proche (jours)",
-    "dueHelp": "Les récapitulatifs incluent les échéances à venir dans ce délai. Laissez le champ vide pour limiter la liste aux retards.",
+    "dueHelp": "Les échéances à venir dans ce délai sont considérées comme proches sur toutes les pages et dans les récapitulatifs. Si le champ est vide, les récapitulatifs se limitent aux retards.",
     "emailSetup": {
       "title": "Envoi d’e-mails",
       "setUp": "Configurer",

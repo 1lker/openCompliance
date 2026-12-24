@@ -98,6 +98,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   on the test's page, and no longer offers a second exception. Under Evidence > Exceptions a pending exception
   opens the check where it is decided. When the test passes again, its approved exception moves to Closed with the
   time of the passing run. "Choose verified retest" shows only when there is a verified retest to link.
+- The **Due soon** days chosen on **Settings > Notifications** now apply on every page, such as My work, vendors, data
+  subject requests, audit requests and incident exercises, and not only in the daily digest.
+  `OPEN_COMPLIANCE_DUE_SOON_DAYS` stays the starting value of a workspace that has not saved these settings. A workspace
+  that already saved a number sees its due soon groups change with this update; one that saved it empty has none.
+  Audit requests and incident exercises are the exception: without a number they stay due soon 7 and 30 days ahead.
+  Where the server sets a number and the workspace saved nothing, they move from 7 and 30 days to the server's number.
 
 ## 0.3.0 (2026-12-24)
 

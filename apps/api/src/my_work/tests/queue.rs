@@ -120,6 +120,38 @@ async fn queue_lists_a_members_work_most_urgent_first_and_never_a_colleagues() {
             entry("noDate", "remediation_task", "Signed commits required"),
         ]
     );
+
+    // The due-soon days the workspace saved replace the server's, and saved empty means none.
+    let app = self::app(&pool, Some(5));
+    for (saved, days, group) in [
+        (None, json!(5), "upcoming"),
+        (Some(Some(7_i16)), json!(7), "dueSoon"),
+        (Some(None), Value::Null, "upcoming"),
+    ] {
+        if let Some(due_soon_days) = saved {
+            sqlx::query(
+                "INSERT INTO workspace_notification_settings
+                     (workspace_id, digest_hour_utc, weekly_digest_day, due_soon_days, updated_by_member_id)
+                 VALUES ($1, 8, 1, $2, 'priya-shah')
+                 ON CONFLICT (workspace_id) DO UPDATE SET due_soon_days = EXCLUDED.due_soon_days",
+            )
+            .bind(&workspace)
+            .bind(due_soon_days)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let (_, body) = call(&app, MY_WORK, Some(&priya), None).await;
+        assert_eq!(body["dueSoonDays"], days);
+        assert!(
+            flat_without_setup(&body).contains(&entry(
+                group,
+                "control_review",
+                "Backup restore test"
+            )),
+            "{body}"
+        );
+    }
 }
 
 #[tokio::test]

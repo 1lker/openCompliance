@@ -723,7 +723,7 @@
     "weeklyDay": "Dia do resumo semanal",
     "weeklyHelp": "Dia em que os membros que escolheram o resumo semanal o recebem.",
     "dueDays": "Prazos próximos (dias)",
-    "dueHelp": "Os resumos incluem tarefas com prazo dentro desse período. Deixe em branco para incluir apenas tarefas em atraso.",
+    "dueHelp": "Tarefas com prazo dentro desse período contam como prazos próximos em todas as páginas e nos resumos. Se o campo estiver em branco, os resumos incluem apenas tarefas em atraso.",
     "emailSetup": {
       "title": "Envio de e-mail",
       "setUp": "Configurar",

@@ -703,7 +703,7 @@
     "weeklyDay": "Dag voor wekelijks overzicht",
     "weeklyHelp": "De dag waarop leden die een wekelijks overzicht hebben gekozen dit ontvangen.",
     "dueDays": "Binnenkort te voltooien (dagen)",
-    "dueHelp": "Overzichten tonen werk dat binnen dit aantal dagen af moet. Laat leeg voor alleen achterstallig werk.",
+    "dueHelp": "Werk dat binnen dit aantal dagen af moet, geldt op alle pagina's en in overzichten als binnenkort te voltooien. Bij een leeg veld tonen overzichten alleen achterstallig werk.",
     "emailSetup": {
       "title": "E-mailverzending",
       "setUp": "Instellen",
