@@ -83,14 +83,25 @@ impl Client {
 
     /// Starts a consent and returns the state Google would send back.
     pub(super) async fn start_consent(&self, cookie: &str) -> String {
+        self.start_consent_asking(cookie, None, &SCOPES.join(" "))
+            .await
+    }
+
+    /// Starts a consent with `choice` and checks that Google is asked for exactly `scopes`.
+    pub(super) async fn start_consent_asking(
+        &self,
+        cookie: &str,
+        choice: Option<Value>,
+        scopes: &str,
+    ) -> String {
         let (status, start) = self
-            .send("POST", &format!("{BASE}/start"), cookie, None)
+            .send("POST", &format!("{BASE}/start"), cookie, choice)
             .await;
         assert_eq!(status, StatusCode::OK);
         let url = Url::parse(start["authorizationUrl"].as_str().unwrap()).unwrap();
         let params: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
         // Exactly the documented read-only scopes, with offline access.
-        assert_eq!(params["scope"], SCOPES.join(" "));
+        assert_eq!(params["scope"], scopes);
         assert_eq!(params["access_type"], "offline");
         assert_eq!(params["prompt"], "consent");
         params["state"].clone()

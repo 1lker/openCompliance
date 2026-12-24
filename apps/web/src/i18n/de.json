@@ -590,7 +590,7 @@
     "cluster": "RDS-Cluster",
     "unreadable": "Owner-Tag nicht verfügbar",
     "untagged": "Kein Owner-Tag",
-    "partial": "Einige AWS-Listen sind unvollständig.",
+    "partial": "Einige Listen sind unvollständig: {{sources}}.",
     "retry": "Prüfen Sie die Leseberechtigungen des Konnektors und führen Sie ihn erneut aus. Für betroffene Ressourcen wird weiterhin die letzte vollständige Liste angezeigt.",
     "empty": "Verbinden Sie eine Quelle, um Assets zu ermitteln, oder fügen Sie ein System manuell hinzu."
   },
@@ -801,7 +801,6 @@
     "issuerHelp": "Der Aussteller des Anbieters, genau so, wie der Anbieter ihn angibt. Bei Keycloak lautet er https://ihr-host/realms/ihr-realm.",
     "clientId": "Client-ID",
     "clientSecret": "Clientgeheimnis",
-    "secretKept": "Leer lassen, um das gespeicherte Geheimnis zu behalten.",
     "who": "Ein Mitglied wird angemeldet, wenn der Anbieter die E-Mail-Adresse des Kontos bestätigt und sie hier seine E-Mail-Adresse ist. Durch eine Anmeldung wird niemand Mitglied.",
     "nameNeeded": "Geben Sie den Namen für die Schaltfläche ein, um fortzufahren.",
     "issuerNeeded": "Geben Sie die Ausstelleradresse ein, beginnend mit https://, um fortzufahren.",

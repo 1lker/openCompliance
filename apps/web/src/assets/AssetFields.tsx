@@ -49,12 +49,15 @@ export function ClassificationField({ value, onChange, isDisabled }: {
   );
 }
 
-/** The program scope entry an asset sits in, from the entries in scope today; "Not in scope" leaves it out. */
-export function ScopeEntryField({ access, value, onChange, isDisabled, onAccessChange }: {
+/** The program scope entry an asset sits in, from the entries in scope today; "Not in scope" leaves it out. A required one names no entry until one is chosen. */
+export function ScopeEntryField({ access, value, onChange, isDisabled, isRequired = false, problem, onAccessChange }: {
   access: WorkspaceAccess;
   value: string | null;
   onChange: (scopeEntryId: string | null) => void;
   isDisabled?: boolean;
+  isRequired?: boolean;
+  /** Why the field stops the form. */
+  problem?: { type: "error"; message: string };
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
@@ -71,14 +74,16 @@ export function ScopeEntryField({ access, value, onChange, isDisabled, onAccessC
   return (
     <Selector
       label={t("programScopeEntry")}
-      value={value ?? NO_SCOPE}
+      isRequired={isRequired}
+      placeholder={isRequired ? t("scopeEntryPlaceholder") : undefined}
+      value={value ?? (isRequired ? undefined : NO_SCOPE)}
       isDisabled={isDisabled || entries.status === "loading"}
       options={[
-        { value: NO_SCOPE, label: t("notInScope") },
+        ...(isRequired ? [] : [{ value: NO_SCOPE, label: t("notInScope") }]),
         ...items.map((entry) => ({ value: entry.id, label: entry.name, description: t(`scope_${entry.kind}`) })),
       ]}
       onChange={(next) => onChange(next && next !== NO_SCOPE ? next : null)}
-      status={entries.status === "error" ? { type: "error", message: t("scopeEntriesCouldNotBeLoaded") } : undefined}
+      status={entries.status === "error" ? { type: "error", message: t("scopeEntriesCouldNotBeLoaded") } : problem}
     />
   );
 }

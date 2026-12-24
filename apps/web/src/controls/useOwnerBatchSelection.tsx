@@ -12,10 +12,25 @@ import { useActionToast } from "../ui/feedback";
 import { SelectionToolbarFrame, useBulkSelection } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "./BulkReassignOwnerDialog";
-import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "./ownerBatch";
+import { skippedNoticeDescription, skippedNoticeTitle, type BatchChange, type SkippedOwnerItem, type SkippedOwnerNotice } from "./ownerBatch";
 import type { OwnerBatchOutcome } from "./ownerBatchTransport";
 
 type Reason = SkippedOwnerItem["reason"];
+
+/** A change besides Reassign owner that a register offers for its selected rows. */
+export type SecondBatchAction = {
+  /** The toolbar button. */
+  label: string;
+  /** The words of the notice for skipped rows. */
+  change: BatchChange;
+  doneMessage: (count: number) => string;
+  renderDialog: (dialog: {
+    selectedIds: readonly string[];
+    onClose: () => void;
+    onSuccess: (outcome: OwnerBatchOutcome<Reason>) => void;
+    onUnconfirmed: () => void;
+  }) => ReactNode;
+};
 
 export type OwnerBatchSelection<T extends Record<string, unknown>> = {
   /** The table's `plugins`, or `undefined` when the member cannot change owners in a batch or the screen is narrow. */
@@ -31,7 +46,7 @@ export type OwnerBatchSelection<T extends Record<string, unknown>> = {
 
 /**
  * Row selection with one bulk action, Reassign owner, for a register whose owner batch answers record IDs
- * (Vendors, Incidents): the selection toolbar, the owner dialog, the done toast and the notice for skipped rows.
+ * (Vendors, Incidents, Assets): the selection toolbar, the owner dialog, the done toast and the notice for skipped rows.
  */
 export function useOwnerBatchSelection<T extends Record<string, unknown>>({
   access,
@@ -44,6 +59,7 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
   tableRef,
   onAccessChange,
   onReassigned,
+  secondAction,
 }: {
   access: WorkspaceAccess;
   rows: readonly T[];
@@ -58,6 +74,8 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
   onAccessChange: (error?: ApiError) => void;
   /** After a batch: the IDs that changed, to refresh the list and mark a single changed row. */
   onReassigned: (updatedIds: readonly string[]) => void;
+  /** Another change the same selection can get, beside Reassign owner. */
+  secondAction?: SecondBatchAction;
 }): OwnerBatchSelection<T> {
   const { t } = useTranslation("controls-frameworks");
   const narrow = useIsNarrow();
@@ -67,12 +85,13 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
     rows,
     idKey: "id",
     getLabel,
-    limit: BULK_SELECTION_MAX,
+    limit: register.limit ?? BULK_SELECTION_MAX,
     scopeKey: JSON.stringify([access.workspaceId, access.memberId, access.role, canReassign]),
   });
   const [targets, setTargets] = useState<{ id: string; title: string }[] | null>(null);
   const targetIds = useMemo(() => targets?.map((target) => target.id) ?? null, [targets]);
-  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice | null>(null);
+  const [isSecond, setIsSecond] = useState(false);
+  const [skippedNotice, setSkippedNotice] = useState<SkippedOwnerNotice & { change?: BatchChange } | null>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
   const [shownScope, setShownScope] = useState(scopeKey);
   if (shownScope !== scopeKey) {
@@ -88,7 +107,8 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
     [enabled, selection.plugin],
   );
 
-  function open() {
+  function open(second: boolean) {
+    setIsSecond(second);
     const chosen = selection.items.map(({ id, label }) => ({ id, title: label }));
     if (chosen.length > 0) setTargets(chosen);
   }
@@ -108,10 +128,12 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
           title: titleById.get(item.id) ?? t("a1", { value: one }),
           reason: item.reason,
         })),
+        change: isSecond ? secondAction?.change : undefined,
       }
       : null);
     const count = outcome.updated.length;
-    if (count > 0) toast.done(t("recordsReassigned", { count, value: count === 1 ? one : formatCount(count), second: many }));
+    if (count > 0 && isSecond && secondAction) toast.done(secondAction.doneMessage(count));
+    else if (count > 0) toast.done(t("recordsReassigned", { count, value: count === 1 ? one : formatCount(count), second: many }));
     onReassigned(outcome.updated.map((item) => item.id));
     tableRef.current?.focus({ preventScroll: true });
   }
@@ -123,7 +145,12 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
       label={t("selected1", { value: register.noun.many })}
       clearLabel={t("unselectAll")}
       renderSelectionLabel={(count) => selection.countLabel(count)}
-      startContent={<Button label={t("reassignOwner")} variant="secondary" onClick={open} />}
+      startContent={(
+        <>
+          <Button label={t("reassignOwner")} variant="secondary" onClick={() => open(false)} />
+          {secondAction && <Button label={secondAction.label} variant="secondary" onClick={() => open(true)} />}
+        </>
+      )}
     />
   ) : undefined;
 
@@ -132,8 +159,8 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
       ref={bannerRef}
       status="info"
       role="status"
-      title={skippedNoticeTitle(skippedNotice, register.noun)}
-      description={skippedNoticeDescription(skippedNotice.skipped, register.noun)}
+      title={skippedNoticeTitle(skippedNotice, register.noun, skippedNotice.change)}
+      description={skippedNoticeDescription(skippedNotice.skipped, register.noun, skippedNotice.change)}
       isDismissable
       onDismiss={() => setSkippedNotice(null)}
     />
@@ -141,7 +168,12 @@ export function useOwnerBatchSelection<T extends Record<string, unknown>>({
 
   const dialog = (
     <OverlayPresence value={canReassign ? targetIds : null}>
-      {(ids) => (
+      {(ids) => isSecond && secondAction ? secondAction.renderDialog({
+        selectedIds: ids,
+        onClose: () => setTargets(null),
+        onSuccess: finish,
+        onUnconfirmed: () => onReassigned([]),
+      }) : (
         <OwnerBatchDialog
           isOpen
           access={access}

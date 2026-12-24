@@ -6,7 +6,7 @@
   "loadHint": "Impossibile recuperare il Trust Center. Riprovare.",
   "refreshError": "Impossibile aggiornare il Trust Center",
   "refreshHint": "Vengono mostrati gli ultimi risultati caricati.",
-  "requestSent": "Richiesta inviata",
+  "requestSent": "Richiesta inviata. Se approvata, arriverà un link privato.",
   "updates": {
     "title": "Aggiornamenti",
     "subscribe": "Iscriviti",
@@ -34,14 +34,14 @@
     "description": "Si riceverà un’email a ogni aggiornamento pubblicato da questo Trust Center.",
     "submit": "Conferma iscrizione",
     "done": "Iscrizione agli aggiornamenti confermata.",
-    "invalid": "Iscriversi di nuovo per ricevere un nuovo link di conferma."
+    "invalid": "Se la conferma è già avvenuta, l’iscrizione è attiva. Altrimenti iscriversi di nuovo per ricevere un nuovo link di conferma."
   },
   "unsubscribe": {
     "title": "Annulla l’iscrizione agli aggiornamenti",
     "description": "Non si riceveranno più email sugli aggiornamenti di questo Trust Center.",
     "submit": "Annulla iscrizione",
     "done": "Iscrizione agli aggiornamenti annullata.",
-    "invalid": "Usare il link di annullamento nell’ultima email di aggiornamento."
+    "invalid": "Se questo link è già stato usato, l’iscrizione è annullata. Altrimenti usare il link di annullamento nell’ultima email di aggiornamento."
   },
   "privacy": {
     "title": "Richiesta sulla privacy",
@@ -72,7 +72,7 @@
     "emailHint": "Il team conserva nome, email e file per rispondere finché non li cancella o rifiuta il questionario.",
     "file": "Questionario di sicurezza",
     "format": "CSV, XLSX, DOCX o modulo PDF, fino a {{size}} MB",
-    "hint": "Usa una colonna intitolata «Question» oppure scrivi una domanda per riga. Fino a {{limit}} domande. In un PDF ogni campo modulo deve indicare la sua domanda.",
+    "hint": "Usa una colonna intitolata «Domanda» oppure scrivi una domanda per riga. Fino a {{limit}} domande. In un PDF ogni campo modulo deve indicare la sua domanda.",
     "submit": "Invia questionario",
     "sent": "Questionario inviato al team.",
     "invalidName": "Inserire il proprio nome in 160 caratteri al massimo.",

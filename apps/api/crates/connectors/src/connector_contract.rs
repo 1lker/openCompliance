@@ -596,6 +596,16 @@ pub fn settle(coverage: &Coverage, evaluated: Outcome) -> Outcome {
     }
 }
 
+/// The outcome of a rule that found no failure in what it judged. A source that has nothing the
+/// rule applies to proves nothing, so an empty population is not a pass.
+pub const fn passed_unless_empty(judged: usize) -> Outcome {
+    if judged == 0 {
+        Outcome::NotApplicable
+    } else {
+        Outcome::Passed
+    }
+}
+
 /// Rebuilds a [`Coverage`] value from its recorded [`CoverageState`] and [`CoverageReason`] list.
 pub fn rebuilt_coverage(state: CoverageState, reasons: &[CoverageReason]) -> Coverage {
     let observed_any = state == CoverageState::Partial;

@@ -5,9 +5,9 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { RemovedEvidenceLink } from "../activity/ActivityRecordCell";
-import { controlEventLabels, controlEvidenceRemoved, dueDateChanged } from "../activity/controlEventLabels";
-import { actionLabel, controlReviewOutcomeText, removedEvidenceText } from "../activity/eventLabels";
+import { LinkedEvidenceSource } from "../activity/ActivityRecordCell";
+import { controlEventLabels, controlEvidenceConfirmed, controlEvidenceRemoved, dueDateChanged } from "../activity/controlEventLabels";
+import { actionLabel, controlReviewOutcomeText, linkedEvidenceText } from "../activity/eventLabels";
 import { DEFAULT_ACTIVITY_FILTERS } from "../activity/filters";
 import { ActivityScopeError, listActivity, policyEventLabels, type ActivityEvent } from "../activity/transport";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -28,6 +28,7 @@ const eventLabels = new Map([
   ...controlEventLabels,
   ["control_evidence_attached", () => translate("evidenceLinked")],
   [controlEvidenceRemoved, () => translate("evidenceUnlinked")],
+  [controlEvidenceConfirmed, () => translate("documentConfirmed")],
   ["control_manual_evidence_recorded", () => translate("manualEvidenceRecorded")],
   ["control_evidence_requested", () => translate("evidenceRequested")],
   ["control_evidence_submitted", () => translate("evidenceSubmitted")],
@@ -66,8 +67,8 @@ function ActionCell({ event }: { event: ActivityEvent }) {
   const parts: string[] = [];
   const outcome = controlReviewOutcomeText(event);
   if (outcome !== null) parts.push(outcome);
-  const removed = removedEvidenceText(event);
-  if (removed !== null) parts.push(removed);
+  const evidence = linkedEvidenceText(event);
+  if (evidence !== null) parts.push(evidence);
   if (event.controlRevision !== null) parts.push(t("revisionNumber", { value: event.controlRevision }));
   if (event.policyTitle !== null) {
     parts.push(event.policyRevision !== null ? t("revisionOfItem", { value: event.policyTitle, second: event.policyRevision }) : event.policyTitle);
@@ -77,7 +78,7 @@ function ActionCell({ event }: { event: ActivityEvent }) {
     <TightStack>
       <Text>{label}</Text>
       {parts.length > 0 && <InlineFacts items={parts} />}
-      <RemovedEvidenceLink event={event} />
+      <LinkedEvidenceSource event={event} />
       {event.kind === dueDateChanged && event.previousDueOn !== null && event.dueOn !== null && (
         <Text type="supporting" color="secondary">
           {t("due")} <DateText value={event.previousDueOn} />{t("now")} <DateText value={event.dueOn} />

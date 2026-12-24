@@ -197,7 +197,15 @@ async fn a_request_whose_assignee_left_is_flagged_and_reassigned_with_a_reason()
             refused
         );
     }
-    let moved = body("move", "successor", "Ana left the company.");
+    // Someone who still sees an earlier assignee does not take the request from the current one.
+    let mut stale = body("stale", "successor", "Covers for Ana.");
+    stale["expectedAssigneeMemberId"] = json!("operator");
+    assert_eq!(
+        call(&fixture.app, &reassign, Some(&operator), Some(stale)).await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    let mut moved = body("move", "successor", "Ana left the company.");
+    moved["expectedAssigneeMemberId"] = json!("engineer");
     let (status, reassigned) = call(
         &fixture.app,
         &reassign,

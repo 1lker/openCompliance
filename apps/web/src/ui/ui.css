@@ -1479,6 +1479,11 @@ textarea::placeholder {
   gap: var(--spacing-2);
 }
 
+/* The words before the first field and the button after the last one stand as far from them as the fields do from each other. */
+.oc-sign-in-content form > .astryx-stack > :is(* + .astryx-form-layout, .astryx-form-layout + *) {
+  margin-block-start: calc(var(--oc-field-gap) - var(--spacing-4));
+}
+
 /* Two ways to sign in stand apart by space alone. */
 .oc-sign-in-content > div > .oc-region + .oc-region {
   margin-block-start: var(--spacing-4);
@@ -1533,7 +1538,17 @@ textarea::placeholder {
     display: flex;
     flex-direction: column;
     gap: var(--spacing-10);
-    max-inline-size: 28rem;
+    container-type: inline-size;
+  }
+
+  /* The picture and the words under it share the panel's middle; the product's name and the footer keep its start. */
+  .oc-sign-in-brand-body > * {
+    align-self: center;
+    text-align: center;
+  }
+
+  .oc-sign-in-brand-body > :last-child {
+    max-inline-size: 32rem;
   }
 
   .oc-sign-in-tagline {
@@ -1548,28 +1563,62 @@ textarea::placeholder {
     text-wrap: balance;
   }
 
+  /* The picture grows with the panel, and its tiles, marks and lines with it. */
   .oc-sign-in-picture {
+    --oc-picture-tile: clamp(3.5rem, 10cqi, 4.5rem);
+
     display: flex;
     flex-direction: column;
     align-items: center;
-    inline-size: max-content;
+    inline-size: max(24rem, 64cqi);
+    max-inline-size: 100%;
   }
 
   .oc-sign-in-marks {
     display: flex;
-    gap: var(--spacing-3);
+    justify-content: space-between;
+    inline-size: 100%;
+  }
+
+  /* The outer two of the three frameworks stand under the second and the fourth source. */
+  .oc-sign-in-frameworks {
+    inline-size: calc((100% + var(--oc-picture-tile)) / 2);
   }
 
   .oc-sign-in-picture .oc-mark-emblem {
+    inline-size: var(--oc-picture-tile);
+    block-size: var(--oc-picture-tile);
     border-color: transparent;
     border-radius: var(--oc-radius-surface);
     box-shadow: var(--shadow-low);
   }
 
+  .oc-sign-in-picture .oc-mark-emblem > .oc-mark-slot {
+    inline-size: auto;
+    block-size: auto;
+  }
+
+  .oc-sign-in-picture .oc-mark-slot.oc-mark-lg .oc-mark-image {
+    block-size: calc(var(--oc-picture-tile) * 0.4);
+  }
+
+  .oc-sign-in-product > svg {
+    inline-size: calc(var(--oc-picture-tile) * 0.55);
+    block-size: auto;
+  }
+
+  /* From the first source's centre to the last one's. */
   .oc-sign-in-lines {
     display: block;
+    inline-size: calc(100% - var(--oc-picture-tile));
+    block-size: var(--oc-picture-tile);
+    overflow: visible;
     stroke: var(--oc-gray-7);
     stroke-width: 1.5;
+  }
+
+  .oc-sign-in-lines path {
+    vector-effect: non-scaling-stroke;
   }
 
   .oc-sign-in-product {

@@ -20,13 +20,13 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 pub use direction::isolated;
-pub(crate) use faces::{CHARACTERS_NOTE, FACES, Fonts, Subsets};
 pub use faces::{
     EmbeddedFont, EmbeddedLine, Outlines, RenderError, embedded_line, missing_characters, shown,
 };
+pub(crate) use faces::{FACES, Fonts, Subsets};
 pub(crate) use markdown::Style;
 pub(crate) use render::{
-    BoxLine, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, box_lines, flow, letterhead, write,
+    BoxLine, MARGIN, Op, PAGE_HEIGHT, PAGE_WIDTH, PlainTable, box_lines, flow, letterhead, write,
 };
 pub(super) use render::{Document, render};
 
@@ -214,6 +214,30 @@ pub struct Report {
     pub content: String,
     /// The line each page carries at the foot, before its number.
     pub footer: String,
+}
+
+/// The bytes of `report` as a PDF, written away from the request threads. A character no bundled
+/// face carries prints as U+FFFD.
+pub async fn report_bytes(report: Report) -> Result<Vec<u8>, AppError> {
+    let Report {
+        title,
+        facts,
+        content,
+        footer,
+    } = report;
+    tokio::task::spawn_blocking(move || {
+        let document = Document {
+            title: title.clone(),
+            facts,
+            content,
+            footer,
+        };
+        render::render(&title, &[document], None)
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))
+    .map(Rendered::into_bytes)
 }
 
 /// Sends `report` as a PDF attachment named `file_name`, with the workspace's logo when it has one.

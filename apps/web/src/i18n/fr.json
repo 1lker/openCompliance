@@ -463,7 +463,7 @@
     "cluster": "Cluster RDS",
     "unreadable": "Étiquette du responsable indisponible",
     "untagged": "Aucune étiquette de responsable",
-    "partial": "Certains inventaires AWS sont incomplets.",
+    "partial": "Certains inventaires sont incomplets : {{sources}}.",
     "retry": "Vérifiez les droits de lecture du connecteur et relancez-le. Le dernier inventaire complet reste affiché pour les ressources concernées.",
     "empty": "Connectez une source pour découvrir des actifs ou ajoutez un système manuellement."
   },
@@ -674,7 +674,6 @@
     "issuerHelp": "L’émetteur du fournisseur, exactement tel que le fournisseur l’indique. Pour Keycloak, c’est https://votre-hote/realms/votre-realm.",
     "clientId": "ID client",
     "clientSecret": "Secret client",
-    "secretKept": "Laissez vide pour conserver le secret enregistré.",
     "who": "Un membre est connecté lorsque le fournisseur confirme l’adresse e-mail du compte et qu’elle est son adresse ici. Personne ne devient membre en se connectant.",
     "nameNeeded": "Saisissez le nom du bouton pour continuer.",
     "issuerNeeded": "Saisissez l’adresse de l’émetteur, commençant par https://, pour continuer.",

@@ -6,7 +6,7 @@
   "loadHint": "No se pudo obtener el Centro de confianza. Inténtelo de nuevo.",
   "refreshError": "No se pudo actualizar el Centro de confianza",
   "refreshHint": "Se muestran los últimos resultados cargados.",
-  "requestSent": "Solicitud enviada",
+  "requestSent": "Solicitud enviada. Si se aprueba, recibirá un enlace privado.",
   "updates": {
     "title": "Novedades",
     "subscribe": "Suscribirse",
@@ -34,14 +34,14 @@
     "description": "Recibirá un correo cada vez que este Centro de confianza publique una novedad.",
     "submit": "Confirmar suscripción",
     "done": "Se ha suscrito a las novedades.",
-    "invalid": "Vuelva a suscribirse para recibir otro enlace de confirmación."
+    "invalid": "Si ya confirmó, la suscripción está activa. Si no, vuelva a suscribirse para recibir otro enlace de confirmación."
   },
   "unsubscribe": {
     "title": "Cancelar la suscripción a las novedades",
     "description": "Dejará de recibir correos sobre las novedades de este Centro de confianza.",
     "submit": "Cancelar suscripción",
     "done": "Ha cancelado su suscripción a las novedades.",
-    "invalid": "Use el enlace de cancelación del último correo de novedades."
+    "invalid": "Si ya usó este enlace, la suscripción está cancelada. Si no, use el enlace de cancelación del último correo de novedades."
   },
   "privacy": {
     "title": "Solicitud de privacidad",
@@ -72,7 +72,7 @@
     "emailHint": "El equipo conserva su nombre, su correo y su archivo para responderle hasta que los borre o rechace su cuestionario.",
     "file": "Cuestionario de seguridad",
     "format": "CSV, XLSX, DOCX o formulario PDF, hasta {{size}} MB",
-    "hint": "Use una columna titulada «Question» o escriba una pregunta por fila. Hasta {{limit}} preguntas. En un PDF, cada campo de formulario debe indicar qué pregunta.",
+    "hint": "Use una columna titulada «Pregunta» o escriba una pregunta por fila. Hasta {{limit}} preguntas. En un PDF, cada campo de formulario debe indicar qué pregunta.",
     "submit": "Enviar cuestionario",
     "sent": "Cuestionario enviado al equipo.",
     "invalidName": "Escriba su nombre con 160 caracteres como máximo.",

@@ -10,7 +10,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
-import { connectionHeaderLinks } from "../connectors/connectionMenu";
+import { useCredentialChange } from "../connectors/connectionMenu";
+import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { ConnectionStateText } from "../connectors/ConnectionStateText";
 import { connectionState, lastRunIncomplete } from "../connectors/connectionState";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
@@ -301,6 +302,7 @@ export default function GoogleWorkspaceConnector({
   } = useGoogleWorkspaceConnector(access, onAccessChange);
   const toast = useActionToast();
   const [consenting, setConsenting] = useState(false);
+  const [suggestVendors, setSuggestVendors] = useState(false);
   const [reviewing, setReviewing] = useState<RosterDecisionTarget | null>(null);
   const [decisionError, setDecisionError] = useState("");
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -320,9 +322,20 @@ export default function GoogleWorkspaceConnector({
     setConfirmingDisconnect(true);
   }, [toast]);
 
-  const openConsent = useCallback(() => {
+  const suggestsVendors = viewState.kind === "ready" && (viewState.status?.suggestsVendors ?? false);
+  const openConsent = useCallback((suggested: boolean) => {
+    setSuggestVendors(suggested);
     setConsenting(true);
   }, []);
+  /** Asks again for what the connection has: only the drawer's choice or Vendor suggestions changes it. */
+  const openSameConsent = useCallback(() => openConsent(suggestsVendors), [openConsent, suggestsVendors]);
+
+  const storedGrant = viewState.kind === "ready" && Boolean(viewState.status?.grant);
+  const removal = useConnectionRemoval(access, "google_workspace");
+  // A sign-in belongs to the customer and the OAuth client it was given to: only a new client secret goes on with it.
+  const credentials = useCredentialChange(access, "google_workspace", storedGrant, (keys) => {
+    if (storedGrant && keys.some((key) => key !== "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE")) openSameConsent();
+  });
 
   if (viewState.kind === "loading") {
     return <WorkspacePending view="google-workspace" />;
@@ -407,22 +420,24 @@ export default function GoogleWorkspaceConnector({
         ? (hasLatest ? t("providers.common.runAgain") : t("providers.common.runNow"))
         : t("providers.googleWorkspace.signInAndRun"),
       disabled: blocked || busy || runRequested,
-      start: hasGrant && unattended ? requestRun : openConsent,
+      start: hasGrant && unattended ? requestRun : openSameConsent,
     } : {
       label: revoked ? t("providers.common.reconnect") : t("providers.googleWorkspace.connectGoogleWorkspace"),
       disabled: blocked || busy,
-      start: openConsent,
+      start: openSameConsent,
     },
     items: [
       ...(canEnableSchedule ? [{ label: t("providers.common.enableSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
       ...(canEditSchedule ? [{ label: t("providers.common.editSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
       ...(canDisableSchedule ? [{ label: t("providers.common.disableSchedule"), isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
       ...((canEnableSchedule || canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
-      ...connectionHeaderLinks,
+      ...(credentials.items ?? []),
       ...(canDisconnect ? [
         { type: "divider" as const },
         { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
       ] : []),
+      // A stored sign-in is disconnected first, which withdraws it at Google.
+      ...(hasGrant ? [] : removal.items(blocked, true) ?? []),
     ],
   };
 
@@ -492,14 +507,18 @@ export default function GoogleWorkspaceConnector({
 
   const overlays = (
     <>
+      {removal.dialog}
+      {credentials.dialog}
       <ConsentDrawer
         isOpen={consenting && consentState.kind !== "unconfigured"}
         unattended={unattended}
         reconnecting={hasGrant || revoked}
         scopes={status?.requestedScopes ?? GOOGLE_SCOPES}
+        suggestVendors={suggestVendors}
         busy={startingConsent}
         error={consentState.kind === "error" ? t("providers.googleWorkspace.googleCouldNotBeReachedToStartThe") : ""}
-        onContinue={() => void startConsent()}
+        onSuggestVendors={setSuggestVendors}
+        onContinue={() => void startConsent(suggestVendors)}
         onClose={() => setConsenting(false)}
       />
 
@@ -558,7 +577,7 @@ export default function GoogleWorkspaceConnector({
           latest={viewState.latest}
           refusals={viewState.refusals}
           onRefresh={refresh}
-          onReconnect={canConnect ? openConsent : null}
+          onReconnect={canConnect ? openSameConsent : null}
           reconnectDisabled={busy}
         />
       )}
@@ -609,6 +628,7 @@ export default function GoogleWorkspaceConnector({
           status={status}
           access={access}
           showScheduledNotSetUp={canStartConsent && status.unattended === "not_set_up"}
+          onVendorSuggestions={canConnect && !busy ? openConsent : undefined}
         />
       )}
     </ConnectorScreen>

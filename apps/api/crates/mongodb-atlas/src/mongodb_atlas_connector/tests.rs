@@ -354,6 +354,27 @@ async fn rule_08_service_account_secret_hygiene_pass_fail_and_insufficient() {
         assert!(has_reason(&result, CoverageReason::NotStated), "{id}");
     }
 
+    // A cluster younger than its first daily snapshot is undecided; an older one without any fails.
+    let backups = |inputs: &Inputs| eval_single(inputs, rules::CLOUD_BACKUPS_ENABLED.id);
+    let mut young = base.clone();
+    let now = young.observed_at;
+    for (age_hours, expected) in [(1, Outcome::InsufficientEvidence), (25, Outcome::Failed)] {
+        for cluster in young.groups.iter_mut().flat_map(|g| &mut g.clusters) {
+            cluster.create_date = Some(now - chrono::Duration::hours(age_hours));
+            cluster.backup_snapshots.clear();
+        }
+        assert_eq!(backups(&young).outcome(), expected, "{age_hours} hours old");
+    }
+
+    // No cluster at all proves nothing about backups, unless the list could not be read.
+    for group in &mut young.groups {
+        group.clusters.clear();
+        group.flex_clusters.clear();
+    }
+    assert_eq!(backups(&young).outcome(), Outcome::NotApplicable);
+    young.groups[0].clusters_error = Some(SourceError::PaginationGap);
+    assert_eq!(backups(&young).outcome(), Outcome::InsufficientEvidence);
+
     // InsufficientEvidence: parameters unset
     let mut unset = base;
     unset.parameters.max_secret_validity_hours = None;

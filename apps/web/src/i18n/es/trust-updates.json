@@ -45,7 +45,7 @@
   "review": "Revisar publicación",
   "cancel": "Cancelar",
   "confirm": "¿Publicar «{{title}}»?",
-  "confirmEmail": "Esta novedad será pública en {{site}}. Una vez enviados, los correos a los suscriptores confirmados no se pueden retirar.",
+  "confirmEmail": "Esta novedad será pública en {{site}}. Después de publicarla, no podrá editarla ni retirar los correos enviados a los suscriptores confirmados.",
   "confirmPublic": "Esta novedad será pública en {{site}}. No podrá editarla después de publicarla.",
   "keepEditing": "Seguir editando",
   "publish": "Publicar novedad",

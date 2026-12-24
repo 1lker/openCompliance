@@ -8,6 +8,19 @@ In **Program → Access reviews**, choose **Start review**. Name the review and 
 
 - **Members** covers access to Open Compliance: everyone who can sign in to this workspace.
 - **Systems** captures access when the review starts. Google Workspace, Okta, Microsoft Entra ID, GitHub, AWS, Azure DevOps, GitLab and Slack read accounts at that point. For other supported systems, the picker shows the collection date and expiry of the stored list. The latest collection must be complete and less than seven days old. If it is missing, incomplete or expired, run the connector again. The review never substitutes an older successful list. The approval example shows the original collection date for synthetic lists. These lists are seeded once and do not expire. The same seven-day limit applies to any real connector configured in that workspace. Employee rosters from BambooHR, Deel and Rippling remain available in People.
+- For **Sentry, Notion, Zendesk, Anthropic and Doppler** the review uses the list of the latest run, without open invitations, bots and suspended accounts:
+
+  | System | Role | Second factor |
+  | --- | --- | --- |
+  | Sentry | Organization role | Unknown for a member who signs in through single sign-on without Sentry's own |
+  | Notion | Not reported | Not reported |
+  | Zendesk | `admin` or `agent`. Customers are never listed | Zendesk's own, which can be off for someone who signs in through single sign-on |
+  | Anthropic | Organization role | Not reported |
+  | Doppler | Workplace role | Unknown for a member who signs in with SAML, Google or GitHub without Doppler's own |
+
+  Whatever a system does not report shows as unknown, never as off or as usual access. Notion does not list guests, and the review does not list Doppler service accounts: check those in the system itself. The page of such a review names them as well.
+
+  For Anthropic and Doppler, a run counts as complete here when it read every member, even if another part of that run could not be read.
 - **Import** covers a service without a connector. Upload a CSV or paste the account list, and record where the list came from and when it was taken. Leave passwords and tokens out. The first row of a CSV names its columns: `account` or `email` (`username` or `login` also work), and optionally `name` and `role`. Commas, semicolons and tabs separate columns, and other columns are left out. A file that cannot be read starts no review, and the message says what is wrong and in which row. **Download sample file** saves a CSV to fill in.
 
 ## Review and remove access

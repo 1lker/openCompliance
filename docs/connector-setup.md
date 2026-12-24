@@ -15,6 +15,8 @@ Every connector can be connected from its own page. An administrator opens the c
 - writes each key to a file only the app's own user can read, under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` (by default a directory under the system temporary directory; `compose.yaml` does not pass this setting, because another directory needs its own mount), and points the connector's `_FILE` setting at it;
 - loads its connectors again, without a restart. If it refuses the settings, the connector's page says why.
 
+To change a connection later, choose **Edit connection** in the menu of the connector's page. It has every field of the connect form. A saved key stays as it is when you leave its field empty, but a new address, site or region asks for the key again: a saved key is only ever sent to the address it was entered for. On AWS, each added account has **Edit account** in its own menu. A new key for an account the app has read is tried before it is saved, and refused when it does not open that account. After any other change, such as another account, address or sign-in method, the server checks only how the values are written. They replace the former ones when you save, and the run that follows shows whether they work, so check them first. The schedule and the test settings stay. Google Workspace, Slack and the connectors that connect an account in a step of its own (Azure DevOps, Bitbucket, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas, Render) have **Change credentials** there instead.
+
 A setting the server's environment sets (for example in `.env` or `settings.env`) keeps that value and cannot be changed in the app. Saving keys needs the server encryption secret; the cloud installer always sets one. Connectors no longer need shared sign-in to start, on a server set up either way, and an administrator can run them by hand; [shared sign-in with OIDC and MFA](sign-in-and-access.md#shared-sign-in-with-oidc) is still recommended for the administrators who connect them. Scheduled GitHub and Google Workspace collection works with either sign-in method. The public demo refuses connectors.
 
 An administrator can also **Turn off** any connector. Its settings then read as unset, whether they were saved in the app or set in the environment, and its tests stop running until it is turned on again. Saving settings, turning a connector off and turning it on are recorded in **Activity**.
@@ -116,6 +118,28 @@ Set `OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES` to a whole number of bytes gr
 - **Unset (default):** Nothing changes. Connector readers that already enforce a built-in size limit keep that limit, and readers without a built-in limit stay uncapped.
 - **Set:** Applies to every HTTP connector reader and replaces any built-in reader limit with the configured byte count. An invalid value (`0`, negative, non-numeric, or whitespace-padded) stops the server at startup.
 - **Over the limit:** The server stops reading that response, ends that read as incomplete (`insufficient_evidence`, `source_unavailable`) with a reason stating that the response was larger than the deployment allows, and continues the remaining reads in the run. Never recorded as a pass.
+
+## Cloud systems in Assets
+
+**Assets**, under **Connectors**, lists the systems these connections read for their tests. It asks for no permission beyond theirs.
+
+| Connection | What it lists |
+|---|---|
+| AWS | [EC2, RDS, S3, Lambda, EKS, EFS, ElastiCache, OpenSearch and Redshift](connectors/aws-account-setup.md#aws-systems-in-assets) |
+| Azure | Virtual machines, SQL databases, storage accounts, key vaults, App Service apps, function apps and Kubernetes clusters |
+| Google Cloud | Compute Engine instances, Cloud SQL instances, Cloud Storage buckets, BigQuery datasets, Cloud Run services, functions, App Engine services and Kubernetes clusters |
+| DigitalOcean | Droplets, managed databases, Kubernetes clusters and App Platform apps |
+| Cloudflare | Zones |
+| Supabase, Vercel, Netlify | Projects and sites |
+| Render | Services, Postgres and Key Value |
+| Oracle Cloud | Object Storage buckets |
+| Kubernetes | Namespaces, except the cluster's own |
+
+- The machines under Google Cloud and DigitalOcean Kubernetes nodes are left out: the cluster is listed instead.
+- Every new system starts without an owner and out of scope. Filter the list, select rows and give them one owner or one scope entry at once.
+- A system missing from a complete listing reads **Not seen**. A listing that could not be read to its end changes nothing, and the page names the connection to check.
+- A product your credentials may not read is not listed.
+- When you turn off a Google Cloud API after its systems were listed, those systems stay in the list as they were, and the page keeps saying that the Google Cloud listing is incomplete.
 
 ## [GitHub App setup](connectors/github-app-setup.md)
 

@@ -26,7 +26,7 @@ use super::{
     handoff_records::{
         self, Carried, HandoffRecord, PackagedDocument, PackagedDocuments, SelectedRecords,
     },
-    iso27001_soa, manual_evidence,
+    handoff_summary, iso27001_soa, manual_evidence,
     not_included::{self, NotIncluded},
     policies, policy_rosters, populations, prowler, receipt_error, requests, risk_snapshots, risks,
     selected_check_meta, selected_report, selected_report_withdrawal, selections, team,
@@ -34,7 +34,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    check_review,
+    check_basis, check_review,
     check_review_store::{self as reviews, Receipt},
     config::DueSoonWindow,
     control_register::{
@@ -54,6 +54,7 @@ use crate::{
     },
     external_findings::Report,
     handoff_package::{
+        format::SUMMARY_FILE,
         manifest::{EngagementHeader, Exporter},
         package::{self, Header, PackageArtifact, PackageDocument, PackageError, Selected, Signer},
         routes::{active_failure, not_configured},
@@ -434,6 +435,11 @@ struct SelectedCheck {
     /// single-operator mark.
     #[serde(skip_serializing_if = "Option::is_none")]
     covered_by: Option<check_review::exceptions::coverage::CoveringException>,
+    /// The members' decisions the check's result stands on, with their history: a confirmation of
+    /// a people list kept by hand, and whether the check's test applies. Left out when nothing
+    /// was decided.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    basis: Option<check_basis::Basis>,
     /// Connector remediation tasks following this check that an operator closed without proof while
     /// the connector was disconnected, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -743,6 +749,9 @@ async fn collect_handoff(
                 .await
                 .map_err(errors::database_unavailable)?
                 .map(check_review::exceptions::coverage::CoveringException::for_handoff);
+                let basis = check_basis::of_check(tx, member, &check_id)
+                    .await?
+                    .for_handoff();
                 let remediation_closures_without_proof =
                     crate::remediation_tasks::store::closures_without_proof(
                         tx,
@@ -785,6 +794,7 @@ async fn collect_handoff(
                     redaction: redaction_summary,
                     exception,
                     covered_by,
+                    basis,
                     remediation_closures_without_proof,
                 })));
             }
@@ -1551,7 +1561,7 @@ pub async fn export(
     let AssembledHandoff {
         handoff,
         text,
-        artifacts,
+        mut artifacts,
         documents,
         header,
         selected_sections,
@@ -1613,6 +1623,24 @@ pub async fn export(
     let key = signing::active(&mut tx, &secret, &member.workspace_id)
         .await
         .map_err(active_failure)?;
+    let summary = handoff_summary::write(
+        &text,
+        &handoff_summary::Facts {
+            engagement: &header,
+            exported_at,
+            exported_by: display_name.as_deref().unwrap_or(&member.member_id),
+            not_included: selected_sections.not_included_note.as_deref(),
+        },
+    )
+    .await?;
+    // First after handoff.json, so it is among the first files a person sees.
+    artifacts.insert(
+        0,
+        PackageArtifact {
+            path: SUMMARY_FILE.to_owned(),
+            bytes: summary,
+        },
+    );
     let signed = package::sign(
         Header {
             exported_at,
@@ -1724,6 +1752,13 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> Vec<u8> {
         policy.approval.reviewed_by_member_id,
         policy.approval.reviewed_at.to_rfc3339()
     );
+    if let Some(language) = &policy.outdated_language {
+        let _ = writeln!(
+            out,
+            "- Note at approval: the {} text was marked as possibly out of date",
+            second_text::language_name(language)
+        );
+    }
     let _ = writeln!(out, "- Approval rationale: {}", policy.approval.reason);
     let _ = writeln!(
         out,

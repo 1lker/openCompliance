@@ -63,6 +63,11 @@ export const classificationLabels: Record<Classification, string> = {
   get restricted() { return evidenceText("evidence.restricted"); },
 };
 
+/** What choosing the classification does, where its name alone would promise more. */
+export function classificationHelp(value: Classification): string | undefined {
+  return value === "restricted" ? evidenceText("evidence.restrictedHelp") : undefined;
+}
+
 const VALID_CLASSIFICATIONS: readonly Classification[] = ["internal", "confidential", "restricted"];
 
 async function readJson(response: Response): Promise<unknown> {

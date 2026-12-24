@@ -3269,15 +3269,10 @@
           {
             "name": "source",
             "in": "query",
-            "description": "Filter by AWS, manual entry or other connectors.",
+            "description": "The connector that lists the asset, such as `aws`, or `manual` for systems recorded by hand.",
             "required": false,
             "schema": {
-              "type": "string",
-              "enum": [
-                "aws",
-                "manual",
-                "other"
-              ]
+              "type": "string"
             }
           },
           {
@@ -3286,6 +3281,45 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/AssetKind"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "What a cloud system is.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What a cloud system is, in the words every provider's systems share, so one filter finds the\ndatabases of all of them.",
+              "enum": [
+                "server",
+                "database",
+                "storage",
+                "kubernetes_cluster",
+                "function",
+                "web_app",
+                "key_vault",
+                "domain",
+                "namespace"
+              ]
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "description": "The cloud account, subscription or project a system belongs to, by its ID.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "description": "The region a cloud system runs in, as its provider names it.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -3465,6 +3499,247 @@
         "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
+    "/api/assets/assign-scope": {
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "assignAssetScope",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkAssignAssetScope"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetBatchOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each asset sits in the scope entry, recorded in its history; retired assets, GitHub repositories and assets already in this entry are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetBatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope entry, request ID or asset list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An asset or the scope entry is unavailable in this workspace; nothing changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/assets/export": {
+      "get": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "exportAssets",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "description": "The connector that lists the asset, such as `aws`, or `manual` for systems recorded by hand.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssetKind"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "What a cloud system is.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What a cloud system is, in the words every provider's systems share, so one filter finds the\ndatabases of all of them.",
+              "enum": [
+                "server",
+                "database",
+                "storage",
+                "kubernetes_cluster",
+                "function",
+                "web_app",
+                "key_vault",
+                "domain",
+                "namespace"
+              ]
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "description": "The cloud account, subscription or project a system belongs to, by its ID.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "region",
+            "in": "query",
+            "description": "The region a cloud system runs in, as its provider names it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AssetState"
+            }
+          },
+          {
+            "name": "attention",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "A list of assets that need a decision.",
+              "enum": [
+                "unowned",
+                "unscoped",
+                "review_due"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of the name, any case.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every asset that matches the filters, one row each, as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter is not one the list knows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 assets match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
     "/api/assets/import/apply": {
       "post": {
         "tags": [
@@ -3625,6 +3900,97 @@
           },
           "413": {
             "description": "File larger than the configured import limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace | program_management:workspace"
+      }
+    },
+    "/api/assets/reassign-owner": {
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "reassignAssetOwners",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkReassignAssetOwner"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original answer for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetBatchOutcome"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Each asset with another owner has the new one, recorded in its history; retired assets and ones that already had this owner are listed as skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetBatchOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner, request ID or asset list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or administrator access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "An asset or the owner is unavailable in this workspace; nothing changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different batch",
             "content": {
               "application/json": {
                 "schema": {
@@ -17199,7 +17565,7 @@
         },
         "responses": {
           "200": {
-            "description": "The account is connected; the next run, due now, reads it with the others",
+            "description": "The account is connected or changed; the next run, due now, reads it with the others",
             "content": {
               "application/json": {
                 "schema": {
@@ -17239,7 +17605,7 @@
             }
           },
           "404": {
-            "description": "No AWS account is connected to this workspace",
+            "description": "No AWS account is connected to this workspace, or not the one to change",
             "content": {
               "application/json": {
                 "schema": {
@@ -24547,6 +24913,22 @@
           "google_routes"
         ],
         "operationId": "startGoogleWorkspaceConsent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/GoogleConsentRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "One-time operator consent URL",
@@ -24557,6 +24939,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid choice"
           },
           "401": {
             "description": "Sign-in required; or a current session is required"
@@ -33858,7 +34243,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved. The server reloads its connectors, unless it hosts several workspaces. Replacing an active token preserves the schedule. Initial setup makes a first read due unless scheduling is off.",
+            "description": "Saved. The server reloads its connectors, unless it hosts several workspaces. An edit of a connected connector keeps its schedule. Either makes a read due at once unless scheduling is off.",
             "content": {
               "application/json": {
                 "schema": {
@@ -33868,7 +34253,7 @@
             }
           },
           "400": {
-            "description": "A value is empty, too long or not one line, the server address changed without its secret, or the request is malformed",
+            "description": "A value is empty, too long or not one line, the server would refuse the settings, the server address changed without its secret, or the request is malformed",
             "content": {
               "application/json": {
                 "schema": {
@@ -34661,7 +35046,7 @@
         },
         "responses": {
           "200": {
-            "description": "Original pin for the exact request",
+            "description": "Original pin for the exact request, also when the document was unlinked since; send a new request ID to link it again",
             "content": {
               "application/json": {
                 "schema": {
@@ -34843,6 +35228,117 @@
           },
           "500": {
             "description": "The pin could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
+    "/api/controls/{id}/document-pins/{pin}/confirm": {
+      "post": {
+        "tags": [
+          "control_register::document_pins"
+        ],
+        "operationId": "confirmControlDocumentPin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pin",
+            "in": "path",
+            "description": "Document pin ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmDocumentPin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The document still fits the control as it reads now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPinConfirmedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID, pin ID or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control, pin or its document unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Control is retired or changed again (revision_changed), or the document was unlinked (link_already_ended)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The confirmation could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -35489,7 +35985,7 @@
         },
         "responses": {
           "200": {
-            "description": "The link already recorded for this request ID or this attached version",
+            "description": "The link already recorded for this request ID, also when the document was unlinked since (send a new request ID to link it again), or for this attached version",
             "content": {
               "application/json": {
                 "schema": {
@@ -37265,7 +37761,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused, or the request does not wait for a submission",
+            "description": "Request ID reused, another assignee than the expected one, or the request does not wait for a submission",
             "content": {
               "application/json": {
                 "schema": {
@@ -46350,7 +46846,7 @@
             }
           },
           "409": {
-            "description": "Title or scope changed after the original report, or request ID already used for different inputs",
+            "description": "Title or scope changed after the original report, a field to change no longer has its expected value, or request ID already used for different inputs",
             "content": {
               "application/json": {
                 "schema": {
@@ -55072,7 +55568,7 @@
         },
         "responses": {
           "200": {
-            "description": "Canonical JSON attachment of the approved 93-control ISO 27001 SoA",
+            "description": "The approved 93-control ISO 27001 SoA as an attachment: canonical JSON, or a document as PDF or DOCX",
             "headers": {
               "Content-Disposition": {
                 "schema": {
@@ -55091,6 +55587,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Iso27001SoaExport"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
                 }
               }
             }
@@ -55146,11 +55662,11 @@
             }
           },
           "422": {
-            "description": "Export exceeds 8 MiB limit",
+            "description": "The PDF cannot show some characters of the text (pdf_characters_missing), or the file exceeds the 8 MiB export limit (export_too_large)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/MissingCharacters"
                 }
               }
             }
@@ -57013,7 +57529,7 @@
         },
         "responses": {
           "200": {
-            "description": "Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member.",
+            "description": "Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Both addresses are then told by email that it changed, without the other address, when the server can send email. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member.",
             "content": {
               "application/json": {
                 "schema": {
@@ -68863,6 +69379,16 @@
           },
           "404": {
             "description": "Active person or manager unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person has another manager than the expected one",
             "content": {
               "application/json": {
                 "schema": {
@@ -90269,6 +90795,16 @@
               }
             }
           },
+          "409": {
+            "description": "The test has another owner than the expected one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The owner could not be changed",
             "content": {
@@ -91469,7 +92005,7 @@
         "operationId": "listTrustCenterAccessRequests",
         "responses": {
           "200": {
-            "description": "Every waiting access request, then the most recent decided ones, with the documents each names and their downloads",
+            "description": "Every waiting access request and every one whose link is open, with the most recent decided ones, the documents each names and their downloads",
             "content": {
               "application/json": {
                 "schema": {
@@ -109911,6 +110447,17 @@
               }
             ]
           },
+          "linkedEvidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityLinkedEvidence",
+                "description": "The evidence a `control_evidence_removed` or `control_evidence_confirmed` event is about, and who linked it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "managementReviewTitle": {
             "type": [
               "string",
@@ -110104,17 +110651,6 @@
           "recordedAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "removedEvidence": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/ActivityRemovedEvidence",
-                "description": "What a `control_evidence_removed` event took off the control, and who had linked it."
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "reportFileId": {
             "type": [
@@ -110402,6 +110938,43 @@
           }
         }
       },
+      "ActivityLinkedEvidence": {
+        "type": "object",
+        "description": "Evidence a member took off a control, or confirmed after the control changed.",
+        "required": [
+          "title",
+          "linkedAt"
+        ],
+        "properties": {
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Absent when no member linked it: the starter library matched the policy or statement."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "The title of the document, the check, or the approved policy or statement."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The document version; absent for any other evidence."
+          }
+        }
+      },
       "ActivityNameChange": {
         "type": "object",
         "description": "A name before and after it was changed. AI assistants never receive either.",
@@ -110561,43 +111134,6 @@
           "removed",
           "deleted"
         ]
-      },
-      "ActivityRemovedEvidence": {
-        "type": "object",
-        "description": "Evidence a member took off a control.",
-        "required": [
-          "title",
-          "linkedAt"
-        ],
-        "properties": {
-          "linkedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "linkedBy": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PersonRef",
-                "description": "Absent when no member linked it: the starter library matched the policy or statement."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "title": {
-            "type": "string",
-            "description": "The title of the document, the check, or the approved policy or statement."
-          },
-          "version": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The document version; absent for any other evidence."
-          }
-        }
       },
       "ActivityResponsibility": {
         "type": "object",
@@ -113909,6 +114445,71 @@
           }
         }
       },
+      "AssetAccountFacet": {
+        "type": "object",
+        "description": "A cloud account, subscription or project with systems in the inventory.",
+        "required": [
+          "source",
+          "account",
+          "count"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the provider shows for it, when it has one."
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetBatchOutcome": {
+        "type": "object",
+        "description": "The answer of a bulk change.",
+        "required": [
+          "access",
+          "updated",
+          "skipped"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedAsset"
+            },
+            "description": "The assets left as they were, in the order they were sent."
+          },
+          "updated": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedAsset"
+            },
+            "description": "The assets that changed, in the order they were sent."
+          }
+        }
+      },
+      "AssetBatchSkipReason": {
+        "type": "string",
+        "description": "Why a selected asset was left as it was.",
+        "enum": [
+          "unchanged",
+          "retired",
+          "decided_on_github"
+        ]
+      },
       "AssetConnectorDecision": {
         "type": "string",
         "description": "What the GitHub repositories screen decided for a repository.",
@@ -114056,6 +114657,42 @@
           }
         }
       },
+      "AssetFacets": {
+        "type": "object",
+        "description": "The values the list can be filtered by, each with how many assets that are not retired have it,\nwhatever filters are on.",
+        "required": [
+          "sources",
+          "accounts",
+          "regions",
+          "types"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetAccountFacet"
+            }
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetRegionFacet"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetSourceFacet"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetTypeFacet"
+            }
+          }
+        }
+      },
       "AssetKind": {
         "type": "string",
         "description": "What an asset is.",
@@ -114073,6 +114710,7 @@
           "assets",
           "matching",
           "counts",
+          "facets",
           "syncs"
         ],
         "properties": {
@@ -114087,6 +114725,9 @@
           },
           "counts": {
             "$ref": "#/components/schemas/AssetCounts"
+          },
+          "facets": {
+            "$ref": "#/components/schemas/AssetFacets"
           },
           "matching": {
             "type": "integer",
@@ -114156,6 +114797,42 @@
         },
         "additionalProperties": false
       },
+      "AssetRegionFacet": {
+        "type": "object",
+        "description": "A region with systems in the inventory.",
+        "required": [
+          "source",
+          "region",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "region": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetResourceType": {
+        "type": "string",
+        "description": "What a cloud system is, in the words every provider's systems share, so one filter finds the\ndatabases of all of them.",
+        "enum": [
+          "server",
+          "database",
+          "storage",
+          "kubernetes_cluster",
+          "function",
+          "web_app",
+          "key_vault",
+          "domain",
+          "namespace"
+        ]
+      },
       "AssetScopeEntry": {
         "type": "object",
         "description": "A scope entry an asset sits in.",
@@ -114168,6 +114845,23 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetSourceFacet": {
+        "type": "object",
+        "description": "A connector that lists assets, or `manual`, and how many.",
+        "required": [
+          "source",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
             "type": "string"
           }
         }
@@ -114217,6 +114911,27 @@
           "source": {
             "type": "string",
             "description": "The installation, customer or account inside the provider; empty when it has none."
+          }
+        }
+      },
+      "AssetTypeFacet": {
+        "type": "object",
+        "description": "What some systems of a source are.",
+        "required": [
+          "source",
+          "type",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetResourceType"
           }
         }
       },
@@ -117497,6 +118212,7 @@
           "accountId",
           "name",
           "roleName",
+          "roleArn",
           "regions",
           "addedAt",
           "latestRun"
@@ -117538,6 +118254,13 @@
             },
             "description": "The selected Regions; empty means every Region enabled for the account."
           },
+          "roleArn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The role an administrator gave an added account; null for the connection's own account."
+          },
           "roleName": {
             "type": [
               "string",
@@ -117576,10 +118299,16 @@
           "workspaceId",
           "memberId",
           "name",
-          "roleArn",
-          "externalId"
+          "roleArn"
         ],
         "properties": {
+          "accountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ID of a connected account to change; left out, the account is added. An account that is\nchanged keeps its external ID when none is given, and its results."
+          },
           "externalId": {
             "type": "string",
             "description": "The external ID the role's trust policy requires. It is stored and never returned."
@@ -120954,6 +121683,43 @@
           "high_risk"
         ]
       },
+      "BulkAssignAssetScope": {
+        "type": "object",
+        "description": "Request body for `POST /api/assets/assign-scope`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "assetIds",
+          "scopeEntryId"
+        ],
+        "properties": {
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 200 distinct asset IDs.",
+            "maxItems": 200,
+            "minItems": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Makes a retry replay the first answer."
+          },
+          "scopeEntryId": {
+            "type": "string",
+            "description": "A scope entry that is in scope today."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkAssignWorkOwner": {
         "type": "object",
         "description": "Assigns up to 30 open work items to one eligible owner in a single transaction.",
@@ -121347,6 +122113,43 @@
               "$ref": "#/components/schemas/RegisterRequestKey"
             },
             "description": "One to 30 distinct requests; leave empty with `matching`."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BulkReassignAssetOwner": {
+        "type": "object",
+        "description": "Request body for `POST /api/assets/reassign-owner`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "assetIds",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "1 to 200 distinct asset IDs.",
+            "maxItems": 200,
+            "minItems": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "An internal member of the workspace."
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Makes a retry replay the first answer."
           },
           "workspaceId": {
             "type": "string"
@@ -123132,6 +123935,13 @@
           "ownerMemberId"
         ],
         "properties": {
+          "expectedOwnerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The test's owner when it was read, whether chosen or its main control's, empty for none. When\nit is somebody else by now, nothing changes and the answer is 409 `revision_changed`. Without\nit, any owner is replaced."
+          },
           "ownerMemberId": {
             "type": [
               "string",
@@ -123196,6 +124006,17 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChangedAsset": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
       },
       "ChannelHealth": {
         "type": "object",
@@ -125869,6 +126690,28 @@
           }
         ]
       },
+      "ConfirmDocumentPin": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control revision the member read: `changedControlRevision` of the pin."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConfirmIdentityConflict": {
         "type": "object",
         "description": "Conflict response returned when an administrator attempts to confirm a `drill` installation as\n`production`.",
@@ -127343,6 +128186,7 @@
           "secret",
           "optional",
           "alternative",
+          "movesSecrets",
           "source"
         ],
         "properties": {
@@ -127360,6 +128204,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "movesSecrets": {
+            "type": "boolean",
+            "description": "Changing it sends the saved secrets to another address, so they are entered again with it."
           },
           "optional": {
             "type": "boolean"
@@ -140410,9 +141258,26 @@
           "pinnedByMemberId",
           "pinnedAt",
           "latestVersion",
-          "newerVersionExists"
+          "newerVersionExists",
+          "newestOnItem"
         ],
         "properties": {
+          "changedControlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision when its title, objective or scope changed since the document was pinned or\nlast confirmed; absent when nothing did. The document keeps counting."
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When and by whom the document was last confirmed after a change of the control."
+          },
+          "confirmedByMemberId": {
+            "type": "string"
+          },
+          "confirmedByName": {
+            "type": "string"
+          },
           "contentType": {
             "type": "string"
           },
@@ -140452,6 +141317,10 @@
             "type": "boolean",
             "description": "Whether the document has a version newer than the pinned one. Operators may pin it."
           },
+          "newestOnItem": {
+            "type": "boolean",
+            "description": "Whether this is the newest linked document of an active evidence item, whose row then names it. False for an\nolder document of an item, and for one of an item that is retired or not applicable."
+          },
           "pinnedAt": {
             "type": "string",
             "format": "date-time"
@@ -140482,6 +141351,17 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "DocumentPinConfirmedResponse": {
+        "type": "object",
+        "required": [
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
           }
         }
       },
@@ -145360,6 +146240,7 @@
           "connector_scope_set_by_repository_selection",
           "connector_secret_required",
           "connector_setting_set_by_environment",
+          "connector_settings_refused",
           "connector_unavailable",
           "control_already_linked",
           "control_excluded",
@@ -149295,6 +150176,31 @@
           "failover"
         ]
       },
+      "ExpectedFinding": {
+        "type": "object",
+        "description": "The values of a finding that an edit was made on.",
+        "required": [
+          "title",
+          "scope",
+          "testerMemberId",
+          "remediationOwnerMemberId"
+        ],
+        "properties": {
+          "remediationOwnerMemberId": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "testerMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ExportAccessReview": {
         "type": "object",
         "required": [
@@ -149379,6 +150285,18 @@
           "memberId"
         ],
         "properties": {
+          "allowMissingCharacters": {
+            "type": "boolean",
+            "description": "Take a PDF with a mark in the place of each character it cannot show. Without it such a file\nis refused with those characters named."
+          },
+          "format": {
+            "$ref": "#/components/schemas/Iso27001SoaExportFormat",
+            "description": "Leave it out for the JSON file."
+          },
+          "language": {
+            "type": "string",
+            "description": "The language of the document's own words, such as `tr` or `pt-BR`: one of the app's languages.\nWithout it, or in any other language, they are in English. The JSON file has none."
+          },
           "memberId": {
             "type": "string"
           },
@@ -154268,6 +155186,17 @@
           }
         }
       },
+      "GoogleConsentRequest": {
+        "type": "object",
+        "description": "What the administrator chose before leaving for Google. Without a body, nothing optional.",
+        "properties": {
+          "suggestVendors": {
+            "type": "boolean",
+            "description": "Also ask for the optional read-only scope that lists the apps people sign in to with\nGoogle, which only suggests vendors."
+          }
+        },
+        "additionalProperties": false
+      },
       "GoogleConsentStart": {
         "type": "object",
         "required": [
@@ -155039,6 +155968,7 @@
           "requestedScopes",
           "grant",
           "missingScopes",
+          "suggestsVendors",
           "health",
           "schedule",
           "runRequested",
@@ -155090,6 +156020,10 @@
                 "type": "null"
               }
             ]
+          },
+          "suggestsVendors": {
+            "type": "boolean",
+            "description": "Whether the apps people sign in to with Google are read to suggest vendors: the optional\nscope was granted at the latest consent."
           },
           "unattended": {
             "$ref": "#/components/schemas/GoogleUnattendedCollection"
@@ -162322,6 +163256,15 @@
           }
         }
       },
+      "Iso27001SoaExportFormat": {
+        "type": "string",
+        "description": "The file a Statement of Applicability is downloaded as.",
+        "enum": [
+          "json",
+          "pdf",
+          "docx"
+        ]
+      },
       "Iso27001SoaHeader": {
         "type": "object",
         "required": [
@@ -168504,6 +169447,11 @@
           "evidenceOn"
         ],
         "properties": {
+          "changedControlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision when its title, objective or scope changed since the document was linked or\nlast confirmed; absent when nothing did. The document keeps counting."
+          },
           "documentId": {
             "type": "string"
           },
@@ -172159,6 +173107,13 @@
           },
           "clusterType": {
             "type": "string"
+          },
+          "createDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "effectiveDatabaseEdition": {
             "type": [
@@ -177404,7 +178359,8 @@
         "enum": [
           "passed",
           "failed",
-          "insufficient_evidence"
+          "insufficient_evidence",
+          "not_applicable"
         ]
       },
       "OciPermission": {
@@ -195870,6 +196826,13 @@
             "type": "string",
             "description": "An active operator or participant other than the current assignee."
           },
+          "expectedAssigneeMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The assignee when the request was read. When somebody else has it by now, nothing changes and\nthe answer is 409 `revision_changed`. Without it, the request moves whoever has it."
+          },
           "memberId": {
             "type": "string"
           },
@@ -208938,6 +209901,17 @@
               "checkId"
             ],
             "properties": {
+              "basis": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CheckBasis",
+                    "description": "The members' decisions the check's result stands on, with their history: a confirmation of\na people list kept by hand, and whether the check's test applies. Left out when nothing\nwas decided."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "checkId": {
                 "type": "string"
               },
@@ -209717,6 +210691,13 @@
           "frozen": {
             "type": "boolean",
             "description": "True when frozen immediately at selection in `audit_engagement_policy_versions`."
+          },
+          "outdatedLanguage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of the text that was marked as possibly out of date when the revision was\napproved; absent when neither was, and wherever `secondText` is."
           },
           "policyId": {
             "type": "string"
@@ -211171,6 +212152,13 @@
           "managerId"
         ],
         "properties": {
+          "expectedManagerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The manager when the person was read, empty for none. When it is somebody else by now, nothing\nchanges and the answer is 409 `revision_changed`. Without it, any manager is replaced."
+          },
           "managerId": {
             "type": [
               "string",
@@ -212201,6 +213189,21 @@
           },
           "reason": {
             "$ref": "#/components/schemas/AcknowledgementSkipReason"
+          }
+        }
+      },
+      "SkippedAsset": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/AssetBatchSkipReason"
           }
         }
       },
@@ -224730,6 +225733,17 @@
           {
             "type": "object",
             "properties": {
+              "expected": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ExpectedFinding",
+                    "description": "The finding as it was read. When a field this edit changes has another value by now, nothing\nchanges and the answer is 409 `revision_changed`. Without it, the edit replaces whatever is there."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "remediationOwnerMemberId": {
                 "type": "string",
                 "description": "An operator who owns the finding's remediation. The finding's open remediation task moves with it while\nthe previous owner holds it and no fix is recorded on it."

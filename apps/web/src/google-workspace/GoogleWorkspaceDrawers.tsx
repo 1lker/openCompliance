@@ -1,5 +1,6 @@
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,6 +15,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import GoogleAccountName from "./GoogleAccountName";
 import GoogleScopeList from "./GoogleScopeList";
+import { GOOGLE_AUDIT_REPORTS_READ_SCOPE } from "./transport";
 import {
   DIFFERENCE_LABELS,
   ENTRY_STATE_LABELS,
@@ -34,8 +36,10 @@ export function ConsentDrawer({
   unattended,
   reconnecting,
   scopes,
+  suggestVendors,
   busy,
   error,
+  onSuggestVendors,
   onContinue,
   onClose,
 }: {
@@ -43,8 +47,11 @@ export function ConsentDrawer({
   unattended: boolean;
   reconnecting: boolean;
   scopes: readonly string[];
+  /** Whether to also ask for the optional permission that lists the apps people sign in to with Google. */
+  suggestVendors: boolean;
   busy: boolean;
   error: string;
+  onSuggestVendors: (suggestVendors: boolean) => void;
   onContinue: () => void;
   onClose: () => void;
 }) {
@@ -71,8 +78,17 @@ export function ConsentDrawer({
           {t("providers.googleWorkspace.signInWithAGoogleWorkspaceAdministratorAccount")}
         </Text>
         <ContentStack as="section" role="region" tabIndex={0} aria-label={t("providers.common.readOnlyPermissions")}>
-          <GoogleScopeList scopes={scopes} />
+          <GoogleScopeList scopes={suggestVendors ? [...scopes, GOOGLE_AUDIT_REPORTS_READ_SCOPE] : scopes} />
         </ContentStack>
+      </FormSection>
+      <FormSection title={t("providers.googleWorkspace.vendorSuggestions")}>
+        <CheckboxInput
+          label={t("providers.googleWorkspace.suggestVendors")}
+          description={t("providers.googleWorkspace.suggestVendorsHint")}
+          value={suggestVendors}
+          isDisabled={busy}
+          onChange={onSuggestVendors}
+        />
       </FormSection>
     </FormDrawer>
   );

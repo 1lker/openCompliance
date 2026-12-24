@@ -243,6 +243,11 @@ pub struct LinkedEvidenceDocument {
     version: i32,
     /// The date the document is evidence for.
     evidence_on: NaiveDate,
+    /// The control's current revision when its title, objective or scope changed since the document was linked or
+    /// last confirmed; absent when nothing did. The document keeps counting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    changed_control_revision: Option<i32>,
     /// The name of the API token the linked version was uploaded through; absent when a member
     /// uploaded it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -696,6 +701,7 @@ fn item_select(columns: &str, filter: &str) -> String {
     let current_rev = current_control_revision_join_sql("i", None);
     let covering_check =
         covering_check_sql("i", "latest.definition", "current_rev.revision", "l", None);
+    let changed_control = super::document_pins::changed_control_revision("p");
     // The tests are read once, for their counts and for the newest day they cover.
     let latest_evidence_on = covering_evidence_sql(
         "i",
@@ -746,6 +752,7 @@ fn item_select(columns: &str, filter: &str) -> String {
              SELECT jsonb_strip_nulls(jsonb_build_object(
                         'pinId', p.id::text, 'documentId', p.document_id::text, 'title', d.title,
                         'version', p.document_version, 'evidenceOn', p.evidence_on,
+                        'changedControlRevision', {changed_control},
                         'uploadedThrough', (SELECT token.name FROM api_tokens token
                                             WHERE (token.workspace_id, token.id) = (v.workspace_id, v.api_token_id))
                     )) AS document
@@ -1477,7 +1484,7 @@ pub struct LinkItemDocument {
     ),
     request_body = LinkItemDocument,
     responses(
-        (status = 200, description = "The link already recorded for this request ID or this attached version", body = EvidenceItemResponse),
+        (status = 200, description = "The link already recorded for this request ID, also when the document was unlinked since (send a new request ID to link it again), or for this attached version", body = EvidenceItemResponse),
         (status = 201, description = "The exact document version linked to the item: the version already attached to the control's current revision for that date, or a new attachment", body = EvidenceItemResponse),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),

@@ -45,7 +45,7 @@
   "review": "Verifica aggiornamento",
   "cancel": "Annulla",
   "confirm": "Pubblicare «{{title}}»?",
-  "confirmEmail": "Questo aggiornamento sarà visibile a tutti su {{site}}. Le email inviate agli iscritti confermati non potranno essere richiamate.",
+  "confirmEmail": "Questo aggiornamento sarà visibile a tutti su {{site}}. Una volta pubblicato non potrà essere modificato, né si potranno richiamare le email inviate agli iscritti confermati.",
   "confirmPublic": "Questo aggiornamento sarà visibile a tutti su {{site}}. Una volta pubblicato non potrà essere modificato.",
   "keepEditing": "Continua a modificare",
   "publish": "Pubblica aggiornamento",

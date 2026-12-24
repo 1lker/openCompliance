@@ -6,7 +6,7 @@ pub mod digitalocean_connector;
 mod routes;
 
 use open_compliance_connectors::{
-    address_ranges, connector_contract, connector_inventory, saved_settings,
+    address_ranges, asset_inventory, connector_contract, connector_inventory, saved_settings,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, people, server_secret,
