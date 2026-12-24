@@ -101,6 +101,19 @@ function readLabelForControl(
   return "";
 }
 
+/** The part of the window's height a field and its message may take together and still be shown at once. */
+const FIELD_WITH_MESSAGE_SHARE = 0.6;
+
+/**
+ * Focus scrolls only the control itself into view, so under a field at the edge of a long form the message stayed out
+ * of sight and the press looked like nothing had happened. A field too tall to show with its message keeps the control.
+ */
+function showMessageWith(control: HTMLElement | null, message: HTMLElement) {
+  if (!control) return;
+  const distance = message.getBoundingClientRect().bottom - control.getBoundingClientRect().top;
+  if (distance > 0 && distance < window.innerHeight * FIELD_WITH_MESSAGE_SHARE) message.scrollIntoView({ block: "nearest" });
+}
+
 /**
  * Reads every visible field validation error inside a `<form>` in DOM order so `FormDrawer` can show a
  * summary automatically for every drawer form without per-form wiring.
@@ -145,7 +158,10 @@ export function harvestFormErrors(
       label,
       message,
       targetId,
-      focus: () => focusElement(focusTarget),
+      focus: () => {
+        focusElement(focusTarget);
+        showMessageWith(focusTarget, statusEl);
+      },
     });
   }
 
