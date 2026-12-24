@@ -95,6 +95,7 @@ mod mongodb_atlas_connector;
 mod my_work;
 mod netlify;
 use open_compliance_controls::new_hires;
+mod hibob;
 mod notifications;
 mod notion;
 mod oci;

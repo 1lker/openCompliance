@@ -361,6 +361,7 @@
   "kandji-filevault-enabled": "FileVault-schijfversleuteling ingeschakeld op beheerde Macs",
   "fleet-disk-encryption-enabled": "Schijfversleuteling ingeschakeld op computers in Fleet",
   "personio-roster-complete": "Personio-personeelslijst is volledig",
+  "hibob-roster-complete": "HiBob-personeelslijst is volledig",
   "auth0-mfa-required": "Auth0-tenant vereist altijd meervoudige authenticatie",
   "tailscale-device-key-expiry-enabled": "Tailscale-gebruikersapparaten houden sleutelverloop aan",
   "sentinelone-agent-protection-enabled": "SentinelOne-agents beschermen en zijn niet uitgeschakeld",

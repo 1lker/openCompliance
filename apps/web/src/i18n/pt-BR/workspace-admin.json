@@ -843,6 +843,33 @@
     "personioDeniedHint": "Nada foi lido. A credencial pode ter sido excluída ou o segredo gerado novamente. Confira o ID do cliente, atualize o segredo do cliente e execute novamente.",
     "personioOffline": "Não foi possível acessar o Personio",
     "personioOfflineHint": "Nada foi lido. Confirme que api.personio.de está acessível a partir deste servidor e execute novamente.",
+    "hibobPeople": "Pessoas do HiBob",
+    "hibobTitle": "Lista de pessoas",
+    "hibobPerson": "Pessoa",
+    "hibobStatus": "Status no HiBob",
+    "hibobFailed": "Não foi possível ler as pessoas na última execução.",
+    "hibobLatest": "Pessoas na última execução",
+    "hibobComplete": "E-mail profissional registrado",
+    "hibobMissingEmail": "Sem e-mail profissional",
+    "hibobUndecided": "Sem decisão",
+    "hibobNotStarted": "Ainda não começou",
+    "hibobLeft": "Saiu",
+    "hibobNoPeople": "O HiBob não informou nenhuma pessoa na última execução.",
+    "hibobNoEmail": "Sem e-mail profissional",
+    "hibobRule": "A lista de pessoas do HiBob está completa",
+    "hibobServiceUser": "ID do usuário de serviço",
+    "hibobNoOneLeft": "Ninguém saiu ainda",
+    "hibobSetup": "No HiBob, crie um usuário de serviço (service user) cujo grupo de permissões possa apenas visualizar Email, Lifecycle status, Start date e Termination date, inclusive de quem já saiu. Informe aqui o ID e o token. Nunca permita edições nem dados de salário ou saúde.",
+    "hibobAccess": "Os campos que o usuário de serviço deve poder visualizar e se a última execução conseguiu.",
+    "hibobRefused": "O teste da lista de pessoas registra evidência insuficiente até que o usuário de serviço possa visualizar esses campos.",
+    "hibobRequired": "A verificação da lista de pessoas só pode ser executada depois que um administrador conectar o HiBob com um usuário de serviço.",
+    "hibobSecretHint": "Nada foi lido. Confira se o arquivo de token no servidor é um arquivo comum legível com o token do usuário de serviço e execute novamente.",
+    "hibobDenied": "O HiBob recusou o usuário de serviço",
+    "hibobDeniedHint": "Nada foi lido. O usuário de serviço pode ter sido excluído ou o token substituído. Confira o ID do usuário de serviço, atualize o token e execute novamente.",
+    "hibobOffline": "Não foi possível acessar o HiBob",
+    "hibobOfflineHint": "Nada foi lido. Confirme que api.hibob.com está acessível a partir deste servidor e execute novamente.",
+    "hibobNoLeavers": "O HiBob não mostrou ninguém que saiu",
+    "hibobNoLeaversHint": "Nenhuma lista de pessoas foi publicada, então os testes que procuram contas de quem saiu não conseguem decidir. No grupo de permissões do usuário de serviço, abra Access data for e remova a condição Lifecycle status equals Employed. Se ninguém saiu ainda, confirme isso nas configurações do teste.",
     "members": "Membros",
     "spaces": "Espaços",
     "space": "Espaço",
@@ -1316,6 +1343,14 @@
       "status_unknown": "Status não reconhecido",
       "out_of_scope": "Inativo, fora do escopo"
     },
+    "hibob_roster": {
+      "complete": "E-mail profissional registrado",
+      "missing_email": "Nenhum e-mail profissional registrado",
+      "email_hidden": "E-mail profissional não visível",
+      "status_unknown": "Status não reconhecido",
+      "not_started": "Ainda não começou, fora do escopo",
+      "left": "Saiu, fora do escopo"
+    },
     "connector_account": {
       "two_factor": "Dois fatores ativado",
       "sso": "SSO com MFA",
@@ -1464,6 +1499,22 @@
     "personio": {
       "label": "personio:persons:read",
       "purpose": "Listar pessoas via GET /v2/persons e guardar o ID, o e-mail e o status de cada uma, e ler o vínculo mais recente de cada pessoa (status, data de início, data de término e supervisor) via GET /v2/persons/{id}/employments."
+    },
+    "hibobEmail": {
+      "label": "Email",
+      "purpose": "Verificar se cada pessoa ativa tem e-mail profissional e associar as pessoas às suas contas."
+    },
+    "hibobLifecycle": {
+      "label": "Lifecycle status",
+      "purpose": "Saber quem está trabalhando, de licença, contratado sem ter começado ou já saiu."
+    },
+    "hibobStart": {
+      "label": "Start date",
+      "purpose": "Saber quando cada pessoa entrou."
+    },
+    "hibobTermination": {
+      "label": "Termination date",
+      "purpose": "Saber quando cada pessoa saiu, para encontrar as contas que ela ainda mantém."
     },
     "sophos": {
       "label": "Service Principal Read-Only",

@@ -289,6 +289,7 @@ define_error_codes! {
     PersonEmailTaken => "person_email_taken",
     PersonManagedElsewhere => "person_managed_elsewhere",
     PersonioRunInProgress => "personio_run_in_progress",
+    HibobRunInProgress => "hibob_run_in_progress",
     Auth0RunInProgress => "auth0_run_in_progress",
     TailscaleRunInProgress => "tailscale_run_in_progress",
     SentineloneRunInProgress => "sentinelone_run_in_progress",

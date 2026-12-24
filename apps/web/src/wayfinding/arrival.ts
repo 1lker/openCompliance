@@ -122,6 +122,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   snyk: "connectors",
   fleet: "connectors",
   personio: "connectors",
+  hibob: "connectors",
   auth0: "connectors",
   tailscale: "connectors",
   sentinelone: "connectors",

@@ -15,6 +15,7 @@ pub(super) struct AsyncConnectorChecks {
     pub(super) kandji: OptionalConfiguration,
     pub(super) fleet: OptionalConfiguration,
     pub(super) personio: OptionalConfiguration,
+    pub(super) hibob: OptionalConfiguration,
     pub(super) auth0: OptionalConfiguration,
     pub(super) tailscale: OptionalConfiguration,
     pub(super) sentinelone: OptionalConfiguration,
@@ -62,6 +63,7 @@ impl AsyncConnectorChecks {
             kandji: state,
             fleet: state,
             personio: state,
+            hibob: state,
             auth0: state,
             tailscale: state,
             sentinelone: state,
@@ -117,6 +119,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     kandji,
                     fleet,
                     personio,
+                    hibob,
                     auth0,
                     tailscale,
                     sentinelone,
@@ -204,6 +207,9 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                         &runtime.policy,
                         oidc,
                     )),
+                    OptionalConfiguration::hibob(
+                        crate::hibob::Config::load(&runtime.policy, oidc,)
+                    ),
                     OptionalConfiguration::auth0(
                         crate::auth0::Config::load(&runtime.policy, oidc,)
                     ),
@@ -317,6 +323,7 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     kandji,
                     fleet,
                     personio,
+                    hibob,
                     auth0,
                     tailscale,
                     sentinelone,

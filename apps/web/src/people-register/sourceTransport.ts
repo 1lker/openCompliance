@@ -9,7 +9,7 @@ type Schemas = components["schemas"];
 
 export const SOURCE_PROVIDERS = ["google_workspace", "okta", "entra"] as const satisfies readonly Schemas["ConnectorProvider"][];
 export type SourceProvider = (typeof SOURCE_PROVIDERS)[number];
-const HR_PROVIDERS = ["rippling", "bamboohr", "deel", "personio"] as const satisfies readonly Schemas["ConnectorProvider"][];
+const HR_PROVIDERS = ["rippling", "bamboohr", "deel", "personio", "hibob"] as const satisfies readonly Schemas["ConnectorProvider"][];
 
 export type SourceView = operations["listPeopleSourceAccounts"]["parameters"]["query"]["view"];
 

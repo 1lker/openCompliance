@@ -24553,6 +24553,239 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/hibob": {
+      "get": {
+        "tags": [
+          "hibob::routes"
+        ],
+        "operationId": "readHibobConnection",
+        "responses": {
+          "200": {
+            "description": "The workspace's HiBob connection, required permissions, current check parameters, and latest run assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HibobConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The connection could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/hibob/runs": {
+      "post": {
+        "tags": [
+          "hibob::routes"
+        ],
+        "operationId": "runHibobCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HibobOperatorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "The run started; the connection shows it in progress, and its result replaces the latest run when it ends",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HibobConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No HiBob account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A run is already in progress (hibob_run_in_progress), or the connector is disconnected in the inventory (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/connectors/hibob/schedule": {
+      "post": {
+        "tags": [
+          "hibob::routes"
+        ],
+        "operationId": "scheduleHibobCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HibobScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved; the connection with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HibobConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or schedule interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role, member or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No HiBob account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected in the inventory, so the schedule cannot be turned on (connector_disconnected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/intune": {
       "get": {
         "tags": [
@@ -24847,7 +25080,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -24919,7 +25152,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -24991,7 +25224,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -25083,7 +25316,7 @@
           {
             "name": "provider",
             "in": "path",
-            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, anthropic, oci, openai, clerk, doppler, kubernetes, sentry, posthog, notion, confluence or zendesk",
+            "description": "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, kubernetes, sentry, posthog, notion, confluence or zendesk",
             "required": true,
             "schema": {
               "type": "string"
@@ -126106,6 +126339,7 @@
           "qualys_vmdr",
           "fleet",
           "personio",
+          "hibob",
           "auth0",
           "tailscale",
           "sentinelone",
@@ -144420,6 +144654,7 @@
           "person_email_taken",
           "person_managed_elsewhere",
           "personio_run_in_progress",
+          "hibob_run_in_progress",
           "auth0_run_in_progress",
           "tailscale_run_in_progress",
           "sentinelone_run_in_progress",
@@ -155507,6 +155742,423 @@
             "description": "The release this server runs: the image's tag (`0.1.2`), `main-<commit>` for a build of\nmain, or `dev` for a build the image workflow did not make."
           }
         }
+      },
+      "HibobConnection": {
+        "type": "object",
+        "required": [
+          "access",
+          "configured",
+          "scopeId",
+          "health",
+          "healthReason",
+          "disconnected",
+          "schedule",
+          "nextRunAt",
+          "running",
+          "permissions",
+          "parameters",
+          "latestRun"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether this workspace has a HiBob account configured in deployment settings."
+          },
+          "disconnected": {
+            "type": "boolean",
+            "description": "True when the connector was disconnected in the inventory: scheduled runs stop and Run now\nis refused until it is reconnected."
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "healthReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Human-readable reason when `health` is degraded or revoked; null otherwise."
+          },
+          "latestRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HibobRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null while the schedule is off or the connector is disconnected."
+          },
+          "parameters": {
+            "$ref": "#/components/schemas/HibobRosterParameters"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HibobPermission"
+            }
+          },
+          "running": {
+            "type": "boolean",
+            "description": "Whether a run is currently in progress."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HibobSchedule",
+                "description": "Null until an operator saves a schedule; no scheduled run starts before an operator\nenables it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scopeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The service user's ID."
+          }
+        }
+      },
+      "HibobField": {
+        "type": "string",
+        "description": "A field of a person this connector reads besides the person's ID. HiBob grants each one\nseparately and leaves a field the service user may not see out of its answer without an error.",
+        "enum": [
+          "email",
+          "lifecycle_status",
+          "start_date",
+          "termination_date"
+        ]
+      },
+      "HibobOperatorRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HibobOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "HibobPermission": {
+        "type": "object",
+        "required": [
+          "permission",
+          "purpose",
+          "granted"
+        ],
+        "properties": {
+          "granted": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the latest run could view the field; null before the first run, or when nobody\nthe field is needed for was read."
+          },
+          "permission": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        }
+      },
+      "HibobPersonResult": {
+        "type": "object",
+        "description": "Per-person receipt record.",
+        "required": [
+          "personId",
+          "email",
+          "lifecycleStatus",
+          "standing",
+          "outcome",
+          "reason"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lifecycleStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HibobOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "personId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/HibobRosterStanding"
+          }
+        },
+        "additionalProperties": false
+      },
+      "HibobRosterAssessment": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "reason",
+          "coverage",
+          "coverageReasons",
+          "hiddenFields",
+          "leaversUnconfirmed",
+          "inScope",
+          "complete",
+          "missingEmail",
+          "undecided",
+          "notStarted",
+          "left",
+          "people"
+        ],
+        "properties": {
+          "complete": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "hiddenFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HibobField"
+            },
+            "description": "The fields HiBob left out for people the roster needs them for."
+          },
+          "inScope": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Active people and people whose status is unknown.",
+            "minimum": 0
+          },
+          "leaversUnconfirmed": {
+            "type": "boolean",
+            "description": "Whether every person was read and none of them had left, and nobody confirmed that this is\nright. No people roster was published then."
+          },
+          "left": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People who left.",
+            "minimum": 0
+          },
+          "missingEmail": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "notStarted": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People who have not started yet.",
+            "minimum": 0
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/HibobOutcome"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HibobPersonResult"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "undecided": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "HibobRosterParameters": {
+        "type": "object",
+        "description": "What the operator set for the check.",
+        "required": [
+          "noOneLeft"
+        ],
+        "properties": {
+          "noOneLeft": {
+            "type": "boolean",
+            "description": "Whether an operator confirmed that no one has left the company yet."
+          }
+        },
+        "additionalProperties": false
+      },
+      "HibobRosterStanding": {
+        "type": "string",
+        "description": "What `hibob.roster-complete` established for one person.",
+        "enum": [
+          "complete",
+          "missing_email",
+          "email_hidden",
+          "status_unknown",
+          "not_started",
+          "left"
+        ]
+      },
+      "HibobRun": {
+        "type": "object",
+        "required": [
+          "trigger",
+          "startedAt",
+          "finishedAt",
+          "outcome",
+          "failure",
+          "checkId",
+          "assessment",
+          "directoryPeople"
+        ],
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/HibobRosterAssessment"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "directoryPeople": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "Workspace directory names for roster differences, keyed by the HiBob person ID."
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HibobRunFailure",
+                "description": "Why the run failed before reading people; null when the service user was accepted."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/HibobOutcome"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/HibobRunTrigger"
+          }
+        }
+      },
+      "HibobRunFailure": {
+        "type": "string",
+        "description": "Why a run could not authenticate or reach HiBob.",
+        "enum": [
+          "secret_unreadable",
+          "token_refused",
+          "unavailable"
+        ]
+      },
+      "HibobRunTrigger": {
+        "type": "string",
+        "description": "Who started a run.",
+        "enum": [
+          "scheduled",
+          "manual"
+        ]
+      },
+      "HibobSchedule": {
+        "type": "object",
+        "description": "The workspace's schedule as an operator saved it.",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hours between scheduled runs."
+          }
+        }
+      },
+      "HibobScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "HipaaSraAssessmentList": {
         "type": "object",
@@ -189105,6 +189757,8 @@
           "fleet_workspace",
           "personio_connection",
           "personio_workspace",
+          "hibob_connection",
+          "hibob_workspace",
           "auth0_connection",
           "auth0_workspace",
           "tailscale_connection",

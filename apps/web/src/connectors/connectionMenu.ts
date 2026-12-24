@@ -16,7 +16,7 @@ export const connectionHeaderLinks: MoreMenuProps["items"] = [
 ];
 
 const verifiedProviders = new Set<ConnectorProvider>([
-  "anthropic", "openai", "onepassword", "kandji", "personio", "tailscale", "sentinelone", "fleet",
+  "anthropic", "openai", "onepassword", "kandji", "personio", "hibob", "tailscale", "sentinelone", "fleet",
   "okta", "jamf_pro", "crowdstrike_falcon", "sophos_central", "snowflake", "jira", "linear", "bamboohr",
   "azure", "entra", "google_cloud", "intune", "microsoft_defender_endpoint", "clerk", "doppler",
   "aws", "oci", "kubernetes", "snyk", "posthog",
@@ -30,7 +30,7 @@ const verifiedProviders = new Set<ConnectorProvider>([
  * `apps/api/crates/views/src/connector_settings_routes/live_credentials.rs`.
  */
 export const retargetableProviders: ReadonlySet<ConnectorProvider> = new Set<ConnectorProvider>([
-  "anthropic", "clerk", "confluence", "openai", "zendesk",
+  "anthropic", "clerk", "confluence", "hibob", "openai", "zendesk",
 ]);
 
 const identityProviders = new Set<ConnectorProvider>([

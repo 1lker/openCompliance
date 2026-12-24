@@ -360,6 +360,8 @@
     "auth0_schedule_configured": "Planning voor Auth0 bijgewerkt",
     "personio_collected": "Controle voor Personio uitgevoerd",
     "personio_schedule_configured": "Planning voor Personio bijgewerkt",
+    "hibob_collected": "Controle voor HiBob uitgevoerd",
+    "hibob_schedule_configured": "Planning voor HiBob bijgewerkt",
     "oci_collected": "Controle voor OCI uitgevoerd",
     "anthropic_collected": "Controle voor Anthropic uitgevoerd",
     "openai_collected": "Controle voor OpenAI uitgevoerd",

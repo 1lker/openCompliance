@@ -161,6 +161,9 @@ pub struct Sources {
     /// The interval of the Personio schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub personio_interval_hours: Option<i32>,
+    /// The interval of the HiBob schedule, when the connector is configured and connected and an
+    /// operator turned the schedule on.
+    pub hibob_interval_hours: Option<i32>,
     /// The interval of the Auth0 schedule, when the connector is configured and connected and an
     /// operator turned the schedule on.
     pub auth0_interval_hours: Option<i32>,
@@ -279,6 +282,7 @@ impl Sources {
             &mut self.qualys_vmdr_interval_hours,
             &mut self.fleet_interval_hours,
             &mut self.personio_interval_hours,
+            &mut self.hibob_interval_hours,
             &mut self.auth0_interval_hours,
             &mut self.tailscale_interval_hours,
             &mut self.sentinelone_interval_hours,
@@ -1317,6 +1321,7 @@ fn entry(
         Provider::QualysVmdr => sources.qualys_vmdr_interval_hours,
         Provider::Fleet => sources.fleet_interval_hours,
         Provider::Personio => sources.personio_interval_hours,
+        Provider::Hibob => sources.hibob_interval_hours,
         Provider::Auth0 => sources.auth0_interval_hours,
         Provider::Tailscale => sources.tailscale_interval_hours,
         Provider::Sentinelone => sources.sentinelone_interval_hours,

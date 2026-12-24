@@ -360,6 +360,8 @@
     "auth0_schedule_configured": "Auth0 zamanlaması güncellendi",
     "personio_collected": "Personio doğrulaması çalıştırıldı",
     "personio_schedule_configured": "Personio zamanlaması güncellendi",
+    "hibob_collected": "HiBob doğrulaması çalıştırıldı",
+    "hibob_schedule_configured": "HiBob zamanlaması güncellendi",
     "oci_collected": "OCI doğrulaması çalıştırıldı",
     "anthropic_collected": "Anthropic doğrulaması çalıştırıldı",
     "openai_collected": "OpenAI doğrulaması çalıştırıldı",

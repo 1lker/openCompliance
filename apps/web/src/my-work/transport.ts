@@ -255,6 +255,7 @@ const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> 
   qualys_vmdr: "connectors",
   fleet: "connectors",
   personio: "connectors",
+  hibob: "connectors",
   auth0: "connectors",
   tailscale: "connectors",
   sentinelone: "connectors",

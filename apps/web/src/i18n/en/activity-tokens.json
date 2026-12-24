@@ -360,6 +360,8 @@
     "auth0_schedule_configured": "Auth0 schedule updated",
     "personio_collected": "Personio check run",
     "personio_schedule_configured": "Personio schedule updated",
+    "hibob_collected": "HiBob check run",
+    "hibob_schedule_configured": "HiBob schedule updated",
     "oci_collected": "OCI check run",
     "anthropic_collected": "Anthropic check run",
     "openai_collected": "OpenAI check run",

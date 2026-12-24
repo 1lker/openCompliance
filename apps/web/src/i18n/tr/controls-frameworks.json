@@ -1752,6 +1752,7 @@
   "tailscaleTailnet": "Tailscale tailnet’i",
   "auth0Tenant": "Auth0 kiracısı",
   "personioAccount": "Personio hesabı",
+  "hibobAccount": "HiBob hesabı",
   "posthogProject": "PostHog kuruluşu ve projesi",
   "ociTenancy": "OCI kiracılığı",
   "anthropicOrganization": "Anthropic kuruluşu",

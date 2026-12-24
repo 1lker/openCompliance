@@ -31295,6 +31295,15 @@
       },
       "review": "Evidences only that the Personio people listing was read in full, that every active person has an email recorded and that no person has an unspecified status; no requirement of the shipped packs asks for exactly that.",
       "mappings": []
+    },
+    {
+      "rule": "hibob.roster-complete",
+      "source": {
+        "file": "tests-hibob.json",
+        "test": "hibob-roster-complete"
+      },
+      "review": "Evidences only that the people list of HiBob (Bob) was read in full with the people who left, that every employed person has an email recorded and that no person has a status the test does not know; no requirement of the shipped packs asks for exactly that.",
+      "mappings": []
     }
   ]
 }

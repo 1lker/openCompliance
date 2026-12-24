@@ -885,6 +885,7 @@
     "openTailscale": "Abrir Tailscale",
     "openAuth0": "Abrir Auth0",
     "openPersonio": "Abrir Personio",
+    "openHibob": "Abrir HiBob",
     "openOci": "Abrir OCI",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, chaves de API, armazenamento, Audit e Cloud Guard",
@@ -916,6 +917,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "Abrir PostHog",
     "posthogResources": "Configurações da organização e do projeto",
@@ -991,6 +993,7 @@
     "leftOut": "ficou fora da seleção em Conectores. Não há execução agendada e a coleta manual está bloqueada.",
     "theServerSetsOneOfTheseSettings": "Uma dessas configurações é definida pelo servidor e deve ser alterada nele.",
     "enterTheSecretAgainForTheNewAddress": "O endereço mudou. Insira novamente o token ou a chave para o novo endereço.",
+    "hibobNeedsToken": "Cada usuário de serviço tem seu próprio token. Informe também o token do novo usuário de serviço.",
     "theServerHasNoEncryptionSecretSo": "O servidor não tem um segredo de criptografia e não pode armazenar chaves. Primeiro, defina um segredo no servidor.",
     "thisServerDoesNotConnectRealAccounts": "Este servidor não permite conectar contas reais.",
     "aValueIsEmptyTooLongOr": "Há um valor vazio, muito longo ou com mais de uma linha.",
@@ -1938,6 +1941,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Segredo do cliente",
         "hint": "Segredo de API da integração personalizada com acesso de leitura a Employees"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID do usuário de serviço",
+        "hint": "No HiBob, em Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Token do usuário de serviço",
+        "hint": "O HiBob mostra o token uma vez, ao criar o usuário de serviço"
       },
       "POSTHOG_URL": {
         "label": "Endereço do PostHog",

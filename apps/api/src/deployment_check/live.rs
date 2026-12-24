@@ -48,6 +48,7 @@ pub(crate) mod github;
 pub(crate) mod gitlab;
 pub(crate) mod google;
 pub(crate) mod google_cloud;
+pub(crate) mod hibob;
 pub(crate) mod intune;
 pub(crate) mod jamf_pro;
 pub(crate) mod jira;
@@ -145,6 +146,8 @@ pub(crate) enum ProbeId {
     FleetWorkspace,
     PersonioConnection,
     PersonioWorkspace,
+    HibobConnection,
+    HibobWorkspace,
     Auth0Connection,
     Auth0Workspace,
     TailscaleConnection,
@@ -421,6 +424,7 @@ pub(crate) struct Target {
     pub(crate) kandji: ConnectorSetup<Arc<crate::kandji::Config>, kandji::Issue>,
     pub(crate) fleet: ConnectorSetup<Arc<crate::fleet::Config>, fleet::Issue>,
     pub(crate) personio: ConnectorSetup<Arc<crate::personio::Config>, personio::Issue>,
+    pub(crate) hibob: ConnectorSetup<Arc<crate::hibob::Config>, hibob::Issue>,
     pub(crate) auth0: ConnectorSetup<Arc<crate::auth0::Config>, auth0::Issue>,
     pub(crate) tailscale: ConnectorSetup<Arc<crate::tailscale::Config>, tailscale::Issue>,
     pub(crate) sentinelone: ConnectorSetup<Arc<crate::sentinelone::Config>, sentinelone::Issue>,
@@ -498,6 +502,7 @@ impl Target {
             kandji: kandji::load(policy),
             fleet: fleet::load(policy),
             personio: personio::load(policy),
+            hibob: hibob::load(policy),
             auth0: auth0::load(policy),
             tailscale: tailscale::load(policy),
             sentinelone: sentinelone::load(policy),
@@ -659,6 +664,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         kandji,
         fleet,
         personio,
+        hibob,
         auth0,
         tailscale,
         sentinelone,
@@ -686,6 +692,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
         kandji::probes(&target.kandji, scope),
         fleet::probes(&target.fleet, scope),
         personio::probes(&target.personio, scope),
+        hibob::probes(&target.hibob, scope),
         auth0::probes(&target.auth0, scope),
         tailscale::probes(&target.tailscale, scope),
         sentinelone::probes(&target.sentinelone, scope),
@@ -714,6 +721,7 @@ async fn device_and_scm_probes(target: &Target, scope: Scope<'_>) -> Vec<Probe> 
     probes.extend(kandji);
     probes.extend(fleet);
     probes.extend(personio);
+    probes.extend(hibob);
     probes.extend(auth0);
     probes.extend(tailscale);
     probes.extend(sentinelone);

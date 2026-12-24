@@ -85,7 +85,7 @@ function SecretFileButton({ label, isDisabled, onRead, onFailed }: {
 }
 
 /** What a refused save or switch says, by the server's error code. */
-function failureMessage(failure: unknown, fallback: string): string {
+function failureMessage(failure: unknown, fallback: string, provider: ConnectorProvider): string {
   switch (apiErrorCode(failure)) {
     case "secret_reference_unverified":
       return connectorText("connectors.replacementUnverified");
@@ -96,7 +96,7 @@ function failureMessage(failure: unknown, fallback: string): string {
     case "connector_setting_set_by_environment":
       return connectorText("connectors.theServerSetsOneOfTheseSettings");
     case "connector_secret_required":
-      return connectorText("connectors.enterTheSecretAgainForTheNewAddress");
+      return connectorText(provider === "hibob" ? "connectors.hibobNeedsToken" : "connectors.enterTheSecretAgainForTheNewAddress");
     case "encryption_not_configured":
       return connectorText("connectors.theServerHasNoEncryptionSecretSo");
     case "connector_unavailable":
@@ -242,7 +242,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
       toast.done(retargetableProviders.has(provider) && replacing ? t("connectors.connectionSaved", { name: label })
         : replacing ? t("connectors.credentialsChanged") : t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
     },
-    onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }))),
+    onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), provider)),
   });
 
   const turn = useMutation({
@@ -266,7 +266,7 @@ export function ConnectorConnect({ provider, access, onReplacementClose }: {
       readAgainAfterReload(next);
       toast.done(on ? t("connectors.turnedOn", { name: label }) : t("connectors.turnedOffItsTestsStopRunning", { name: label }));
     },
-    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }))),
+    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }), provider)),
   });
 
   const setActions = useContext(SetupActionsContext);

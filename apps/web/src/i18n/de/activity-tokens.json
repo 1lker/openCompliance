@@ -360,6 +360,8 @@
     "auth0_schedule_configured": "Zeitplan für Auth0 aktualisiert",
     "personio_collected": "Prüfung für Personio ausgeführt",
     "personio_schedule_configured": "Zeitplan für Personio aktualisiert",
+    "hibob_collected": "Prüfung für HiBob ausgeführt",
+    "hibob_schedule_configured": "Zeitplan für HiBob aktualisiert",
     "oci_collected": "Prüfung für OCI ausgeführt",
     "anthropic_collected": "Prüfung für Anthropic ausgeführt",
     "openai_collected": "Prüfung für OpenAI ausgeführt",

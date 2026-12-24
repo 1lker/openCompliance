@@ -64,6 +64,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "sophos_central_",
   "fleet_",
   "personio_",
+  "hibob_",
   "auth0_",
   "tailscale_",
   "sentinelone_",

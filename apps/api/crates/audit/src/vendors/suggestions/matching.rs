@@ -46,6 +46,7 @@ pub(super) fn connected_vendor(provider: Provider) -> Option<&'static str> {
         Provider::QualysVmdr => "qualys",
         Provider::Fleet => "fleet",
         Provider::Personio => "personio",
+        Provider::Hibob => "hibob",
         Provider::Auth0 => "auth0",
         Provider::Tailscale => "tailscale",
         Provider::Sentinelone => "sentinelone",

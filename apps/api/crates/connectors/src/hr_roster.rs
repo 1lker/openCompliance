@@ -567,6 +567,7 @@ pub fn source_name(provider: Provider) -> &'static str {
         Provider::Bamboohr => "BambooHR",
         Provider::Deel => "Deel",
         Provider::Personio => "Personio",
+        Provider::Hibob => "HiBob",
         Provider::GoogleWorkspace => "Google Workspace",
         Provider::Okta => "Okta",
         Provider::Entra => "Microsoft Entra ID",
@@ -1214,7 +1215,11 @@ pub fn compose(rows: Vec<(Provider, bool, Roster)>) -> Latest {
 pub fn is_provider(provider: Provider) -> bool {
     matches!(
         provider,
-        Provider::Rippling | Provider::Bamboohr | Provider::Deel | Provider::Personio
+        Provider::Rippling
+            | Provider::Bamboohr
+            | Provider::Deel
+            | Provider::Personio
+            | Provider::Hibob
     )
 }
 
@@ -1452,7 +1457,7 @@ async fn read_hr(
                ON ci.workspace_id = r.workspace_id
               AND ci.provider = r.provider
              WHERE r.workspace_id = $1
-               AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
+               AND r.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
                AND ci.disconnected_at IS NULL
                AND r.connection_generation = COALESCE(ci.connection_generation, 0)
          ),
@@ -1460,13 +1465,13 @@ async fn read_hr(
              SELECT ci.provider, ci.updated_at AS as_of
              FROM connector_inventory ci
              WHERE ci.workspace_id = $1
-               AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
+               AND ci.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
                AND ci.disconnected_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = ci.provider)
              UNION
              SELECT cfg.provider, statement_timestamp() AS as_of
              FROM unnest($2::text[]) AS cfg(provider)
-             WHERE cfg.provider IN ('rippling', 'bamboohr', 'deel', 'personio')
+             WHERE cfg.provider IN ('rippling', 'bamboohr', 'deel', 'personio', 'hibob')
                AND NOT EXISTS (SELECT 1 FROM eligible_rosters er WHERE er.provider = cfg.provider)
                AND NOT EXISTS (
                    SELECT 1 FROM connector_inventory ci

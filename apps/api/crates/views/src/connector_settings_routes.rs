@@ -530,6 +530,14 @@ pub async fn save(
     if connection.provider == Provider::Confluence && !crate::confluence::valid_changes(&changes) {
         return Err(errors::invalid());
     }
+    if connection.provider == Provider::Hibob {
+        if !crate::hibob::valid_changes(&changes) {
+            return Err(errors::invalid());
+        }
+        if crate::hibob::needs_token(&changes) {
+            return Err(errors::invalid_code(ErrorCode::ConnectorSecretRequired));
+        }
+    }
     if connection.provider == Provider::Posthog && !crate::posthog::valid_changes(&changes) {
         return Err(errors::invalid());
     }

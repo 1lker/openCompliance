@@ -342,6 +342,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Vendor agreements, services, subprocessors and stakeholders: when a colleague changed the same section while your form
   was open, a change to another entry no longer stops you, and the form names what you both changed in yours. An entry
   they removed stays in your form and can be saved again as a new one.
+- HiBob is a new connector under **Connectors**. It reads the people of your company with a read-only service user
+  that sees four fields: work email, lifecycle status, start date and termination date. Its test finds active people
+  without a work email, and its people list feeds People sync and the tests that look for accounts of people who left.
+  HiBob hides people who left unless you allow them, so the test says so instead of passing. Upgrade applies migration
+  `0760_hibob_connector`.
 
 ## 0.3.1 (2026-12-24)
 

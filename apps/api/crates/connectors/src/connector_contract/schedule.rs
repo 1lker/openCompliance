@@ -64,6 +64,7 @@ fn table(provider: Provider) -> Option<Table> {
         P::Onepassword => Due("onepassword_check_schedules"),
         P::Pagerduty => Due("pagerduty_check_schedules"),
         P::Personio => Due("personio_check_schedules"),
+        P::Hibob => Due("hibob_check_schedules"),
         P::QualysVmdr => Due("qualys_vmdr_check_schedules"),
         P::Render => Due("render_check_schedules"),
         P::Rippling => Due("rippling_check_schedules"),

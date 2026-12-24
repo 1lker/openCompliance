@@ -329,6 +329,10 @@ Use a config-scoped read-only service token for noninteractive deployments and k
 
 ### [Connect Personio step by step](connectors/personio-setup.md#connect-personio-step-by-step)
 
+## [HiBob setup](connectors/hibob-setup.md)
+
+### [Connect HiBob step by step](connectors/hibob-setup.md#connect-hibob-step-by-step)
+
 ## [CrowdStrike Falcon setup](connectors/crowdstrike-falcon-setup.md)
 
 ### [Create the API client](connectors/crowdstrike-falcon-setup.md#create-the-api-client)

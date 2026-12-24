@@ -160,6 +160,12 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
             connector_contract::Provider::Personio,
         );
     }
+    if let Some(workspace) = crate::hibob::configured_workspace() {
+        open_compliance_connectors::hr_roster::add_configured_provider(
+            workspace,
+            connector_contract::Provider::Hibob,
+        );
+    }
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }

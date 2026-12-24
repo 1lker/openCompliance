@@ -18,6 +18,14 @@
     "scope": "En Access rights, seleccione Read only para Employees (personio:persons:read). En Readable employee attributes, seleccione los campos de ID de la persona, correo profesional, estado de la persona y del empleo, fechas de inicio y fin del empleo, fecha de rescisión e ID del supervisor.",
     "connect": "Copie el Client ID y el API secret. Elija «Conectar Personio», péguelos en «ID de cliente» y «Secreto de cliente», y elija «Guardar y conectar»."
   },
+  "hibob": {
+    "admin": "Necesita una cuenta de administrador de HiBob.",
+    "serviceUser": "Vaya a Settings > Integrations > Service users y cree un usuario de servicio. Llámelo Open Compliance. Copie su ID y su token. HiBob muestra el token una sola vez.",
+    "group": "Vaya a Settings > Account > Permission groups y cree un grupo para usuarios de servicio. Añada el nuevo usuario de servicio.",
+    "leavers": "En Access data for, seleccione a las personas por condición y quite la condición Lifecycle status equals Employed. Si no, HiBob oculta a quienes ya no trabajan en la empresa.",
+    "fields": "En People’s data, permita solo View y solo para Email, Start date, Lifecycle status y Termination date. No permita campos de salario, salud ni otros.",
+    "connect": "Elija «Conectar HiBob», introduzca los valores en «ID de usuario de servicio» y «Token de usuario de servicio», y elija «Guardar y conectar»."
+  },
   "rippling": {
     "owner": "Su empresa necesita el SKU de API de Rippling y, para la comprobación de dispositivos, Rippling IT. Inicie sesión con una cuenta que tenga Create and manage API Tokens y pueda ver a todos los trabajadores, departamentos y dispositivos. Lo ideal es una cuenta de administración de servicio dedicada. Rippling revoca el token cuando su propietario deja la empresa.",
     "token": "Vaya a Developer > API credentials > New API token. Complete Name, Unique identifier y API version. Seleccione solo estos ámbitos de lectura:",

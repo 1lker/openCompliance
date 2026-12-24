@@ -1,6 +1,6 @@
 # Connector settings by workspace
 
-The [catalogue](../apps/api/crates/connectors/src/connector_contract.rs) has 56 providers.
+The [catalogue](../apps/api/crates/connectors/src/connector_contract.rs) has 57 providers.
 **54 are server-bound**. Each has an administrator form and one workspace selector.
 Five of them, [Cloudflare, DigitalOcean, JumpCloud, MongoDB Atlas and
 Render](#design-note-for-connector-groups), can also be connected by each workspace of a shared
@@ -65,6 +65,7 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Notion | `NAME`, `TOKEN_FILE` | `OPEN_COMPLIANCE_NOTION_WORKSPACE` | No | Keep the Notion workspace name with its integration token. |
 | Okta | `ORG_URL`, `CLIENT_ID`, `PRIVATE_KEY_FILE`, `KEY_ID` | `OPEN_COMPLIANCE_OKTA_WORKSPACE` | No | Pair the signing key and key ID with the organization's client. |
 | PagerDuty | `REGION`, `API_KEY_FILE`, `SUBDOMAIN`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE` | No | Keep region and subdomain with the selected key or OAuth client. |
+| HiBob | `SERVICE_USER_ID`, `TOKEN_FILE` | `OPEN_COMPLIANCE_HIBOB_WORKSPACE` | No | Keep the service user ID with its token. |
 | Personio | `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_PERSONIO_WORKSPACE` | No | Keep the client ID with the secret. |
 | Qualys VMDR | `PLATFORM`, `USERNAME_FILE`, `PASSWORD_FILE` | `OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE` | No | Rotate both files together for the selected platform. |
 | Render | `TOKEN_FILE`, `ORG_ID`, `ORG_AUDIT_TOKEN_FILE`. Sealed in DB — owner and optional audit tokens | `OPEN_COMPLIANCE_RENDER_WORKSPACE` in `single`, the administrator's own workspace in `multi` | In `multi`, [lists the workspaces that are due](../apps/api/crates/render/src/render_connector/store.rs) | None. A replacement key must open the same Render workspace, and a new audit log key the same organization. |
@@ -142,7 +143,7 @@ that two workspaces can connect different accounts and rotate or disable them in
 | Tenant endpoints | Fleet, Kandji, KnowBe4, SentinelOne, Sentry, PostHog, Confluence | Validate the endpoint and keep team, project and roster filters local. |
 | Paired secrets | Datadog, Tenable VM, Qualys VMDR | Rotate both credentials together. |
 | Client credentials | 1Password, Auth0, CrowdStrike Falcon, Jamf Pro, Sophos Central, Tailscale | Bind the client to its tenant and regional endpoint. |
-| HR sources | BambooHR, Deel, Personio, Rippling | Isolate roster joins and source failures. |
+| HR sources | BambooHR, Deel, HiBob, Personio, Rippling | Isolate roster joins and source failures. |
 | OAuth and token alternatives | Slack, Jira, the organization issue tracker, PagerDuty, Zendesk | Bind callbacks and direct credentials to the initiating workspace. |
 | Code and repository access | GitHub, GitLab, Bitbucket, Azure DevOps, Snyk | Scope installations, repository selections, catch-up and shared coverage. |
 | Microsoft tenants | Microsoft Entra ID, Intune, Defender for Endpoint, Azure | Bind certificates or client secrets to tenant and subscription scope. |

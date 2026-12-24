@@ -834,6 +834,33 @@
     "personioDeniedHint": "Nothing was read. The credential may have been deleted or its secret regenerated: check the client ID, update the client secret, then run again.",
     "personioOffline": "Personio could not be reached",
     "personioOfflineHint": "Nothing was read. Confirm api.personio.de is reachable from this server, then run again.",
+    "hibobPeople": "HiBob people",
+    "hibobTitle": "People roster",
+    "hibobPerson": "Person",
+    "hibobStatus": "Status in HiBob",
+    "hibobFailed": "The people could not be read in the latest run.",
+    "hibobLatest": "People in the latest run",
+    "hibobComplete": "Work email recorded",
+    "hibobMissingEmail": "No work email",
+    "hibobUndecided": "Undecided",
+    "hibobNotStarted": "Not started",
+    "hibobLeft": "Left",
+    "hibobNoPeople": "HiBob reported no people in the latest run.",
+    "hibobNoEmail": "No work email",
+    "hibobRule": "HiBob people roster is complete",
+    "hibobServiceUser": "Service user ID",
+    "hibobNoOneLeft": "Nobody has left yet",
+    "hibobSetup": "In HiBob, create a service user and let its permission group view only Email, Lifecycle status, Start date and Termination date, for people who left too. Enter its ID and token here. Never allow edits, pay or health data.",
+    "hibobAccess": "The fields the service user must be able to view, and whether the latest run could.",
+    "hibobRefused": "The roster test records insufficient evidence until the service user can view these fields.",
+    "hibobRequired": "The roster check cannot run until an administrator connects HiBob with a service user.",
+    "hibobSecretHint": "Nothing was read. Check that the token file on the server is a readable regular file holding the service user's token, then run again.",
+    "hibobDenied": "HiBob refused the service user",
+    "hibobDeniedHint": "Nothing was read. The service user may have been deleted or its token replaced: check the service user ID, update the token, then run again.",
+    "hibobOffline": "HiBob could not be reached",
+    "hibobOfflineHint": "Nothing was read. Confirm api.hibob.com is reachable from this server, then run again.",
+    "hibobNoLeavers": "HiBob showed nobody who left",
+    "hibobNoLeaversHint": "No people list was published, so tests that look for accounts of people who left cannot decide. In the service user's permission group, open Access data for and remove the condition Lifecycle status equals Employed. If nobody has left yet, confirm it in the test settings.",
     "members": "Members",
     "spaces": "Spaces",
     "space": "Space",
@@ -1295,6 +1322,14 @@
       "status_unknown": "Status not recognized",
       "out_of_scope": "Inactive, out of scope"
     },
+    "hibob_roster": {
+      "complete": "Work email recorded",
+      "missing_email": "No work email recorded",
+      "email_hidden": "Work email not visible",
+      "status_unknown": "Status not recognized",
+      "not_started": "Not started, out of scope",
+      "left": "Left, out of scope"
+    },
     "connector_account": {
       "two_factor": "Two-factor on",
       "sso": "SSO with MFA",
@@ -1443,6 +1478,22 @@
     "personio": {
       "label": "personio:persons:read",
       "purpose": "List people via GET /v2/persons and keep each person's ID, email and status, and read each person's latest employment (status, start date, end date and supervisor) via GET /v2/persons/{id}/employments."
+    },
+    "hibobEmail": {
+      "label": "Email",
+      "purpose": "Check that every active person has a work email, and match people to their accounts."
+    },
+    "hibobLifecycle": {
+      "label": "Lifecycle status",
+      "purpose": "Tell who is employed, on leave, hired but not started, or has left."
+    },
+    "hibobStart": {
+      "label": "Start date",
+      "purpose": "Know when each person joined."
+    },
+    "hibobTermination": {
+      "label": "Termination date",
+      "purpose": "Know when each person left, so accounts they still hold are found."
     },
     "sophos": {
       "label": "Service Principal Read-Only",

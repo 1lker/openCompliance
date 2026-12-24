@@ -346,6 +346,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "people",
     get setup() { return connectorSetup("personio", connectorText("connectors.openPersonio"), "personio-setup"); },
   },
+  hibob: {
+    get label() { return connectorText("connectors.hibob"); },
+    get resources() { return connectorText("connectors.company"); },
+    category: "people",
+    get setup() { return connectorSetup("hibob", connectorText("connectors.openHibob"), "hibob-setup"); },
+  },
   auth0: {
     get label() { return connectorText("connectors.auth0"); },
     get resources() { return connectorText("connectors.tenant"); },

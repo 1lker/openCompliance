@@ -38,6 +38,7 @@ const PROVIDER_NAMES: &[(&str, &str)] = &[
     ("kandji", "Kandji (Iru)"),
     ("fleet", "Fleet"),
     ("personio", "Personio"),
+    ("hibob", "HiBob"),
     ("auth0", "Auth0"),
     ("tailscale", "Tailscale"),
     ("sentinelone", "SentinelOne"),

@@ -83,10 +83,11 @@ impl Fence {
 /// Connectors whose non-secret settings cannot send the saved secret anywhere but the provider's
 /// own host (a fixed API origin, or a site name under `atlassian.net` or `zendesk.com`), so an
 /// administrator may change them on a connected connector without entering the secret again.
-const RETARGETABLE: [Provider; 5] = [
+const RETARGETABLE: [Provider; 6] = [
     Provider::Anthropic,
     Provider::Clerk,
     Provider::Confluence,
+    Provider::Hibob,
     Provider::Openai,
     Provider::Zendesk,
 ];
@@ -115,6 +116,7 @@ pub(super) async fn verify(
         Provider::Onepassword => configs.onepassword.is_some(),
         Provider::Kandji => configs.kandji.is_some(),
         Provider::Personio => configs.personio.is_some(),
+        Provider::Hibob => configs.hibob.is_some(),
         Provider::Tailscale => configs.tailscale.is_some(),
         Provider::Sentinelone => configs.sentinelone.is_some(),
         Provider::Fleet => configs.fleet.is_some(),
@@ -400,6 +402,7 @@ pub(super) async fn verify(
         Provider::Onepassword => verify!(onepassword),
         Provider::Kandji => verify!(kandji),
         Provider::Personio => verify!(personio),
+        Provider::Hibob => verify!(hibob),
         Provider::Tailscale => verify!(tailscale),
         Provider::Sentinelone => verify!(sentinelone),
         Provider::Fleet => verify!(fleet),

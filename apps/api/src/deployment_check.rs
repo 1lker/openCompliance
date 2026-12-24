@@ -63,6 +63,7 @@ pub(crate) struct Report {
     kandji: OptionalConfiguration,
     fleet: OptionalConfiguration,
     personio: OptionalConfiguration,
+    hibob: OptionalConfiguration,
     auth0: OptionalConfiguration,
     tailscale: OptionalConfiguration,
     sentinelone: OptionalConfiguration,
@@ -133,6 +134,7 @@ impl Report {
             && self.kandji.valid()
             && self.fleet.valid()
             && self.personio.valid()
+            && self.hibob.valid()
             && self.auth0.valid()
             && self.tailscale.valid()
             && self.sentinelone.valid()
@@ -303,6 +305,7 @@ pub(crate) async fn inspect() -> Report {
         kandji,
         fleet,
         personio,
+        hibob,
         auth0,
         tailscale,
         sentinelone,
@@ -455,6 +458,7 @@ pub(crate) async fn inspect() -> Report {
         kandji,
         fleet,
         personio,
+        hibob,
         auth0,
         tailscale,
         sentinelone,

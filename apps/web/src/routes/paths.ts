@@ -75,6 +75,7 @@ export const viewPaths = {
   snyk: "/snyk",
   fleet: "/fleet",
   personio: "/personio",
+  hibob: "/hibob",
   auth0: "/auth0",
   tailscale: "/tailscale",
   sentinelone: "/sentinelone",

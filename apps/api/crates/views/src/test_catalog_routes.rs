@@ -21,9 +21,9 @@ use crate::{
     connector_inventory::{self, CollectionState},
     control_register::starter_controls::library,
     crowdstrike_falcon, datadog, deel, digitalocean_connector, errors, fleet,
-    github_inventory as github, gitlab, google_cloud, intune, jamf_pro, jira, jumpcloud_connector,
-    kandji, knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify,
-    okta_connector, onepassword,
+    github_inventory as github, gitlab, google_cloud, hibob, intune, jamf_pro, jira,
+    jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
+    mongodb_atlas_connector, netlify, okta_connector, onepassword,
     page_cursor::{AfterQuery, after_cursor},
     pagerduty_connector, people, personio, qualys_vmdr, render_connector, rippling, sentinelone,
     snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
@@ -67,6 +67,7 @@ pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
 pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Config>>>;
 pub(crate) type FleetConfig = Option<Extension<Arc<fleet::Config>>>;
 pub(crate) type PersonioConfig = Option<Extension<Arc<personio::Config>>>;
+pub(crate) type HibobConfig = Option<Extension<Arc<hibob::Config>>>;
 pub(crate) type Auth0Config = Option<Extension<Arc<auth0::Config>>>;
 pub(crate) type TailscaleConfig = Option<Extension<Arc<tailscale::Config>>>;
 pub(crate) type SentineloneConfig = Option<Extension<Arc<sentinelone::Config>>>;
@@ -123,6 +124,7 @@ pub struct PlatformConfigs {
     pub kandji: KandjiConfig,
     pub fleet: FleetConfig,
     pub personio: PersonioConfig,
+    pub hibob: HibobConfig,
     pub auth0: Auth0Config,
     pub tailscale: TailscaleConfig,
     pub sentinelone: SentineloneConfig,
@@ -250,6 +252,11 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
             personio: parts
                 .extensions
                 .get::<Arc<personio::Config>>()
+                .cloned()
+                .map(Extension),
+            hibob: parts
+                .extensions
+                .get::<Arc<hibob::Config>>()
                 .cloned()
                 .map(Extension),
             auth0: parts
@@ -925,6 +932,14 @@ pub(crate) async fn sources(
         Provider::Personio,
         personio::routes::configured_for(&platforms.personio, workspace).is_some(),
         "personio_check_schedules",
+    )
+    .await?;
+    let (hibob, hibob_interval_hours) = inventory_connector_health_and_schedule(
+        tx,
+        workspace,
+        Provider::Hibob,
+        hibob::routes::configured_for(&platforms.hibob, workspace).is_some(),
+        "hibob_check_schedules",
     )
     .await?;
     let (auth0, auth0_interval_hours) = inventory_connector_health_and_schedule(
@@ -1625,6 +1640,7 @@ pub(crate) async fn sources(
             (Provider::QualysVmdr, qualys_vmdr),
             (Provider::Fleet, fleet),
             (Provider::Personio, personio),
+            (Provider::Hibob, hibob),
             (Provider::Auth0, auth0),
             (Provider::Tailscale, tailscale),
             (Provider::Sentinelone, sentinelone),
@@ -1682,6 +1698,7 @@ pub(crate) async fn sources(
         qualys_vmdr_interval_hours,
         fleet_interval_hours,
         personio_interval_hours,
+        hibob_interval_hours,
         auth0_interval_hours,
         tailscale_interval_hours,
         sentinelone_interval_hours,

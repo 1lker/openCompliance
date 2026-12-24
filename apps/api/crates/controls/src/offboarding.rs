@@ -580,8 +580,10 @@ impl DepartureRow {
         if let Some(external_ref) = &self.external_ref {
             ids.insert(external_ref.clone());
             if let Some((provider, id)) = external_ref.split_once(':')
-                && (matches!(provider, "rippling" | "bamboohr" | "deel" | "personio")
-                    || Provider::parse(provider).is_some_and(people_source::is_provider))
+                && (matches!(
+                    provider,
+                    "rippling" | "bamboohr" | "deel" | "personio" | "hibob"
+                ) || Provider::parse(provider).is_some_and(people_source::is_provider))
                 && !id.is_empty()
             {
                 ids.insert(id.to_owned());

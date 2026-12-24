@@ -885,6 +885,7 @@
     "openTailscale": "Abrir Tailscale",
     "openAuth0": "Abrir Auth0",
     "openPersonio": "Abrir Personio",
+    "openHibob": "Abrir HiBob",
     "openOci": "Abrir OCI",
     "oci": "Oracle Cloud Infrastructure",
     "ociResources": "IAM, claves de API, almacenamiento, Audit y Cloud Guard",
@@ -916,6 +917,7 @@
     "tailscale": "Tailscale",
     "auth0": "Auth0",
     "personio": "Personio",
+    "hibob": "HiBob",
     "posthog": "PostHog",
     "openPosthog": "Abrir PostHog",
     "posthogResources": "Configuración de la organización y del proyecto",
@@ -991,6 +993,7 @@
     "leftOut": "queda fuera de la selección en Conectores. No hay ejecuciones programadas y no se permite la recopilación manual.",
     "theServerSetsOneOfTheseSettings": "El servidor define uno de estos ajustes, así que debe cambiarlo allí.",
     "enterTheSecretAgainForTheNewAddress": "La dirección cambió. Introduzca de nuevo el token o la clave para la nueva dirección.",
+    "hibobNeedsToken": "Cada usuario de servicio tiene su propio token. Introduzca también el token del nuevo usuario de servicio.",
     "theServerHasNoEncryptionSecretSo": "El servidor no tiene un secreto de cifrado y no puede guardar claves. Configure primero el secreto en el servidor.",
     "thisServerDoesNotConnectRealAccounts": "Este servidor no conecta cuentas reales.",
     "aValueIsEmptyTooLongOr": "Hay un valor vacío, demasiado largo o que ocupa más de una línea.",
@@ -1938,6 +1941,14 @@
       "PERSONIO_CLIENT_SECRET_FILE": {
         "label": "Secreto de cliente",
         "hint": "Secreto de API de la integración personalizada con acceso de lectura a Employees"
+      },
+      "HIBOB_SERVICE_USER_ID": {
+        "label": "ID de usuario de servicio",
+        "hint": "En HiBob, en Settings > Integrations > Service users"
+      },
+      "HIBOB_TOKEN_FILE": {
+        "label": "Token de usuario de servicio",
+        "hint": "HiBob lo muestra una vez, al crear el usuario de servicio"
       },
       "POSTHOG_URL": {
         "label": "Dirección de PostHog",

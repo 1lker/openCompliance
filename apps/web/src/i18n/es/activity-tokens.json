@@ -361,6 +361,8 @@
     "auth0_schedule_configured": "Programación de Auth0 actualizada",
     "personio_collected": "Se ejecutó la comprobación de Personio",
     "personio_schedule_configured": "Programación de Personio actualizada",
+    "hibob_collected": "Se ejecutó la comprobación de HiBob",
+    "hibob_schedule_configured": "Programación de HiBob actualizada",
     "oci_collected": "Se ejecutó la comprobación de OCI",
     "anthropic_collected": "Se ejecutó la comprobación de Anthropic",
     "openai_collected": "Se ejecutó la comprobación de OpenAI",

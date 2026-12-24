@@ -103,6 +103,7 @@ impl FrameOrigins {
                     | "evidence"
                     | "fleet"
                     | "personio"
+                    | "hibob"
                     | "auth0"
                     | "tailscale"
                     | "sentinelone"
