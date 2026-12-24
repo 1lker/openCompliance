@@ -436,6 +436,7 @@
   "item": "elemento",
   "catalogCheckFailed": "No se pudo comprobar si {{name}} figura en el registro. Vuelva a seleccionarlo.",
   "catalogAlreadyLinked": "{{name}} del registro ya está vinculado a {{catalog}}.",
+  "otherCatalogLinkStays": "Alguien vinculó antes este proveedor a otro proveedor del catálogo, y ese vínculo se mantiene. Revise los datos que rellenó su elección y guarde de nuevo.",
   "riskScore": "Riesgo {{level}} ({{likelihood}} × {{impact}})",
   "mitigate": "Mitigar",
   "accept": "Aceptar",

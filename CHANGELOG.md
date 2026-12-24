@@ -404,6 +404,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Assigning a task from a failed test, a finding or a control review: when a colleague gave it to someone else while your
   form was open, their choice is no longer replaced without a word. The form names the owner they chose, keeps yours and
   asks you to save again.
+- Linking a vendor to the catalog: when someone linked it to another catalog vendor while your form was open, the form
+  says so instead of dropping your choice without a word.
+- An answer you just saved in a security questionnaire no longer turns back into the earlier one while the page
+  refreshes, and the control list loads its rows after you sign in again with a form open.
 
 ## 0.3.1 (2026-12-24)
 

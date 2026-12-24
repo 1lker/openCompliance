@@ -436,6 +436,7 @@
   "item": "kayıt",
   "catalogCheckFailed": "{{name}} için tedarikçi listesi kontrol edilemedi. Yeniden seçin.",
   "catalogAlreadyLinked": "Kayıttaki {{name}} zaten {{catalog}} ile bağlı.",
+  "otherCatalogLinkStays": "Başka biri bu tedarikçiyi daha önce katalogdaki başka bir tedarikçiye bağladı ve o bağlantı kalır. Seçiminizin doldurduğu bilgileri kontrol edip yeniden kaydedin.",
   "riskScore": "{{level}} risk ({{likelihood}} × {{impact}})",
   "mitigate": "Azalt",
   "accept": "Kabul et",

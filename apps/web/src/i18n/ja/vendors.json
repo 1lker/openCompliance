@@ -436,6 +436,7 @@
   "item": "項目",
   "catalogCheckFailed": "台帳で{{name}}を確認できませんでした。選び直してください。",
   "catalogAlreadyLinked": "台帳の{{name}}はすでに{{catalog}}に関連付けられています。",
+  "otherCatalogLinkStays": "ほかのメンバーが先にこのベンダーをカタログの別のベンダーに関連付けました。その関連付けは変わりません。選択によって入力された内容を確認してから、もう一度保存してください。",
   "riskScore": "{{level}}リスク（{{likelihood}} × {{impact}}）",
   "mitigate": "低減",
   "accept": "受容",

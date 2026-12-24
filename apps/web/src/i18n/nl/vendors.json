@@ -436,6 +436,7 @@
   "item": "item",
   "catalogCheckFailed": "Kan het register niet controleren op {{name}}. Kies de leverancier opnieuw.",
   "catalogAlreadyLinked": "{{name}} in het register is al gekoppeld aan {{catalog}}.",
+  "otherCatalogLinkStays": "Iemand heeft deze leverancier al aan een andere leverancier uit de catalogus gekoppeld, en die koppeling blijft. Controleer de gegevens die je keuze heeft ingevuld en sla opnieuw op.",
   "riskScore": "Risico {{level}} ({{likelihood}} × {{impact}})",
   "mitigate": "Beperken",
   "accept": "Accepteren",

@@ -436,6 +436,7 @@
   "item": "item",
   "catalogCheckFailed": "The register could not be checked for {{name}}. Pick it again.",
   "catalogAlreadyLinked": "{{name}} on the register is already linked to {{catalog}}.",
+  "otherCatalogLinkStays": "Someone linked this vendor to another catalog vendor first, and that link stays. Check the details your choice filled in, then save again.",
   "riskScore": "{{level}} risk ({{likelihood}} × {{impact}})",
   "mitigate": "Mitigate",
   "accept": "Accept",

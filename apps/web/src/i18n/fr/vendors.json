@@ -436,6 +436,7 @@
   "item": "élément",
   "catalogCheckFailed": "Impossible de vérifier la présence de {{name}} dans le registre. Sélectionnez-le à nouveau.",
   "catalogAlreadyLinked": "{{name}} du registre est déjà associé à {{catalog}}.",
+  "otherCatalogLinkStays": "Quelqu’un a déjà lié ce fournisseur à un autre fournisseur du catalogue, et ce lien est conservé. Vérifiez les informations remplies par votre choix, puis enregistrez à nouveau.",
   "riskScore": "Risque {{level}} ({{likelihood}} × {{impact}})",
   "mitigate": "Réduire",
   "accept": "Accepter",
