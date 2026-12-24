@@ -23,9 +23,10 @@ function fieldStatus(message: string | undefined) {
 /** Several people to invite at once, all with the same role and permissions. */
 export type BulkInvitation = { people: InvitedPerson[]; role: MemberRole; presets: readonly MemberPreset[] };
 
-export default function AddMemberDialog({ isOpen = true, method, busy, error, progress, onSubmit, onSubmitMany, onClose }: {
+export default function AddMemberDialog({ isOpen = true, method, givable, busy, error, progress, onSubmit, onSubmitMany, onClose }: {
   isOpen?: boolean;
   method: SignInMethod;
+  givable: readonly MemberPreset[];
   busy: boolean;
   error: string;
   /** While several people are being added: how many are done, of how many. */
@@ -35,9 +36,13 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
   onClose: () => void;
 }) {
   const { t } = useTranslation("workspace-admin");
+  const blankDraft = useMemo<AddMemberDraft>(() => (
+    { ...emptyDraft, presets: emptyDraft.presets.filter((preset) => givable.includes(preset)) }
+  ), [givable]);
   const roleOptions = Object.entries(memberRoles)
+    .filter(([value]) => value !== "operator" || givable.length > 0)
     .map(([value, label]) => ({ value, label, description: t(`members.description.${value}`) }));
-  const [draft, setDraft] = useState<AddMemberDraft>(emptyDraft);
+  const [draft, setDraft] = useState<AddMemberDraft>(blankDraft);
   const [invalidFields, setInvalidFields] = useState<string[]>([]);
   const validation = validateDraft(draft, method, (key) =>
     t(`members.validation.${key}`, { limit: formatInlineCount(TITLE_MAX) }));
@@ -54,7 +59,7 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
   }, [focusInvalid]);
   useEffect(() => {
     if (!isOpen) return;
-    setDraft(emptyDraft);
+    setDraft(blankDraft);
     setInvalidFields([]);
     setMode("one");
     setListText("");
@@ -115,19 +120,19 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
 
   const isDirty = listText.trim() !== "" || (Object.keys(emptyDraft) as (keyof AddMemberDraft)[]).some((field) =>
     field === "presets"
-      ? draft.presets.length !== emptyDraft.presets.length
-        || draft.presets.some((preset, index) => preset !== emptyDraft.presets[index])
+      ? draft.presets.length !== blankDraft.presets.length
+        || draft.presets.some((preset, index) => preset !== blankDraft.presets[index])
       : draft[field] !== emptyDraft[field],
   );
   return (
     <FormDrawer
-      cancelLabel={t("cancel")} isOpen={isOpen} title={mode === "many" ? t("members.addMany") : t("members.add")} size={draft.role === "operator" ? "wide" : "default"}
+      cancelLabel={t("cancel")} isOpen={isOpen} title={mode === "many" ? t("members.addMany") : t("members.add")} size="wide"
       onClose={onClose} onSubmit={submit}
       submitLabel={mode === "many" && progress
         ? t("members.progress", { current: formatInlineCount(progress.done + 1), total: formatInlineCount(progress.total) })
         : mode === "many" && list.people.length > 0
           ? t("members.addCount", { count: list.people.length, value: formatInlineCount(list.people.length) })
-          : t("members.add")}
+          : t(mode === "many" ? "members.addMany" : "members.add")}
       isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
       <FormSection title={t("members.invitation")}
         description={mode === "many"
@@ -185,7 +190,7 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
       <Selector label={t("members.role")} options={roleOptions} value={draft.role} onChange={update("role")} isRequired
         isDisabled={busy} status={fieldStatus(fieldError("role"))} />
       {draft.role === "operator" && (
-        <PresetChoices value={draft.presets} error={fieldError("presets")} busy={busy} onChange={choosePresets} />
+        <PresetChoices value={draft.presets} givable={givable} error={fieldError("presets")} busy={busy} onChange={choosePresets} />
       )}
       </FormSection>
     </FormDrawer>

@@ -202,6 +202,7 @@ export function useCheckRemediation({
           || scheduleResult.status === "scope_mismatch"
         ) {
           queryClient.removeQueries({ queryKey: remediationKeyRef.current, exact: true });
+          setState({ kind: "error", timedOut: false });
           onAccessChange();
           return;
         }

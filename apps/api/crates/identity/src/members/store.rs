@@ -834,30 +834,98 @@ pub async fn change_email(
     Ok(EmailChange::Replaced)
 }
 
-/// Refuses an administrator by custom role who would change how somebody with permissions they
-/// lack signs in. The Administrator preset may change anyone: it also gives out every role.
-async fn keep_to_own_rights(
+/// Those of `members` who may do more than `actor`, who therefore may not manage them. Nobody is
+/// compared with themselves.
+pub async fn beyond_rights(
+    connection: &mut PgConnection,
+    workspace: &str,
+    members: &[&str],
+    actor: &Member,
+) -> Result<Vec<String>, sqlx::Error> {
+    let held: Vec<Member> = sqlx::query_as(
+        "SELECT * FROM effective_workspace_members WHERE workspace_id = $1 AND member_id = ANY($2)",
+    )
+    .bind(workspace)
+    .bind(members)
+    .fetch_all(connection)
+    .await?;
+    Ok(held
+        .into_iter()
+        .filter(|held| held.member_id != actor.member_id && !actor.may_manage(held))
+        .map(|held| held.member_id)
+        .collect())
+}
+
+/// Refuses an administrator by custom role who would manage somebody with permissions they lack.
+/// The Administrator preset may manage anyone: it also gives out every role.
+pub async fn keep_to_own_rights(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
     actor: &Member,
 ) -> Result<(), MemberError> {
-    if actor.member_id == member || actor.presets.contains(&Preset::Administrator) {
-        return Ok(());
-    }
-    let changed: Member = sqlx::query_as(
-        "SELECT * FROM effective_workspace_members WHERE workspace_id = $1 AND member_id = $2",
-    )
-    .bind(workspace)
-    .bind(member)
-    .fetch_one(connection)
-    .await?;
-    let held = changed.capabilities();
-    if held.is_empty() || actor.may_delegate(&held) {
+    if beyond_rights(connection, workspace, &[member], actor)
+        .await?
+        .is_empty()
+    {
         Ok(())
     } else {
         Err(MemberError::HasMoreRights)
     }
+}
+
+/// Refuses an `actor` who just gave `member`, themselves included, more than they held when they
+/// asked. It reads the stored role, so presets the database filled in count too. The refusal
+/// rolls the caller's transaction back.
+pub async fn gave_own_rights(
+    connection: &mut PgConnection,
+    member: &str,
+    actor: &Member,
+) -> Result<(), MemberError> {
+    let given: Member = sqlx::query_as(
+        "SELECT * FROM effective_workspace_members WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(&actor.workspace_id)
+    .bind(member)
+    .fetch_one(connection)
+    .await?;
+    if actor.may_manage(&given) {
+        Ok(())
+    } else {
+        Err(MemberError::GivesMoreRights)
+    }
+}
+
+/// [`change_role`] by an administrator, within their own rights.
+pub async fn change_role_as(
+    connection: &mut PgConnection,
+    actor: &Member,
+    member: &str,
+    role: Role,
+    presets: &[Preset],
+) -> Result<(), MemberError> {
+    let workspace = &actor.workspace_id;
+    keep_to_own_rights(connection, workspace, member, actor).await?;
+    change_role(
+        connection,
+        workspace,
+        member,
+        role,
+        presets,
+        &actor.member_id,
+    )
+    .await?;
+    gave_own_rights(connection, member, actor).await
+}
+
+/// [`deactivate`] by an administrator, within their own rights.
+pub async fn deactivate_as(
+    connection: &mut PgConnection,
+    actor: &Member,
+    member: &str,
+) -> Result<(), MemberError> {
+    keep_to_own_rights(connection, &actor.workspace_id, member, actor).await?;
+    deactivate(connection, &actor.workspace_id, member, &actor.member_id).await
 }
 
 /// Ends a member's access: sessions, pending codes, linked identities and every grant end
@@ -890,7 +958,7 @@ pub enum Reopened {
 
 /// Opens again a membership that was closed by mistake, with the role it had. The sign-in methods
 /// ended with it, so the member signs in again with a new invitation. Refuses an actor who may not
-/// give the custom role it had. Call after `lock_workspace` in the same
+/// give the role it had. Call after `lock_workspace` in the same
 /// transaction.
 pub async fn reopen(
     connection: &mut PgConnection,
@@ -954,6 +1022,7 @@ pub async fn reopen(
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
+    gave_own_rights(connection, member, actor).await?;
     sqlx::query(
         "UPDATE workspace_member_profiles
          SET deactivated_by_member_id = NULL, deactivated_at = NULL, retention_due_at = NULL

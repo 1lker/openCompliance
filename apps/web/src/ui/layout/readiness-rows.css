@@ -138,6 +138,8 @@
   .oc-readiness-row-evidence:empty { display: none; }
   .oc-readiness-unit { text-align: start; }
   .oc-readiness-row-evidence > :last-child { white-space: nowrap; }
+  /* The bar and the evidence line start at the card's edge here, so the category's name does too. */
+  .oc-readiness-row[data-nested] .oc-readiness-row-name { padding-inline-start: 0; }
   .oc-readiness-add { padding-inline-start: 0; margin-block-start: var(--spacing-2); }
   .oc-readiness-row[data-nested] { margin-block-start: var(--spacing-2); }
 }
@@ -265,7 +267,9 @@
   gap: var(--spacing-1-5);
 }
 
+/* The rows keep room beside their words for the row's fill, so the words stand on the panel's edge. */
 .oc-peek-band:has(.oc-mapped-control-facts) > div {
+  margin-inline: calc(-1 * var(--spacing-3));
   padding-inline: 0;
 }
 
@@ -275,7 +279,6 @@
 
 .oc-requirement-summary {
   margin: 0;
-  padding-inline: var(--spacing-3);
   line-height: 1.375rem;
   overflow-wrap: anywhere;
   white-space: pre-line;

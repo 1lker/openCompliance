@@ -48,6 +48,7 @@ import {
   eventKindLabel,
   isSystemActor,
   namedTargets,
+  removedEvidenceText,
   responsibilitySummary,
   systemActorLabel,
 } from "./eventLabels";
@@ -506,7 +507,7 @@ export default function WorkspaceActivity({
         const action = actionLabel(event);
         // On phones the peek carries the record links so the action keeps the available width.
         const records = narrow ? [] : namedTargets(event);
-        const changed = narrow ? undefined : responsibilitySummary(event) ?? changedValue(event)?.value;
+        const changed = narrow ? undefined : responsibilitySummary(event) ?? removedEvidenceText(event) ?? changedValue(event)?.value;
         return (
           <ActivityLine
             actor={isSystemActor(actor)
@@ -520,8 +521,9 @@ export default function WorkspaceActivity({
               href={activityHref({ ...parsed, peekId: event.id })}
               type="supporting"
               color="secondary"
-              maxLines={1}
-              tooltip={action}
+              // A phone has no pointer to read a cut line with, so the action wraps there.
+              maxLines={narrow ? undefined : 1}
+              tooltip={narrow ? undefined : action}
               aria-current={parsed.peekId === event.id ? "true" : undefined}
               onClick={(ev) => {
                 if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;

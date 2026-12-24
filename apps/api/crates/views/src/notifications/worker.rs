@@ -9,11 +9,13 @@ use super::{
     destinations::{self, DestinationTestHooks, NotificationSeal},
     fanout, inbox,
     message::Message,
-    still_open,
+    notice_mail, still_open,
     store::{self, Claimed, EMAIL, NewDelivery, SLACK, TEAMS, WEBHOOK},
     transport::{self, AttemptOutcome, DestinationSend, Failure},
     unsubscribe,
 };
+use open_compliance_core::{account_mail, outbound_mail::UNTRANSLATED};
+
 use crate::{
     AppState,
     access::Member,
@@ -163,7 +165,7 @@ async fn deliver_policy_links(state: &AppState, config: &Config) -> Result<(), s
             address,
             super::message::policy_links_email(language, &deliveries),
         ) {
-            if transport::send_email(smtp, &address, subject, body, None, None)
+            if transport::send_email(smtp, &address, language, subject, body, None, None)
                 .await
                 .result
                 .is_ok()
@@ -337,8 +339,7 @@ async fn queue_by_email(
                     member,
                     category.as_str(),
                     key,
-                    &message.digest_line(),
-                    &message.link_path(),
+                    message,
                 )
                 .await?;
                 return Ok(if added {
@@ -707,6 +708,7 @@ async fn attempt(
     };
     // A member deactivated after the message was queued receives nothing, on any channel, and one
     // who may no longer open its record is not told its title.
+    let mut language = UNTRANSLATED;
     let contact = match claimed.recipient_member_id.as_deref() {
         Some(member) => {
             let Ok(mut connection) = pool.acquire().await else {
@@ -727,6 +729,11 @@ async fn attempt(
                 match still_open::digest_now(&mut connection, &reader, message, Utc::now()).await {
                     Ok(Some(message)) => message,
                     Ok(None) => return AttemptOutcome::err(Failure::NoAccess, None),
+                    Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
+                };
+            language =
+                match store::mail_language(&mut connection, &claimed.workspace_id, member).await {
+                    Ok(chosen) => account_mail::language(chosen.as_deref().unwrap_or(UNTRANSLATED)),
                     Err(_) => return AttemptOutcome::err(Failure::Unreachable, None),
                 };
             match store::contact(&mut connection, &claimed.workspace_id, member).await {
@@ -824,7 +831,8 @@ async fn attempt(
             let Some(address) = contact else {
                 return AttemptOutcome::err(Failure::NoContactAddress, None);
             };
-            let (subject, mut body) = message.email(&config.public_origin);
+            let (subject, mut body) = message.email(&config.public_origin, language);
+            let words = notice_mail::words(language);
             let links = match (claimed.recipient_member_id.as_deref(), message.category()) {
                 (Some(member), Some(category)) => {
                     let Ok(mut connection) = pool.acquire().await else {
@@ -848,12 +856,12 @@ async fn attempt(
             };
             if claimed.recipient_member_id.is_some() && message.category().is_some() {
                 body.push_str(&format!(
-                    "\nChoose which emails you get: {}/settings/notifications\n",
-                    config.public_origin
+                    "\n{} {}/settings/notifications\n",
+                    words.choose, config.public_origin
                 ));
             }
             if let Some(links) = &links {
-                body.push_str(&format!("Turn off these emails: {}\n", links.page));
+                body.push_str(&format!("{} {}\n", words.turn_off, links.page));
             }
             // A logo that cannot be read never holds a message back: it goes out as plain text.
             let stored = match pool.acquire().await {
@@ -874,6 +882,7 @@ async fn attempt(
             transport::send_email(
                 smtp,
                 &address,
+                language,
                 subject,
                 body,
                 links.as_ref().map(|links| links.one_click.as_str()),

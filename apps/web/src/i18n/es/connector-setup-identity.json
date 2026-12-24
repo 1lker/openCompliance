@@ -29,7 +29,7 @@
   },
   "entra": {
     "register": "En el centro de administración de Microsoft Entra, abra Entra ID > App registrations > New registration. Ponga un nombre a la aplicación, seleccione Single tenant only para su inquilino y elija Register. Copie Application (client) ID y Directory (tenant) ID desde Overview.",
-    "permissions": "Elija API permissions > Add a permission > Microsoft Graph > Application permissions. Seleccione estos para la MFA de administradores. Para otras comprobaciones, añada solo los permisos que la guía indica para ellas. Elija Add permissions.",
+    "permissions": "Elija API permissions > Add a permission > Microsoft Graph > Application permissions. Seleccione estos para la MFA de administradores. Para otras comprobaciones, añada solo los permisos que la guía indica para ellas. Elija Add permissions. Application.Read.All es opcional: solo sirve para sugerir proveedores a partir de sus aplicaciones de Entra.",
     "connect": "Elija {{button}}. Introduzca los ID de inquilino y de cliente, y el valor del secreto o el certificado PEM con su clave privada RSA. Guarde, ejecute la comprobación y confirme o excluya a cada administrador."
   },
   "intune": {
@@ -45,7 +45,7 @@
   "okta": {
     "app": "Como Super Admin, abra Applications and Resources > Applications > Create App Integration en la Okta Admin Console. Fuera del Integrator Free Plan, elija Classic experience. Seleccione API Services, elija Next, ponga un nombre a la aplicación y elija Save. Copie el Client ID desde General.",
     "key": "En General, en Client Credentials, elija Edit > Public key/Private key. Mantenga Save keys in Okta. Elija Add key > Generate new key > PEM. Copie la clave privada en ese momento. Okta solo la muestra una vez. Elija Done, después Save, y confirme. Desactive el requisito DPoP si está seleccionado.",
-    "scopes": "En Okta API Scopes, conceda estos cuatro. Añada okta.logStreams.read para la comprobación de envío de registros.",
+    "scopes": "En Okta API Scopes, conceda estos cuatro. Añada okta.logStreams.read para la comprobación de envío de registros. okta.apps.read es opcional: solo sirve para sugerir proveedores a partir de sus aplicaciones de Okta.",
     "roles": "En Admin Roles > Edit assignments, asigne Read-only Administrator y un rol personalizado con View roles, resources, and admin assignments. Elija Save Changes.",
     "connect": "Elija {{button}}, escriba su dirección de Okta sin -admin, el ID de cliente y la clave PEM, y guarde. Después ejecútelo y confirme o excluya a cada administrador."
   },

@@ -146,7 +146,7 @@ const SUMMARY_SELECT: &str = concat!("SELECT policy.id::text AS id,head.title,he
     person_sql!("policy.workspace_id", "policy.created_by_member_id"), " AS created_by,
     policy.review_interval_months,
     CASE WHEN policy.template_id IS NULL THEN NULL
-         ELSE json_build_object('id',policy.template_id,'version',policy.template_version) END AS template,
+         ELSE json_build_object('id',policy.template_id,'version',policy.template_version,'language',policy.template_language) END AS template,
     schedule.in_force_revision,schedule.effective_from,schedule.next_review_on,
     COALESCE(schedule.review_due,false) AS review_due,policy.retired_at
     FROM program_policies policy
@@ -188,6 +188,14 @@ pub struct TemplateStart {
     id: String,
     #[schema(minimum = 1)]
     version: i32,
+    /// The language of the template text the draft was started from; English when left out.
+    #[serde(default = "base_language")]
+    #[schema(required = false)]
+    language: String,
+}
+
+fn base_language() -> String {
+    policy_templates::BASE_LANGUAGE.to_owned()
 }
 
 /// The starter template a policy was started from, and the version this release ships of it.
@@ -197,12 +205,15 @@ pub struct PolicyTemplateOrigin {
     id: String,
     /// The template version the policy was started from.
     version: i32,
-    /// The template's title in this release; null when this release no longer ships the template.
+    /// The language of the template text the policy was started from.
+    language: String,
+    /// The template's title in that language in this release; null when this release no longer
+    /// ships the template in that language.
     #[serde(default)]
     #[schema(required = true)]
     title: Option<String>,
-    /// The version this release ships; null when this release no longer ships the template. Higher
-    /// than `version` when a newer template text is available to compare.
+    /// The version this release ships; null when `title` is. Higher than `version` when a newer
+    /// template text is available to compare.
     #[serde(default)]
     #[schema(required = true)]
     latest_version: Option<i32>,
@@ -211,8 +222,13 @@ pub struct PolicyTemplateOrigin {
 impl PolicyTemplateOrigin {
     fn annotate(&mut self) -> Result<(), AppError> {
         let shipped = policy_templates::find(&self.id)?;
-        self.title = shipped.map(|template| template.title.clone());
-        self.latest_version = shipped.and_then(|template| i32::try_from(template.version).ok());
+        let text = shipped.and_then(|template| template.text(&self.language));
+        self.latest_version = text
+            .is_some()
+            .then_some(shipped)
+            .flatten()
+            .and_then(|template| i32::try_from(template.version).ok());
+        self.title = text.map(|text| text.title.to_owned());
         Ok(())
     }
 }
@@ -239,8 +255,13 @@ pub struct RevisePolicy {
     /// When true, updates the current unpublished draft revision in place without bumping the revision number.
     #[serde(default)]
     in_place: bool,
-    /// The draft text the editor started from. An in-place save keeps the revision number, so only this text
-    /// shows that someone else saved the draft in between; the save is then refused with `revision_changed`.
+    /// The revision's `draftEdits` as the editor read it. An in-place save keeps the revision number, so this shows
+    /// that someone saved the draft in between: the save is then refused with `revision_changed`. Required for an
+    /// in-place save once the draft was saved in place, unless `startedFrom` names the text that was read.
+    #[serde(default)]
+    expected_draft_edits: Option<i32>,
+    /// The title and text the editor started from, for clients that do not send `expectedDraftEdits`. A change to only
+    /// the change class or its reason in between goes unnoticed.
     #[serde(default)]
     started_from: Option<StartedFrom>,
 }
@@ -818,7 +839,9 @@ pub async fn create(
     }
     if let Some(start) = &input.template {
         let shipped = policy_templates::find(&start.id)?.ok_or_else(invalid)?;
-        if i32::try_from(shipped.version).ok() != Some(start.version) {
+        if i32::try_from(shipped.version).ok() != Some(start.version)
+            || shipped.text(&start.language).is_none()
+        {
             return Err(invalid());
         }
         owner = responsibilities::defaults::policy_owner(&mut tx, &member.workspace_id, shipped)
@@ -862,8 +885,8 @@ async fn create_draft(
     owner: Option<&str>,
 ) -> Result<(StatusCode, PolicyRevision), AppError> {
     let created = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id,template_id,template_version)
-         VALUES ($1,$2,$3,$6,$4,$5) ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
+        "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id,template_id,template_version,template_language)
+         VALUES ($1,$2,$3,$6,$4,$5,$7) ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -871,6 +894,7 @@ async fn create_draft(
     .bind(template.map(|start| start.id.as_str()))
     .bind(template.map(|start| start.version))
     .bind(owner.unwrap_or(&member.member_id))
+    .bind(template.map(|start| start.language.as_str()))
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_input)?;
@@ -883,21 +907,30 @@ async fn create_draft(
         // Lock the policy row first in its own statement, then read `creation_digest` and
         // revision 1 together from a single post-lock snapshot after any concurrent in-place
         // edit commits (see `access::session_holder`).
-        let (id, saved_template_id, saved_template_version): (i64, Option<String>, Option<i32>) =
-            sqlx::query_as(
-                "SELECT id,template_id,template_version FROM program_policies
+        let (id, template_id, template_version, template_language): (
+            i64,
+            Option<String>,
+            Option<i32>,
+            Option<String>,
+        ) = sqlx::query_as(
+            "SELECT id,template_id,template_version,template_language FROM program_policies
              WHERE workspace_id=$1 AND created_by_member_id=$2 AND request_id=$3
              FOR SHARE",
-            )
-            .bind(&member.workspace_id)
-            .bind(&member.member_id)
-            .bind(request_id)
-            .fetch_one(&mut *connection)
-            .await
-            .map_err(errors::database_unavailable)?;
-        let saved_template = saved_template_id
-            .zip(saved_template_version)
-            .map(|(id, version)| TemplateStart { id, version });
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(request_id)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        let saved_template = template_id
+            .zip(template_version)
+            .zip(template_language)
+            .map(|((id, version), language)| TemplateStart {
+                id,
+                version,
+                language,
+            });
         if saved_template.as_ref() != template {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
@@ -1008,12 +1041,15 @@ pub async fn revise(
             if current.state != PolicyLifecycleState::Draft {
                 return Err(errors::conflict(ErrorCode::RevisionNotDraft));
             }
-            if input
-                .started_from
-                .as_ref()
-                .is_some_and(|text| text.title != current.title || text.content != current.content)
-            {
-                return Err(errors::conflict(ErrorCode::RevisionChanged));
+            require_read_edits(input.expected_draft_edits, &current)?;
+            match &input.started_from {
+                Some(read) if read.title != current.title || read.content != current.content => {
+                    return Err(errors::conflict(ErrorCode::RevisionChanged));
+                }
+                None if input.expected_draft_edits.is_none() && current.draft_edits > 0 => {
+                    return Err(errors::invalid_code(ErrorCode::ExpectedDraftEditsRequired));
+                }
+                _ => {}
             }
             if current.revision == 1 && optional_change.is_some() {
                 return Err(invalid());
@@ -1106,6 +1142,10 @@ pub async fn revise(
         (StatusCode::OK, saved)
     } else {
         require_current(&mut tx, &member, id, input.expected_revision).await?;
+        if input.expected_draft_edits.is_some() {
+            let current = revision(&mut tx, &member, id, input.expected_revision).await?;
+            require_read_edits(input.expected_draft_edits, &current)?;
+        }
         let has_published: bool = sqlx::query_scalar(
             "SELECT EXISTS (
                  SELECT 1 FROM program_policy_publications
@@ -1152,6 +1192,14 @@ pub async fn revise(
             revision,
         }),
     ))
+}
+
+/// Refuses a save based on a draft that was saved in place since it was read.
+fn require_read_edits(read: Option<i32>, current: &PolicyRevision) -> Result<(), AppError> {
+    if read.is_some_and(|edits| edits != current.draft_edits) {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
+    Ok(())
 }
 
 fn normalize(title: &str, content: &str) -> Result<(String, String), AppError> {

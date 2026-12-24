@@ -56,7 +56,7 @@ export default function ProwlerEvidenceForm({
       onSubmit={handleSubmit}
       submitLabel={t("attachProwlerReport")}
       isSubmitting={submitting}
-      isSubmitDisabled={readingFile || Boolean(fileError)}
+      isSubmitDisabled={readingFile}
       isDirty={Boolean(file) || coverage !== "unknown"}
       error={submitError || undefined}
     >

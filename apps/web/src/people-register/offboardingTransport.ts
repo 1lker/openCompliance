@@ -98,7 +98,7 @@ function isConfirmation(value: unknown, optional: boolean): boolean {
     && isRecord(value.confirmedBy) && typeof value.confirmedBy.id === "string"
     && isPersonOf(value.confirmedBy, value.confirmedBy.id) && isTimestamp(value.confirmedAt)
     && Array.isArray(value.documents)
-    && value.documents.every((document) => isRecord(document) && isId(document.id) && isNonBlankString(document.title));
+    && value.documents.every((document) => isRecord(document) && isId(document.id) && (document.title === undefined || isNonBlankString(document.title)));
 }
 
 function isSample(value: unknown): boolean {

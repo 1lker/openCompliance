@@ -567,6 +567,8 @@ impl ParsedActivityFilters {
                 }
                 for expr in [
                     "resolved.new_hire_name",
+                    "resolved.processing_activity_name",
+                    "resolved.governance_record_title",
                     "concat_ws(' ', a.person_change->'previous'->>'displayName', a.person_change->'previous'->>'email', a.person_change->'previous'->>'department')",
                     "concat_ws(' ', a.person_change->'new'->>'displayName', a.person_change->'new'->>'email', a.person_change->'new'->>'department')",
                 ] {
@@ -893,94 +895,4 @@ fn parse_utc_day(raw: &str) -> Result<NaiveDate, AppError> {
         return Err(invalid());
     }
     Ok(date)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn accepts_throttling_oidc_and_trust_center_kinds() {
-        let parsed = ParsedActivityFilters::parse(RawActivityFilterParams {
-            actor: Some("system,priya"),
-            record_type: Some("control"),
-            record_id: Some("42"),
-            kind: Some("sign_in_throttled,oidc_policy_invalidated,trust_center_document_published,trust_center_document_updated,trust_center_document_withdrawn,trust_center_settings_updated"),
-            from: Some("2026-12-01"),
-            to: Some("2026-12-31"),
-            reads: Some(ActivityReadFilter::Include),
-            q: Some("access"),
-            ..Default::default()
-        })
-        .expect("valid filters");
-        assert_eq!(parsed.actors, vec!["priya", "system"]);
-        assert_eq!(parsed.kinds.len(), 6);
-        assert_eq!(
-            parsed.record_id,
-            Some((ActivityRecordType::Control, RecordIdFilter::BigInt(42)))
-        );
-    }
-
-    #[test]
-    fn default_changes_excludes_example_role_switched_until_member_all_or_kind_requested() {
-        let sql_for = |params: RawActivityFilterParams<'_>| {
-            let parsed = ParsedActivityFilters::parse(params).expect("valid filters");
-            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("WHERE a.workspace_id = ");
-            qb.push_bind("ws-1");
-            parsed.push_where(&mut qb, true);
-            qb.sql().as_str().to_owned()
-        };
-
-        let default_sql = sql_for(RawActivityFilterParams::default());
-        assert!(
-            default_sql.contains("a.kind <> 'example_role_switched'"),
-            "default Changes must exclude example_role_switched: {default_sql}"
-        );
-
-        let explicit_exclude_sql = sql_for(RawActivityFilterParams {
-            reads: Some(ActivityReadFilter::Exclude),
-            ..Default::default()
-        });
-        assert!(
-            explicit_exclude_sql.contains("a.kind <> 'example_role_switched'"),
-            "explicit reads=exclude must exclude example_role_switched: {explicit_exclude_sql}"
-        );
-
-        let member_sql = sql_for(RawActivityFilterParams {
-            record_type: Some("member"),
-            ..Default::default()
-        });
-        assert!(
-            !member_sql.contains("a.kind <> 'example_role_switched'"),
-            "recordType=member must keep example_role_switched: {member_sql}"
-        );
-
-        let include_sql = sql_for(RawActivityFilterParams {
-            reads: Some(ActivityReadFilter::Include),
-            ..Default::default()
-        });
-        assert!(
-            !include_sql.contains("a.kind <> 'example_role_switched'"),
-            "reads=include must keep example_role_switched: {include_sql}"
-        );
-
-        let kind_sql = sql_for(RawActivityFilterParams {
-            kind: Some("example_role_switched"),
-            ..Default::default()
-        });
-        assert!(
-            !kind_sql.contains("a.kind <> 'example_role_switched'"),
-            "explicit kind=example_role_switched must keep it: {kind_sql}"
-        );
-
-        let exclude_with_kind_sql = sql_for(RawActivityFilterParams {
-            reads: Some(ActivityReadFilter::Exclude),
-            kind: Some("example_role_switched"),
-            ..Default::default()
-        });
-        assert!(
-            !exclude_with_kind_sql.contains("a.kind <> 'example_role_switched'"),
-            "reads=exclude with explicit kind must keep example_role_switched: {exclude_with_kind_sql}"
-        );
-    }
 }

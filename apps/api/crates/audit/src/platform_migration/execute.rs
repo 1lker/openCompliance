@@ -950,7 +950,7 @@ async fn persist_plan_tx(
                ON (v.workspace_id, v.document_id, v.version)
                 = (p.workspace_id, p.document_id, p.document_version)
              WHERE p.workspace_id = $1 AND p.control_id = $2 AND p.document_id = $3
-               AND p.content_digest = $4 AND p.evidence_on = $5
+               AND p.content_digest = $4 AND p.evidence_on = $5 AND p.removed_at IS NULL
                AND v.tombstoned_at IS NULL
              ORDER BY p.id ASC LIMIT 1",
         )

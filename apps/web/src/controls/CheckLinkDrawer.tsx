@@ -125,7 +125,7 @@ export function CheckLinkDrawer({
                 return (
                   <ListItem
                     key={check.id}
-                    label={testTitle(check.title)}
+                    label={<Text dir="auto">{testTitle(check.title)}</Text>}
                     onClick={alreadyLinked ? undefined : () => {
                       // A search still waiting to run would end the check's own read.
                       searchBox.reset(search);

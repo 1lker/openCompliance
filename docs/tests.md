@@ -31,7 +31,7 @@ The owner of a test answers for its failures. Unless someone chooses another own
 
 - **Fix it at the source**, then run the connector again. The test passes only when a new run shows the fix.
 - **Open ticket** sends the failure to Linear or Jira after you have read the text ([Open a ticket from a failed test](task-sync.md#open-a-ticket-from-a-failed-test)).
-- **Propose exception** accepts a failure for a limited time. Give a reason, an owner and an expiry date at most 12 months away. You can link the risk you accept and the control that compensates for it. An approver decides. When nobody else can approve, the approval is recorded and marked as made without an independent approver. The result stays **Failed** and shows the exception beside it, and the exception ends on its expiry date.
+- **Propose exception** accepts a failure for a limited time. Give a reason, an owner and an expiry date at most 12 months away. You can link the risk you accept and the control that compensates for it. An approver decides. When nobody else can approve, the approval is recorded and marked as made without an independent approver. The result stays **Failed** and shows the exception beside it, also in the Tests list, with the date it ends. While it covers the failure, no second exception is offered. It ends on its expiry date, or earlier when the test passes again: then it moves to **Closed** under **Evidence**, **Exceptions**, and covers no later failure.
 
 ## Add a test of your own
 

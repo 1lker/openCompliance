@@ -45,6 +45,7 @@ export default function OneTimeCodeDialog({ access, member, code, onClose }: {
       onClose={() => undefined}
       footer={<Button label={t("members.done")} variant={stored || email.isSuccess ? "primary" : "secondary"}
         isDisabled={!stored && !email.isSuccess} onClick={onClose} />}
+      confirmation={<CheckboxInput label={t("members.bulk.copied", { count: 1 })} value={stored} onChange={setStored} />}
     >
       <Banner
         status="warning"
@@ -78,7 +79,6 @@ export default function OneTimeCodeDialog({ access, member, code, onClose }: {
             </TightStack>
           )
       )}
-      <CheckboxInput label={t("members.bulk.copied", { count: 1 })} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }

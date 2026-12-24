@@ -119,6 +119,7 @@
     "number": "Revisione {{revision}}",
     "earlier": "Stai leggendo la revisione {{revision}}, una versione precedente",
     "openCurrent": "Apri quella attuale",
+    "approvedMeanwhile": "Nel frattempo un collega ha approvato questo documento. Non è stato ancora salvato nulla e quanto inserito è ancora qui.",
     "newDraft": "Salvando si crea una nuova bozza",
     "newDraftHint": "La revisione {{revision}} approvata resta nella cronologia. La nuova bozza richiede una propria approvazione."
   },
@@ -153,7 +154,6 @@
     "sectionTooLong": "Usa al massimo {{limit}} caratteri."
   },
   "refusal": {
-    "changed": "Nel frattempo qualcuno ha modificato il documento. Copia il testo, chiudi il modulo e ricarica la pagina.",
     "invalid": "I dati non sono stati accettati. Controlla le date e il testo, poi riprova.",
     "incomplete": "Il documento ha ancora lacune. Colmale prima di approvarlo.",
     "recordsChanged": "I tuoi dati sono cambiati dopo la stesura. Chiudi e ricarica la pagina per confrontarli.",

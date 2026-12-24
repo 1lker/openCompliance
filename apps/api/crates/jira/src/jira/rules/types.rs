@@ -35,8 +35,8 @@ use crate::{
 pub enum SourceError {
     /// HTTP 401: invalid, expired, or revoked token. Never classified as `MissingPermission`.
     Authentication,
-    /// HTTP 403: token lacks a required read scope (`read:jira-work`, `read:servicedesk-request`,
-    /// or `read:jira-user`).
+    /// HTTP 403: token lacks a required read scope (`read:jira-work` or
+    /// `read:servicedesk-request`).
     ScopeDenied,
     /// HTTP 429 persisted beyond the retry budget or run deadline.
     RateLimited,
@@ -642,6 +642,10 @@ pub struct Inputs {
     pub listing_error: Option<SourceError>,
     /// Atlassian scopes explicitly refused with HTTP 403 during this run.
     pub missing_scopes: Vec<String>,
+    /// Configured project keys Jira does not list for this account. Jira leaves their issues out
+    /// of a search without an error, so the listing cannot be complete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unseen_projects: Vec<String>,
     pub tickets: Vec<ObservedTicket>,
 }
 
@@ -1020,6 +1024,7 @@ pub fn run_health_all(
 
     let mut errors = Vec::new();
     let mut missing_scopes = false;
+    let mut unseen_projects = false;
     let mut has_not_service_desk = false;
     let mut has_missing_project_type = false;
     let mut any_queried = false;
@@ -1029,6 +1034,7 @@ pub fn run_health_all(
         if !inputs.missing_scopes.is_empty() {
             missing_scopes = true;
         }
+        unseen_projects |= !inputs.unseen_projects.is_empty();
         if let Some(error) = inputs.listing_error {
             errors.push(error);
         }
@@ -1059,7 +1065,7 @@ pub fn run_health_all(
             reason: None,
         };
     }
-    if errors.contains(&SourceError::ScopeDenied) || missing_scopes {
+    if errors.contains(&SourceError::ScopeDenied) || missing_scopes || unseen_projects {
         return HealthChange {
             state: HealthState::Degraded,
             reason: Some(CoverageReason::MissingPermission),

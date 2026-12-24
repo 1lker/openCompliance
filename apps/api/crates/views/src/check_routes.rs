@@ -32,6 +32,7 @@ use crate::{
         self, ApiRoutes, OWN_CONTROLS, READ_CHECKS_OR_APPROVE, READ_RETENTION,
         Requirement::{Members, MembersOrPublicDemo},
     },
+    test_catalog,
 };
 
 pub fn routes() -> ApiRoutes {
@@ -75,24 +76,40 @@ pub fn routes() -> ApiRoutes {
         )
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverviewQuery {
+    source_counts: Option<bool>,
+}
+
 #[utoipa::path(
     get,
     path = "/api/overview",
     operation_id = "getWorkspaceOverview",
+    params(
+        ("sourceCounts" = Option<bool>, Query, description = "false leaves out repositoryCount and tenantCount, which read every recorded check. Defaults to true."),
+    ),
     responses(
         (status = 200, description = "Totals for the authorized current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone", body = Overview),
+        (status = 400, description = "sourceCounts is malformed", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Overview could not be read", body = ApiError)
     )
 )]
 pub async fn workspace_overview(
     State(state): State<AppState>,
+    query: Result<Query<OverviewQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<Overview>, AppError> {
     let (mut tx, member) = begin_checks_read(&state, &headers).await?;
-    let mut overview = checks::overview(&mut tx, member.as_ref())
-        .await
-        .map_err(errors::database_unavailable)?;
+    let Query(query) = query.map_err(|_| errors::invalid())?;
+    let mut overview = checks::overview(
+        &mut tx,
+        member.as_ref(),
+        query.source_counts.unwrap_or(true),
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     overview.next_audit_milestone = match member.as_ref() {
         Some(member) => audit_engagement::next_milestone(&mut tx, member)
             .await
@@ -319,12 +336,26 @@ pub async fn check_detail(
         ),
         _ => None,
     };
+    // External reviewers judge a failure and do not repair it.
+    let repairs = member
+        .as_ref()
+        .is_none_or(|member| READ_CHECKS_OR_APPROVE.admits(member));
+    let how_to_fix = if check.is_failed() && out_of_scope.is_none() && repairs {
+        checks::read_rule_version(&mut tx, member.as_ref(), &id)
+            .await
+            .map_err(errors::database_unavailable)?
+            .and_then(|version| test_catalog::rule_of(&version))
+            .map(|entry| entry.how_to_fix)
+    } else {
+        None
+    };
     finish_checks_read(tx, member.as_ref(), Some(&id)).await?;
     Ok(Json(CheckDetail {
         check,
         access: member,
         retention_due_at,
         out_of_scope,
+        how_to_fix,
         blockers,
     }))
 }
@@ -342,6 +373,10 @@ pub struct CheckDetail {
     /// project, email domain or account is no longer read. Its result then counts nowhere.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub out_of_scope: Option<checks::OutOfScope>,
+    /// The test's instructions for a failure, as on the test's page. Present on a failed check that a
+    /// shipped test judged, for members of the workspace and not for external reviewers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub how_to_fix: Option<&'static str>,
     /// Active holders blocking deletion of this check's receipts; present only for members who
     /// may read record retention status.
     #[serde(skip_serializing_if = "Option::is_none")]

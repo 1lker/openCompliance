@@ -8,6 +8,8 @@
     "save": "Websites speichern",
     "saved": "Zugelassene Websites gespeichert",
     "failed": "Die zugelassenen Websites konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "changed": "Jemand anderes hat diese Liste geändert, daher wurde nichts gespeichert. Diese Websites sind jetzt zugelassen. Um alle zu blockieren, leeren Sie die Liste und speichern Sie erneut.",
     "saveFailed": "Die Websites konnten nicht gespeichert werden. Versuchen Sie es erneut.",
     "origins": "Zugelassene HTTPS-Ursprünge",
     "hint": "Geben Sie bis zu 16 Ursprünge ein, einen pro Zeile, etwa https://portal.example.org. Das Entfernen einer Website beendet ihre eingebetteten Sitzungen. Lassen Sie das Feld leer, um alle Websites zu blockieren.",
@@ -35,7 +37,11 @@
     "removeFailed": "Schlüssel konnte nicht entfernt werden. Schließen Sie das Fenster und prüfen Sie die aktuellen Einstellungen.",
     "draftSaved": "Entwurfseinstellungen gespeichert",
     "encryption": "Richten Sie vor dem Speichern eines Schlüssels die Serververschlüsselung ein.",
-    "stale": "Einstellungen geändert. Schließen und öffnen Sie das Fenster erneut, um sie zu laden.",
+    "notSaved": "Die Einstellungen haben sich beim Speichern erneut geändert. Es wurde nichts gespeichert. Speichern Sie noch einmal.",
+    "keyPresent": "Ein Schlüssel ist gespeichert",
+    "keyAbsent": "Kein Schlüssel gespeichert",
+    "keyCleared": "Noch wurde nichts gespeichert. Die neueren Werte unten stehen jetzt im Formular. Weil sich die Adresse geändert hat, wurde Ihr Schlüssel entfernt. Geben Sie ihn erneut ein und speichern Sie dann.",
+    "keyClearedReplaces": "Noch wurde nichts gespeichert. Weil sich die Adresse geändert hat, wurde Ihr Schlüssel entfernt. Geben Sie ihn erneut ein und speichern Sie dann. Speichern ersetzt die zuerst aufgeführten neueren Werte.",
     "checkModel": "Prüfen Sie Endpunkt, Netzwerk, Modell und Schlüssel. Öffentliche Endpunkte erfordern HTTPS.",
     "save": "Änderungen speichern",
     "enable": "KI-Entwürfe aktivieren",
@@ -68,7 +74,7 @@
     "deleteTemplate": "Vorlage löschen",
     "deleted": "Vorlage gelöscht.",
     "saved": "Vorlage gespeichert.",
-    "templateChanged": "Diese Vorlage hat sich geändert. Schließen und öffnen Sie sie erneut, um die aktuelle Version zu sehen.",
+    "templateDeleted": "Jemand aus Ihrem Team hat diese Vorlage gelöscht. Es wurde nichts gespeichert, und Ihr Text ist noch hier. Beim Speichern wird sie neu angelegt.",
     "unique": "Verwenden Sie einen eindeutigen Namen und prüfen Sie die Nachricht.",
     "updateFailed": "Nachrichtenvorlagen konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
     "confirmTemplate": "Vorlage löschen?",
@@ -142,6 +148,7 @@
     "linkPasswordPasskey": "Anmeldelink, Passwort oder Passkey",
     "identity": "Identität des Arbeitsbereichs",
     "signInAndAccess": "Anmeldung und Zugriff",
+    "signInAdministratorsOnly": "Nur Mitglieder mit den Berechtigungen „Administrator“ können Anmeldeanbieter und SAML ändern.",
     "signIn": "Anmeldemethode",
     "invalidSite": "Geben Sie eine Adresse ein, die mit https:// beginnt, etwa https://example.com.",
     "siteFailed": "Website konnte nicht gespeichert werden. Versuchen Sie es erneut.",
@@ -946,7 +953,7 @@
     "kubernetesPods": "Privilegierte Container",
     "kubernetesLabels": "Pod-Security-Durchsetzungslabels",
     "kubernetesSecrets": "Verschlüsselung von Secrets im Ruhezustand",
-    "kubernetesSetup": "Verwenden Sie ein eigenes ServiceAccount mit view und der Berechtigung, ClusterRoleBindings aufzulisten.",
+    "kubernetesSetup": "Verwenden Sie ein eigenes ServiceAccount, das nur Namespaces, Pods, NetworkPolicies und ClusterRoleBindings auflisten darf.",
     "kubernetesRefused": "Prüfen Sie die list-Berechtigungen für die betroffenen Ressourcen.",
     "kubernetesRequired": "Verbinden Sie einen Cluster, um Kubernetes-Nachweise zu erfassen.",
     "kubernetesUnknown": "Die API kann die Speicherverschlüsselung nicht bestätigen. Es werden keine Secrets gelesen.",
@@ -1043,9 +1050,9 @@
     "serviceUser": "Dienstbenutzer",
     "role": "Rolle",
     "warehouse": "Warehouse",
-    "snowflakeSetup": "Erstellen Sie einen Dienstbenutzer mit einer reinen Leserolle, die die drei folgenden SNOWFLAKE-Datenbankrollen und USAGE für ein Warehouse besitzt. Vergeben Sie niemals ACCOUNTADMIN, MODIFY oder OPERATE für das Warehouse oder SELECT für Tabellen.",
+    "snowflakeSetup": "Erstellen Sie einen Dienstbenutzer mit einer reinen Leserolle, die die folgende SNOWFLAKE-Datenbankrolle und USAGE für ein Warehouse besitzt. Vergeben Sie niemals ACCOUNTADMIN, MODIFY oder OPERATE für das Warehouse oder SELECT für Tabellen.",
     "snowflakeAccess": "Erforderliche Berechtigungen der Dienstbenutzerrolle und deren Verfügbarkeit beim letzten Lauf. Sie liest nur Ansichten zur Kontonutzung, niemals Ihre Tabellen.",
-    "snowflakeRefused": "Beide Tests melden unzureichende Nachweise, bis die Dienstbenutzerrolle alle unter „Zugriff“ aufgeführten Datenbankrollen besitzt.",
+    "snowflakeRefused": "Beide Tests melden unzureichende Nachweise, bis die Dienstbenutzerrolle die unter „Zugriff“ aufgeführte Datenbankrolle besitzt.",
     "snowflakeRequired": "Prüfungen des Anmeldeschutzes und ausgeschiedener Personen in Snowflake sind erst möglich, wenn ein Administrator ein Snowflake-Konto mit einem schlüsselpaarbasierten Dienstbenutzer mit reinem Lesezugriff verbindet.",
     "privateKey": "Datei mit dem privaten Schlüssel konnte nicht gelesen werden",
     "privateKeyHint": "Keine Daten gelesen. Prüfen Sie, ob die Datei mit dem privaten Schlüssel auf dem Server eine lesbare PEM-Datei ist, und starten Sie den Lauf erneut.",
@@ -1247,7 +1254,7 @@
       "granted": "Gewährt",
       "missing": "Fehlt",
       "unchecked": "Noch nicht geprüft",
-      "unread": "Nicht geprüft"
+      "unread": "Nicht bestätigt"
     },
     "connector_run": {
       "running": "Lauf aktiv"
@@ -1457,14 +1464,6 @@
       "label": "SNOWFLAKE.SECURITY_VIEWER",
       "purpose": "SNOWFLAKE.ACCOUNT_USAGE.USERS, GRANTS_TO_USERS und LOGIN_HISTORY lesen, um MFA, Deaktivierungsstatus, Rollen und letzte Anmeldung zu prüfen."
     },
-    "snowflakeGovernance": {
-      "label": "SNOWFLAKE.GOVERNANCE_VIEWER",
-      "purpose": "Mitgliedschaft in der Snowflake-Rolle für Governance-Lesezugriff zusammen mit den Sicherheitsansichten von ACCOUNT_USAGE prüfen, ohne auf Kundentabellen zuzugreifen."
-    },
-    "snowflakeObjects": {
-      "label": "SNOWFLAKE.OBJECT_VIEWER",
-      "purpose": "Mitgliedschaft in der Snowflake-Rolle für Lesezugriff auf Objektmetadaten prüfen, ohne SELECT für Kundentabellen zu gewähren."
-    },
     "snowflakeUsage": {
       "label": "USAGE für Warehouse",
       "purpose": "Schreibgeschützte SQL-API-Anweisungen für ACCOUNT_USAGE im konfigurierten Snowflake-Warehouse ausführen, ohne Kundentabellen zu lesen."
@@ -1669,6 +1668,7 @@
       "connector_attention": "Verbindung",
       "risk_acceptance_decision": "Risikoakzeptanz",
       "risk_acceptance_review": "Überprüfung der Risikoakzeptanz",
+      "risk_review": "Risikoüberprüfung",
       "risk_owner_acceptance": "Akzeptanz des Restrisikos",
       "management_review": "Managementbewertung",
       "internal_audit": "Internes Audit",
@@ -1682,6 +1682,7 @@
       "vulnerability": "Schwachstelle",
       "change_record": "Änderungsdatensatz",
       "security_incident": "Sicherheitsvorfall",
+      "incident_report": "Meldung an eine Behörde",
       "incident_follow_up": "Nachverfolgung eines Vorfalls",
       "policy_acknowledgements_overdue": "Überfällige Bestätigungen",
       "policy_acknowledgement_renewal": "Erneute Bestätigung",
@@ -1703,6 +1704,7 @@
       "document_signature": "Unterschrift",
       "ai_system_review": "Prüfung eines KI-Systems",
       "obligation_review": "Prüfung einer Verpflichtung",
+      "process_review": "Prüfung eines Geschäftsprozesses",
       "dpia_review": "DSFA-Überprüfung",
       "privacy_approval": "Datenschutz-Genehmigung",
       "transfer_assessment_review": "Überprüfung einer Übermittlungsbewertung",
@@ -1952,7 +1954,7 @@
       "name": "Name",
       "expiry": "Ablaufdatum (UTC)",
       "expiryHint": "Der Zugriff endet zu Beginn dieses Tages.",
-      "roleHint": "Ihre Rolle begrenzt die Möglichkeiten des Assistenten. Unter „Aktivität“ werden alle Lesezugriffe und Änderungen protokolliert. Kopieren Sie das Token, sobald es erscheint.",
+      "roleHint": "Ihre Rolle begrenzt die Möglichkeiten des Assistenten. Alle Lesezugriffe und Änderungen werden im Aktivitätsprotokoll erfasst. Kopieren Sie das Token, sobald es erscheint.",
       "new": "Neues Token für KI-Assistenten",
       "done": "Fertig",
       "once": "Dieses Token wird nur einmal angezeigt",
@@ -1964,8 +1966,8 @@
       "stored": "Ich habe dieses Token gespeichert",
       "created": "Token für KI-Assistenten erstellt",
       "revoked": "Token für KI-Assistenten widerrufen",
-      "revokeChanges": "Der Assistent mit diesem Token kann diesen Arbeitsbereich ab sofort weder lesen noch ändern. Seine bisherigen Lesezugriffe und Änderungen bleiben unter „Aktivität“ gespeichert.",
-      "revokeRead": "Der Assistent mit diesem Token kann diesen Arbeitsbereich ab sofort nicht mehr lesen. Seine bisherigen Lesezugriffe bleiben unter „Aktivität“ gespeichert.",
+      "revokeChanges": "Der Assistent mit diesem Token kann diesen Arbeitsbereich ab sofort weder lesen noch ändern. Seine bisherigen Lesezugriffe und Änderungen bleiben im Aktivitätsprotokoll gespeichert.",
+      "revokeRead": "Der Assistent mit diesem Token kann diesen Arbeitsbereich ab sofort nicht mehr lesen. Seine bisherigen Lesezugriffe bleiben im Aktivitätsprotokoll gespeichert.",
       "retry": "Erneut versuchen",
       "revokeToken": "Token widerrufen",
       "title": "Ihre Tokens",
@@ -1995,10 +1997,9 @@
     "on": "Ein",
     "off": "Aus",
     "address": "Serveradresse",
-    "addressHint": "Streamable HTTP. Jeder Werkzeugaufruf wird unter „Aktivität“ erfasst.",
+    "addressHint": "Streamable HTTP. Jeder Werkzeugaufruf wird im Aktivitätsprotokoll erfasst.",
     "addressLabel": "Serveradresse",
     "connect": "Assistenten verbinden",
-    "turnHint": "Aktivieren Sie diese Option, damit Mitglieder Claude oder Cursor mit ihren eigenen Berechtigungen mit diesem Arbeitsbereich verbinden können.",
     "adminHint": "Ein Administrator dieses Arbeitsbereichs kann die Option aktivieren.",
     "accessOff": "Zugriff für KI-Assistenten deaktiviert",
     "authorization": {
@@ -2023,8 +2024,8 @@
       "turnOnAndAllow": "Aktivieren und zulassen",
       "enable": "Nach der Aktivierung kann jedes Mitglied einen eigenen Assistenten verbinden.",
       "enableAdmin": "Ein Administrator dieses Arbeitsbereichs muss die Option zuerst aktivieren.",
-      "revoke": "Alle Lesezugriffe und Änderungen werden unter „Aktivität“ protokolliert. Unter „Ihre Tokens“ können Sie den Zugriff jederzeit widerrufen.",
-      "readOnly": "Der Assistent kann nichts ändern. Jeder Lesezugriff wird unter „Aktivität“ erfasst. Sie können die Verbindung hier unter „Ihre Tokens“ jederzeit trennen.",
+      "revoke": "Alle Lesezugriffe und Änderungen werden im Aktivitätsprotokoll erfasst. Unter „Ihre Tokens“ können Sie den Zugriff jederzeit widerrufen.",
+      "readOnly": "Der Assistent kann nichts ändern. Jeder Lesezugriff wird im Aktivitätsprotokoll erfasst. Sie können die Verbindung hier unter „Ihre Tokens“ jederzeit trennen.",
       "back": "Zurück zu {{clientName}}",
       "connect": "{{clientName}} verbinden?",
       "redirect": "Rückkehr zu {{returnsTo}}",
@@ -2187,11 +2188,12 @@
     "roleEffect": "{{name}} wird abgemeldet und meldet sich mit der neuen Rolle erneut an. Überprüfungsrechte, Zugriffe auf Auditaufträge, zugewiesene Feststellungen und Anfragen zur Richtlinienbestätigung, die der aktuellen Rolle vorbehalten sind, enden jetzt.",
     "refusal": {
       "member_exists": "Diese Person ist bereits Mitglied dieses Arbeitsbereichs oder hat eine offene Einladung.",
+      "member_has_more_rights": "Dieses Mitglied hat Berechtigungen, die Sie nicht haben. Wenden Sie sich an einen Administrator, der sie hat.",
+      "permissions_not_held": "Sie können nur Berechtigungen vergeben, die Sie selbst haben. Wenden Sie sich an einen Administrator, der sie hat.",
       "last_operator": "Der Arbeitsbereich benötigt mindestens einen Administrator. Erteilen Sie zuerst einem anderen Operator Administratorrechte.",
       "role_unchanged": "Dieses Mitglied hat diese Rolle bereits.",
       "identity_linked": "Diese Identität oder dieses Mitglied ist bereits verknüpft.",
       "person_managed_elsewhere": "Dieses Mitglied kommt aus Ihrem Identitätsanbieter. Ändern Sie die E-Mail-Adresse dort.",
-      "member_has_more_rights": "Dieses Mitglied hat Berechtigungen, die Sie nicht haben. Wenden Sie sich an einen Administrator, der sie hat.",
       "sign_in_method_unavailable": "In diesem Arbeitsbereich werden keine Anmeldelinks verwendet.",
       "request_id_reused": "Diese Anfrage steht im Konflikt mit einer gespeicherten Anfrage. Prüfen Sie die Details und versuchen Sie es erneut."
     },
@@ -2648,6 +2650,7 @@
     "form": {
       "digestMissing": "Geben Sie die SHA-256-Prüfsumme der Sicherung ein.",
       "digestInvalid": "Geben Sie eine 64-stellige hexadezimale SHA-256-Prüfsumme ein (mit oder ohne sha256:).",
+      "checkMissing": "Wählen Sie das Ergebnis dieser Prüfung.",
       "durationMissing": "Geben Sie die Dauer in ganzen Sekunden ein.",
       "durationInvalid": "Geben Sie eine ganze Zahl von Sekunden ein.",
       "notesLimit": "Geben Sie höchstens {{limit}} Zeichen ein.",
@@ -2747,9 +2750,11 @@
       "uploaded_documents": "Hochgeladene Dokumente",
       "people_records": "Personendatensätze",
       "activity_log": "Aktivitätsprotokoll",
+      "notices": "Benachrichtigungen",
       "all": "Alle Klassen"
     },
     "classesHint": {
+      "notices": "Einträge im Posteingang der Mitglieder und bereits per E-Mail-Zusammenfassung gesendete Meldungen.",
       "connector_receipts": "Automatisierte Prüfergebnisse, Konnektordatensätze und Überprüfungsbelege.",
       "uploaded_documents": "Hochgeladene Nachweisdokumente und Dateiversionen.",
       "people_records": "Deaktivierte Mitgliedsprofile, Verzeichniskonten, Personallisten, Identitäten bei Code-Hosting-Diensten und Anbieterkontakte nach Entfernung oder Offboarding.",
@@ -2809,6 +2814,7 @@
       "limit": "Geben Sie höchstens {{limit}} Zeichen ein."
     },
     "configure": {
+      "noticesHint": "Ältere Benachrichtigungen verschwinden aus dem Posteingang aller Mitglieder. Der Nachweis, welche Erinnerungen gesendet wurden, bleibt.",
       "daysRequired": "Geben Sie eine Aufbewahrungsfrist in Tagen ein oder wählen Sie die unbefristete Aufbewahrung.",
       "wholeDays": "Geben Sie eine ganze Anzahl von Tagen ein.",
       "positiveDays": "Geben Sie eine positive ganze Anzahl von Tagen ein.",
@@ -2880,8 +2886,13 @@
       "eligibleRecords": "Löschbare Datensätze",
       "held": "Gesperrte Datensätze",
       "heldHint": "Hier erscheinen abgelaufene Datensätze, die durch eine aktive Sperre geschützt sind.",
+      "unlisted": "Datensätze nicht aufgeführt",
+      "unlistedHint": "Ihre Rolle zeigt nur die Anzahl, nicht die einzelnen Datensätze.",
       "noHeld": "Keine gesperrten Datensätze",
       "expectedAdmin": "Erwarteter Google Workspace-Administrator",
+      "expectedOktaAdmin": "Erwarteter Okta-Administrator",
+      "expectedEntraAdmin": "Erwarteter Microsoft Entra ID-Administrator",
+      "worksHere": "Person, die hier arbeitet",
       "remediation": "Behebung: {{title}}",
       "remediationId": "Aufgabe zur Behebung Nr. {{id}}",
       "roster": "Personalliste ({{provider}})",
@@ -2983,6 +2994,12 @@
     },
     "source": {
       "googleAdmin": "Google Workspace-Administrator",
+      "oktaAdmin": "Okta-Administrator",
+      "entraAdmin": "Microsoft Entra ID-Administrator",
+      "objectId": "Objekt-ID",
+      "person": "Person ohne Konto",
+      "personId": "Personen-ID",
+      "personNone": "Es gibt niemanden, dessen Angaben hier gelöscht werden können.",
       "userId": "Benutzer-ID",
       "userExample": "user-1",
       "hrRoster": "Personalliste",
@@ -3029,7 +3046,8 @@
       "remediation": "Von einer offenen Aufgabe zur Behebung referenziert",
       "member": "Mitglied gehört derzeit zum Arbeitsbereich",
       "reviewer": "Zugewiesener Prüfer eines offenen Auditauftrags",
-      "expected": "Konto ist in der Administratorliste als erwartet aufgeführt"
+      "expected": "Konto ist in der Administratorliste als erwartet aufgeführt",
+      "worksHere": "Person ist unter „Personen“ als hier arbeitend erfasst"
     }
   },
   "confirmation": "Bestätigung",
@@ -3048,7 +3066,7 @@
     "failed": "Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "about": {
       "vulnerabilities": "Feststellungen aus Scannern und Penetrationstests mit ihren Behebungsfristen.",
-      "governance": "Die Register der gesetzlichen und vertraglichen Pflichten und der KI-Systeme.",
+      "governance": "Die Register der gesetzlichen und vertraglichen Pflichten, der KI-Systeme und der Geschäftsprozesse mit ihren Wiederherstellungszielen.",
       "privacy": "Anfragen betroffener Personen, Verarbeitungstätigkeiten und Bewertungen für GDPR, UK GDPR und KVKK.",
       "trust-center": "Die öffentliche Seite, die Ihre Richtlinien und Dokumente mit Kunden teilt."
     }
@@ -3090,6 +3108,32 @@
     "part": "Welche Tests zählen",
     "loadError": "Konnte nicht laden, welche Tests zählen",
     "refreshError": "Konnte nicht aktualisieren, welche Tests zählen"
+  },
+  "periods": {
+    "title": "Fristen",
+    "severity": "Behebungsfrist nach Schweregrad",
+    "severityHint": "Wie lange nach der Feststellung eine fehlgeschlagene Prüfung, eine Feststellung oder eine Nichtkonformität fällig ist. Bereits gesetzte Termine bleiben.",
+    "severityValue": "Kritisch {{critical}} · Hoch {{high}} · Mittel {{medium}} · Niedrig {{low}} Tage",
+    "change": "Ändern",
+    "critical": "Kritisch (Tage)",
+    "high": "Hoch (Tage)",
+    "medium": "Mittel (Tage)",
+    "low": "Niedrig (Tage)",
+    "save": "Fristen speichern",
+    "range": "Geben Sie eine ganze Zahl von 1 bis {{max}} Tagen ein.",
+    "notice": "Vor Ablauf eines veröffentlichten Dokuments benachrichtigen",
+    "noticeHint": "Für Zertifikate und Berichte im Trust Center mit Ablaufdatum.",
+    "auditor": "Längster Zugriff für Auditoren",
+    "auditorHint": "Der erste und der letzte Tag zählen mit. Bereits erteilte Zugriffe behalten ihre Termine. Eine kürzere Grenze des Servers gilt weiterhin.",
+    "token": "Längste Laufzeit eines API-Tokens",
+    "tokenHint": "Gilt für neue Tokens und Verbindungen von KI-Assistenten. Eine kürzere Grenze des Servers gilt weiterhin.",
+    "noLimit": "Keine Grenze des Unternehmens",
+    "saved": "Fristen gespeichert",
+    "failed": "Die Fristen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+    "loading": "Fristen werden geladen",
+    "part": "Fristen",
+    "loadError": "Fristen konnten nicht geladen werden",
+    "refreshError": "Fristen konnten nicht aktualisiert werden"
   },
   "sessions": {
     "idle": "Abmelden nach Inaktivität von",

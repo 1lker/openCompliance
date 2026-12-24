@@ -5,6 +5,7 @@ import { sameMemberScope } from "../shared/access";
 import { errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
 import { isHandoverNote, isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
+import { DEFAULT_PERIODS } from "../shared/workspacePeriods";
 import { defaultDueDateForSeverity, MANAGEMENT_REVIEW_INPUTS } from "./constants";
 import {
   GovernanceApiError,
@@ -573,7 +574,7 @@ export function decodeNonconformity(value: unknown): Nonconformity {
   const severity = decodeSeverity(value.severity);
   const defaultDueOn = isString(value.defaultDueOn) && value.defaultDueOn.length > 0
     ? value.defaultDueOn
-    : defaultDueDateForSeverity(discoveredOn, severity);
+    : defaultDueDateForSeverity(discoveredOn, severity, DEFAULT_PERIODS);
   return {
     id: value.id,
     revision: typeof value.revision === "number" ? value.revision : 1,
@@ -693,11 +694,7 @@ function decodeEngagementSource(value: unknown): NonconformityEngagementSource |
 
 // --- Cadence ---
 
-export async function readGovernanceCadence(
-  access: WorkspaceAccess,
-  signal?: AbortSignal,
-): Promise<GovernanceCadence> {
-  const payload = requireAccess(await requestJson(CADENCE_PATH, { method: "GET", signal }), access);
+function decodeCadence(payload: Record<string, unknown>, access: WorkspaceAccess): GovernanceCadence {
   const cadenceObj = isRecord(payload.cadence) ? payload.cadence : payload;
   return {
     access,
@@ -706,7 +703,17 @@ export async function readGovernanceCadence(
     effectivenessCheckDays: nullableNumber(cadenceObj.effectivenessCheckDays),
     dueSoonDays: nullableNumber(cadenceObj.dueSoonDays),
     asOf: isString(cadenceObj.asOf) ? cadenceObj.asOf : "",
+    updatedAt: nullableString(cadenceObj.updatedAt),
+    updatedBy: decodePerson(cadenceObj.updatedBy),
   };
+}
+
+export async function readGovernanceCadence(
+  access: WorkspaceAccess,
+  signal?: AbortSignal,
+): Promise<GovernanceCadence> {
+  const payload = requireAccess(await requestJson(CADENCE_PATH, { method: "GET", signal }), access);
+  return decodeCadence(payload, access);
 }
 
 export async function updateGovernanceCadence(
@@ -723,15 +730,7 @@ export async function updateGovernanceCadence(
     }),
     access,
   );
-  const cadenceObj = isRecord(payload.cadence) ? payload.cadence : payload;
-  return {
-    access,
-    internalAudit: decodeCadenceSchedule(cadenceObj.internalAudit),
-    managementReview: decodeCadenceSchedule(cadenceObj.managementReview),
-    effectivenessCheckDays: nullableNumber(cadenceObj.effectivenessCheckDays),
-    dueSoonDays: nullableNumber(cadenceObj.dueSoonDays),
-    asOf: isString(cadenceObj.asOf) ? cadenceObj.asOf : "",
-  };
+  return decodeCadence(payload, access);
 }
 
 // --- Internal Audits ---

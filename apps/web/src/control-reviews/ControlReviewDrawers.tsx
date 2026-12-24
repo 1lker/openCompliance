@@ -21,6 +21,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { reviewOutcomes, type ControlReviewOutcome, type ControlReviewSchedule } from "./transport";
 import { TASK_OWNER } from "../shared/ownerEligibility";
+import { severityDays, useWorkspacePeriods } from "../shared/workspacePeriods";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
@@ -28,14 +29,6 @@ const OUTCOME_DESCRIPTION: Record<ControlReviewOutcome, string> = {
   get changed() { return translate("editTheControlNextAndSaveANew"); },
   get not_applicable() { return translate("markExcludedUsingYourNoteAsTheReason"); },
   get needs_work() { return translate("openARemediationItemForTheGap"); },
-};
-
-/** Default remediation due windows matching server SLA limits (`apps/api/crates/core/src/limits.rs`). */
-const SEVERITY_SLA_DAYS: Record<Severity, number> = {
-  critical: 30,
-  high: 30,
-  medium: 90,
-  low: 180,
 };
 
 const OUTCOMES = reviewOutcomes;
@@ -83,6 +76,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
   const [dateRejected, setDateRejected] = useState(false);
   const [owner, setOwner] = useState(control.ownerActive ? control.ownerMemberId : "");
   const [severity, setSeverity] = useState<Severity | null>(null);
+  const periods = useWorkspacePeriods(access);
   const needsWork = outcome === "needs_work";
   const trimmed = note.trim();
 
@@ -134,7 +128,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
           <RadioList label={t("severity")} status={missingStatus("severity")} value={severity ?? ""} isRequired isDisabled={busy}
             onChange={(value) => { if ((severities as readonly string[]).includes(value)) setSeverity(value as Severity); }}>
             {severities.map((item) => (
-              <RadioListItem key={item} value={item} label={t("reviewDays", { severity: t(item), days: formatCount(SEVERITY_SLA_DAYS[item]) })} />
+              <RadioListItem key={item} value={item} label={t("reviewDays", { severity: t(item), days: formatCount(severityDays(periods, item)) })} />
             ))}
           </RadioList>
         </FormSection>

@@ -55,8 +55,9 @@ const REQUEST_STATUSES: ReadonlySet<string> = new Set(["pending", "approved", "e
 function isAccessRequest(value: unknown): value is TrustCenterAccessRequest {
   return isRecord(value)
     && typeof value.id === "string" && value.id.length > 0
-    && typeof value.requesterName === "string"
-    && typeof value.requesterEmail === "string"
+    && (value.requesterName === null || typeof value.requesterName === "string")
+    && (value.requesterEmail === null || typeof value.requesterEmail === "string")
+    && isNullableTimestamp(value.requesterErasedAt)
     && typeof value.organisation === "string"
     && (value.purpose === null || typeof value.purpose === "string")
     && typeof value.status === "string" && REQUEST_STATUSES.has(value.status)
@@ -425,20 +426,21 @@ export async function loadAccessRequests(
   return payload.requests;
 }
 
-export type AccessRequestAction = "approve" | "decline" | "revoke" | "link";
+export type AccessRequestAction = "approve" | "decline" | "revoke" | "link" | "erase-requester";
 
 /** Records an operator decision on an access request. */
 export async function decideAccessRequest(
   access: WorkspaceAccess,
   id: string,
   action: AccessRequestAction,
-  extra: { days?: number; reason?: string },
+  extra: { days?: number; reason?: string; expectedRequestedAt?: string },
   signal: AbortSignal,
 ): Promise<AccessRequestDecisionResult> {
   const body = {
     workspaceId: access.workspaceId,
     memberId: access.memberId,
     ...(action === "approve" && extra.days !== undefined ? { days: extra.days } : {}),
+    ...(action === "approve" && extra.expectedRequestedAt ? { expectedRequestedAt: extra.expectedRequestedAt } : {}),
     ...(action === "decline" && extra.reason ? { reason: extra.reason } : {}),
   };
   const payload = await requestJson(

@@ -15,6 +15,7 @@ import { Region } from "../../ui/Region";
 import { withItem, withItemMoved, type ListedItem } from "./listChange";
 import { COMMITMENT_ICON_NAMES, COMMITMENT_ICONS } from "../public/commitmentIcons";
 import { EmptyState } from "../../ui/states";
+import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
 import {
   TRUST_CENTER_COMMITMENT_DESCRIPTION_MAX_CHARS,
   TRUST_CENTER_COMMITMENT_GROUP_MAX_CHARS,
@@ -183,8 +184,9 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
       // What was typed stays, and saving again adds it as a new entry.
       setEditing("new");
       setError(t("failure.itemGone"));
-    // "" means the session changed under the save: the dialog closes, as it does after a save.
     } else if (failure?.message) setError(failure.message);
+    // "" means the save was refused: the dialog closes, unless it holds the refusal with what was typed.
+    else if (failure) stopUnlessDeferred(() => setEditing(undefined));
     else setEditing(undefined);
   }
 
@@ -245,7 +247,7 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
               />
             ))}
           </Rows>
-        ) : <EmptyState variant="first-use">{t("commitment.empty")}</EmptyState>}
+        ) : <EmptyState variant="first-use" hint={t("commitment.emptyHint")}>{t("commitment.empty")}</EmptyState>}
       </Region>
 
       <OverlayPresence value={editing ?? null}>

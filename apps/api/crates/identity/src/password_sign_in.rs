@@ -72,6 +72,12 @@ fn unavailable() -> AppError {
     AppError::internal(ErrorCode::AccessUnavailable)
 }
 
+/// The member's authenticator secret is sealed under an encryption secret this server does not
+/// have now, so no code from the app can be checked. Recovery codes and links still work.
+fn authenticator_unreadable() -> AppError {
+    AppError::internal(ErrorCode::AuthenticatorUnreadable)
+}
+
 /// One attempt against the sign-in limits (`signin_throttle`): failures per source address, and
 /// per password or per member's second step within a window. Both are counted under names of
 /// their own, apart from the limit on an administrator's link, so nobody who only knows a
@@ -602,6 +608,8 @@ pub struct AccountSignIn {
     access: Member,
     /// Whether this server signs members in by password at all.
     offered: bool,
+    /// Whether the member can sign in through their company's SAML connection.
+    company_sign_in: bool,
     /// The email the member signs in with, when they have one. A password needs it.
     email: Option<String>,
     /// The member's password, when one is set and its authenticator app confirmed.
@@ -673,17 +681,21 @@ pub async fn show(
         recovery_codes_left,
     });
     // A member whose company signs in with SAML only is not offered a password.
-    let saml_only = sqlx::query_scalar::<_, bool>(concat!(
+    let (saml_only, company_sign_in) = sqlx::query_as::<_, (bool, bool)>(concat!(
         "SELECT ",
         saml_only!(),
-        " FROM workspace_member_profiles p WHERE p.workspace_id = $1 AND p.member_id = $2"
+        ", EXISTS (
+            SELECT 1 FROM workspace_saml s
+            WHERE s.workspace_id = p.workspace_id AND s.tested_at IS NOT NULL
+              AND saml_domain_matches(p.contact_email, s.domains))
+          FROM workspace_member_profiles p WHERE p.workspace_id = $1 AND p.member_id = $2"
     ))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?
-    .unwrap_or(false);
+    .unwrap_or_default();
     let offered = offered(&state) && !saml_only;
     let can_replace = offered
         && password.is_some()
@@ -699,6 +711,7 @@ pub async fn show(
     Ok(Json(AccountSignIn {
         access: member,
         offered,
+        company_sign_in,
         email,
         password,
         can_replace,
@@ -1007,7 +1020,7 @@ pub async fn confirm(
         &kept.totp_secret,
         kept.totp_sealed,
     )
-    .ok_or_else(unavailable)?;
+    .ok_or_else(authenticator_unreadable)?;
     let Some(step) = factors::accepted_totp_step(&secret, &input.code, Utc::now().timestamp(), 0)
     else {
         let member = member_target(&member.workspace_id, &member.member_id);
@@ -1643,7 +1656,7 @@ async fn second_step(
             &kept.totp_secret,
             kept.totp_sealed,
         )
-        .ok_or_else(unavailable)?;
+        .ok_or_else(authenticator_unreadable)?;
         return Ok(factors::accepted_totp_step(
             &secret,
             code,

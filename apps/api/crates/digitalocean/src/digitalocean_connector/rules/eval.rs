@@ -12,7 +12,7 @@ use super::{
     PERMS_LOAD_BALANCER, PERMS_LOG_EXPORT, PERMS_MICROVM, PERMS_SPACES_KEYS, PERMS_SSH_KEYS,
     PERMS_VPC_ISOLATION, Parameters, RDP_PORT, SPACES_KEYS_LEAST_PRIVILEGE, SPACES_KEYS_ROTATED,
     SSH_KEYS_APPROVED_INVENTORY, SSH_KEYS_STRONG_ALGORITHMS, SSH_PORT, SourceError,
-    VPC_CUSTOM_ISOLATION, checked_days, firewall_ports_cover, is_unrestricted_cidr, obs,
+    VPC_CUSTOM_ISOLATION, checked_days, firewall_ports_cover, obs, open_to_internet,
     parse_ssh_public_key,
 };
 use crate::connector_contract::{Coverage, CoverageReason, CoverageState, Outcome, RuleIdentity};
@@ -1112,11 +1112,7 @@ pub(super) fn firewall_no_open_admin_ports(
             if !is_allow || !rule.protocol.trim().eq_ignore_ascii_case("tcp") {
                 continue;
             }
-            let open_to_world = rule
-                .source_addresses
-                .iter()
-                .any(|addr| is_unrestricted_cidr(addr));
-            if !open_to_world {
+            if !open_to_internet(&rule.source_addresses) {
                 continue;
             }
             let ssh = firewall_ports_cover(&rule.ports, SSH_PORT);
@@ -1252,11 +1248,7 @@ pub(super) fn firewall_no_open_sensitive_ports(
             if !is_allow || !matches!(proto.as_str(), "tcp" | "udp") {
                 continue;
             }
-            if !rule
-                .source_addresses
-                .iter()
-                .any(|addr| is_unrestricted_cidr(addr))
-            {
+            if !open_to_internet(&rule.source_addresses) {
                 continue;
             }
             for &port in sensitive_ports {

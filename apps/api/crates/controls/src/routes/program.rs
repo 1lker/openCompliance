@@ -249,6 +249,14 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
         )
         .route(
+            "/program/risks/{id}/reviews",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::program_risks::reviews::record,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/program/risks/{id}/acceptances",
             route_guard::post(
                 Members(MANAGE_PROGRAM),

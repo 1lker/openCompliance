@@ -12,8 +12,8 @@
     "permissions": "Machtigingen"
   },
   "googleWorkspace": {
-    "apis": "Schakel in het Google Cloud-project van je organisatie de API's Admin SDK, Cloud Identity, Chrome Policy en Chrome Management in. De link en de opdracht schakelen ook de optionele Alert Center-API in, waarvoor een apart serviceaccount nodig is. Vervang in Cloud Shell eerst PROJECT_ID.",
-    "enableApis": "De vijf API's aanzetten",
+    "apis": "Schakel in het Google Cloud-project van je organisatie de API’s Admin SDK, Cloud Identity, Chrome Policy en Chrome Management in. De link en de opdracht schakelen ook de optionele Alert Center-API in, waarvoor een apart serviceaccount nodig is. Vervang in Cloud Shell eerst PROJECT_ID.",
+    "enableApis": "De vijf API’s aanzetten",
     "consentScreen": "Kies onder Google Auth Platform > Branding Get Started als daarom wordt gevraagd. Zet Audience op Internal. Voeg onder Data Access > Add or Remove Scopes deze negen alleen-lezenscopes toe.",
     "openAuthPlatform": "Google Auth Platform openen",
     "client": "Ga naar Clients > Create Client en selecteer Web application. Kies onder Authorized redirect URIs Add URI en plak het omleidingsadres uit het verbindingsformulier. Kies Create en kopieer meteen de client-ID en het geheim. Google toont het geheim maar één keer.",
@@ -29,7 +29,7 @@
   },
   "entra": {
     "register": "Open in het Microsoft Entra-beheercentrum Entra ID > App registrations > New registration. Geef de app een naam, selecteer Single tenant only voor je eigen tenant en kies Register. Kopieer Application (client) ID en Directory (tenant) ID uit Overview.",
-    "permissions": "Kies API permissions > Add a permission > Microsoft Graph > Application permissions. Selecteer deze voor MFA van beheerders. Voeg voor andere controles alleen de machtigingen toe die de handleiding daarvoor noemt. Kies Add permissions.",
+    "permissions": "Kies API permissions > Add a permission > Microsoft Graph > Application permissions. Selecteer deze voor MFA van beheerders. Voeg voor andere controles alleen de machtigingen toe die de handleiding daarvoor noemt. Kies Add permissions. Application.Read.All is optioneel en dient alleen om leveranciers uit uw Entra-apps voor te stellen.",
     "connect": "Kies {{button}}. Vul de tenant-ID en de client-ID in, plus de waarde van het geheim of het PEM-certificaat met de bijbehorende RSA-privésleutel. Sla op, voer de controle uit en bevestig elke beheerder of sluit die uit."
   },
   "intune": {
@@ -39,13 +39,13 @@
   },
   "defender": {
     "register": "Gebruik een account dat apps kan registreren. Geef onder Entra ID > App registrations > New registration een aparte app een naam, selecteer Single tenant only voor je eigen tenant en kies Register. Kopieer Application (client) ID en Directory (tenant) ID uit Overview.",
-    "permissions": "Kies API permissions > Add a permission > APIs my organization uses > WindowsDefenderATP > Application permissions. Selecteer Machine.Read.All voor machines en scans, plus Vulnerability.Read.All voor de kwetsbaarheidscontroles. Kies Add permissions. Herhaal dit onder Microsoft Graph > Application permissions voor de waarschuwingen en incidenten van Defender XDR. Voeg ThreatHunting.Read.All alleen toe voor de optionele query's voor geavanceerde opsporing (advanced hunting).",
+    "permissions": "Kies API permissions > Add a permission > APIs my organization uses > WindowsDefenderATP > Application permissions. Selecteer Machine.Read.All voor machines en scans, plus Vulnerability.Read.All voor de kwetsbaarheidscontroles. Kies Add permissions. Herhaal dit onder Microsoft Graph > Application permissions voor de waarschuwingen en incidenten van Defender XDR. Voeg ThreatHunting.Read.All alleen toe voor de optionele query’s voor geavanceerde opsporing (advanced hunting).",
     "connect": "Kies {{button}}, vul de waarden in en sla op."
   },
   "okta": {
     "app": "Open als Super Admin in de Okta Admin Console Applications and Resources > Applications > Create App Integration. Kies buiten het Integrator Free Plan Classic experience. Selecteer API Services, kies Next, geef de app een naam en kies Save. Kopieer de Client ID uit General.",
     "key": "Kies onder General bij Client Credentials Edit > Public key/Private key. Laat Save keys in Okta staan. Kies Add key > Generate new key > PEM. Kopieer de privésleutel meteen. Okta toont hem maar één keer. Kies Done, daarna Save, en bevestig. Vink de DPoP-vereiste uit als die is geselecteerd.",
-    "scopes": "Verleen op Okta API Scopes deze vier. Voeg okta.logStreams.read toe voor de controle op logstreaming.",
+    "scopes": "Verleen op Okta API Scopes deze vier. Voeg okta.logStreams.read toe voor de controle op logstreaming. okta.apps.read is optioneel en dient alleen om leveranciers uit uw Okta-apps voor te stellen.",
     "roles": "Wijs onder Admin Roles > Edit assignments Read-only Administrator toe en een aangepaste rol met View roles, resources, and admin assignments. Kies Save Changes.",
     "connect": "Kies {{button}}, vul je Okta-adres zonder -admin, de client-ID en de PEM-sleutel in en sla op. Voer het daarna uit en bevestig of sluit elke beheerder uit."
   },

@@ -399,6 +399,161 @@ async fn request_approve_accept_terms_download_reissue_and_revoke() {
             "trust_center_access_revoked"
         ]
     );
+    the_requester_is_erased_from_every_request(&fx, &slug, &private_id, &id).await;
+}
+
+/// Erasing the requester of the accepted request `accepted` reaches their other requests, whatever
+/// the case of the address: open access ends, a waiting request is declined, and only the
+/// acceptance, its version and its time stay. A legal hold on every people record stops it.
+async fn the_requester_is_erased_from_every_request(
+    fx: &Fixture,
+    slug: &str,
+    document: &str,
+    accepted: &str,
+) {
+    let before = requests(fx).await["requests"][0].clone();
+    assert_eq!(
+        ask(fx, slug, "Ana@Buyer.example", &[document]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let open = pending_id(fx, "Ana@Buyer.example").await;
+    let (status, decision) = decide(fx, &open, "approve", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{decision}");
+    let grant = format!(
+        "/api/public/trust-center/{slug}/access/{}",
+        token_of(decision["accessUrl"].as_str().unwrap())
+    );
+    for email in ["ana@buyer.example", "bo@buyer.example"] {
+        assert_eq!(
+            ask(fx, slug, email, &[document]).await.0,
+            StatusCode::ACCEPTED
+        );
+    }
+    let waiting = pending_id(fx, "ana@buyer.example").await;
+    let somebody_else = pending_id(fx, "bo@buyer.example").await;
+
+    // An address on the list that skips the terms stands on the request it opened.
+    sqlx::query(
+        "UPDATE trust_center_access_requests
+         SET nda_version = NULL, nda_exempt_match = 'ana@buyer.example'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&fx.workspace)
+    .bind(&open)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    sqlx::query(
+        "INSERT INTO evidence_legal_holds
+             (workspace_id, evidence_class, title, reason, placed_by_member_id, request_id)
+         VALUES ($1, 'people_records', 'Hold', 'Investigation', 'priya', 'hold')",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let (status, held) = decide(fx, accepted, "erase-requester", json!({})).await;
+    assert_eq!(
+        (status, held["error"].as_str()),
+        (StatusCode::CONFLICT, Some("legal_hold_active"))
+    );
+    sqlx::query(
+        "UPDATE evidence_legal_holds
+         SET released_at = statement_timestamp(), released_by_member_id = 'priya',
+             release_reason = 'Closed'
+         WHERE workspace_id = $1",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+
+    let (status, erased) = decide(fx, accepted, "erase-requester", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{erased}");
+    let (status, _) = decide(fx, accepted, "erase-requester", json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let list = requests(fx).await;
+    let request = |id: &str| {
+        list["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    for (id, state) in [
+        (accepted, "revoked"),
+        (&open, "revoked"),
+        (&waiting, "declined"),
+    ] {
+        let request = request(id);
+        assert_eq!(request["status"], state);
+        assert!(request["requesterErasedAt"].is_string());
+        for gone in [
+            "requesterName",
+            "requesterEmail",
+            "purpose",
+            "ndaAcceptedName",
+        ] {
+            assert_eq!(request[gone], Value::Null, "{gone}");
+        }
+    }
+    for kept in [
+        "ndaVersion",
+        "ndaAcceptedAt",
+        "documents",
+        "downloadCount",
+        "revokedAt",
+    ] {
+        assert_eq!(request(accepted)[kept], before[kept], "{kept}");
+    }
+    assert_eq!(request(&open)["ndaExemptMatch"], "—");
+    assert_eq!(request(&somebody_else)["requesterName"], "Ana Lopez");
+    let (status, body) = call_json(&fx.app, Method::GET, &grant, None, None).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::GONE, Some("trust_center_access_revoked"))
+    );
+    // The record of the acceptance is made again without them.
+    let (status, _, record) = send_raw(
+        &fx.app,
+        Method::GET,
+        &format!("/api/trust-center/access-requests/{accepted}/nda-record"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let text = lopdf::Document::load_mem(&record)
+        .unwrap()
+        .extract_text(&[1])
+        .unwrap();
+    assert!(
+        text.contains("Example Buyer Ltd")
+            && !text.contains("Ana")
+            && !text.contains("@buyer.example")
+    );
+    let events: Vec<(String, String)> = sqlx::query_as(
+        "SELECT trust_center_access_request_id, kind FROM access_events
+         WHERE workspace_id = $1 AND trust_center_access_request_id = ANY($2)
+         ORDER BY id DESC LIMIT 5",
+    )
+    .bind(&fx.workspace)
+    .bind([accepted, &open, &waiting])
+    .fetch_all(&fx.pool)
+    .await
+    .unwrap();
+    for (id, kind) in [
+        (accepted, "trust_center_requester_erased"),
+        (&open, "trust_center_access_revoked"),
+        (&open, "trust_center_requester_erased"),
+        (&waiting, "trust_center_access_declined"),
+        (&waiting, "trust_center_requester_erased"),
+    ] {
+        assert!(events.contains(&(id.to_owned(), kind.to_owned())), "{kind}");
+    }
 }
 
 #[tokio::test]
@@ -434,7 +589,33 @@ async fn expiry_decline_limits_and_other_workspaces() {
         StatusCode::ACCEPTED
     );
     let id = pending_id(&fx, "buyer@one.example").await;
-    let (_, decision) = decide(&fx, &id, "approve", json!({})).await;
+    // An approval covers the request as the manager read it.
+    let requested_at = async || {
+        requests(&fx).await["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id.as_str())
+            .unwrap()["requestedAt"]
+            .clone()
+    };
+    let read = requested_at().await;
+    let plan = upload_pdf(&actor, "up-plan", "Plan", "plan.pdf", &one_page_pdf("plan")).await;
+    let plan_id = plan["document"]["id"].as_str().unwrap();
+    let plan_id = publish(&fx, "pub-plan", plan_id, "on_request").await;
+    assert_eq!(
+        ask(&fx, &slug, "buyer@one.example", &[&plan_id]).await.0,
+        StatusCode::ACCEPTED
+    );
+    let approval = json!({ "expectedRequestedAt": read });
+    let (status, body) = decide(&fx, &id, "approve", approval).await;
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::CONFLICT, Some("revision_changed"))
+    );
+    let approval = json!({ "expectedRequestedAt": requested_at().await });
+    let (status, decision) = decide(&fx, &id, "approve", approval).await;
+    assert_eq!(status, StatusCode::OK, "{decision}");
     assert_eq!(decision["request"]["ndaVersion"], Value::Null);
     let token = token_of(decision["accessUrl"].as_str().unwrap());
     let download =
@@ -542,11 +723,16 @@ async fn expiry_decline_limits_and_other_workspaces() {
     .await;
     let missing = "0123456789abcdef0123456789abcdef";
     let mut bodies = Vec::new();
-    for target in [declined_id.as_str(), missing] {
+    for (target, action) in [
+        (declined_id.as_str(), "revoke"),
+        (declined_id.as_str(), "erase-requester"),
+        (missing, "erase-requester"),
+        (missing, "revoke"),
+    ] {
         let (status, _, bytes) = send_raw(
             &fx.app,
             Method::POST,
-            &format!("/api/trust-center/access-requests/{target}/revoke"),
+            &format!("/api/trust-center/access-requests/{target}/{action}"),
             Some(&other),
             Some(json!({ "workspaceId": other_workspace, "memberId": "omar" })),
         )
@@ -554,7 +740,7 @@ async fn expiry_decline_limits_and_other_workspaces() {
         assert_eq!(status, StatusCode::NOT_FOUND);
         bodies.push(bytes);
     }
-    assert_eq!(bodies[0], bodies[1]);
+    assert!(bodies.iter().all(|body| *body == bodies[0]));
     let (status, _) = call_json(
         &fx.app,
         Method::GET,
@@ -1406,6 +1592,7 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
     fn send<'a>(
         &'a self,
         to: &'a str,
+        _language: &'a str,
         _subject: String,
         _body: String,
         _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
@@ -1419,15 +1606,11 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
 async fn a_paused_copy_approves_nothing_by_domain() {
     let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
     open_compliance_core::scratch_database::ScratchDatabase::run_scratch_pool(
-        &url,
+        open_compliance_core::scratch_database::ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
         "trust_paused",
         5,
         |scratch| async move {
             let pool = scratch.pool();
-            open_compliance_migrations::MIGRATOR
-                .run(pool)
-                .await
-                .unwrap();
             let mut fx = fixture_on(pool.clone()).await;
             let outbox = std::sync::Arc::new(Outbox::default());
             let mailer: open_compliance_core::outbound_mail::Mailer = outbox.clone();

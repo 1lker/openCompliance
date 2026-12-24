@@ -11,13 +11,15 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::{AccessDecision, AccessReview, AccessReviewDetail, bound_to_session, read_detail};
+use super::{
+    AccessDecision, AccessReview, AccessReviewDetail, EarlierAccessDecision, bound_to_session,
+    read_detail,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
         document_pins::insert_pin,
-        policies::roster::csv_safe_cell,
         retirement::require_not_retired,
         revisions::{current_revision, require_control, require_own_control},
     },
@@ -29,6 +31,10 @@ use crate::{
     evidence_store::sha256,
     people::PersonRef,
     validation,
+};
+use open_compliance_core::{
+    attachment::CSV_BOM,
+    csv_export::{CRLF, write_row},
 };
 
 /// The file every signed-off review is stored as.
@@ -95,7 +101,7 @@ pub(super) async fn read(
     let controls: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT current.id::text, current.definition->>'title' FROM ({}) current
          WHERE EXISTS (SELECT 1 FROM control_document_pins pin
-                       WHERE pin.workspace_id = $1 AND pin.document_id = $2
+                       WHERE pin.workspace_id = $1 AND pin.document_id = $2 AND pin.removed_at IS NULL
                          AND (pin.control_id, pin.control_revision) = (current.id, current.revision))
          ORDER BY current.id",
         crate::control_register::current_control_definitions_including_retired()
@@ -132,6 +138,7 @@ pub(super) async fn suggested(
                ON (evidence.workspace_id, evidence.review_id) = (earlier.workspace_id, earlier.id)
              JOIN control_document_pins pin
                ON (pin.workspace_id, pin.document_id) = (evidence.workspace_id, evidence.document_id)
+              AND pin.removed_at IS NULL
              WHERE this.workspace_id = $1 AND this.id = $2
              GROUP BY pin.control_id
          )
@@ -161,11 +168,11 @@ pub(super) async fn suggested(
 }
 
 fn person(person: Option<&PersonRef>) -> String {
-    person.map_or_else(String::new, |person| csv_safe_cell(&person.display_name))
+    person.map_or_else(String::new, |person| person.display_name.clone())
 }
 
 fn text(value: Option<&str>) -> String {
-    value.map_or_else(String::new, csv_safe_cell)
+    value.unwrap_or_default().to_owned()
 }
 
 fn instant(value: Option<DateTime<Utc>>) -> String {
@@ -178,6 +185,28 @@ fn day(value: Option<NaiveDate>) -> String {
 
 fn yes_or_no(value: bool) -> String {
     if value { "yes" } else { "no" }.to_owned()
+}
+
+fn decision_word(decision: AccessDecision) -> &'static str {
+    match decision {
+        AccessDecision::Keep => "keep",
+        AccessDecision::Change => "change",
+        AccessDecision::Revoke => "revoke",
+    }
+}
+
+/// A replaced decision in one cell: the decision, who took it, when, and the reason they gave.
+fn earlier_decision(earlier: &EarlierAccessDecision) -> String {
+    let reason = earlier
+        .reason
+        .as_ref()
+        .map_or_else(String::new, |reason| format!(": {reason}"));
+    format!(
+        "{} by {} at {}{reason}",
+        decision_word(earlier.decision),
+        earlier.decided_by.display_name,
+        earlier.decided_at.to_rfc3339()
+    )
 }
 
 /// The signed-off review as CSV: one line for each account, each naming the review it belongs to.
@@ -195,15 +224,10 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
         .collect::<Vec<_>>()
         .join("; ");
     let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
-    let mut writer = csv::WriterBuilder::new()
-        .terminator(csv::Terminator::CRLF)
-        .from_writer(
-            open_compliance_core::attachment::CSV_BOM
-                .as_bytes()
-                .to_vec(),
-        );
-    writer
-        .write_record([
+    let mut out = CSV_BOM.as_bytes().to_vec();
+    write_row(
+        &mut out,
+        [
             "system",
             "account",
             "name",
@@ -232,18 +256,22 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
             "signer_took_part",
             "decided_by_signer",
             "uninvolved_managers_who_lost_the_role_during_the_review",
-        ])
-        .map_err(|_| unavailable())?;
+            "earlier_decisions",
+        ],
+        CRLF,
+    )
+    .map_err(|_| unavailable())?;
     for account in accounts {
         let reviewer = review
             .system_reviewers
             .iter()
             .find(|system| account.provider.as_deref() == Some(system.provider.as_str()))
             .map_or(&review.reviewer, |system| &system.reviewer);
-        writer
-            .write_record([
+        write_row(
+            &mut out,
+            [
                 text(account.provider.as_deref()),
-                csv_safe_cell(&account.account),
+                account.account.clone(),
                 text(account.display_name.as_deref()),
                 text(account.email.as_deref()),
                 text(account.role.as_deref()),
@@ -261,13 +289,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                 }
                 .to_owned(),
                 instant(account.last_activity),
-                match account.decision {
-                    Some(AccessDecision::Keep) => "keep",
-                    Some(AccessDecision::Change) => "change",
-                    Some(AccessDecision::Revoke) => "revoke",
-                    None => "",
-                }
-                .to_owned(),
+                account.decision.map_or("", decision_word).to_owned(),
                 text(account.reason.as_deref()),
                 person(Some(reviewer)),
                 person(account.decided_by.as_ref()),
@@ -284,7 +306,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                         .as_ref()
                         .map(|service| &service.responsible),
                 ),
-                csv_safe_cell(&review.system_name),
+                review.system_name.clone(),
                 instant(Some(account.fetched_at.unwrap_or(review.as_of))),
                 day(Some(review.due_on)),
                 person(review.signed_off_by.as_ref()),
@@ -294,11 +316,19 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                     account.decided_by.as_ref().map(|decided| &decided.id)
                         == review.signed_off_by.as_ref().map(|signer| &signer.id),
                 ),
-                csv_safe_cell(&former_managers),
-            ])
-            .map_err(|_| unavailable())?;
+                former_managers.clone(),
+                account
+                    .earlier_decisions
+                    .iter()
+                    .map(earlier_decision)
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            ],
+            CRLF,
+        )
+        .map_err(|_| unavailable())?;
     }
-    writer.into_inner().map_err(|_| unavailable())
+    Ok(out)
 }
 
 /// Names the review by ID, not by its system: the title is also shown to those who may not read the
@@ -377,10 +407,12 @@ pub async fn add(
             }
         };
         let revision = current_revision(&mut tx, &member, control).await?;
-        let pinned: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM control_document_pins
-                            WHERE workspace_id = $1 AND control_id = $2 AND document_id = $3
-                              AND control_revision = $4)",
+        let (pinned, removed): (bool, i64) = sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE removed_at IS NULL) > 0,
+                    count(*) FILTER (WHERE removed_at IS NOT NULL)
+             FROM control_document_pins
+             WHERE workspace_id = $1 AND control_id = $2 AND document_id = $3
+               AND control_revision = $4",
         )
         .bind(&member.workspace_id)
         .bind(control)
@@ -390,7 +422,14 @@ pub async fn add(
         .await
         .map_err(errors::database_unavailable)?;
         if !pinned {
-            let key = sha256(format!("access-review:{document}:{control}:{revision}").as_bytes());
+            // A pin taken off the control keeps its request ID, so each one after it gets its own.
+            let again = if removed == 0 {
+                String::new()
+            } else {
+                format!(":{removed}")
+            };
+            let key =
+                sha256(format!("access-review:{document}:{control}:{revision}{again}").as_bytes());
             insert_pin(
                 &mut tx,
                 &member,

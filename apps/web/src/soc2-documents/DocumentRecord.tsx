@@ -14,6 +14,7 @@ import { hrefForViewSearch } from "../routes/paths";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
 import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { ApiError } from "../shared/apiError";
+import { documentName } from "../shared/documentName";
 import { saveBlob } from "../shared/download";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -88,7 +89,7 @@ function RemoveSignedCopy({ access, document, copy, onClose, onSaved, onAccessCh
   const write = useDocumentWrite({ onSaved, onAccessChange });
   return (
     <ConfirmDialog
-      title={t("signed.removeTitle", { name: copy.title })}
+      title={t("signed.removeTitle", { name: documentName(copy.title) })}
       description={t("signed.removeHint")}
       actionLabel={t("signed.remove")}
       actionVariant="destructive"
@@ -376,18 +377,18 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
           {document.signedCopies.map((copy) => (
             <ListRow
               key={copy.id}
-              title={<bdi>{copy.title}</bdi>}
+              title={<bdi>{documentName(copy.title)}</bdi>}
               href={hrefForViewSearch(documentSearch(copy.documentId))}
               meta={(
                 <InlineFacts items={[
                   t("revision.number", { revision: formatCount(copy.revision) }),
-                  <bdi key="file">{copy.fileName}</bdi>,
+                  copy.fileName ? <bdi key="file">{copy.fileName}</bdi> : null,
                   <Person key="person" person={copy.addedBy} inline />,
                   <DateText key="date" value={copy.addedAt} />,
                 ]} />
               )}
               menu={canManage ? (
-                <MoreMenu label={t("signed.more", { name: copy.title })} alignment="end"
+                <MoreMenu label={t("signed.more", { name: documentName(copy.title) })} alignment="end"
                   items={[{ label: t("signed.remove"), variant: "destructive", onClick: () => setRemoving(copy.id) }]} />
               ) : undefined}
             />

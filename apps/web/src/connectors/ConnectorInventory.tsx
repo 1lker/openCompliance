@@ -52,6 +52,7 @@ import {
   fileImportDisplay,
   listRowDisplay,
   providerDisplay,
+  taskSyncDisplay,
   type ConnectorCategory,
 } from "./providerDisplay";
 import {
@@ -201,12 +202,13 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const { t } = useTranslation("evidence-connectors");
   const { isExampleWorkspace } = useExampleIdentity(access);
   const vm = useConnectorInventory(access, onAccessChange);
-  const { rows, fileImportRows, taskSyncRows, failed: unreadOwn, failedFileImports, retry: retryOwn } = useConnectorRows(access, vm.connectors, vm.refused);
+  const { rows, fileImportRows, taskSyncRows, isTaskSyncUnread, failed: unreadOwn, failedFileImports, retry: retryOwn } = useConnectorRows(access, vm.connectors, vm.refused);
   // The list draws the connectors and, with them, the file-import sources; the catalogue and the peek take connectors only.
   const listRows = useMemo<ConnectorListRow[]>(() => [...rows, ...fileImportRows, ...taskSyncRows], [rows, fileImportRows, taskSyncRows]);
   const unreadLabels = [
     ...unreadOwn.map((provider) => providerDisplay[provider].label),
     ...failedFileImports.map((source) => fileImportDisplay[source].label),
+    ...(isTaskSyncUnread ? [taskSyncDisplay.label] : []),
   ];
   const canReadCoverage = access.workspaceId !== "demo" && !lacksViewCapability(access, "connector-coverage");
   const coverageQuery = useQuery<ConnectorCoverage>({
@@ -461,7 +463,7 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
         {(activeTask) => (
           <ConnectorDrawer task={activeTask.kind} connector={activeTask.connector} busy={vm.busy} error={activeTask.error}
             onClose={() => setTask(undefined)}
-            onScope={(resources) => void save(() => vm.changeScope(activeTask.connector.provider, resources), t("connectors.scopeSaved"))}
+            onScope={(resources) => void save(() => vm.changeScope(activeTask.connector, resources), t("connectors.scopeSaved"))}
             onRotate={(reference) => void save(() => vm.rotate(activeTask.connector.provider, reference),
               t("connectors.secretReferenceRotatedTheNextRunUses"))} />
         )}

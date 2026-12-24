@@ -20,8 +20,9 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { changesControl } from "../workspace-session/capabilities";
 import { applicabilityLabel, ControlEvidenceState, NextReview, nextReviewDate } from "./ControlFields";
+import { ControlPeekNeeds } from "./ControlPeekNeeds";
 import { evidenceLabelParts } from "./evidenceType";
-import { sectionCount, CONTROL_TAB_ICONS, CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
+import { sectionCount, CONTROL_TAB_ICONS, CONTROL_TAB_LABELS, controlRecordHref, controlTabs, type ControlTab } from "./links";
 import type { Control } from "./transport";
 import type { PeekedControlState } from "./useControlRegister";
 import { PeekNotFound } from "../ui/states";
@@ -189,6 +190,9 @@ export default function ControlPeek({
           </ContentStack>
 
           <ContentStack>
+            <OriginScope origin={originLabel}>
+              <ControlPeekNeeds access={access} control={control} recordHref={controlRecordHref(control.id, { from, revision })} />
+            </OriginScope>
             <PeekBlock title={t("objective")}>
               <WrittenText>{control.objective}</WrittenText>
             </PeekBlock>
@@ -206,7 +210,7 @@ export default function ControlPeek({
             <OriginScope origin={originLabel}>
               <RecordSections
                 label={t("controlSections")}
-                sections={CONTROL_TABS.map((section) => ({
+                sections={controlTabs(access).map((section) => ({
                   label: CONTROL_TAB_LABELS[section],
                   icon: CONTROL_TAB_ICONS[section],
                   href: controlRecordHref(control.id, { tab: section, from, revision }),

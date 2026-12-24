@@ -7,7 +7,8 @@ import { formatCount } from "../ui/format";
 import { formatInlineCount, translate } from "./labels";
 import { Field } from "@astryxdesign/core/Field";
 import { ChoiceGrid, CurrentSelector, DocumentSelection, QuestionGroup } from "../ui/forms/ReviewFields";
-import { VendorNavigation, type VendorRecordProps } from "./VendorRecord";
+import { applicableTierQuestions } from "./tierQuestions";
+import { tierTaskLabel, VendorNavigation, type VendorRecordProps } from "./VendorRecord";
 import { VendorStatusText } from "./VendorFacts";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -51,6 +52,7 @@ import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -462,6 +464,13 @@ function LoadedQuestionnairePage({
     onAccessChange,
   });
 
+  // Answers save as they are typed; what could not be saved is only on this page.
+  const unsaved = useUnsavedText(
+    !vm.effectivelyEnded && (vm.draftSaveFailed || vm.hasInvalidAnswer),
+    tVendor("reviewQuestionnaire"),
+    { isSaving: vm.isSavingDraft },
+  );
+
   const documentOverlayMode = overlay?.kind === "document" ? overlay.mode : "existing";
   const documentPicker = useDocumentVersionPicker(
     overlay?.kind === "document",
@@ -845,9 +854,13 @@ function LoadedQuestionnairePage({
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}
       facts={summaryFacts}
+      plainFacts
+      leadFacts={[tVendor("answered"), tVendor("draft")]}
+      keepsLeadFacts
       notice={notice}
       overlays={overlays}
     >
+      {unsaved.dialog}
       <VisuallyHidden as="div" role="status" aria-live="polite" aria-atomic="true" aria-label={tVendor("questionnaireUpdates")}>
         {liveAnnouncement}
       </VisuallyHidden>
@@ -857,9 +870,9 @@ function LoadedQuestionnairePage({
         <EmptyState
           headingLevel={2}
           title={tVendor("tierRequired")}
-          description={tVendor("tierFirst")}
+          description={tVendor(applicableTierQuestions(vendor, detail.tiering).length > 0 ? "tierFirst" : "tierScopeHint")}
           actions={!isVendorEnded
-            ? <Button label={tVendor("answerTierQuestions")} variant="secondary" onClick={() => setOverlay({ kind: "tier" })} />
+            ? <Button label={tierTaskLabel(vendor, detail.tiering)} variant="secondary" onClick={() => setOverlay({ kind: "tier" })} />
             : undefined}
         />
       ) : effectivePhase === "missing" ? (

@@ -97,6 +97,12 @@
     white-space: normal;
   }
 
+  /* The two buttons of a confirmation or side panel: the width goes to the words, and the corners clear several lines. */
+  .oc-actions[data-oc-pair] > .astryx-button {
+    padding-inline: var(--spacing-2);
+    border-radius: 1.25rem;
+  }
+
   /* The current tab gives its width to its name. */
   .oc-area-nav-link[aria-current="page"] {
     padding-inline: var(--spacing-1);
@@ -487,11 +493,7 @@
     white-space: normal;
   }
 
-  /* A row's name wraps, and a step's state goes under its text. */
-  .oc-rows > .astryx-list-item > span > span {
-    white-space: normal;
-  }
-
+  /* A step's state goes under its text. */
   .oc-rows > .astryx-list-item:has(> span > .oc-status-text) {
     flex-wrap: wrap;
     row-gap: var(--spacing-1);

@@ -16,7 +16,7 @@ import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { endMembershipLabel, memberState, newLinkLabel, signInSummary, unusedLinkLabel } from "./signInLinkText";
-import { memberRoleLabel, memberStandings, type MemberRow, type MemberStanding, type MemberStandingTotals, type SignInMethod } from "./transport";
+import { isManageable, memberRoleLabel, memberStandings, type MemberRow, type MemberStanding, type MemberStandingTotals, type SignInMethod } from "./transport";
 
 export type MemberAction = "role" | "email" | "presets" | "code" | "deactivate";
 
@@ -234,7 +234,7 @@ export default function MemberTable({
   const standingOpen = (standing: MemberStanding) =>
     standing === peekStanding || groupOpen(standing, standing !== "deactivated");
   const sharedNames = sharedMemberNames(members);
-  const hasActions = members.some((member) => Boolean(member.role && !member.exampleRoster));
+  const hasActions = members.some(isManageable);
   const hasMixedRoster = members.some((member) => member.exampleRoster)
     && members.some((member) => !member.exampleRoster);
   const actions: TableColumn<MemberRow> = {
@@ -242,7 +242,7 @@ export default function MemberTable({
     header: <VisuallyHidden>{t("members.actions")}</VisuallyHidden>,
     width: pixel(56),
     align: "end",
-    renderCell: (member) => member.role && !member.exampleRoster && (
+    renderCell: (member) => isManageable(member) && (
       <RowHoverActions>
         <MoreMenu
           data-member-actions={member.memberId}

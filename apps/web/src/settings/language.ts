@@ -87,7 +87,6 @@ export function useSaveLanguage(access: LanguageScope) {
   return useMutation({
     mutationKey: queryKey,
     scope: { id: JSON.stringify(queryKey) },
-    networkMode: member ? "online" : "always",
     mutationFn: async ({ target, language }: LanguageChange) => {
       if (!member) return saveDemoLanguage(language);
       const body: components["schemas"]["SetLanguage"] = {

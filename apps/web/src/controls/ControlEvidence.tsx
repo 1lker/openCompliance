@@ -1,6 +1,7 @@
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { useCallback, useEffect, useRef } from "react";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { testTitle } from "../i18n/testTitles";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
@@ -13,11 +14,12 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
 import { CheckLinkDrawer } from "./CheckLinkDrawer";
-import type { CheckSummary } from "./evidenceTransport";
-import { newerResultFact } from "./NewerResult";
+import type { CheckSummary, EvidenceLink } from "./evidenceTransport";
+import { newerResultFact, replacingFailure } from "./NewerResult";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
+import { UnlinkEvidenceDialog, unlinkItem } from "./UnlinkEvidenceDialog";
 import { LINKED_CHECKS_HEADING_ID } from "./useControlProof";
 import { useControlEvidence } from "./useControlEvidence";
 import { usePinnedEvidenceReceipt } from "./usePinnedEvidenceReceipt";
@@ -51,6 +53,7 @@ export default function ControlEvidence({
   const receipt = usePinnedEvidenceReceipt(access, control.id, onAccessError);
   const canChange = !control.retirement && changesControl(access, control);
   const handledOpen = useRef(openLinkSignal);
+  const [unlinking, setUnlinking] = useState<EvidenceLink | null>(null);
 
   useEffect(() => {
     if (openLinkSignal > handledOpen.current && canChange) {
@@ -96,6 +99,22 @@ export default function ControlEvidence({
           onClose={vm.close}
         />
       </OverlayPresence>
+      <OverlayPresence value={unlinking}>
+        {(link) => (
+          <UnlinkEvidenceDialog
+            access={access}
+            controlId={control.id}
+            evidence={{ kind: "check", id: link.id, title: testTitle(link.checkTitle) }}
+            onAccessError={onAccessError}
+            onClose={() => setUnlinking(null)}
+            onUnlinked={() => {
+              setUnlinking(null);
+              void vm.loadLinks();
+              onEvidenceChange?.();
+            }}
+          />
+        )}
+      </OverlayPresence>
       <PinnedEvidenceReceiptReader
         state={receipt.state}
         viewedControlRevision={historicControlRevision ?? control.revision}
@@ -135,8 +154,9 @@ export default function ControlEvidence({
       {vm.page?.links.length ? (
         <ProofList label={t("evidenceLinkedToThisControl")}>
           {vm.page.links.map((link) => {
-            const reading = checkReading(link.result);
-            const newer = newerResultFact(link.result, link.newerResult);
+            const failure = replacingFailure(link.result, link.newerResult);
+            const reading = checkReading(failure ? failure.result : link.result);
+            const newer = !failure && newerResultFact(link.result, link.newerResult);
             return <ProofRow
               key={link.id}
               tone={reading.tone}
@@ -146,7 +166,11 @@ export default function ControlEvidence({
               detail={(
                 <InlineFacts
                   items={[
-                    <>{t("checked")} <DateText value={link.checkedAt} withTime /></>,
+                    <>{t("checked")} <DateText value={failure ? failure.checkedAt : link.checkedAt} withTime /></>,
+                    failure && (
+                      <Trans ns="controls-frameworks" i18nKey="linkedResultPassed"
+                        components={{ date: <DateText value={link.checkedAt} withTime /> }} />
+                    ),
                     link.controlRevision < latestControlRevision
                       && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
                     link.selfReported && t("selfReported"),
@@ -156,6 +180,9 @@ export default function ControlEvidence({
               )}
               openHint={t("inspectReceipt")}
               onOpen={() => void receipt.openReceipt(link)}
+              menu={canChange ? (
+                <MoreMenu label={t("moreActionsFor1", { value: testTitle(link.checkTitle) })} items={[unlinkItem(t("unlinkEvidence"), () => setUnlinking(link))]} />
+              ) : undefined}
             />;
           })}
         </ProofList>

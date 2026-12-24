@@ -24,11 +24,15 @@ use crate::{
         ClientSecret, Config, Install,
         client::{Slack, UserToken},
         routes::{self, Callback, ChoiceRequest},
-        rules::{ADMIN_USERS_READ, LEAVERS_DEACTIVATED, USERS_READ_EMAIL},
+        rules::{
+            ADMIN_USERS_READ, LEAVERS_DEACTIVATED, MAX_OWNERS_AND_ADMINS, OWNER_ADMIN_COUNT,
+            USERS_READ_EMAIL,
+        },
         schedule, store,
     },
     test_catalog,
 };
+use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
 
 const TOKEN: &str = "xoxp-1111-2222-3333-northwind";
 const OTHER_TOKEN: &str = "xoxp-1111-2222-4444-northwind";
@@ -104,19 +108,16 @@ fn auth_test(team: &str) -> (&'static str, u16, serde_json::Value) {
     )
 }
 
-fn choice(
-    limit: Option<i32>,
-) -> Result<Json<ChoiceRequest>, axum::extract::rejection::JsonRejection> {
-    enterprise_choice(limit, false)
+fn choice() -> Result<Json<ChoiceRequest>, axum::extract::rejection::JsonRejection> {
+    enterprise_choice(false)
 }
 
 fn enterprise_choice(
-    limit: Option<i32>,
     enterprise: bool,
 ) -> Result<Json<ChoiceRequest>, axum::extract::rejection::JsonRejection> {
     Ok(Json(
         serde_json::from_value(json!({
-            "intervalHours": 24, "maxOwnersAndAdmins": limit, "enterpriseInstall": enterprise,
+            "intervalHours": 24, "enterpriseInstall": enterprise,
         }))
         .unwrap(),
     ))
@@ -143,7 +144,7 @@ async fn install_state(
         State(state.clone()),
         Some(Extension(config.clone())),
         headers.clone(),
-        enterprise_choice(Some(5), enterprise),
+        enterprise_choice(enterprise),
     )
     .await
     .map_err(|error| error.status())
@@ -190,6 +191,24 @@ async fn complete(
     }
 }
 
+/// Sets the most owners and admins the count test accepts in `workspace`.
+async fn accept_owners_and_admins(pool: &PgPool, workspace: &str, count: u32) {
+    let change = Change::Operator {
+        value: SettingValue::Count { count },
+    };
+    test_settings::change(
+        &mut pool.acquire().await.unwrap(),
+        workspace,
+        OWNER_ADMIN_COUNT.id,
+        &MAX_OWNERS_AND_ADMINS,
+        change,
+        "priya",
+    )
+    .await
+    .unwrap()
+    .unwrap();
+}
+
 async fn count(pool: &PgPool, query: &str, workspace: &str) -> i64 {
     sqlx::query_scalar(sqlx::AssertSqlSafe(query))
         .bind(workspace)
@@ -230,7 +249,7 @@ async fn a_token_file_install_runs_every_test_and_disconnect_revokes_the_token()
         State(state.clone()),
         extension(),
         operator.clone(),
-        choice(Some(1)),
+        choice(),
     )
     .await
     .map_err(|error| error.status())
@@ -243,6 +262,7 @@ async fn a_token_file_install_runs_every_test_and_disconnect_revokes_the_token()
             .await
             .unwrap();
     assert!(!stored.windows(4).any(|window| window == b"xoxp"));
+    accept_owners_and_admins(&pool, &workspace, 1).await;
 
     let ran = routes::run_now(State(state.clone()), extension(), operator.clone())
         .await
@@ -311,7 +331,7 @@ async fn an_install_into_another_team_is_refused_and_stores_nothing() {
             State(state.clone()),
             Some(Extension(config)),
             operator,
-            choice(None),
+            choice(),
         ),
     )
     .await
@@ -348,15 +368,10 @@ async fn only_an_operator_of_the_configured_workspace_reaches_the_connection() {
                     .await
                     .map(|_| ())
                     .unwrap_err(),
-                routes::start(
-                    State(state.clone()),
-                    extension(),
-                    headers.clone(),
-                    choice(None),
-                )
-                .await
-                .map(|_| ())
-                .unwrap_err(),
+                routes::start(State(state.clone()), extension(), headers.clone(), choice())
+                    .await
+                    .map(|_| ())
+                    .unwrap_err(),
                 routes::run_now(State(state.clone()), extension(), headers.clone())
                     .await
                     .map(|_| ())
@@ -386,7 +401,7 @@ async fn only_an_operator_of_the_configured_workspace_reaches_the_connection() {
             State(state.clone()),
             Some(Extension(config.clone())),
             foreign,
-            choice(None),
+            choice(),
         )
         .await
         .unwrap_err();
@@ -398,7 +413,7 @@ async fn only_an_operator_of_the_configured_workspace_reaches_the_connection() {
             State(state.clone()),
             Some(Extension(config.clone())),
             operator,
-            choice(None),
+            choice(),
         )
         .await
         .map_err(|error| error.status())
@@ -516,7 +531,7 @@ async fn a_reconnect_with_another_token_revokes_the_earlier_one() {
                     State(state.clone()),
                     Some(Extension(config.clone())),
                     priya.clone(),
-                    choice(Some(5)),
+                    choice(),
                 )
                 .await
                 .map_err(|error| error.status())
@@ -563,7 +578,7 @@ async fn a_reconnect_keeps_a_running_runs_lease_and_that_run_records_nothing() {
                 State(state.clone()),
                 Some(Extension(config.clone())),
                 priya.clone(),
-                choice(Some(5)),
+                choice(),
             ),
         )
     };
@@ -621,7 +636,7 @@ async fn an_expired_lease_is_claimed_again_and_a_late_release_keeps_the_new_one(
             State(state.clone()),
             Some(Extension(config)),
             priya,
-            choice(Some(5)),
+            choice(),
         ),
     )
     .await
@@ -904,7 +919,7 @@ async fn the_slack_leaver_check_runs_on_hr_roster_pins_to_leavers_control_and_re
         Method::POST,
         "/api/connectors/slack/start",
         &operator,
-        Some(json!({"intervalHours": 24, "maxOwnersAndAdmins": 5})),
+        Some(json!({"intervalHours": 24})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -1263,7 +1278,7 @@ async fn slack_leaver_failure_boundaries_cover_scope_non_admin_and_cut_short_lis
         Method::POST,
         "/api/connectors/slack/start",
         &operator,
-        Some(json!({"intervalHours": 24, "maxOwnersAndAdmins": 5, "enterpriseInstall": true})),
+        Some(json!({"intervalHours": 24, "enterpriseInstall": true})),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -1395,7 +1410,7 @@ async fn slack_leaver_permission_and_cross_workspace_boundaries_are_enforced() {
         Method::POST,
         "/api/connectors/slack/start",
         &operator,
-        Some(json!({"intervalHours": 24, "maxOwnersAndAdmins": 5})),
+        Some(json!({"intervalHours": 24})),
     )
     .await;
     assert_eq!(status, StatusCode::OK);

@@ -19,7 +19,7 @@ import { lacksViewCapability } from "../workspace-session/capabilities";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { MemberAction } from "./MemberTable";
 import { endMembershipLabel, memberState, newLinkLabel, signInSummary } from "./signInLinkText";
-import { memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
+import { isManageable, memberRoles, presetLabels, type MemberRow, type SignInMethod } from "./transport";
 
 export function MemberPeek({
   peekId,
@@ -104,7 +104,7 @@ function MemberPeekBody({
   }
 
   const isSelf = member.memberId === access.memberId;
-  const canManage = Boolean(member.role && !member.exampleRoster);
+  const canManage = isManageable(member);
   const name = memberLabel(member);
   const state = memberState(member);
 

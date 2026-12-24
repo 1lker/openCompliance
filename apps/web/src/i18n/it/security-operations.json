@@ -219,10 +219,12 @@
     "gapSetting": "Completa le impostazioni mancanti e ripeti il test.",
     "gapOverlap": "Risolvi le sovrapposizioni nelle impostazioni e ripeti il test.",
     "gapConfirm": "Conferma l’elenco degli amministratori e verifica le differenze prima di riprovare.",
-    "gapRoster": "Collega un sistema HR che fornisca l’elenco del personale e sincronizzalo.",
+    "gapRoster": "In Persone, Origine, scegli da dove arrivano le tue persone: Google Workspace, Okta, Microsoft Entra ID o un sistema HR.",
     "gapNotStated": "La connessione funziona, ma nella risposta mancava un’informazione necessaria a questo test. Il record del controllo mostra che cosa mancava.",
     "gapNotInUse": "Se usi la funzionalità letta da questo test, attivala nella fonte, poi esegui di nuovo il test.",
     "gapNoActiveDomain": "Se usi Cloudflare per un dominio, verifica che sia attivo e non in pausa, poi esegui di nuovo il test.",
+    "gapNoAwsBackup": "Se esegui i backup con AWS Backup, aggiungi le tue risorse a un piano di backup, poi esegui di nuovo il test.",
+    "gapNoGoogleBackup": "Se esegui i backup con Google Cloud Backup and DR, aggiungi le tue risorse a un piano di backup, poi esegui di nuovo il test.",
     "gapTooEarly": "La connessione funziona, ma ciò che questo test attende non può essere ancora avvenuto. Esegui di nuovo il test più tardi.",
     "gapContradictory": "La connessione funziona, ma alcuni valori della risposta non possono essere corretti insieme. Il record del controllo mostra quali, così puoi correggerli nella fonte.",
     "gapLicense": "Verifica che il piano dell’account collegato consenta di accedere ai dati necessari.",
@@ -544,9 +546,12 @@
     "enteredSettings": "{{settings}}: valore inserito in quest’area di lavoro, non verificato da Open Compliance",
     "overlappingSettings": "Impostazioni del test sovrapposte",
     "connectHr": "Collega un sistema HR",
-    "noPeopleRoster": "Nessun elenco del personale da un sistema HR",
+    "choosePeopleSource": "Scegli un’origine delle persone",
+    "noPeopleRoster": "Nessun elenco di persone con cui confrontare",
     "notStated": "La fonte non ha fornito informazioni sufficienti per decidere",
     "noActiveDomain": "Questo account Cloudflare non ha domini attivi",
+    "noAwsBackup": "AWS Backup non protegge nulla nelle regioni selezionate",
+    "noGoogleBackup": "Google Cloud Backup and DR non protegge nulla in questo progetto",
     "notInUse": "La funzionalità letta da questo test non è in uso nella fonte",
     "tooEarly": "È troppo presto per decidere",
     "contradictory": "La risposta della fonte si contraddice",
@@ -659,7 +664,8 @@
       "noneShared": "Nessun risultato di questo test è condiviso con te.",
       "noCurrent": "Questo test non ha un risultato attuale.",
       "sharedOnly": "Sono contati solo i risultati condivisi con te."
-    }
+    },
+    "coveredUntil": "Coperto da un’eccezione fino al {{date}}"
   },
   "scope": {
     "noChecks": "Nessuna verifica fissata",

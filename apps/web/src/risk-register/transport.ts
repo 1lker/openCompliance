@@ -19,6 +19,7 @@ import {
   trimProgramText,
 } from "../shared/decoders";
 import { LINKED_ITEMS_MAX, REGISTER_PAGE_SIZE, TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { todayUtc } from "../shared/reviewDates";
 import { hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import type { PersonRecord } from "../ui/Person";
 import {
@@ -35,6 +36,7 @@ type TreatmentItemsEndpoint = paths["/api/program/risks/{id}/treatment-items"];
 type TreatmentItemUpdateEndpoint = paths["/api/program/risks/{id}/treatment-items/{item_id}"];
 type TreatmentItemCompleteEndpoint = paths["/api/program/risks/{id}/treatment-items/{item_id}/complete"];
 type TreatmentItemCancelEndpoint = paths["/api/program/risks/{id}/treatment-items/{item_id}/cancel"];
+type RecordRiskReviewRequest = components["schemas"]["RecordProgramRiskReview"];
 type CloseRiskEndpoint = paths["/api/program/risks/{id}/close"];
 type ReopenRiskEndpoint = paths["/api/program/risks/{id}/reopen"];
 type BulkReassignRiskOwnerEndpoint = paths["/api/program/risks/reassign-owner"];
@@ -63,6 +65,12 @@ export type RiskStatusFilter = NonNullable<RiskListQueryParams["status"]>;
 export type RiskRatingFilter = NonNullable<RiskListQueryParams["rating"]>;
 export type RiskSort = NonNullable<RiskListQueryParams["sort"]>;
 export type RiskClosure = OptionalPeople<components["schemas"]["RiskClosure"], "closedBy">;
+/** When the risk is reviewed next and who reviewed it last. */
+export type RiskReviewSchedule = Omit<components["schemas"]["RiskReviewSchedule"], "lastReview"> & {
+  lastReview: OptionalPeople<components["schemas"]["LastRiskReview"], "reviewedBy"> | null;
+};
+export type RiskReviewKind = components["schemas"]["RiskReviewKind"];
+export type RiskReviewRecord = OptionalPeople<components["schemas"]["RiskReviewRecord"], "recordedBy">;
 export type RiskRevisionHandover = components["schemas"]["RiskRevisionHandover"];
 export type RiskLifecycleEventKind = components["schemas"]["RiskLifecycleEventKind"];
 export type RiskLifecycleEvent = OptionalPeople<components["schemas"]["RiskLifecycleEvent"], "recordedBy">;
@@ -112,7 +120,7 @@ export type RiskException = {
   singleOperator: boolean;
 };
 export type Risk = OptionalPeople<
-  Omit<ListedRisk, "exceptions" | "acceptance" | "ownerAcceptance" | "closure">,
+  Omit<ListedRisk, "exceptions" | "acceptance" | "ownerAcceptance" | "closure" | "review">,
   "owner" | "createdBy" | "revisedBy"
 > & {
   exceptions: RiskException[];
@@ -122,6 +130,8 @@ export type Risk = OptionalPeople<
   ownerAcceptance: RiskOwnerAcceptance | null;
   /** Set while the risk is closed; null when active. */
   closure?: RiskClosure | null;
+  /** Its review dates; absent from a server that does not keep them. */
+  review?: RiskReviewSchedule;
 };
 /** A proposal to accept the risk's current revision, as the proposal form collects it. */
 export type AcceptanceProposal = {
@@ -152,6 +162,8 @@ export type RiskDefinition = {
   residualImpact: RiskScore | null;
   treatment: Risk["treatment"];
   annexACodes: string[];
+  /** The UTC day of the next review, or null for none planned. */
+  nextReviewOn: string | null;
 };
 export type RiskScopeSelection = Risk["scopeEntries"][number] & { description?: string };
 type RiskWriteResult = { status: 200 | 201; risk: Risk };
@@ -159,7 +171,7 @@ export type RiskLevel = NonNullable<Risk["likelihood"]>;
 type TreatmentStrategy = NonNullable<Risk["treatment"]>["strategy"];
 type RiskDraft = Omit<
   RiskDefinition,
-  "likelihood" | "impact" | "residualLikelihood" | "residualImpact" | "treatment" | "annexACodes"
+  "likelihood" | "impact" | "residualLikelihood" | "residualImpact" | "treatment" | "annexACodes" | "nextReviewOn"
 > & {
   likelihood: string | null;
   impact: string | null;
@@ -168,6 +180,7 @@ type RiskDraft = Omit<
   strategy: string | null;
   rationale: string;
   annexACodes?: readonly string[];
+  nextReviewOn?: string | null;
 };
 
 const risksPath = "/api/program/risks";
@@ -295,7 +308,13 @@ export type RiskField =
   | "residualLikelihood"
   | "residualImpact"
   | "rationale"
-  | "annexACodes";
+  | "annexACodes"
+  | "nextReviewOn";
+
+/** Whether the server takes this day as a next review: any day after today in UTC. */
+export function isFutureReviewDate(value: unknown): value is string {
+  return isControlDate(value) && value > todayUtc();
+}
 
 export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { errors: FieldProblems<RiskField> } {
   const { ownerMemberId, strategy } = draft;
@@ -360,6 +379,10 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
       treatment = { strategy, rationale };
     }
   }
+  const nextReviewOn = draft.nextReviewOn ?? null;
+  if (nextReviewOn !== null && !isFutureReviewDate(nextReviewOn)) {
+    errors.nextReviewOn = translate("risks.invalidReviewDate");
+  }
   if (hasFieldProblems(errors) || likelihood === undefined || impact === undefined
     || residualLikelihood === undefined || residualImpact === undefined) {
     return { errors };
@@ -378,6 +401,7 @@ export function normalizeRisk(draft: RiskDraft): { value: RiskDefinition } | { e
       residualImpact,
       treatment,
       annexACodes,
+      nextReviewOn,
     },
   };
 }
@@ -466,6 +490,43 @@ function decodeClosure(value: unknown): RiskClosure | null {
   return { closedAt, closedByMemberId, reason, ...(closedBy ? { closedBy } : {}) };
 }
 
+/** A payload from before every risk had a review date has no field; that reads as absent. */
+function decodeReviewSchedule(value: unknown): RiskReviewSchedule | undefined {
+  if (value === undefined) return undefined;
+  const { nextReviewOn, dueOn, lastReview } = record(value);
+  if ((nextReviewOn !== null && !isControlDate(nextReviewOn)) || (dueOn !== null && !isControlDate(dueOn))) {
+    throw new ControlScopeError();
+  }
+  return { nextReviewOn, dueOn, lastReview: lastReview === null ? null : decodeLastReview(lastReview) };
+}
+
+function decodeLastReview(value: unknown): NonNullable<RiskReviewSchedule["lastReview"]> {
+  const raw = record(value);
+  const { reviewedAt, reviewedByMemberId, note } = raw;
+  if (!isTimestamp(reviewedAt) || !isRecordActorId(reviewedByMemberId) || (note !== null && !isTrimmedText(note, TEXT_MAX))) {
+    throw new ControlScopeError();
+  }
+  const reviewedBy = personOf(raw.reviewedBy, reviewedByMemberId);
+  if (reviewedBy === undefined) throw new ControlScopeError();
+  return { reviewedAt, reviewedByMemberId, note, ...(reviewedBy ? { reviewedBy } : {}) };
+}
+
+function decodeReviewRecord(value: unknown): RiskReviewRecord {
+  const raw = record(value);
+  const { id, riskRevision, kind, note, nextReviewOn, recordedAt, recordedByMemberId, withRevision } = raw;
+  if (!isProgramRecordId(id) || !isPositiveSafeInteger(riskRevision) || (kind !== "reviewed" && kind !== "scheduled")
+    || (note !== null && !isTrimmedText(note, TEXT_MAX)) || (nextReviewOn !== null && !isControlDate(nextReviewOn))
+    || !isTimestamp(recordedAt) || !isRecordActorId(recordedByMemberId) || typeof withRevision !== "boolean") {
+    throw new ControlScopeError();
+  }
+  const recordedBy = personOf(raw.recordedBy, recordedByMemberId);
+  if (recordedBy === undefined) throw new ControlScopeError();
+  return {
+    id, riskRevision, kind, note, nextReviewOn, recordedAt, recordedByMemberId, withRevision,
+    ...(recordedBy ? { recordedBy } : {}),
+  };
+}
+
 function decodeRevisionHandover(value: unknown): RiskRevisionHandover {
   const raw = record(value);
   if (!isPositiveSafeInteger(raw.revision) || !isHandoverNote(raw)) throw new ControlScopeError();
@@ -549,6 +610,7 @@ function decodeRisk(value: unknown): Risk {
   const treatmentItemCounts = decodeTreatmentItemCounts(raw.treatmentItemCounts);
   const treatmentControlCount = decodeTreatmentControlCount(raw.treatmentControlCount);
   const closure = decodeClosure(raw.closure);
+  const review = decodeReviewSchedule(raw.review);
   const entries = scopeEntries.map(decodeScopeEntrySummary);
   let last = 0n;
   for (const entry of entries) {
@@ -570,6 +632,7 @@ function decodeRisk(value: unknown): Risk {
     treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
     revision, revisedAt, revisedByMemberId, exceptions: decodeRiskExceptions(exceptions),
     ...(raw.draft === true ? { draft: true } : {}),
+    ...(review ? { review } : {}),
     acceptance: decodeAcceptance(raw.acceptance, revision),
     ownerAcceptance: decodeOwnerAcceptance(raw.ownerAcceptance, revision),
   };
@@ -775,7 +838,9 @@ export async function listRiskRevisions(access: WorkspaceAccess, current: Risk, 
     : Array.isArray(rawHandovers)
       ? rawHandovers.map(decodeRevisionHandover)
       : (() => { throw new ControlScopeError(); })();
-  return { revisions: snapshots, nextBefore, lifecycleEvents, handovers };
+  if (payload.reviews !== undefined && !Array.isArray(payload.reviews)) throw new ControlScopeError();
+  const reviews = (payload.reviews ?? []).map(decodeReviewRecord);
+  return { revisions: snapshots, nextBefore, lifecycleEvents, handovers, reviews };
 }
 
 export async function closeRisk(
@@ -830,6 +895,33 @@ export async function reopenRisk(
   return risk;
 }
 
+/** Records a review of the risk, or only the day of the next one, without a new revision. */
+export async function recordRiskReview(
+  access: WorkspaceAccess,
+  current: Risk,
+  input: { kind: RiskReviewKind; note: string | null; nextReviewOn: string | null },
+  requestId: string,
+  signal: AbortSignal,
+): Promise<Risk> {
+  const body: RecordRiskReviewRequest = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    expectedRevision: current.revision,
+    ...input,
+  };
+  const { payload, status } = await requestControlResponse(`${riskPath(current.id)}/reviews`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (status !== 200) throw new ControlScopeError();
+  const risk = decodeRisk(payload.risk);
+  if (!sameRiskOrigin(current, risk) || !risk.review) throw new ControlScopeError();
+  return risk;
+}
+
 function band(score: RiskScore | null) {
   return score === null ? null : scoreLevel(score);
 }
@@ -854,6 +946,7 @@ function riskPayloadFields(input: RiskDefinition, previous?: Risk) {
     ...(includeResidualImpact
       ? { residualImpact: band(input.residualImpact), residualImpactScore: input.residualImpact } : {}),
     ...(includeAnnexACodes ? { annexACodes: input.annexACodes } : {}),
+    nextReviewOn: input.nextReviewOn,
   };
 }
 
@@ -901,6 +994,7 @@ export async function reviseRisk(
     memberId: access.memberId,
     requestId,
     expectedRevision: current.revision,
+    ...(current.review ? { expectedNextReviewOn: current.review.nextReviewOn } : {}),
   };
   const result = await writeRisk(revisionsPath(current.id), access, input, body, signal);
   if (!sameRiskOrigin(current, result.risk) || result.risk.revision !== current.revision + 1) throw new ControlScopeError();

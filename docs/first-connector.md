@@ -16,6 +16,6 @@ Choose **Verify repositories**. Select the repository and map it to your system;
 
 ## Inspect a check
 
-Choose **Run tests** on GitHub, then **View tests** on the repository row and **Open check**. Inspect the source and the result. A verified connection tells you the repository is reachable. It does not tell you whether someone approved a change.
+Choose **Run now** on GitHub, then press the repository and choose **Open check**. Inspect the source and the result. A verified connection tells you the repository is reachable. It does not tell you whether someone approved a change.
 
 Failed checks also appear on **Home** and, for their owner, in **My work**. For missing history, inspect [recorded coverage](connectors/github-app-setup.md#read-recorded-coverage) before drawing conclusions. Keep the check receipt for [your first audit](first-audit.md).

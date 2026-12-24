@@ -31,7 +31,7 @@ export function PackLicenceDrawer({ pack, isOpen, onClose }: { pack: PackSummary
     <InfoDrawer title={t("licenceNote")} mark={{ kind: "framework", id: pack.framework }} subtitle={packListName(pack)} isOpen={isOpen}
       onClose={onClose}>
       <Facts
-        placement="peek"
+        placement="stack"
         items={[
           { label: t("licence"), value: <Text>{pack.licenceNote}</Text> },
           { label: t("source"), value: <Text>{pack.sourceNote}</Text> },

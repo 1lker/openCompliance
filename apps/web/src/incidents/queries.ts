@@ -124,7 +124,7 @@ export function useIncidentsPage(
 }
 
 export type FollowUpListQuery = {
-  before: string | null;
+  page: number;
   owner: string | null;
   status: "open" | "completed" | null;
 };
@@ -137,10 +137,10 @@ export function useIncidentFollowUps(
 ) {
   return useScopedQuery<IncidentFollowUpPage>(
     incidentKeys.all(access),
-    incidentKeys.followUpList(access, JSON.stringify([query.status, query.owner, query.before])),
+    incidentKeys.followUpList(access, JSON.stringify([query.status, query.owner, query.page])),
     (signal) => loadIncidentFollowUps(
       access,
-      { before: query.before, owner: query.owner ?? undefined, status: query.status ?? undefined },
+      { page: query.page, owner: query.owner ?? undefined, status: query.status ?? undefined },
       signal,
     ),
     onAccessChange,
@@ -257,6 +257,7 @@ function toSummary(detail: IncidentDetail): IncidentSummary {
     openFollowUpCount: detail.openFollowUpCount,
     engagementCount: detail.engagementCount,
     breach: detail.breach,
+    nextReport: detail.nextReport,
     exerciseType: detail.exercise?.exerciseType ?? null,
     exerciseApproved: Boolean(detail.exercise?.approval),
     createdAt: detail.createdAt,

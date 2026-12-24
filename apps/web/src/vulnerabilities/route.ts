@@ -27,8 +27,6 @@ const display = listDisplay("need", ["severity", "source", "deadline"], true);
 export interface VulnerabilityRegisterRoute extends ListDisplay {
   /** Search, filters and a chosen `sort`; never `page`, which the route keeps beside them. */
   filters: VulnerabilityListFilters;
-  /** Cursor of the unsorted list, which reads newest first; a `sort` order pages by `page` alone. */
-  before: string | null;
   page: number;
   peekId: string | null;
 }
@@ -54,20 +52,15 @@ function parseSort(raw: string | null): VulnerabilitySort | undefined {
   return VULNERABILITY_SORT_OPTIONS.find((option) => option.value === raw)?.value;
 }
 
-function parseSortedPage(raw: string | null): number {
+function parsePage(raw: string | null): number {
   if (!raw || !/^[1-9][0-9]{0,6}$/.test(raw)) return 1;
   return Number(raw);
 }
 
-/** Sets the order and page on search params: the cursor when the address names no order, a page number in any. */
-function setPaging(params: URLSearchParams, route: Pick<VulnerabilityRegisterRoute, "filters" | "before" | "page">) {
-  if (route.filters.sort) {
-    params.set("sort", route.filters.sort);
-    if (route.page > 1) params.set("page", String(route.page));
-  } else if (route.before) {
-    params.set("before", route.before);
-    if (route.page > 1) params.set("page", String(route.page));
-  }
+/** Sets the order and the page on search params. */
+function setPaging(params: URLSearchParams, route: Pick<VulnerabilityRegisterRoute, "filters" | "page">) {
+  if (route.filters.sort) params.set("sort", route.filters.sort);
+  if (route.page > 1) params.set("page", String(route.page));
 }
 
 export interface VulnerabilityRecordRoute {
@@ -88,13 +81,6 @@ function parsePeekId(raw: string | null): string | null {
   return isProgramRecordId(id) ? id : null;
 }
 
-function parsePage(raw: string | null, before: string | null): number {
-  if (!before) return 1;
-  if (!raw || !/^[1-9][0-9]*$/.test(raw)) return 2;
-  const parsed = Number(raw);
-  return Number.isSafeInteger(parsed) && parsed >= 2 ? parsed : 2;
-}
-
 export function parseVulnerabilityRegisterRoute(search: string): VulnerabilityRegisterRoute {
   const params = new URLSearchParams(search);
   const q = params.get("q")?.trim() || undefined;
@@ -111,9 +97,7 @@ export function parseVulnerabilityRegisterRoute(search: string): VulnerabilityRe
   const rawTo = params.get("foundTo");
   const foundTo = rawTo && isControlDate(rawTo) ? rawTo : undefined;
   const sort = parseSort(params.get("sort"));
-  const rawBefore = sort ? null : params.get("before");
-  const before = rawBefore && isProgramRecordId(rawBefore) ? rawBefore : null;
-  const page = sort ? parseSortedPage(params.get("page")) : parsePage(params.get("page"), before);
+  const page = parsePage(params.get("page"));
   const peekId = parsePeekId(params.get("peek"));
 
   return {
@@ -130,7 +114,6 @@ export function parseVulnerabilityRegisterRoute(search: string): VulnerabilityRe
       ...(foundTo ? { foundTo } : {}),
       ...(sort ? { sort } : {}),
     },
-    before,
     page,
     peekId,
   };
@@ -138,7 +121,7 @@ export function parseVulnerabilityRegisterRoute(search: string): VulnerabilityRe
 
 export function buildVulnerabilityRegisterSearch(route: VulnerabilityRegisterRoute): string {
   const params = new URLSearchParams({ view: "vulnerabilities" });
-  const { filters, before, page, peekId } = route;
+  const { filters, page, peekId } = route;
   if (filters.q?.trim()) params.set("q", filters.q.trim());
   if (filters.status) params.set("status", filters.status);
   if (filters.severity) params.set("severity", filters.severity);
@@ -149,7 +132,7 @@ export function buildVulnerabilityRegisterSearch(route: VulnerabilityRegisterRou
   if (filters.foundFrom) params.set("foundFrom", filters.foundFrom);
   if (filters.foundTo) params.set("foundTo", filters.foundTo);
   display.write(params, route);
-  setPaging(params, { filters, before, page });
+  setPaging(params, { filters, page });
   if (peekId) params.set("peek", `${PEEK_PREFIX}${peekId}`);
   return `?${params}`;
 }
@@ -161,7 +144,7 @@ export function vulnerabilityRegisterHref(route: VulnerabilityRegisterRoute): st
 /** Search params for the register without `view=` or `peek=`, used in `from=` on record page links. */
 export function serializeRegisterFrom(route: VulnerabilityRegisterRoute): string | null {
   const params = new URLSearchParams();
-  const { filters, before, page } = route;
+  const { filters, page } = route;
   if (filters.q?.trim()) params.set("q", filters.q.trim());
   if (filters.status) params.set("status", filters.status);
   if (filters.severity) params.set("severity", filters.severity);
@@ -172,7 +155,7 @@ export function serializeRegisterFrom(route: VulnerabilityRegisterRoute): string
   if (filters.foundFrom) params.set("foundFrom", filters.foundFrom);
   if (filters.foundTo) params.set("foundTo", filters.foundTo);
   display.write(params, route);
-  setPaging(params, { filters, before, page });
+  setPaging(params, { filters, page });
   const query = params.toString();
   return query ? `?${query}` : null;
 }

@@ -1,9 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { formatNumber } from "../i18n";
+import { formatNumber, i18n } from "../i18n";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { ScenarioEditor } from "./Scenarios";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
 import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -12,14 +10,21 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
+import { aYearFromToday } from "../shared/reviewDates";
+import { DateField, toDateValue } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { clearFieldProblem, fieldStatus, useServerError, type FieldProblems } from "../ui/feedback";
+import type { SavedField } from "../shared/savedChanges";
+import { Person } from "../ui/Person";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import RiskScopePicker from "./RiskScopePicker";
 import { useIso27001Active } from "./useIso27001Active";
 import {
-  ANNEX_A_CODES, impactScores, likelihoodScores, normalizeRisk, RISK_SCORES, riskScoresOf, treatmentStrategies,
+  ANNEX_A_CODES, impactScores, isFutureReviewDate, likelihoodScores, normalizeRisk, RISK_SCORES, riskScoresOf, treatmentStrategies,
   type Risk, type RiskLevel, type RiskDefinition, type RiskField, type RiskScopeSelection,
 } from "./transport";
 
@@ -40,19 +45,49 @@ function sameCodeSet(left: readonly string[], right: readonly string[]): boolean
   return left.every((code) => rightSet.has(code));
 }
 
+/** Saving is a review, so a risk with no later review planned is offered one in a year. */
+function offeredReviewDate(initial?: Risk): string {
+  const planned = initial?.review?.nextReviewOn;
+  return isFutureReviewDate(planned) ? planned : aYearFromToday();
+}
+
+/**
+ * The form's fields as the risk has them, or as a new risk starts. `knownReviewOn` is the review date the form knew:
+ * when someone cleared it since, the form shows no date instead of offering one.
+ */
+function riskValues(
+  risk: Risk | undefined, rating: RiskLevel | undefined, access: WorkspaceAccess, knownReviewOn: string | null = null,
+) {
+  const scores = riskScoresOf(risk ?? { likelihood: rating, impact: rating });
+  return {
+    title: risk?.title ?? "",
+    riskStatement: risk?.riskStatement ?? "",
+    scenarios: risk?.scenarios ?? [],
+    ownerMemberId: risk ? (risk.ownerActive ? risk.ownerMemberId : "") : access.memberId,
+    scopeEntries: (risk?.scopeEntries ?? []) as RiskScopeSelection[],
+    likelihood: scoreText(scores.likelihood),
+    impact: scoreText(scores.impact),
+    residualLikelihood: scoreText(scores.residualLikelihood),
+    residualImpact: scoreText(scores.residualImpact),
+    annexACodes: risk?.annexACodes ?? [],
+    strategy: (risk?.treatment?.strategy ?? null) as string | null,
+    rationale: risk?.treatment?.rationale ?? "",
+    nextReviewOn: knownReviewOn !== null && !risk?.review?.nextReviewOn ? undefined : toDateValue(offeredReviewDate(risk)),
+  };
+}
+type RiskValues = ReturnType<typeof riskValues>;
+
 export default function RiskForm({
-  access, initial, initialRating, busy, conflict, error, onOwnerAccessError, onScopeAccessError, save, reload, cancel,
+  access, initial, initialRating, busy, error, onOwnerAccessError, onScopeAccessError, save, cancel,
 }: {
   access: WorkspaceAccess;
   initial?: Risk;
   initialRating?: RiskLevel;
   busy: boolean;
-  conflict: boolean;
   error: string;
   onOwnerAccessError: (failure?: ApiError) => void;
   onScopeAccessError: (failure: unknown) => void;
   save: (definition: RiskDefinition) => void;
-  reload: () => void;
   cancel: () => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
@@ -63,28 +98,30 @@ export default function RiskForm({
   const likelihoodOptions = scoreOptions(likelihoodScores);
   const impactOptions = scoreOptions(impactScores);
   const strategies = Object.entries(treatmentStrategies).map(([value, label]) => ({ value, label }));
-  const defaultOwnerId = initial ? (initial.ownerActive ? initial.ownerMemberId : "") : access.memberId;
-  const [scenarios, setScenarios] = useState(initial?.scenarios ?? []);
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [riskStatement, setRiskStatement] = useState(initial?.riskStatement ?? "");
-  const [ownerMemberId, setOwnerMemberId] = useState(defaultOwnerId);
+  const start = riskValues(initial, initialRating, access);
+  const [scenarios, setScenarios] = useState(start.scenarios);
+  const [title, setTitle] = useState(start.title);
+  const [riskStatement, setRiskStatement] = useState(start.riskStatement);
+  const [ownerMemberId, setOwnerMemberId] = useState(start.ownerMemberId);
   const [owners, setOwners] = useState<ReadonlySet<string>>(() => new Set());
-  const [scopeEntries, setScopeEntries] = useState<RiskScopeSelection[]>(initial?.scopeEntries ?? []);
-  const initialScores = riskScoresOf(initial ?? { likelihood: initialRating, impact: initialRating });
-  const [likelihood, setLikelihood] = useState<string | null>(scoreText(initialScores.likelihood));
-  const [impact, setImpact] = useState<string | null>(scoreText(initialScores.impact));
-  const [residualLikelihood, setResidualLikelihood] = useState<string | null>(scoreText(initialScores.residualLikelihood));
-  const [residualImpact, setResidualImpact] = useState<string | null>(scoreText(initialScores.residualImpact));
-  const [annexACodes, setAnnexACodes] = useState<string[]>(initial?.annexACodes ?? []);
+  const [scopeEntries, setScopeEntries] = useState(start.scopeEntries);
+  const [likelihood, setLikelihood] = useState(start.likelihood);
+  const [impact, setImpact] = useState(start.impact);
+  const [residualLikelihood, setResidualLikelihood] = useState(start.residualLikelihood);
+  const [residualImpact, setResidualImpact] = useState(start.residualImpact);
+  const [annexACodes, setAnnexACodes] = useState(start.annexACodes);
   // Annex A codes are asked for only where ISO 27001 is active, or when this risk already carries some.
   const asksAnnexA = useIso27001Active(access) || (initial?.annexACodes?.length ?? 0) > 0;
-  const [strategy, setStrategy] = useState<string | null>(initial?.treatment?.strategy ?? null);
-  const [rationale, setRationale] = useState(initial?.treatment?.rationale ?? "");
+  const [strategy, setStrategy] = useState(start.strategy);
+  const [rationale, setRationale] = useState(start.rationale);
+  const [nextReviewOn, setNextReviewOn] = useState(start.nextReviewOn);
+  const reviewOn = initial?.review?.nextReviewOn ?? null;
+  const [knownReviewOn, setKnownReviewOn] = useState(reviewOn);
   const [problems, setProblems] = useState<FieldProblems<RiskField>>({});
   const formRef = useRef<HTMLFormElement>(null);
   const previousStrategy = useRef(strategy);
   const serverError = useServerError(error, problems);
-  const locked = busy || conflict;
+  const locked = busy;
 
   useEffect(() => {
     const wasUnset = previousStrategy.current === null;
@@ -121,6 +158,7 @@ export default function RiskForm({
       strategy,
       rationale,
       annexACodes,
+      nextReviewOn: nextReviewOn ?? null,
     });
     if ("errors" in input) {
       setProblems(input.errors);
@@ -128,21 +166,77 @@ export default function RiskForm({
     }
     setProblems({});
     serverError.submitted();
+    newer.onSave();
     save(input.value);
   }
 
-  const isDirty = JSON.stringify(scenarios) !== JSON.stringify(initial?.scenarios ?? [])
-    || title !== (initial?.title ?? "")
-    || riskStatement !== (initial?.riskStatement ?? "")
-    || ownerMemberId !== defaultOwnerId
-    || !sameScopeIds(scopeEntries, initial?.scopeEntries ?? [])
-    || likelihood !== scoreText(initialScores.likelihood)
-    || impact !== scoreText(initialScores.impact)
-    || residualLikelihood !== scoreText(initialScores.residualLikelihood)
-    || residualImpact !== scoreText(initialScores.residualImpact)
-    || !sameCodeSet(annexACodes, initial?.annexACodes ?? [])
-    || strategy !== (initial?.treatment?.strategy ?? null)
-    || rationale !== (initial?.treatment?.rationale ?? "");
+  const list = (items: readonly string[]) => (items.length > 0 ? new Intl.ListFormat(i18n.language).format(items) : t("risks.notSet"));
+  const option = (options: readonly { value: string; label: string }[], value: string | null) =>
+    options.find((entry) => entry.value === value)?.label ?? t("risks.notSet");
+  const changedFields: SavedField<RiskValues>[] = [
+    { key: "title", label: t("risks.title"), show: (shown) => shown.title },
+    { key: "riskStatement", label: t("risks.statement"), show: (shown) => shown.riskStatement },
+    {
+      key: "scenarios", label: t("translation:riskHistory.scenarios"),
+      show: (shown) => list(shown.scenarios.map(({ asset, threat, vulnerability }) => [asset, threat, vulnerability].filter(Boolean).join(" · "))),
+    },
+    {
+      key: "ownerMemberId", label: t("risks.riskOwner"),
+      show: (shown) => (initial?.owner?.id === shown.ownerMemberId ? <Person person={initial.owner} inline /> : null),
+    },
+    { key: "scopeEntries", label: t("risks.scopeEntries"), show: (shown) => list(shown.scopeEntries.map(({ name }) => name)) },
+    { key: "likelihood", label: t("risks.likelihood"), show: (shown) => option(likelihoodOptions, shown.likelihood) },
+    { key: "impact", label: t("risks.impact"), show: (shown) => option(impactOptions, shown.impact) },
+    { key: "residualLikelihood", label: t("risks.residualLikelihood"), show: (shown) => option(likelihoodOptions, shown.residualLikelihood) },
+    { key: "residualImpact", label: t("risks.residualImpact"), show: (shown) => option(impactOptions, shown.residualImpact) },
+    { key: "annexACodes", label: t("risks.annexCodes"), show: (shown) => list(shown.annexACodes) },
+    { key: "strategy", label: t("risks.strategy"), show: (shown) => option(strategies, shown.strategy) },
+    { key: "rationale", label: t("risks.treatmentRationale"), show: (shown) => shown.rationale || t("risks.notSet") },
+    { key: "nextReviewOn", label: t("risks.nextReview"), show: (shown) => (shown.nextReviewOn ? <DateText value={shown.nextReviewOn} /> : t("risks.notSet")) },
+  ];
+  const newer = useNewerRecord<RiskValues>({
+    // A review moves the date without a new revision.
+    record: initial && { revision: `${initial.revision}/${reviewOn ?? ""}` },
+    valuesOf: () => riskValues(initial, initialRating, access, knownReviewOn),
+    draft: {
+      title, riskStatement, scenarios, ownerMemberId, scopeEntries, likelihood, impact, residualLikelihood, residualImpact,
+      annexACodes, strategy, rationale, nextReviewOn,
+    },
+    fields: changedFields,
+    apply: (merged) => {
+      setTitle(merged.title);
+      setRiskStatement(merged.riskStatement);
+      setScenarios(merged.scenarios);
+      setOwnerMemberId(merged.ownerMemberId);
+      setScopeEntries(merged.scopeEntries);
+      setLikelihood(merged.likelihood);
+      setImpact(merged.impact);
+      setResidualLikelihood(merged.residualLikelihood);
+      setResidualImpact(merged.residualImpact);
+      setAnnexACodes(merged.annexACodes);
+      setStrategy(merged.strategy);
+      setRationale(merged.rationale);
+      setNextReviewOn(merged.nextReviewOn);
+      setKnownReviewOn(reviewOn);
+    },
+    isBusy: busy,
+    hasError: error !== "",
+    resend: submit,
+  });
+
+  const isDirty = JSON.stringify(scenarios) !== JSON.stringify(start.scenarios)
+    || title !== start.title
+    || riskStatement !== start.riskStatement
+    || ownerMemberId !== start.ownerMemberId
+    || !sameScopeIds(scopeEntries, start.scopeEntries)
+    || likelihood !== start.likelihood
+    || impact !== start.impact
+    || residualLikelihood !== start.residualLikelihood
+    || residualImpact !== start.residualImpact
+    || !sameCodeSet(annexACodes, start.annexACodes)
+    || strategy !== start.strategy
+    || rationale !== start.rationale
+    || nextReviewOn !== start.nextReviewOn;
 
   return (
     <FormDrawer
@@ -150,20 +244,15 @@ export default function RiskForm({
       subtitle={initial ? t("risks.savesRevision", { revision: formatInlineCount(initial.revision + 1) }) : undefined}
       size="wide"
       submitLabel={t("risks.save")}
-      isSubmitting={busy && !conflict}
-      disabledReason={conflict ? t("risks.reloadBeforeSave") : undefined}
+      isSubmitting={busy}
       isDirty={isDirty}
-      error={conflict ? "" : serverError.shown}
+      error={serverError.shown}
       onFormChange={serverError.edited}
       formRef={formRef}
       onSubmit={submit}
       onClose={cancel}
     >
-      {conflict && (
-        <Banner status="warning" role="alert" title={t("risks.riskChanged")}
-          description={error || t("risks.reloadBeforeReassessment")}
-          endContent={<Button type="button" label={t("risks.loadLatest")} variant="secondary" isLoading={busy} onClick={reload} />} />
-      )}
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <FormSection title={t("risks.basics")}>
       <TextInput
         label={t("risks.title")}
@@ -281,6 +370,15 @@ export default function RiskForm({
           isDisabled={locked}
           status={fieldStatus(problems, "annexACodes")}
         />}
+        <DateField
+          label={t("risks.nextReview")}
+          value={nextReviewOn}
+          onChange={(value) => { setNextReviewOn(value); clearProblem("nextReviewOn"); }}
+          hasClear
+          isOptional
+          isDisabled={locked}
+          status={fieldStatus(problems, "nextReviewOn")}
+        />
       </FormSection>
       <FormSection title={t("risks.treatmentPlan")}>
         <Selector

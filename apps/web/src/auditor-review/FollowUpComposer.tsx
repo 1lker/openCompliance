@@ -9,6 +9,7 @@ import type { Observation, WorkspaceAccess } from "../api";
 import { TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { Actions, ContentStack, Region } from "../ui/layout";
+import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 import { MessagePicker } from "./MessageTemplates";
 import { buildObservationOptions, countActiveFollowUps, nextAttempt, wholeCheckScope } from "./selectors";
 import type { RequestTracker, ReviewFollowUp, WriteOutcome } from "./types";
@@ -60,6 +61,7 @@ export function FollowUpComposer({
   const observationOptions = buildObservationOptions(observations);
   const activeCount = useMemo(() => countActiveFollowUps(followUps), [followUps]);
   const isReviewer = role === "reviewer";
+  const unsaved = useUnsavedText(formOpen && prompt.trim() !== "", t("followUpRequests"), { isSaving: formOpen && busy });
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -145,6 +147,7 @@ export function FollowUpComposer({
         </form>
       )}
       {children}
+      {unsaved.dialog}
     </Region>
   );
 }

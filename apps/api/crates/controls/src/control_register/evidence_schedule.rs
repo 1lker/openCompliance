@@ -16,6 +16,7 @@ use utoipa::{
 use super::TODAY_UTC;
 use crate::{
     AppError, ErrorCode, access,
+    checks::standing_failure,
     errors::{invalid, invalid_code},
     route_guard::{ASSIGNED_WORK, Admits},
     test_catalog, valid_id,
@@ -341,6 +342,11 @@ impl OnDay<'_> {
         })
     }
 
+    /// SQL: `AND` the pin or linked check `link` still stood at the cut-off.
+    fn standing(&self, link: &str) -> String {
+        format!(" AND {}", super::standing_link(link, self.recorded_before))
+    }
+
     /// SQL: a control's evidence schedule periods that start by `through` (a date expression),
     /// from the control definitions recorded before the cut-off: a schedule set after it adds
     /// no period.
@@ -362,16 +368,25 @@ enum CheckResults {
     /// counts it.
     Reported,
     /// Passed results only. A person's evidence request closes on these alone: incomplete evidence
-    /// never passes by default.
+    /// never passes by default. A pass that a later failure had already replaced when it was linked
+    /// closes none; one linked before the failure still settles the requests of its period.
     Passed,
 }
 
 impl CheckResults {
     /// SQL predicate on a linked check row `link` (`control_evidence_links`).
-    const fn predicate(self) -> &'static str {
+    fn predicate(self) -> String {
         match self {
-            Self::Reported => "link.result<>'not_applicable'",
-            Self::Passed => "link.result='passed'",
+            Self::Reported => "link.result<>'not_applicable'".to_owned(),
+            Self::Passed => format!(
+                "link.result='passed' AND NOT EXISTS ({})",
+                standing_failure(
+                    "link.workspace_id",
+                    "link.check_id",
+                    "link.checked_at",
+                    Some("link.linked_at"),
+                )
+            ),
         }
     }
 }
@@ -622,9 +637,9 @@ fn dated_evidence(
         })
     };
     let manual_revision = on_revision("manual") + &on.recorded("manual.recorded_at");
-    let link_revision = on_revision("link") + &on.recorded("link.linked_at");
+    let link_revision = on_revision("link") + &on.recorded("link.linked_at") + &on.standing("link");
     let drill_revision = on_revision("drill_link") + &on.recorded("drill_link.attached_at");
-    let pin_revision = on_revision("pin") + &on.recorded("pin.pinned_at");
+    let pin_revision = on_revision("pin") + &on.recorded("pin.pinned_at") + &on.standing("pin");
     let link_result = checks.predicate();
     format!(
         "SELECT manual.control_revision AS revision,
@@ -771,7 +786,8 @@ pub(crate) fn period_answer_on(
 /// passing check keeps the request closed when a failed check for the same period is linked
 /// after it, because the passing evidence still stands for that period (a new period asks
 /// again). A passed custom-rule result keeps counting after its rule is no longer reported, as
-/// the result recorded when it ran. The recurring-request job reads the same answer, so a
+/// the result recorded when it ran. Only a pass already replaced by a later failure of the same
+/// test on the same target when it was linked settles nothing. The recurring-request job reads the same answer, so a
 /// failed check linked before the period's request is created does not stop it.
 pub(crate) fn passing_period_answer(workspace: &str, control: &str, range: &str) -> String {
     period_answer_counting(

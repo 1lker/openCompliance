@@ -69,27 +69,28 @@ function useWaitingAudit(access: WorkspaceAccess) {
   return program && work.isSuccess && !requests.isError ? requests.data ?? null : null;
 }
 
-/** The work in one sentence: what is late, else what is due today, else that nothing is late. */
-function workSentence(work: MyWork): string {
+/** The work in one sentence: what is late, else what is due today, else that nothing is late. An empty queue says so itself. */
+function workSentence(work: MyWork): string | undefined {
   const late = groupRecords(work.groups.overdue);
   if (late > 0) return t("home.lateTasks", { count: late, value: formatCount(late) });
   const today = groupRecords(work.groups.dueToday);
   if (today > 0) return t("home.todayTasks", { count: today, value: formatCount(today) });
-  return workRecordTotal(work.groups) > 0 ? t("home.nothingLate") : t("home.nothingIsWaitingForYou");
+  return workRecordTotal(work.groups) > 0 ? t("home.nothingLate") : undefined;
 }
 
-function AuditHeadline({ access, milestone, lead }: { access: WorkspaceAccess; milestone: NextAuditMilestone; lead: string }) {
+function AuditHeadline({ access, milestone, lead }: { access: WorkspaceAccess; milestone: NextAuditMilestone; lead?: string }) {
   const { phase, date } = useAuditPlan(access, milestone);
-  return <HomeHeadline lead={lead} rest={phase ?? `${date}.`} />;
+  const next = phase ?? `${date}.`;
+  return lead ? <HomeHeadline lead={lead} rest={next} /> : <HomeHeadline lead={next} />;
 }
 
-/** Home's opening sentence. When the queue cannot be read, the page keeps its title. */
+/** Home's opening sentence. When the queue cannot be read, or there is neither work nor an audit, the page keeps its title. */
 export function HomeOpening({ access, overview }: { access: WorkspaceAccess; overview: Overview | undefined }) {
   const { work } = useObservedWork(access);
   if (!work.data) return work.isError ? null : <HomeHeadline />;
   const lead = workSentence(work.data);
   const milestone = overview?.nextAuditMilestone;
-  return milestone ? <AuditHeadline access={access} milestone={milestone} lead={lead} /> : <HomeHeadline lead={lead} />;
+  return milestone ? <AuditHeadline access={access} milestone={milestone} lead={lead} /> : lead ? <HomeHeadline lead={lead} /> : null;
 }
 
 type Waiting = NonNullable<ReturnType<typeof useWaitingAudit>>;

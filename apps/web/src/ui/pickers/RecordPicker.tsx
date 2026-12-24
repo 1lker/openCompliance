@@ -281,7 +281,7 @@ export function RecordPicker({
         <VStack gap={1}>
           {choose(record)}
           {Boolean(record.result || record.date) && (
-            <HStack gap={2} vAlign="center" wrap="wrap">{record.result}{record.date}</HStack>
+            <HStack className="oc-picker-record-facts" gap={2} vAlign="center" wrap="wrap">{record.result}{record.date}</HStack>
           )}
         </VStack>
       ),

@@ -177,8 +177,10 @@ pub fn secret_file(lookup: Lookup<'_>, key: &str) -> io::Result<String> {
     secret_file_wiped(lookup, key).map(WipedString::into_inner_unwiped)
 }
 
-/// Days ahead of today that count as due soon. When the deployment does not set it, dated work
-/// that is not overdue is upcoming.
+/// Days ahead of today that count as due soon. The server's setting is the starting value; on a
+/// guarded route `route_guard` replaces it with what the workspace saved, so a handler that takes
+/// this extension follows the workspace. Without either, dated work that is not overdue is
+/// upcoming.
 #[derive(Clone, Copy)]
 pub struct DueSoonWindow(pub u16);
 

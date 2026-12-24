@@ -3,22 +3,27 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { findInPages } from "../data/findInPages";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
 import { LONG_CONTENT_MAX, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
+import type { SavedField } from "../shared/savedChanges";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
+import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
+import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { createAnswer, reviseAnswer, type QuestionnaireAnswer } from "./transport";
+import { createAnswer, listAnswers, reviseAnswer, type QuestionnaireAnswer } from "./transport";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 type Field = "question" | "answer";
+type AnswerValues = Record<Field, string>;
 
 /** DESIGN.md pattern 2 (create form): adds an answer to the library, or edits one (`entry`). */
 export default function LibraryAnswerDrawer({
   access,
-  entry,
+  entry: opened,
   onClose,
   onSaved,
   onAuthFailure,
@@ -30,6 +35,8 @@ export default function LibraryAnswerDrawer({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("privacy");
+  // The answer as the form opened it: a background refresh must not move the revision a save is made on.
+  const [entry, setEntry] = useState(opened);
   const [question, setQuestion] = useState(entry?.question ?? "");
   const [answer, setAnswer] = useState(entry?.answer ?? "");
   const [busy, setBusy] = useState(false);
@@ -41,6 +48,24 @@ export default function LibraryAnswerDrawer({
   const requestKey = useRef<{ key: string; id: string } | undefined>(undefined);
 
   useEffect(() => () => mutation.current?.abort(), []);
+
+  const changedFields: SavedField<AnswerValues>[] = [
+    { key: "question", label: t("questionnaires.question"), show: (shown) => shown.question },
+    { key: "answer", label: t("questionnaires.answer"), show: (shown) => shown.answer },
+  ];
+  const newer = useNewerRecord<AnswerValues>({
+    record: entry,
+    valuesOf: () => ({ question: entry?.question ?? "", answer: entry?.answer ?? "" }),
+    draft: { question, answer },
+    fields: changedFields,
+    apply: (merged) => {
+      setQuestion(merged.question);
+      setAnswer(merged.answer);
+    },
+    isBusy: busy,
+    hasError: error !== "",
+    resend: submit,
+  });
 
   function submit() {
     if (mutation.current) return;
@@ -58,6 +83,7 @@ export default function LibraryAnswerDrawer({
     setBusy(true);
     setError("");
     serverError.submitted();
+    newer.onSave();
     const signal = withRequestTimeout(controller.signal);
     const saving = entry
       ? reviseAnswer(access, entry.id, { revision: entry.revision, ...input }, signal)
@@ -68,7 +94,7 @@ export default function LibraryAnswerDrawer({
         toast.done(entry ? t("questionnaires.saved") : t("questionnaires.added"));
         onSaved(saved);
       },
-      (failure: unknown) => {
+      async (failure: unknown) => {
         if (controller.signal.aborted) return;
         const code = apiErrorCode(failure);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -77,7 +103,13 @@ export default function LibraryAnswerDrawer({
         } else if (failure instanceof ControlScopeError) {
           onAuthFailure();
           onClose();
-        } else if (code === "stale_revision" || (failure instanceof ApiError && failure.status === 404)) {
+        } else if (code === "stale_revision" && entry) {
+          const latest = await findInPages((before) => listAnswers(access, "", before, withRequestTimeout(controller.signal)),
+            (candidate) => candidate.id === entry.id).catch(rereadFailure(onAuthFailure));
+          if (controller.signal.aborted || latest === null) return;
+          if (latest && latest.revision > entry.revision) setEntry(latest);
+          else setError("questionnaires.answerChanged");
+        } else if (failure instanceof ApiError && failure.status === 404) {
           setError("questionnaires.answerChanged");
         } else if (code === "request_id_reused") {
           requestKey.current = undefined;
@@ -108,6 +140,7 @@ export default function LibraryAnswerDrawer({
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
+      {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <TextArea
         label={t("questionnaires.question")}
         labelTooltip={t("questionnaires.questionHint")}

@@ -117,6 +117,7 @@
     "number": "Revision {{revision}}",
     "earlier": "You are reading revision {{revision}}, an earlier version",
     "openCurrent": "Open current",
+    "approvedMeanwhile": "A colleague approved this document meanwhile. Nothing was saved yet, and what you entered is still here.",
     "newDraft": "Saving starts a new draft",
     "newDraftHint": "The approved revision {{revision}} stays in the history. The new draft needs its own approval."
   },
@@ -151,7 +152,6 @@
     "sectionTooLong": "Use {{limit}} characters or fewer."
   },
   "refusal": {
-    "changed": "Someone changed this document in the meantime. Copy your text, close this form and reload the page.",
     "invalid": "The details were not accepted. Check the dates and the text, then try again.",
     "incomplete": "The document still has gaps. Fill them before you approve it.",
     "recordsChanged": "Your records changed after this was written. Close this and reload the page to compare them.",

@@ -1004,10 +1004,6 @@ export default function SoaSection({
               invalidateSoaQueries(queryClient, access, updated.version.id);
               toast.done(message);
             }}
-            onReload={() => {
-              void detailQuery.refetch();
-              void versionsQuery.refetch();
-            }}
             onClose={() => onNavigate({ section: "soa", entry: null }, { unwindPeek: true })}
             onAccessChange={onAccessChange}
           />

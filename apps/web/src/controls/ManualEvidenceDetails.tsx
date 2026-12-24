@@ -20,10 +20,10 @@ export const ManualEvidenceCompactContext = createContext(false);
 
 /** The day or period the evidence is about, and beside it when the server received it. */
 export function EvidenceDates({ evidence }: {
-  evidence: Pick<ManualEvidence, "evidenceOn" | "coversFrom" | "coversTo" | "validUntil" | "recordedAt">;
+  evidence: Pick<ManualEvidence, "evidenceOn" | "coversFrom" | "coversTo" | "validUntil" | "recordedAt" | "document">;
 }) {
   const { t } = useTranslation("controls-frameworks");
-  const { evidenceOn, coversFrom, coversTo, validUntil, recordedAt } = evidence;
+  const { evidenceOn, coversFrom, coversTo, validUntil, recordedAt, document } = evidence;
   return (
     <InlineFacts
       separator="space"
@@ -35,7 +35,7 @@ export function EvidenceDates({ evidence }: {
         validUntil && (
           <Text key="valid" as="span" type="supporting">{t("validUntil")} <DateText value={validUntil} /></Text>
         ),
-        <Text key="uploaded" as="span" type="supporting">{t("uploaded")} <DateText value={recordedAt} withTime /></Text>,
+        <Text key="uploaded" as="span" type="supporting">{document ? t("uploaded") : t("recorded")} <DateText value={recordedAt} withTime /></Text>,
       ]}
     />
   );

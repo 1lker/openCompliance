@@ -151,27 +151,10 @@
     inset-block-start: 0;
   }
 }
-/* A connection keeps the full register width. Properties use the same label and value
- * rhythm as a result panel, with additional columns only when whole pairs fit. */
-.oc-record-columns[data-properties="strip"] {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "properties" "main";
-  gap: var(--spacing-5);
+.oc-page-type-connection {
+  --oc-connection-label-width: 6.5rem;
 }
-.oc-record-columns[data-properties="strip"]:not(:has(.oc-properties-strip dt)) {
-  grid-template-areas: "main";
-}
-.oc-properties-strip {
-  display: grid;
-  grid-area: properties;
-  gap: var(--spacing-3);
-  min-inline-size: 0;
-  box-sizing: border-box;
-  padding: var(--spacing-5);
-  border-radius: var(--oc-radius-surface);
-  background-color: var(--oc-surface-soft);
-}
-.oc-page-type-connection :is(.oc-properties-strip, .oc-record-properties) > h2 {
+.oc-page-type-connection .oc-record-properties > h2 {
   display: flex;
   align-items: center;
 }
@@ -179,45 +162,10 @@
 .oc-page-type-connection .oc-record-properties .oc-facts > dl > :is(dt, dd) {
   align-self: center;
 }
-.oc-properties-strip:not(:has(dt)) {
-  display: none;
-}
-.oc-properties-strip .oc-facts > dl {
-  /* Keep each pair intact while balancing the available width. */
-  display: block;
-  columns: 2 20rem;
-  column-gap: var(--spacing-8);
-}
-.oc-page-type-connection {
-  --oc-connection-label-width: 6.5rem;
-}
-.oc-properties-strip .oc-facts > dl > div {
-  display: grid;
-  break-inside: avoid;
-  min-block-size: var(--spacing-8);
-  grid-template-columns: var(--oc-connection-label-width, 6.5rem) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--spacing-2);
-  min-inline-size: 0;
-}
-.oc-properties-strip .oc-facts :is(dt, dd) {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
 /* A multi-line run starts with its timestamp. Keep the label on that line
  * without changing the centring of copy controls in single-value rows. */
-.oc-page-type-connection .oc-properties-strip .oc-facts > dl > div:has(dd time):has(dd .oc-status-text) {
-  align-items: start;
-  padding-block: var(--spacing-1);
-}
 .oc-page-type-connection .oc-record-properties .oc-facts > dl > dt:has(+ dd time):has(+ dd .oc-status-text) {
   align-self: start;
-}
-
-.oc-properties-strip .oc-facts dt {
-  color: var(--color-text-secondary);
-  font-size: var(--oc-text-meta-size);
-  line-height: var(--spacing-5);
 }
 
 .oc-record-main {
@@ -542,7 +490,7 @@
   .oc-page-type-connection .oc-region[data-phone-frame] {
     border: var(--border-width) solid var(--color-border);
     border-radius: var(--radius-container);
-    padding-block: var(--spacing-3);
+    padding: var(--spacing-3);
     background: var(--color-background-surface);
   }
 

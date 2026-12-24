@@ -26,34 +26,35 @@ Check open tasks, the recorded outcome and any recipient notices before closing 
 
 ## Erase a person's details
 
-On an erasure request, use **Execute evidence erasure** for each record that names the person. The server refuses a record under a legal hold, or one that open work still needs, until you write down the legal basis for keeping it. Each erased record leaves a tombstone: the record's ID, when it was deleted and a digest, without the content. **Settings → Evidence retention** deletes the same kinds of records by age, once an administrator sets a period. No period is set at first.
+On an erasure request, use **Execute evidence erasure** for each record that names the person. The server refuses a record under a legal hold, or one that open work still needs, until you write down the legal basis for keeping it. Each erased record leaves a tombstone: the record's ID, when it was deleted and a digest, without the content. **Settings → Evidence retention** deletes the same kinds of records by age, once an administrator sets a period. No period is set at first. People without an account and the administrators of Okta and Microsoft Entra ID are never deleted by age, only when you erase them.
 
 | Record | What goes | What stays, and why |
 | --- | --- | --- |
-| Former member | Name and email on the member profile, the name, email and department in their entry in **People**, their name in Activity's rename and correction events and in the request that added them. Passwords, passkeys, sessions, invitations and the inbox go earlier, when the membership ends. | The member ID on decisions, approvals and Activity events. An auditor needs to see that the same person approved, reviewed or acknowledged something. Avoid names in member IDs when you choose them. A people source that still lists them as working here can add them again as a new person, so remove them there first. |
-| Vendor contact, imported screening or training file, HR roster, Google Workspace administrator, account in **Assets**, code host identity | The whole record | A roster or an account comes back with the next read while its source still lists the person. Remove the person there first. |
+| Former member | Name and email on the member profile, the name, email and department in their entry in **People**, their name in Activity's rename and correction events and in the request that added them, and in notices about their departure and first weeks. Passwords, passkeys, sessions, invitations and the inbox go earlier, when the membership ends. | The member ID on decisions, approvals and Activity events. An auditor needs to see that the same person approved, reviewed or acknowledged something. Avoid names in member IDs when you choose them. A people source that still lists them as working here can add them again as a new person, so remove them there first. |
+| Person in **People** who left and never had an account, or whose details an earlier erasure left there | Name, email, department and a reference somebody typed for them, the old and new details in Activity's correction events, the technical copies of replies kept for repeated calls, their name in notices about their departure and first weeks, and their account in the source of people as soon as that source no longer lists it and no legal hold is open | The entry under a number, because policy rounds, trainings and departures refer to it. A source of people that still lists them as working here can add them again as a new person, so remove them there first. |
+| Vendor contact, imported screening or training file, HR roster, Google Workspace, Okta or Microsoft Entra ID administrator, account in **Assets**, code host identity | The whole record | A roster or an account comes back with the next read while its source still lists the person. Remove the person there first. |
 | Uploaded document version | The file, its name and its redacted copies, except a copy an open audit engagement uses | The document's title and the version's date, so that a control still shows that evidence existed |
 | Check result | The observations and the recorded payload | The date, the test and the result |
 | Activity event | The event | Nothing but the tombstone |
 | The person who made the request | Name and contact details, with **Anonymize request** after the request is closed | The request, its dates and its outcome, which prove that you answered in time |
 | Security questionnaire from the Trust Center | Name, email and the original file, with **Erase contact details** on a finished questionnaire. Declining an unfinished one deletes it. | The approved answers |
+| Trust Center access request | Name, email, typed name, stated purpose, your team's note on a decline and the signed record, from every request of the same address, with **Erase contact details** under **Trust Center → Access requests**. Open access ends and waiting requests are declined first. | The organisation, the documents, the decisions and the downloads, and which version of the agreement was accepted and when. A new record of the acceptance, without the person, can be downloaded. |
 
 Some records name people and have no erasure of their own, because changing them would change evidence:
 
 - the name, email and typed name on a policy acknowledgement, and the accounts listed in an access review;
 - signed documents and their signatures;
-- Trust Center access requests, with the NDA a visitor accepted;
 - what an audit engagement froze when its scope was released, and exported packages;
+- the stored copy of a daily or weekly summary email that listed them under overdue or due work;
 - text that people typed themselves, such as comments, notes, incident timelines and meeting attendees. Edit or delete these where the screen allows it.
 
 Record why you keep them in the request's closure note.
 
-Two kinds of record have no erasure of their own yet:
+An account that is gone from the source of people and belongs to nobody in **People** keeps its name, email, department and title until you change or remove that source.
 
-- A person in **People** who never had an account. For somebody added by hand, replace the details with **Edit details**, then erase the Activity event of that correction, which holds the earlier details.
-- The accounts read from Google Workspace, Okta or Microsoft Entra ID as the source of people, and the names of Okta and Microsoft Entra ID administrators. An account that is gone from the source of people keeps its name, email, department and title until you change or remove that source.
+A legal hold on every people record also stops the erasure of a Trust Center requester. Files they downloaded before keep their email at the foot of each page. An address you typed in the list that skips the agreement stays until you remove it there.
 
-A subscriber to Trust Center updates leaves with the link in every email, which deletes the address. An address that was never confirmed is deleted after 24 hours. Inbox items go after 180 days.
+A subscriber to Trust Center updates leaves with the link in every email, which deletes the address. An address that was never confirmed is deleted after 24 hours. Inbox items and the updates mailed in summaries stay until you choose a period for **Notices** on **Settings > Evidence retention**. The delivery log stays either way, because it shows which reminders were sent. A notice that an offboarding or a new hire step is overdue stays after an erasure too, with the entry's number or member ID instead of the name.
 
 A [backup](workspace-recovery.md) still holds what was erased after it was taken. Keep backups only as long as you need them, and repeat the erasure if you restore one.
 

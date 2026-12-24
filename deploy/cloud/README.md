@@ -42,6 +42,14 @@ administrator exists. A version without setup links (before #701) writes a singl
 the `owner` member instead, valid for 15 minutes; after that, open a shell on the server and run
 `sudo opencompliance setup-link` for a new one.
 
+If the app does not come up, the server's console says where the install stopped. The most common cause is an
+address the server cannot reach: the [image check](#updates) names the ones it needs. Open a shell on the server
+and start the install again; it goes on from where it was:
+
+```sh
+sudo /opt/opencompliance/src/deploy/cloud/host/install.sh
+```
+
 ## Google Cloud
 
 Click **Open in Cloud Shell** above, or in any shell with `gcloud` and Terraform:
@@ -205,10 +213,17 @@ reads its install values only once, on its first start.
   default, so the server never changes on its own.
 - After an update has started, it removes the Open Compliance images that earlier updates replaced, except
   the last one, so they do not fill the disk. A failed update removes nothing.
-- `sudo opencompliance update --verify` first checks, with `gh attestation verify`, that the image was
-  built by this repository's Image workflow, and changes nothing when it was not. It installs the GitHub
-  CLI from cli.github.com on first use. `OC_VERIFY_IMAGE='true'` in `deploy.env` checks every update,
-  the automatic ones too; `OC_VERIFY_REPOSITORY` names another `owner/repository` for your own images.
+- A server installed from these templates with a release after 0.3.1 checks the published image before it
+  downloads it: `gh attestation verify` must show that this repository's Image workflow built it for that
+  version, `0.2.0` from the tag `v0.2.0`, `latest` from a release tag, `main` from the main branch. An
+  update that fails the check leaves the running server as it is. The check installs the GitHub CLI from
+  cli.github.com on first use and needs to reach that host, `ghcr.io`, `pkg-containers.githubusercontent.com`,
+  `tuf-repo.github.com` and `tuf-repo-cdn.sigstore.dev`.
+- An older server keeps the setting it has, so it checks nothing unless you turned it on. Add
+  `OC_VERIFY_IMAGE='true'` to `/etc/opencompliance/deploy.env` to check every update, the automatic ones
+  too, or run `sudo opencompliance update --verify` for one. For images you build yourself,
+  `OC_VERIFY_REPOSITORY` names your `owner/repository`; without an Image workflow of your own, set
+  `OC_VERIFY_IMAGE='false'`.
 - The update replaces the server's copy of the repository. A file you edited there by hand is saved as
   a patch under `/var/lib/opencompliance/local-changes/`, named in the update's output, and put back as
   released. Keep your own settings in `settings.env` instead.
@@ -334,7 +349,9 @@ runs on `main` after a merge that changes the deploy files, and when the workflo
 ## For maintainers
 
 - The [Image](../../.github/workflows/image.yml) workflow publishes `ghcr.io/1lker/opencompliance` on
-  every push to `main` (`main`, `sha-<commit>`) and for every `vX.Y.Z` tag (`X.Y.Z`, `X.Y`, `latest`),
+  every push to `main` that changes more than the website, the docs, the changelog or the root README
+  (`main`, `sha-<commit>`), and for every `vX.Y.Z` tag (`X.Y.Z`; `X.Y` and
+  `latest` only when it is the newest of its line or of all),
   with build provenance: `gh attestation verify oci://ghcr.io/1lker/opencompliance:latest --repo 1lker/openCompliance`.
   The installs default to `latest`, so they need a first release. After the first run, make the
   package public once under the package's **Package settings**, so servers can pull it without a

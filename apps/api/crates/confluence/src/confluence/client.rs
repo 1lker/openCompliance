@@ -1,5 +1,7 @@
 //! Read-only calls to one Confluence Cloud site: `GET /wiki/api/v2/spaces`, page by page, and
-//! `GET /wiki/api/v2/spaces/{id}/permissions` for each space.
+//! `GET /wiki/api/v2/spaces/{id}/permissions` for each space. A site that gives access with space
+//! roles names anonymous visitors in `GET /wiki/api/v2/spaces/{id}/role-assignments`, so that is
+//! read too unless `GET /wiki/api/v2/space-role-mode` says the site has no roles.
 //!
 //! Strictly HTTP `GET` with redirects disabled (`Policy::none()`) so the `Authorization` header
 //! never leaks cross-origin. The next page is asked for by the cursor Confluence names in
@@ -23,6 +25,12 @@ pub const PAGE_SIZE: usize = 250;
 
 /// List spaces endpoint (`GET`).
 pub(crate) const SPACES_PATH: &str = "/wiki/api/v2/spaces";
+
+/// How the site gives access to its spaces (`GET`).
+const ROLE_MODE_PATH: &str = "/wiki/api/v2/space-role-mode";
+
+/// The `mode` of a site that does not have space roles.
+const PRE_ROLES: &str = "PRE_ROLES";
 
 /// The principal type Confluence gives a class of visitors rather than a user or group.
 const ACCESS_CLASS: &str = "accessclass";
@@ -86,6 +94,11 @@ struct Page<T> {
 }
 
 #[derive(Deserialize)]
+struct RoleMode {
+    mode: String,
+}
+
+#[derive(Deserialize)]
 struct RawSpace {
     id: serde_json::Value,
     #[serde(default)]
@@ -98,9 +111,11 @@ struct RawSpace {
 
 #[derive(Deserialize)]
 struct Principal {
-    #[serde(default, rename = "type")]
+    /// `type` in permission assignments, `principalType` in role assignments.
+    #[serde(default, rename = "type", alias = "principalType")]
     kind: Option<String>,
-    #[serde(default)]
+    /// `id` in permission assignments, `principalId` in role assignments.
+    #[serde(default, alias = "principalId")]
     id: Option<String>,
 }
 
@@ -307,21 +322,66 @@ impl Confluence {
         }
     }
 
-    /// Whether any permission assignment of the space belongs to anonymous visitors, reading
-    /// every page of the assignments. `Err` when they could not all be read.
+    /// Whether the site may give access with space roles. A mode that could not be read counts as
+    /// yes, so that the role assignments are asked for and a refusal leaves the space undecided.
+    async fn may_use_roles(
+        &self,
+        token: &Credential,
+        deadline: Instant,
+    ) -> Result<bool, SourceError> {
+        let mut url = self.origin.clone();
+        url.set_path(ROLE_MODE_PATH);
+        match self.fetch_page(url, token, deadline).await {
+            Ok(bytes) => Ok(serde_json::from_slice::<RoleMode>(&bytes)
+                .map_or(true, |found| found.mode != PRE_ROLES)),
+            Err(error @ (SourceError::Authentication | SourceError::RateLimited)) => Err(error),
+            Err(_) => Ok(true),
+        }
+    }
+
+    /// Whether anonymous visitors reach the space, by its permission assignments and, where the
+    /// site may use them, its role assignments. `Err` when they could not all be read or name
+    /// nobody at all: every space has at least one administrator.
     async fn anonymous_access(
         &self,
         token: &Credential,
         id: &str,
+        roles: bool,
         deadline: Instant,
     ) -> Result<bool, SourceError> {
-        let path = format!("{SPACES_PATH}/{id}/permissions");
+        let path = |assignments: &str| format!("{SPACES_PATH}/{id}/{assignments}");
+        let by_permission = self
+            .assigned_to_anonymous(token, &path("permissions"), deadline)
+            .await?;
+        if by_permission == Some(true) {
+            return Ok(true);
+        }
+        let by_role = if roles {
+            self.assigned_to_anonymous(token, &path("role-assignments"), deadline)
+                .await?
+        } else {
+            None
+        };
+        by_role
+            .or(by_permission)
+            .ok_or(SourceError::InvalidResponse)
+    }
+
+    /// Whether any assignment of one listing belongs to anonymous visitors, reading every page.
+    /// `None` for a listing without assignments.
+    async fn assigned_to_anonymous(
+        &self,
+        token: &Credential,
+        path: &str,
+        deadline: Instant,
+    ) -> Result<Option<bool>, SourceError> {
+        let mut listed = false;
         let mut cursor: Option<String> = None;
         let mut pages = 0usize;
         loop {
             let bytes = self
                 .fetch_page(
-                    self.page_url(&path, false, cursor.as_deref()),
+                    self.page_url(path, false, cursor.as_deref()),
                     token,
                     deadline,
                 )
@@ -330,14 +390,15 @@ impl Confluence {
                 .map_err(|_| SourceError::InvalidResponse)?;
             let read: Vec<Option<bool>> = page.results.iter().map(anonymous).collect();
             if read.contains(&Some(true)) {
-                return Ok(true);
+                return Ok(Some(true));
             }
+            listed |= !read.is_empty();
             if read.contains(&None) {
                 return Err(SourceError::InvalidResponse);
             }
             pages += 1;
             match self.next(page.links) {
-                Next::Done => return Ok(false),
+                Next::Done => return Ok(listed.then_some(false)),
                 // A space with more than a million assignments is a listing that does not end.
                 Next::Cursor(next) if !page.results.is_empty() && pages < 4096 => {
                     cursor = Some(next);
@@ -419,9 +480,18 @@ impl Confluence {
                 }
             }
         }
+        let roles = match self.may_use_roles(token, deadline).await {
+            Ok(roles) => roles,
+            Err(error) => {
+                return Listing {
+                    spaces,
+                    error: Some(error),
+                };
+            }
+        };
         for index in 0..spaces.len() {
             let id = spaces[index].id.clone();
-            match self.anonymous_access(token, &id, deadline).await {
+            match self.anonymous_access(token, &id, roles, deadline).await {
                 Ok(anonymous) => spaces[index].anonymous_access = Some(anonymous),
                 Err(
                     error @ (SourceError::Authentication
@@ -462,3 +532,6 @@ fn suspended(body: &[u8]) -> bool {
             .is_some_and(|code| code.starts_with(SUSPENDED_CODE_PREFIX))
     })
 }
+
+#[cfg(test)]
+mod tests;

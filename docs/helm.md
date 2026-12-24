@@ -192,9 +192,14 @@ pending pod to check Secret names, image access and volume provisioning.
 
 ```sh
 helm template office "$CHART" -n compliance -f site.yaml
-helm upgrade office "$CHART" -n compliance -f site.yaml --wait --timeout 15m
+helm upgrade office "$CHART" -n compliance -f site.yaml --wait --timeout 35m
 kubectl -n compliance exec deployment/oc-office -c app -- open-compliance-api check-deployment
 ```
+
+The app answers once it has copied the database and applied the new migrations. That takes minutes on a
+large database, and Kubernetes gives it up to 30 before it restarts the container. If the upgrade fails or
+takes long, read `kubectl -n compliance logs deployment/oc-office -c app`.
+[Update by hand](updates.md#docker-compose-by-hand) says what the messages mean.
 
 To get each new release as a pull request in your deployment repository, see [Kubernetes with Helm and Renovate](updates.md#kubernetes-with-helm-and-renovate).
 

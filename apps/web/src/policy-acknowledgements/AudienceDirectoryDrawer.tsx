@@ -40,6 +40,8 @@ import {
   TokenList,
   useTabPanelIds,
 } from "../ui/layout";
+import { PhoneTabList } from "../ui/layout/PhoneTabs";
+import { TabCount } from "../ui/layout/TabCount";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -68,6 +70,7 @@ import {
 } from "./transport";
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { roleLabels } from "../workspace-nav";
 
 type DirectoryTab = "groups" | "people" | "exclusions";
 
@@ -877,18 +880,18 @@ export default function AudienceDirectoryDrawer({
     }
   }
 
-  const groupsTabLabel =
+  const groupsTotal =
     groupsHasLoaded && groupsPage === 1 && groupsNextBefore === null
-      ? t("ack.groupsTab", { value: formatInlineCount(groups.length) })
-      : t("ack.groups");
-  const peopleTabLabel =
+      ? groups.length
+      : undefined;
+  const peopleTotal =
     peopleHasLoaded && peoplePage === 1 && peopleNextBefore === null && trimmedPeopleQuery === ""
-      ? t("ack.peopleTab", { value: formatInlineCount(people.length) })
-      : t("ack.people");
-  const exclusionsTabLabel =
+      ? people.length
+      : undefined;
+  const exclusionsTotal =
     exclusionsHasLoaded && exclusionsPage === 1 && exclusionsNextBefore === null
-      ? t("ack.exclusionsTab", { value: formatInlineCount(exclusions.filter((e) => e.active).length) })
-      : t("ack.exclusions");
+      ? exclusions.filter((e) => e.active).length
+      : undefined;
 
   const peopleCountText =
     peopleError || (!peopleHasLoaded && peopleLoading)
@@ -917,16 +920,16 @@ export default function AudienceDirectoryDrawer({
             {t("ack.directoryHint")}
           </Text>
 
-          <TabList
+          <PhoneTabList list={<TabList
             role="tablist"
             value={tab}
             onChange={(value) => setTab(value as DirectoryTab)}
             aria-label={t("ack.directorySections")}
           >
-            <Tab id={tabId("groups")} panelId={panelId("groups")} value="groups" label={groupsTabLabel} />
-            <Tab id={tabId("people")} panelId={panelId("people")} value="people" label={peopleTabLabel} />
-            <Tab id={tabId("exclusions")} panelId={panelId("exclusions")} value="exclusions" label={exclusionsTabLabel} />
-          </TabList>
+            <Tab id={tabId("groups")} panelId={panelId("groups")} value="groups" label={t("ack.groups")} endContent={<TabCount value={groupsTotal} />} />
+            <Tab id={tabId("people")} panelId={panelId("people")} value="people" label={t("ack.people")} endContent={<TabCount value={peopleTotal} />} />
+            <Tab id={tabId("exclusions")} panelId={panelId("exclusions")} value="exclusions" label={t("ack.exclusions")} endContent={<TabCount value={exclusionsTotal} />} />
+          </TabList>} />
         </PeekBlock>
 
         <PeekBlock>
@@ -1188,7 +1191,7 @@ export default function AudienceDirectoryDrawer({
                                     size="supporting"
                                   />,
                                   person.memberRole
-                                    ? t("ack.personRole", { role: t(`ack.role.${person.memberRole}`) })
+                                    ? t("ack.personRole", { role: roleLabels[person.memberRole] })
                                     : t("ack.directoryOnly"),
                                   person.leftOn ? (
                                     <Trans

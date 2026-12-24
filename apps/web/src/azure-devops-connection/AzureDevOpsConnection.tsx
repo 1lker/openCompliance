@@ -214,7 +214,7 @@ export default function AzureDevOpsConnection({ access }: {
             stopUnlessDeferred(() => setEditingAuditing(false));
             return;
           }
-          setAuditingError(scheduleErrorMessage(error));
+          setAuditingError(scheduleErrorMessage(error, t("providers.azureDevops.theAuditingConfirmationCouldNotBeSaved")));
           refreshConnection();
         },
       },

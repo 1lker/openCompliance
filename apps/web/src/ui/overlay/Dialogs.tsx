@@ -266,7 +266,7 @@ export function FormDialog({
 
   function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting || isClosing || blocked) return;
+    if (isSubmitting || isClosing || blocked || refused.isSaveStarted()) return;
     const form = event.currentTarget;
     if (onMissing) {
       onMissing();
@@ -621,6 +621,8 @@ export type InfoDialogProps = {
   footer?: ReactNode;
   /** A single task that leaves the dialog open to read its result. Shares the footer with Close. */
   primaryAction?: ReactNode;
+  /** The checkbox that turns on the footer's button. It stands beside the button, so it stays in view while the body scrolls. */
+  confirmation?: ReactNode;
   /** Fallback element to receive focus when closing if the opener is gone or came from a transient menu. */
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
   /** `fullscreen` fills the window: the file preview, where a 520 px dialog would shrink a page past reading. */
@@ -642,6 +644,7 @@ export function InfoDialog({
   hasHeaderClose = true,
   footer,
   primaryAction,
+  confirmation,
   returnFocusFallbackRef,
   size = "default",
   children,
@@ -657,13 +660,16 @@ export function InfoDialog({
 
   const retained = useRetainedWhileOpen(
     effectiveOpen,
-    { title, subtitle, purpose, closeLabel, hasHeaderClose, footer, primaryAction, children },
+    { title, subtitle, purpose, closeLabel, hasHeaderClose, footer, primaryAction, confirmation, children },
     renderedOpen,
   );
 
   const close = (open: boolean) => { if (!open && !isClosing) onClose(); };
 
   const closeAction = <Button label={retained.closeLabel} variant="secondary" isDisabled={isClosing} onClick={() => close(false)} />;
+  const footerActions = retained.primaryAction
+    ? <OverlayFooterActions inlinePair="always" cancelAction={closeAction} primaryAction={retained.primaryAction} />
+    : <OverlayFooterActions>{retained.footer ?? closeAction}</OverlayFooterActions>;
   const infoNode = (
     <Dialog
       ref={setDialogNode}
@@ -691,11 +697,12 @@ export function InfoDialog({
             )}
             footer={(
               <LayoutFooter hasDivider={false}>
-                {retained.primaryAction ? (
-                  <OverlayFooterActions inlinePair="always" cancelAction={closeAction} primaryAction={retained.primaryAction} />
-                ) : (
-                  <OverlayFooterActions>{retained.footer ?? closeAction}</OverlayFooterActions>
-                )}
+                {retained.confirmation ? (
+                  <div className="oc-overlay-footer-row">
+                    <div className="oc-overlay-footer-confirmation">{retained.confirmation}</div>
+                    {footerActions}
+                  </div>
+                ) : footerActions}
               </LayoutFooter>
             )}
           />

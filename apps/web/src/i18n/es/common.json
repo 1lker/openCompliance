@@ -6,6 +6,10 @@
     "formerMember": "Antiguo miembro",
     "inProgress": "En curso"
   },
+  "field": {
+    "changeToSave": "Realice un cambio para guardar.",
+    "fillIn": "Complete el campo «{{name}}»."
+  },
   "change": {
     "notConfirmed": "Sin confirmar. Inténtelo de nuevo."
   },
@@ -19,7 +23,8 @@
   "record": {
     "properties": "Propiedades",
     "technicalDetails": "Detalles técnicos",
-    "sections": "Secciones del registro"
+    "sections": "Secciones del registro",
+    "linkedDocument": "Documento vinculado"
   },
   "timeline": {
     "showFull": "Mostrar revisión completa",

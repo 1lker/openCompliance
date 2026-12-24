@@ -2,10 +2,7 @@ use chrono::{Days, NaiveDate};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::remediation_tasks::constants::{
-    REMEDIATION_DUE_DAYS_CRITICAL, REMEDIATION_DUE_DAYS_HIGH, REMEDIATION_DUE_DAYS_LOW,
-    REMEDIATION_DUE_DAYS_MEDIUM,
-};
+use open_compliance_core::workspace_periods::WorkspacePeriods;
 
 pub use crate::checks::REMEDIATION_OWNERS;
 
@@ -79,6 +76,15 @@ pub(crate) const RETROSPECTIVE_GITHUB_CHANGE_APPROVAL_PREFIX: &str =
     r#"["github", "github.change-approval", "#;
 
 impl SourceKind {
+    /// The kind a new task is stored with. A failed GitHub check used to have a kind of its own and is
+    /// a connector check now: a client that still sends the old name means the same check.
+    pub(crate) fn for_new_task(self) -> Self {
+        match self {
+            Self::GithubScheduledCheck => Self::ConnectorCheck,
+            kind => kind,
+        }
+    }
+
     /// How a task of this source closes: automated sources by a later complete passing run,
     /// findings and noted exceptions by a recorded fix with evidence, vendor findings and data
     /// subject request system tasks by either a recorded fix with evidence or an operator's
@@ -150,23 +156,32 @@ pub enum Severity {
 impl Severity {
     pub(super) const ALL: [Self; 4] = [Self::Critical, Self::High, Self::Medium, Self::Low];
 
-    pub fn due_days(self) -> u64 {
+    /// Days after discovery a source of this severity is due in a workspace with `periods`.
+    pub fn due_days(self, periods: &WorkspacePeriods) -> i32 {
         match self {
-            Self::Critical => REMEDIATION_DUE_DAYS_CRITICAL,
-            Self::High => REMEDIATION_DUE_DAYS_HIGH,
-            Self::Medium => REMEDIATION_DUE_DAYS_MEDIUM,
-            Self::Low => REMEDIATION_DUE_DAYS_LOW,
+            Self::Critical => periods.critical_days,
+            Self::High => periods.high_days,
+            Self::Medium => periods.medium_days,
+            Self::Low => periods.low_days,
         }
     }
 
     /// The default due date of a source discovered on `discovered`, or `None` on calendar overflow.
-    pub fn default_due_on_date(self, discovered: NaiveDate) -> Option<NaiveDate> {
-        discovered.checked_add_days(Days::new(self.due_days()))
+    pub fn default_due_on_date(
+        self,
+        discovered: NaiveDate,
+        periods: &WorkspacePeriods,
+    ) -> Option<NaiveDate> {
+        discovered.checked_add_days(Days::new(self.due_days(periods).unsigned_abs().into()))
     }
 
     /// The default due date of a source discovered on `discovered`.
-    pub(super) fn default_due_on(self, discovered: NaiveDate) -> Result<NaiveDate, Error> {
-        self.default_due_on_date(discovered)
+    pub(super) fn default_due_on(
+        self,
+        discovered: NaiveDate,
+        periods: &WorkspacePeriods,
+    ) -> Result<NaiveDate, Error> {
+        self.default_due_on_date(discovered, periods)
             .ok_or(Error::InvalidDueDate)
     }
 }

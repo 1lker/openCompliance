@@ -43,6 +43,11 @@ export type RetentionRuleSummary = {
   updatedAt: string | null;
 };
 
+/** What a period can be chosen for: an evidence class, or the notices in members' inboxes. */
+export type RetentionSubject = Omit<RetentionRuleSummary, "evidenceClass"> & {
+  evidenceClass: EvidenceRetentionClass | "notices";
+};
+
 export type RetentionRunSummary = {
   id: string;
   trigger: DeletionTrigger;
@@ -60,6 +65,7 @@ export type RetentionOverviewResponse = {
   canConfigureRetention: boolean;
   canManageLegalHolds: boolean;
   rules: RetentionRuleSummary[];
+  notices: RetentionSubject;
   activeHoldCount: number;
   tombstoneCount: number;
   lastRun: RetentionRunSummary | null;
@@ -155,6 +161,8 @@ export type LegalHoldResponse = {
 export const MIN_RETENTION_DAYS = 1;
 /** PostgreSQL signed 32-bit `integer` ceiling (the API validates timestamp representability). */
 export const MAX_RETENTION_DAYS = 2_147_483_647;
+/** The longest period for notices the API accepts (one hundred years). */
+export const MAX_NOTICE_RETENTION_DAYS = 36_500;
 export const RETENTION_TITLE_MAX = TITLE_MAX;
 export const RETENTION_REASON_MAX = TEXT_MAX;
 export const SYSTEM_RETENTION_ACTOR = "system:retention-scheduler";
@@ -171,6 +179,7 @@ export function isEvidenceRetentionClass(value: unknown): value is EvidenceReten
 }
 
 export function evidenceClassLabel(value: string): string {
+  if (value === "notices") return translate("retention.classes.notices");
   return Object.hasOwn(EVIDENCE_CLASS_LABELS, value)
     ? EVIDENCE_CLASS_LABELS[value as EvidenceRetentionClass]
     : value;

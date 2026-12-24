@@ -1,4 +1,4 @@
-import { connectorCount, connectorText } from "../connectors/connectorText";
+import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -60,10 +60,6 @@ export function GitlabProjectsRegion({
   const selectedCount = projects.filter((project) => project.decision === "selected").length;
   const outOfScopeCount = projects.filter((project) => project.decision === "out_of_scope").length;
   const undecidedCount = projects.length - selectedCount - outOfScopeCount;
-
-  const meta = projects.length > 0
-    ? t("providers.gitlab.selectedGroups", { count: groups.size, amount: connectorCount(groups.size), selected: connectorCount(selectedCount), total: connectorCount(projects.length) })
-    : undefined;
 
   const rowMenu = (project: GitlabProjectRecord) => {
     const decided = normalizeProjectDecision(project.decision) !== "undecided";
@@ -161,7 +157,6 @@ export function GitlabProjectsRegion({
   return (
     <Region
       title={t("providers.gitlab.groupsAndProjects")}
-      meta={meta}
       description={t("providers.gitlab.chooseWhichDiscoveredGitLabProjectsAreInScope")}
     >
       {projects.length === 0 ? (
@@ -285,7 +280,9 @@ function GitlabProjectDecisionDrawerInner({
       </FormSection>
       <FormSection title={t("providers.common.decision")} description={t("providers.gitlab.verifiesLiveTokenReachabilityAndSavesYourDecision", { v0: project.pathWithNamespace })}>
       <RadioList
-        label={t("providers.common.decision")} status={submitted && decision === "" ? { type: "error", message: t("providers.gitlab.chooseWhetherThisProjectIsSelectedOrOut") } : undefined}
+        label={t("providers.common.decision")}
+        isLabelHidden
+        status={submitted && decision === "" ? { type: "error", message: t("providers.gitlab.chooseWhetherThisProjectIsSelectedOrOut") } : undefined}
         value={decision}
         isDisabled={busy}
         onChange={(value) => setDecision(value as DecisionChoice)}

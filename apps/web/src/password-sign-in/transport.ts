@@ -147,6 +147,7 @@ function decodeAccountSignIn(payload: Record<string, unknown>): AccountSignIn {
   }
   return {
     offered,
+    companySignIn: payload.companySignIn === true,
     canReplace,
     passkeysOffered,
     canAddPasskey,

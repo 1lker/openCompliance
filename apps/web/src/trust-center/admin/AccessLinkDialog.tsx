@@ -9,7 +9,7 @@ import { DateText } from "../../ui/DateText";
 import { SecretCard } from "../../ui/layout";
 import { OneTimeValueField } from "../../ui/OneTimeValueField";
 import { InfoDialog } from "../../ui/overlay/Dialogs";
-import type { TrustCenterAccessRequest } from "../types";
+import { requesterLabel, type TrustCenterAccessRequest } from "../types";
 
 /** Shows an access link once, after an approval or a new link (DESIGN.md pattern 12). */
 export default function AccessLinkDialog({
@@ -28,17 +28,18 @@ export default function AccessLinkDialog({
   const copyButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { copyButton.current?.focus(); }, []);
   const subject = t("link.subject", { title: trustCenterTitle });
-  const body = t("link.body", { name: request.requesterName, link });
-  const mailto = `mailto:${encodeURIComponent(request.requesterEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const body = t("link.body", { name: requesterLabel(request), link });
+  const mailto = `mailto:${encodeURIComponent(request.requesterEmail ?? "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
   return (
     <InfoDialog
-      title={t("link.title", { name: request.requesterName })}
-      subtitle={request.requesterEmail}
+      title={t("link.title", { name: requesterLabel(request) })}
+      subtitle={request.requesterEmail ?? undefined}
       purpose="required"
       hasHeaderClose={false}
       onClose={() => undefined}
       footer={<Button label={t("done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      confirmation={<CheckboxInput label={t("link.confirm")} value={stored} onChange={setStored} />}
     >
       <Banner
         status="warning"
@@ -60,13 +61,12 @@ export default function AccessLinkDialog({
           <Trans
             t={t}
             i18nKey="link.instructions"
-            values={{ name: request.requesterName }}
+            values={{ name: requesterLabel(request) }}
             components={{ date: <DateText value={request.expiresAt} withTime /> }}
           />{" "}
           <Link href={mailto}>{t("link.write")}</Link>
         </Text>
       )}
-      <CheckboxInput label={t("link.confirm")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }

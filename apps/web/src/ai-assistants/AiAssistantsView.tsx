@@ -308,6 +308,7 @@ function TokenValueDialog({ token, value, url, onClose }: {
       hasHeaderClose={false}
       onClose={() => undefined}
       footer={<Button label={t("assistants.tokens.done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      confirmation={<CheckboxInput label={t("assistants.tokens.stored")} value={stored} onChange={setStored} />}
     >
       <Banner
         status="warning"
@@ -331,7 +332,6 @@ function TokenValueDialog({ token, value, url, onClose }: {
         />
       </Text>
       <SetupSteps url={url} token={value} />
-      <CheckboxInput label={t("assistants.tokens.stored")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }
@@ -498,15 +498,24 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
           <SettingRow
             keepValueWhole
             label={t("assistants.access")}
-            description={settings.changedBy && settings.changedAt
-              ? <Trans ns="workspace-admin"
-                i18nKey={settings.enabled ? "assistants.enabledBy" : "assistants.disabledBy"}
-                components={{
-                  member: <bdi>{memberLabel(settings.changedBy)}</bdi>,
-                  date: <DateText value={settings.changedAt} />,
-                }}
-              />
-              : t("assistants.accessHint")}
+            description={(
+              <>
+                {(!settings.enabled || !settings.changedBy) && t("assistants.accessHint")}
+                {!settings.enabled && !canTurn && <> {t("assistants.adminHint")}</>}
+                {settings.changedBy && settings.changedAt && (
+                  <>
+                    {" "}
+                    <Trans ns="workspace-admin"
+                      i18nKey={settings.enabled ? "assistants.enabledBy" : "assistants.disabledBy"}
+                      components={{
+                        member: <bdi>{memberLabel(settings.changedBy)}</bdi>,
+                        date: <DateText value={settings.changedAt} />,
+                      }}
+                    />
+                  </>
+                )}
+              </>
+            )}
             value={(
               <InlineRow justify="end">
                 <Text>{settings.enabled ? t("assistants.on") : t("assistants.off")}</Text>
@@ -523,7 +532,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
           )}
         </SettingRows>
       </Region>
-      {settings.enabled ? (
+      {settings.enabled && (
         <>
           <Region
             title={t("assistants.tokens.title")}
@@ -554,17 +563,6 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
             <SetupSteps url={url} />
           </Region>
         </>
-      ) : (
-        <EmptyState
-          headingLevel={2}
-          variant="first-use"
-          placement="region"
-          hint={canTurn
-            ? t("assistants.turnHint")
-            : t("assistants.adminHint")}
-        >
-          {t("assistants.accessOff")}
-        </EmptyState>
       )}
     </Page>
   );

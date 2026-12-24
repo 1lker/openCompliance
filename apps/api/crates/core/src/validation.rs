@@ -1,8 +1,10 @@
 //! Shared identifier and text validation rules used by CLI commands and HTTP handlers.
 
+use serde::{Deserialize, Deserializer};
+
 use crate::{
     errors::{AppError, ErrorCode, invalid, invalid_code},
-    limits::{EMAIL_MAX, ID_MAX},
+    limits::{EMAIL_MAX, ID_MAX, PAGE_SIZE},
 };
 
 /// Validates a workspace ID, member ID, or request ID: 1 to [`ID_MAX`] ASCII lowercase letters,
@@ -27,6 +29,23 @@ pub fn parse_positive_id(value: &str) -> Option<i64> {
 /// Parses a positive integer ID or returns `400 invalid_request`.
 pub fn positive_id(value: &str) -> Result<i64, AppError> {
     parse_positive_id(value).ok_or_else(invalid)
+}
+
+/// Where a list page starts: the record it follows and the records it skips. A list is read from a
+/// cursor or by page number, so naming both returns `400 invalid_request`.
+pub fn page_start(
+    before: Option<&str>,
+    page: Option<&str>,
+) -> Result<(Option<i64>, i64), AppError> {
+    let before = before.map(positive_id).transpose()?;
+    let page = page.map(positive_id).transpose()?;
+    if before.is_some() && page.is_some() {
+        return Err(invalid());
+    }
+    let offset = (page.unwrap_or(1) - 1)
+        .checked_mul(PAGE_SIZE as i64)
+        .ok_or_else(invalid)?;
+    Ok((before, offset))
 }
 
 /// Trims required text and rejects empty strings, NUL bytes, or values longer than `maximum`
@@ -102,4 +121,14 @@ pub fn valid_email(value: &str) -> Option<String> {
         && value.chars().count() <= EMAIL_MAX
         && value.chars().all(|c| !c.is_whitespace() && !c.is_control()))
     .then(|| value.to_owned())
+}
+
+/// Distinguishes an omitted JSON field (`None`) from an explicit `null` (`Some(None)`) or value
+/// (`Some(Some(T))`) so optional fields can be cleared explicitly without `COALESCE` traps.
+pub fn stated<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }

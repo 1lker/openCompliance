@@ -33,13 +33,12 @@ export function useVendors(route: VendorRoute | null, onAccessChange: (error?: A
   const [generation, setGeneration] = useState(0);
   const pageRef = useRef<VendorPage | null>(null);
   const detailRef = useRef<VendorDetail | null>(null);
-  const view = route?.view ?? "all";
+  const view = route?.view === "subprocessors" ? "subprocessors" : "all";
   const search = route?.search ?? "";
   const statusKey = route && route.view !== "subprocessors" ? route.status.join(",") : "";
   const tierKey = route ? route.tier.join(",") : "";
   const ownerKey = route ? route.owner.join(",") : "";
   const sort = route?.sort ?? "newest";
-  const before = route?.before ?? null;
   const pageNumber = route?.page ?? 1;
   const vendorId = route ? route.vendorId : null;
   const activeDetailId = route ? (route.vendorId ?? route.peekId) : null;
@@ -52,7 +51,7 @@ export function useVendors(route: VendorRoute | null, onAccessChange: (error?: A
     const tiers = tierKey ? tierKey.split(",") as VendorRoute["tier"] : [];
     const owners = ownerKey ? ownerKey.split(",") : [];
     setPage({ status: "loading", data: pageRef.current });
-    listVendors({ view, search, status: statuses, tier: tiers, owner: owners, sort }, before, controller.signal, pageNumber).then((data) => {
+    listVendors({ view, search, status: statuses, tier: tiers, owner: owners, sort }, null, controller.signal, pageNumber).then((data) => {
       pageRef.current = data;
       setPage({ status: "ready", data });
     }, (failure: unknown) => {
@@ -60,7 +59,7 @@ export function useVendors(route: VendorRoute | null, onAccessChange: (error?: A
       setPage(settle(failure, pageRef.current, onAccessChange));
     });
     return () => controller.abort();
-  }, [enabled, view, search, statusKey, tierKey, ownerKey, sort, before, pageNumber, vendorId, generation, onAccessChange]);
+  }, [enabled, view, search, statusKey, tierKey, ownerKey, sort, pageNumber, vendorId, generation, onAccessChange]);
 
   useEffect(() => {
     if (!enabled || activeDetailId === null) return;

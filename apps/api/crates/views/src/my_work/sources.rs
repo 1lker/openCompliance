@@ -4,7 +4,7 @@ use crate::route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM};
 mod access_reviews;
 mod ad_hoc_tasks;
 mod audit_requests;
-mod check_results;
+pub(super) mod check_results;
 mod connector_attention;
 mod control_reviews;
 mod dated_registers;
@@ -30,6 +30,7 @@ mod privacy_approvals;
 mod remediation_tasks;
 pub(super) mod review_follow_ups;
 mod risk_acceptances;
+mod risk_reviews;
 pub(super) mod setup;
 mod trainings;
 mod treatment_items;
@@ -88,6 +89,7 @@ pub const SOURCES: &[&Source] = &[
     &vulnerabilities::SOURCE,
     &change_records::SOURCE,
     &incidents::BREACHES,
+    &incidents::REPORTS,
     &incidents::STUCK,
     &incidents::FOLLOW_UPS,
     &policy_acknowledgement_follow_ups::OVERDUE,
@@ -110,6 +112,7 @@ pub const SOURCES: &[&Source] = &[
     &vulnerabilities::ACCEPTANCE_DECISIONS,
     &vulnerabilities::FALSE_POSITIVE_DECISIONS,
     &treatment_items::SOURCE,
+    &risk_reviews::SOURCE,
     &policy_reviews::SOURCE,
     &policy_steps::PUBLICATIONS,
     &policy_steps::CHANGES,
@@ -118,6 +121,7 @@ pub const SOURCES: &[&Source] = &[
     &privacy_approvals::SOURCE,
     &dated_registers::AI_SYSTEMS,
     &dated_registers::OBLIGATIONS,
+    &dated_registers::PROCESSES,
     &dated_registers::DPIAS,
     &dated_registers::TRANSFERS,
     &dated_registers::MANAGEMENT_REVIEW_ACTIONS,

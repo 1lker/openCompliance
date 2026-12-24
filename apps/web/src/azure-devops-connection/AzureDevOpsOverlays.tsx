@@ -340,6 +340,7 @@ export function RepositoryDecisionDrawer({
       <FormSection title={t("providers.common.decision")}>
       <RadioList
         label={t("providers.common.decision")}
+        isLabelHidden
         value={decision}
         isDisabled={busy}
         onChange={(value) => setDecision(value as AzureDevopsRepositoryDecision)}

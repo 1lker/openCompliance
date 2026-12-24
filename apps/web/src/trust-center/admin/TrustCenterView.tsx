@@ -1,5 +1,6 @@
 import { useListSearch } from "../../routes/useListSearch";
 import { formatCount } from "../../ui/format";
+import { useIsNarrow } from "../../ui/breakpoints";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -31,6 +32,7 @@ import type { NavigateSearchOptions } from "../../workspace-session/useWorkspace
 import {
   brandAccentLabels,
   pageDesignLabels,
+  requesterLabel,
   type CustomDomain,
   TRUST_CENTER_FAQ_MAX,
   type FrameworkSetting,
@@ -55,6 +57,7 @@ import EditFaqDialog from "./EditFaqDialog";
 import EditFrameworksDialog from "./EditFrameworksDialog";
 import FrameworksSection from "./FrameworksSection";
 import ReadyToPublishSection, { type ReadyStep } from "./ReadyToPublishSection";
+import type { AccessRequestAction } from "../transport";
 import { isDecisionFailure, useAccessRequests } from "./useAccessRequests";
 import EditPublishedDocumentDialog, {
   type EditPublishedDocumentInput,
@@ -68,6 +71,7 @@ import PublishedDocumentPeek, { TRUST_CENTER_PEEK_ID } from "./PublishedDocument
 import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { AreaNav } from "../../ui/layout";
 import { SettingRow, ToggleRow, ToggleRows } from "../../ui/layout/SettingRow";
+import { stopUnlessDeferred } from "../../ui/overlay/formAuthGuard";
 import UpdatesPage from "./UpdatesPage";
 import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
@@ -95,7 +99,8 @@ export const EDIT_CUSTOM_DOMAIN_BUTTON_ID = "edit-trust-center-custom-domain";
 type AccessTask =
   | { kind: "approve"; request: TrustCenterAccessRequest; error?: string }
   | { kind: "decline"; request: TrustCenterAccessRequest; error?: string }
-  | { kind: "revoke"; request: TrustCenterAccessRequest; error?: string };
+  | { kind: "revoke"; request: TrustCenterAccessRequest; error?: string }
+  | { kind: "erase-requester"; request: TrustCenterAccessRequest; error?: string };
 
 type ActionSource = "table" | "peek";
 
@@ -184,7 +189,7 @@ function peekHeadingOrClose(dialog: HTMLElement): HTMLElement | null {
     if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
     return heading;
   }
-  return dialog.querySelector<HTMLElement>('button[aria-label="Close"]');
+  return dialog.querySelector<HTMLElement>("button[data-peek-close]");
 }
 
 function focusElement(target: FocusTarget): HTMLElement | null {
@@ -235,6 +240,7 @@ export default function TrustCenterView({
   const { t } = useTranslation("trust-updates");
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
+  const narrow = useIsNarrow();
   const list = useListSearch(route.section === "branding" ? tc("searchFaqs") : tc("searchDocuments"));
   const requestsVm = useAccessRequests(access, route.section === "access");
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(route.status);
@@ -370,7 +376,7 @@ export default function TrustCenterView({
       } else if (result.message) {
         setEditDocError(result.message);
       } else {
-        setEditDocTask(undefined);
+        stopUnlessDeferred(() => setEditDocTask(undefined));
       }
       return undefined;
     }
@@ -406,7 +412,7 @@ export default function TrustCenterView({
       } else if (result.message) {
         setEditDocError(result.message);
       } else {
-        setEditDocTask(undefined);
+        stopUnlessDeferred(() => setEditDocTask(undefined));
       }
       return;
     }
@@ -435,7 +441,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setSettingsError(result.message);
-      else setEditingSettings(false);
+      else stopUnlessDeferred(() => setEditingSettings(false));
       return undefined;
     }
     setEditingSettings(false);
@@ -448,10 +454,10 @@ export default function TrustCenterView({
 
   async function handleAccessDecision(
     request: TrustCenterAccessRequest,
-    action: "approve" | "decline" | "revoke" | "link",
+    action: AccessRequestAction,
     extra: { days?: number; reason?: string } = {},
   ) {
-    const result = await requestsVm.decide({ id: request.id, action, ...extra });
+    const result = await requestsVm.decide({ id: request.id, action, expectedRequestedAt: request.requestedAt, ...extra });
     if (isDecisionFailure(result)) {
       if (result.changed || action === "link") {
         setAccessTask(undefined);
@@ -468,7 +474,8 @@ export default function TrustCenterView({
       setIssuedLink({ request: result.request, link: result.accessUrl });
       return;
     }
-    toast.done(action === "decline" ? tc("feedback.declined") : tc("feedback.revoked"));
+    toast.done(action === "erase-requester" ? tc("feedback.erased")
+      : action === "decline" ? tc("feedback.declined") : tc("feedback.revoked"));
   }
 
   async function handleSaveAccessSettings(
@@ -485,7 +492,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setAccessSettingsError(result.message);
-      else setEditingAccess(false);
+      else stopUnlessDeferred(() => setEditingAccess(false));
       return undefined;
     }
     setEditingAccess(false);
@@ -507,7 +514,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setContactError(result.message);
-      else setEditingContact(false);
+      else stopUnlessDeferred(() => setEditingContact(false));
       return undefined;
     }
     setEditingContact(false);
@@ -543,6 +550,7 @@ export default function TrustCenterView({
       setEditingFaq("new");
       setFaqsError(tc("failure.itemGone"));
     } else if (failure?.message) setFaqsError(failure.message);
+    else if (failure) stopUnlessDeferred(() => setEditingFaq(undefined));
     else setEditingFaq(undefined);
   }
 
@@ -570,7 +578,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setDomainError(result.message);
-      else setEditingDomain(false);
+      else stopUnlessDeferred(() => setEditingDomain(false));
       return undefined;
     }
     setEditingDomain(false);
@@ -598,7 +606,7 @@ export default function TrustCenterView({
     if (isTrustCenterFailure(result)) {
       if (result.overview) return result.overview;
       if (result.message) setFrameworksError(result.message);
-      else setEditingFrameworks(false);
+      else stopUnlessDeferred(() => setEditingFrameworks(false));
       return undefined;
     }
     setEditingFrameworks(false);
@@ -749,6 +757,7 @@ export default function TrustCenterView({
       onDecline={(request) => { toast.clearFailures(); setDeclineReason(""); setAccessTask({ kind: "decline", request }); }}
       onNewLink={(request) => void handleAccessDecision(request, "link")}
       onRevoke={(request) => { toast.clearFailures(); setAccessTask({ kind: "revoke", request }); }}
+      onErase={(request) => { toast.clearFailures(); setAccessTask({ kind: "erase-requester", request }); }}
     />
   );
 
@@ -924,7 +933,7 @@ export default function TrustCenterView({
               <ApproveAccessDialog
                 request={activeTask.request}
                 defaultDays={overview.settings.accessDays ?? 30}
-                ndaSet={Boolean(overview.settings.ndaText) && !onSkipList(activeTask.request.requesterEmail, overview.settings.ndaExempt)}
+                ndaSet={Boolean(overview.settings.ndaText) && !onSkipList(activeTask.request.requesterEmail ?? "", overview.settings.ndaExempt)}
                 busy={requestsVm.isDeciding}
                 error={activeTask.error ?? ""}
                 onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
@@ -937,7 +946,7 @@ export default function TrustCenterView({
             {(activeTask) => (
               <ReasonDialog
                 cancelLabel={tc("cancel")}
-                title={tc("confirm.decline", { name: activeTask.request.requesterName })}
+                title={tc("confirm.decline", { name: requesterLabel(activeTask.request) })}
                 consequence={tc("confirm.declineHint")}
                 reasonLabel={tc("confirm.note")}
                 reasonValue={declineReason}
@@ -963,12 +972,29 @@ export default function TrustCenterView({
                 cancelLabel={tc("cancel")}
                 isOpen
                 onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
-                title={tc("confirm.revoke", { name: activeTask.request.requesterName })}
+                title={tc("confirm.revoke", { name: requesterLabel(activeTask.request) })}
                 error={activeTask.error}
                 description={tc("confirm.revokeHint")}
                 actionLabel={activeTask.error ? tc("retry") : tc("requests.revoke")}
                 isBusy={requestsVm.isDeciding}
                 onConfirm={() => void handleAccessDecision(activeTask.request, "revoke")}
+              />
+            )}
+          </OverlayPresence>
+
+          <OverlayPresence value={accessTask?.kind === "erase-requester" ? accessTask : null}>
+            {(activeTask) => (
+              <ConfirmDialog
+                cancelLabel={tc("cancel")}
+                isOpen
+                onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
+                title={tc("confirm.erase", { name: requesterLabel(activeTask.request) })}
+                error={activeTask.error}
+                description={tc("confirm.eraseHint")}
+                actionLabel={activeTask.error ? tc("retry") : tc("requests.erase")}
+                actionVariant="destructive"
+                isBusy={requestsVm.isDeciding}
+                onConfirm={() => void handleAccessDecision(activeTask.request, "erase-requester")}
               />
             )}
           </OverlayPresence>
@@ -1376,7 +1402,7 @@ export default function TrustCenterView({
               />
             )}
           >
-            <Facts placement="page">
+            <Facts placement={narrow ? "stack" : "page"}>
               <MetadataListItem label={tc("page.titleLabel")}>
                 <WrittenText><bdi>{overview.settings.title}</bdi></WrittenText>
               </MetadataListItem>
@@ -1574,7 +1600,7 @@ export default function TrustCenterView({
                   />
                 ))}
               </Rows>
-            ) : <EmptyState variant="first-use">{tc("faq.empty")}</EmptyState>}
+            ) : <EmptyState variant="first-use" hint={tc("faq.emptyHint")}>{tc("faq.empty")}</EmptyState>}
           </Region>
         </>
       )}

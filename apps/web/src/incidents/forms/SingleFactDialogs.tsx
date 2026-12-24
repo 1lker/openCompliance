@@ -13,6 +13,7 @@ import type { AuditEngagement } from "../../audit-engagements/types";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { PageFailure } from "../../ui/layout";
 import { Pager } from "../../ui/states";
+import { apiErrorCode } from "../../shared/apiError";
 import { AUDIT_ENGAGEMENT_PAGE_SIZE } from "../../shared/limits";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -57,6 +58,8 @@ export interface SingleFactDialogsProps {
   incident: IncidentSummary | IncidentDetail | null;
   settings?: IncidentSettings;
   onClose: () => void;
+  /** The incident changed state since the dialog opened: reads it again beneath the dialog. */
+  onStale: (incidentId: string) => void;
   onSaved: (incident: IncidentDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }
@@ -258,7 +261,8 @@ function ChangeSeverityDialog({
 function ChangeStateDialog({
   nextState,
   access,
-  incident,
+  incident: current,
+  onStale,
   onClose,
   onSaved,
   onAccessChange,
@@ -266,11 +270,15 @@ function ChangeStateDialog({
   nextState?: Exclude<IncidentState, "closed">;
   access: WorkspaceAccess;
   incident: IncidentSummary | IncidentDetail;
+  onStale: (incidentId: string) => void;
   onClose: () => void;
   onSaved: (incident: IncidentDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
+  // The page reads the record again while the dialog is open; the change stays on the state it was opened with.
+  const [incident] = useState(current);
+  const [stale, setStale] = useState(false);
   const reopening = incident.state === "closed";
   const initialPhaseMatchesState =
     incident.state !== "closed"
@@ -305,7 +313,7 @@ function ChangeStateDialog({
   }
 
   function submit() {
-    if (write.busy) return;
+    if (write.busy || stale) return;
     const next = validateReason();
     setProblem(next);
     if (next) {
@@ -317,12 +325,19 @@ function ChangeStateDialog({
         access,
         incident.id,
         requestId,
-        { state, csfFunction, reason: trimText(reason) || null },
+        { state, expectedState: incident.state, csfFunction, reason: trimText(reason) || null },
         signal,
       ),
       (response) => {
         syncSavedIncident(response.incident);
         onSaved(response.incident, reopening ? t("reopened", { reference: response.incident.reference }) : t("statusUpdated"));
+      },
+      undefined,
+      (failure) => {
+        if (apiErrorCode(failure) !== "revision_changed") return false;
+        setStale(true);
+        onStale(incident.id);
+        return true;
       },
     );
   }
@@ -336,7 +351,8 @@ function ChangeStateDialog({
       onSubmit={submit}
       submitLabel={reopening ? t("reopenIncident") : t("saveStatus")}
       isSubmitting={write.busy}
-      error={write.error || undefined}
+      isSubmitDisabled={stale}
+      error={stale ? t("shell-home:savedChanges.decideAgain") : write.error || undefined}
       formRef={formRef}
     >
       <Selector
@@ -614,6 +630,7 @@ export function SingleFactDialogs({
   incident,
   settings,
   onClose,
+  onStale,
   onSaved,
   onAccessChange,
 }: SingleFactDialogsProps) {
@@ -656,6 +673,7 @@ export function SingleFactDialogs({
                 key={`state:${active.incident.id}`}
                 access={access}
                 incident={active.incident}
+                onStale={onStale}
                 onClose={onClose}
                 onSaved={onSaved}
                 onAccessChange={onAccessChange}

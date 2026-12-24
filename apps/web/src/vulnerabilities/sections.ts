@@ -153,12 +153,12 @@ export function useVulnerabilitySections(
   };
   // One read for each part of each section, in `PARTS` order (a fixed number of hooks).
   const reads = [
-    useVulnerabilityList(access, read(0), null, onAccessChange, enabled),
-    useVulnerabilityList(access, read(1), null, onAccessChange, enabled),
-    useVulnerabilityList(access, read(2), null, onAccessChange, enabled),
-    useVulnerabilityList(access, read(3), null, onAccessChange, enabled),
-    useVulnerabilityList(access, read(4), null, onAccessChange, enabled),
-    useVulnerabilityList(access, read(5), null, onAccessChange, enabled),
+    useVulnerabilityList(access, read(0), onAccessChange, enabled),
+    useVulnerabilityList(access, read(1), onAccessChange, enabled),
+    useVulnerabilityList(access, read(2), onAccessChange, enabled),
+    useVulnerabilityList(access, read(3), onAccessChange, enabled),
+    useVulnerabilityList(access, read(4), onAccessChange, enabled),
+    useVulnerabilityList(access, read(5), onAccessChange, enabled),
   ];
 
   const pages = reads.map((result) => result.data);

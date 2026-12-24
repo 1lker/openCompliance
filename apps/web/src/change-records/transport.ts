@@ -318,7 +318,7 @@ function decodeEvidenceDocument(value: unknown): ChangeEvidenceDocument {
   if (
     !isRecord(value)
     || typeof value.documentId !== "string" || value.documentId.length === 0
-    || typeof value.title !== "string"
+    || (value.title !== undefined && typeof value.title !== "string")
     || typeof value.classification !== "string"
     || !isNonNegativeSafeInteger(value.version)
     || !isTimestamp(value.linkedAt)
@@ -463,8 +463,7 @@ export async function listChanges(
   if (filters.systemId) params.set("systemId", filters.systemId);
   if (filters.source) params.set("source", filters.source);
   if (filters.sort && filters.sort !== "newest") params.set("sort", filters.sort);
-  if (filters.after) params.set("after", filters.after);
-  else if (filters.page && filters.page > 1) params.set("page", String(filters.page));
+  if (filters.page && filters.page > 1) params.set("page", String(filters.page));
   const url = params.size > 0 ? `${CHANGES_PATH}?${params}` : CHANGES_PATH;
   const payload = await requestChangeJson(url, access, { signal });
   if (!Array.isArray(payload.changes) || !isNonNegativeSafeInteger(payload.total)) {
@@ -580,16 +579,17 @@ export async function updateChangeRecord(
   return decodeChangeRecord(payload.change);
 }
 
+/** Submits `read`, the version the requester confirmed; a record that changed since answers `revision_changed`. */
 export async function submitChangeForApproval(
   access: WorkspaceAccess,
-  changeId: string,
+  read: Pick<ChangeRecord, "id" | "updatedAt">,
   requestId: string,
   signal: AbortSignal,
 ): Promise<ChangeRecord> {
-  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(changeId)}/submit`, access, {
+  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(read.id)}/submit`, access, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ requestId }),
+    body: JSON.stringify({ requestId, expectedUpdatedAt: read.updatedAt }),
     signal,
   });
   return decodeChangeRecord(payload.change);

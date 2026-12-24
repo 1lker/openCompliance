@@ -451,6 +451,10 @@ const skeletonComponents = {
  *   with a contact shadow in both modes.
  */
 const controlContrastComponents = {
+  /** An accent icon (the check of a chosen option) takes the accent's icon ink: its solid is 2.7:1 on a dark menu. */
+  icon: {
+    "color:accent": { color: "var(--color-icon-accent)" },
+  },
   "list-item": {
     "selected:selected": {
       backgroundColor: "var(--oc-current-bg)",

@@ -22,13 +22,14 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     // Its own database: it pauses the installation, which every other test shares.
     let url = std::env::var(DATABASE).unwrap();
-    ScratchDatabase::run_scratch_pool(&url, "oc_ai_drafting", 10, |scratch| async move {
-        open_compliance_migrations::MIGRATOR
-            .run(scratch.pool())
-            .await
-            .unwrap();
-        drafting_and_prechecks(scratch).await;
-    })
+    ScratchDatabase::run_scratch_pool(
+        ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
+        "oc_ai_drafting",
+        10,
+        |scratch| async move {
+            drafting_and_prechecks(scratch).await;
+        },
+    )
     .await;
 }
 
@@ -386,7 +387,8 @@ async fn drafting_and_prechecks(scratch: ScratchPool) {
 
     // The evidence pre-check: off until it is turned on, never a restricted file, no quote the file
     // does not hold, read only by who may open the document, and gone with the file.
-    let directory = std::env::temp_dir().join(format!("oc-prechecks-{workspace}"));
+    // Test only: the directory is named after a workspace made for this run and removed at the end.
+    let directory = std::env::temp_dir().join(format!("oc-prechecks-{workspace}")); // nosemgrep
     let store = EvidenceStore::create(directory.clone()).unwrap();
     let state = AppState {
         pool: pool.clone(),

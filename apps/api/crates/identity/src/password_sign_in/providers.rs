@@ -310,6 +310,8 @@ pub struct SignInProviderSettings {
     /// Whether this server signs members in through providers connected here at all: not with
     /// shared sign-in, and not on a server that hosts several companies.
     offered: bool,
+    /// Whether the server has an encryption secret, so it keeps sign-in secrets encrypted.
+    seals_secrets: bool,
     /// The address to register with the provider as the redirect address of its client.
     redirect_url: String,
     providers: Vec<SignInProviderView>,
@@ -318,6 +320,7 @@ pub struct SignInProviderSettings {
 async fn settings(
     connection: &mut PgConnection,
     state: &AppState,
+    seals_secrets: bool,
     actor: Member,
 ) -> Result<Json<SignInProviderSettings>, AppError> {
     let providers = sqlx::query_as(
@@ -331,6 +334,7 @@ async fn settings(
     Ok(Json(SignInProviderSettings {
         access: actor,
         offered: !state.access.public_demo && offered(state),
+        seals_secrets,
         redirect_url: redirect_url(state),
         providers,
     }))
@@ -346,10 +350,11 @@ async fn settings(
 )]
 pub async fn read(
     State(state): State<AppState>,
+    encryption: Option<Extension<Arc<EncryptionSecret>>>,
     headers: HeaderMap,
 ) -> Result<Json<SignInProviderSettings>, AppError> {
     let (mut tx, actor) = access::guard(&state, &headers).await?;
-    settings(&mut tx, &state, actor).await
+    settings(&mut tx, &state, encryption.is_some(), actor).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -392,7 +397,7 @@ fn provider_unreachable() -> AppError {
         (status = 200, description = "Saved. The provider's button is on the sign-in page from now on", body = SignInProviderSettings),
         (status = 400, description = "Invalid request: a field is missing or too long, the secret was left out for a new connection or a changed issuer, or another connection already uses the issuer", body = ApiError),
         (status = 401, description = "Session is missing or expired", body = ApiError),
-        (status = 403, description = "Only an administrator connects a sign-in provider", body = ApiError),
+        (status = 403, description = "Only a member with the Administrator permissions connects a sign-in provider", body = ApiError),
         (status = 404, description = "This server does not sign members in through providers connected in Settings", body = ApiError),
         (status = 422, description = "`sign_in_provider_unreachable`: the provider did not describe itself at the issuer address, or the address is not a public https address", body = ApiError)
     )
@@ -549,7 +554,7 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_unavailable)?;
-    let result = settings(&mut tx, &state, expected).await?;
+    let result = settings(&mut tx, &state, encryption.is_some(), expected).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     keep_discovered(&revision, Arc::new(provider));
     Ok(result)
@@ -578,12 +583,13 @@ async fn end_provider_sessions(
     responses(
         (status = 200, description = "Removed", body = SignInProviderSettings),
         (status = 401, description = "Session is missing or expired", body = ApiError),
-        (status = 403, description = "Only an administrator removes a sign-in provider", body = ApiError),
+        (status = 403, description = "Only a member with the Administrator permissions removes a sign-in provider", body = ApiError),
         (status = 404, description = "The workspace has no connection of this kind", body = ApiError)
     )
 )]
 pub async fn remove(
     State(state): State<AppState>,
+    encryption: Option<Extension<Arc<EncryptionSecret>>>,
     headers: HeaderMap,
     Path(kind): Path<String>,
 ) -> Result<Json<SignInProviderSettings>, AppError> {
@@ -610,7 +616,7 @@ pub async fn remove(
     )
     .await
     .map_err(errors::database_unavailable)?;
-    let result = settings(&mut tx, &state, actor).await?;
+    let result = settings(&mut tx, &state, encryption.is_some(), actor).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(result)
 }

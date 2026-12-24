@@ -68,8 +68,8 @@ import {
   type Vendor,
   type VendorDetail,
   type VendorReview,
-  type VendorTier,
 } from "./transport";
+import { applicableTierQuestions } from "./tierQuestions";
 import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
 import {
@@ -83,6 +83,7 @@ import { VendorOutcome } from "./VendorOutcome";
 import { VendorSection } from "./VendorSection";
 import { VendorSignals } from "./VendorSignals";
 import { TextLink } from "../ui/layout/TextLink";
+import { documentName } from "../shared/documentName";
 
 export type VendorCapabilities = {
   canManage: boolean;
@@ -117,14 +118,19 @@ export function primaryTask(
 
 /** Button labels of the tasks that have one; a typed constant, so a label read by its key is never empty. */
 export const primaryLabels = {
-  get tier() { return translate("answerTierQuestions"); },
   get approve() { return translate("approve"); },
   get use() { return translate("markInUse"); },
   get review() { return translate("recordReview"); },
 } as const satisfies Partial<Record<VendorTask, string>>;
 
+/** What the tier task opens: its questions or, when the data shared already sets the tier, one confirmation. */
+export function tierTaskLabel(vendor: Vendor, tiering: Tiering): string {
+  return translate(applicableTierQuestions(vendor, tiering).length > 0 ? "answerTierQuestions" : "setTier");
+}
+
 /** The label of a task's button: the first review is started, a later one is recorded. */
-export function primaryLabel(task: VendorTask, vendor: Vendor): string {
+export function primaryLabel(task: VendorTask, vendor: Vendor, tiering: Tiering): string {
+  if (task === "tier") return tierTaskLabel(vendor, tiering);
   return task === "review" && awaitsFirstReview(vendor) ? translate("startReview") : (primaryLabels as Partial<Record<VendorTask, string>>)[task] ?? "";
 }
 
@@ -135,11 +141,12 @@ export function primaryLabel(task: VendorTask, vendor: Vendor): string {
  */
 export function vendorMenuItems(
   vendor: Vendor,
+  tiering: Tiering,
   primary: VendorTask | null,
   { canApprove, startsAtQuestionnaire }: { canApprove: boolean; startsAtQuestionnaire: boolean },
   run: (task: VendorTask) => void,
 ): MoreMenuProps["items"] {
-  const items = vendorDetailItems(vendor, primary, startsAtQuestionnaire, run);
+  const items = vendorDetailItems(vendor, tiering, primary, startsAtQuestionnaire, run);
   const transitions = vendorTransitions(vendor, { canApprove, canManage: true }, run);
   return [
     ...items,
@@ -149,12 +156,18 @@ export function vendorMenuItems(
   ];
 }
 
-function vendorDetailItems(vendor: Vendor, primary: VendorTask | null, startsAtQuestionnaire: boolean, run: (task: VendorTask) => void) {
+function vendorDetailItems(
+  vendor: Vendor,
+  tiering: Tiering,
+  primary: VendorTask | null,
+  startsAtQuestionnaire: boolean,
+  run: (task: VendorTask) => void,
+) {
   if (vendor.status === "ended") return [];
   const recordsReview = vendor.tier && (primary !== "review" || startsAtQuestionnaire);
   return [
     { label: translate("editDetails"), onClick: () => run("edit") },
-    ...(primary !== "tier" ? [{ label: primaryLabels.tier, onClick: () => run("tier") }] : []),
+    ...(primary !== "tier" ? [{ label: tierTaskLabel(vendor, tiering), onClick: () => run("tier") }] : []),
     { label: translate("assessRisk"), onClick: () => run("risk") },
     ...(recordsReview ? [{ label: translate("recordReview"), onClick: () => run("review") }] : []),
   ];
@@ -293,7 +306,7 @@ export function VendorRecord({
   const canOpenQuestionnaire = canReadReviewQuestions(access) && vendor.tier !== null && vendor.status !== "ended";
   // The first review starts at the questionnaire when the viewer can read it, and otherwise at the review form.
   const startsAtQuestionnaire = primary === "review" && awaitsFirstReview(vendor) && canOpenQuestionnaire;
-  const menu = canManage ? vendorDetailItems(vendor, primary, startsAtQuestionnaire, runTask) : [];
+  const menu = canManage ? vendorDetailItems(vendor, detail.tiering, primary, startsAtQuestionnaire, runTask) : [];
   const questionnaireLink = canOpenQuestionnaire && !startsAtQuestionnaire ? (
     <Button
       label={tVendor("reviewQuestionnaire")}
@@ -383,8 +396,8 @@ export function VendorRecord({
           )}
           {primary && (
             startsAtQuestionnaire
-              ? <Button label={primaryLabel(primary, vendor)} variant="primary" href={vendorQuestionnaireHref(route, vendor.id)} />
-              : <Button label={primaryLabel(primary, vendor)} variant="primary" onClick={() => runTask(primary)} />
+              ? <Button label={primaryLabel(primary, vendor, detail.tiering)} variant="primary" href={vendorQuestionnaireHref(route, vendor.id)} />
+              : <Button label={primaryLabel(primary, vendor, detail.tiering)} variant="primary" onClick={() => runTask(primary)} />
           )}
         </>
       )}
@@ -456,12 +469,12 @@ function Reviews({ detail, access, primary, startsAtQuestionnaire, item, reviewI
           ? tVendor("reviewHint")
           : tVendor("reviewDescription")
         : canManage
-          ? tVendor("tierRequiredHint")
+          ? tVendor(applicableTierQuestions(detail.vendor, detail.tiering).length > 0 ? "tierRequiredHint" : "tierScopeHint")
           : tVendor("noTierAnswers");
     const action = !canManage || ended
       ? undefined
       : !detail.vendor.tier
-        ? (primary === "tier" ? undefined : <Button label={primaryLabels.tier} variant="secondary" onClick={onRecord} />)
+        ? (primary === "tier" ? undefined : <Button label={tierTaskLabel(detail.vendor, detail.tiering)} variant="secondary" onClick={onRecord} />)
         : primary === "review" && !startsAtQuestionnaire
           ? undefined
           : <Button label={tVendor("recordReview")} variant="secondary" onClick={onRecord} />;
@@ -504,10 +517,10 @@ function ReviewItem({ review, linked, access, item, onSaved, onAccessChange }: {
     <Text dir="auto">
       {opensDocuments ? (
         <TextLink href={hrefForViewSearch(documentSearch(document.documentId))} type="inherit">
-          {tVendor("version", { title: document.title, number: formatInlineCount(document.version) })}
+          {tVendor("version", { title: documentName(document.title), number: formatInlineCount(document.version) })}
         </TextLink>
       ) : (
-        tVendor("version", { title: document.title, number: formatInlineCount(document.version) })
+        tVendor("version", { title: documentName(document.title), number: formatInlineCount(document.version) })
       )}
       {document.uploadedThrough && <> {tVendor("uploaded")}<ThroughApiToken name={document.uploadedThrough} /></>}
     </Text>
@@ -620,8 +633,6 @@ function VendorLinks({ vendor }: { vendor: Vendor }) {
   );
 }
 
-const TIER_RANK: Record<VendorTier, number> = { low: 0, medium: 1, high: 2 };
-
 function CatalogReference({ access, catalogVendorId }: { access: WorkspaceAccess; catalogVendorId: string }) {
   const { t: tVendor } = useTranslation("vendors");
   const id = useId();
@@ -641,12 +652,9 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
   access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; onAssessRisk?: () => void;
 }) {
   const { t: tVendor } = useTranslation("vendors");
-  const baselineTier: VendorTier = tiering.dataShared.tiers[vendor.dataShared] ?? "low";
+  const applicable = applicableTierQuestions(vendor, tiering);
   const answers = tiering.questions
-    .filter((question) => {
-      if (vendor.tierAnswers?.[question.id]) return true;
-      return question.options.some((option) => TIER_RANK[option.tier] > TIER_RANK[baselineTier]);
-    })
+    .filter((question) => vendor.tierAnswers?.[question.id] || applicable.includes(question))
     .map((question) => {
       const answer = question.options.find((option) => option.id === vendor.tierAnswers?.[question.id]);
       return { label: tierQuestion(question), value: answer ? tierAnswer(answer.id, answer.label) : tVendor("notAnswered") };

@@ -6,6 +6,10 @@
     "formerMember": "Eski üye",
     "inProgress": "Devam ediyor"
   },
+  "field": {
+    "changeToSave": "Kaydetmek için bir değişiklik yapın.",
+    "fillIn": "{{name}} alanını doldurun."
+  },
   "change": {
     "notConfirmed": "İşlem doğrulanamadı. Tekrar deneyin."
   },
@@ -19,7 +23,8 @@
   "record": {
     "properties": "Özellikler",
     "technicalDetails": "Teknik ayrıntılar",
-    "sections": "Kayıt bölümleri"
+    "sections": "Kayıt bölümleri",
+    "linkedDocument": "Bağlantılı belge"
   },
   "timeline": {
     "showFull": "Revizyonun tamamını göster",

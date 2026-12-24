@@ -26,9 +26,10 @@ function FindingLink({ href, label, primary = false }: Destination & { primary?:
   );
 }
 
-/** The target whose check explains the test's result: a failure first, and one that still counts before one that lapsed. */
+/** The target whose check explains the test's result: a failure no exception covers first, and one that still counts before one that lapsed. */
 export function decidingScope(entry: TestCatalogEntry) {
-  const worst = (scopes: TestCatalogEntry["scopes"]) => scopes.find((item) => item.result === "failed" && item.checkId)
+  const worst = (scopes: TestCatalogEntry["scopes"]) => scopes.find((item) => item.result === "failed" && item.checkId && !item.exceptionUntil)
+    ?? scopes.find((item) => item.result === "failed" && item.checkId)
     ?? scopes.find((item) => item.result === "insufficient_evidence" && item.checkId);
   return worst(entry.scopes.filter((item) => !item.lapsed)) ?? worst(entry.scopes);
 }
@@ -66,7 +67,8 @@ export function LatestFinding({
   const counted = entry.scopes.filter((item) => !item.lapsed);
   const scope = decidingScope(entry);
   const checkId = readsChecks(access) ? scope?.checkId : undefined;
-  const mayPropose = scope?.result === "failed" && !scope.lapsed && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
+  // The check page opens no proposal while an exception covers the failure.
+  const mayPropose = scope?.result === "failed" && !scope.lapsed && !scope.exceptionUntil && access.workspaceId !== "demo" && reachesSection(access, "proposeException");
   const roster = entry.state !== "never_run" && counted.some((item) =>
     item.result !== "passed" && item.coverageReasons.includes("no_people_roster"))
     ? rosterAction(access) : undefined;

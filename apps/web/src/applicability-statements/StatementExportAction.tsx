@@ -1,4 +1,3 @@
-import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -104,7 +103,7 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
     onClose();
   }
 
-  return withRegisterLocale(
+  return (
     <InfoDialog
       isOpen
       onClose={close}

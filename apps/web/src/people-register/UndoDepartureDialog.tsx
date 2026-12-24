@@ -57,6 +57,7 @@ export default function UndoDepartureDialog({ access, person, membership, closed
       error={!undo.error ? undefined
         : code === "person_email_taken" ? t("undoDeparture.emailTaken")
           : code === "member_exists" ? t("undoDeparture.memberExists")
+          : code === "permissions_not_held" ? t("undoDeparture.permissionsBeyondYours")
           : code === "custom_role_beyond_member" ? t("undoDeparture.roleBeyondYours")
             : code === "role_not_allowed" ? t("undoDeparture.administratorOnly") : t("undoDeparture.failed")}
       onClose={onClose}

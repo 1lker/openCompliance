@@ -15,7 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
 import { hasSavedChanges, mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField } from "../../shared/savedChanges";
 import { DateText } from "../../ui/DateText";
-import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblem, type FieldProblems } from "../../ui/feedback";
 import { ContentStack, Facts, InlineFacts, InlineRow } from "../../ui/layout";
 import { FormSection } from "../../ui/forms/FormSection";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
@@ -64,6 +64,7 @@ import {
   saveOverIncident,
   trimText,
   useIncidentWrite,
+  withProblems,
 } from "./formHelpers";
 import { dateValue } from "./savedValues";
 import {
@@ -240,7 +241,7 @@ type BreachDateField = "awareAt" | "processorControllerInformedAt" | "authorityN
 
 type DateProblems = Partial<Record<BreachDateField, DateFieldError>>;
 
-type StepCheck = { problem: FieldProblem<BreachField> | null; dates: DateProblems };
+type StepCheck = { problems: FieldProblems<BreachField>; dates: DateProblems };
 
 /**
  * A refused save that names a field: the step the field is on and the field. The server answers with a code, never a
@@ -255,9 +256,9 @@ type Refusal = {
 
 /** What a refusal shows on `target`: the field problems of its own step, none on any other. */
 function refusalChecks(refusal: Refusal | null, target: BreachStep): StepCheck {
-  if (!refusal || refusal.step !== target) return { problem: null, dates: {} };
+  if (!refusal || refusal.step !== target) return { problems: {}, dates: {} };
   return {
-    problem: refusal.field ? { field: refusal.field, message: refusal.message } : null,
+    problems: refusal.field ? { [refusal.field]: refusal.message } : {},
     dates: refusal.date ? { [refusal.date.field]: { part: refusal.date.part, message: refusal.message } } : {},
   };
 }
@@ -375,7 +376,7 @@ function BreachAssessmentDrawerBody({
   const [recordsRejected, setRecordsRejected] = useState(false);
   const committedSubjects = useRef<{ value: number | undefined; rejected: boolean }>({ value: undefined, rejected: false });
   const committedRecords = useRef<{ value: number | undefined; rejected: boolean }>({ value: undefined, rejected: false });
-  const [problem, setProblem] = useState<FieldProblem<BreachField> | null>(null);
+  const [problems, setProblems] = useState<FieldProblems<BreachField>>({});
   const [dateProblems, setDateProblems] = useState<DateProblems>({});
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [focusCount, setFocusCount] = useState(0);
@@ -399,7 +400,7 @@ function BreachAssessmentDrawerBody({
     setRecordsRejected(false);
     committedSubjects.current = { value: next.approximateDataSubjects, rejected: false };
     committedRecords.current = { value: next.approximateRecords, rejected: false };
-    setProblem(null);
+    setProblems({});
     setDateProblems({});
     setRefusal(null);
     write.clearError();
@@ -492,7 +493,7 @@ function BreachAssessmentDrawerBody({
     || !sameStringList(draft.art34Checklist, opened.art34Checklist);
 
   function clearField(field: BreachField) {
-    if (problem?.field === field) setProblem(null);
+    setProblems((current) => clearFieldProblem(current, field));
     if (refusal?.field === field) setRefusal(null);
   }
 
@@ -587,7 +588,7 @@ function BreachAssessmentDrawerBody({
 
   const futureProblem = () => ({ part: "time" as const, message: t("notificationTimeCannotBeInTheFuture") });
 
-  /** The first field problem and every date problem of one step. */
+  /** Every field problem and date problem of one step. */
   function checkStep(target: BreachStep): StepCheck {
     const { aware, controllerInformed, authorityNotified, subjectsNotified } = parsedDates();
     const dates: DateProblems = {};
@@ -598,13 +599,16 @@ function BreachAssessmentDrawerBody({
       }
       return {
         dates,
-        problem: tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, t("dataSubjectCategories"))
-          ?? countProblem("approximateDataSubjects", draft.approximateDataSubjects, subjectsRejected)
-          ?? tagListProblem("personalDataCategories", draft.personalDataCategoriesText, t("personalDataCategories"))
-          ?? countProblem("approximateRecords", draft.approximateRecords, recordsRejected)
-          ?? validateOptionalLong("likelyConsequences", draft.likelyConsequences)
-          ?? validateOptionalLong("measuresTaken", draft.measuresTaken)
-          ?? validateOptionalLong("dpoContact", draft.dpoContact),
+        problems: withProblems(
+          {},
+          tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, t("dataSubjectCategories")),
+          countProblem("approximateDataSubjects", draft.approximateDataSubjects, subjectsRejected),
+          tagListProblem("personalDataCategories", draft.personalDataCategoriesText, t("personalDataCategories")),
+          countProblem("approximateRecords", draft.approximateRecords, recordsRejected),
+          validateOptionalLong("likelyConsequences", draft.likelyConsequences),
+          validateOptionalLong("measuresTaken", draft.measuresTaken),
+          validateOptionalLong("dpoContact", draft.dpoContact),
+        ),
       };
     }
     if (target === "authority") {
@@ -627,14 +631,17 @@ function BreachAssessmentDrawerBody({
       }
       return {
         dates,
-        problem: validateAuthorityReasoning()
-          ?? (draft.authorityNotificationDecision === "notify"
-            ? (
-              validateNotificationRef(draft.authorityNotificationRef)
-              ?? tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, t("phasedReferencesNoun"))
-            )
-            : null)
-          ?? validateDelayReason(),
+        problems: withProblems(
+          {},
+          validateAuthorityReasoning(),
+          ...(draft.authorityNotificationDecision === "notify"
+            ? [
+              validateNotificationRef(draft.authorityNotificationRef),
+              tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, t("phasedReferencesNoun")),
+            ]
+            : []),
+          validateDelayReason(),
+        ),
       };
     }
     if (subjectsNotified.kind === "invalid") {
@@ -642,14 +649,14 @@ function BreachAssessmentDrawerBody({
     } else if (subjectsNotified.kind === "valid" && isInFuture(subjectsNotified.iso)) {
       dates.dataSubjectsNotifiedAt = futureProblem();
     }
-    return { dates, problem: validateDataSubjectsReasoning() };
+    return { dates, problems: withProblems({}, validateDataSubjectsReasoning()) };
   }
 
-  const hasProblem = (check: StepCheck) => check.problem !== null || Object.keys(check.dates).length > 0;
+  const hasProblem = (check: StepCheck) => hasFieldProblems(check.problems) || Object.keys(check.dates).length > 0;
 
   /** Shows a step's problems on its fields and moves focus to the first. */
   function showProblems(check: StepCheck) {
-    setProblem(check.problem);
+    setProblems(check.problems);
     setDateProblems(check.dates);
     setFocusCount((count) => count + 1);
   }
@@ -669,7 +676,7 @@ function BreachAssessmentDrawerBody({
       }
     }
     const held = refusalChecks(refusal, next);
-    setProblem(held.problem);
+    setProblems(held.problems);
     setDateProblems(held.dates);
     setStep(next);
   }
@@ -734,7 +741,7 @@ function BreachAssessmentDrawerBody({
         return;
       }
     }
-    setProblem(null);
+    setProblems({});
     setDateProblems({});
     setRefusal(null);
     const { aware, controllerInformed, authorityNotified, subjectsNotified } = parsedDates();
@@ -915,12 +922,12 @@ function BreachAssessmentDrawerBody({
         onBlur={() => {
           if (draft.dataSubjectCategoriesText.trim()) {
             const next = tagListProblem("dataSubjectCategories", draft.dataSubjectCategoriesText, t("dataSubjectCategories"));
-            if (next) setProblem((current) => current ?? next);
+            setProblems((current) => withProblems(current, next));
           }
         }}
         isOptional
         isDisabled={write.busy}
-        status={fieldStatus(problem, "dataSubjectCategories")}
+        status={fieldStatus(problems, "dataSubjectCategories")}
       />
 
       <NumberInput
@@ -944,10 +951,10 @@ function BreachAssessmentDrawerBody({
           const { value, rejected } = committedSubjects.current;
           if (value !== undefined || rejected) {
             const next = countProblem("approximateDataSubjects", value, rejected);
-            if (next) setProblem((current) => current ?? next);
+            setProblems((current) => withProblems(current, next));
           }
         }}
-        status={fieldStatus(problem, "approximateDataSubjects")}
+        status={fieldStatus(problems, "approximateDataSubjects")}
       />
 
       <TextInput
@@ -961,12 +968,12 @@ function BreachAssessmentDrawerBody({
         onBlur={() => {
           if (draft.personalDataCategoriesText.trim()) {
             const next = tagListProblem("personalDataCategories", draft.personalDataCategoriesText, t("personalDataCategories"));
-            if (next) setProblem((current) => current ?? next);
+            setProblems((current) => withProblems(current, next));
           }
         }}
         isOptional
         isDisabled={write.busy}
-        status={fieldStatus(problem, "personalDataCategories")}
+        status={fieldStatus(problems, "personalDataCategories")}
       />
 
       <NumberInput
@@ -990,10 +997,10 @@ function BreachAssessmentDrawerBody({
           const { value, rejected } = committedRecords.current;
           if (value !== undefined || rejected) {
             const next = countProblem("approximateRecords", value, rejected);
-            if (next) setProblem((current) => current ?? next);
+            setProblems((current) => withProblems(current, next));
           }
         }}
-        status={fieldStatus(problem, "approximateRecords")}
+        status={fieldStatus(problems, "approximateRecords")}
       />
 
       <TextArea
@@ -1004,14 +1011,14 @@ function BreachAssessmentDrawerBody({
         onBlur={() => {
           if (draft.likelyConsequences.trim()) {
             const next = validateOptionalLong("likelyConsequences", draft.likelyConsequences);
-            if (next) setProblem((current) => current ?? next);
+            setProblems((current) => withProblems(current, next));
           }
         }}
         rows={3}
         maxLength={MAX_TEXT_CHARS}
         isOptional
         isDisabled={write.busy}
-        status={fieldStatus(problem, "likelyConsequences")}
+        status={fieldStatus(problems, "likelyConsequences")}
       />
 
       <TextArea
@@ -1022,14 +1029,14 @@ function BreachAssessmentDrawerBody({
         onBlur={() => {
           if (draft.measuresTaken.trim()) {
             const next = validateOptionalLong("measuresTaken", draft.measuresTaken);
-            if (next) setProblem((current) => current ?? next);
+            setProblems((current) => withProblems(current, next));
           }
         }}
         rows={3}
         maxLength={MAX_TEXT_CHARS}
         isOptional
         isDisabled={write.busy}
-        status={fieldStatus(problem, "measuresTaken")}
+        status={fieldStatus(problems, "measuresTaken")}
       />
 
       <TextInput
@@ -1040,12 +1047,12 @@ function BreachAssessmentDrawerBody({
         onBlur={() => {
           if (draft.dpoContact.trim()) {
             const next = validateOptionalLong("dpoContact", draft.dpoContact);
-            if (next) setProblem((current) => current ?? next);
+            setProblems((current) => withProblems(current, next));
           }
         }}
         isOptional
         isDisabled={write.busy}
-        status={fieldStatus(problem, "dpoContact")}
+        status={fieldStatus(problems, "dpoContact")}
       />
       </FormSection>
     </>
@@ -1089,12 +1096,12 @@ function BreachAssessmentDrawerBody({
           }}
           onBlur={() => {
             const next = validateAuthorityReasoning();
-            if (next) setProblem((current) => current ?? next);
+            setProblems((current) => withProblems(current, next));
           }}
           rows={3}
           maxLength={MAX_TEXT_CHARS}
           isDisabled={write.busy}
-          status={fieldStatus(problem, "authorityDecisionReasoning")}
+          status={fieldStatus(problems, "authorityDecisionReasoning")}
         />
       )}
 
@@ -1126,12 +1133,12 @@ function BreachAssessmentDrawerBody({
             onBlur={() => {
               if (draft.authorityNotificationRef.trim()) {
                 const next = validateNotificationRef(draft.authorityNotificationRef);
-                if (next) setProblem((current) => current ?? next);
+                setProblems((current) => withProblems(current, next));
               }
             }}
             isOptional
             isDisabled={write.busy}
-            status={fieldStatus(problem, "authorityNotificationRef")}
+            status={fieldStatus(problems, "authorityNotificationRef")}
           />
 
           <TextInput
@@ -1145,12 +1152,12 @@ function BreachAssessmentDrawerBody({
             onBlur={() => {
               if (draft.phasedUpdateRefsText.trim()) {
                 const next = tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, t("phasedReferencesNoun"));
-                if (next) setProblem((current) => current ?? next);
+                setProblems((current) => withProblems(current, next));
               }
             }}
             isOptional
             isDisabled={write.busy}
-            status={fieldStatus(problem, "phasedUpdateRefs")}
+            status={fieldStatus(problems, "phasedUpdateRefs")}
           />
         </>
       )}
@@ -1171,13 +1178,13 @@ function BreachAssessmentDrawerBody({
           onChange={(value) => { setDraft((current) => ({ ...current, delayReason: value })); clearField("delayReason"); }}
           onBlur={() => {
             const next = validateDelayReason();
-            if (next) setProblem((current) => current ?? next);
+            setProblems((current) => withProblems(current, next));
           }}
           rows={3}
           maxLength={MAX_TEXT_CHARS}
           isOptional={!isNotifiedLate}
           isDisabled={write.busy}
-          status={fieldStatus(problem, "delayReason")}
+          status={fieldStatus(problems, "delayReason")}
         />
       )}
 
@@ -1243,12 +1250,12 @@ function BreachAssessmentDrawerBody({
           }}
           onBlur={() => {
             const next = validateDataSubjectsReasoning();
-            if (next) setProblem((current) => current ?? next);
+            setProblems((current) => withProblems(current, next));
           }}
           rows={3}
           maxLength={MAX_TEXT_CHARS}
           isDisabled={write.busy}
-          status={fieldStatus(problem, "dataSubjectsDecisionReasoning")}
+          status={fieldStatus(problems, "dataSubjectsDecisionReasoning")}
         />
       )}
 

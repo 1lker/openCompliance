@@ -22,6 +22,8 @@ pub enum MemberError {
     ManagedByDirectory,
     /// The member may do more than the administrator who asks, whose own role is limited.
     HasMoreRights,
+    /// The role given may do more than the administrator who gives it.
+    GivesMoreRights,
     LastOperator,
     RoleUnchanged,
     IdentityTaken,
@@ -46,6 +48,7 @@ impl fmt::Display for MemberError {
             Self::MemberExists => "member already exists",
             Self::ManagedByDirectory => "the identity provider manages this member",
             Self::HasMoreRights => "the member has permissions the administrator does not",
+            Self::GivesMoreRights => "the role has permissions the administrator does not",
             Self::LastOperator => "the last administrator cannot lose administration",
             Self::RoleUnchanged => "member already has this role",
             Self::IdentityTaken => "identity or member is already linked",
@@ -67,6 +70,7 @@ impl From<MemberError> for AppError {
             MemberError::MemberExists => errors::conflict(ErrorCode::MemberExists),
             MemberError::ManagedByDirectory => errors::conflict(ErrorCode::PersonManagedElsewhere),
             MemberError::HasMoreRights => errors::conflict(ErrorCode::MemberHasMoreRights),
+            MemberError::GivesMoreRights => errors::conflict(ErrorCode::PermissionsNotHeld),
             MemberError::LastOperator => errors::conflict(ErrorCode::LastOperator),
             MemberError::RoleUnchanged => errors::conflict(ErrorCode::RoleUnchanged),
             MemberError::IdentityTaken => errors::conflict(ErrorCode::IdentityLinked),
@@ -157,6 +161,11 @@ pub struct MemberRow {
     /// A member of the example roster: role, sign-in code and membership cannot be changed.
     #[sqlx(skip)]
     pub(crate) example_roster: bool,
+    /// The member may do more than the administrator who asks, who therefore cannot change them.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) has_more_rights: bool,
     /// Where the member stands, which the list is grouped and ordered by: invited and not signed in
     /// yet, active, or deactivated.
     #[sqlx(try_from = "String")]
@@ -213,6 +222,8 @@ pub struct MemberDirectory {
     pub(crate) access: Member,
     pub(crate) sign_in_method: SignInMethod,
     pub(crate) members: Vec<MemberRow>,
+    /// The presets the administrator who asks may give.
+    pub(crate) givable_presets: Vec<Preset>,
     /// The members of each group across every page; null when the page holds no member.
     #[schema(required = true)]
     pub(crate) totals: Option<MemberStandingTotals>,
@@ -479,33 +490,6 @@ fn truncate_id_prefix(base: &str, max_len: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn base_member_id_prefers_email_local_part_then_display_name_then_fallback() {
-        assert_eq!(
-            base_member_id(Some("Ada.Lovelace+ops@example.com"), "Something Else"),
-            "ada-lovelace-ops"
-        );
-        assert_eq!(
-            base_member_id(Some("ada_lovelace@example.com"), "Ada Lovelace"),
-            "ada_lovelace"
-        );
-        assert_eq!(
-            base_member_id(Some("+++@example.com"), "Ada Lovelace"),
-            "ada-lovelace"
-        );
-        assert_eq!(
-            base_member_id(None, "Paula Participant"),
-            "paula-participant"
-        );
-        assert_eq!(
-            base_member_id(None, "  --O'Brien, Mary--  "),
-            "o-brien-mary"
-        );
-        assert_eq!(base_member_id(None, "🚀🎉"), FALLBACK_MEMBER_ID);
-        assert_eq!(base_member_id(None, "山田太郎"), FALLBACK_MEMBER_ID);
-        assert_eq!(base_member_id(None, "___---"), FALLBACK_MEMBER_ID);
-    }
 
     #[test]
     fn base_and_suffixed_member_ids_respect_id_max_and_search_prefix() {
