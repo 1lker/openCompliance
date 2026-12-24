@@ -235,7 +235,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
   }
 
   return (
-    <FormDrawer cancelLabel={t("cancel")} title={t(service ? "createService" : "createAPIToken")} size={pushes || uploads ? "wide" : "default"}
+    <FormDrawer cancelLabel={t("cancel")} title={t(service ? "createService" : "createAPIToken")} size="wide"
       onClose={onClose} onSubmit={submit} submitLabel={t(service ? "createService" : "createAPIToken")} isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== offeredScopes.join() || customRules.join() !== initialRules.join()
         || evidenceRequests.length > 0 || controls.length > 0
