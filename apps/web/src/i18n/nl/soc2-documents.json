@@ -117,6 +117,7 @@
     "number": "Revisie {{revision}}",
     "earlier": "Je leest revisie {{revision}}, een eerdere versie",
     "openCurrent": "Huidige versie openen",
+    "approvedMeanwhile": "Een collega heeft dit document intussen goedgekeurd. Er is nog niets opgeslagen en je invoer staat er nog.",
     "newDraft": "Opslaan maakt een nieuw concept",
     "newDraftHint": "De goedgekeurde revisie {{revision}} blijft in de geschiedenis. Het nieuwe concept vraagt een eigen goedkeuring."
   },
@@ -151,7 +152,6 @@
     "sectionTooLong": "Gebruik maximaal {{limit}} tekens."
   },
   "refusal": {
-    "changed": "Iemand heeft dit document intussen gewijzigd. Kopieer je tekst, sluit het formulier en laad de pagina opnieuw.",
     "invalid": "De gegevens zijn niet geaccepteerd. Controleer de datums en de tekst en probeer het opnieuw.",
     "incomplete": "Het document heeft nog hiaten. Vul ze in voordat je goedkeurt.",
     "recordsChanged": "Je gegevens zijn sindsdien gewijzigd. Sluit dit en laad de pagina opnieuw om ze te vergelijken.",
