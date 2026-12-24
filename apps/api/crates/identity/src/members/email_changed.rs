@@ -4,9 +4,10 @@
 
 use open_compliance_core::{
     account_mail::{self, AccountMail},
+    email_page::{Email, Page},
     mail_language_sql,
     outbound_mail::Mailer,
-    workspace_logo::{self, StoredLogo},
+    workspace_logo::{self, PrintLogo, StoredLogo},
 };
 use sqlx::PgConnection;
 
@@ -66,20 +67,34 @@ impl EmailChanged {
             (&self.previous, &words.email_changed_old_body),
             (&self.recipient.contact_email, &words.email_changed_new_body),
         ] {
-            let (subject, body) = message(words, &self.recipient, text);
+            let email = message(words, &self.recipient, text, logo.clone());
             let language = account_mail::language(&self.recipient.language);
-            if let Err(failure) = mailer.send(to, language, subject, body, logo.clone()).await {
+            if let Err(failure) = mailer.send(to, language, email).await {
                 tracing::warn!(?failure, "an email about a changed address was not sent");
             }
         }
     }
 }
 
-fn message(words: &AccountMail, recipient: &Recipient, text: &str) -> (String, String) {
+fn message(
+    words: &AccountMail,
+    recipient: &Recipient,
+    text: &str,
+    logo: Option<PrintLogo>,
+) -> Email {
     let place = words.place(recipient.workspace_name.as_deref());
     let values = [("place", &*place)];
-    (
-        account_mail::fill(&words.email_changed_subject, &values),
-        words.greeting(recipient.display_name.as_deref()) + &account_mail::fill(text, &values),
-    )
+    let text = account_mail::fill(text, &values);
+    Email {
+        subject: account_mail::fill(&words.email_changed_subject, &values),
+        page: Page {
+            heading: words.page.email_changed_heading.clone(),
+            paragraphs: text.trim().split("\n\n").map(str::to_owned).collect(),
+            why: Some(words.page.email_changed_why.clone()),
+            from: recipient.workspace_name.clone(),
+            ..Page::default()
+        },
+        text: words.greeting(recipient.display_name.as_deref()) + &text,
+        logo,
+    }
 }

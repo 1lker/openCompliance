@@ -12,6 +12,12 @@ With neither server settings nor workspace destinations configured, nothing is s
 
 When `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` is set, workspace administrators can also manage workspace-scoped destinations through `/api/notifications/destinations` — Slack Incoming Webhooks (Block Kit with a plain-text fallback, paced to at most one request per second per destination), Microsoft Teams Workflows (Adaptive Card v1.4; retired `*.webhook.office.com` Office 365 Connectors are rejected), and signed custom HTTPS webhooks — and override workspace reminder defaults (`PUT /api/notifications/settings`). Destination URLs and custom webhook signing secrets are sealed at rest and never returned by `GET` endpoints (which show only redacted host hints). Workspace alerts deliver once per enabled subscribed destination, never once per member.
 
+## What an email looks like
+
+Every email the server sends has the same page: the workspace's logo, or the Open Compliance name when there is none, a drawing, a heading, one button, a list where there is something to list, and a last part that says why it came and which workspace sent it. It follows the light or dark setting of the mail program. The pictures travel inside the email, so opening it loads nothing from a server and tells nobody that it was read. Each email also carries the same message as plain text for programs that do not show pages.
+
+The drawings and icons are in `apps/api/crates/views/src/notifications/email`, as SVG files and the PNG files made from them. After changing an SVG, run `node scripts/render-email-images.mjs`.
+
 ## Set up email in Settings
 
 On a server that hosts one workspace, a member with the Administrator permissions sets up email under **Settings → Notifications → Channels → Email** instead of the server's settings. Pick a provider and the host, port and user name fill in; paste the provider's key and the sender address, then **Send test email** sends a message to your own address with those values (nothing is saved) and reads the sender domain's public DNS records. **Save** starts sending at once: digests, alerts, invitations and password reset links all use it. The password is sealed with `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` and never sent back; it is kept only while the host and user name stay the same. Saving and removing are listed in the Activity log.

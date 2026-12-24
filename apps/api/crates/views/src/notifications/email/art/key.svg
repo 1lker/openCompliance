@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+<path class="paper" d="M43 46 80 7l12 1v12l-7 6v8l-9 1-1 9-9 1-10 11z"/>
+<path class="ink" d="M43 46 80 7l12 1v12l-7 6v8l-9 1-1 9-9 1-10 11M52 48l27-28"/>
+<path class="tint ink" d="M32 41c13-1 24 10 24 24S45 89 31 89 7 79 7 65s11-23 25-24z"/>
+<circle class="paper ink" cx="28" cy="68" r="9"/>
+</svg>
