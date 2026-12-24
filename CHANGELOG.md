@@ -63,7 +63,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The box that confirms you saved a value shown once (recovery codes, API tokens, invitation and Trust Center links,
   signing secrets) stands beside **Done** and stays in view, also on a phone.
 - Five database indexes that repeated another one are gone, and the job that hands out policies for acknowledgement no
-  longer runs twice. A retention run that takes several steps shows its full count in Activity. Migration `0639`.
+  longer runs twice. A retention run that takes several steps shows its full count in Activity. Migration `0640`.
 
 ## 0.3.0 (2026-12-24)
 
