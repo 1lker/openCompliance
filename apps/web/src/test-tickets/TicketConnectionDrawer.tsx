@@ -7,6 +7,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
+import { NoEncryptionSecretBanner } from "../connectors/NoEncryptionSecretBanner";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { TICKET_PROVIDER_NAMES, ticketFailure } from "./text";
@@ -148,14 +149,14 @@ export function TicketConnectionDrawer({ access, settings, onSaved, onClose }: {
       submitLabel={t("tickets.continue")}
       isSubmitting={targets.isPending}
       isDirty={isDirty}
-      error={targets.error ? ticketFailure(targets.error, provider, "save")
-        : settings.canSaveSecrets ? undefined : t("connectors.theServerHasNoEncryptionSecretSo")}
+      error={targets.error ? ticketFailure(targets.error, provider, "save") : undefined}
       onSubmit={() => {
         setSubmitted(true);
         if (complete) find();
       }}
       onClose={onClose}
     >
+      {!settings.canSaveSecrets && <NoEncryptionSecretBanner />}
       <RadioList label={t("tickets.tracker")} value={provider} isDisabled={targets.isPending}
         onChange={(next) => { setProvider(next as TicketProvider); setToken(""); setSubmitted(false); targets.reset(); }}>
         {TICKET_PROVIDERS.map((id) => <RadioListItem key={id} value={id} label={TICKET_PROVIDER_NAMES[id]} />)}

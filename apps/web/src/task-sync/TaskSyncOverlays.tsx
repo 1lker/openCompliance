@@ -3,6 +3,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { NoEncryptionSecretBanner } from "../connectors/NoEncryptionSecretBanner";
 import type { ApiError } from "../shared/apiError";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -82,10 +83,11 @@ export function ConnectionDrawer({ provider, name, settings, busy, error, onSave
       submitLabel={saved ? t("taskSync.saveConnection") : t("taskSync.connect", { name })}
       isSubmitting={busy}
       isDirty={isDirty}
-      error={error || (!settings.canSaveSecrets ? t("connectors.theServerHasNoEncryptionSecretSo") : undefined)}
+      error={error || undefined}
       onSubmit={submit}
       onClose={onClose}
     >
+      {!settings.canSaveSecrets && <NoEncryptionSecretBanner />}
       <FormSection title={t("providers.common.credentials")} description={t("connectors.keysAreEncryptedOnTheServerAnd")}>
         {tracker && (
           <TextInput
