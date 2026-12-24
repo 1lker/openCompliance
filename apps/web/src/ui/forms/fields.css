@@ -311,6 +311,14 @@
   :is(.oc-inline-field-tip, [data-compact-picker], .oc-form-section-fields) .astryx-field-label + button {
     margin-block: calc((var(--spacing-5) - var(--spacing-11)) / 2);
   }
+
+  /*
+   * A picker's or a date field's 44 px target stands 2 px past its 40 px field. As the last field of a short dialog that
+   * made the body scroll by 2 px and drew the footer's line onto the field, so the body keeps those 2 px free.
+   */
+  .oc-dialog-form .astryx-layout-content {
+    padding-block-end: var(--spacing-0-5);
+  }
 }
 
 /* Use the actual form width for FieldPair, including inside a narrow dialog on a wide screen. */
