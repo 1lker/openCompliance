@@ -1280,6 +1280,8 @@
   "entityScope": "Geltungsbereich der Organisation",
   "appliesFrom": "Gilt ab",
   "annexIAppliesFrom": "Anhang I gilt ab",
+  "applies20xFrom": "20x gilt ab",
+  "rev5AppliesFrom": "Rev5 gilt ab",
   "mandatoryFrom": "Verpflichtend ab",
   "amendedBy": "Geändert durch",
   "amendedFrom": "Geändert ab",

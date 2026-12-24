@@ -35,6 +35,8 @@
 //!   evidence, one of a control's own tests fails or lacks evidence today, a pinned
 //!   check's custom rule is not reported (no result within its cadence), or a policy it needs is
 //!   not in force.
+//! - A requirement that a later release added to a shipped pack does not exist on the days before, so
+//!   a closed audit period keeps its requirements and its figure.
 //! - It is **not applicable** when every control mapped to it is excluded, as the Statement of
 //!   Applicability records it. It leaves the denominator.
 //!
@@ -713,10 +715,12 @@ async fn judge_packs(
             "SELECT r.pack_id, r.id, r.identifier, r.title, {REQUIREMENT_IS_SECTION}
          FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = ANY($2)
+           AND ($3::timestamptz IS NULL OR r.added_at IS NULL OR r.added_at < $3)
          ORDER BY r.pack_id, r.position"
         )))
         .bind(workspace)
         .bind(&pack_ids)
+        .bind(before)
         .fetch_all(&mut *connection)
         .await
         .map_err(database_unavailable)?;

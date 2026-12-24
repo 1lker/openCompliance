@@ -1291,6 +1291,8 @@
   "entityScope": "Escopo da entidade",
   "appliesFrom": "Aplicável a partir de",
   "annexIAppliesFrom": "Anexo I aplicável a partir de",
+  "applies20xFrom": "20x aplicável a partir de",
+  "rev5AppliesFrom": "Rev5 aplicável a partir de",
   "mandatoryFrom": "Obrigatório a partir de",
   "amendedBy": "Alterado por",
   "amendedFrom": "Alterado a partir de",

@@ -132,6 +132,24 @@ The bundled PostgreSQL accepts 100 connections, which leaves room for backups an
 
 With PgBouncer in between, count against its pool size instead. The metrics `open_compliance_db_pool_connections` and `open_compliance_db_pool_max_connections` show how much is in use ([Operations](operations.md)).
 
+## Rights of the app in the bundled database
+
+On a new install with Docker Compose, the cloud templates or the Helm trial, the app signs in to PostgreSQL as `portable`. That role owns the app's database and may create databases, which the [copy before an update](workspace-recovery.md#undo-an-update) needs. It is no superuser: it can't read files on the database server, change other roles or run programs there. The superuser, `postgres`, has no password and signs in only inside the database container:
+
+```sh
+docker compose exec db psql -U postgres -d portable
+```
+
+An install made with 0.3.0 or earlier keeps `portable` as superuser, also after updates, and works as before. To change that, [take a backup](workspace-recovery.md#take-a-backup) and run this in the folder of the install:
+
+```sh
+docker compose stop app
+scripts/restrict-database-role.sh
+docker compose up -d --wait
+```
+
+It takes seconds, and data, password and settings stay the same. If it is interrupted, run it again before you start the app, which may not start until then. On a cloud install, run the same from `/opt/opencompliance/src` with `sudo opencompliance compose stop app`, `sudo scripts/restrict-database-role.sh` and `sudo opencompliance compose up -d --wait`. For an existing Helm trial, restore a backup into a new release instead.
+
 ## Run shared deployments over HTTPS
 
 Use the HTTPS Compose reference to publish a non-root TLS proxy (UID/GID `101`, `nginx`) on the `frontend` network while keeping the app off host ports and PostgreSQL isolated on the internal `backend` network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give UID/GID `101` read access. Compose mounts both files read-only.

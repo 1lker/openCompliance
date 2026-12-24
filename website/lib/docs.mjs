@@ -11,7 +11,7 @@ import { language, t } from "./docs-i18n.mjs";
 // Only public guides belong here. This order also drives previous and next.
 const groups = {
   start: [
-    "README", "install", "self-hosting", "helm",
+    "README", "install", "self-hosting", "hardening", "helm",
     "updates", "concepts", "glossary", "languages", "migrations",
   ],
   connectors: [
