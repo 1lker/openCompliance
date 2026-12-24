@@ -2621,13 +2621,18 @@ a:has(.oc-break-at-separators) {
 /*
  * A form overlay's footer row (`FormDrawer`, `FormDialog`): the reason the primary is disabled at the start, in its
  * own column that wraps, and the buttons at the end, as Linear's create dialog keeps its hint beside its button. Below
- * 640 px, where the buttons stack full width, the reason sits above them.
+ * 640 px, where the buttons stack full width, the reason sits above them. The checkbox that turns on a one-time
+ * secret's `Done` (`InfoDialog confirmation`) takes the same place.
  */
 .oc-overlay-footer-row {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-2);
   min-inline-size: 0;
+}
+
+.oc-overlay-footer-row:has(> .oc-overlay-footer-confirmation) {
+  gap: var(--spacing-4);
 }
 
 @media (width >= 40rem) {
@@ -2637,12 +2642,12 @@ a:has(.oc-break-at-separators) {
     column-gap: var(--spacing-4);
   }
 
-  .oc-overlay-footer-row > .oc-overlay-footer-reason {
+  .oc-overlay-footer-row > :is(.oc-overlay-footer-reason, .oc-overlay-footer-confirmation) {
     flex: 1 1 12rem;
     min-inline-size: 0;
   }
 
-  .oc-overlay-footer-row > :not(.oc-overlay-footer-reason) {
+  .oc-overlay-footer-row > :not(.oc-overlay-footer-reason, .oc-overlay-footer-confirmation) {
     flex: 0 0 auto;
     margin-inline-start: auto;
   }

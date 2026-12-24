@@ -40,6 +40,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - On Kubernetes an update of a large database has 30 minutes for its migrations, as with Docker Compose, instead of 10.
   Until now a single step that took longer was stopped and started over each time. Give `helm upgrade` a `--timeout`
   of 35 minutes.
+- The box that confirms you saved a value shown once (recovery codes, API tokens, invitation and Trust Center links,
+  signing secrets) stands beside **Done** and stays in view, also on a phone.
 
 ## 0.3.0 (2026-12-24)
 
