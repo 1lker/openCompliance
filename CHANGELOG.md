@@ -31,6 +31,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   together could leave no database connection for anyone else.
 - The log shortens a slow database statement to its first 1,000 characters. One could take 125 KB and push everything
   else out of a log with a size limit.
+- Guide links in the app open the documentation on secoa.ai. The connector setup steps, the notice about a missing
+  encryption secret and the notice about a local address now also link the same guide on GitHub, as the others do.
 
 ## 0.3.0 (2026-12-24)
 
