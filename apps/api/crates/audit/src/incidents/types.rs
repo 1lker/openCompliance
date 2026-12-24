@@ -915,7 +915,8 @@ pub struct ChangeIncidentState {
     pub state: IncidentState,
     /// The state the member read. An incident that moved to another state since is refused with `revision_changed`.
     /// Required to reopen a closed incident.
-    #[serde(default)]
+    /// Left out of the request's fingerprint when absent, so a request sent before this field existed can be repeated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_state: Option<IncidentState>,
     #[serde(default)]
     pub reason: Option<String>,

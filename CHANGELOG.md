@@ -192,6 +192,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Change for AI assistants.** An assistant can no longer replace a newer title or summary of a Trust Center document without a word.
   `update_trust_center_document` now needs the `updatedAt` it read, or `publishedAt` for a document that was never
   changed, in `expected_updated_at`. The app already sent it.
+- Reload any page that was open before the update. Until then it cannot submit a change, submit a policy draft that was
+  saved again after it was started, or reopen a closed incident; the attempt is refused and changes nothing.
 
 ## 0.3.0 (2026-12-24)
 
