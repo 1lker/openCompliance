@@ -37,7 +37,11 @@
     "removeFailed": "Kan de sleutel niet verwijderen. Sluit het venster en controleer de nieuwste instellingen.",
     "draftSaved": "Conceptinstellingen opgeslagen",
     "encryption": "Stel serverversleuteling in voordat je een sleutel opslaat.",
-    "stale": "Instellingen gewijzigd. Sluit en open het venster opnieuw om ze te laden.",
+    "notSaved": "De instellingen zijn tijdens het opslaan opnieuw gewijzigd. Er is niets opgeslagen. Sla opnieuw op.",
+    "keyPresent": "Er is een sleutel opgeslagen",
+    "keyAbsent": "Er is geen sleutel opgeslagen",
+    "keyCleared": "Er is nog niets opgeslagen. De nieuwere waarden hieronder staan nu in het formulier. Omdat het adres is gewijzigd, is je sleutel gewist. Voer de sleutel opnieuw in en sla dan op.",
+    "keyClearedReplaces": "Er is nog niets opgeslagen. Omdat het adres is gewijzigd, is je sleutel gewist. Voer de sleutel opnieuw in en sla dan op. Opslaan vervangt de nieuwere waarden die als eerste staan.",
     "checkModel": "Controleer het eindpunt, netwerk, model en de sleutel. Openbare eindpunten vereisen HTTPS.",
     "save": "Wijzigingen opslaan",
     "enable": "Concepten met AI inschakelen",
@@ -70,7 +74,7 @@
     "deleteTemplate": "Sjabloon wissen",
     "deleted": "Sjabloon gewist.",
     "saved": "Sjabloon opgeslagen.",
-    "templateChanged": "Dit sjabloon is gewijzigd. Sluit en open het opnieuw om de nieuwste versie te zien.",
+    "templateDeleted": "Een collega heeft dit sjabloon verwijderd. Er is niets opgeslagen en uw tekst staat er nog. Bij het opslaan wordt het als nieuw sjabloon toegevoegd.",
     "unique": "Gebruik een unieke naam en controleer het bericht.",
     "updateFailed": "Kan berichtsjablonen niet bijwerken. Probeer het opnieuw.",
     "confirmTemplate": "Sjabloon wissen?",
@@ -144,6 +148,7 @@
     "linkPasswordPasskey": "Aanmeldlink, wachtwoord of passkey",
     "identity": "Identiteit van de werkruimte",
     "signInAndAccess": "Aanmelden en toegang",
+    "signInAdministratorsOnly": "Alleen leden met de rechten Beheerder kunnen aanmeldproviders en SAML wijzigen.",
     "signIn": "Aanmeldmethode",
     "invalidSite": "Voer een adres in dat begint met https://, zoals https://example.com.",
     "siteFailed": "Kan de website niet opslaan. Probeer het opnieuw.",
@@ -1249,7 +1254,7 @@
       "granted": "Verleend",
       "missing": "Ontbreekt",
       "unchecked": "Nog niet gecontroleerd",
-      "unread": "Niet gecontroleerd"
+      "unread": "Niet bevestigd"
     },
     "connector_run": {
       "running": "Uitvoering bezig"
@@ -2168,6 +2173,8 @@
     "roleEffect": "{{name}} wordt afgemeld en meldt zich opnieuw aan met de nieuwe rol. Beoordelingsrechten, toegang tot auditopdrachten, toegewezen bevindingen en verzoeken om kennisname van beleid die alleen bij de huidige rol horen, vervallen nu.",
     "refusal": {
       "member_exists": "Deze persoon is al lid van deze werkruimte of heeft nog een openstaande uitnodiging.",
+      "member_has_more_rights": "Dit lid heeft rechten die jij niet hebt. Vraag het een beheerder die ze wel heeft.",
+      "permissions_not_held": "Je kunt alleen rechten geven die je zelf hebt. Vraag het een beheerder die ze wel heeft.",
       "last_operator": "De werkruimte heeft minstens één beheerder nodig. Geef eerst een andere operator beheerdersrechten.",
       "role_unchanged": "Dit lid heeft die rol al.",
       "identity_linked": "Deze identiteit of dit lid is al gekoppeld.",
@@ -2863,6 +2870,8 @@
       "eligibleRecords": "Records die in aanmerking komen voor verwijdering",
       "held": "Records met bewaarplicht",
       "heldHint": "Hier zie je verlopen records die door een actieve bewaarplicht worden beschermd.",
+      "unlisted": "Records niet weergegeven",
+      "unlistedHint": "Je rol toont hoeveel het er zijn, niet welke.",
       "noHeld": "Geen records met bewaarplicht",
       "expectedAdmin": "Verwachte Google Workspace-beheerder",
       "expectedOktaAdmin": "Verwachte Okta-beheerder",

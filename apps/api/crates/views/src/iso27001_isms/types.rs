@@ -14,6 +14,7 @@ use crate::{
             treatment_items::RiskTreatmentItemStatus,
         },
     },
+    evidence_documents::NamesDocuments,
     framework_packs::readiness::{ReadinessFigure, RequirementReadiness},
     people::PersonRef,
 };
@@ -151,7 +152,10 @@ pub struct TraceCheckEvidence {
 pub struct TraceDocumentEvidence {
     pub document_id: String,
     pub version: i32,
-    pub title: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub title: Option<String>,
     pub evidence_on: NaiveDate,
 }
 
@@ -292,4 +296,14 @@ pub struct Iso27001IsmsReadinessResponse {
     pub traceability: Vec<TraceabilityRow>,
     pub gaps: Vec<IsmsGap>,
     pub reviewer_dispositions: Vec<IsmsReviewerDisposition>,
+}
+
+impl NamesDocuments for TraceabilityRow {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        self.controls
+            .iter_mut()
+            .flat_map(|control| &mut control.evidence.documents)
+            .map(|document| &mut document.title)
+            .collect()
+    }
 }

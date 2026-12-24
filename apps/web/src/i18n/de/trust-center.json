@@ -310,7 +310,6 @@
     "confirm": "Dokument ({{classification}}) öffentlich zugänglich machen?",
     "public": "Öffentlich zugänglich machen",
     "retry": "Laden Sie zuerst die Dokumentversionen erneut.",
-    "new": "Laden Sie zuerst unter „Nachweise“ eine neue Version hoch.",
     "which": "Wählen Sie eine Version zur Veröffentlichung aus.",
     "newer": "Neuere Version veröffentlichen",
     "current": "{{title}} · derzeit Version {{version}}",

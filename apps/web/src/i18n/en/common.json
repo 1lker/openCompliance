@@ -23,7 +23,8 @@
   "record": {
     "properties": "Properties",
     "technicalDetails": "Technical details",
-    "sections": "Record sections"
+    "sections": "Record sections",
+    "linkedDocument": "Linked document"
   },
   "timeline": {
     "showFull": "Show full revision",

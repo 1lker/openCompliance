@@ -342,6 +342,11 @@ impl OnDay<'_> {
         })
     }
 
+    /// SQL: `AND` the pin or linked check `link` still stood at the cut-off.
+    fn standing(&self, link: &str) -> String {
+        format!(" AND {}", super::standing_link(link, self.recorded_before))
+    }
+
     /// SQL: a control's evidence schedule periods that start by `through` (a date expression),
     /// from the control definitions recorded before the cut-off: a schedule set after it adds
     /// no period.
@@ -632,9 +637,9 @@ fn dated_evidence(
         })
     };
     let manual_revision = on_revision("manual") + &on.recorded("manual.recorded_at");
-    let link_revision = on_revision("link") + &on.recorded("link.linked_at");
+    let link_revision = on_revision("link") + &on.recorded("link.linked_at") + &on.standing("link");
     let drill_revision = on_revision("drill_link") + &on.recorded("drill_link.attached_at");
-    let pin_revision = on_revision("pin") + &on.recorded("pin.pinned_at");
+    let pin_revision = on_revision("pin") + &on.recorded("pin.pinned_at") + &on.standing("pin");
     let link_result = checks.predicate();
     format!(
         "SELECT manual.control_revision AS revision,

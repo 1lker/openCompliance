@@ -310,7 +310,6 @@
     "confirm": "{{classification}} olarak sınıflandırılan belge herkese açık olarak yayımlansın mı?",
     "public": "Herkese açık yayımla",
     "retry": "Önce belge sürümlerini yeniden yüklemeyi deneyin.",
-    "new": "Önce Kanıtlar bölümüne yeni bir sürüm yükleyin.",
     "which": "Yayımlanacak sürümü seçin.",
     "newer": "Daha yeni bir sürüm yayımla",
     "current": "{{title}} · Geçerli sürüm {{version}}",

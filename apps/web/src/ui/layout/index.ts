@@ -32,7 +32,7 @@ export { DetailRegion, TechnicalDetails, type TechnicalFact } from "./RecordDeta
 export { CursorPagination, RecordPages, type RecordPagesProps } from "./RecordPages";
 export { RegisterTable, type RegisterTableKind, type RegisterTableProps } from "./RegisterTable";
 export { SelectAllRow } from "./SelectAllRow";
-export { useBulkSelection, type BulkSelection, type BulkSelectionOptions, type SelectAllState } from "./useBulkSelection";
+export { bulkCountLabel, useBulkSelection, type BulkSelection, type BulkSelectionOptions, type SelectAllState } from "./useBulkSelection";
 export {
   DividerRow,
   DividerRows,

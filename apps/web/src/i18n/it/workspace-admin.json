@@ -37,7 +37,11 @@
     "removeFailed": "Impossibile rimuovere la chiave. Chiudere e verificare le impostazioni aggiornate.",
     "draftSaved": "Impostazioni delle bozze salvate",
     "encryption": "Configurare la cifratura del server prima di salvare una chiave.",
-    "stale": "Impostazioni modificate. Chiudere e riaprire per caricarle.",
+    "notSaved": "Le impostazioni sono cambiate di nuovo durante il salvataggio. Non è stato salvato nulla. Salvare di nuovo.",
+    "keyPresent": "È salvata una chiave",
+    "keyAbsent": "Nessuna chiave salvata",
+    "keyCleared": "Non è stato ancora salvato nulla. I valori più recenti riportati sotto sono ora nel modulo. Poiché l’indirizzo è cambiato, la chiave è stata cancellata. La inserisca di nuovo, poi salvi.",
+    "keyClearedReplaces": "Non è stato ancora salvato nulla. Poiché l’indirizzo è cambiato, la chiave è stata cancellata. La inserisca di nuovo, poi salvi. Salvando si sostituiscono i valori più recenti elencati per primi.",
     "checkModel": "Verificare endpoint, rete, modello e chiave. Gli endpoint pubblici richiedono HTTPS.",
     "save": "Salva modifiche",
     "enable": "Abilita bozze con IA",
@@ -70,7 +74,7 @@
     "deleteTemplate": "Elimina modello",
     "deleted": "Modello eliminato.",
     "saved": "Modello salvato.",
-    "templateChanged": "Modello modificato. Chiudere e riaprire per vedere l’ultima versione.",
+    "templateDeleted": "Un collega ha eliminato questo modello. Non è stato salvato nulla e il testo inserito è ancora qui. Il salvataggio lo aggiunge come nuovo modello.",
     "unique": "Usare un nome univoco e verificare il messaggio.",
     "updateFailed": "Impossibile aggiornare i modelli di messaggio. Riprovare.",
     "confirmTemplate": "Eliminare il modello?",
@@ -144,6 +148,7 @@
     "linkPasswordPasskey": "Link di accesso, password o passkey",
     "identity": "Identità dell’area di lavoro",
     "signInAndAccess": "Accesso e autorizzazioni",
+    "signInAdministratorsOnly": "Solo i membri con le autorizzazioni Amministratore possono modificare i provider di accesso e SAML.",
     "signIn": "Metodo di accesso",
     "invalidSite": "Inserire un indirizzo che inizi con https://, ad esempio https://example.com.",
     "siteFailed": "Impossibile salvare il sito web. Riprovare.",
@@ -1270,7 +1275,7 @@
       "granted": "Concessa",
       "missing": "Mancante",
       "unchecked": "Ancora da verificare",
-      "unread": "Non verificato"
+      "unread": "Non confermata"
     },
     "connector_run": {
       "running": "Esecuzione in corso"
@@ -2215,6 +2220,8 @@
     "roleEffect": "{{name}} verrà disconnesso e dovrà accedere di nuovo con il nuovo ruolo. Terminano subito le autorizzazioni di riesame, gli accessi agli incarichi di audit, le assegnazioni di rilievi e le richieste di presa visione riservati al ruolo attuale.",
     "refusal": {
       "member_exists": "Questa persona è già membro dell’area di lavoro o ha un invito in attesa.",
+      "member_has_more_rights": "Questo membro ha autorizzazioni che il richiedente non ha. Rivolgersi a un amministratore che le possiede.",
+      "permissions_not_held": "È possibile concedere solo le autorizzazioni di cui si dispone. Rivolgersi a un amministratore che le possiede.",
       "last_operator": "L’area di lavoro richiede almeno un amministratore. Assegnare prima le autorizzazioni di amministratore a un altro operatore.",
       "role_unchanged": "Il membro ha già questo ruolo.",
       "identity_linked": "Identità o membro già collegato.",
@@ -2944,6 +2951,8 @@
       "eligibleRecords": "Record idonei alla cancellazione",
       "held": "Record bloccati",
       "heldHint": "Qui appaiono i record scaduti protetti da un blocco attivo.",
+      "unlisted": "Record non elencati",
+      "unlistedHint": "Il ruolo mostra quanti sono, non quali.",
       "noHeld": "Nessun record bloccato",
       "expectedAdmin": "Amministratore Google Workspace previsto",
       "expectedOktaAdmin": "Amministratore Okta previsto",

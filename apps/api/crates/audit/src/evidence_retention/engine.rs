@@ -4231,9 +4231,15 @@ pub async fn preview(
         }
     }
 
+    let listed: Vec<_> = EvidenceRetentionClass::ALL
+        .into_iter()
+        .filter(|class| super::sees_due_records(&member, *class))
+        .collect();
+
     for candidate in candidates {
+        let lists = listed.contains(&candidate.evidence_class);
         // Nothing more to say about a record that its class's hold keeps than that it is held.
-        if held.len() >= limit && classes_on_hold.contains(&candidate.evidence_class) {
+        if (!lists || held.len() >= limit) && classes_on_hold.contains(&candidate.evidence_class) {
             held_count += 1;
             continue;
         }
@@ -4248,7 +4254,8 @@ pub async fn preview(
 
         if blockers.is_empty() {
             eligible_count += 1;
-            if eligible.len() < limit
+            if lists
+                && eligible.len() < limit
                 && let Some((original_digest, recorded_at, _)) = compute_original_digest(
                     &mut tx,
                     &member.workspace_id,
@@ -4269,7 +4276,7 @@ pub async fn preview(
             }
         } else {
             held_count += 1;
-            if held.len() < limit {
+            if lists && held.len() < limit {
                 held.push(RetentionHeldItem {
                     evidence_class: candidate.evidence_class,
                     record_id: candidate.record_id,

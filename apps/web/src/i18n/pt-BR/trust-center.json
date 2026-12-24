@@ -313,7 +313,6 @@
     "confirm": "Publicar o documento de classificação {{classification}} para todos?",
     "public": "Tornar público",
     "retry": "Primeiro, tente carregar as versões do documento novamente.",
-    "new": "Primeiro, envie uma nova versão em Evidências.",
     "which": "Selecione uma versão para publicar.",
     "newer": "Publicar versão mais recente",
     "current": "{{title}} · Versão atual {{version}}",

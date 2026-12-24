@@ -105,8 +105,8 @@ fn parse(xml: &str) -> Result<sp::IdpMetadata, AppError> {
         return Err(errors::invalid());
     }
     let idp = sp::parse_idp_metadata(xml).map_err(|_| errors::invalid())?;
-    net_guard::parse_and_validate_http_url(&idp.sso_redirect_url, Default::default())
-        .map_err(|_| errors::invalid())?;
+    // The browser opens this address, never the server.
+    net_guard::parse_browser_https_url(&idp.sso_redirect_url).map_err(|_| errors::invalid())?;
     if idp.certificates_der.len() > 8 {
         return Err(errors::invalid());
     }

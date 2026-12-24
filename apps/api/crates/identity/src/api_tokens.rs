@@ -92,6 +92,11 @@ pub struct ApiTokenRow {
     revoked_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     revoked_by: Option<PersonRef>,
+    /// Whether to make a new token in its place: it provisions members, and its creator could not
+    /// make such a token today. It keeps working. Only the provisioning settings say so.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub(crate) replace_advised: bool,
 }
 
 /// A custom rule a token may report results for.
@@ -177,6 +182,7 @@ impl From<StoredRow> for ApiTokenRow {
             last_used_at: row.last_used_at,
             revoked_at: row.revoked_at,
             revoked_by: row.revoked_by,
+            replace_advised: false,
         }
     }
 }
@@ -524,7 +530,7 @@ fn scope_names(scopes: &[Scope]) -> Vec<&'static str> {
     responses(
         (status = 200, description = "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; only an unused, unrevoked personal token can receive a new value on replay", body = CreatedApiToken),
         (status = 400, description = "Invalid name, scopes, custom rules, evidence targets, request ID or expiry: the expiry must be after today, a token names custom rules exactly when it has the push scope, and controls or evidence requests exactly when it has the upload scope", body = ApiError),
-        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 403, description = "Request origin is not allowed, or the caller may not make a token with one of the scopes: a SCIM token needs the Administrator permissions", body = ApiError),
         (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
         (status = 409, description = "The request ID was used for a different request", body = ApiError),
         (status = 422, description = "The expiry is later than the deployment allows, or a custom rule does not exist in the workspace, or a control or evidence request the token names does not exist in the workspace or is not one the caller may upload to", body = ApiError),
@@ -566,7 +572,7 @@ pub async fn create(
     }
     // A token never carries more than its creator can do in the browser: check capability
     // before reading target rows so a member who cannot act learns nothing about IDs.
-    if input.scopes.iter().any(|scope| !scope.grantable_by(&actor)) {
+    if input.scopes.iter().any(|scope| !scope.creatable_by(&actor)) {
         return Err(route_guard::wrong_role_error());
     }
     if !input.controls.is_empty() && !route_guard::OWN_CONTROLS.admits(&actor) {

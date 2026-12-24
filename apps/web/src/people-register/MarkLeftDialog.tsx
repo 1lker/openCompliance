@@ -25,6 +25,7 @@ import { todayUtc } from "./today";
 
 const ERROR_KEYS: Record<string, string> = {
   last_operator: "ack.membershipStays",
+  member_has_more_rights: "ack.accountHasMoreRights",
   person_account_changed: "ack.accountChanged",
   example_roster_member: "ack.exampleAccountStays",
   request_id_reused: "ack.submissionConflict",

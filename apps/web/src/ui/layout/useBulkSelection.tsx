@@ -177,10 +177,15 @@ export function useBulkSelection<T extends Record<string, unknown>>({
     plugin,
     state,
     items,
-    countLabel: (count) => (count >= limit ? translate("selectionLimit", { value: formatCount(count) }) : translate("selectionTotal", { value: formatCount(count) })),
+    countLabel: (count) => bulkCountLabel(count, limit),
     clear: state.clearSelection,
     selectAll,
   };
+}
+
+/** A selection toolbar's count, saying so once as many rows are selected as one bulk action takes. */
+export function bulkCountLabel(count: number, limit: number): string {
+  return translate(count >= limit ? "selectionLimit" : "selectionTotal", { value: formatCount(count) });
 }
 
 /** The ids from `from` to `to`, both included, in the order the rows are shown; null when either is not shown. */

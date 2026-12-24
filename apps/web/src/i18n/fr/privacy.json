@@ -623,6 +623,7 @@
       "completed": "DPIA terminée"
     },
     "assessmentHint": "Consignez l’analyse d’impact, les risques liés, les mesures d’atténuation, l’avis du DPD et la décision d’approbation.",
+    "noDpiaYet": "Aucune DPIA consignée pour le moment",
     "loadingEvents": "Chargement de l’activité",
     "eventsFailed": "Certains événements d’activité n’ont pas pu être chargés.",
     "loadingOlderEvents": "Chargement d’une activité plus ancienne",

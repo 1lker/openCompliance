@@ -37,7 +37,11 @@
     "removeFailed": "Schlüssel konnte nicht entfernt werden. Schließen Sie das Fenster und prüfen Sie die aktuellen Einstellungen.",
     "draftSaved": "Entwurfseinstellungen gespeichert",
     "encryption": "Richten Sie vor dem Speichern eines Schlüssels die Serververschlüsselung ein.",
-    "stale": "Einstellungen geändert. Schließen und öffnen Sie das Fenster erneut, um sie zu laden.",
+    "notSaved": "Die Einstellungen haben sich beim Speichern erneut geändert. Es wurde nichts gespeichert. Speichern Sie noch einmal.",
+    "keyPresent": "Ein Schlüssel ist gespeichert",
+    "keyAbsent": "Kein Schlüssel gespeichert",
+    "keyCleared": "Noch wurde nichts gespeichert. Die neueren Werte unten stehen jetzt im Formular. Weil sich die Adresse geändert hat, wurde Ihr Schlüssel entfernt. Geben Sie ihn erneut ein und speichern Sie dann.",
+    "keyClearedReplaces": "Noch wurde nichts gespeichert. Weil sich die Adresse geändert hat, wurde Ihr Schlüssel entfernt. Geben Sie ihn erneut ein und speichern Sie dann. Speichern ersetzt die zuerst aufgeführten neueren Werte.",
     "checkModel": "Prüfen Sie Endpunkt, Netzwerk, Modell und Schlüssel. Öffentliche Endpunkte erfordern HTTPS.",
     "save": "Änderungen speichern",
     "enable": "KI-Entwürfe aktivieren",
@@ -70,7 +74,7 @@
     "deleteTemplate": "Vorlage löschen",
     "deleted": "Vorlage gelöscht.",
     "saved": "Vorlage gespeichert.",
-    "templateChanged": "Diese Vorlage hat sich geändert. Schließen und öffnen Sie sie erneut, um die aktuelle Version zu sehen.",
+    "templateDeleted": "Jemand aus Ihrem Team hat diese Vorlage gelöscht. Es wurde nichts gespeichert, und Ihr Text ist noch hier. Beim Speichern wird sie neu angelegt.",
     "unique": "Verwenden Sie einen eindeutigen Namen und prüfen Sie die Nachricht.",
     "updateFailed": "Nachrichtenvorlagen konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
     "confirmTemplate": "Vorlage löschen?",
@@ -144,6 +148,7 @@
     "linkPasswordPasskey": "Anmeldelink, Passwort oder Passkey",
     "identity": "Identität des Arbeitsbereichs",
     "signInAndAccess": "Anmeldung und Zugriff",
+    "signInAdministratorsOnly": "Nur Mitglieder mit den Berechtigungen „Administrator“ können Anmeldeanbieter und SAML ändern.",
     "signIn": "Anmeldemethode",
     "invalidSite": "Geben Sie eine Adresse ein, die mit https:// beginnt, etwa https://example.com.",
     "siteFailed": "Website konnte nicht gespeichert werden. Versuchen Sie es erneut.",
@@ -1249,7 +1254,7 @@
       "granted": "Gewährt",
       "missing": "Fehlt",
       "unchecked": "Noch nicht geprüft",
-      "unread": "Nicht geprüft"
+      "unread": "Nicht bestätigt"
     },
     "connector_run": {
       "running": "Lauf aktiv"
@@ -2168,6 +2173,8 @@
     "roleEffect": "{{name}} wird abgemeldet und meldet sich mit der neuen Rolle erneut an. Überprüfungsrechte, Zugriffe auf Auditaufträge, zugewiesene Feststellungen und Anfragen zur Richtlinienbestätigung, die der aktuellen Rolle vorbehalten sind, enden jetzt.",
     "refusal": {
       "member_exists": "Diese Person ist bereits Mitglied dieses Arbeitsbereichs oder hat eine offene Einladung.",
+      "member_has_more_rights": "Dieses Mitglied hat Berechtigungen, die Sie nicht haben. Wenden Sie sich an einen Administrator, der sie hat.",
+      "permissions_not_held": "Sie können nur Berechtigungen vergeben, die Sie selbst haben. Wenden Sie sich an einen Administrator, der sie hat.",
       "last_operator": "Der Arbeitsbereich benötigt mindestens einen Administrator. Erteilen Sie zuerst einem anderen Operator Administratorrechte.",
       "role_unchanged": "Dieses Mitglied hat diese Rolle bereits.",
       "identity_linked": "Diese Identität oder dieses Mitglied ist bereits verknüpft.",
@@ -2863,6 +2870,8 @@
       "eligibleRecords": "Löschbare Datensätze",
       "held": "Gesperrte Datensätze",
       "heldHint": "Hier erscheinen abgelaufene Datensätze, die durch eine aktive Sperre geschützt sind.",
+      "unlisted": "Datensätze nicht aufgeführt",
+      "unlistedHint": "Ihre Rolle zeigt nur die Anzahl, nicht die einzelnen Datensätze.",
       "noHeld": "Keine gesperrten Datensätze",
       "expectedAdmin": "Erwarteter Google Workspace-Administrator",
       "expectedOktaAdmin": "Erwarteter Okta-Administrator",

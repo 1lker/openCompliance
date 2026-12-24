@@ -13,7 +13,7 @@ import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspaceLanguageRow } from "./LanguagePicker";
 import { MessageTemplateRegister } from "./MessageTemplateRegister";
 import { ownSignInWaysQuery } from "../password-sign-in/transport";
-import { meets, reachesSection } from "../workspace-session/capabilities";
+import { canManageSignIn, meets, reachesSection } from "../workspace-session/capabilities";
 import { useSessionNames } from "../workspace-session/sessionNames";
 import AiDraftingSettings from "./AiDraftingSettings";
 import { ToggleCard } from "../ui/layout/SettingRow";
@@ -187,7 +187,9 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
         </SettingRows>
         {guideRow}
       </ContentStack>
-      <SettingsGroup title={t("settings.signInAndAccess")}>
+      <SettingsGroup title={t("settings.signInAndAccess")} isDescriptionShown
+        description={showsBrand && meets(access, "workspace_administration:workspace") && !canManageSignIn(access)
+          ? t("settings.signInAdministratorsOnly") : undefined}>
         {showsBrand && meets(access, "workspace_administration:workspace") && <SignInSecretsNotice access={access} />}
         <SettingRows aria-label={t("settings.signInAndAccess")}>
           <SettingRow label={t("settings.signIn")} labelTooltip={t("settings.serverNote")} value={signInValue} />

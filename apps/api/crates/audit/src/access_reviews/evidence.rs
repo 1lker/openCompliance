@@ -101,7 +101,7 @@ pub(super) async fn read(
     let controls: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT current.id::text, current.definition->>'title' FROM ({}) current
          WHERE EXISTS (SELECT 1 FROM control_document_pins pin
-                       WHERE pin.workspace_id = $1 AND pin.document_id = $2
+                       WHERE pin.workspace_id = $1 AND pin.document_id = $2 AND pin.removed_at IS NULL
                          AND (pin.control_id, pin.control_revision) = (current.id, current.revision))
          ORDER BY current.id",
         crate::control_register::current_control_definitions_including_retired()
@@ -138,6 +138,7 @@ pub(super) async fn suggested(
                ON (evidence.workspace_id, evidence.review_id) = (earlier.workspace_id, earlier.id)
              JOIN control_document_pins pin
                ON (pin.workspace_id, pin.document_id) = (evidence.workspace_id, evidence.document_id)
+              AND pin.removed_at IS NULL
              WHERE this.workspace_id = $1 AND this.id = $2
              GROUP BY pin.control_id
          )
@@ -406,10 +407,12 @@ pub async fn add(
             }
         };
         let revision = current_revision(&mut tx, &member, control).await?;
-        let pinned: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM control_document_pins
-                            WHERE workspace_id = $1 AND control_id = $2 AND document_id = $3
-                              AND control_revision = $4)",
+        let (pinned, removed): (bool, i64) = sqlx::query_as(
+            "SELECT count(*) FILTER (WHERE removed_at IS NULL) > 0,
+                    count(*) FILTER (WHERE removed_at IS NOT NULL)
+             FROM control_document_pins
+             WHERE workspace_id = $1 AND control_id = $2 AND document_id = $3
+               AND control_revision = $4",
         )
         .bind(&member.workspace_id)
         .bind(control)
@@ -419,7 +422,14 @@ pub async fn add(
         .await
         .map_err(errors::database_unavailable)?;
         if !pinned {
-            let key = sha256(format!("access-review:{document}:{control}:{revision}").as_bytes());
+            // A pin taken off the control keeps its request ID, so each one after it gets its own.
+            let again = if removed == 0 {
+                String::new()
+            } else {
+                format!(":{removed}")
+            };
+            let key =
+                sha256(format!("access-review:{document}:{control}:{revision}{again}").as_bytes());
             insert_pin(
                 &mut tx,
                 &member,

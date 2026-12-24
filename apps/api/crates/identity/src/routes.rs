@@ -5,7 +5,7 @@ use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Public, Token};
 use open_compliance_core::route_guard::{
-    self, ADMINISTER, ANY_INTERNAL_MEMBER, ANY_MEMBER, ApiRoutes, OWN_CONTROLS,
+    self, ADMINISTER, ANY_INTERNAL_MEMBER, ANY_MEMBER, ApiRoutes, MANAGE_SIGN_IN, OWN_CONTROLS,
 };
 
 use crate::{
@@ -50,13 +50,13 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/saml",
             route_guard::get(Members(ADMINISTER), saml::read)
-                .put(DirectMembers(ADMINISTER), saml::save)
-                .delete(DirectMembers(ADMINISTER), saml::delete)
+                .put(DirectMembers(MANAGE_SIGN_IN), saml::save)
+                .delete(DirectMembers(MANAGE_SIGN_IN), saml::delete)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/workspace/saml/test",
-            route_guard::post(DirectMembers(ADMINISTER), saml::test_connection),
+            route_guard::post(DirectMembers(MANAGE_SIGN_IN), saml::test_connection),
         )
         .route(
             "/saml/start",
@@ -197,12 +197,12 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/sign-in-providers",
             route_guard::get(Members(ADMINISTER), password_sign_in::providers::read)
-                .put(DirectMembers(ADMINISTER), password_sign_in::providers::save)
+                .put(DirectMembers(MANAGE_SIGN_IN), password_sign_in::providers::save)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/workspace/sign-in-providers/{kind}",
-            route_guard::delete(DirectMembers(ADMINISTER), password_sign_in::providers::remove),
+            route_guard::delete(DirectMembers(MANAGE_SIGN_IN), password_sign_in::providers::remove),
         )
         .route(
             "/sign-in/passkey",

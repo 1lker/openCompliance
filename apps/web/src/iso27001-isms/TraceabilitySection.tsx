@@ -47,6 +47,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { traceGapLabel } from "./labels";
 import { ISO27001_PACK_KEY, iso27001Href, type Iso27001NavigateOptions, type Iso27001Route } from "./route";
 import type { TraceabilityRow } from "./transport";
+import { documentName } from "../shared/documentName";
 
 function totalEvidenceNodes(row: TraceabilityRow): number {
   let count = 0;
@@ -610,7 +611,7 @@ export default function TraceabilitySection({
                                       href={workspaceHref("evidence", { section: "documents", document: doc.documentId })}
                                       color="inherit"
                                     >
-                                      {doc.title}
+                                      {documentName(doc.title)}
                                     </Link>
                                   )}
                                   supporting={(

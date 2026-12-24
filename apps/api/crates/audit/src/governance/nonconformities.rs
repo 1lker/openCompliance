@@ -30,6 +30,7 @@ use crate::{
         handover::{self, HandedOver, HandoverNote},
     },
     errors::{self, conflict, invalid, invalid_code, not_found},
+    evidence_documents::{NamesDocuments, names_as_seen_by},
     limits::{TEXT_MAX, TITLE_MAX},
     notices::{self, Change},
     people::{self, NamesPeople, PersonRef, person_json},
@@ -143,7 +144,10 @@ impl EffectivenessOutcome {
 pub struct EffectivenessEvidenceDocument {
     pub document_id: String,
     pub version: i32,
-    pub title: String,
+    /// Absent when the member may not open the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub title: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
@@ -337,6 +341,16 @@ pub struct NonconformityDetail {
     pub created_by_member_id: String,
     pub created_at: DateTime<Utc>,
     pub effectiveness_reviews: Vec<EffectivenessReview>,
+}
+
+impl NamesDocuments for NonconformityDetail {
+    fn document_names(&mut self) -> Vec<&mut Option<String>> {
+        self.effectiveness_reviews
+            .iter_mut()
+            .filter_map(|review| review.evidence_document.as_mut())
+            .map(|document| &mut document.title)
+            .collect()
+    }
 }
 
 impl NamesPeople for NonconformityDetail {
@@ -995,7 +1009,7 @@ async fn create_atomic(
         (StatusCode::CREATED, nc_id)
     };
 
-    let detail = load_detail(
+    let mut detail = load_detail(
         tx,
         &member.workspace_id,
         nc_id,
@@ -1005,6 +1019,7 @@ async fn create_atomic(
     )
     .await?
     .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    names_as_seen_by(member, [&mut detail]);
     Ok((status, detail))
 }
 
@@ -2236,6 +2251,7 @@ pub async fn read(
     )
     .await?
     .ok_or_else(not_found)?;
+    names_as_seen_by(&member, [&mut nonconformity]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut nonconformity]);
     Ok(Json(NonconformityResponse {
@@ -2434,7 +2450,7 @@ pub async fn append_revision(
     let Json(input) = payload.map_err(|_| invalid())?;
     let status = revise(&mut tx, &member, nc_id, input).await?;
 
-    let nonconformity = load_detail(
+    let mut nonconformity = load_detail(
         &mut tx,
         &member.workspace_id,
         nc_id,
@@ -2444,6 +2460,7 @@ pub async fn append_revision(
     )
     .await?
     .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    names_as_seen_by(&member, [&mut nonconformity]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
@@ -2915,7 +2932,7 @@ pub async fn record_effectiveness_review(
         StatusCode::CREATED
     };
 
-    let nonconformity = load_detail(
+    let mut nonconformity = load_detail(
         &mut tx,
         &member.workspace_id,
         nc_id,
@@ -2925,6 +2942,7 @@ pub async fn record_effectiveness_review(
     )
     .await?
     .ok_or_else(|| errors::database_unavailable(sqlx::Error::RowNotFound))?;
+    names_as_seen_by(&member, [&mut nonconformity]);
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,

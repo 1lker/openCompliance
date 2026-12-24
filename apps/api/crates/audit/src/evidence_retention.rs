@@ -52,21 +52,41 @@ pub use types::{
     sha256_prefixed,
 };
 
-/// Enforces that `member` may read every record in `evidence_class` before changing its retention
-/// rule, running a manual retention pass over it, or executing DSR erasure on a record in it.
-pub(crate) fn require_class_read_access(
-    member: &crate::access::Member,
-    evidence_class: EvidenceRetentionClass,
-) -> Result<(), crate::AppError> {
-    let allowed = match evidence_class {
+/// Whether `member` may read every record in `evidence_class`.
+fn reads_class(member: &crate::access::Member, evidence_class: EvidenceRetentionClass) -> bool {
+    match evidence_class {
         EvidenceRetentionClass::ConnectorReceipts => member.reads_workspace_checks(),
         EvidenceRetentionClass::UploadedDocuments => {
             member.reads_uploaded_documents() && member.reads_access_reviews()
         }
         EvidenceRetentionClass::PeopleRecords => member.reads_people_records(),
         EvidenceRetentionClass::ActivityLog => member.reads_activity_log(),
-    };
-    if allowed {
+    }
+}
+
+/// Whether the preview names the due records of `evidence_class` to `member`, not only their
+/// number. A workspace administrator decides on every class, and program management plans the
+/// retention of people records and the Activity log without reading those registers.
+pub(crate) fn sees_due_records(
+    member: &crate::access::Member,
+    evidence_class: EvidenceRetentionClass,
+) -> bool {
+    reads_class(member, evidence_class)
+        || member.has_workspace_administration()
+        || (member.reads_access_reviews()
+            && matches!(
+                evidence_class,
+                EvidenceRetentionClass::PeopleRecords | EvidenceRetentionClass::ActivityLog
+            ))
+}
+
+/// Enforces that `member` may read every record in `evidence_class` before changing its retention
+/// rule, running a manual retention pass over it, or executing DSR erasure on a record in it.
+pub(crate) fn require_class_read_access(
+    member: &crate::access::Member,
+    evidence_class: EvidenceRetentionClass,
+) -> Result<(), crate::AppError> {
+    if reads_class(member, evidence_class) {
         Ok(())
     } else {
         Err(crate::route_guard::wrong_role_error())

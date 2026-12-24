@@ -1145,6 +1145,52 @@ async fn reviewer_sees_only_the_examined_documents_shared_with_their_engagement(
     );
     assert_eq!(operator_review["documentsNotShared"], 0);
 
+    // Program management without the documents reads that a document is linked, not its name.
+    // An approver, who decides on the vendor, keeps the name.
+    let nora = sign_in(&fx.pool, &fx.app, &fx.workspace, "nora", Role::Operator).await;
+    let approver = sign_in(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator).await;
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Narrow', $2) RETURNING id
+         )
+         UPDATE workspace_members
+         SET presets = CASE member_id WHEN 'nora' THEN '{contributor}' ELSE '{approver}' END::member_preset[],
+             custom_role_id = CASE member_id WHEN 'nora' THEN (SELECT id FROM added) END
+         WHERE workspace_id = $1 AND member_id IN ('nora', 'omar')",
+    )
+    .bind(&fx.workspace)
+    .bind(json!([{"capability":"program_management","reach":"workspace"}]))
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let (status, unnamed) = call(&fx.app, &path, Some(&nora), None).await;
+    assert_eq!(status, StatusCode::OK, "{unnamed}");
+    let linked = &unnamed["reviews"][0]["report"];
+    assert_eq!(linked["documentId"], report["documentId"]);
+    assert!(linked.get("title").is_none() && linked.get("fileName").is_none());
+    let (status, named) = call(&fx.app, &path, Some(&approver), None).await;
+    assert_eq!(status, StatusCode::OK, "{named}");
+    assert_eq!(named["reviews"][0]["report"], operator_review["report"]);
+    assert_eq!(
+        named["reviews"][0]["report"]["title"],
+        "Ledger SOC 2 Type II report"
+    );
+    // The approver still decides on the vendor when a custom role adds program management.
+    sqlx::query(
+        "UPDATE workspace_members SET custom_role_id = (
+            SELECT custom_role_id FROM workspace_members
+            WHERE workspace_id = $1 AND member_id = 'nora')
+         WHERE workspace_id = $1 AND member_id = 'omar'",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await
+    .unwrap();
+    let (status, both) = call(&fx.app, &path, Some(&approver), None).await;
+    assert_eq!(status, StatusCode::OK, "{both}");
+    assert_eq!(both["reviews"][0]["report"], operator_review["report"]);
+
     // Withdrawing the version from the engagement hides it again.
     let (status, withdrawn) = call(
         &fx.app,

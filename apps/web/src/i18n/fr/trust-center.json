@@ -313,7 +313,6 @@
     "confirm": "Rendre public ce document classé {{classification}} ?",
     "public": "Rendre public",
     "retry": "Relancez d’abord le chargement des versions du document.",
-    "new": "Importez d’abord une nouvelle version dans Preuves.",
     "which": "Choisissez une version à publier.",
     "newer": "Publier une version plus récente",
     "current": "{{title}} · Version actuelle {{version}}",
