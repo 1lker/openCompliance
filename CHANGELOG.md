@@ -334,6 +334,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   counts only the tests its frameworks need, these tests now count, so failures that already exist can appear on Home,
   in My work and as tasks of the tests' owners, and the readiness of every framework that shares their controls can go
   up or down after the update. Workspaces without PCI DSS see no change in their figures. There is no migration.
+- CMMC 2.0 shows the automated tests that support it: 273 tests for 44 of its 149 requirements, instead of one test for
+  one. The links follow the text of NIST SP 800-171 Revision 2, which CMMC uses. Level 3 has no automated test, and no
+  test shows that cryptography is FIPS-validated. In a workspace that uses CMMC and counts only the tests its frameworks
+  need, these tests now count, so failures that already exist can appear on Home, in My work and as tasks of the tests'
+  owners, and the readiness of every framework that shares their controls can go up or down after the update. Workspaces
+  without CMMC see no change in their figures. There is no migration.
 
 ## 0.3.1 (2026-12-24)
 
