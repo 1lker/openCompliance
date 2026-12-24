@@ -249,6 +249,36 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
         &left_behind,
     )
     .await;
+    // One pull request read twice: two checks of the same work.
+    let mut read_twice = Vec::new();
+    for (run, merged_at, from, due) in [
+        (
+            4,
+            "2026-01-04T12:00:00Z",
+            "2026-01-04T00:00:00Z",
+            "2026-01-05T00:00:00Z",
+        ),
+        (
+            5,
+            "2026-01-04T13:00:00Z",
+            "2026-01-05T00:00:00Z",
+            "2026-01-06T00:00:00Z",
+        ),
+    ] {
+        let check = fixture_check(
+            &mut tx,
+            &evidence_store,
+            &workspace,
+            "remediation",
+            74,
+            None,
+            merged_at,
+        )
+        .await;
+        fixture_run(&mut tx, &workspace, run, from, due, "failed", &check).await;
+        read_twice.push(check);
+    }
+    assert_ne!(read_twice[0], read_twice[1]);
     let artifacts: Vec<(String, String)> = sqlx::query_as(
         "SELECT check_id, artifact_digest FROM github_change_captures
          WHERE workspace_id = $1 AND record IS NULL",
@@ -257,7 +287,7 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     .fetch_all(&mut *tx)
     .await
     .unwrap();
-    assert_eq!(artifacts.len(), 3);
+    assert_eq!(artifacts.len(), 5);
     let artifact = |check: &str| {
         let (_, digest) = artifacts.iter().find(|(id, _)| id == check).unwrap();
         evidence_directory.path().join("objects").join(digest)
@@ -616,6 +646,25 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     assert_eq!(closed["status"], "closed_without_proof");
     let (status, refused) = call(&app, HISTORY, cookie, Some(third("again"))).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+
+    // A later reading of the same pull request finds the open task instead of opening a second one.
+    decide("selected").await.unwrap();
+    let mut opened = Vec::new();
+    for (request, check) in ["first-reading", "second-reading"].iter().zip(&read_twice) {
+        let mut body = json!({
+            "workspaceId": workspace, "memberId": "alice", "requestId": request,
+            "sourceKind": "connector_check", "sourceId": check, "ownerMemberId": "alice",
+        });
+        if opened.is_empty() {
+            body["severity"] = "high".into();
+            body["dueOn"] = "2999-01-01".into();
+            body["dueReason"] = "Agreed with the owner.".into();
+        }
+        let (status, task) = call(&app, "/api/remediations", cookie, Some(body)).await;
+        assert_eq!(status, StatusCode::OK, "{task}");
+        opened.push(task["id"].clone());
+    }
+    assert_eq!(opened[0], opened[1]);
 }
 
 mod exception_retest;
