@@ -1320,11 +1320,11 @@ export function EngagementDetailSheet({
         onAuthFailure={onAuthFailure}
       />
 
-      {canManageProgram && !locked && (
+      <OverlayPresence value={canManageProgram && !locked && editingRestrictions}>
         <ExportRestrictionsDialog
-          isOpen={editingRestrictions}
           access={access}
           engagement={engagement}
+          onStale={refreshDetail}
           onClose={() => {
             setEditingRestrictions(false);
             const trigger = restrictionsTriggerRef.current;
@@ -1342,7 +1342,7 @@ export function EngagementDetailSheet({
           }}
           onAuthFailure={onAuthFailure}
         />
-      )}
+      </OverlayPresence>
 
       <FormDialog
         isOpen={withdrawingSelection !== undefined}

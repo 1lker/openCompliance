@@ -21,9 +21,13 @@ export type GovernanceCadence = {
   effectivenessCheckDays: number | null;
   dueSoonDays: number | null;
   asOf: string;
+  updatedAt: string | null;
+  updatedBy: PersonRecord | null;
 };
 
 export type UpdateCadenceInput = {
+  /** `updatedAt` as it was read, null when nobody had set a cadence; refused with `revision_changed` when it is not that now. */
+  expectedUpdatedAt: string | null;
   internalAuditIntervalMonths: number | null;
   internalAuditNextDueOn: string | null;
   managementReviewIntervalMonths: number | null;

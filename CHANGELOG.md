@@ -206,6 +206,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   of its plan. The app shows what changed and keeps what you typed, so you can save again. API clients can send the
   values they read in `expected` (`expectedPhases` for the plan) and then get `409 revision_changed` if one changed.
   For an AI assistant this argument is required in `update_audit`, `assign_audit_request` and `update_audit_phases`.
+- Five more forms no longer replace a colleague's change without a word: the progress and the identity check of a
+  privacy request, the decision on an account in an access review, the export restrictions of an audit, and the review
+  cadences of internal audits. The form shows what changed and keeps what you entered. API clients can send what they
+  read (`expectedUpdatedAt`, `expectedDecidedAt`, `expectedExportClasses`) and then get `409 revision_changed`.
+- An access review keeps the decisions that a later one replaced, each with its reason, who made it and when. They show
+  on the account and in the exported evidence, whose CSV has a new column `earlier_decisions`. Decisions replaced
+  before this update were not kept.
+- On phones the two buttons of a read-only panel, such as Return and Accept on an audit request, share one row, and the
+  Google Workspace administrator roster keeps its text off its frame.
 
 ## 0.3.0 (2026-12-24)
 
