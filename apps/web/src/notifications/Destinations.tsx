@@ -251,7 +251,8 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
           onChange={(next) => setEvents(destinationEvents.filter((event) => next.includes(event)))}
         >
           {destinationEvents.map((event) => (
-            <CheckboxListItem key={event} value={event} label={eventText[event].label} description={eventText[event].description} />
+            // A node wraps; a plain string would be cut to one line.
+            <CheckboxListItem key={event} value={event} label={eventText[event].label} description={<>{eventText[event].description}</>} />
           ))}
         </CheckboxList>
       </FormSection>
