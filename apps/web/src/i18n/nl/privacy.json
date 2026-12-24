@@ -26,7 +26,7 @@
     "empty_transfer": "Nog geen doorgiftebeoordelingen",
     "emptyHint_transfer": "Leg er een vast wanneer persoonsgegevens naar een ontvanger buiten de EU/EER gaan die onder geen enkel adequaatheidsbesluit van de EU valt.",
     "emptyShared": "Er zijn geen beoordelingen met je gedeeld.",
-    "pages": "Pagina's met beoordelingen",
+    "pages": "Pagina’s met beoordelingen",
     "history": "Eerdere versies meenemen",
     "current": "Alleen huidige versies",
     "open": "Volledig record openen",
@@ -73,7 +73,7 @@
     "high": "Hoog",
     "response": "Maatregelen voor dit risico",
     "remove": "Risico verwijderen",
-    "mitigation": "Risico's en waarborgen",
+    "mitigation": "Risico’s en waarborgen",
     "add": "Risico voor mensen toevoegen",
     "consultation": "Raadpleging",
     "dpoAdvice": "Advies van de functionaris voor gegevensbescherming",
@@ -182,7 +182,7 @@
     "program": "Programma",
     "sections": "Privacyonderdelen",
     "data-subject-requests": "Verzoeken van betrokkenen",
-    "dpias": "DPIA's",
+    "dpias": "DPIA’s",
     "transfer-assessments": "Doorgiftebeoordelingen",
     "processing-activities": "Verwerkingsactiviteiten"
   },
@@ -2471,7 +2471,7 @@
     },
     "fileProblem": {
       "not_excel": "Kan niet worden ingevuld: het is geen Excel-werkmap (.xlsx), Word-document (.docx) of pdf-formulier.",
-      "unsafe": "Kan niet worden ingevuld: het bevat macro's of scripts, een digitale handtekening, koppelingen naar andere bestanden of onderdelen die niet te controleren zijn.",
+      "unsafe": "Kan niet worden ingevuld: het bevat macro’s of scripts, een digitale handtekening, koppelingen naar andere bestanden of onderdelen die niet te controleren zijn.",
       "no_answer_cells": "Kan niet worden ingevuld: er is geen antwoordkolom gekozen of het bestand heeft geen plek voor de antwoorden.",
       "no_storage": "Kan niet worden ingevuld: deze installatie bewaart geen bestanden."
     },

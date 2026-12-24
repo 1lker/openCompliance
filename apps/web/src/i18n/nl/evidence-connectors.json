@@ -1398,7 +1398,7 @@
       },
       "AZURE_SUBSCRIPTIONS": {
         "label": "Abonnementen",
-        "hint": "Abonnements-ID's met komma's, uit az account list -o table"
+        "hint": "Abonnements-ID’s met komma’s, uit az account list -o table"
       },
       "AZURE_CLIENT_ID": {
         "label": "Client-ID",
@@ -3781,8 +3781,8 @@
       "saveToTheConnection": "Opslaan in de verbinding",
       "appSavedToTheConnection": "App-ID en privésleutel zijn opgeslagen in de GitHub-verbinding. Installeer nu de app.",
       "connectStep1SaveTheAppIdAndKey": "1. Sla de app-ID en privésleutel op in de GitHub-verbinding van deze workspace. De server bewaart de sleutel versleuteld.",
-      "connectStep2InstallTheApp": "2. Installeer de app op de repository's binnen de scope.",
-      "connectStep3GitHubReturnsHere": "3. GitHub brengt je terug naar deze pagina en de verbinding wordt automatisch voltooid. Verifieer en selecteer daarna de repository's.",
+      "connectStep2InstallTheApp": "2. Installeer de app op de repository’s binnen de scope.",
+      "connectStep3GitHubReturnsHere": "3. GitHub brengt je terug naar deze pagina en de verbinding wordt automatisch voltooid. Verifieer en selecteer daarna de repository’s.",
       "appInstalledConnecting": "GitHub App geïnstalleerd. De server maakt verbinding.",
       "installTheAppToFinish": "Installeer de app op GitHub om af te ronden",
       "gitHubReturnsHereAndConnects": "Na de installatie brengt GitHub je hier terug en wordt de verbinding automatisch voltooid. Je hoeft geen nummer te kopiëren.",
@@ -4136,10 +4136,10 @@
       "theConnectionCouldNotBeReadTryAgain": "Kan de verbinding niet uitlezen. Probeer het opnieuw."
     },
     "googleWorkspace": {
-      "aReadOnlyScopeWasNotGrantedOr": "Google heeft een leesverzoek geweigerd. Controleer of alle scopes hieronder zijn toegekend, of de API's Admin SDK, Cloud Identity, Chrome Policy en Chrome Management zijn ingeschakeld in het Google Cloud-project van de OAuth-client en of een superbeheerder toestemming heeft gegeven. Voer de controle daarna opnieuw uit.",
-      "googleApisAreNotEnabled": "Google-API's zijn niet ingeschakeld",
-      "enableTheseApisInProjectThenRunAgain": "Google heeft de leesverzoeken geweigerd omdat deze API's niet zijn ingeschakeld in Google Cloud-project {{project}}, waar de OAuth-client staat. Schakel ze elk in en voer daarna opnieuw uit.",
-      "enableTheseApisThenRunAgain": "Google heeft de leesverzoeken geweigerd omdat deze API's niet zijn ingeschakeld in het Google Cloud-project waar de OAuth-client staat. Schakel ze elk in en voer daarna opnieuw uit.",
+      "aReadOnlyScopeWasNotGrantedOr": "Google heeft een leesverzoek geweigerd. Controleer of alle scopes hieronder zijn toegekend, of de API’s Admin SDK, Cloud Identity, Chrome Policy en Chrome Management zijn ingeschakeld in het Google Cloud-project van de OAuth-client en of een superbeheerder toestemming heeft gegeven. Voer de controle daarna opnieuw uit.",
+      "googleApisAreNotEnabled": "Google-API’s zijn niet ingeschakeld",
+      "enableTheseApisInProjectThenRunAgain": "Google heeft de leesverzoeken geweigerd omdat deze API’s niet zijn ingeschakeld in Google Cloud-project {{project}}, waar de OAuth-client staat. Schakel ze elk in en voer daarna opnieuw uit.",
+      "enableTheseApisThenRunAgain": "Google heeft de leesverzoeken geweigerd omdat deze API’s niet zijn ingeschakeld in het Google Cloud-project waar de OAuth-client staat. Schakel ze elk in en voer daarna opnieuw uit.",
       "enableApi": "{{api}} inschakelen",
       "theGoogleAccountMayNotReadThis": "Het Google-account mag dit niet lezen",
       "connectAgainAsASuperAdmin": "Google heeft de leesverzoeken geweigerd voor het account dat toestemming gaf. Maak opnieuw verbinding met een superbeheerdersaccount.",
@@ -6074,7 +6074,7 @@
     "secretTooShort": "Voer minstens 16 tekens in.",
     "enter": "Vul dit veld in.",
     "workflowStates": "Workflowstatussen",
-    "workflowStatesHint": "De ID's van de teamstatussen voor open en afgerond werk. Een issue in een andere status wordt niet gesynchroniseerd.",
+    "workflowStatesHint": "De ID’s van de teamstatussen voor open en afgerond werk. Een issue in een andere status wordt niet gesynchroniseerd.",
     "openState": "ID van open status",
     "doneState": "ID van afgeronde status",
     "statesMustDiffer": "Gebruik een andere status voor afgerond werk.",

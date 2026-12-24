@@ -30,7 +30,7 @@
     "titles": "Aangevraagd: {{titles}}",
     "unstamped": "Downloads noemen de aanvrager niet, omdat de pdf versleuteld is: {{titles}}",
     "unstampedOne": "Downloads noemen de aanvrager niet, omdat de pdf versleuteld is.",
-    "unstampedAll": "Downloads noemen de aanvrager niet, omdat de pdf's versleuteld zijn.",
+    "unstampedAll": "Downloads noemen de aanvrager niet, omdat de pdf’s versleuteld zijn.",
     "automatic": "Direct goedgekeurd voor <value/>",
     "exempt": "Overeenkomst overgeslagen voor <value/>",
     "accepted": "Overeenkomst geaccepteerd",

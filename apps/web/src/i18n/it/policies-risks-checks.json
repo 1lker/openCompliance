@@ -2217,7 +2217,7 @@
     "accepts": "Accetta",
     "stillFailing": "Ancora non superato",
     "partlyAccepted": "Accettato in parte da un’eccezione",
-    "passedEnds": "Il test è stato superato il <date/>: questa eccezione non copre errori successivi.",
+    "passedEnds": "Il test è stato superato il <date/>: questa eccezione non copre esiti negativi successivi.",
     "passedSince": "Da allora il test è stato superato, il <date/>.",
     "openPass": "Apri la verifica superata",
     "testPassed": "Test superato",

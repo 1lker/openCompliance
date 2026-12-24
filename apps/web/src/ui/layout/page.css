@@ -2317,7 +2317,12 @@ button.oc-list-row-trigger {
   align-items: baseline;
 }
 
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text:has(> .oc-status-mark) {
+  align-items: center;
+}
+
 .oc-list-row-meta .oc-facts-line .oc-fact > .oc-person > .oc-person-text,
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-status-text > .oc-status-mark + *,
 .oc-list-row-meta .oc-facts-line .oc-status-badge > :last-child {
   align-self: baseline;
 }
