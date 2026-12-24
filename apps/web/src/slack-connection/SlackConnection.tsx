@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 import { intervalText } from "../connectors/ScheduleDialog";
+import { slackSummaryText } from "../connectors/serverText";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
 import { useConnectionRemoval } from "../connectors/useConnectionRemoval";
 import { DEFAULT_INTERVAL_HOURS, MAX_INTERVAL_HOURS, isInterval } from "../github-schedule/ScheduleDrawer";
@@ -24,6 +25,7 @@ import { NotSetUp } from "../ui/NotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { leaveSite } from "../ui/overlay/useHoldBack";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { type CheckResult } from "../ui/status/CheckResultBadge";
@@ -42,6 +44,7 @@ import {
   type SlackTestResult,
 } from "./transport";
 import type { ConnectorTestRow } from "../connectors/connectorTestRow";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 const TEST_NAMES: Record<string, string> = {
   get "slack.admins-2fa-or-sso"() { return connectorText("providers.slack.ownersAndAdminsUseTwoFactorAuthentication"); },
@@ -126,7 +129,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
   const hours = Number(interval.trim());
   const intervalValid = /^[0-9]+$/.test(interval.trim()) && isInterval(hours);
   const limitValid = limit.trim() === "" || /^[0-9]+$/.test(limit.trim());
-  const reason = !intervalValid ? intervalRuleText() : !limitValid ? limitRuleText() : undefined;
+  const { showMissing, missingStatus } = useMissingInput(!intervalValid ? ["interval", intervalRuleText()] : !limitValid ? ["limit", limitRuleText()] : null, isOpen);
   return (
     <FormDrawer
       isOpen={isOpen}
@@ -136,10 +139,10 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
       submitLabel={installing ? t("providers.slack.continueToSlack") : t("providers.slack.saveSchedule")}
       isDirty={interval !== opened.interval || limit !== opened.limit || enterprise !== opened.enterprise
         || ssoEnforcesMfa !== opened.ssoEnforcesMfa || ssoNotUsed !== opened.ssoNotUsed}
-      disabledReason={reason}
+      onMissing={showMissing}
       error={error || undefined}
       onSubmit={() => {
-        if (reason || busy) return;
+        if (busy) return;
         onSave({
           intervalHours: hours,
           maxOwnersAndAdmins: limit.trim() === "" ? null : Number(limit.trim()),
@@ -151,7 +154,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
     >
       <FormSection title={t("providers.common.connection")} description={t("providers.slack.theTestsReadTheMemberListOnlySlack")}>
       <TextInput
-        label={t("providers.slack.runEveryHours")}
+        label={t("providers.slack.runEveryHours")} status={missingStatus("interval")}
         type="text"
         inputMode="numeric"
         labelTooltip={intervalRuleText()}
@@ -159,7 +162,7 @@ function ScheduleForm({ connection, enterpriseOffered, mode, busy, error, onClos
         onChange={setInterval}
       />
       <TextInput
-        label={t("providers.slack.mostOwnersAndAdmins")}
+        label={t("providers.slack.mostOwnersAndAdmins")} status={missingStatus("limit")}
         type="text"
         inputMode="numeric"
         labelTooltip={t("providers.slack.withoutALimitTheCountTestRecordsInsufficient")}
@@ -214,7 +217,7 @@ function slackTestRows(results: readonly SlackTestResult[], finishedAt: string |
     result: (result?.outcome ?? "not_run") as CheckResult,
     checkedAt: result ? finishedAt : null,
     checkId: result?.checkId ?? null,
-    summary: result?.description,
+    summary: result ? slackSummaryText(result.description) : undefined,
   }));
 }
 
@@ -344,8 +347,9 @@ export default function SlackConnection({ access, installError, onInstallErrorSh
     }
     void act("connect", async () => {
       const started = await startSlackInstall(schedule);
-      if (started.authorizationUrl) {
-        window.location.assign(started.authorizationUrl);
+      const { authorizationUrl } = started;
+      if (authorizationUrl) {
+        leaveSite(() => window.location.assign(authorizationUrl));
         return;
       }
       setDrawer(null);

@@ -518,7 +518,7 @@ export default function AuditEngagements({
   if (programme) {
     return (
       <PageHostProvider areaTabs={auditsListTabs(access, "engagements", undefined)}>
-        <AuditProgramme access={access} toolbar={listTabs} onAccessChange={handleAuthFailure} />
+        <AuditProgramme access={access} toolbar={listTabs} />
       </PageHostProvider>
     );
   }

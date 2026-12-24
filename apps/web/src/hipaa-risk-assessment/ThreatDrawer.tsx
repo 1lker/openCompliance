@@ -18,7 +18,7 @@ import {
   RISK_SCORES,
   type RiskScore,
 } from "../risk-register/transport";
-import type { ApiError } from "../shared/apiError";
+import { ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import {
@@ -47,6 +47,7 @@ import {
   type ThreatRatingInput,
 } from "./transport";
 import { useAssessmentWrite } from "./useAssessmentWrite";
+import { useMissingInput } from "../ui/forms/useMissingInput";
 
 /** A picked score, or null while the field is empty. */
 function scoreOf(value: string | null): RiskScore | null {
@@ -169,10 +170,6 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
   const trimmedNote = note.trim();
   const likelihoodScore = scoreOf(likelihood);
   const impactScore = scoreOf(impact);
-  const missing = applies && (likelihoodScore === null || impactScore === null)
-    ? t("hipaa.chooseRating")
-    : codePointLength(trimmedNote) > TEXT_MAX ? t("hipaa.noteLength", { limit: formatNumber(TEXT_MAX) })
-      : undefined;
   const isDirty = applies !== opened.applies || note !== opened.note
     || (applies && (likelihood !== opened.likelihood || impact !== opened.impact));
   const canAdd = applies && !rating?.riskId;
@@ -224,7 +221,7 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
 
   function submit() {
     const rated = input();
-    if (missing || !rated) return;
+    if (!rated) return;
     setAdding(false);
     setSavedChanges([]);
     void write.run(
@@ -241,19 +238,28 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
 
   function addToRiskRegister() {
     const rated = input();
-    if (missing || !canAdd || !rated) return;
+    if (!canAdd || !rated) return;
     setAdding(true);
     setSavedChanges([]);
     void write.run(
       async (requestId, signal) => {
         const saved = await save(rated, signal);
         sync.ratingSaved(assessment, saved);
-        return addThreatToRiskRegister(access, assessment.id, threat, saved, requestId, signal);
+        // Someone else may have added this threat since the form opened: it keeps the risk it has.
+        if (saved.riskId) return { linked: saved, added: false };
+        try {
+          return { linked: await addThreatToRiskRegister(access, assessment.id, threat, saved, requestId, signal), added: true };
+        } catch (failure: unknown) {
+          // The register has this person's risk, although the threat was linked to someone else's in the meantime.
+          if (failure instanceof ApiError && failure.code === "threat_already_linked") sync.riskAdded();
+          throw failure;
+        }
       },
-      (linked) => {
+      ({ linked, added }) => {
         sync.ratingSaved(assessment, linked);
+        // Also when the threat already had a risk: the register read here may be older than that risk.
         sync.riskAdded();
-        toast.done(t("hipaa.added"));
+        toast.done(t(added ? "hipaa.added" : "hipaa.alreadyAdded"));
         onClose();
       },
       "hipaa.addFailed",
@@ -261,6 +267,9 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
     );
   }
 
+  const { showMissing, missingStatus } = useMissingInput(applies && likelihoodScore === null ? ["likelihood", t("hipaa.chooseRating")]
+    : applies && impactScore === null ? ["impact", t("hipaa.chooseRating")]
+      : codePointLength(trimmedNote) > TEXT_MAX ? ["note", t("hipaa.noteLength", { limit: formatNumber(TEXT_MAX) })] : null);
   return (
     <FormDrawer
       title={threatText(threat, "title")}
@@ -273,15 +282,18 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
       isSecondarySubmitting={write.busy && adding}
       isDirty={isDirty}
       error={write.error || undefined}
-      disabledReason={missing}
-      isSubmitDisabled={Boolean(missing)}
+      onMissing={showMissing}
       secondaryActions={canAdd ? (
         <Button
           label={t("hipaa.saveRisk")}
           variant="secondary"
           isLoading={write.busy && adding}
-          isDisabled={Boolean(missing) || (write.busy && !adding)}
-          onClick={addToRiskRegister}
+          isDisabled={write.busy && !adding}
+          onClick={(event) => {
+            // A form with something missing only names it, so this goes the way of the main button and moves focus too.
+            if (showMissing) event.currentTarget.closest("form")?.requestSubmit();
+            else addToRiskRegister();
+          }}
         />
       ) : undefined}
     >
@@ -302,7 +314,7 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
           <>
             <FieldPair>
               <Selector
-                label={t("hipaa.likelihood")}
+                label={t("hipaa.likelihood")} status={missingStatus("likelihood")}
                 labelTooltip={t("hipaa.suggested", { score: t(`hipaa.likelihoodScore.${threat.suggestedLikelihood}`) })}
                 placeholder={t("hipaa.notSet")}
                 options={RISK_SCORES.map((value) => ({ value: String(value), label: t(`hipaa.likelihoodScore.${value}`) }))}
@@ -311,7 +323,7 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
                 isDisabled={write.busy}
               />
               <Selector
-                label={t("hipaa.impact")}
+                label={t("hipaa.impact")} status={missingStatus("impact")}
                 labelTooltip={t("hipaa.suggested", { score: t(`hipaa.impactScore.${threat.suggestedImpact}`) })}
                 placeholder={t("hipaa.notSet")}
                 options={RISK_SCORES.map((value) => ({ value: String(value), label: t(`hipaa.impactScore.${value}`) }))}
@@ -329,7 +341,7 @@ function ThreatForm({ access, assessment, threat, rating: current, onClose, onAc
           </>
         )}
         <TextArea
-          label={t("hipaa.note")}
+          label={t("hipaa.note")} status={missingStatus("note")}
           isOptional
           rows={3}
           value={note}

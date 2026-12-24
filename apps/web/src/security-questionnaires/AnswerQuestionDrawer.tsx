@@ -26,8 +26,9 @@ import { AnswerSource, languageName, LibrarySource } from "./AnswerSource";
 import { opensWith } from "./choice";
 import { questionnaireKeys } from "./queries";
 import {
-  answerQuestion, createAnswer, hasCommentPlace, listAnswers, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
+  answerQuestion, createAnswer, hasCommentPlace, listAnswers, tableNumber, type QuestionnaireAnswer, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
+import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
 /** The choice an answer opens with, such as "Yes" in "Yes, for every account"; the person sees it before approving. */
 function choiceIn(answer: string, choices: string[]): string | null {
@@ -171,7 +172,7 @@ export default function AnswerQuestionDrawer({
         const code = apiErrorCode(failure);
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
           onAuthFailure(failure);
-          onClose();
+          stopUnlessDeferred(onClose);
         } else if (failure instanceof ControlScopeError) {
           onAuthFailure();
           onClose();
@@ -195,9 +196,24 @@ export default function AnswerQuestionDrawer({
   /** Where the approved answer goes in the customer's file. */
   function goesInto() {
     if (!answerPlace) return t("questionnaires.noCell");
+    if (answerPlace.kind === "below") {
+      return answerPlace.heading ? t("questionnaires.goesBelowUnder", { heading: answerPlace.heading }) : t("questionnaires.goesBelow");
+    }
+    if (answerPlace.kind === "table_cell") {
+      const number = tableNumber(answerPlace.table);
+      const place = t("questionnaires.goesIntoTable", {
+        table: number ? t("questionnaires.tableNumber", { number }) : answerPlace.table,
+        row: named(formatNumber(answerPlace.row), answerPlace.header),
+      });
+      return choices.length > 0 && answerPlace.commentHeader
+        ? `${place}. ${t("questionnaires.textIntoComment", { comment: answerPlace.commentHeader })}` : place;
+    }
     if (answerPlace.kind === "field") {
-      const place = t("questionnaires.goesIntoField", { page: formatNumber(answerPlace.page) });
-      return fieldLimit === null ? place : `${place} ${t("questionnaires.fieldTakes", { limit: formatNumber(fieldLimit) })}`;
+      return [
+        t("questionnaires.goesIntoField", { page: formatNumber(answerPlace.page) }),
+        fieldLimit !== null && t("questionnaires.fieldTakes", { limit: formatNumber(fieldLimit) }),
+        choices.length === 0 && t("questionnaires.fieldCutsOff"),
+      ].filter(Boolean).join(" ");
     }
     const { sheet, commentCell } = answerPlace;
     const cell = named(answerPlace.cell, answerPlace.header);
@@ -310,9 +326,10 @@ export default function AnswerQuestionDrawer({
         {choices.length > 0 && answerPlace && !hasCommentPlace(answerPlace) && typed !== "" && typed !== choice && (
           <Notice status="info" title={t("questionnaires.choiceOnly")} description={t("questionnaires.choiceOnlyHint")} />
         )}
-        {answerPlace?.replaces && (
+        {answerPlace && answerPlace.kind !== "below" && answerPlace.replaces && (
           <Notice status="warning" description={answerPlace.replaces}
-            title={answerPlace.kind === "field" ? t("questionnaires.replacesFieldText") : t("questionnaires.replacesText", { cell: answerPlace.cell })} />
+            title={answerPlace.kind === "cell" ? t("questionnaires.replacesText", { cell: answerPlace.cell })
+              : t(answerPlace.kind === "field" ? "questionnaires.replacesFieldText" : "questionnaires.replacesDocumentText")} />
         )}
         {overtaken && question.answer && typed !== question.answer.trim() && (
           <Notice status="info" title={t("questionnaires.savedMeanwhile")} description={question.answer} />

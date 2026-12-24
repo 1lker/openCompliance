@@ -845,7 +845,7 @@ pub fn mfa_result(
                 .accounts
                 .iter()
                 .filter(|a| a.standing == MfaAccountStanding::MfaDisabled)
-                .map(|a| Some(a.user_id.as_str())),
+                .map(|a| Some((a.user_id.as_str(), Some(a.email.as_str())))),
         )
     } else {
         None

@@ -10,6 +10,7 @@
 
 pub mod evidence;
 pub mod keep;
+pub mod list_file;
 pub mod live;
 pub mod schedule;
 pub mod work;
@@ -371,6 +372,9 @@ pub struct StartAccessReview {
     #[schema(required = false)]
     pub accounts: Option<Vec<PastedAccount>>,
     pub providers: Option<Vec<String>>,
+    /// The text of an uploaded CSV; required for one, absent otherwise. Its first row names the
+    /// columns: the account (`account`, `email` or another usual name for it), and optionally the
+    /// name and the role. Other columns are left out.
     pub csv: Option<String>,
     pub reviewer_member_id: String,
     /// The connected systems another member reviews, by provider. The rest are the reviewer's.
@@ -707,22 +711,7 @@ impl StartAccessReview {
                     if self.accounts.is_some() {
                         return Err(errors::invalid());
                     }
-                    let mut reader = csv::ReaderBuilder::new()
-                        .trim(csv::Trim::All)
-                        .from_reader(csv.as_bytes());
-                    let headers = reader.headers().map_err(|_| errors::invalid())?;
-                    if !headers.iter().any(|h| h == "account")
-                        || headers
-                            .iter()
-                            .any(|h| !matches!(h, "account" | "displayName" | "role"))
-                        || headers.iter().collect::<BTreeSet<_>>().len() != headers.len()
-                    {
-                        return Err(errors::invalid());
-                    }
-                    reader
-                        .deserialize::<PastedAccount>()
-                        .collect::<Result<Vec<_>, _>>()
-                        .map_err(|_| errors::invalid())?
+                    list_file::read(&csv)?
                 } else {
                     self.accounts.unwrap_or_default()
                 };
@@ -1201,7 +1190,7 @@ async fn replay_start(
         (status = 200, description = "The review this requestId already started", body = AccessReviewDetail),
         (status = 424, description = "No review started. failedSources lists the systems to retry or omit.", body = AccessReviewCollectionFailure),
         (status = 201, description = "Review started with its list of accounts frozen now", body = AccessReviewDetail),
-        (status = 400, description = "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)", body = ApiError),
+        (status = 400, description = "Invalid review, a pasted list with no accounts or a repeated account, a repeat of a list that cannot be read again, a CSV that cannot be read (invalid_csv, with what is wrong and in which row), or a reviewer who is not an internal member (access_review_reviewer_not_eligible)", body = list_file::AccessReviewStartRefused),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),

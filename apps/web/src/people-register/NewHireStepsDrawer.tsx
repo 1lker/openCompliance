@@ -36,6 +36,8 @@ import {
 } from "./newHiresTransport";
 import { rememberNewHires } from "./queries";
 import { todayUtc } from "./today";
+import { useMissingInput } from "../ui/forms/useMissingInput";
+import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
 
 type Opened = { kind: "add" } | { kind: "recorded"; step: NewHireRecordedStep }
   | { kind: "assign" | "archive"; step: NewHireTeamStep };
@@ -89,8 +91,8 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
     },
     onError: (failure) => {
       if (!(failure instanceof ControlScopeError) && !isAuthError(failure)) return;
-      setOpened(null);
       onScopeError(failure);
+      closeAfterRefusal(failure, () => setOpened(null));
     },
   });
   const code = apiErrorCode(save.error);
@@ -110,13 +112,23 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
   };
   const close = () => { if (!save.isPending) setOpened(null); };
   const change = <T,>(set: (value: T) => void) => (value: T) => { set(value); setDirty(true); };
+  const isAdding = opened?.kind === "add";
+  const { showMissing, missingStatus } = useMissingInput(
+    isAdding && !name.trim() ? ["name", t("offboardingSetupDrawer.enterAName")]
+      : isAdding && name.trim().length > TITLE_MAX ? ["name", t("offboardingSetupDrawer.nameLimit", { value: inlineCount(TITLE_MAX) })]
+        : (isAdding || opened?.kind === "assign") && !ownerMemberId ? ["owner", t("offboardingSetupDrawer.chooseAnOwner")]
+          : (isAdding || (opened?.kind === "recorded" && hasOwner(opened.step))) && !isDays(dueOffsetDays)
+            ? ["days", t("offboardingSetupDrawer.enter0To365Days")]
+            : isAdding && !appliesFrom ? ["appliesFrom", t("newHires.enterFirstDay")] : null,
+    opened,
+  );
   const ownerPicker = (step: { owner: NewHireTeamStep["owner"] | null } | null, isRequired: boolean) => (
     <PersonPicker access={access} role="operator" capability="program_management" reach="workspace"
-      label={t("offboardingSetupDrawer.owner")} value={ownerMemberId} onChange={change(setOwner)} onAuthFailure={onScopeError}
+      label={t("offboardingSetupDrawer.owner")} status={missingStatus("owner")} value={ownerMemberId} onChange={change(setOwner)} onAuthFailure={onScopeError}
       knownPeople={step?.owner ? [step.owner] : undefined} isRequired={isRequired} isOptional={!isRequired} isDisabled={save.isPending} />
   );
   const daysField = (
-    <TextInput label={t("newHires.daysAfterStart")} labelTooltip={t("newHires.daysAfterStartHint")} inputMode="numeric"
+    <TextInput label={t("newHires.daysAfterStart")} status={missingStatus("days")} labelTooltip={t("newHires.daysAfterStartHint")} inputMode="numeric"
       value={offset} onChange={change(setOffset)} isDisabled={save.isPending} />
   );
 
@@ -192,11 +204,15 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
             })}
             submitLabel={t("newHires.saveStep")}
             isSubmitting={save.isPending}
-            disabledReason={hasOwner(step) && !isDays(dueOffsetDays) ? t("offboardingSetupDrawer.enter0To365Days") : undefined}
+            onMissing={showMissing}
             error={error}
           >
             <CheckboxInput label={t("newHires.trackStep")} description={step.tracked && !tracked ? t("newHires.trackOffHint") : t(`newHires.trackHint.${step.kind as "policies"}`)}
-              value={tracked} onChange={change(setTracked)} isDisabled={save.isPending} />
+              value={tracked} onChange={change((next: boolean) => {
+                setTracked(next);
+                // The day count leaves with tracking, so one that can't be saved goes back to the saved one.
+                if (!next && !isDays(dueOffsetDays)) setOffset(String(step.dueOffsetDays ?? 0));
+              })} isDisabled={save.isPending} />
             {hasOwner(step) && tracked && <>{ownerPicker(step, false)}{daysField}</>}
           </FormDrawer>
         )}
@@ -215,18 +231,14 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
           })}
           submitLabel={t("newHires.addStep")}
           isSubmitting={save.isPending}
-          disabledReason={!name.trim() ? t("offboardingSetupDrawer.enterAName")
-            : name.trim().length > TITLE_MAX ? t("offboardingSetupDrawer.nameLimit", { value: inlineCount(TITLE_MAX) })
-              : !ownerMemberId ? t("offboardingSetupDrawer.chooseAnOwner")
-                : !isDays(dueOffsetDays) ? t("offboardingSetupDrawer.enter0To365Days")
-                  : !appliesFrom ? t("newHires.enterFirstDay") : undefined}
+          onMissing={showMissing}
           error={error}
         >
-          <TextInput label={t("offboardingSetupDrawer.name")} placeholder={t("newHires.stepExample")}
+          <TextInput label={t("offboardingSetupDrawer.name")} status={missingStatus("name")} placeholder={t("newHires.stepExample")}
             value={name} onChange={change(setName)} isDisabled={save.isPending} />
           {ownerPicker(null, true)}
           {daysField}
-          <DateField label={t("newHires.appliesFrom")} labelTooltip={t("newHires.appliesFromHint")} value={appliesFrom}
+          <DateField label={t("newHires.appliesFrom")} status={missingStatus("appliesFrom")} labelTooltip={t("newHires.appliesFromHint")} value={appliesFrom}
             onChange={change(setAppliesFrom)} isDisabled={save.isPending} />
           <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")}
             description={t("offboardingSetupDrawer.requireATicketLinkOrOtherReference")}
@@ -247,7 +259,7 @@ export default function NewHireStepsDrawer({ access, isOpen, steps, onClose, onS
             })}
             submitLabel={t("newHires.saveStep")}
             isSubmitting={save.isPending}
-            disabledReason={!ownerMemberId ? t("offboardingSetupDrawer.chooseAnOwner") : undefined}
+            onMissing={showMissing}
             error={error}
           >
             {ownerPicker(step, true)}

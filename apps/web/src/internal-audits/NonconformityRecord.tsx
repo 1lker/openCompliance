@@ -1,4 +1,5 @@
 import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { testTitle } from "../i18n/testTitles";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { TabCount } from "../ui/layout/TabCount";
@@ -49,7 +50,6 @@ import { engagementBackLink } from "./EngagementBackLink";
 import { ACTION_DETAILS_ID, LatestEffectivenessReview, NonconformityOutcome } from "./NonconformityOutcome";
 import { NonconformityRevisionItem } from "./RevisionHistoryEntries";
 import {
-  governanceHref,
   internalAuditHref,
   managementReviewHref,
   nonconformityHref,
@@ -232,7 +232,6 @@ export default function NonconformityRecord({
 
   const crumbs = (
     <Breadcrumbs label={t("correctiveActionNavigation")}>
-      <BreadcrumbItem href={governanceHref({ section: "audits" })}>{t("internalAudits")}</BreadcrumbItem>
       <BreadcrumbItem
         href={listHref}
         onClick={(event) => {
@@ -509,7 +508,7 @@ export default function NonconformityRecord({
                   {detail.checkSource && (
                     <MetadataListItem label={t("failedCheck")}>
                       <Link href={evidenceHref(detail.checkSource.checkId)}>
-                        {detail.checkSource.title ?? detail.checkSource.checkId}
+                        {detail.checkSource.title ? testTitle(detail.checkSource.title) : detail.checkSource.checkId}
                       </Link>
                     </MetadataListItem>
                   )}

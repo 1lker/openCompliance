@@ -161,12 +161,10 @@ export default function EditFrameworksDialog({
       subtitle={t("framework.hint")}
       submitLabel={t("save")}
       isSubmitting={busy}
-      isSubmitDisabled={rows.some(needsProof)}
-      disabledReason={rows.some(needsProof) ? proofNeeded : undefined}
       error={refusal || form.error || undefined}
       onClose={onClose}
       onSubmit={() => {
-        if (busy) return;
+        if (busy || rows.some(needsProof)) return;
         setEdited(false);
         void form.save(entered, entered, (read, draft) => onSubmit(read, settingsToSave(read, draft)));
       }}

@@ -155,13 +155,7 @@ export default function SoaApproveDialog({
       submitLabel={t("approveVersion")}
       isSubmitting={busy}
       error={revisionConflict ? undefined : error || undefined}
-      disabledReason={
-        noteTooLong
-          ? t("keepTheApprovalNoteWithinCharacters", { limit: formatCount(TEXT_MAX) })
-          : !hasDecision
-            ? t("recordAnExclusionOrAnImplementationStatus")
-            : undefined
-      }
+      disabledReason={hasDecision ? undefined : t("recordAnExclusionOrAnImplementationStatus")}
     >
       {revisionConflict && (
         <Notice

@@ -26,6 +26,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, ty
 import { useQuery } from "@tanstack/react-query";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { logoSource, workspaceBrandQuery, workspaceLogoDataQuery } from "../settings/workspaceBrand";
+import { saveCsv } from "../shared/download";
 import { TEXT_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField, toDateValue } from "../ui/DateField";
@@ -73,6 +74,7 @@ import {
   type QuestionnaireAnswerValue,
   type ReviewFindingDraft,
   type TriggeredFindingRule,
+  withExclusiveNone,
 } from "./questionnaireRules";
 import { vendorListHref, type VendorRoute } from "./route";
 import {
@@ -245,7 +247,7 @@ function QuestionField({
                 isLabelHidden
                 value={listValue}
                 isDisabled={isReadOnly}
-                onChange={(next) => onChange(next)}
+                onChange={(next) => onChange(withExclusiveNone(listValue, next))}
               >
                 {(question.options ?? []).map((option) => (
                   <CheckboxListItem key={option.id} value={option.id} label={<Text>{option.label}</Text>} />
@@ -570,7 +572,7 @@ function LoadedQuestionnairePage({
   function handleExportCsv() {
     if (!vm.data || actionsBlocked) return;
     const csv = buildQuestionnaireCsv(vm.data, vm.answers);
-    downloadTextFile(csv, `${questionnaireFileSlug(vendor.name, vm.data.tier)}.csv`, "text/csv;charset=utf-8");
+    saveCsv(csv, `${questionnaireFileSlug(vendor.name, vm.data.tier)}.csv`);
     toast.done(tVendor("questionnaireCSVDownloaded"));
   }
 
@@ -771,6 +773,7 @@ function LoadedQuestionnairePage({
             isSubmitDisabled={documentPicker.isSubmitDisabled}
             isDirty={documentPicker.isDirty}
             disabledReason={documentPicker.disabledReason}
+            onMissing={documentPicker.showMissing}
             error={documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined}
           >
             <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef}>

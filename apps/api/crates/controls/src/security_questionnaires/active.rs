@@ -1,20 +1,31 @@
-//! Whether an Excel workbook only holds data. A file that comes back to people here, and that
-//! Excel is told to calculate again, must not reach out by itself: no links to other workbooks or
-//! programs, embedded objects, data connections, add-ins or functions that fetch or send anything.
+//! Whether an Excel workbook or a Word document only holds data. A file that comes back to people
+//! here, and that Excel is told to calculate again, must not reach out by itself: no links to other
+//! files or programs, embedded objects, data connections, add-ins, or functions and fields that
+//! fetch or send anything.
 //!
-//! Parts are known by their relationships, as Excel finds them, and a kind of part that is not
-//! known here is refused. Formulas are read in every part that is XML, whatever its name.
+//! Parts are known by their relationships, as Excel and Word find them, and a kind of part that is
+//! not known here is refused. Formulas and fields are read in every part that is XML, whatever its
+//! name.
 
-use quick_xml::events::Event;
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::name::ResolveResult;
+use quick_xml::reader::NsReader;
 use quick_xml::{Reader, XmlVersion};
 
 use crate::framework_packs::publisher::archive::Archive;
 use crate::framework_packs::publisher::xml::{attribute, reference};
 
-/// Most a visitor's workbook may unpack to while it is checked.
+/// Most a visitor's file may unpack to while it is checked.
 const VISITOR_BYTES: u64 = 16 * 1024 * 1024;
 
-/// The last part of each relationship type a workbook without active content has.
+/// Which program the file is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Workbook,
+    Document,
+}
+
+/// The last part of each relationship type a file without active content has.
 #[rustfmt::skip]
 const PARTS: &[&str] = &[
     // The workbook and what it is made of.
@@ -36,6 +47,30 @@ const PARTS: &[&str] = &[
     // What the file says about itself.
     "core-properties", "extended-properties", "custom-properties", "thumbnail", "customxml",
     "customxmlprops", "classificationlabels", "workbookmetadata",
+];
+
+/// Those only a Word document has. The source of a mail merge and text taken from another file are
+/// not among them. Its template is, as `content_matches` takes one only on the author's own drive.
+#[rustfmt::skip]
+const DOCUMENT_PARTS: &[&str] = &[
+    "settings", "websettings", "fonttable", "font", "numbering", "styleswitheffects", "header",
+    "footer", "footnotes", "endnotes", "commentsextended", "commentsids", "commentsextensible",
+    "people", "attachedtemplate", "glossarydocument", "documenttasks", "intelligence",
+];
+
+/// The fields of a Word document that work with the document itself, the person or the clock, and
+/// the links a person clicks. Any other, such as `DDEAUTO`, `INCLUDETEXT` or `LINK`, is refused.
+#[rustfmt::skip]
+const FIELDS: &[&str] = &[
+    "ADDIN", "ADDRESSBLOCK", "ADVANCE", "ASK", "AUTHOR", "AUTONUM", "AUTONUMLGL",
+    "AUTONUMOUT", "AUTOTEXT", "AUTOTEXTLIST", "BIBLIOGRAPHY", "CITATION", "COMMENTS", "COMPARE", "CREATEDATE", "DATE",
+    "DISPLAYBARCODE", "DOCPROPERTY", "DOCVARIABLE", "EDITTIME", "EQ", "FILENAME", "FILESIZE",
+    "FILLIN", "FORMCHECKBOX", "FORMDROPDOWN", "FORMTEXT", "GOTOBUTTON", "GREETINGLINE",
+    "HYPERLINK", "IF", "INDEX", "INFO", "KEYWORDS", "LASTSAVEDBY", "LISTNUM", "MACROBUTTON",
+    "MERGEFIELD", "MERGEREC", "MERGESEQ", "NEXT", "NEXTIF", "NOTEREF", "NUMCHARS", "NUMPAGES",
+    "NUMWORDS", "PAGE", "PAGEREF", "PRINTDATE", "QUOTE", "REF", "REVNUM", "SAVEDATE", "SECTION",
+    "SECTIONPAGES", "SEQ", "SET", "SHAPE", "SKIPIF", "STYLEREF", "SUBJECT", "SYMBOL", "TA", "TC",
+    "TEMPLATE", "TIME", "TITLE", "TOA", "TOC", "USERADDRESS", "USERINITIALS", "USERNAME", "XE",
 ];
 
 /// Elements that hold a formula, in sheets, names, charts, tables and rules.
@@ -96,12 +131,12 @@ const FORMULA_DEPTH_MAX: usize = 2;
 /// What a file puts before the name of a newer function.
 const FUNCTION_PREFIXES: [&str; 4] = ["_xlfn.", "_xlws.", "_xleta.", "_xludf."];
 
-/// Whether nothing in the workbook reaches out of it. Takes a while for a large one.
-pub fn is_inert(bytes: &[u8], visitor: bool) -> bool {
-    read(bytes, visitor).is_some()
+/// Whether nothing in the file reaches out of it. Takes a while for a large one.
+pub fn is_inert(bytes: &[u8], visitor: bool, kind: Kind) -> bool {
+    read(bytes, visitor, kind).is_some()
 }
 
-fn read(bytes: &[u8], visitor: bool) -> Option<()> {
+fn read(bytes: &[u8], visitor: bool, kind: Kind) -> Option<()> {
     let mut archive = Archive::open(bytes.to_vec())?;
     if visitor {
         archive.restrict(VISITOR_BYTES);
@@ -120,10 +155,14 @@ fn read(bytes: &[u8], visitor: bool) -> Option<()> {
         let xml = std::str::from_utf8(&part).ok()?;
         is_read_as_utf8(xml).then_some(())?;
         if lower.ends_with(".rels") {
-            known_parts(xml)?;
+            known_parts(xml, kind)?;
         } else if !lower.ends_with(".vml") || is_well_formed(xml) {
             // The drawings of old comments are often not well formed; Excel reads no such sheet.
-            formulas_stay_inside(&lower, xml)?;
+            match kind {
+                Kind::Workbook => formulas_stay_inside(&lower, xml)?,
+                // Word runs no formula of a sheet, and an equation has elements of the same names.
+                Kind::Document => fields_stay_inside(xml)?,
+            }
         }
     }
     Some(())
@@ -155,7 +194,7 @@ fn is_read_as_utf8(xml: &str) -> bool {
         })
 }
 
-fn known_parts(xml: &str) -> Option<()> {
+fn known_parts(xml: &str, of: Kind) -> Option<()> {
     let mut reader = Reader::from_str(xml);
     loop {
         match reader.read_event().ok()? {
@@ -164,7 +203,8 @@ fn known_parts(xml: &str) -> Option<()> {
             {
                 let kind = attribute(&element, "Type")?.to_ascii_lowercase();
                 let kind = kind.rsplit('/').next()?;
-                PARTS.contains(&kind).then_some(())?;
+                (PARTS.contains(&kind) || (of == Kind::Document && DOCUMENT_PARTS.contains(&kind)))
+                    .then_some(())?;
             }
             Event::Eof => return Some(()),
             _ => {}
@@ -314,6 +354,160 @@ fn unescaped(formula: &str) -> Option<String> {
     }
     out.push_str(rest);
     Some(out)
+}
+
+/// The names WordprocessingML goes by, in the two forms of the standard.
+const WORD_NAMESPACES: [&str; 2] = [
+    "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+    "http://purl.oclc.org/ooxml/wordprocessingml/main",
+];
+
+/// What makes a field: these elements count only as WordprocessingML's own.
+const FIELD_ELEMENTS: [&str; 5] = [
+    "mailMerge",
+    "fldSimple",
+    "fldChar",
+    "instrText",
+    "delInstrText",
+];
+
+/// The value of the only attribute with this name. A second one, such as a namespace that is
+/// called the same, could be read in its place.
+fn only_attribute(element: &BytesStart<'_>, name: &str) -> Option<String> {
+    let mut named = element.attributes().filter(|held| {
+        held.as_ref()
+            .is_ok_and(|held| held.key.local_name().as_ref() == name)
+    });
+    let value = named
+        .next()?
+        .ok()?
+        .normalized_value(XmlVersion::Implicit1_0)
+        .ok()?;
+    named.next().is_none().then(|| value.into_owned())
+}
+
+/// Refuses a part of a Word document with a field that is not known, or that takes its records for
+/// a mail merge from somewhere. A field's name may be split over several elements, and a field may
+/// stand in another one.
+fn fields_stay_inside(xml: &str) -> Option<()> {
+    let mut reader = NsReader::from_str(xml);
+    // The instructions of the fields that are open; `None` once a field's result begins.
+    let mut open: Vec<Option<Instruction>> = Vec::new();
+    // The kind of instruction the text being read belongs to.
+    let mut inside: Option<bool> = None;
+    // How many properties are open: they hold no text, but may have elements of other kinds.
+    let mut properties = 0usize;
+    // How many fields were open where each choice between two contents starts.
+    let mut choices: Vec<usize> = Vec::new();
+    loop {
+        let (namespace, event) = reader.read_resolved_event().ok()?;
+        let is_word = matches!(&namespace, ResolveResult::Bound(name)
+            if WORD_NAMESPACES.contains(&name.as_ref()));
+        let in_instruction = open.last().is_some_and(Option::is_some);
+        if let Event::Start(element) | Event::Empty(element) = &event {
+            let name = element.local_name();
+            let name: &str = name.as_ref();
+            // An element of another kind may be left out or read by one program and not by another.
+            if !is_word && (FIELD_ELEMENTS.contains(&name) || (in_instruction && properties == 0)) {
+                return None;
+            }
+            match name {
+                "mailMerge" => return None,
+                "fldSimple" => is_known_field(&only_attribute(element, "instr")?).then_some(())?,
+                "fldChar" => match only_attribute(element, "fldCharType")?.as_str() {
+                    "begin" => {
+                        // A field in the place of another one's name could spell any name.
+                        let outer = open.last().and_then(Option::as_ref);
+                        if outer.is_some_and(|outer| outer.text.trim().is_empty()) {
+                            return None;
+                        }
+                        open.push(Some(Instruction::default()));
+                    }
+                    "separate" => {
+                        let instruction = open.last_mut()?.take()?;
+                        is_known_field(&instruction.text).then_some(())?;
+                    }
+                    "end" => {
+                        if let Some(instruction) = open.pop()? {
+                            is_known_field(&instruction.text).then_some(())?;
+                        }
+                    }
+                    _ => return None,
+                },
+                // Shown text in the place of an instruction may be read as one.
+                "t" | "delText" if in_instruction => return None,
+                _ => {}
+            }
+        }
+        match &event {
+            Event::Start(element) => match element.local_name().as_ref() {
+                "instrText" => inside = Some(false),
+                "delInstrText" => inside = Some(true),
+                "Choice" | "Fallback" if !is_word => choices.push(open.len()),
+                name if is_word && name.ends_with("Pr") => properties += 1,
+                _ => {}
+            },
+            Event::End(element) => match element.local_name().as_ref() {
+                "instrText" | "delInstrText" => inside = None,
+                // A field that starts in one content and ends in the other is none in either.
+                "Choice" | "Fallback" if !is_word => {
+                    (choices.pop()? == open.len()).then_some(())?;
+                }
+                name if is_word && name.ends_with("Pr") => {
+                    properties = properties.saturating_sub(1);
+                }
+                _ => {}
+            },
+            // Text of an instruction outside a field's own is no field Word would write.
+            Event::Text(text) => {
+                if let Some(is_deleted) = inside {
+                    let instruction = open.last_mut()?.as_mut()?;
+                    instruction.say(&text.xml10_content(), is_deleted)?;
+                }
+            }
+            Event::CData(text) => {
+                if let Some(is_deleted) = inside {
+                    open.last_mut()?.as_mut()?.say(text, is_deleted)?;
+                }
+            }
+            Event::GeneralRef(entity) => {
+                if let Some(is_deleted) = inside {
+                    let character = reference(entity)?;
+                    let instruction = open.last_mut()?.as_mut()?;
+                    instruction.say(character.encode_utf8(&mut [0; 4]), is_deleted)?;
+                }
+            }
+            // Entities of its own could spell a field in a way that is not read here.
+            Event::DocType(_) => return None,
+            // A field that never ends is not one Word would write either.
+            Event::Eof => return open.is_empty().then_some(()),
+            _ => {}
+        }
+    }
+}
+
+/// What a field that is being read says so far.
+#[derive(Default)]
+struct Instruction {
+    text: String,
+    is_deleted: Option<bool>,
+}
+
+impl Instruction {
+    /// Refuses one that is deleted in part, as what is left of it may be another field.
+    fn say(&mut self, text: &str, is_deleted: bool) -> Option<()> {
+        self.text.push_str(text);
+        (*self.is_deleted.get_or_insert(is_deleted) == is_deleted).then_some(())
+    }
+}
+
+/// Whether an instruction such as `PAGE \\* MERGEFORMAT` is empty or starts with a known name.
+fn is_known_field(instruction: &str) -> bool {
+    let instruction = instruction.trim_start().to_uppercase();
+    let end = instruction
+        .find(|character: char| !character.is_alphanumeric())
+        .unwrap_or(instruction.len());
+    instruction.is_empty() || instruction.starts_with('=') || FIELDS.contains(&&instruction[..end])
 }
 
 /// Whether a formula only works with the workbook's own cells: no function that reaches out, no

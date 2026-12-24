@@ -435,6 +435,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_acceptance_rejected", "Risk acceptance rejected"),
     ("risk_acceptance_withdrawn", "Risk acceptance withdrawn"),
     ("risk_revised", "Risk revised"),
+    ("risk_reviewed", "Risk reviewed"),
+    ("risk_review_date_changed", "Risk review date changed"),
     ("risk_closed", "Risk closed"),
     ("risk_reopened", "Risk reopened"),
     ("record_comment_added", "Comment added"),

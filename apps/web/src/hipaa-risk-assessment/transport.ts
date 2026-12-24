@@ -400,6 +400,7 @@ export async function addThreatToRiskRegister(
     residualImpact: null,
     treatment: { strategy: "mitigate", rationale: threat.riskTemplate.treatment },
     annexACodes: [],
+    nextReviewOn: null,
   }, requestId, signal);
   return linkThreatRisk(access, id, threat.key, risk.id, signal);
 }

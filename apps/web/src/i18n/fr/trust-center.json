@@ -28,6 +28,9 @@
   "done": "Terminé",
   "requests": {
     "titles": "Documents demandés : {{titles}}",
+    "unstamped": "Les téléchargements ne nomment pas le demandeur, car le PDF est chiffré : {{titles}}",
+    "unstampedOne": "Les téléchargements ne nomment pas le demandeur, car le PDF est chiffré.",
+    "unstampedAll": "Les téléchargements ne nomment pas le demandeur, car les PDF sont chiffrés.",
     "automatic": "Approbation automatique pour <value/>",
     "exempt": "Dispense d’accord pour <value/>",
     "accepted": "Accord accepté",
@@ -132,10 +135,10 @@
     "invalid": "Saisissez un nom d’hôte, par exemple trust.example.com.",
     "edit": "Modifier le domaine personnalisé",
     "add": "Ajouter un domaine personnalisé",
-    "hint": "Après l’enregistrement, publiez les enregistrements DNS indiqués, puis vérifiez-les.",
+    "hint": "Après l’enregistrement, publiez les enregistrements DNS indiqués, puis vérifiez-les. Le serveur obtient ensuite lui-même le certificat HTTPS et sert la page à cette adresse.",
     "save": "Enregistrer le domaine",
     "name": "Domaine",
-    "example": "Un sous-domaine que vous contrôlez, comme trust.example.com. Laissez ce champ vide pour le retirer.",
+    "example": "N’importe quelle adresse d’un domaine que vous contrôlez, comme trust.example.com ou security.example.com. Laissez ce champ vide pour la retirer.",
     "title": "Domaine personnalisé",
     "create": "Ajouter un domaine",
     "served": "hébergé ici",
@@ -193,6 +196,11 @@
     "in_progress": "En cours"
   },
   "document": {
+    "column": {
+      "access": "Accès",
+      "published": "Publié le",
+      "downloads": "Téléchargements"
+    },
     "edit": "Modifier le document publié",
     "subtitle": "{{title}} · Version {{version}}",
     "title": "Titre public",
@@ -213,6 +221,8 @@
     "withdraw": "Retirer le document",
     "missing": "Publication du Trust Center introuvable dans cet espace de travail.",
     "file": "Fichier",
+    "requester": "Nom du demandeur",
+    "unstamped": "Absent des téléchargements. Le PDF est chiffré et transmis tel quel.",
     "publisher": "Publié par",
     "editor": "Mis à jour par",
     "remover": "Retiré par",
@@ -266,11 +276,9 @@
     "reload": "Relancez le chargement des documents de preuve pour en choisir un.",
     "upload": "Importez un document de preuve avant de publier sur le Trust Center.",
     "searchAgain": "Relancez la recherche de documents de preuve pour en choisir un.",
-    "choose": "Choisissez un document de preuve avant de publier.",
     "waitVersions": "Attendez le chargement des versions du document.",
     "reloadVersions": "Relancez le chargement des versions du document avant de publier.",
     "noVersions": "Ce document ne contient aucune version importée à publier.",
-    "selectVersion": "Choisissez une version avant de publier.",
     "select": "Choisissez un document de preuve.",
     "versionRequired": "Choisissez une version.",
     "action": "Publier un document",
@@ -316,6 +324,11 @@
       "action": "Publier sur demande",
       "renamed": "« {{documentTitle}} » (version {{version}}, {{fileName}}) est classé {{classificationLabel}} et sera publié sous le titre « {{publicTitle}} ». Le Trust Center l’affiche, et seules les personnes dont la demande est approuvée pourront le télécharger. Vous pourrez le retirer ultérieurement.",
       "disclosure": "« {{documentTitle}} » (version {{version}}, {{fileName}}) est classé {{classificationLabel}}. Le Trust Center l’affiche, et seules les personnes dont la demande est approuvée pourront le télécharger. Vous pourrez le retirer ultérieurement."
+    },
+    "unstamped": {
+      "confirm": "Partager ce PDF sans le nom du demandeur ?",
+      "description": "Ce PDF est chiffré. Les téléchargements ne peuvent donc pas porter le nom de chaque demandeur. Les personnes dont l’accès est approuvé reçoivent le fichier exactement tel que vous l’avez importé. Leurs téléchargements restent visibles dans la demande d’accès.",
+      "action": "Partager tel quel"
     }
   },
   "filter": {
@@ -476,7 +489,7 @@
     "gone": "Cette demande n’existe plus.",
     "days": "Vérifiez le nombre de jours et réessayez.",
     "decision": "Impossible d’enregistrer la décision. Réessayez.",
-    "encrypted": "Ce PDF est chiffré. Impossible d’y ajouter le nom de chaque demandeur. Importez une copie non chiffrée pour la partager sur demande.",
+    "encrypted": "Ce PDF est chiffré. Impossible d’y ajouter le nom de chaque demandeur. Réessayez en choisissant « Partager tel quel », ou importez une copie non chiffrée.",
     "unreadable": "Impossible de lire ce PDF pour y ajouter le nom de chaque demandeur. Enregistrez-le à nouveau au format PDF, importez-le comme nouvelle version et réessayez.",
     "large": "Ce PDF est trop volumineux pour y ajouter le nom de chaque demandeur. Importez une copie plus petite pour la partager sur demande.",
     "disclosure": "Confirmez la divulgation de ce document de preuve non public avant de le publier.",

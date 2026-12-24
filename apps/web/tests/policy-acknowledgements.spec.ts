@@ -182,7 +182,7 @@ test("operators assign the exact published revision and retain active and revoke
   const directoryPerson: components["schemas"]["PolicyDirectoryPerson"] = {
     id: "501", memberId: participant.memberId, memberRole: "participant", externalRef: null,
     displayName: "Marco Alvarez", email: "marco@northwind.example", department: "Operations",
-    active: true, joinedOn: "2026-01-10", leftOn: null, leftAt: null, groups: [], activeWorkspaceExclusion: null,
+    active: true, joinedOn: "2026-01-10", firstDay: "2026-01-10", leftOn: null, leftAt: null, groups: [], activeWorkspaceExclusion: null,
     appMembership: "open", appAccount: person(participant.memberId, "Marco Alvarez"),
     appAccountEmail: null, closedRole: null,
   };

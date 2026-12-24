@@ -146,6 +146,9 @@ pub struct DigestLine {
     /// Whether the title is a new hire's name.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     new_hire: bool,
+    /// Whether nothing reads what the task is about any more, so it can be closed without proof.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    source_gone: bool,
 }
 
 impl DigestLine {
@@ -166,6 +169,9 @@ impl DigestLine {
         }
     }
 }
+
+/// What a digest adds to a task on a source that is disconnected or no longer read.
+const SOURCE_GONE: &str = ". Its source is no longer read, so it can be closed without proof";
 
 /// How a message about an overdue leaver starts; the leaver's name follows.
 pub(crate) const OFFBOARDING_OVERDUE: &str = "Offboarding is overdue";
@@ -284,6 +290,16 @@ pub enum Message {
         author_name: String,
         link_path: String,
     },
+    /// Someone replied in a comment thread the member wrote in, without mentioning them. Carries
+    /// what [`Self::Mention`] carries.
+    #[serde(rename_all = "camelCase")]
+    CommentReply {
+        comment_id: i64,
+        record_kind: String,
+        record_title: String,
+        author_name: String,
+        link_path: String,
+    },
     Record {
         topic: String,
         kind: String,
@@ -323,6 +339,7 @@ impl Message {
                     overdue: item.overdue,
                     leaver: Some(item.leaver),
                     new_hire: item.new_hire,
+                    source_gone: item.source_gone,
                 })
                 .collect(),
             more: work.more,
@@ -392,6 +409,11 @@ impl Message {
                 record_kind,
                 comment_id,
                 ..
+            }
+            | Self::CommentReply {
+                record_kind,
+                comment_id,
+                ..
             } => (record_kind.clone(), comment_id.to_string()),
             Self::PolicyAcknowledgementReminder { policy_id, .. } => {
                 ("policy".to_owned(), policy_id.to_string())
@@ -406,6 +428,7 @@ impl Message {
             Self::CollectionIncomplete { .. } => "collection_incomplete",
             Self::PolicyAcknowledgementReminder { .. } => "policy_acknowledgement_reminder",
             Self::Mention { .. } => "mention",
+            Self::CommentReply { .. } => "comment_reply",
             Self::Update { kind, .. } => kind.as_str(),
             Self::Record { topic, .. } => topic,
             Self::Test => "test",
@@ -417,7 +440,9 @@ impl Message {
             Self::WorkDigest { .. } => Some(NotificationCategory::WorkDigest),
             Self::CollectionIncomplete { .. } => Some(NotificationCategory::ConnectorHealth),
             Self::PolicyAcknowledgementReminder { .. } => Some(NotificationCategory::DueReminders),
-            Self::Mention { .. } => Some(NotificationCategory::Assignments),
+            Self::Mention { .. } | Self::CommentReply { .. } => {
+                Some(NotificationCategory::Assignments)
+            }
             Self::Update { category, .. } => Some(*category),
             Self::Record { .. } | Self::Test => None,
         }
@@ -448,9 +473,9 @@ impl Message {
                 assignment_id: None,
                 ..
             } => "/assigned-policies".to_owned(),
-            Self::Mention { link_path, .. } | Self::Update { link_path, .. } => {
-                notification_path(link_path).to_owned()
-            }
+            Self::Mention { link_path, .. }
+            | Self::CommentReply { link_path, .. }
+            | Self::Update { link_path, .. } => notification_path(link_path).to_owned(),
             Self::Record { link, .. } => link.clone(),
             Self::Test => "/settings/notifications".to_owned(),
         }
@@ -496,6 +521,11 @@ impl Message {
                 record_title,
                 ..
             } => format!("{PRODUCT}: {author_name} mentioned you on {record_title}"),
+            Self::CommentReply {
+                author_name,
+                record_title,
+                ..
+            } => format!("{PRODUCT}: {author_name} replied to you on {record_title}"),
             Self::Update { headline, .. } => format!("{PRODUCT}: {headline}"),
             Self::Record { topic, .. } => topic.clone(),
             Self::Test => format!("{PRODUCT}: test message"),
@@ -543,7 +573,7 @@ impl Message {
                     format_date(*due_on)
                 )
             }
-            Self::Mention { .. } => self.mention_line(),
+            Self::Mention { .. } | Self::CommentReply { .. } => self.comment_line(),
             Self::Update {
                 kind,
                 headline,
@@ -566,28 +596,43 @@ impl Message {
         }
     }
 
-    /// What a mention says, in one sentence: who mentioned the member, and on which record.
-    fn mention_line(&self) -> String {
-        match self {
+    /// What a mention or a reply says, in one sentence: who wrote it, and on which record.
+    fn comment_line(&self) -> String {
+        let (record_kind, record_title, author_name, did) = match self {
             Self::Mention {
                 record_kind,
                 record_title,
                 author_name,
                 ..
-            } => {
-                let kind = match record_kind.as_str() {
-                    "evidence_request" => "the evidence request for",
-                    "control" => "the control",
-                    "policy" => "the policy",
-                    "risk" => "the risk",
-                    "vendor" => "the vendor",
-                    "test" => "the test",
-                    _ => "the record",
-                };
-                format!("{author_name} mentioned you in a comment on {kind} {record_title}.")
-            }
-            _ => String::new(),
-        }
+            } => (
+                record_kind,
+                record_title,
+                author_name,
+                "mentioned you in a comment",
+            ),
+            Self::CommentReply {
+                record_kind,
+                record_title,
+                author_name,
+                ..
+            } => (
+                record_kind,
+                record_title,
+                author_name,
+                "replied in your comment thread",
+            ),
+            _ => return String::new(),
+        };
+        let kind = match record_kind.as_str() {
+            "evidence_request" => "the evidence request for",
+            "control" => "the control",
+            "policy" => "the policy",
+            "risk" => "the risk",
+            "vendor" => "the vendor",
+            "test" => "the test",
+            _ => "the record",
+        };
+        format!("{author_name} {did} on {kind} {record_title}.")
     }
 
     /// Subject (sanitized against header injection) and plain text body of the email.
@@ -605,8 +650,9 @@ impl Message {
                     body.push_str("Work assigned to you that is due soon or overdue:\n\n");
                     for line in lines {
                         let state = if line.overdue { "Overdue" } else { "Due soon" };
+                        let gone = if line.source_gone { SOURCE_GONE } else { "" };
                         body.push_str(&format!(
-                            "- {} ({state}, due {})\n",
+                            "- {} ({state}, due {}){gone}\n",
                             line.title,
                             format_date(line.due_on)
                         ));
@@ -652,8 +698,8 @@ impl Message {
                     format_date(*due_on)
                 ));
             }
-            Self::Mention { .. } => {
-                body.push_str(&self.mention_line());
+            Self::Mention { .. } | Self::CommentReply { .. } => {
+                body.push_str(&self.comment_line());
                 body.push('\n');
             }
             Self::Update {
@@ -737,11 +783,15 @@ impl Message {
                 payload["items"] = lines
                     .iter()
                     .map(|line| {
-                        json!({
+                        let mut item = json!({
                             "title": line.title,
                             "dueOn": line.due_on,
                             "overdue": line.overdue,
-                        })
+                        });
+                        if line.source_gone {
+                            item["sourceGone"] = json!(true);
+                        }
+                        item
                     })
                     .collect();
                 payload["more"] = json!(more);
@@ -791,6 +841,12 @@ impl Message {
                 payload["assignmentId"] = json!(assignment_id.map(|id| id.to_string()));
             }
             Self::Mention {
+                comment_id,
+                record_kind,
+                record_title,
+                ..
+            }
+            | Self::CommentReply {
                 comment_id,
                 record_kind,
                 record_title,

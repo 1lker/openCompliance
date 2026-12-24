@@ -17,6 +17,7 @@ use crate::{
             current_control_revision_join_sql, item_state_with_fallback,
             latest_covering_evidence_on_sql, parse_interval,
         },
+        evidence_links::counted_link_join,
         iso27001_soa,
     },
     errors::database_unavailable,
@@ -257,27 +258,29 @@ pub(super) async fn load_control_evidence(
 
     // 4. Pinned checks on latest control revision.
     let check_rows: Vec<ControlCheckRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT DISTINCT ON (link.control_id, link.check_id)
+        "SELECT DISTINCT ON (link.control_id, counted.check_id)
                 link.control_id,
-                link.check_id,
+                counted.check_id,
                 link.check_title AS title,
-                link.result,
-                link.checked_at
+                counted.result,
+                counted.checked_at
          FROM control_evidence_links link
+         {counted}
          JOIN program_controls c
            ON (c.workspace_id, c.id) = (link.workspace_id, link.control_id)
          {LATEST_CONTROL_REVISION}
          WHERE link.workspace_id = $1
            AND link.control_id = ANY($2)
            AND link.control_revision = COALESCE(latest.revision, 1)
-         ORDER BY link.control_id ASC, link.check_id ASC,
-                  CASE link.result
+         ORDER BY link.control_id ASC, counted.check_id ASC,
+                  CASE counted.result
                       WHEN 'failed' THEN 0
                       WHEN 'insufficient_evidence' THEN 1
                       WHEN 'passed' THEN 2
                       ELSE 3
                   END,
-                  link.checked_at DESC, link.id DESC"
+                  counted.checked_at DESC, link.id DESC",
+        counted = counted_link_join("link", None),
     )))
     .bind(workspace_id)
     .bind(control_ids)

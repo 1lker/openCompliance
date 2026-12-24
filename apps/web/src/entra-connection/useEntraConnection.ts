@@ -228,17 +228,19 @@ export function useEntraConnection(access: WorkspaceAccess) {
     }
   }, [refresh, rejectScope, runMutation, toast]);
 
-  /** Saves the schedule. Resolves to an error message for the form, or undefined once saved. */
+  /** Saves the schedule. Resolves to an error message for the form, undefined once saved, or "" when the save was refused or is no longer current. */
   const saveSchedule = useCallback(async (schedule: EntraScheduleRequest): Promise<string | undefined> => {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || busy.current) return undefined;
+    if (!signal || signal.aborted) return "";
+    // Another action is still running, such as a run being started: nothing was saved, so the form stays and says so.
+    if (busy.current) return t("providers.common.theScheduleCouldNotBeSavedTryAgain");
     busy.current = true;
     try {
       await scheduleMutation.mutateAsync({ schedule, signal });
       if (!signal.aborted) toast.done(schedule.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       return undefined;
     } catch (failure) {
-      if (signal.aborted || rejectScope(failure)) return undefined;
+      if (signal.aborted || rejectScope(failure)) return "";
       if (failure instanceof ApiError && failure.status === 409) {
         await refresh();
         return t("providers.entra.microsoftEntraIDIsDisconnectedReconnectItOn2");

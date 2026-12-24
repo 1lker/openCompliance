@@ -7,6 +7,7 @@ import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
 import { isReviewState, reviewFilterHref } from "../controls/reviewFilter";
 import { dsrDetailHref } from "../data-subject-requests/route";
+import { i18n } from "../i18n";
 import { buildFindingsSearch } from "../external-findings/helpers";
 import { packKey, parsePackKey } from "../framework-packs/transport";
 import type { components } from "../generated/schema";
@@ -32,6 +33,7 @@ import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decod
 import { vendorHref } from "../vendors/route";
 import { vulnerabilityFullRecordHref } from "../vulnerabilities/route";
 import { views } from "../workspace-nav";
+import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 
 type Schemas = components["schemas"];
@@ -83,6 +85,7 @@ const workActions: readonly WorkAction[] = [
   "verify_fix",
   "decide_risk_acceptance",
   "review_risk_acceptance",
+  "review_risk",
   "accept_residual_risk",
   "open_management_review",
   "open_internal_audit",
@@ -160,6 +163,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "connector_attention",
   "risk_acceptance_decision",
   "risk_acceptance_review",
+  "risk_review",
   "risk_owner_acceptance",
   "management_review",
   "internal_audit",
@@ -406,7 +410,10 @@ function decodeMyWorkPage(
 
 function queueSearchParams(filter?: MyWorkFilter, cursor?: string | null): URLSearchParams {
   const params = new URLSearchParams();
-  if (filter?.q) params.set("q", filter.q);
+  if (filter?.q) {
+    params.set("q", filter.q);
+    params.set("language", i18n.language);
+  }
   if (cursor) params.set("cursor", cursor);
   if (filter?.scope && filter.scope !== "mine") params.set("scope", filter.scope);
   if (filter?.kinds && filter.kinds.length > 0) params.set("kind", filter.kinds.join(","));
@@ -638,8 +645,19 @@ function mentionHref(parentId: string | null): string {
 /** How the API names an auditor's follow-up on an engagement record: `engagement:<follow-up ID>`. */
 const ENGAGEMENT_FOLLOW_UP = "engagement:";
 
+/**
+ * The owner of an incident follow-up or of a risk's treatment action who does not manage the incident or the risk
+ * completes it over My work: neither record offers them a way to do it.
+ */
+export function opensOwnAction(item: WorkItem, access: WorkspaceAccess): boolean {
+  if (!item.parentId || item.owner?.id !== access.memberId) return false;
+  if (item.kind === "incident_follow_up") return !meets(access, MANAGE_INCIDENTS_REQUIRES);
+  return item.kind === "risk_treatment_item" && !reachesSection(access, "manageRisks");
+}
+
 /** URL of the place where the item is done. */
 export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
+  if (access && opensOwnAction(item, access)) return views["my-work"].href;
   switch (item.kind) {
     case "control_review":
       return scopedControlHref(item.id, item.revision ?? 1);
@@ -693,6 +711,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     // The item is the risk that has no owner who may own it; its record shows the owner whichever tab is open.
     case "risk_owner":
       return riskRecordHref(item.id);
+    // A periodic review is recorded from the risk's own page.
+    case "risk_review":
+      return riskRecordHref(item.id);
     // A review opens its risk, where the risk's owner can also be named when it has none.
     case "risk_acceptance_review":
     case "risk_acceptance_decision":
@@ -735,7 +756,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "change_record":
       return changeRecordHref(item.id);
     case "security_incident":
-      return incidentDetailHref(item.id, { tab: "breach" });
+      // Without a deadline it is listed because its owner cannot open it, not for its breach clock.
+      return incidentDetailHref(item.id, { tab: item.dueOn ? "breach" : "details" });
     case "incident_follow_up":
       return item.parentId
         ? incidentDetailHref(item.parentId, { tab: "details" })
