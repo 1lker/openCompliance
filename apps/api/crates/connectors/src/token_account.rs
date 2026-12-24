@@ -258,11 +258,16 @@ pub async fn claim_due<A: TokenAccount>(
     only: Option<&str>,
 ) -> Result<Option<Claim>, sqlx::Error> {
     let table = schedules::<A>();
-    // The same conditions pick a schedule among several and guard the update.
+    // The same conditions pick a schedule among several and guard the update. A disconnected
+    // connector keeps its due time, so its read starts at the next poll after it is reconnected.
+    let provider = A::PROVIDER.as_str();
     let due = |schedule: &str| {
         format!(
             "{schedule}.enabled AND {schedule}.next_due_at <= statement_timestamp()
-           AND ({schedule}.lease_until IS NULL OR {schedule}.lease_until <= statement_timestamp())"
+           AND ({schedule}.lease_until IS NULL OR {schedule}.lease_until <= statement_timestamp())
+           AND NOT EXISTS (SELECT 1 FROM connector_inventory i
+                           WHERE i.workspace_id = {schedule}.workspace_id
+                             AND i.provider = '{provider}' AND i.disconnected_at IS NOT NULL)"
         )
     };
     let workspace = match only {

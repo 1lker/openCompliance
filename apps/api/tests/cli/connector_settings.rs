@@ -521,6 +521,12 @@ impl Admin {
         self.call(method, &action, body).await
     }
 
+    /// Disconnects or reconnects the connector, as the Connectors screen does.
+    async fn on_inventory(&self, action: &str) -> (StatusCode, Value) {
+        let action = format!("inventory/{}/{action}", self.connector.replace('-', "_"));
+        self.call("POST", &action, json!({})).await
+    }
+
     async fn read(&self) -> Value {
         let (status, body) = self.call("GET", self.connector, json!({})).await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -1647,6 +1653,18 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     assert_eq!(runs, []);
     north.switch(true).await;
     south.switch(true).await;
+    assert_eq!(collect().await, [run("south")]);
+
+    // A disconnected connector is not claimed either and keeps its due time, so it is read as soon
+    // as it is connected again.
+    all_due().await;
+    let (disconnected, body) = south.on_inventory("disconnect").await;
+    assert_eq!(disconnected, StatusCode::OK, "{body}");
+    let waiting = of("south").await;
+    assert_eq!(collect().await, [run("north")]);
+    assert!(of("south").await == waiting);
+    let (connected, body) = south.on_inventory("reconnect").await;
+    assert_eq!(connected, StatusCode::OK, "{body}");
     assert_eq!(collect().await, [run("south")]);
 
     // A replacement has to open the same account, and comes alone.
