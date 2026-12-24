@@ -148,7 +148,7 @@ type SkeletonLayout = {
   settings?: SettingsSkeletonLayout;
   /** A settings page under area tabs, which the area shell may not have drawn yet. */
   awaitsAreaTabs?: boolean;
-  /** Its records open with a summary line (a control's objective, an incident's summary). */
+  /** Its records open with a summary line (a processing purpose, a privacy request's description). */
   recordSummary?: boolean;
   /** A record of the view opens with its `OutcomePanel`. */
   recordOutcome?: boolean;
