@@ -1491,7 +1491,6 @@
     "bulkActions": "Bulk risk actions",
     "selectedRisks": "Selected risks",
     "unselectAll": "Unselect all",
-    "selectedCount": "{{value}} selected",
     "reassignOwner": "Reassign owner",
     "lists": "Risk lists",
     "open": "Open",

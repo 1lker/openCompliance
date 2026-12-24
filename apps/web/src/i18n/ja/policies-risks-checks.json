@@ -1491,7 +1491,6 @@
     "bulkActions": "リスクの一括操作",
     "selectedRisks": "選択したリスク",
     "unselectAll": "すべて選択解除",
-    "selectedCount": "{{value}}件を選択中",
     "reassignOwner": "責任者を変更",
     "lists": "リスク一覧",
     "open": "対応中",

@@ -165,6 +165,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Erase contact details** on a Trust Center access request removes the person's name, email, stated purpose, your
   team's note on a decline and the signed agreement from every request of their address. Open access ends first. The
   organisation, the documents, and which agreement was accepted and when stay. Migration `0643_erase_trust_center_requester` erases nothing.
+- Trends and its PDF take about a third less time for a period of a month in a workspace with a million test results,
+  and somewhat less for longer periods. The figures do not change.
 - In a workspace with a million test results, Tests opens about five times as fast for an auditor. What an auditor sees
   there does not change.
 - Evidence opens in about a second or less for an auditor or a task owner in a workspace with a million test
@@ -304,6 +306,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   added through the vendor form or dismissed, and a dismissed one is not suggested again. No permission is added to a
   connection you have, and no list says who uses a service
   ([Vendor suggestions](docs/vendor-register.md#vendor-suggestions)).
+- The three NIST frameworks show the automated tests that support them, instead of one test each: 345 tests for 23 of the
+  106 subcategories of NIST CSF 2.0, 341 tests for 50 of the 1,014 controls of SP 800-53 Rev. 5, and 290 tests for 31 of
+  the 97 requirements of SP 800-171 Rev. 3. The rest stay manual, among them policies, plans, risk assessments and
+  physical protection. A requirement often asks for more than a test reads, so a pass supports it and does not complete
+  it. In a workspace that uses one of these frameworks and counts only the tests its frameworks need, these tests now
+  count, so failures that already exist can appear on Home, in My work and as tasks of the tests' owners, and the
+  readiness of every framework that shares their controls can go up or down after the update. Trends draws earlier days
+  with them too. An audit whose period has ended keeps its figure. Results, evidence and controls do not change.
+  Workspaces without these frameworks see no change in their figures. There is no migration.
+- User provisioning (SCIM) accepts every user attribute a directory sends and keeps the ones the app has a field for.
+- A company whose identity provider signs people in on an address inside its own network can connect it for
+  [SAML](docs/saml.md#connect-a-workspace) by uploading the provider's XML.
+- Message templates and the AI drafting settings: when a colleague changed them while your form was open, both changes are
+  kept, and the form names what you both changed. A deleted template can be saved again as a new one. A typed API key is
+  never sent to an address that a colleague changed meanwhile.
 
 ## 0.3.1 (2026-12-24)
 

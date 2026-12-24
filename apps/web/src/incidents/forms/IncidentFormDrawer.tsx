@@ -11,7 +11,7 @@ import type { ApiError, WorkspaceAccess } from "../../api";
 import { documentName } from "../../shared/documentName";
 import { hasSavedChanges, mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField } from "../../shared/savedChanges";
 import { DateText } from "../../ui/DateText";
-import { fieldStatus, type FieldProblem } from "../../ui/feedback";
+import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblem, type FieldProblems } from "../../ui/feedback";
 import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
@@ -48,6 +48,7 @@ import {
   severityOptions,
   trimText,
   useIncidentWrite,
+  withProblems,
 } from "./formHelpers";
 import {
   AffectedSystemsField,
@@ -233,7 +234,7 @@ function IncidentFormDrawerBody({
     buildInitialState(access, incident, defaultExercise),
   );
   const [draft, setDraft] = useState<IncidentFormSnapshot>(opened);
-  const [problem, setProblem] = useState<FieldProblem<IncidentField> | null>(null);
+  const [problems, setProblems] = useState<FieldProblems<IncidentField>>({});
   const [dateProblems, setDateProblems] = useState<{
     detectedAt?: DateFieldError;
     reportedAt?: DateFieldError;
@@ -257,7 +258,7 @@ function IncidentFormDrawerBody({
     setSavedChanges([]);
     setOpened(next);
     setDraft(next);
-    setProblem(null);
+    setProblems({});
     setDateProblems({});
     write.clearError();
   }, [access.workspaceId, access.memberId, defaultExercise, current?.id, effectiveOpen]);
@@ -300,7 +301,7 @@ function IncidentFormDrawerBody({
     || !sameLinkedIds(draft.linkedDocuments, opened.linkedDocuments);
 
   function clearField(field: IncidentField) {
-    if (problem?.field === field) setProblem(null);
+    setProblems((current) => clearFieldProblem(current, field));
     if (field === "detectedAt" || field === "reportedAt" || field === "awareAt") {
       setDateProblems((current) => {
         if (!current[field]) return current;
@@ -335,27 +336,28 @@ function IncidentFormDrawerBody({
       : { field: "reporter", message: t("chooseAnIncidentReporter") };
   }
 
-  function validateLinkedCounts(): FieldProblem<IncidentField> | null {
+  function validateLinkedCounts(): FieldProblem<IncidentField>[] {
+    const found: FieldProblem<IncidentField>[] = [];
     if (draft.affectedSystems.length > MAX_LINKED_SELECTIONS) {
-      return { field: "affectedSystems", message: t("selectAtMostScopeEntries", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
+      found.push({ field: "affectedSystems", message: t("selectAtMostScopeEntries", { limit: formatCount(MAX_LINKED_SELECTIONS) }) });
     }
     if (draft.linkedControls.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedControls", message: t("selectAtMostControls", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
+      found.push({ field: "linkedControls", message: t("selectAtMostControls", { limit: formatCount(MAX_LINKED_SELECTIONS) }) });
     }
     if (draft.linkedRisks.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedRisks", message: t("selectAtMostRisks", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
+      found.push({ field: "linkedRisks", message: t("selectAtMostRisks", { limit: formatCount(MAX_LINKED_SELECTIONS) }) });
     }
     if (draft.linkedDocuments.length > MAX_LINKED_SELECTIONS) {
-      return { field: "linkedDocuments", message: t("selectAtMostEvidenceDocuments", { limit: formatCount(MAX_LINKED_SELECTIONS) }) };
+      found.push({ field: "linkedDocuments", message: t("selectAtMostEvidenceDocuments", { limit: formatCount(MAX_LINKED_SELECTIONS) }) });
     }
-    return null;
+    return found;
   }
 
   function blurText(field: "title" | "description") {
     const filled = field === "title" ? draft.title.trim() !== "" : draft.description.trim() !== "";
     if (!filled) return;
     const next = field === "title" ? validateTitle() : validateDescription();
-    if (next) setProblem((current) => current ?? next);
+    setProblems((current) => withProblems(current, next));
   }
 
   function blurDateTime(field: "detectedAt" | "reportedAt" | "awareAt", label: string, required: boolean) {
@@ -404,7 +406,7 @@ function IncidentFormDrawerBody({
       ? parseUtcDateTime(draft.awareAt, t("awarenessTime"), false)
       : { kind: "empty" as const };
     const descriptionError = validateDescription();
-    const linkedError = validateLinkedCounts();
+    const linkedErrors = validateLinkedCounts();
 
     const nextDateProblems: {
       detectedAt?: DateFieldError;
@@ -415,13 +417,13 @@ function IncidentFormDrawerBody({
     if (reported.kind === "invalid") nextDateProblems.reportedAt = { part: reported.part, message: reported.message };
     if (aware.kind === "invalid") nextDateProblems.awareAt = { part: aware.part, message: aware.message };
 
-    const firstFieldProblem = titleError ?? ownerError ?? reporterError ?? descriptionError ?? linkedError;
-    setProblem(firstFieldProblem);
+    const nextProblems = withProblems({}, titleError, ownerError, reporterError, descriptionError, ...linkedErrors);
+    setProblems(nextProblems);
     setDateProblems(nextDateProblems);
     setSavedChanges([]);
 
     if (
-      firstFieldProblem
+      hasFieldProblems(nextProblems)
       || detected.kind !== "valid"
       || reported.kind !== "valid"
       || aware.kind === "invalid"
@@ -522,7 +524,7 @@ function IncidentFormDrawerBody({
         onBlur={() => blurText("title")}
         hasAutoFocus
         isDisabled={write.busy}
-        status={fieldStatus(problem, "title")}
+        status={fieldStatus(problems, "title")}
       />
       <TextArea
         label={t("description")}
@@ -533,7 +535,7 @@ function IncidentFormDrawerBody({
         rows={4}
         maxLength={MAX_TEXT_CHARS}
         isDisabled={write.busy}
-        status={fieldStatus(problem, "description")}
+        status={fieldStatus(problems, "description")}
       />
       </FormSection>
       <FormSection title={t("classification")}>
@@ -601,7 +603,7 @@ function IncidentFormDrawerBody({
         isRequired
         isDisabled={write.busy}
         knownPeople={knownOwners}
-        status={fieldStatus(problem, "owner")}
+        status={fieldStatus(problems, "owner")}
       />
       <PersonPicker
         access={access}
@@ -613,7 +615,7 @@ function IncidentFormDrawerBody({
         isRequired
         isDisabled={write.busy}
         knownPeople={knownReporters}
-        status={fieldStatus(problem, "reporter")}
+        status={fieldStatus(problems, "reporter")}
       />
       </FieldPair>
       <DateTimeField
@@ -672,7 +674,7 @@ function IncidentFormDrawerBody({
         }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
-        error={problem?.field === "affectedSystems" ? problem.message : undefined}
+        error={problems.affectedSystems}
       />
 
       <LinkedControlsField
@@ -684,7 +686,7 @@ function IncidentFormDrawerBody({
         }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
-        error={problem?.field === "linkedControls" ? problem.message : undefined}
+        error={problems.linkedControls}
       />
 
       <LinkedRisksField
@@ -696,7 +698,7 @@ function IncidentFormDrawerBody({
         }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
-        error={problem?.field === "linkedRisks" ? problem.message : undefined}
+        error={problems.linkedRisks}
       />
 
       <LinkedDocumentsField
@@ -707,7 +709,7 @@ function IncidentFormDrawerBody({
         }}
         onAccessChange={onAccessChange}
         isDisabled={write.busy}
-        error={problem?.field === "linkedDocuments" ? problem.message : undefined}
+        error={problems.linkedDocuments}
       />
       </FormSection>
     </FormDrawer>

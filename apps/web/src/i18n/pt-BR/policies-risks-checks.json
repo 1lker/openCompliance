@@ -1558,7 +1558,6 @@
     "bulkActions": "Ações em lote para riscos",
     "selectedRisks": "Riscos selecionados",
     "unselectAll": "Desmarcar tudo",
-    "selectedCount": "Selecionados: {{value}}",
     "reassignOwner": "Alterar responsável",
     "lists": "Listas de riscos",
     "open": "Em aberto",

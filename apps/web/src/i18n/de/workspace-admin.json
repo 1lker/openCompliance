@@ -37,7 +37,11 @@
     "removeFailed": "Schlüssel konnte nicht entfernt werden. Schließen Sie das Fenster und prüfen Sie die aktuellen Einstellungen.",
     "draftSaved": "Entwurfseinstellungen gespeichert",
     "encryption": "Richten Sie vor dem Speichern eines Schlüssels die Serververschlüsselung ein.",
-    "stale": "Einstellungen geändert. Schließen und öffnen Sie das Fenster erneut, um sie zu laden.",
+    "notSaved": "Die Einstellungen haben sich beim Speichern erneut geändert. Es wurde nichts gespeichert. Speichern Sie noch einmal.",
+    "keyPresent": "Ein Schlüssel ist gespeichert",
+    "keyAbsent": "Kein Schlüssel gespeichert",
+    "keyCleared": "Noch wurde nichts gespeichert. Die neueren Werte unten stehen jetzt im Formular. Weil sich die Adresse geändert hat, wurde Ihr Schlüssel entfernt. Geben Sie ihn erneut ein und speichern Sie dann.",
+    "keyClearedReplaces": "Noch wurde nichts gespeichert. Weil sich die Adresse geändert hat, wurde Ihr Schlüssel entfernt. Geben Sie ihn erneut ein und speichern Sie dann. Speichern ersetzt die zuerst aufgeführten neueren Werte.",
     "checkModel": "Prüfen Sie Endpunkt, Netzwerk, Modell und Schlüssel. Öffentliche Endpunkte erfordern HTTPS.",
     "save": "Änderungen speichern",
     "enable": "KI-Entwürfe aktivieren",
@@ -70,7 +74,7 @@
     "deleteTemplate": "Vorlage löschen",
     "deleted": "Vorlage gelöscht.",
     "saved": "Vorlage gespeichert.",
-    "templateChanged": "Diese Vorlage hat sich geändert. Schließen und öffnen Sie sie erneut, um die aktuelle Version zu sehen.",
+    "templateDeleted": "Jemand aus Ihrem Team hat diese Vorlage gelöscht. Es wurde nichts gespeichert, und Ihr Text ist noch hier. Beim Speichern wird sie neu angelegt.",
     "unique": "Verwenden Sie einen eindeutigen Namen und prüfen Sie die Nachricht.",
     "updateFailed": "Nachrichtenvorlagen konnten nicht aktualisiert werden. Versuchen Sie es erneut.",
     "confirmTemplate": "Vorlage löschen?",
@@ -1250,7 +1254,7 @@
       "granted": "Gewährt",
       "missing": "Fehlt",
       "unchecked": "Noch nicht geprüft",
-      "unread": "Nicht geprüft"
+      "unread": "Nicht bestätigt"
     },
     "connector_run": {
       "running": "Lauf aktiv"

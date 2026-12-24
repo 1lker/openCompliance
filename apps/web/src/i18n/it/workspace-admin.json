@@ -37,7 +37,11 @@
     "removeFailed": "Impossibile rimuovere la chiave. Chiudere e verificare le impostazioni aggiornate.",
     "draftSaved": "Impostazioni delle bozze salvate",
     "encryption": "Configurare la cifratura del server prima di salvare una chiave.",
-    "stale": "Impostazioni modificate. Chiudere e riaprire per caricarle.",
+    "notSaved": "Le impostazioni sono cambiate di nuovo durante il salvataggio. Non è stato salvato nulla. Salvare di nuovo.",
+    "keyPresent": "È salvata una chiave",
+    "keyAbsent": "Nessuna chiave salvata",
+    "keyCleared": "Non è stato ancora salvato nulla. I valori più recenti riportati sotto sono ora nel modulo. Poiché l’indirizzo è cambiato, la chiave è stata cancellata. La inserisca di nuovo, poi salvi.",
+    "keyClearedReplaces": "Non è stato ancora salvato nulla. Poiché l’indirizzo è cambiato, la chiave è stata cancellata. La inserisca di nuovo, poi salvi. Salvando si sostituiscono i valori più recenti elencati per primi.",
     "checkModel": "Verificare endpoint, rete, modello e chiave. Gli endpoint pubblici richiedono HTTPS.",
     "save": "Salva modifiche",
     "enable": "Abilita bozze con IA",
@@ -70,7 +74,7 @@
     "deleteTemplate": "Elimina modello",
     "deleted": "Modello eliminato.",
     "saved": "Modello salvato.",
-    "templateChanged": "Modello modificato. Chiudere e riaprire per vedere l’ultima versione.",
+    "templateDeleted": "Un collega ha eliminato questo modello. Non è stato salvato nulla e il testo inserito è ancora qui. Il salvataggio lo aggiunge come nuovo modello.",
     "unique": "Usare un nome univoco e verificare il messaggio.",
     "updateFailed": "Impossibile aggiornare i modelli di messaggio. Riprovare.",
     "confirmTemplate": "Eliminare il modello?",
@@ -1271,7 +1275,7 @@
       "granted": "Concessa",
       "missing": "Mancante",
       "unchecked": "Ancora da verificare",
-      "unread": "Non verificato"
+      "unread": "Non confermata"
     },
     "connector_run": {
       "running": "Esecuzione in corso"
