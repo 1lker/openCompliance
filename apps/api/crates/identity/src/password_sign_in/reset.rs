@@ -18,7 +18,7 @@ use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, LocalMethod, ended::AccessEndedRefusal},
     errors,
-    outbound_mail::Mailer,
+    outbound_mail::{Mailer, UNTRANSLATED},
     server_secret::EncryptionSecret,
     signin_throttle::{MemberTarget, PeerAddr, SignInThrottle},
     workspace_logo,
@@ -202,7 +202,7 @@ async fn send_link(
     );
     let (subject, body) = message(&recipient, &link);
     mailer
-        .send(&recipient.contact_email, subject, body, logo)
+        .send(&recipient.contact_email, UNTRANSLATED, subject, body, logo)
         .await
         .map_err(|_| AppError::bad_gateway(ErrorCode::InvitationEmailFailed))
 }

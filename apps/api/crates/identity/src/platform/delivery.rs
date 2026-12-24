@@ -1,6 +1,8 @@
 //! Persist the right to retry, never a usable link. SMTP runs with no transaction open.
 use std::time::Duration;
 
+use open_compliance_core::outbound_mail::UNTRANSLATED;
+
 use super::{
     AppError, AppState, Mailer, PgConnection, PlatformInvitation, access, db, store, unavailable,
 };
@@ -46,6 +48,7 @@ impl Delivery {
         mailer
             .send(
                 &self.recipient,
+                UNTRANSLATED,
                 "Your Open Compliance invitation".into(),
                 body,
                 None,

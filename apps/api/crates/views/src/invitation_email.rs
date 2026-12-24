@@ -16,6 +16,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use open_compliance_core::outbound_mail::UNTRANSLATED;
+
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, errors,
     notifications::{config::Config, transport},
@@ -144,7 +146,7 @@ pub async fn send(
     );
     let (subject, body) = message(&recipient, &link);
     let smtp = config.smtp.as_ref().expect("email is configured");
-    match transport::send_email(smtp, &to, subject, body, None, logo.as_ref())
+    match transport::send_email(smtp, &to, UNTRANSLATED, subject, body, None, logo.as_ref())
         .await
         .result
     {

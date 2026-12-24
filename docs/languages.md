@@ -10,6 +10,8 @@ Visitors of your public Trust Center choose their own language from the globe me
 
 The public pages are translated into fourteen languages: the nine above, and Simplified Chinese, Korean, Polish, Indonesian and Ukrainian. Those five cover the public pages only (`apps/web/src/visitor-languages.json`, with `trust-visitor.json` and `trust-center.json` under `apps/web/src/i18n/<code>/`), so Settings does not offer them. The text you write yourself, such as your summary, document titles and answers, is shown as you wrote it.
 
+A visitor who subscribes to your updates gets the confirmation and update emails in the language the page was in, when it is one of the nine, and otherwise in English. The update itself is sent as you wrote it.
+
 ## Choose your language
 
 Open **Settings** and find **Interface language** under your account. Pick a language, or leave it on **Auto**.

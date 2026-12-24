@@ -1432,6 +1432,7 @@ impl open_compliance_core::outbound_mail::OutboundMail for Outbox {
     fn send<'a>(
         &'a self,
         to: &'a str,
+        _language: &'a str,
         _subject: String,
         _body: String,
         _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,

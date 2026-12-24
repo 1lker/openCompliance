@@ -212550,7 +212550,14 @@
         "type": "string",
         "enum": [
           "en",
-          "tr"
+          "tr",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt-BR",
+          "nl",
+          "ja"
         ]
       },
       "SubscriptionToken": {

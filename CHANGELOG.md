@@ -15,6 +15,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The frozen risk register (**ISO 27001**, **Risks**) downloads as a report to read or print, as PDF or Word, beside
   the JSON file. It lists the risks by rating before and after treatment, those past their review date, unfinished
   treatment work, and each risk in detail, in English.
+- Trust Center update emails and their confirmation come in the language the visitor read the page in, in all nine
+  languages of the app. Migration `0634` widens the stored language; subscriptions made before keep theirs.
 
 ## 0.3.0 (2026-12-24)
 

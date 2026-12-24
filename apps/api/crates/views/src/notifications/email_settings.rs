@@ -36,6 +36,8 @@ use super::{
     store,
     transport::{self, Failure},
 };
+use open_compliance_core::outbound_mail::UNTRANSLATED;
+
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -668,6 +670,7 @@ pub async fn test(
         transport::send_email(
             &smtp,
             to,
+            UNTRANSLATED,
             "Open Compliance test email".to_owned(),
             "This test email shows that Open Compliance can send email through this relay."
                 .to_owned(),

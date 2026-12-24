@@ -173,6 +173,7 @@ async fn pinned_ui_smtp(smtp: &Smtp) -> Result<(String, String), Failure> {
 pub(crate) async fn send_email(
     smtp: &Smtp,
     to: &str,
+    language: &str,
     subject: String,
     body: String,
     one_click_unsubscribe: Option<&str>,
@@ -186,7 +187,8 @@ pub(crate) async fn send_email(
     };
     let subject = sanitize_email_header(&subject);
     // The logo travels inside the message, so a mail client fetches nothing to show it.
-    let branded = logo.and_then(|logo| Some((email_html::page(&body, logo), logo.png()?)));
+    let branded =
+        logo.and_then(|logo| Some((email_html::page(&body, language, logo), logo.png()?)));
     let mut builder = lettre::Message::builder()
         .from(from)
         .to(to)

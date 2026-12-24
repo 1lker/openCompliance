@@ -1097,6 +1097,7 @@ mod tests {
         // an address the server wrote becomes a link.
         let page = super::super::email_html::html(
             "<img src=x onerror=alert(1)> \"quoted\" & javascript:alert(1)\n\nhttps://app.example/a?b=1&c=\"2\".",
+            "en",
             "Acme\"><script>",
             400,
             100,
