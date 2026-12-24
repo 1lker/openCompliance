@@ -4,6 +4,7 @@
 //! storing secret values). Every run records all ten Vercel security checks through the shared
 //! connector contract and keeps a receipt that replays offline.
 
+mod assets;
 pub mod client;
 pub mod routes;
 pub mod rules;
@@ -27,6 +28,7 @@ use self::{
 };
 use crate::{
     access,
+    asset_inventory::systems::{Account, keep_accounts, reconcile_systems},
     config::{invalid_setting, setting},
     connector_contract::{
         CoverageReason, CoverageState, Provider,
@@ -582,6 +584,30 @@ pub async fn store_run(
         &config.workspace,
         Provider::Vercel,
         collected.health,
+    )
+    .await?;
+    let inputs = &receipt.inputs;
+    reconcile_systems(
+        connection,
+        &config.workspace,
+        Provider::Vercel,
+        Account {
+            id: &config.team_id,
+            name: inputs
+                .team
+                .as_ref()
+                .and_then(|team| team.name.as_deref())
+                .map_or("", str::trim),
+        },
+        collected.started_at,
+        &assets::listings(inputs),
+    )
+    .await?;
+    keep_accounts(
+        connection,
+        &config.workspace,
+        Provider::Vercel,
+        std::slice::from_ref(&config.team_id),
     )
     .await?;
     let id = sqlx::query_scalar::<_, i64>(

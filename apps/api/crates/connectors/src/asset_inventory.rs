@@ -71,6 +71,8 @@ pub enum ResourceType {
     Function,
     WebApp,
     KeyVault,
+    Domain,
+    Namespace,
 }
 
 /// The product a system's `service` detail may name, and what it is. A new kind of cloud system is
@@ -101,6 +103,15 @@ pub const SERVICES: &[(&str, ResourceType)] = &[
     ("DigitalOcean Managed Databases", ResourceType::Database),
     ("DigitalOcean Kubernetes", ResourceType::KubernetesCluster),
     ("DigitalOcean App Platform", ResourceType::WebApp),
+    ("Cloudflare zones", ResourceType::Domain),
+    ("Supabase projects", ResourceType::Database),
+    ("Vercel projects", ResourceType::WebApp),
+    ("Render services", ResourceType::WebApp),
+    ("Render Postgres", ResourceType::Database),
+    ("Render Key Value", ResourceType::Database),
+    ("Netlify sites", ResourceType::WebApp),
+    ("Oracle Object Storage", ResourceType::Storage),
+    ("Kubernetes namespaces", ResourceType::Namespace),
 ];
 
 impl ResourceType {
