@@ -6,17 +6,15 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { connectionStatus, coverageHref } from "../connector-coverage/display";
+import { ConnectionTests } from "../connector-coverage/ConnectionTests";
+import { connectionStatus } from "../connector-coverage/display";
 import { useConnectorCoverage } from "../connector-coverage/useConnectorCoverage";
-import { providerDisplay } from "../connectors/providerDisplay";
 import { controlRecordHref } from "../controls/links";
 import { ControlScopeError } from "../controls/transport";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { CommaList, DividerRows, PageFailure, TightStack } from "../ui/layout";
-import { Mark } from "../ui/marks/Mark";
+import { CommaList, PageFailure, TightStack } from "../ui/layout";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { packKeys } from "./queries";
 import { readControlTests, type PackKey } from "./transport";
 
@@ -100,48 +98,42 @@ export default function RequirementControlTests({
         />
       ))}
       {tests && (
-        <DividerRows>
-          {tests.map((test) => {
-            const connection = connectorStateByProvider.get(test.provider);
-            return (
-              <TightStack key={test.ruleId}>
-                <Mark kind="connector" id={test.provider}>
-                  <Text>
-                    <Link href={coverageHref(test.provider)} color="inherit">{providerDisplay[test.provider].label}</Link>
-                  </Text>
-                </Mark>
-                <Text type="supporting" color="secondary">{testTitle(test.title)}</Text>
-                {connection && (
-                  <ConnectorHealthText state={connection.health} reason={connection.detail} size="supporting" />
-                )}
-                <Text type="supporting" color="secondary">
-                  {t("checks")}{" "}
-                  <CommaList>
-                    {test.controls.map((control) => (
-                      <Fragment key={control.controlId}>
-                        {canOpenControls ? (
-                          <Link
-                            href={controlRecordHref(control.controlId, { revision: control.controlRevision })}
-                            type="inherit"
-                            color="inherit"
-                            aria-current={peekedControlId === control.controlId ? "true" : undefined}
-                            onClick={onOpenControl ? (event) => {
-                              if (!isPlainLinkClick(event)) return;
-                              event.preventDefault();
-                              onOpenControl(control.controlId, { revision: control.controlRevision });
-                            } : undefined}
-                          >
-                            {control.title}
-                          </Link>
-                        ) : control.title}
-                      </Fragment>
-                    ))}
-                  </CommaList>
-                </Text>
-              </TightStack>
-            );
-          })}
-        </DividerRows>
+        <ConnectionTests
+          key={identifier}
+          items={tests}
+          providerOf={(test) => test.provider}
+          connectionOf={(test) => connectorStateByProvider.get(test.provider)}
+        >
+          {(test) => (
+            <TightStack key={test.ruleId}>
+              <Text>{testTitle(test.title)}</Text>
+              <Text type="supporting" color="secondary">
+                {t("checks")}{" "}
+                <CommaList>
+                  {test.controls.map((control) => (
+                    <Fragment key={control.controlId}>
+                      {canOpenControls ? (
+                        <Link
+                          href={controlRecordHref(control.controlId, { revision: control.controlRevision })}
+                          type="inherit"
+                          color="inherit"
+                          aria-current={peekedControlId === control.controlId ? "true" : undefined}
+                          onClick={onOpenControl ? (event) => {
+                            if (!isPlainLinkClick(event)) return;
+                            event.preventDefault();
+                            onOpenControl(control.controlId, { revision: control.controlRevision });
+                          } : undefined}
+                        >
+                          {control.title}
+                        </Link>
+                      ) : control.title}
+                    </Fragment>
+                  ))}
+                </CommaList>
+              </Text>
+            </TightStack>
+          )}
+        </ConnectionTests>
       )}
     </PeekBand>
   );

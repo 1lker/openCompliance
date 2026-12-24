@@ -16,8 +16,8 @@ use sqlx::PgConnection;
 
 use super::ScopeKind;
 use crate::{
-    anthropic, azure_devops::rules::project_list_target, clerk, confluence, doppler, kubernetes,
-    notion, oci, openai, posthog, sentry, zendesk,
+    anthropic, azure_devops::rules::project_list_target, clerk, confluence, doppler, hetzner,
+    kubernetes, notion, oci, openai, posthog, sentry, zendesk,
 };
 use crate::{
     auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
@@ -178,6 +178,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Openai => ScopeKind::Server,
         Provider::Clerk => ScopeKind::Server,
         Provider::Doppler => ScopeKind::Server,
+        Provider::Hetzner => ScopeKind::Server,
         Provider::Kubernetes => ScopeKind::Server,
         Provider::Sentry => ScopeKind::Server,
         Provider::Posthog => ScopeKind::Server,
@@ -622,6 +623,11 @@ impl Configured {
             }
         }
         listed.push((Provider::Doppler, Listed::Only(doppler_scopes)));
+        let mut hetzner_scopes = BTreeSet::new();
+        if let Some(config) = hetzner::routes::configured_for(&platforms.hetzner, workspace) {
+            hetzner_scopes.insert(config.target().to_owned());
+        }
+        listed.push((Provider::Hetzner, Listed::Only(hetzner_scopes)));
         let mut kubernetes_scopes = BTreeSet::new();
         let mut kubernetes_decided = BTreeSet::new();
         if let Some(config) = kubernetes::routes::configured_for(&platforms.kubernetes, workspace) {

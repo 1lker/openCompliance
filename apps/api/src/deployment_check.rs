@@ -72,6 +72,7 @@ pub(crate) struct Report {
     openai: OptionalConfiguration,
     clerk: OptionalConfiguration,
     doppler: OptionalConfiguration,
+    hetzner: OptionalConfiguration,
     kubernetes: OptionalConfiguration,
     sentry: OptionalConfiguration,
     posthog: OptionalConfiguration,
@@ -143,6 +144,7 @@ impl Report {
             && self.openai.valid()
             && self.clerk.valid()
             && self.doppler.valid()
+            && self.hetzner.valid()
             && self.kubernetes.valid()
             && self.sentry.valid()
             && self.posthog.valid()
@@ -314,6 +316,7 @@ pub(crate) async fn inspect() -> Report {
         openai,
         clerk,
         doppler,
+        hetzner,
         kubernetes,
         sentry,
         posthog,
@@ -467,6 +470,7 @@ pub(crate) async fn inspect() -> Report {
         openai,
         clerk,
         doppler,
+        hetzner,
         kubernetes,
         sentry,
         posthog,

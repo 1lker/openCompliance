@@ -297,6 +297,7 @@
     "openai": "OpenAI bağlantısını görmek için giriş yapın",
     "clerk": "Clerk bağlantısını görmek için giriş yapın",
     "doppler": "Doppler'ı görmek için oturum açın",
+    "hetzner": "Hetzner'ı görmek için oturum açın",
     "kubernetes": "Kubernetes bağlantısını görmek için giriş yapın",
     "sentry": "Sentry bağlantısını görmek için giriş yapın",
     "posthog": "PostHog bağlantısını görmek için giriş yapın",

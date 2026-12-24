@@ -880,8 +880,12 @@
     "anthropicResources": "Leden, uitnodigingen, workspaces en API-sleutels",
     "openClerk": "Clerk openen",
     "openDoppler": "Doppler openen",
+    "openHetzner": "Hetzner openen",
     "clerkResources": "Organisatiebeheerders en MFA",
     "dopplerResources": "Workplace",
+    "hetznerResources": "Servers, firewalls en loadbalancers",
+    "addProject": "Nog een project toevoegen",
+    "removeProject": "Project {{name}} verwijderen",
     "openKubernetes": "Kubernetes openen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clustertoegang, namespaces en pods",
@@ -913,6 +917,7 @@
     "openOpenai": "OpenAI openen",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1990,6 +1995,42 @@
         "label": "Serviceaccounttoken",
         "hint": "Begint met dp.sa. Alleen voor de tokentest; de rol heeft alleen View Service Accounts en View Service Account API Tokens nodig."
       },
+      "HETZNER_PROJECT": {
+        "label": "Projectnaam",
+        "hint": "De naam die je in Hetzner Console ziet. Hetzner stuurt die niet mee, dus de resultaten gebruiken de naam die je hier invoert."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "API-token",
+        "hint": "In dit project gemaakt onder Security, API tokens, met het recht Read."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "Naam van project 2"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "API-token van project 2",
+        "hint": "In dat project gemaakt, met het recht Read."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "Naam van project 3"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "API-token van project 3",
+        "hint": "In dat project gemaakt, met het recht Read."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "Naam van project 4"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "API-token van project 4",
+        "hint": "In dat project gemaakt, met het recht Read."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "Naam van project 5"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "API-token van project 5",
+        "hint": "In dat project gemaakt, met het recht Read."
+      },
       "KUBERNETES_URL": {
         "label": "API-server",
         "hint": "HTTPS-adres met DNS-naam en optionele poort"
@@ -2220,7 +2261,7 @@
       "disconnectAWS": "Verbinding met AWS verbreken?",
       "everyRegionEnabledForTheAccount": "Alle regio’s die zijn ingeschakeld voor het account",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Importeer AWS-beveiligingsscanrapporten van Prowler (een opensourcescanner voor AWS) zolang de AWS-connector nog niet is ingesteld.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Importeer AWS-beveiligingsscanrapporten van Prowler (een opensourcescanner voor AWS).",
       "leaverGraceDays": "Uitlooptermijn na vertrek (dagen)",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Optionele aanvulling op de standaardrol met alleen leestoegang (<code>SecurityAudit</code> en <code>OpenComplianceBackupRestoreReadOnly</code>). De standaardrol bevat geen <code>ssm:GetParameter</code> en <code>logs:FilterLogEvents</code> omdat deze de waarden van SSM-parameters en de inhoud van CloudWatch-logboekgebeurtenissen lezen. Voeg dit beperkte inlinebeleid (<policy/>) alleen toe aan <role/> als je de ISM-1660-test voor het loggen van applicatiebeheer in CloudWatch inschakelt.",
@@ -2258,7 +2299,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "De tests waarvoor {{v0}} nodig zijn, registreren onvoldoende bewijs totdat de rol deze machtigingen krijgt.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Probeer het opnieuw. Je vindt de reden in de werkruimte-instellingen.",
       "usersAllowedToHoldAdministratorPermissionSets": "Gebruikers die machtigingensets voor beheerders mogen hebben.",
-      "verifiedRegions": "Geverifieerde regio’s"
+      "verifiedRegions": "Geverifieerde regio’s",
+      "policyText": "Beleidstekst"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Een identiteit met alleen leestoegang leest elk ingesteld abonnement uit. Open Compliance bewaart geen Azure-token.",
@@ -3660,7 +3702,9 @@
       "throughAGroup": "Via een groep",
       "throughAGroup2": "via een groep",
       "until": "Tot en met",
-      "until2": "· Tot en met"
+      "until2": "· Tot en met",
+      "permissionsAndLicences": "Machtigingen en licenties",
+      "otherPermissionsAndLicences": "Overige machtigingen en licenties"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Er is nog niet beslist over een verschil met de lijst.",

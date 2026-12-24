@@ -880,8 +880,12 @@
     "anthropicResources": "Members, invitations, workspaces and API keys",
     "openClerk": "Open Clerk",
     "openDoppler": "Open Doppler",
+    "openHetzner": "Open Hetzner",
     "clerkResources": "Organization administrators and MFA",
     "dopplerResources": "Workplace",
+    "hetznerResources": "Servers, firewalls and load balancers",
+    "addProject": "Add another project",
+    "removeProject": "Remove project {{name}}",
     "openKubernetes": "Open Kubernetes",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Cluster access, namespaces and pods",
@@ -913,6 +917,7 @@
     "openOpenai": "Open OpenAI",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1622,6 +1627,42 @@
         "label": "Service account token",
         "hint": "Starts with dp.sa. Only for the token test; its role needs only View Service Accounts and View Service Account API Tokens."
       },
+      "HETZNER_PROJECT": {
+        "label": "Project name",
+        "hint": "The name you see in Hetzner Console. Hetzner does not send it, so results use the name you enter here."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "API token",
+        "hint": "Made in this project under Security, API tokens, with the Read permission."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "Name of project 2"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "API token of project 2",
+        "hint": "Made in that project, with the Read permission."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "Name of project 3"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "API token of project 3",
+        "hint": "Made in that project, with the Read permission."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "Name of project 4"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "API token of project 4",
+        "hint": "Made in that project, with the Read permission."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "Name of project 5"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "API token of project 5",
+        "hint": "Made in that project, with the Read permission."
+      },
       "KUBERNETES_URL": {
         "label": "API server",
         "hint": "HTTPS address with a DNS name and optional port"
@@ -2220,7 +2261,7 @@
       "disconnectAWS": "Disconnect AWS?",
       "everyRegionEnabledForTheAccount": "Every Region enabled for the account",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Import AWS security scan reports from Prowler (open-source AWS scanner) while the AWS connector is not set up.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Import AWS security scan reports from Prowler (open-source AWS scanner).",
       "leaverGraceDays": "Leaver grace days",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Opt-in addition to the default read-only role (<code>SecurityAudit</code> and <code>OpenComplianceBackupRestoreReadOnly</code>). <code>ssm:GetParameter</code> and <code>logs:FilterLogEvents</code> are excluded from the default role because they read SSM parameter values and CloudWatch log event bodies. Attach this scoped inline policy (<policy/>) to <role/> only if you enable the ISM-1660 CloudWatch application control logging test.",
@@ -2258,7 +2299,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "The tests that need {{v0}} record insufficient evidence until the role is granted them.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Try again. Workspace settings names the reason.",
       "usersAllowedToHoldAdministratorPermissionSets": "Users allowed to hold administrator permission sets.",
-      "verifiedRegions": "Verified Regions"
+      "verifiedRegions": "Verified Regions",
+      "policyText": "Policy text"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "A read-only identity reads each configured subscription. Open Compliance keeps no Azure token.",
@@ -3660,7 +3702,9 @@
       "throughAGroup": "Through a group",
       "throughAGroup2": "through a group",
       "until": "Until",
-      "until2": "· Until"
+      "until2": "· Until",
+      "permissionsAndLicences": "Permissions and licenses",
+      "otherPermissionsAndLicences": "Other permissions and licenses"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "A roster difference is not yet decided.",

@@ -880,8 +880,12 @@
     "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
     "openClerk": "Clerk sayfasını aç",
     "openDoppler": "Doppler'ı aç",
+    "openHetzner": "Hetzner sayfasını aç",
     "clerkResources": "Kuruluş yöneticileri ve çok faktörlü kimlik doğrulama",
     "dopplerResources": "Çalışma alanı",
+    "hetznerResources": "Sunucular, güvenlik duvarları ve yük dengeleyiciler",
+    "addProject": "Başka bir proje ekle",
+    "removeProject": "{{name}} projesini kaldır",
     "openKubernetes": "Kubernetes’i aç",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Küme erişimi, ad alanları ve podlar",
@@ -913,6 +917,7 @@
     "openOpenai": "OpenAI bağlantısını aç",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1622,6 +1627,42 @@
         "label": "Hizmet hesabı token'ı",
         "hint": "dp.sa. ile başlar. Yalnızca token testi için; rolüne yalnızca View Service Accounts ve View Service Account API Tokens izinleri gerekir."
       },
+      "HETZNER_PROJECT": {
+        "label": "Proje adı",
+        "hint": "Hetzner Console'da gördüğünüz ad. Hetzner bu adı göndermez, bu yüzden sonuçlarda buraya yazdığınız ad kullanılır."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "API belirteci",
+        "hint": "Bu projede Security, API tokens altında Read izniyle oluşturulur."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "2. projenin adı"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "2. projenin API belirteci",
+        "hint": "O projede Read izniyle oluşturulur."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "3. projenin adı"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "3. projenin API belirteci",
+        "hint": "O projede Read izniyle oluşturulur."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "4. projenin adı"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "4. projenin API belirteci",
+        "hint": "O projede Read izniyle oluşturulur."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "5. projenin adı"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "5. projenin API belirteci",
+        "hint": "O projede Read izniyle oluşturulur."
+      },
       "KUBERNETES_URL": {
         "label": "API sunucusu",
         "hint": "DNS adı ve isteğe bağlı bağlantı noktası içeren HTTPS adresi"
@@ -2220,7 +2261,7 @@
       "disconnectAWS": "AWS bağlantısı kesilsin mi?",
       "everyRegionEnabledForTheAccount": "Hesap için etkinleştirilen tüm bölgeler",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "AWS entegrasyonu henüz kurulmamışken Prowler (açık kaynaklı AWS tarayıcısı) güvenlik taraması raporlarını içe aktarın.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Prowler (açık kaynaklı AWS tarayıcısı) güvenlik taraması raporlarını içe aktarın.",
       "leaverGraceDays": "Ayrılanlara tanınan ek gün sayısı",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Varsayılan salt okunur role (<code>SecurityAudit</code> ve <code>OpenComplianceBackupRestoreReadOnly</code>) isteğe bağlı ekleme. <code>ssm:GetParameter</code> ve <code>logs:FilterLogEvents</code>, SSM parametre değerlerini ve CloudWatch günlük olaylarının içeriğini okuduğu için varsayılan role dâhil değildir. Yalnızca ISM-1660 CloudWatch uygulama kontrolü günlük kaydı testini etkinleştirirseniz bu sınırlı satır içi politikayı (<policy/>) <role/> rolüne ekleyin.",
@@ -2258,7 +2299,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "Role {{v0}} izinleri verilene kadar bu izinleri gerektiren testlerin sonucu yetersiz kanıt olarak kaydedilir.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Tekrar deneyin. Nedeni çalışma alanı ayarlarında görebilirsiniz.",
       "usersAllowedToHoldAdministratorPermissionSets": "Yönetici izin kümelerine sahip olmasına izin verilen kullanıcılar.",
-      "verifiedRegions": "Doğrulanan bölgeler"
+      "verifiedRegions": "Doğrulanan bölgeler",
+      "policyText": "Politika metni"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Yapılandırılan her abonelik salt okunur bir kimlikle okunur. Open Compliance Azure belirteci saklamaz.",
@@ -3660,7 +3702,9 @@
       "throughAGroup": "Grup üzerinden",
       "throughAGroup2": "grup üzerinden",
       "until": "Bitiş",
-      "until2": "· Bitiş"
+      "until2": "· Bitiş",
+      "permissionsAndLicences": "İzinler ve lisanslar",
+      "otherPermissionsAndLicences": "Diğer izinler ve lisanslar"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Bir liste farkı henüz karara bağlanmadı.",

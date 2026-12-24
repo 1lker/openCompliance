@@ -23,7 +23,7 @@ import EntraNotice from "./EntraNotice";
 import EntraPermissions from "./EntraPermissions";
 import { EntraAccountCounts, entraTestRows } from "./EntraResultRegion";
 import { useEntraRosterPanel } from "./EntraRosterRegion";
-import { notObservedReads } from "./notObserved";
+import { unreadPermissions } from "./notObserved";
 import type { EntraConnection as Connection, EntraRun } from "./transport";
 import { useEntraConnection } from "./useEntraConnection";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -159,6 +159,7 @@ export default function EntraConnection({ access }: {
     );
   }
 
+  const { unread, canFold } = unreadPermissions(connection, catalogEntries);
   const running = connection.lastRun?.running ?? false;
   const scheduleOn = connection.schedule?.enabled ?? false;
   const intervalHours = connection.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
@@ -282,10 +283,13 @@ export default function EntraConnection({ access }: {
           <EntraOtherHolders holders={connection.result.evidence.otherHolders} />
         </>
       )}
+      {/* The tests say which reads did not work, so the list waits for them and never folds a gap away. */}
       <EntraPermissions
         permissions={connection.permissions}
         description={t("providers.entra.theAppRegistrationReadsWithTheseApplicationPermissions2")}
-        notObserved={notObservedReads(connection.result)}
+        unread={unread}
+        isFolded={canFold}
+        isLoading={catalogState === "loading"}
         clientId={connection.clientId}
         credentialSource={connection.credentialSource}
       />

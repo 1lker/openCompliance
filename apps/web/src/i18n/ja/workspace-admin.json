@@ -973,6 +973,32 @@
       "viewer": "閲覧者",
       "no_access": "アクセスなし"
     },
+    "hetznerAdminPortsRule": "HetznerサーバーのSSHとRDPをインターネットに公開していない",
+    "hetznerFirewallRule": "Hetznerサーバーをファイアウォールで保護",
+    "hetznerBackupsRule": "Hetznerサーバーのバックアップ",
+    "hetznerHttpsRule": "HetznerロードバランサーのHTTPS",
+    "hetznerCertificatesRule": "Hetznerの証明書が有効",
+    "hetznerProjects": "プロジェクト",
+    "hetznerProject": "プロジェクト",
+    "hetznerServers": "サーバー",
+    "hetznerFirewalls": "ファイアウォール",
+    "hetznerLoadBalancers": "ロードバランサー",
+    "hetznerCertificatesHeader": "証明書",
+    "hetznerSetup": "Read 権限のトークンは 1 つのプロジェクトを読み取るだけで、何も変更できません。サインインできる人や、その人が二要素認証を使っているかどうかはわかりません。",
+    "hetznerRefused": "各トークンがそのプロジェクトに残っていることを確認し、テストをもう一度実行してください。",
+    "hetznerRequired": "Hetzner Cloud のプロジェクトを接続すると、サーバー、ファイアウォール、ロードバランサー、証明書を確認できます。",
+    "hetznerSummary": "{{total}} 件中 {{number}} 件が合格",
+    "hetznerBackupLabels": "バックアップしないサーバーのラベル",
+    "hetznerMinDays": "証明書の有効期限までの最低日数",
+    "hetznerRead": {
+      "complete": "すべて読み取り済み",
+      "pending": "まだ読み取っていません",
+      "secret_unreadable": "サーバー上のトークンを読み取れません",
+      "authentication": "トークンが拒否されました",
+      "permission_denied": "権限が不足しています",
+      "duplicate_project": "別のトークンと同じプロジェクト",
+      "incomplete": "一部を読み取れませんでした"
+    },
     "kubernetesCluster": "クラスター",
     "kubernetesBindings": "cluster-adminのバインディング",
     "kubernetesPolicies": "各名前空間のNetworkPolicy",
@@ -1449,6 +1475,10 @@
     "dopplerServiceAccounts": {
       "label": "サービスアカウントトークン(任意)",
       "purpose": "サービスアカウントと、その API トークンの有効期限と最終使用日時を一覧します。シークレットを読めないよう、アカウントにはプロジェクトへのアクセス権を与えないでください。"
+    },
+    "hetzner": {
+      "label": "プロジェクトの Read 権限",
+      "purpose": "トークンを作成したプロジェクトのサーバー、ファイアウォール、ロードバランサー、証明書を読み取ります。Read トークンでは何も変更できません。"
     },
     "fleet": {
       "label": "閲覧者",

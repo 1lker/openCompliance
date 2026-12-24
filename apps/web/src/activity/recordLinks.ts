@@ -73,6 +73,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "openai_",
   "clerk_",
   "doppler_",
+  "hetzner_",
   "kubernetes_",
   "sentry_",
   "posthog_",

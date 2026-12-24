@@ -112,6 +112,7 @@ impl FrameOrigins {
                     | "openai"
                     | "clerk"
                     | "doppler"
+                    | "hetzner"
                     | "kubernetes"
                     | "sentry"
                     | "posthog"

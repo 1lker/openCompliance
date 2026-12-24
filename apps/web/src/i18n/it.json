@@ -240,6 +240,7 @@
     "openai": "Accedi per visualizzare OpenAI",
     "clerk": "Accedi per visualizzare Clerk",
     "doppler": "Accedi per vedere Doppler",
+    "hetzner": "Accedi per vedere Hetzner",
     "kubernetes": "Accedi per visualizzare Kubernetes",
     "sentry": "Accedi per visualizzare Sentry",
     "posthog": "Accedi per visualizzare PostHog",

@@ -760,6 +760,20 @@ export function InlineTextSkeleton({ label }: { label: string }) {
   );
 }
 
+/** One row of the command menu while its record is read, or `isBlank`, which only keeps the row's place. */
+export function CommandRowSkeleton({ label, isBlank }: { label: string; isBlank: boolean }) {
+  return (
+    <HStack gap={3} vAlign="center" className="oc-command-row" data-stand-in={isBlank ? "blank" : "loading"}>
+      <VisuallyHidden>{label}</VisuallyHidden>
+      <Skeleton width="var(--spacing-4)" height="var(--spacing-4)" radius={1} />
+      <VStack gap={1} className="oc-command-stand-in">
+        <Line />
+        <Line isNarrowOnly />
+      </VStack>
+    </HStack>
+  );
+}
+
 /** Decorative loading bar for an individual cell inside a table that already announces busy state. */
 export function CellPendingSkeleton() {
   return (
@@ -832,6 +846,7 @@ export function PageSkeleton({
   hasProperties = true,
   hasOutcome = false,
   hasTabs = !hasOutcome,
+  plainFacts = hasOutcome,
   recordBody = "regions",
   isTitleShort = false,
   breadcrumbs,
@@ -848,7 +863,7 @@ export function PageSkeleton({
   filters?: number;
   /** Whether that filter row starts with a search field. */
   hasSearch?: boolean;
-  /** Whether the record opens with its summary line (a control's objective, a risk statement). */
+  /** Whether the record opens with its summary line (a processing purpose, a privacy request's description). */
   hasSummary?: boolean;
   overview?: OverviewSkeletonLayout;
   /** A settings page's content: framed setting rows, or a stepped form (Company profile). */
@@ -867,6 +882,8 @@ export function PageSkeleton({
   hasProperties?: boolean;
   /** Whether the record opens with its `OutcomePanel`, with plain facts beside it. */
   hasOutcome?: boolean;
+  /** A record page whose facts stand plain although the part it opens on has no outcome; by default they follow `hasOutcome`. */
+  plainFacts?: boolean;
   /** Whether the record has tabs; one that opens with its `OutcomePanel` has none unless it says so. */
   hasTabs?: boolean;
   /** A record's content: sections, or the count tiles of a record that opens on its overview (ISO 27001). */
@@ -938,7 +955,7 @@ export function PageSkeleton({
             </span>
           ) : undefined,
         }}
-        plainFacts={hasOutcome}
+        plainFacts={plainFacts}
         tabs={hideHeader || !hasTabs ? undefined : <RecordTabsSkeleton />}
         facts={hasProperties ? <PropertiesSkeleton /> : undefined}
         overlays={overlays}

@@ -303,6 +303,7 @@
     "openai": "Entre para ver OpenAI",
     "clerk": "Entre para ver Clerk",
     "doppler": "Entre para ver o Doppler",
+    "hetzner": "Entre para ver o Hetzner",
     "kubernetes": "Entre para ver Kubernetes",
     "sentry": "Entre para ver o Sentry",
     "posthog": "Entre para ver PostHog",

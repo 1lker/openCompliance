@@ -880,8 +880,12 @@
     "anthropicResources": "Mitglieder, Einladungen, Arbeitsbereiche und API-Schlüssel",
     "openClerk": "Clerk öffnen",
     "openDoppler": "Doppler öffnen",
+    "openHetzner": "Hetzner öffnen",
     "clerkResources": "Organisationsadministratoren und MFA",
     "dopplerResources": "Workplace",
+    "hetznerResources": "Server, Firewalls und Load Balancer",
+    "addProject": "Weiteres Projekt hinzufügen",
+    "removeProject": "Projekt {{name}} entfernen",
     "openKubernetes": "Kubernetes öffnen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clusterzugriff, Namespaces und Pods",
@@ -913,6 +917,7 @@
     "openOpenai": "OpenAI öffnen",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1990,6 +1995,42 @@
         "label": "Service-Account-Token",
         "hint": "Beginnt mit dp.sa. Nur für den Token-Test; seine Rolle braucht nur View Service Accounts und View Service Account API Tokens."
       },
+      "HETZNER_PROJECT": {
+        "label": "Projektname",
+        "hint": "Der Name, den Sie in Hetzner Console sehen. Hetzner übermittelt ihn nicht, daher verwenden die Ergebnisse den hier eingegebenen Namen."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "API-Token",
+        "hint": "In diesem Projekt unter Security, API tokens mit der Berechtigung Read erstellt."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "Name von Projekt 2"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "API-Token von Projekt 2",
+        "hint": "In jenem Projekt mit der Berechtigung Read erstellt."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "Name von Projekt 3"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "API-Token von Projekt 3",
+        "hint": "In jenem Projekt mit der Berechtigung Read erstellt."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "Name von Projekt 4"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "API-Token von Projekt 4",
+        "hint": "In jenem Projekt mit der Berechtigung Read erstellt."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "Name von Projekt 5"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "API-Token von Projekt 5",
+        "hint": "In jenem Projekt mit der Berechtigung Read erstellt."
+      },
       "KUBERNETES_URL": {
         "label": "API-Server",
         "hint": "HTTPS-Adresse mit DNS-Namen und optionalem Port"
@@ -2220,7 +2261,7 @@
       "disconnectAWS": "Verbindung zu AWS trennen?",
       "everyRegionEnabledForTheAccount": "Alle für das Konto aktivierten Regionen",
       "iamIdentity": "AWS IAM Identity Center",
-      "importAWSSecurityScanReportsFromProwlerOpen": "Importieren Sie AWS-Sicherheitsscanberichte aus Prowler (Open-Source-Scanner für AWS), solange der AWS-Konnektor noch nicht eingerichtet ist.",
+      "importAWSSecurityScanReportsFromProwlerOpen": "Importieren Sie AWS-Sicherheitsscanberichte aus Prowler (Open-Source-Scanner für AWS).",
       "leaverGraceDays": "Nachfrist bei Austritt in Tagen",
       "logPlaceholder": "<log-group-name>",
       "loggingPolicy": "Optionale Ergänzung zur Standardrolle mit reinem Lesezugriff (<code>SecurityAudit</code> und <code>OpenComplianceBackupRestoreReadOnly</code>). Die Standardrolle enthält weder <code>ssm:GetParameter</code> noch <code>logs:FilterLogEvents</code>, da diese SSM-Parameterwerte bzw. Inhalte von CloudWatch-Protokollereignissen auslesen. Fügen Sie die eingeschränkte Inline-Richtlinie (<policy/>) nur dann der Rolle <role/> hinzu, wenn Sie den ISM-1660-Test zur Protokollierung der Anwendungssteuerung in CloudWatch aktivieren.",
@@ -2258,7 +2299,8 @@
       "theTestsThatNeedRecordInsufficientEvidenceUntil": "Tests, die {{v0}} benötigen, melden unzureichende Nachweise, bis die Rolle diese Berechtigungen erhält.",
       "tryAgainWorkspaceSettingsNamesTheReason": "Versuchen Sie es erneut. Den Grund finden Sie in den Arbeitsbereichseinstellungen.",
       "usersAllowedToHoldAdministratorPermissionSets": "Benutzer, denen Berechtigungssätze für Administratoren zugewiesen werden dürfen.",
-      "verifiedRegions": "Verifizierte Regionen"
+      "verifiedRegions": "Verifizierte Regionen",
+      "policyText": "Text der Richtlinie"
     },
     "azure": {
       "aReadOnlyIdentityReadsEachConfiguredSubscription": "Eine Identität mit reinem Lesezugriff liest jedes konfigurierte Abonnement aus. Open Compliance speichert kein Azure-Token.",
@@ -3660,7 +3702,9 @@
       "throughAGroup": "Über eine Gruppe",
       "throughAGroup2": "über eine Gruppe",
       "until": "Bis",
-      "until2": "· Bis"
+      "until2": "· Bis",
+      "permissionsAndLicences": "Berechtigungen und Lizenzen",
+      "otherPermissionsAndLicences": "Weitere Berechtigungen und Lizenzen"
     },
     "github": {
       "aRosterDifferenceIsNotYetDecided": "Über eine Abweichung von der Liste wurde noch nicht entschieden.",

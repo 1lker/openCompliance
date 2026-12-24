@@ -33,6 +33,12 @@ export function isUndecided({ title }: InboxItem): boolean {
   return PROVIDER_UNDECIDED.test(title) || headlineSubject("check_undecided", title) !== undefined;
 }
 
+/** Whether the line of a failed check, or of several from one source, says that they failed. */
+export function saysFailed({ event, title, accessEnded }: InboxItem): boolean {
+  return event === "check_failed" && !accessEnded
+    && (PROVIDER_FAILED.test(title) || headlineSubject("check_failed", title) !== undefined);
+}
+
 /** How many checks an item stands for: the server writes one item for the checks of one source and result. */
 export function checkCount({ title }: InboxItem): number {
   return Number((PROVIDER_FAILED.exec(title) ?? PROVIDER_UNDECIDED.exec(title))?.[1] ?? 1);

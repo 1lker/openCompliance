@@ -74,6 +74,7 @@ fn table(provider: Provider) -> Option<Table> {
         P::Openai => Due("openai_check_schedules"),
         P::Clerk => Due("clerk_check_schedules"),
         P::Doppler => Due("doppler_check_schedules"),
+        P::Hetzner => Due("hetzner_check_schedules"),
         P::Kubernetes => Due("kubernetes_check_schedules"),
         P::Sentry => Due("sentry_check_schedules"),
         P::Posthog => Due("posthog_check_schedules"),

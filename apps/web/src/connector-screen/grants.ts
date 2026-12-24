@@ -8,6 +8,7 @@ const grantKeys = new Map([
   ["Clerk instance secret key", "clerk"],
   ["Doppler Audit token", "dopplerAudit"],
   ["Service account token: View Service Accounts and their API tokens", "dopplerServiceAccounts"],
+  ["Read permission on the project", "hetzner"],
   ["Observer", "fleet"],
   ["personio:persons:read", "personio"],
   ["root.email", "hibobEmail"],

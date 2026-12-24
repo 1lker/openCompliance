@@ -35,8 +35,8 @@ use crate::{
     github_tests,
     gitlab::rules as gitlab,
     google_cloud::rules as gcp,
-    hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector,
+    hetzner, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, kubernetes,
+    linear, microsoft_defender_endpoint, mongodb_atlas_connector,
     netlify::rules as netlify,
     notion, oci, okta_connector, onepassword, openai, pagerduty_connector, personio, posthog,
     qualys_vmdr, render_connector, rippling, sentinelone, sentry,
@@ -651,7 +651,12 @@ pub const SHIPPED: &[CatalogRule] = &[
     openai::rules::CATALOG[2],
     clerk::rules::CATALOG[0],
     doppler::rules::CATALOG[0],
+    hetzner::rules::CATALOG[0],
     doppler::rules::CATALOG[1],
+    hetzner::rules::CATALOG[1],
+    hetzner::rules::CATALOG[2],
+    hetzner::rules::CATALOG[3],
+    hetzner::rules::CATALOG[4],
     kubernetes::rules::CATALOG[0],
     kubernetes::rules::CATALOG[1],
     kubernetes::rules::CATALOG[2],
@@ -798,6 +803,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(openai::rules::RULES);
     rules.extend(clerk::rules::RULES);
     rules.extend(doppler::rules::RULES);
+    rules.extend(hetzner::rules::RULES);
     rules.extend(kubernetes::rules::RULES);
     rules.extend(sentry::rules::RULES);
     rules.extend(posthog::rules::RULES);
@@ -906,6 +912,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(openai::rules::PARAMETERS)
         .chain(clerk::rules::PARAMETERS)
         .chain(doppler::rules::PARAMETERS)
+        .chain(hetzner::rules::PARAMETERS)
         .chain(sentry::rules::PARAMETERS)
         .chain(notion::rules::PARAMETERS)
         .chain(confluence::rules::PARAMETERS)
@@ -1034,6 +1041,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(openai::rules::JUDGES)
         .chain(clerk::rules::JUDGES)
         .chain(doppler::rules::JUDGES)
+        .chain(hetzner::rules::JUDGES)
         .chain(kubernetes::rules::JUDGES)
         .chain(sentry::rules::JUDGES)
         .chain(posthog::rules::JUDGES)

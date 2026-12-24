@@ -78,7 +78,7 @@ import {
 import { History } from "./VendorHistory";
 import { RecordNotFound } from "../ui/states";
 import { TransferAssessments } from "./TransferAssessments";
-import { isSection, sectionNames } from "./sections";
+import { sectionNames, type SectionName } from "./sections";
 import { VendorOutcome } from "./VendorOutcome";
 import { VendorSection } from "./VendorSection";
 import { VendorSignals } from "./VendorSignals";
@@ -220,7 +220,6 @@ export function VendorNavigation({ route, detail, access, current, onTab, onAcce
       id: "signals" as const, label: t("signals"),
       endContent: <TabCount value={signals.data?.domains.length} />,
     }] : []),
-    ...(canManage ? sectionNames.map(id => ({ id, label: tVendor(`records.${id}.title`) })) : []),
     { id: "history", label: t("history") },
     { id: "comments", label: t("comments"),
       endContent: <CommentCount access={access} kind="vendor" recordId={vendor.id} /> },
@@ -234,7 +233,8 @@ export function VendorNavigation({ route, detail, access, current, onTab, onAcce
       }))}
       source={{
         access, queryKey: vendorKeys.switcher, id: vendor.id, switchLabel: t("vendor"), onAccessChange,
-        href: (id) => href(id, current),
+        // The other vendor opens at the section this one was opened at.
+        href: (id) => current === "details" ? vendorRecordHref(route, id, current, route.section) : href(id, current),
         read: async (search, cursor, signal) => {
           const page = await listVendors({ view: "all", search }, cursor, signal);
           return {
@@ -326,7 +326,7 @@ export function VendorRecord({
     </Actions>
   ) : (questionnaireLink ?? headerMenu ?? undefined);
   // Public signals are read for those who manage vendors; anyone else opening that tab sees the reviews.
-  const tab: VendorTab = (route.tab === "signals" || isSection(route.tab)) && !canManage ? "reviews" : route.tab;
+  const tab: VendorTab = route.tab === "signals" && !canManage ? "reviews" : route.tab;
 
   const summaryFacts = (
     <ContentStack as="section" aria-label={tVendor("vendorSummary")}>
@@ -427,14 +427,11 @@ export function VendorRecord({
         </>
       )}
       {tab === "details" && (
-        <Details onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering}
+        <Details onAccessChange={onAccessChange} access={access} vendor={vendor} tiering={detail.tiering} linkedSection={route.section}
           onAssessRisk={assessesRisk ? () => runTask("risk") : undefined} />
       )}
       {tab === "signals" && (
         <VendorSignals key={`signals:${vendor.id}`} access={access} vendor={vendor} onAccessChange={onAccessChange} />
-      )}
-      {isSection(tab) && (
-        <VendorSection key={`${vendor.id}:${tab}`} section={tab} vendor={vendor} access={access} onAccessChange={onAccessChange} />
       )}
       {tab === "history" && (
         <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
@@ -652,9 +649,11 @@ function CatalogReference({ access, catalogVendorId }: { access: WorkspaceAccess
   );
 }
 
-function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
+function Details({ onAccessChange, access, vendor, tiering, linkedSection, onAssessRisk }: {
   onAccessChange: (error?: ApiError) => void;
   access: WorkspaceAccess; vendor: Vendor; tiering: Tiering; onAssessRisk?: () => void;
+  /** The section the address names, brought into view once its records are read. */
+  linkedSection?: SectionName | null;
 }) {
   const { t: tVendor } = useTranslation("vendors");
   const applicable = applicableTierQuestions(vendor, tiering);
@@ -707,7 +706,7 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
       : []),
   ];
   // Grouped the way a reviewer reads a vendor: what it does with our data and how risky that is, what is agreed with it,
-  // how its tier was answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
+  // its agreements, services, subprocessors and stakeholders, how its tier was answered, then where its own pages are (DESIGN.md "Record page": headed regions, long text at a reading measure).
   return (
     <ContentStack>
       <DetailRegion title={tVendor("service")}>
@@ -732,6 +731,10 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
       <Region title={tVendor("approvalAndContracts")}>
         <Facts placement="pane" aria-label={tVendor("approvalAndContracts")} items={agreementItems} />
       </Region>
+      {reachesSection(access, "manageVendors") && sectionNames.map((section) => (
+        <VendorSection key={`${vendor.id}:${section}`} section={section} vendor={vendor} access={access}
+          isLinked={section === linkedSection} onAccessChange={onAccessChange} />
+      ))}
       {answers.length > 0 && (
         <Region title={tVendor("tierAnswers")}>
           <Facts placement="stack" aria-label={tVendor("tierAnswers")} items={answers} />

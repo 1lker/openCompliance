@@ -297,6 +297,7 @@
     "openai": "Anmelden, um OpenAI anzuzeigen",
     "clerk": "Anmelden, um Clerk anzuzeigen",
     "doppler": "Melden Sie sich an, um Doppler zu sehen",
+    "hetzner": "Melden Sie sich an, um Hetzner zu sehen",
     "kubernetes": "Anmelden, um Kubernetes anzuzeigen",
     "sentry": "Anmelden, um Sentry anzuzeigen",
     "posthog": "Anmelden, um PostHog anzuzeigen",

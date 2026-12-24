@@ -71,6 +71,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   openai: { route: "GET /api/connectors/openai", requires: "workspace_administration:workspace" },
   clerk: { route: "GET /api/connectors/clerk", requires: "workspace_administration:workspace" },
   doppler: { route: "GET /api/connectors/doppler", requires: "workspace_administration:workspace" },
+  hetzner: { route: "GET /api/connectors/hetzner", requires: "workspace_administration:workspace" },
   kubernetes: { route: "GET /api/connectors/kubernetes", requires: "workspace_administration:workspace" },
   sentry: { route: "GET /api/connectors/sentry", requires: "workspace_administration:workspace" },
   posthog: { route: "GET /api/connectors/posthog", requires: "workspace_administration:workspace" },

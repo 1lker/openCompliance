@@ -78,6 +78,7 @@ mod google_cloud;
 mod google_routes;
 mod governance;
 mod handoff_package;
+mod hetzner;
 mod hipaa_sra;
 mod incidents;
 mod intune;

@@ -42,6 +42,13 @@
     "scopes": "Belirtece bir ad verip geçerlilik süresini belirleyin. Custom Scopes seçeneğini seçin. Kullanabileceğiniz izinleri ekipteki rolünüz belirler. Yalnızca aşağıdaki okuma izinlerini seçin. Listede yoksa insights:read veya microvm:read izinlerini atlayın. Gizli değerleri açığa çıkarabilecek Read Only ve secret:read seçeneklerini kullanmayın.",
     "connect": "Generate Token düğmesine basın ve belirteci (dop_v1_…) ekrandan ayrılmadan kopyalayın. “DigitalOcean bağlantısını kur” düğmesine basıp belirteci yapıştırın ve kaydedin. Ardından bu sayfada aynı düğmeye tekrar basın."
   },
+  "hetzner": {
+    "openConsole": "Hetzner Console'u aç",
+    "project": "Hetzner Console'da, okunmasını istediğiniz projenin Owner ya da Admin üyesi olarak oturum açın ve projeyi açın.",
+    "createToken": "Security > API tokens yolunu izleyip Generate API token'ı seçin. Bir açıklama yazın, izin olarak Read'i seçin ve belirteci kopyalayın. Hetzner belirteci yalnızca bir kez gösterir.",
+    "connect": "“Hetzner bağlantısını kur”u seçin, projenin adını yazıp belirteci yapıştırın, ardından kaydedip testleri çalıştırın.",
+    "moreProjects": "Başka projeleriniz varsa aynı formda “Başka bir proje ekle”yi seçin. Her proje kendi belirtecini ister. En fazla beş proje bağlayabilirsiniz."
+  },
   "render": {
     "createKey": "Render Dashboard’da Account Settings > API Keys > Create API key yolunu izleyin. Anahtara bir ad verin ve çalışma alanınızı seçin.",
     "openApiKeys": "API anahtarlarını aç",
