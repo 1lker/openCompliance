@@ -412,6 +412,11 @@ function ConfiguredView({
             <GitHubScheduleFact state={schedule} />
           </MetadataListItem>
         )}
+        {(connected || nextRunAt) && (
+          <MetadataListItem label={t("providers.common.nextRun")}>
+            {nextRunAt ? <DateText value={nextRunAt} withTime /> : t("providers.common.notScheduled")}
+          </MetadataListItem>
+        )}
         {schedule.summary?.coverage ? (
           <MetadataListItem label={t("providers.common.coverage")}>
             <CollectionCoverageText coverage={schedule.summary.coverage} hasReason={false} />
@@ -419,11 +424,6 @@ function ConfiguredView({
         ) : connected && connector && (
           <MetadataListItem label={t("providers.github.lastCompleteRun")}>
             {connector.lastCompleteRunAt ? <DateText value={connector.lastCompleteRunAt} withTime /> : t("providers.github.noneYet")}
-          </MetadataListItem>
-        )}
-        {(connected || nextRunAt) && (
-          <MetadataListItem label={t("providers.common.nextRun")}>
-            {nextRunAt ? <DateText value={nextRunAt} withTime /> : t("providers.common.notScheduled")}
           </MetadataListItem>
         )}
         {connection.repository && bootstrapRead && (
