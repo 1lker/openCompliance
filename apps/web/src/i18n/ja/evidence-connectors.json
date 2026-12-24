@@ -879,8 +879,12 @@
     "anthropicResources": "メンバー、招待、ワークスペース、APIキー",
     "openClerk": "Clerkを開く",
     "openDoppler": "Doppler を開く",
+    "openHetzner": "Hetznerを開く",
     "clerkResources": "組織の管理者とMFA",
     "dopplerResources": "ワークプレイス",
+    "hetznerResources": "サーバー、ファイアウォール、ロードバランサー",
+    "addProject": "別のプロジェクトを追加",
+    "removeProject": "プロジェクト {{name}} を削除",
     "openKubernetes": "Kubernetesを開く",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "クラスターへのアクセス、名前空間、Pod",
@@ -911,6 +915,7 @@
     "openOpenai": "OpenAIを開く",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1978,6 +1983,42 @@
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "サービスアカウントトークン",
         "hint": "dp.sa. で始まります。トークンのテスト専用です。ロールには View Service Accounts と View Service Account API Tokens だけが必要です。"
+      },
+      "HETZNER_PROJECT": {
+        "label": "プロジェクト名",
+        "hint": "Hetzner Console に表示される名前です。Hetzner からは送られてこないため、結果にはここで入力した名前を使います。"
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "API トークン",
+        "hint": "このプロジェクトの Security、API tokens で、Read 権限で作成します。"
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "プロジェクト 2 の名前"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "プロジェクト 2 の API トークン",
+        "hint": "そのプロジェクトで、Read 権限で作成します。"
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "プロジェクト 3 の名前"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "プロジェクト 3 の API トークン",
+        "hint": "そのプロジェクトで、Read 権限で作成します。"
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "プロジェクト 4 の名前"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "プロジェクト 4 の API トークン",
+        "hint": "そのプロジェクトで、Read 権限で作成します。"
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "プロジェクト 5 の名前"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "プロジェクト 5 の API トークン",
+        "hint": "そのプロジェクトで、Read 権限で作成します。"
       },
       "KUBERNETES_URL": {
         "label": "APIサーバー",

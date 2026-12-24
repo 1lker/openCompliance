@@ -24,8 +24,8 @@ use crate::{
     snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm, test_owners, vercel,
 };
 use crate::{
-    anthropic, clerk, confluence, doppler, kubernetes, notion, oci, openai, posthog, sentry,
-    zendesk,
+    anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
+    sentry, zendesk,
 };
 
 pub(super) struct StartupExtensions {
@@ -427,9 +427,13 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(clerk::schedule(state.pool.clone(), config)));
     let doppler = enabled_or_off("Doppler", doppler::Config::load(&state.access, oidc));
+    let hetzner = enabled_or_off("Hetzner", hetzner::Config::load(&state.access, oidc));
     let doppler_schedule = doppler
         .clone()
         .map(|config| tokio::spawn(doppler::schedule(state.pool.clone(), config)));
+    let hetzner_schedule = hetzner
+        .clone()
+        .map(|config| tokio::spawn(hetzner::schedule(state.pool.clone(), config)));
     let kubernetes = enabled_or_off("Kubernetes", kubernetes::Config::load(&state.access, oidc));
     let kubernetes_schedule = kubernetes
         .clone()
@@ -813,6 +817,9 @@ pub(super) async fn start_and_layer(
     if let Some(config) = doppler {
         router = configs.layer(router, config);
     }
+    if let Some(config) = hetzner {
+        router = configs.layer(router, config);
+    }
     if let Some(config) = kubernetes {
         router = configs.layer(router, config);
     }
@@ -951,6 +958,7 @@ pub(super) async fn start_and_layer(
         openai_schedule,
         clerk_schedule,
         doppler_schedule,
+        hetzner_schedule,
         kubernetes_schedule,
         sentry_schedule,
         posthog_schedule,

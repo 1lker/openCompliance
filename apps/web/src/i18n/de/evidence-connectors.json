@@ -879,8 +879,12 @@
     "anthropicResources": "Mitglieder, Einladungen, Arbeitsbereiche und API-Schlüssel",
     "openClerk": "Clerk öffnen",
     "openDoppler": "Doppler öffnen",
+    "openHetzner": "Hetzner öffnen",
     "clerkResources": "Organisationsadministratoren und MFA",
     "dopplerResources": "Workplace",
+    "hetznerResources": "Server, Firewalls und Load Balancer",
+    "addProject": "Weiteres Projekt hinzufügen",
+    "removeProject": "Projekt {{name}} entfernen",
     "openKubernetes": "Kubernetes öffnen",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Clusterzugriff, Namespaces und Pods",
@@ -911,6 +915,7 @@
     "openOpenai": "OpenAI öffnen",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1978,6 +1983,42 @@
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Service-Account-Token",
         "hint": "Beginnt mit dp.sa. Nur für den Token-Test; seine Rolle braucht nur View Service Accounts und View Service Account API Tokens."
+      },
+      "HETZNER_PROJECT": {
+        "label": "Projektname",
+        "hint": "Der Name, den Sie in Hetzner Console sehen. Hetzner übermittelt ihn nicht, daher verwenden die Ergebnisse den hier eingegebenen Namen."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "API-Token",
+        "hint": "In diesem Projekt unter Security, API tokens mit der Berechtigung Read erstellt."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "Name von Projekt 2"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "API-Token von Projekt 2",
+        "hint": "In jenem Projekt mit der Berechtigung Read erstellt."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "Name von Projekt 3"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "API-Token von Projekt 3",
+        "hint": "In jenem Projekt mit der Berechtigung Read erstellt."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "Name von Projekt 4"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "API-Token von Projekt 4",
+        "hint": "In jenem Projekt mit der Berechtigung Read erstellt."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "Name von Projekt 5"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "API-Token von Projekt 5",
+        "hint": "In jenem Projekt mit der Berechtigung Read erstellt."
       },
       "KUBERNETES_URL": {
         "label": "API-Server",

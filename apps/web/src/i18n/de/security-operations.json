@@ -1260,6 +1260,7 @@
     "csvHint": "UTF-8-CSV mit Kopfzeile, höchstens {{limit}} MiB.",
     "requiredColumns": "Pflichtspalten: {{columns}}.",
     "optionalColumns": "Optionale Spalten: {{columns}}.",
+    "timeToFix": "Zeit zur Behebung",
     "policyDays_one": "{{number}} Tag bei Erfassung festgelegt",
     "policyDays_other": "{{number}} Tage bei Erfassung festgelegt",
     "scopeKind": "{{name}} ({{kind}})",

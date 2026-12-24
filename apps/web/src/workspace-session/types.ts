@@ -101,6 +101,7 @@ export type WorkspaceView =
   | "openai"
   | "clerk"
   | "doppler"
+  | "hetzner"
   | "kubernetes"
   | "sentry"
   | "posthog"

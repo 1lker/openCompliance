@@ -1763,6 +1763,7 @@
   "openaiOrganization": "OpenAI kuruluşu",
   "clerkInstance": "Clerk örneği",
   "dopplerWorkplace": "Doppler çalışma alanı",
+  "hetznerSource": "Hetzner Cloud",
   "kubernetesCluster": "Kubernetes kümesi",
   "sentryOrganization": "Sentry kuruluşu",
   "notionWorkspace": "Notion çalışma alanı",

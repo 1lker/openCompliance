@@ -879,8 +879,12 @@
     "anthropicResources": "Üyeler, davetler, çalışma alanları ve API anahtarları",
     "openClerk": "Clerk sayfasını aç",
     "openDoppler": "Doppler'ı aç",
+    "openHetzner": "Hetzner sayfasını aç",
     "clerkResources": "Kuruluş yöneticileri ve çok faktörlü kimlik doğrulama",
     "dopplerResources": "Çalışma alanı",
+    "hetznerResources": "Sunucular, güvenlik duvarları ve yük dengeleyiciler",
+    "addProject": "Başka bir proje ekle",
+    "removeProject": "{{name}} projesini kaldır",
     "openKubernetes": "Kubernetes’i aç",
     "kubernetes": "Kubernetes",
     "kubernetesResources": "Küme erişimi, ad alanları ve podlar",
@@ -911,6 +915,7 @@
     "openOpenai": "OpenAI bağlantısını aç",
     "clerk": "Clerk",
     "doppler": "Doppler",
+    "hetzner": "Hetzner",
     "sentry": "Sentry",
     "notion": "Notion",
     "confluence": "Confluence",
@@ -1610,6 +1615,42 @@
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Hizmet hesabı token'ı",
         "hint": "dp.sa. ile başlar. Yalnızca token testi için; rolüne yalnızca View Service Accounts ve View Service Account API Tokens izinleri gerekir."
+      },
+      "HETZNER_PROJECT": {
+        "label": "Proje adı",
+        "hint": "Hetzner Console'da gördüğünüz ad. Hetzner bu adı göndermez, bu yüzden sonuçlarda buraya yazdığınız ad kullanılır."
+      },
+      "HETZNER_TOKEN_FILE": {
+        "label": "API belirteci",
+        "hint": "Bu projede Security, API tokens altında Read izniyle oluşturulur."
+      },
+      "HETZNER_PROJECT_2": {
+        "label": "2. projenin adı"
+      },
+      "HETZNER_TOKEN_2_FILE": {
+        "label": "2. projenin API belirteci",
+        "hint": "O projede Read izniyle oluşturulur."
+      },
+      "HETZNER_PROJECT_3": {
+        "label": "3. projenin adı"
+      },
+      "HETZNER_TOKEN_3_FILE": {
+        "label": "3. projenin API belirteci",
+        "hint": "O projede Read izniyle oluşturulur."
+      },
+      "HETZNER_PROJECT_4": {
+        "label": "4. projenin adı"
+      },
+      "HETZNER_TOKEN_4_FILE": {
+        "label": "4. projenin API belirteci",
+        "hint": "O projede Read izniyle oluşturulur."
+      },
+      "HETZNER_PROJECT_5": {
+        "label": "5. projenin adı"
+      },
+      "HETZNER_TOKEN_5_FILE": {
+        "label": "5. projenin API belirteci",
+        "hint": "O projede Read izniyle oluşturulur."
       },
       "KUBERNETES_URL": {
         "label": "API sunucusu",

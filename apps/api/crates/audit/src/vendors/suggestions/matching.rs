@@ -54,6 +54,7 @@ pub(super) fn connected_vendor(provider: Provider) -> Option<&'static str> {
         Provider::Openai => "openai",
         Provider::Clerk => "clerk",
         Provider::Doppler => "doppler",
+        Provider::Hetzner => "hetzner",
         Provider::Sentry => "sentry",
         Provider::Posthog => "posthog",
         Provider::Notion => "notion",

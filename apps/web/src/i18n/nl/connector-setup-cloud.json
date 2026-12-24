@@ -42,6 +42,13 @@
     "scopes": "Geef het token een naam en stel de vervaldatum in. Kies Custom Scopes. Welke scopes beschikbaar zijn, hangt af van je rol in het team. Kies alleen de leesscopes hieronder. Sla insights:read of microvm:read over als die niet beschikbaar zijn. Vermijd Read Only en secret:read, want die kunnen geheime waarden tonen.",
     "connect": "Selecteer Generate Token en kopieer het token (dop_v1_…) zolang het zichtbaar is. Kies „Verbinding maken met DigitalOcean”, plak het token en sla op. Kies daarna op deze pagina nog een keer „Verbinding maken met DigitalOcean”."
   },
+  "hetzner": {
+    "openConsole": "Hetzner Console openen",
+    "project": "Log in bij Hetzner Console als Owner of Admin van het project dat je wilt lezen en open het.",
+    "createToken": "Open Security > API tokens en kies Generate API token. Voer een beschrijving in, kies Read als recht en kopieer het token. Hetzner toont het maar één keer.",
+    "connect": "Kies „Verbinding maken met Hetzner”, voer de projectnaam in en plak het token, sla op en voer de tests uit.",
+    "moreProjects": "Heb je meer projecten, kies dan in hetzelfde formulier „Nog een project toevoegen”. Elk project heeft een eigen token nodig. Je kunt er maximaal vijf koppelen."
+  },
   "render": {
     "createKey": "Ga in het Render Dashboard naar Account Settings > API Keys > Create API key. Geef de sleutel een naam en selecteer je workspace.",
     "openApiKeys": "API-sleutels openen",

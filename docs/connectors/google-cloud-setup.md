@@ -103,7 +103,7 @@ Set exactly one of the projects or the organization, and configure one credentia
 With **Organization ID**, the connector reads every active project the service account can see. An administrator can leave out projects or folders on the Google Cloud page, such as a folder of test projects. Each one needs a reason of up to 200 characters. A workspace can leave out up to 100 projects and folders of an organization.
 
 - A folder leaves out everything inside it, also projects added to it later.
-- What is left out is still listed by name, but the resources of its projects are not read. Their last results stop counting at once. The recorded results stay readable.
+- What is left out is still listed by name, but the resources of its projects are not read. Their last results stop counting at once, and their systems in **Assets** show as **Not seen**. The recorded results stay readable.
 - Every check of the other projects says what was left out, since when and why. It names up to ten projects and folders and counts the rest. An auditor can see that the organization was not read in full.
 - Firewall policies that a left out folder owns are still read, because such a policy can apply to a project that is read.
 - What you leave out belongs to the organization it was left out of. If you change the **Organization ID**, it does not apply to the new one. It applies again if you change back.

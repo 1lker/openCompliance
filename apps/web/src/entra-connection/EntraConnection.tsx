@@ -284,16 +284,15 @@ export default function EntraConnection({ access }: {
         </>
       )}
       {/* The tests say which reads did not work, so the list waits for them and never folds a gap away. */}
-      {catalogState !== "loading" && (
-        <EntraPermissions
-          permissions={connection.permissions}
-          description={t("providers.entra.theAppRegistrationReadsWithTheseApplicationPermissions2")}
-          unread={unread}
-          isFolded={canFold}
-          clientId={connection.clientId}
-          credentialSource={connection.credentialSource}
-        />
-      )}
+      <EntraPermissions
+        permissions={connection.permissions}
+        description={t("providers.entra.theAppRegistrationReadsWithTheseApplicationPermissions2")}
+        unread={unread}
+        isFolded={canFold}
+        isLoading={catalogState === "loading"}
+        clientId={connection.clientId}
+        credentialSource={connection.credentialSource}
+      />
     </ConnectorScreen>
   );
 }
