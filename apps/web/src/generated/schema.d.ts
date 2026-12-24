@@ -98797,7 +98797,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member. */
+            /** @description Email saved. When it replaced another address, the member's unused sign-in links, invitation, password reset link and sessions ended, except the session that made the change, and so did the link to their account of a provider connected in the workspace; their password, second step and passkeys stay. Both addresses are then told by email that it changed, without the other address, when the server can send email. Saving the email they already have changes nothing. Repeating a request ID with the same request returns the member. */
             200: {
                 headers: {
                     [name: string]: unknown;

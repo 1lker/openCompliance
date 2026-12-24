@@ -8,7 +8,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
-  links sent to the old one.
+  links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
   on the record and in the lists. Anyone on the team can still be chosen as owner. New vulnerabilities from Snyk,
   Tenable and Qualys go to a member who can open them, and that member is told.
