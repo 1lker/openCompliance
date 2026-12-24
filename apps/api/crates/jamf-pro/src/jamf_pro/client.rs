@@ -6,8 +6,9 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::http::retry_after_header;
+use open_compliance_connectors::http_support::build_server_client;
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, StatusCode, header};
 use serde::{Deserialize, Deserializer};
 use tokio::time::Instant;
 use url::Url;
@@ -336,13 +337,8 @@ impl fmt::Debug for JamfPro {
 
 impl JamfPro {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
-            .map_err(|_| SourceError::Unavailable)?;
+        let client =
+            build_server_client(&origin, REQUEST_TIMEOUT).map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,

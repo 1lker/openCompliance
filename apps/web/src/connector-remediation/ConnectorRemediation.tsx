@@ -79,7 +79,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
     access, checkId: check.id, onAccessChange, enabled: controller === undefined && access.role === "operator",
   });
   const {
-    state, reload, assign, changeOwner, dueDates, verify, verifying, sendBack, sendingBack, closeByDecision, closing,
+    state, reload, assign, readOpenTask, changeOwner, dueDates, verify, verifying, sendBack, sendingBack, closeByDecision, closing,
   } = controller ?? internalController;
   const toast = useActionToast();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -305,7 +305,7 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
                   owner={task.unowned ? null : task.owner}
                   eligible={TASK_OWNER}
                   canChange
-                  onSave={(memberId, requestId) => changeOwner(memberId, task.severity, requestId)}
+                  onSave={(memberId, requestId) => changeOwner(memberId, task.owner?.id ?? "", task.severity, requestId)}
                   onReload={() => void reload()}
                   onAuthFailure={onAccessChange}
                 />
@@ -376,6 +376,8 @@ export default function ConnectorRemediation({ check, access, controller, onAcce
           task={open ? task ?? null : null}
           onClose={close}
           onAssign={assign}
+          readOpenTask={readOpenTask}
+          onOutdated={() => void reload()}
           loadDueDates={dueDates}
           onAccessChange={onAccessChange}
         />

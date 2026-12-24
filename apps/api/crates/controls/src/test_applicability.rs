@@ -173,7 +173,7 @@ pub async fn decide(
     let known = of_rule(&mut tx, &workspace, rule)
         .await
         .map_err(errors::database_unavailable)?;
-    if input.applies == !known.not_applicable {
+    if input.applies != known.not_applicable {
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(known));
     }

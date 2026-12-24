@@ -146,10 +146,15 @@ export interface UpdateSettingsInput {
   customDomain?: string | null;
 }
 
+export const ACCESS_LINK_EMAILS = ["sent", "failed", "not_set_up", "paused"] as const satisfies readonly components["schemas"]["LinkEmail"][];
+export type AccessLinkEmail = components["schemas"]["LinkEmail"];
+
 /** A decision on an access request; `accessUrl` is present once after an approval or new link. */
 export interface AccessRequestDecisionResult {
   request: TrustCenterAccessRequest;
   accessUrl?: string;
+  /** Whether the link was also emailed to the requester; present with `accessUrl`. */
+  linkEmail?: AccessLinkEmail;
 }
 
 export const TRUST_CENTER_NDA_MAX_CHARS = 10_000;
