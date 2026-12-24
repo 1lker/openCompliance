@@ -267,6 +267,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   answers of a connected AI assistant.
 - The form that decides on a risk acceptance shows the proposal, and **Execute erasure** in Privacy is red, because it
   removes evidence for good.
+- The main button of the sign-in pages can always be pressed: an empty field is named and takes the focus, and a field
+  that a password manager filled counts as filled.
 
 ## 0.3.0 (2026-12-24)
 
