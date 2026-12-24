@@ -8,7 +8,7 @@ use sqlx::{Connection, PgConnection};
 
 use crate::{
     connector_contract::Provider,
-    vendor_names::{NAME_MAX, name_key, named_vendor},
+    vendor_names::{NAME_MAX, catalog_name, name_key},
 };
 
 /// How long one run may spend listing apps, so a slow listing never costs the checks their lease.
@@ -20,8 +20,9 @@ const APPS_MAX: usize = 2_000;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct App {
     pub name: String,
-    /// Set up by the organisation itself, such as its own internal tool. It is kept only when the
-    /// starter catalog knows its name.
+    /// Named by whoever set it up rather than taken from the provider's own catalog, such as an
+    /// internal tool. It is kept only when the starter catalog knows its name, and under the
+    /// catalog's name: what else its name says can be about a person.
     pub is_custom: bool,
 }
 
@@ -81,12 +82,14 @@ pub async fn record(
     };
     let mut kept = BTreeMap::<String, String>::new();
     for app in apps {
-        let Some(name) = shown_name(&app.name) else {
+        let name = if app.is_custom {
+            catalog_name(&app.name).map(str::to_owned)
+        } else {
+            shown_name(&app.name)
+        };
+        let Some(name) = name else {
             continue;
         };
-        if app.is_custom && named_vendor(&name).is_none() {
-            continue;
-        }
         kept.entry(name_key(&name)).or_insert(name);
     }
     let (keys, names): (Vec<String>, Vec<String>) = kept.into_iter().take(APPS_MAX).unzip();
@@ -115,8 +118,24 @@ pub async fn record(
     write.commit().await
 }
 
+/// Whether the last run found the optional permission granted, also when it could not read the list.
+pub async fn is_granted(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM vendor_app_sources
+                        WHERE workspace_id = $1 AND provider = $2 AND state <> 'not_granted')",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .fetch_one(connection)
+    .await
+}
+
 /// Removes what was read of a provider's app list, for a connection that ended.
-pub(crate) async fn forget(
+pub async fn forget(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
