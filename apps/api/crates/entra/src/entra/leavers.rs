@@ -54,7 +54,7 @@ pub const CATALOG_LEAVERS_DISABLED: CatalogRule = CatalogRule {
         checks: "Lists every user of the tenant, guests included, and matches each person who left by work email with an account's email, other emails, email aliases or user principal name, without regard to case. An enabled account counts against the person once their end date plus the grace days is before the day of the run. When nobody who left is due yet, the result is not applicable.",
         passes_when: "The users and the people list were read in full, and every person who left has no account or a disabled one, or is not due yet, with at least one person judged.",
         fails_when: "A person who left still has an enabled account after their end date plus the grace days. The record names each one.",
-        insufficient_when: "The users or the people list could not be read in full or are missing, or Microsoft did not state whether an account is enabled or gave an enabled account no address. Also when a person who left has no work email, has conflicting records, or has an enabled account and no end date, or one that is not theirs alone, or when Leaver grace days is not set and an account is still enabled after the end date.",
+        insufficient_when: "The users or the people list could not be read in full or are missing, or Microsoft did not state whether an account is enabled or gave an enabled account no address or left one of its address fields out. Also when a person who left has no work email, has conflicting records, or has an enabled account and no end date, or one that is not theirs alone, or when Leaver grace days is not set and an account is still enabled after the end date.",
     }],
 };
 
@@ -108,6 +108,16 @@ fn account(user: &Value) -> Option<DirectoryAccount> {
         .flatten()
         .filter_map(Value::as_str);
     let enabled = user["accountEnabled"].as_bool();
+    // Microsoft Graph writes a selected field that is empty as null or an empty list.
+    let stated = |field: &str, valid: fn(&Value) -> bool| {
+        user.get(field)
+            .is_some_and(|value| value.is_null() || valid(value))
+    };
+    let list = |value: &Value| {
+        value
+            .as_array()
+            .is_some_and(|items| items.iter().all(Value::is_string))
+    };
     Some(DirectoryAccount {
         name: principal.unwrap_or(&id).to_owned(),
         emails: user["mail"]
@@ -120,6 +130,9 @@ fn account(user: &Value) -> Option<DirectoryAccount> {
             .filter(|address| address.contains('@'))
             .map(str::to_owned)
             .collect(),
+        address_unstated: !(stated("mail", Value::is_string)
+            && stated("proxyAddresses", list)
+            && stated("otherMails", list)),
         closed: enabled.map(|enabled| !enabled),
         state: match enabled {
             Some(true) => "enabled",
