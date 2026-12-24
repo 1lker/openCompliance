@@ -393,6 +393,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework that shares
   their controls can go up or down after the update. Workspaces without NYDFS Part 500 see no change in their figures.
   There is no migration.
+- The FTC Safeguards Rule shows the automated tests that support it: 157 tests for 9 of its 43 requirements, instead
+  of none. Risk assessments, written plans and reports to the board have no automated test. In a workspace that uses
+  the FTC Safeguards Rule and counts only the tests its frameworks need, these tests now count, so failures that
+  already exist can appear on Home, in My work and as tasks of the tests' owners, and the readiness of every framework
+  that shares their controls can go up or down after the update. Workspaces without the FTC Safeguards Rule see no
+  change in their figures. There is no migration.
 
 ## 0.3.1 (2026-12-24)
 
