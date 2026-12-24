@@ -2274,6 +2274,7 @@
   "tooManyAssetsToDownload": "Te veel bedrijfsmiddelen voor één bestand. Filter de lijst en download opnieuw.",
   "assetsNotDownloaded": "De bedrijfsmiddelen konden niet worden gedownload. Probeer het opnieuw.",
   "chooseAScopeEntry": "Kies een onderdeel van het toepassingsgebied.",
+  "scopeEntryPlaceholder": "Kies een onderdeel van het toepassingsgebied",
   "assetsOrScopeUnavailable": "Het onderdeel van het toepassingsgebied of een van de bedrijfsmiddelen is niet meer beschikbaar. Laad de pagina opnieuw en probeer het nog eens.",
   "couldNotSetScope": "Het toepassingsgebied kon niet worden ingesteld. Probeer het opnieuw.",
   "chooseTheirOwner_one": "Kies een nieuwe eigenaar voor {{number}} geselecteerd bedrijfsmiddel. Als dit lid al eigenaar is of het bedrijfsmiddel is uitgefaseerd, verandert er niets.",

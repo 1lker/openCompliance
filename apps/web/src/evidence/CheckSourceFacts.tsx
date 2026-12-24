@@ -274,7 +274,8 @@ export function CheckSourceFacts({
     <>
       {location}
       {scopeDecision}
-      {source.health && (
+      {/* A working connection adds nothing beside a result that was read through it, so only another state is said. */}
+      {source.health && source.health !== "verified" && (
         <MetadataListItem label={t("connection")}>
           <CheckConnection source={source} access={access} />
         </MetadataListItem>
