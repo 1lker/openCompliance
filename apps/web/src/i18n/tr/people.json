@@ -99,6 +99,7 @@
     "confirmRemovals": "{{value}} kaldırmayı onayla",
     "removalsConfirmed_one": "{{value}} kaldırma onaylandı.",
     "removalsConfirmed_other": "{{value}} kaldırma onaylandı.",
+    "removalRefused": "{{name}}: {{reason}}",
     "allSystems": "{{value}} sistemin tümü",
     "chooseSystems": "En az bir sistem seçin.",
     "itemName": "{{name}} · {{target}}",

@@ -99,6 +99,7 @@
     "confirmRemovals": "Confirm {{value}} removals",
     "removalsConfirmed_one": "{{value}} removal confirmed.",
     "removalsConfirmed_other": "{{value}} removals confirmed.",
+    "removalRefused": "{{name}}: {{reason}}",
     "allSystems": "All {{value}} systems",
     "chooseSystems": "Choose at least one system.",
     "itemName": "{{name}} · {{target}}",

@@ -8,6 +8,7 @@ import { Fragment, useCallback } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { connectorSettingsQueryOptions } from "../connectors/connectorSettings";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
+import { useReadableCheck } from "../evidence/FailingFinding";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { setupGuide } from "../connector-coverage/display";
 import { peopleJoinsQuery } from "../people-joins/queries";
@@ -28,10 +29,10 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { PeekNotFound } from "../ui/states";
 import { partitionRequirementGroups } from "./activeFrameworks";
 import { OpenTicketAction, TestTicketLine } from "../test-tickets/TestTicket";
-import { cadenceText, firstSentence, lastCompleteRun, setupActionLabel, testEntryResult, versionLabel, whyItMatters } from "./display";
+import { cadenceText, firstSentence, lastCompleteRun, namesTarget, ScopeTarget, setupActionLabel, testEntryResult, versionLabel, whyItMatters } from "./display";
 import { PeekGuidance } from "./PeekGuidance";
 import { mayRunFromPeek } from "./runFromPeek";
-import { ResultPeek } from "./ResultPeek";
+import { ResultPeek, saysFinding } from "./ResultPeek";
 import { testRecordHref, type CatalogFilters } from "./route";
 import { changesSettings } from "./TestSettings";
 import { changesTestOwner } from "./TestOwnerFact";
@@ -80,6 +81,9 @@ export default function TestPeek({
   );
   const detail = useFrameworkResource<TestRuleDetail>(read, onAccessChange);
   const loaded = detail.data?.value.entry.ruleId === entry.ruleId ? detail.data.value : undefined;
+  const test = loaded?.entry ?? entry;
+  const single = test.state === "run" && test.scopes.length === 1 ? test.scopes[0] : undefined;
+  const failedRun = useReadableCheck(access, single?.result === "failed" ? single.checkId ?? undefined : undefined);
   const peopleJoinsStatus = useQuery({
     ...peopleJoinsQuery(access),
     enabled: entry.provider === "people_joins"
@@ -121,7 +125,6 @@ export default function TestPeek({
     );
   }
 
-  const test = loaded?.entry ?? entry;
   const result = testEntryResult(test);
   const { current } = test;
   const why = whyItMatters(current);
@@ -132,12 +135,13 @@ export default function TestPeek({
   const lastComplete = lastCompleteRun(test.scopes);
   const provider = providerDisplay[test.provider];
   const connects = canOpenProviderSetup(access, test.provider);
-  const single = test.state === "run" && test.scopes.length === 1 ? test.scopes[0] : undefined;
   const disabled = test.state === "disabled" && (!reviewer || test.scopes.length > 0);
   const settingsHref = changesSettings(access) && loaded?.settings.length
     ? testRecordHref(test.ruleId, "settings", filters) : undefined;
-  // The card above already gives a single target's result, what was found and its actions.
-  const isResultSaid = single !== undefined && !single.lapsed && result === single.result && (result === "failed" || result === "passed");
+  // The card above already gives a single target's result, what was found and its actions. A failure whose finding the
+  // card leaves out keeps its own row, and so does a rule version this release does not know.
+  const isResultSaid = single !== undefined && !single.lapsed && single.versionKnown && result === single.result
+    && (result === "passed" || (result === "failed" && !(failedRun.data && !saysFinding(failedRun.data, test))));
   function reload() {
     void detail.load();
     onReload();
@@ -163,6 +167,7 @@ export default function TestPeek({
       footer={<Button label={t("tests.fullRecord")} variant="secondary" href={testRecordHref(test.ruleId, "runs", filters)} />}
     >
       <ResultPeek access={access} entry={test} result={result ?? "not_run"} lastComplete={lastComplete} settingsHref={settingsHref} onReload={reload}
+        target={isResultSaid && namesTarget(test) && <ScopeTarget scope={single} />}
         ticketAction={isResultSaid && <OpenTicketAction access={access} ruleId={test.ruleId} failing={result === "failed"} />} />
       {isResultSaid && <TestTicketLine access={access} ruleId={test.ruleId} failing={result === "failed"} />}
       {why && <PeekBand title={t("tests.peekWhy")}>{why}</PeekBand>}

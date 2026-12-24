@@ -46,17 +46,24 @@ export function summarySentence(run: Check, entry?: TestCatalogEntry) {
   return text ? firstSentence(text) : undefined;
 }
 
+/** Whether the result card says what a failed run found. A finding that quotes the rule, or an imported check, leaves it out. */
+export function saysFinding(run: Check, entry?: TestCatalogEntry): boolean {
+  return Boolean(run.finding || summarySentence(run, entry));
+}
+
 function completeSentence(text: string | undefined, language: string) {
   const value = text?.trim();
   if (!value || /[.!?。！？]$/.test(value)) return value;
   return value + (language === "ja" ? "。" : ".");
 }
 
-export function ResultPeek({ access, result, entry, check, lastComplete, settingsHref, openHref, hasPrimaryAction, ticketAction, onReload }: {
+export function ResultPeek({ access, result, entry, check, target, lastComplete, settingsHref, openHref, hasPrimaryAction, ticketAction, onReload }: {
   access: WorkspaceAccess;
   result: CheckResult;
   entry?: TestCatalogEntry;
   check?: Check;
+  /** Names the result's target, where nothing else on the panel does. */
+  target?: ReactNode;
   lastComplete?: string;
   settingsHref?: string;
   openHref?: string;
@@ -183,6 +190,7 @@ export function ResultPeek({ access, result, entry, check, lastComplete, setting
     <ResultCard
       result={result}
       word={lapsed ? t("tests.noCurrentResult") : undefined}
+      target={target}
       ran={result === "not_run" ? undefined : check?.checkedAt ?? (primary && !isUnreadTarget(primary) ? primary.checkedAt : undefined)}
       lastComplete={lastComplete}
       sentence={completeSentence(sentence, i18n.language)}

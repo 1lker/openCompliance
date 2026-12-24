@@ -99,6 +99,7 @@
     "confirmRemovals": "{{value}} Entfernungen bestätigen",
     "removalsConfirmed_one": "{{value}} Entfernung bestätigt.",
     "removalsConfirmed_other": "{{value}} Entfernungen bestätigt.",
+    "removalRefused": "{{name}}: {{reason}}",
     "allSystems": "Alle {{value}} Systeme",
     "chooseSystems": "Wählen Sie mindestens ein System aus.",
     "itemName": "{{name}} · {{target}}",

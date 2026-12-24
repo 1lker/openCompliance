@@ -102,6 +102,7 @@
     "confirmRemovals": "Confirmer {{value}} retraits",
     "removalsConfirmed_one": "{{value}} retrait confirmé.",
     "removalsConfirmed_other": "{{value}} retraits confirmés.",
+    "removalRefused": "{{name}} : {{reason}}",
     "removalsConfirmed_many": "{{value}} retraits confirmés.",
     "allSystems": "Les {{value}} systèmes",
     "chooseSystems": "Choisissez au moins un système.",

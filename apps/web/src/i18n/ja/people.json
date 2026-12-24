@@ -99,6 +99,7 @@
     "confirmRemovals": "{{value}}件の解除を確認",
     "removalsConfirmed_one": "{{value}}件の解除を確認しました。",
     "removalsConfirmed_other": "{{value}}件の解除を確認しました。",
+    "removalRefused": "{{name}}：{{reason}}",
     "allSystems": "{{value}}件すべてのシステム",
     "chooseSystems": "システムを1つ以上選択してください。",
     "itemName": "{{name}} · {{target}}",

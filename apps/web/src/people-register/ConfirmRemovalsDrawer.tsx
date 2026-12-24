@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { inlineCount } from "../i18n/people";
+import { apiErrorCode } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
@@ -15,7 +16,7 @@ import { useMissingInput } from "../ui/forms/useMissingInput";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { REFERENCE_MAX } from "./constants";
 import { confirmRemoval, type OffboardingItem, type OffboardingRecord } from "./offboardingTransport";
-import { rememberLeaver } from "./queries";
+import { peopleKeys, rememberLeaver } from "./queries";
 import { todayUtc } from "./today";
 
 /**
@@ -41,21 +42,45 @@ export default function ConfirmRemovalsDrawer({ access, record, items, itemName,
   const [error, setError] = useState("");
   const chosen = items.filter((item) => selected.includes(item.key));
   const isAll = chosen.length === items.length;
+  /** What was saved, then each system left out and why. */
+  const outcomeText = (saved: number, refusals: string[]) => [
+    ...(saved > 0 ? [t("leaverPeek.removalsConfirmed", { count: saved, value: inlineCount(saved) })] : []), ...refusals,
+  ].join(" ");
   const confirm = useMutation({
     mutationFn: async () => {
+      let saved = 0;
+      const alreadyConfirmed: OffboardingItem[] = [];
       // One after another: each answer is the whole record, and the ones before a refusal stay confirmed.
       for (const item of chosen) {
-        rememberLeaver(queryClient, access, await confirmRemoval(access, record.id,
-          { itemKey: item.key, removedOn: removedOn ?? todayUtc(), reference: reference.trim(), documentIds: [] },
-          withRequestTimeout()));
+        try {
+          rememberLeaver(queryClient, access, await confirmRemoval(access, record.id,
+            { itemKey: item.key, removedOn: removedOn ?? todayUtc(), reference: reference.trim(), documentIds: [] },
+            withRequestTimeout()));
+          saved += 1;
+        } catch (failure) {
+          // A colleague was faster on this one, which stops none of the others.
+          if (apiErrorCode(failure) !== "offboarding_already_confirmed") return { saved, alreadyConfirmed, refused: { item, failure } };
+          alreadyConfirmed.push(item);
+        }
       }
-      return chosen.length;
+      return { saved, alreadyConfirmed, refused: undefined };
     },
-    onSuccess: (count) => {
-      toast.done(t("leaverPeek.removalsConfirmed", { count, value: inlineCount(count) }));
+    onSuccess: ({ saved, alreadyConfirmed, refused }) => {
+      if (alreadyConfirmed.length > 0) {
+        setSelected((keys) => keys.filter((key) => !alreadyConfirmed.some((item) => item.key === key)));
+        void queryClient.invalidateQueries({ queryKey: peopleKeys.leavers(access) });
+      }
+      const refusals = alreadyConfirmed.map((item) =>
+        t("leaverPeek.removalRefused", { name: itemName(item), reason: t("leaverPeek.confirmedRemoval") }));
+      if (refused) {
+        const reason = onFailure(refused.failure);
+        setError(reason ? outcomeText(saved, [...refusals, t("leaverPeek.removalRefused", { name: itemName(refused.item), reason })]) : "");
+        return;
+      }
+      if (refusals.length > 0) toast.failed(outcomeText(saved, refusals));
+      else toast.done(outcomeText(saved, []));
       onClose();
     },
-    onError: (failure) => setError(onFailure(failure) ?? ""),
   });
   const { showMissing, missingStatus } = useMissingInput(
     chosen.length === 0 ? ["systems", t("leaverPeek.chooseSystems")]

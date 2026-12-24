@@ -263,12 +263,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   revision behind it.
 - A document's panel names its current file once, on its version row. On phones the filters of a Prowler scan fold
   behind one button, and a vendor assessment opens with how much is answered.
-- A failed check says how to fix it, in its panel, on its page and first on its test's page. Auditors do not get the
-  instruction. API clients read it as `howToFix` on `GET /api/checks/{id}`.
+- A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
+  auditors do not get the instruction. API clients read it as `howToFix` on `GET /api/checks/{id}`.
 - **Confirm removals** in a leaver's panel confirms several systems with one day and one reference. Each system keeps
-  its own confirmation.
+  its own confirmation, and one that is refused is named.
 - A control's panel names its failed checks, a test's panel says its result once, and an AWS result in My work shows the
-  resource's name, with the full address on hover.
+  resource's name, with the full address on hover. Two resources with the same name also show their account.
 
 ## 0.3.0 (2026-12-24)
 
