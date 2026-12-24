@@ -19,14 +19,26 @@ if ! command -v sha256sum >/dev/null; then
   hash=(shasum -a 256)
 fi
 
-# A download server that refuses requests for a while (429) gets up to ten minutes for each file: a
-# release that goes out without the clients cannot be given them later.
-download=(curl --fail --silent --show-error --retry 12 --retry-delay 45 --retry-max-time 600 --retry-all-errors)
+# A server can refuse an address for longer than curl's own retries last, and curl repeats them on the
+# same connection. So every attempt is a new one, over about eight minutes, and takes each address in
+# turn. The checksum after each download decides whether the file is the right one.
+download() { # FILE URL...
+  local file=$1 pause url
+  shift
+  for pause in 0 15 30 60 120 240; do
+    sleep "$pause"
+    for url; do
+      if curl --fail --silent --show-error --connect-timeout 30 --max-time 120 -o "$file" "$url"; then return; fi
+    done
+  done
+  return 1
+}
 
 generator=7.28.0
 sha256=5790e99b92fb0d3c423aebe524222fbb7b835e7088bafcc4f241f93f73845b00
-"${download[@]}" -o generator.jar \
-  "https://repo.maven.apache.org/maven2/org/openapitools/openapi-generator-cli/$generator/openapi-generator-cli-$generator.jar"
+jar="maven2/org/openapitools/openapi-generator-cli/$generator/openapi-generator-cli-$generator.jar"
+# Maven Central, then Google's mirror of it.
+download generator.jar "https://repo.maven.apache.org/$jar" "https://maven-central.storage-download.googleapis.com/$jar"
 echo "$sha256  generator.jar" | "${hash[@]}" -c -
 
 generate=(java -jar generator.jar generate -i "$spec" --git-user-id 1lker --git-repo-id openCompliance)
@@ -53,8 +65,7 @@ setup = Path("python/setup.py")
 setup.write_text(setup.read_text().replace('author_email="team@openapitools.org",', ''))
 PY
 
-"${download[@]}" -o typescript.tgz \
-  https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz
+download typescript.tgz https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz
 echo '10e108c9cf7d5f2879053dff18515fb405abf2ccef63eaaf017d9c571687a1d3  typescript.tgz' | "${hash[@]}" -c -
 tar xzf typescript.tgz
 node package/bin/tsc -p ts
