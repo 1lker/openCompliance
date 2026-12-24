@@ -449,6 +449,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Cloud and Kubernetes, and EFS, ElastiCache, OpenSearch and Redshift from AWS, from what these connections already read.
   No connection needs a new permission. Each new system starts without an owner, so **No owner** grows after the first
   run ([What each connection lists](docs/connector-setup.md#cloud-systems-in-assets)). Migration `0658`.
+- A web address given as evidence is a link that opens in a new tab, with the whole address readable: on a control's
+  evidence, in audits, on external findings and on privacy requests. Only http and https addresses without a user name
+  or password become links, and Open Compliance fetches nothing from them.
 
 ## 0.3.1 (2026-12-24)
 

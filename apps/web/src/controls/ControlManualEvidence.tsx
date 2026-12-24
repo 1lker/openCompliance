@@ -6,9 +6,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { MemberPerson } from "../people/useMemberPeople";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
-import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
+import { ReferenceText } from "../ui/ReferenceText";
 import {
   EmptyState,
   Facts,
@@ -124,9 +124,7 @@ export default function ControlManualEvidence({
               </MetadataListItem>
               <MetadataListItem label={t("controlRevision")}>{t("revisionNumber", { value: item.controlRevision })}</MetadataListItem>
               <MetadataListItem label={t("documentReference")}>
-                <MachineText>
-                  <BreakAtSeparators value={item.documentReference} />
-                </MachineText>
+                <ReferenceText value={item.documentReference} />
               </MetadataListItem>
               {item.documentDigest && (
                 <MetadataListItem label={t("sha256")}>
