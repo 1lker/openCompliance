@@ -1331,7 +1331,8 @@ pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Chang
                     && match change {
                         Change::Set(_) if certificate => current.source != Source::Unset,
                         Change::Set(value) => current.value.as_deref() != Some(value.trim()),
-                        Change::Clear => current.source != Source::Unset,
+                        // Without it only public authorities vouch for the same address.
+                        Change::Clear => !certificate && current.source != Source::Unset,
                     }
             })
     });

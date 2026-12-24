@@ -34474,7 +34474,7 @@
         "file": "docs/connectors/terraform-setup.md#terraform-setup",
         "test": "terraform-admin-count"
       },
-      "review": "Checks the number of people who own or administer the Terraform organization through a team the token can see against the operator's maximum. Secret teams are not visible to it.",
+      "review": "Checks the number of people who own or administer the Terraform organization through a team the token can see against the operator's maximum. Secret teams are not visible to it. For NYDFS Part 500, a limit on the number of administrators shows that the number of privileged accounts is limited (500.7(a)(2)).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -34503,6 +34503,13 @@
           "requirements": [
             "RTS-1774-ART-21",
             "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(a)(2)"
           ]
         }
       ]
