@@ -59,7 +59,7 @@ Every permission is a read-only application permission on Microsoft Graph `v1.0`
 | `RoleEligibilitySchedule.Read.Directory` | Eligible role assignments through Privileged Identity Management. [Graph also accepts `RoleManagement.Read.Directory`](https://learn.microsoft.com/en-us/graph/api/rbacapplication-list-roleeligibilityscheduleinstances?view=graph-rest-1.0), so the app above needs no separate eligibility grant. | Microsoft Entra ID P2 or Microsoft Entra ID Governance |
 | `GroupMember.ReadBasic.All` | Members of groups that hold a role | None |
 | `PrivilegedEligibilitySchedule.Read.AzureADGroup` | Who can activate a membership of a group that holds a role, through [Privileged Identity Management for Groups](https://learn.microsoft.com/en-us/graph/api/privilegedaccessgroup-list-eligibilityscheduleinstances?view=graph-rest-1.0). Read only for groups that hold a role. An app registered before this permission was listed needs it added, with admin consent. | Microsoft Entra ID P2 or Microsoft Entra ID Governance |
-| `User.Read.All` | Whether each account is enabled and whether it is a guest, and every account's email, email aliases and user principal name, to match accounts to [people who left](#people-who-left). While Microsoft Entra ID is chosen as the [source of people](people-joins-setup.md#people-from-an-identity-provider), also each account's name, email, department, title and hire date | None |
+| `User.Read.All` | Whether each account is enabled and whether it is a guest, and every account's email, other emails, email aliases and user principal name, to match accounts to [people who left](#people-who-left). While Microsoft Entra ID is chosen as the [source of people](people-joins-setup.md#people-from-an-identity-provider), also each account's name, email, department, title and hire date | None |
 | `AuditLog.Read.All` | Registration details: MFA capable, MFA registered and the methods registered | Microsoft Entra ID P1 or P2 |
 | `Policy.Read.All` | Security defaults and Conditional Access policies, which say whether MFA is enforced | Microsoft Entra ID P1 for Conditional Access |
 | `Device.Read.All` | Directory device operating systems, versions and approximate last sign-in times | None |
@@ -109,9 +109,9 @@ An account passes when it is enabled, holds a directory role, **is MFA capable**
 
 The check **Entra ID accounts of people who left are closed** (`microsoft-entra-id-leavers-disabled`) lists every user of the tenant with `User.Read.All` and compares them with the workspace's [people list](people-joins-setup.md). It passes when every person who left has no account, or a disabled one, once their end date plus **Leaver grace days** has passed. That setting is on the test's page and has no default.
 
-- A person's work email is matched with an account's email, email aliases and user principal name, without regard to case.
+- A person's work email is matched with an account's email, other emails, email aliases and user principal name, without regard to case. The principal name of a guest (`#EXT#`) is not an address. An enabled account with no address at all, such as a guest without an email, leaves the check as insufficient evidence unless it fails.
 - A deleted user is not in the list, so it reads as **No account**.
-- A person with no work email, with conflicting records, or with an enabled account that someone else on the list also reaches is not decided. Neither is anyone while the user list could not be read in full, or while the people list is missing, incomplete or too old. None of these ever passes.
+- A person with no work email, with conflicting records, with an enabled account that someone else on the list also reaches, or with several enabled accounts is not decided. Neither is anyone while the user list could not be read in full, or while the people list is missing, incomplete or too old. None of these ever passes.
 - An account Microsoft lists without saying whether it is enabled leaves the whole check as insufficient evidence.
 - A gap in this check does not change connection health or the result of any other check.
 

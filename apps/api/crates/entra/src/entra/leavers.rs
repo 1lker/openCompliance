@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::{
-    Config, PEOPLE_PAGE_SIZE,
+    Config, EXTERNAL_USER_MARK, PEOPLE_PAGE_SIZE,
     collect::{PopulateStop, renew_m365_lease},
     rules::{COLLECTOR_VERSION, USERS},
     run::Lease,
@@ -44,14 +44,14 @@ pub const LEAVERS_DISABLED: RuleIdentity = RuleIdentity {
 
 pub const CATALOG_LEAVERS_DISABLED: CatalogRule = CatalogRule {
     rule: LEAVERS_DISABLED,
-    resource_scope: "Every person the workspace's people list records as having left, and the account of the connected tenant whose email, email alias or user principal name is their work email.",
+    resource_scope: "Every person the workspace's people list records as having left, and the account of the connected tenant whose email, other email, email alias or user principal name is their work email.",
     how_to_fix: "In the Microsoft Entra admin center open Users, find each account named here and disable or delete it. When evidence is insufficient, grant User.Read.All, choose a source of people (People, Source) and wait until it is read in full, record a work email and an end date for every person who left, set Leaver grace days in this test's Settings and run the check again.",
     versions: &[RuleVersion {
         version: LEAVERS_DISABLED.version,
         why_it_matters: Some(
             "One Entra ID account opens Microsoft 365 and every app behind it, so an account that outlives the job keeps all of them open.",
         ),
-        checks: "Lists every user of the tenant, guests included, and matches each person who left by work email with an account's email, email aliases or user principal name, without regard to case. An enabled account counts against the person once their end date plus the grace days is before the day of the run. When nobody who left is due yet, the result is not applicable.",
+        checks: "Lists every user of the tenant, guests included, and matches each person who left by work email with an account's email, other emails, email aliases or user principal name, without regard to case. An enabled account counts against the person once their end date plus the grace days is before the day of the run. When nobody who left is due yet, the result is not applicable.",
         passes_when: "The users and the people list were read in full, and every person who left has no account or a disabled one, or is not due yet, with at least one person judged.",
         fails_when: "A person who left still has an enabled account after their end date plus the grace days. The record names each one.",
         insufficient_when: "The users or the people list could not be read in full or are missing, or Microsoft did not state whether an account is enabled or gave an enabled account no address. Also when a person who left has no work email, has conflicting records, or has an enabled account and no end date, or one that is not theirs alone, or when Leaver grace days is not set and an account is still enabled after the end date.",
@@ -77,7 +77,7 @@ fn judge(judged: &Judged<'_>) -> Option<Outcome> {
 
 pub fn users_url() -> String {
     format!(
-        "{GRAPH}/users?$select=id,mail,userPrincipalName,proxyAddresses,accountEnabled&$top={PEOPLE_PAGE_SIZE}"
+        "{GRAPH}/users?$select=id,mail,userPrincipalName,proxyAddresses,otherMails,accountEnabled&$top={PEOPLE_PAGE_SIZE}"
     )
 }
 
@@ -102,14 +102,21 @@ fn account(user: &Value) -> Option<DirectoryAccount> {
             let (kind, email) = address.split_at_checked(EMAIL_PREFIX.len())?;
             kind.eq_ignore_ascii_case(EMAIL_PREFIX).then_some(email)
         });
+    let others = user["otherMails"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
     let enabled = user["accountEnabled"].as_bool();
     Some(DirectoryAccount {
         name: principal.unwrap_or(&id).to_owned(),
         emails: user["mail"]
             .as_str()
             .into_iter()
-            .chain(principal)
+            // A guest's principal name only looks like an address.
+            .chain(principal.filter(|name| !name.contains(EXTERNAL_USER_MARK)))
             .chain(aliases)
+            .chain(others)
             .filter(|address| address.contains('@'))
             .map(str::to_owned)
             .collect(),

@@ -450,7 +450,7 @@ mod microsoft {
                 "value": [
                     user("guest", "guest", json!({ "userType": "Guest", "mail": "jo@partner.example" })),
                     user("external", "external", json!({
-                        "userType": null, "mail": "sam@partner.example",
+                        "userType": null, "otherMails": ["sam@partner.example"],
                         "userPrincipalName": "sam_partner.example#EXT#@northwind.example",
                     })),
                 ],
@@ -781,11 +781,25 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
     tx.commit().await.unwrap();
     let sink = microsoft::Sink::default();
     let mut leavers = Vec::new();
+    let secret = || Credentials::ClientSecret {
+        client_id: CLIENT.into(),
+        file: secret_file.clone(),
+    };
+    // Mei as a guest whose only address is in the principal name, then no last page at all.
+    let mut last_pages = [
+        (
+            200,
+            serde_json::json!({ "value": [{
+                "id": microsoft::MEI, "mail": null, "accountEnabled": true,
+                "userPrincipalName": "mei_northwind.example#EXT#@tenant.onmicrosoft.com",
+            }] }),
+        ),
+        (503, serde_json::json!({})),
+    ]
+    .into_iter();
     for credentials in [
-        Credentials::ClientSecret {
-            client_id: CLIENT.into(),
-            file: secret_file.clone(),
-        },
+        secret(),
+        secret(),
         Credentials::ClientCertificate {
             client_id: CLIENT.into(),
             file: pem_file.clone(),
@@ -824,15 +838,19 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
         );
         assert_eq!(view["health"], "degraded");
         leavers.push(leaver_record(&pool, &workspace).await);
-        // The second run cannot read the last page of the user list, which holds Mei.
-        *microsoft.last_users_page.lock().unwrap() = (503, serde_json::json!({}));
+        if let Some(page) = last_pages.next() {
+            *microsoft.last_users_page.lock().unwrap() = page;
+        }
     }
-    // Kofi's account is disabled and Mei's is open. A list that was not read in full judges nobody.
+    // Kofi's account is disabled and Mei's is open. An account without an address, or a list that
+    // was not read in full, never passes.
     assert_eq!(leavers[0].0, "failed");
     let named = &leavers[0].1["failingResources"];
     assert_eq!(named.as_array().map(Vec::len), Some(1), "{named}");
     assert!(named.to_string().contains(microsoft::MEI), "{named}");
-    assert_eq!(leavers[1].0, "insufficient_evidence", "{}", leavers[1].1);
+    for (outcome, record) in &leavers[1..] {
+        assert_eq!(outcome, "insufficient_evidence", "{record}");
+    }
     // Of the tenant's apps, only another company's that is in use is kept.
     let apps: Vec<String> =
         sqlx::query_scalar("SELECT name FROM vendor_app_sightings WHERE workspace_id = $1")

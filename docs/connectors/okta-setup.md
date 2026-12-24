@@ -116,7 +116,8 @@ How the check on people who left decides:
 
 - It matches a person's work email with the email and the username of every account Okta lists, without regard to case. Okta leaves deactivated accounts out of that list, so a deactivated account reads as **No account**.
 - An account that is locked, waits for a password or was never activated is still open, because it can be used again. Deactivate it.
-- A person with no work email, with conflicting records, or with an open account that someone else on the list also reaches is not decided. Neither is anyone while the people list is missing, incomplete or too old. None of these ever passes.
+- A person with no work email, with conflicting records, with an open account that someone else on the list also reaches, or with several open accounts is not decided. Neither is anyone while the people list is missing, incomplete or too old. None of these ever passes.
+- An account whose status this release does not know leaves the whole check as insufficient evidence. So does an open account without an address, unless the check fails.
 - The result is also shown per person under **People** > **Offboarding**.
 
 How they read policies:
