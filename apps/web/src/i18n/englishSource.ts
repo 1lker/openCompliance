@@ -60,7 +60,8 @@ export function pickEnglishSource(read: (namespace: string) => Messages): Record
     const steps = path.split(".");
     const last = steps.pop() ?? "";
     for (const step of steps) {
-      from = from[step] as Messages;
+      // Reviewed: the paths come only from `ENGLISH_SOURCE` above, at build time.
+      from = from[step] as Messages; // nosemgrep
       if (typeof from !== "object") throw new Error(`English has no ${namespace}:${path}`);
       to = (to[step] ??= {}) as Messages;
     }

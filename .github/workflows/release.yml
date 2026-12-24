@@ -1,8 +1,9 @@
 name: Release
-# Publishes the GitHub release for a signed tag on main, with the cloud install assets attached at
-# creation: the Oracle Resource Manager stack and the CloudFormation template, so the
-# "Deploy to Oracle Cloud" button (releases/latest/download/...) always installs the newest one.
-# Attaching them in the same step keeps releases compatible with immutable releases.
+# Publishes the GitHub release for a tag on main or on the branch of its line (release-X.Y), with the
+# cloud install assets attached at creation: the Oracle Resource Manager stack and the CloudFormation
+# template, so the "Deploy to Oracle Cloud" button (releases/latest/download/...) always installs the
+# newest one. Attaching them in the same step keeps releases compatible with immutable releases. Every
+# file is signed first (build provenance), and one of them lists the app's dependencies (SBOM).
 on:
   push:
     tags: ["v*"]
@@ -47,36 +48,18 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      id-token: write # sign the provenance of the release files
+      attestations: write
     steps:
-      - name: Require an annotated tag on a verified commit of main
-        # Only repository admins can create v* tags (release-tags ruleset). The tagged
-        # commit must be on main and carry a signature GitHub verified (squash merges on
-        # github.com are signed by GitHub). A signed tag is welcome but not required.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require an annotated tag on a verified commit of main or its release branch
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          ref="$(gh api "repos/$REPO/git/ref/tags/$TAG")"
-          if [ "$(jq -r '.object.type' <<<"$ref")" != "tag" ]; then
-            echo "::error::$TAG is a lightweight tag. Create it with 'git tag -a $TAG -m \"$TAG\"'."
-            exit 1
-          fi
-          tag="$(gh api "repos/$REPO/git/tags/$(jq -r '.object.sha' <<<"$ref")")"
-          commit="$(jq -r '.object.sha' <<<"$tag")"
-          if [ "$(gh api "repos/$REPO/commits/$commit" --jq '.commit.verification.verified')" != "true" ]; then
-            echo "::error::$TAG points at $commit, whose signature GitHub could not verify."
-            exit 1
-          fi
-          status="$(gh api "repos/$REPO/compare/main...$commit" --jq '.status')"
-          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
-            echo "::error::$TAG points at $commit, which is not on main."
-            exit 1
-          fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        run: scripts/check-release-tag.sh "$REPO" "$TAG"
       - name: Build the cloud install assets
         run: |
           set -euo pipefail
@@ -146,6 +129,31 @@ jobs:
           else
             echo '::warning::API clients unavailable. Publishing the server release without them.'
           fi
+      - name: List the app's own dependencies (SBOM, CycloneDX)
+        # From the lockfiles the image is built from: a scan of the image itself finds only Debian's
+        # packages, because the compiled server names no crates.
+        env:
+          TAG: ${{ github.ref_name }}
+          TRIVY_VERSION: 0.77.0
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+          TRIVY_DISABLE_TELEMETRY: "true"
+        run: |
+          set -euo pipefail
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" trivy
+          mkdir -p "$RUNNER_TEMP/sbom/apps/web"
+          cp Cargo.lock "$RUNNER_TEMP/sbom/"
+          cp apps/web/package.json apps/web/pnpm-lock.yaml "$RUNNER_TEMP/sbom/apps/web/"
+          sbom="$PWD/dist/open-compliance-${TAG#v}-sbom.cdx.json"
+          cd "$RUNNER_TEMP/sbom"
+          ../trivy fs --skip-version-check --format cyclonedx --output "$sbom" .
+      - name: Sign the provenance of every release file
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
