@@ -585,6 +585,16 @@ VERIFY_RETRY_SECONDS=15
 # What the check reads: the GitHub CLI's package, the registry, and the keys that signatures are checked against.
 VERIFY_HOSTS="cli.github.com ghcr.io pkg-containers.githubusercontent.com tuf-repo.github.com tuf-repo-cdn.sigstore.dev"
 
+# scripts/verify-image.sh, which has no server to go on with, replaces this.
+say_how_to_go_on() {
+    # The command exists once an install has finished, so without it this is a first install.
+    if [ -e /usr/local/bin/opencompliance ]; then
+        log "the server keeps the version it runs; to try again: sudo opencompliance update"
+    else
+        log "the install stopped here; to go on once this is fixed: sudo $SRC/deploy/cloud/host/install.sh"
+    fi
+}
+
 # Prints the digest of the registry's image for a version, once GitHub's build provenance shows that
 # OC_VERIFY_REPOSITORY's image workflow built it for the tag or branch the version stands for. Fails
 # otherwise. The attestation is read from the registry next to the image.
@@ -614,12 +624,7 @@ verify_image() {
         log "if an address is out of reach: the check needs $VERIFY_HOSTS"
     fi
     rm -f "$errors"
-    # The command exists once an install has finished, so without it this is a first install.
-    if [ -e /usr/local/bin/opencompliance ]; then
-        log "the server keeps the version it runs; to try again: sudo opencompliance update"
-    else
-        log "the install stopped here; to go on once this is fixed: sudo $SRC/deploy/cloud/host/install.sh"
-    fi
+    say_how_to_go_on
     fail "could not show that $OC_IMAGE:$version was built by $OC_VERIFY_REPOSITORY's image workflow for that version; the new image was not started"
 }
 

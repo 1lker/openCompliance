@@ -22,7 +22,7 @@ import { useActionToast } from "../ui/feedback";
 import { FrameOrigins } from "./FrameOrigins";
 import { SamlRow } from "./SamlSettings";
 import { SessionSettingsRows } from "./SessionSettingsRows";
-import { SignInProviderRows } from "./SignInProviderRows";
+import { SignInProviderRows, SignInSecretsNotice } from "./SignInProviderRows";
 import { TestSelectionSettings } from "./TestSelectionSettings";
 import RolesSection from "./RolesSection";
 import { WorkspaceAreas } from "./WorkspaceAreasRow";
@@ -187,6 +187,7 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
         {guideRow}
       </ContentStack>
       <SettingsGroup title={t("settings.signInAndAccess")}>
+        {showsBrand && meets(access, "workspace_administration:workspace") && <SignInSecretsNotice access={access} />}
         <SettingRows aria-label={t("settings.signInAndAccess")}>
           <SettingRow label={t("settings.signIn")} labelTooltip={t("settings.serverNote")} value={signInValue} />
           {showsBrand && meets(access, "workspace_administration:workspace") && <SessionSettingsRows access={access} />}

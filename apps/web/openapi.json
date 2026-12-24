@@ -60281,6 +60281,17 @@
       "get": {
         "tags": [],
         "operationId": "getWorkspaceOverview",
+        "parameters": [
+          {
+            "name": "sourceCounts",
+            "in": "query",
+            "description": "false leaves out repositoryCount and tenantCount, which read every recorded check. Defaults to true.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Totals for the authorized current checks (the latest run of each rule on each target, without a pass that is over 8 days old or whose source is disconnected, and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
@@ -60288,6 +60299,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "sourceCounts is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -142943,6 +142964,7 @@
           "audit_request_closed",
           "audit_request_limit_reached",
           "audit_selection_limit",
+          "authenticator_unreadable",
           "automated_rule_unknown",
           "aware_at_required",
           "aws_account_already_connected",
@@ -177978,8 +178000,6 @@
           "passed",
           "failed",
           "insufficientEvidence",
-          "repositoryCount",
-          "tenantCount",
           "latestCheckedAt",
           "recentChecks"
         ],
@@ -178045,14 +178065,20 @@
             }
           },
           "repositoryCount": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Distinct repositories among checks whose source is neither a Google Workspace tenant nor a\ncustom rule's self-reported subject."
+            "description": "Distinct repositories among checks whose source is neither a Google Workspace tenant nor a\ncustom rule's self-reported subject. Absent when the request leaves the source counts out."
           },
           "tenantCount": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64",
-            "description": "Distinct Google Workspace tenants among checks."
+            "description": "Distinct Google Workspace tenants among checks. Absent when the request leaves the source\ncounts out."
           },
           "total": {
             "type": "integer",
@@ -208045,6 +208071,7 @@
         "required": [
           "access",
           "offered",
+          "sealsSecrets",
           "redirectUrl",
           "providers"
         ],
@@ -208065,6 +208092,10 @@
           "redirectUrl": {
             "type": "string",
             "description": "The address to register with the provider as the redirect address of its client."
+          },
+          "sealsSecrets": {
+            "type": "boolean",
+            "description": "Whether the server has an encryption secret, so it keeps sign-in secrets encrypted."
           }
         }
       },
