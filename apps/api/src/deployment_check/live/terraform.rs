@@ -101,7 +101,7 @@ pub(crate) async fn token_readable(path: &Path) -> bool {
 }
 
 /// Checks that the certificate file holds a certificate; true when none is set.
-async fn certificate_readable(path: Option<&Path>) -> bool {
+pub(crate) async fn certificate_readable(path: Option<&Path>) -> bool {
     match path {
         Some(path) => secret_file_parses(path, certificates).await,
         None => true,

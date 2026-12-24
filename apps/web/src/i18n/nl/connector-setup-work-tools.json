@@ -104,7 +104,7 @@
   },
   "terraform": {
     "plan": "Meld je bij Terraform aan als eigenaar van de organisatie. Je hebt HCP Terraform Essentials, Standard of Premium nodig, of Terraform Enterprise: het gratis abonnement heeft alleen het team owners, waarvan het token alles kan wijzigen.",
-    "team": "Open Settings > Teams en maak een team zoals open-compliance, zonder organisatietoegang en zonder personen.",
+    "team": "Open Settings > Teams en maak een team zoals open-compliance, zonder organisatietoegang en zonder personen. Gebruik in HCP Europe een groep en de bijbehorende Group Token in plaats van een team.",
     "project": "Open in elk project dat je wilt controleren Settings > Team access > Add team and permissions en kies Custom: project access op Read, runs op Read, variables op No access, state op No access en verder niets.",
     "owners": "Zet onder Settings > Teams het team owners en elk team met organisatietoegang op Visible, zodat het token ziet wie de organisatie beheert.",
     "token": "Maak onder Settings > API tokens > Team Tokens een token voor het nieuwe team en kopieer het.",

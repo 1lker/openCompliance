@@ -3251,8 +3251,7 @@
         "gitlab-author-and-committers-cannot-approve@1",
         "gitlab-approvals-reset-on-push@1",
         "jira.change-and-access-approvals@2",
-        "linear.change-and-access-approvals@3",
-        "terraform.apply-approval@1"
+        "linear.change-and-access-approvals@3"
       ],
       "mappings": [
         {
@@ -12630,7 +12629,8 @@
       "reviewInterval": "quarterly",
       "connectorTests": [
         "jira.change-and-access-approvals@2",
-        "linear.change-and-access-approvals@3"
+        "linear.change-and-access-approvals@3",
+        "terraform.apply-approval@1"
       ],
       "mappings": [
         {

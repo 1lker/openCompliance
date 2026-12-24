@@ -18,7 +18,8 @@ pub const MEDIA_TYPE: &str = "application/vnd.api+json";
 /// The largest page the API gives.
 pub const PAGE_SIZE: usize = 100;
 
-/// The most pages one listing reads before the run calls it a pagination gap.
+/// The most pages one listing reads before the run calls it a pagination gap. Below the shared cap:
+/// 20,000 records are far more than one organization holds, and a run keeps them all in memory.
 pub const MAX_PAGES: usize = 200;
 
 /// The longest organization, workspace, project, team or user name the connector keeps.
@@ -46,9 +47,10 @@ pub const ADMIN_ACCESS: [&str; 5] = [
 
 /// The rights over the organization, a project or a workspace that change something. A token
 /// with one of them is refused.
-pub const CHANGING_PERMISSIONS: [&str; 26] = [
+pub const CHANGING_PERMISSIONS: [&str; 31] = [
     "can-create-module",
     "can-create-project",
+    "can-create-provider",
     "can-create-state-versions",
     "can-create-team",
     "can-create-workspace",
@@ -56,10 +58,16 @@ pub const CHANGING_PERMISSIONS: [&str; 26] = [
     "can-force-delete",
     "can-force-unlock",
     "can-lock",
+    "can-manage-assessments",
+    "can-manage-custom-providers",
+    "can-manage-ephemeral-workspaces",
+    "can-manage-public-modules",
+    "can-manage-public-providers",
     "can-manage-run-tasks",
     "can-manage-sso",
     "can-manage-subscription",
     "can-manage-users",
+    "can-manage-varsets",
     "can-queue-apply",
     "can-queue-destroy",
     "can-queue-run",
@@ -71,8 +79,15 @@ pub const CHANGING_PERMISSIONS: [&str; 26] = [
     "can-update-sentinel",
     "can-update-ssh-keys",
     "can-update-variable",
-    "can-update-organization-access",
+];
+
+/// The rights over a team that change who holds which access. A token with one is refused. The
+/// right to renew the team's own token is not here: Terraform gives it to every team by default.
+pub const TEAM_CHANGING_PERMISSIONS: [&str; 4] = [
+    "can-destroy",
     "can-update-membership",
+    "can-update-organization-access",
+    "can-update-visibility",
 ];
 
 /// The rights over a workspace that show what may hold secrets. A token with one is refused.

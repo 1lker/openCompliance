@@ -284,8 +284,12 @@ async fn read_connection(
                     visible_workspaces: data.workspaces.as_ref().ok().map(Vec::len),
                 });
             if matches!(health, HealthState::Degraded | HealthState::Revoked) {
-                health_reason =
-                    rules::primary_source_error(&receipt.inputs).map(rules::source_error_reason);
+                health_reason = rules::primary_source_error(&receipt.inputs)
+                    .map(rules::source_error_reason)
+                    .or_else(|| {
+                        rules::owners_hidden(&receipt.inputs)
+                            .then(|| rules::OWNERS_HIDDEN.to_owned())
+                    });
             }
             let outcome = receipt.overall_outcome();
             Run {

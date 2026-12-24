@@ -104,7 +104,7 @@
   },
   "terraform": {
     "plan": "Accedi a Terraform come proprietario dell’organizzazione. Serve HCP Terraform Essentials, Standard o Premium, oppure Terraform Enterprise: il piano gratuito ha solo il team owners, il cui token può modificare tutto.",
-    "team": "Apri Settings > Teams e crea un team come open-compliance, senza accesso all’organizzazione e senza persone.",
+    "team": "Apri Settings > Teams e crea un team come open-compliance, senza accesso all’organizzazione e senza persone. In HCP Europe, usa un gruppo e il suo Group Token al posto di un team.",
     "project": "In ogni progetto da controllare, apri Settings > Team access > Add team and permissions e scegli Custom: project access su Read, runs su Read, variables su No access, state su No access e nient’altro.",
     "owners": "In Settings > Teams, imposta su Visible il team owners e ogni team con accesso all’organizzazione, così il token vede chi la amministra.",
     "token": "In Settings > API tokens > Team Tokens, crea un token per il nuovo team e copialo.",

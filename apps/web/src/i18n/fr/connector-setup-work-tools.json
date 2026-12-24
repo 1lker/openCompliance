@@ -104,7 +104,7 @@
   },
   "terraform": {
     "plan": "Connectez-vous à Terraform en tant que propriétaire de l’organisation. Il vous faut HCP Terraform Essentials, Standard ou Premium, ou Terraform Enterprise : l’offre gratuite n’a que l’équipe owners, dont le jeton peut tout modifier.",
-    "team": "Ouvrez Settings > Teams et créez une équipe telle que open-compliance, sans accès à l’organisation et sans aucune personne.",
+    "team": "Ouvrez Settings > Teams et créez une équipe telle que open-compliance, sans accès à l’organisation et sans aucune personne. Dans HCP Europe, utilisez un groupe et son Group Token au lieu d’une équipe.",
     "project": "Dans chaque projet à vérifier, ouvrez Settings > Team access > Add team and permissions et choisissez Custom : project access sur Read, runs sur Read, variables sur No access, state sur No access et rien d’autre.",
     "owners": "Sous Settings > Teams, mettez l’équipe owners et toute équipe ayant accès à l’organisation sur Visible, afin que le jeton voie qui administre l’organisation.",
     "token": "Sous Settings > API tokens > Team Tokens, créez un jeton pour la nouvelle équipe et copiez-le.",

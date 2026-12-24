@@ -29,7 +29,7 @@ use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        Provider,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
@@ -86,16 +86,6 @@ impl Config {
         };
         let data = collect(&self.terraform, &token, deadline()).await;
         data.organization.is_ok() && data.workspaces.is_ok()
-    }
-
-    #[cfg(feature = "test-support")]
-    pub fn fixture(workspace: &str, address: std::net::SocketAddr, token_file: PathBuf) -> Self {
-        Self {
-            workspace: workspace.into(),
-            target: "app.terraform.io/example".into(),
-            token_file,
-            terraform: Terraform::fixture(address, "example"),
-        }
     }
 
     pub fn workspace(&self) -> &str {
@@ -243,6 +233,10 @@ pub struct Collected {
 fn run_health(inputs: &Inputs) -> HealthChange {
     let error = rules::primary_source_error(inputs);
     let (state, reason) = match error {
+        None if rules::owners_hidden(inputs) => (
+            HealthState::Degraded,
+            Some(CoverageReason::MissingPermission),
+        ),
         None => (HealthState::Verified, None),
         Some(SourceError::Authentication) => (HealthState::Revoked, None),
         Some(error) => (HealthState::Degraded, Some(rules::coverage_reason(error))),

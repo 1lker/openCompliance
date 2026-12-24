@@ -104,7 +104,7 @@
   },
   "terraform": {
     "plan": "組織のオーナーとしてTerraformにサインインします。HCP TerraformのEssentials、Standard、Premium、またはTerraform Enterpriseが必要です。無料プランにはownersチームしかなく、そのトークンはすべてを変更できます。",
-    "team": "Settings > Teamsを開き、open-complianceなどのチームを作成します。組織アクセスは付与せず、人も追加しません。",
+    "team": "Settings > Teamsを開き、open-complianceなどのチームを作成します。組織アクセスは付与せず、人も追加しません。HCP Europeでは、チームの代わりにグループとそのGroup Tokenを使います。",
     "project": "確認する各プロジェクトでSettings > Team access > Add team and permissionsを開き、Customを選びます。project accessはRead、runsはRead、variablesはNo access、stateはNo accessとし、ほかは付与しません。",
     "owners": "Settings > Teamsで、ownersチームと組織アクセスを持つすべてのチームをVisibleにします。これで、組織を管理する人がトークンから見えるようになります。",
     "token": "Settings > API tokens > Team Tokensで新しいチームのトークンを作成し、コピーします。",

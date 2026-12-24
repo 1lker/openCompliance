@@ -28381,7 +28381,7 @@
         "file": "docs/connectors/terraform-setup.md#terraform-setup",
         "test": "terraform-apply-approval"
       },
-      "review": "Evidences that a person must confirm every infrastructure change to the workspaces the operator named as production, because Terraform's own auto-apply settings are off there. It does not show that the person confirming is someone other than the author, so it is not mapped to separation of duties (ISO 27001 A.5.3, NIS2 CIR-1.2.5).",
+      "review": "Evidences that a person must confirm every infrastructure change to the workspaces the operator named as production, because Terraform's own auto-apply and automatic destroy settings are off there. It does not show that the person confirming is someone other than the author, so it is not mapped to separation of duties (ISO 27001 A.5.3, NIS2 CIR-1.2.5).",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -28420,7 +28420,7 @@
         "file": "docs/connectors/terraform-setup.md#terraform-setup",
         "test": "terraform-two-factor-required"
       },
-      "review": "Evidences that the organization's sign-in policy (collaborator-auth-policy) requires two-factor authentication from every member. Single sign-on and HCP Europe leave the second factor to another system, so the test reports missing evidence there instead of a pass.",
+      "review": "Evidences that the organization's sign-in policy (collaborator-auth-policy) requires two-factor authentication from every member. HCP Europe leaves the second factor to another system, and so does single sign-on without that policy, so the test reports missing evidence there instead of a pass.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",
@@ -28495,7 +28495,7 @@
         "file": "docs/connectors/terraform-setup.md#terraform-setup",
         "test": "terraform-admin-count"
       },
-      "review": "Checks the number of people who own or administer the Terraform organization against the operator's maximum.",
+      "review": "Checks the number of people who own or administer the Terraform organization through a team the token can see against the operator's maximum. Secret teams are not visible to it.",
       "mappings": [
         {
           "framework": "aicpa-soc2-security",

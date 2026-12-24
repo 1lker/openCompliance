@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::{
-    client::{Data, Organization, Workspace},
+    client::{Data, Organization, Project, Workspace},
     constants::{EUROPE_HOST, LOCAL_EXECUTION, NAME_MAX, PASSWORD_POLICY, TWO_FACTOR_POLICY},
 };
 use crate::{
@@ -71,13 +71,13 @@ pub const CATALOG: [CatalogRule; 3] = [
     CatalogRule {
         rule: APPROVAL_RULE,
         resource_scope: "The workspaces the operator named as production, by name or by project, among those the token's team can see. A name that matches nothing leaves the result undecided.",
-        how_to_fix: "In each listed workspace open Settings > General and turn off auto-apply for both runs and run triggers. For missing evidence, name the production workspaces or projects in the test's settings and give the token's team custom access with runs set to Read on their projects.",
+        how_to_fix: "In each listed workspace open Settings > General and turn off auto-apply for both runs and run triggers, and under Destruction and Deletion remove automatic destroy, also from its project. For missing evidence, name the production workspaces or projects in the test's settings and give the token's team custom access with runs set to Read on their projects.",
         versions: &[RuleVersion {
             version: APPROVAL_RULE.version,
-            checks: "Pages GET /organizations/{name}/workspaces and /projects and reads execution-mode, auto-apply and auto-apply-run-trigger. Runs are not read, because a run can carry variables, so an apply that someone starts from the command line with -auto-approve is not seen.",
-            passes_when: "Every page was read, every production name matched, and every production workspace runs in Terraform with both auto-apply settings off.",
-            fails_when: "A production workspace has either auto-apply setting on.",
-            insufficient_when: "No production workspace is named, a name matches nothing the token sees, a workspace runs locally so Terraform does not control its applies, a setting is missing, or a page was not read, with no confirmed failure.",
+            checks: "Pages GET /organizations/{name}/workspaces and /projects and reads execution-mode, auto-apply, auto-apply-run-trigger and the auto-destroy settings of the workspace and its project. Runs are not read, because a run can carry variables, so an apply that someone starts from the command line with -auto-approve is not seen.",
+            passes_when: "Every page was read, every production name matched, and every production workspace runs in Terraform with both auto-apply settings and automatic destroy off.",
+            fails_when: "A production workspace has either auto-apply setting or automatic destroy on.",
+            insufficient_when: "No production workspace is named, a name matches nothing the token sees, a workspace runs locally so Terraform does not control its applies, a setting is missing, a production project has workspaces the token does not see, or a page was not read, with no confirmed failure.",
             ..RuleVersion::BASE
         }],
     },
@@ -88,22 +88,22 @@ pub const CATALOG: [CatalogRule; 3] = [
         versions: &[RuleVersion {
             version: TWO_FACTOR_RULE.version,
             checks: "Reads collaborator-auth-policy and saml-enabled from GET /organizations/{name}.",
-            passes_when: "The policy is two_factor_mandatory.",
+            passes_when: "The policy is two_factor_mandatory and the organization is not in HCP Europe.",
             fails_when: "The policy is password and single sign-on is off.",
-            insufficient_when: "Single sign-on is on or the organization is in HCP Europe, where another system holds the second factor, or the policy was not read or not stated.",
+            insufficient_when: "The policy is password and single sign-on is on, or the organization is in HCP Europe, where another system holds the second factor, or the policy was not read or not stated.",
             ..RuleVersion::BASE
         }],
     },
     CatalogRule {
         rule: ADMIN_RULE,
-        resource_scope: "Members of the owners team and of every other visible team that may manage all workspaces, all projects, membership, teams or organization access. Secret teams are shown only to owners, so they are not counted.",
+        resource_scope: "Members of the owners team and of every other visible team that may manage all workspaces, all projects, membership, teams or organization access. Secret teams are shown only to owners and their own members, so they are not counted.",
         how_to_fix: "Review the listed people, remove those who do not need these rights and set Maximum owners and admins to the approved limit. For missing evidence, set the owners team to Visible in its settings.",
         versions: &[RuleVersion {
             version: ADMIN_RULE.version,
             checks: "Pages GET /organizations/{name}/teams?include=users and counts each person once. Accounts behind team API tokens are listed but not counted.",
-            passes_when: "Every page was read, the owners team has at least one person and the count does not exceed the limit.",
+            passes_when: "Every page of visible teams was read, the owners team has at least one person and the count does not exceed the limit.",
             fails_when: "The count exceeds the limit.",
-            insufficient_when: "The limit is unset, the owners team is not visible to the token, or a page or a member was not read, with no confirmed failure.",
+            insufficient_when: "The limit is unset, the owners team is not visible to the token, the organization is in HCP Europe, which has groups instead of teams, or a page or a member was not read, with no confirmed failure.",
             ..RuleVersion::BASE
         }],
     },
@@ -387,6 +387,21 @@ pub fn primary_source_error(inputs: &Inputs) -> Option<SourceError> {
     .next()
 }
 
+/// What the run says when Terraform hides the owners team.
+pub const OWNERS_HIDDEN: &str =
+    "The owners team is not visible to the token. Set it to Visible in its settings.";
+
+/// Whether the teams were read without the owners team, which every organization outside HCP
+/// Europe has.
+pub fn owners_hidden(inputs: &Inputs) -> bool {
+    !inputs.in_europe()
+        && inputs
+            .data
+            .teams
+            .as_ref()
+            .is_ok_and(|teams| !teams.iter().any(|team| team.owners))
+}
+
 /// Whether the token could make each kind of read: the workspaces, then what a member sees.
 pub fn permissions_granted(inputs: &Inputs) -> [Option<bool>; 2] {
     let granted = |errors: &[Option<SourceError>]| {
@@ -403,10 +418,6 @@ pub fn permissions_granted(inputs: &Inputs) -> [Option<bool>; 2] {
     };
     let data = &inputs.data;
     // The organization answers a member, but shows the owners team only when that team is visible.
-    let owners_hidden = data
-        .teams
-        .as_ref()
-        .is_ok_and(|teams| !teams.iter().any(|team| team.owners));
     let member = granted(&[
         data.organization.as_ref().err().copied(),
         data.teams.as_ref().err().copied(),
@@ -416,7 +427,11 @@ pub fn permissions_granted(inputs: &Inputs) -> [Option<bool>; 2] {
             data.workspaces.as_ref().err().copied(),
             data.projects.as_ref().err().copied(),
         ]),
-        if owners_hidden { Some(false) } else { member },
+        if owners_hidden(inputs) {
+            Some(false)
+        } else {
+            member
+        },
     ]
 }
 
@@ -425,9 +440,9 @@ pub fn permissions_granted(inputs: &Inputs) -> [Option<bool>; 2] {
 #[serde(rename_all = "snake_case")]
 #[schema(as = TerraformWorkspaceStanding)]
 pub enum Standing {
-    /// Both auto-apply settings are off.
+    /// Both auto-apply settings and automatic destroy are off.
     NeedsApproval,
-    /// A successful plan is applied on its own.
+    /// A successful plan is applied on its own, or the resources are destroyed on their own.
     AppliesAutomatically,
     /// Runs happen on people's own computers, outside Terraform's control.
     RunsLocally,
@@ -436,15 +451,23 @@ pub enum Standing {
 }
 
 impl Standing {
-    fn of(workspace: &Workspace) -> Self {
-        match (
-            workspace.execution.as_deref(),
+    fn of(workspace: &Workspace, project: Option<&Project>) -> Self {
+        // A period of inactivity the workspace takes over from its project counts like its own.
+        let auto_destroy = match workspace.auto_destroy {
+            Some(false) if workspace.inherits_auto_destroy => {
+                project.and_then(|project| project.auto_destroy)
+            }
+            own => own,
+        };
+        let automatic = [
             workspace.auto_apply,
             workspace.auto_apply_run_trigger,
-        ) {
-            (Some(LOCAL_EXECUTION), _, _) => Self::RunsLocally,
-            (_, Some(true), _) | (_, _, Some(true)) => Self::AppliesAutomatically,
-            (Some(_), Some(false), Some(false)) => Self::NeedsApproval,
+            auto_destroy,
+        ];
+        match workspace.execution.as_deref() {
+            Some(LOCAL_EXECUTION) => Self::RunsLocally,
+            _ if automatic.contains(&Some(true)) => Self::AppliesAutomatically,
+            Some(_) if automatic == [Some(false); 3] => Self::NeedsApproval,
             _ => Self::NotReported,
         }
     }
@@ -519,7 +542,8 @@ fn matches(pattern: &str, name: &str) -> bool {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ApprovalFacts {
-    /// Whether every page of workspaces, and of projects where one is named, was read.
+    /// Whether every page of workspaces was read, and where a project is named, every project and
+    /// each of its workspaces.
     read: bool,
     needs_approval: u32,
     automatic: u32,
@@ -575,10 +599,9 @@ struct TwoFactorFacts {
 impl TwoFactorFacts {
     fn outcome(&self) -> ContractOutcome {
         match self.policy.as_deref() {
+            _ if self.europe => ContractOutcome::InsufficientEvidence,
             Some(TWO_FACTOR_POLICY) => ContractOutcome::Passed,
-            Some(PASSWORD_POLICY) if self.sso == Some(false) && !self.europe => {
-                ContractOutcome::Failed
-            }
+            Some(PASSWORD_POLICY) if self.sso == Some(false) => ContractOutcome::Failed,
             _ => ContractOutcome::InsufficientEvidence,
         }
     }
@@ -637,18 +660,49 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
+/// Whether the token may miss a workspace of a named project: a workspace came without a project
+/// the token sees, or a project holds more workspaces than came.
+fn projects_incomplete(
+    parameters: &Parameters,
+    workspaces: &[Workspace],
+    projects: &BTreeMap<String, Project>,
+) -> bool {
+    if parameters.production_projects.is_empty() {
+        return false;
+    }
+    let project_of = |workspace: &Workspace| {
+        workspace
+            .project
+            .as_ref()
+            .filter(|id| projects.contains_key(*id))
+            .cloned()
+    };
+    workspaces.iter().any(|w| project_of(w).is_none())
+        || projects.iter().any(|(id, project)| {
+            let named = parameters
+                .production_projects
+                .iter()
+                .any(|name| project.name.eq_ignore_ascii_case(name));
+            let seen = workspaces
+                .iter()
+                .filter(|w| w.project.as_ref() == Some(id))
+                .count();
+            named && project.workspaces.is_some_and(|held| held > seen)
+        })
+}
+
 /// The production workspaces, and how many of the operator's names match nothing the token sees.
 fn production<'a>(
     parameters: &Parameters,
     workspaces: &'a [Workspace],
-    projects: &BTreeMap<String, String>,
+    projects: &BTreeMap<String, Project>,
 ) -> (Vec<&'a Workspace>, Vec<String>) {
     let in_project = |workspace: &Workspace, name: &str| {
         workspace
             .project
             .as_ref()
             .and_then(|id| projects.get(id))
-            .is_some_and(|project| project.eq_ignore_ascii_case(name))
+            .is_some_and(|project| project.name.eq_ignore_ascii_case(name))
     };
     let selected = workspaces
         .iter()
@@ -722,8 +776,14 @@ fn evaluate_approval(inputs: &Inputs) -> Evaluation {
                 of(Standing::RunsLocally),
                 of(Standing::NotReported),
             );
-            if !unmatched.is_empty() {
+            if projects_incomplete(parameters, workspaces, projects) {
+                facts.read = false;
                 coverage = coverage.and(true, CoverageReason::MissingPermission);
+                summary.push_str(" A production project may hold workspaces the token cannot see.");
+            }
+            if !unmatched.is_empty() {
+                // A name can also be misspelled, so this is no gap in the connection.
+                coverage = coverage.and(true, CoverageReason::NotStated);
                 summary.push_str(&format!(
                     " No workspace the token can see matches: {}.",
                     unmatched.join(", ")
@@ -757,18 +817,17 @@ fn evaluate_approval(inputs: &Inputs) -> Evaluation {
     }
 }
 
-fn rows(selected: &[&Workspace], projects: &BTreeMap<String, String>) -> Vec<WorkspaceResult> {
+fn rows(selected: &[&Workspace], projects: &BTreeMap<String, Project>) -> Vec<WorkspaceResult> {
     selected
         .iter()
-        .map(|workspace| WorkspaceResult {
-            workspace_id: workspace.id.clone(),
-            name: workspace.name.clone(),
-            project: workspace
-                .project
-                .as_ref()
-                .and_then(|id| projects.get(id))
-                .cloned(),
-            standing: Standing::of(workspace),
+        .map(|workspace| {
+            let project = workspace.project.as_ref().and_then(|id| projects.get(id));
+            WorkspaceResult {
+                workspace_id: workspace.id.clone(),
+                name: workspace.name.clone(),
+                project: project.map(|project| project.name.clone()),
+                standing: Standing::of(workspace, project),
+            }
         })
         .collect()
 }
@@ -848,6 +907,10 @@ fn evaluate_admins(inputs: &Inputs) -> Evaluation {
             coverage = coverage.and(false, coverage_reason(*error));
             source_error_reason(*error)
         }
+        Ok(_) if inputs.in_europe() => {
+            coverage = coverage.and(true, CoverageReason::NotStated);
+            "This organization is in HCP Europe, which has groups instead of teams, so Terraform does not state its owners and admins.".to_owned()
+        }
         Ok(teams) => {
             facts.read = true;
             for team in teams {
@@ -871,11 +934,10 @@ fn evaluate_admins(inputs: &Inputs) -> Evaluation {
             facts.owners = count(people.filter(|a| a.owner).count());
             if facts.owners == 0 {
                 coverage = coverage.and(true, CoverageReason::MissingPermission);
-                "The owners team is not visible to the token. Set it to Visible in its settings."
-                    .to_owned()
+                OWNERS_HIDDEN.to_owned()
             } else {
                 format!(
-                    "People in the owners team: {}. Other people who administer the organization: {}.",
+                    "People in the owners team: {}. Other people who administer the organization through a visible team: {}.",
                     facts.owners,
                     facts.people - facts.owners
                 )

@@ -104,7 +104,7 @@
   },
   "terraform": {
     "plan": "Terraform'da kuruluş sahibi olarak oturum açın. HCP Terraform Essentials, Standard veya Premium ya da Terraform Enterprise gerekir: ücretsiz planda yalnızca owners takımı vardır ve onun token'ı her şeyi değiştirebilir.",
-    "team": "Settings > Teams bölümünü açın ve open-compliance gibi bir takım oluşturun. Kuruluş erişimi vermeyin ve takıma kimseyi eklemeyin.",
+    "team": "Settings > Teams bölümünü açın ve open-compliance gibi bir takım oluşturun. Kuruluş erişimi vermeyin ve takıma kimseyi eklemeyin. HCP Europe'da takım yerine bir grup ve Group Token kullanın.",
     "project": "Doğrulanacak her projede Settings > Team access > Add team and permissions bölümünü açın ve Custom'ı seçin: project access için Read, runs için Read, variables için No access, state için No access. Başka izin vermeyin.",
     "owners": "Settings > Teams altında owners takımını ve kuruluş erişimi olan her takımı Visible yapın. Böylece token kuruluşu kimlerin yönettiğini görebilir.",
     "token": "Settings > API tokens > Team Tokens altında yeni takım için bir token oluşturup kopyalayın.",

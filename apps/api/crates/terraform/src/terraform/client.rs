@@ -22,8 +22,9 @@ use url::Url;
 use super::{
     CA_FILE,
     constants::{
-        ADMIN_ACCESS, CHANGING_PERMISSIONS, HOSTED, ID_MAX, MAX_PAGES, MEDIA_TYPE, NAME_MAX,
-        ORGANIZATIONS_PATH, OWNERS_TEAM, PAGE_SIZE, SECRET_PERMISSIONS, TOKEN_MARK,
+        ADMIN_ACCESS, CHANGING_PERMISSIONS, EUROPE_HOST, HOSTED, ID_MAX, MAX_PAGES, MEDIA_TYPE,
+        NAME_MAX, ORGANIZATIONS_PATH, OWNERS_TEAM, PAGE_SIZE, SECRET_PERMISSIONS,
+        TEAM_CHANGING_PERMISSIONS, TOKEN_MARK,
     },
     rules::SourceError,
 };
@@ -79,8 +80,6 @@ pub struct Terraform {
     origin: Url,
     organization: String,
     ca_file: Option<PathBuf>,
-    /// The client of a test server on this computer, which the address rule would refuse.
-    fixture: Option<Client>,
 }
 
 /// One run's connection.
@@ -118,36 +117,18 @@ impl Terraform {
             origin,
             organization,
             ca_file,
-            fixture: None,
         }
+    }
+
+    fn in_europe(&self) -> bool {
+        self.origin.domain() == Some(EUROPE_HOST)
     }
 
     pub(super) fn ca_file(&self) -> Option<&std::path::Path> {
         self.ca_file.as_deref()
     }
 
-    #[cfg(feature = "test-support")]
-    pub(super) fn fixture(address: std::net::SocketAddr, organization: &str) -> Self {
-        assert!(address.ip().is_loopback());
-        Self {
-            origin: Url::parse(&format!("http://{address}")).unwrap(),
-            organization: organization.into(),
-            ca_file: None,
-            fixture: Some(
-                Client::builder()
-                    .no_proxy()
-                    .redirect(Policy::none())
-                    .timeout(REQUEST_TIMEOUT)
-                    .build()
-                    .unwrap(),
-            ),
-        }
-    }
-
     async fn client(&self) -> Result<Client, SourceError> {
-        if let Some(client) = &self.fixture {
-            return Ok(client.clone());
-        }
         let mut client = Client::builder()
             .https_only(true)
             .redirect(Policy::none())
@@ -269,11 +250,13 @@ impl Session<'_> {
     }
 
     /// Reads every page of a listing. Complete only when each page names itself as the one asked
-    /// for, no record repeats and as many records came as the last page says there are.
+    /// for, no record repeats and as many records came as the last page says there are. `check`
+    /// sees each record as its page arrives, so a page that fails later cannot hide a right.
     async fn list<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
         include: Option<&str>,
+        check: impl Fn(&T) -> Result<(), SourceError>,
     ) -> Result<Vec<(Resource<T>, Vec<serde_json::Value>)>, SourceError> {
         let mut all = Vec::new();
         let mut seen = BTreeSet::new();
@@ -291,6 +274,7 @@ impl Session<'_> {
             }
             let mut included = page.included;
             for item in page.data {
+                check(&item.attributes)?;
                 if !plain_id(&item.id) {
                     return Err(SourceError::InvalidResponse);
                 }
@@ -330,12 +314,11 @@ impl Session<'_> {
     /// Reads every workspace the token's team sees and refuses a token that could change one or
     /// read its variables or state.
     pub(super) async fn workspaces(&self) -> Result<Vec<Workspace>, SourceError> {
-        self.list::<WorkspaceFields>("workspaces", None)
+        self.list::<WorkspaceFields>("workspaces", None, |fields| read_only(&fields.permissions))
             .await?
             .into_iter()
             .map(|(item, _)| {
                 let fields = item.attributes;
-                read_only(&fields.permissions)?;
                 let project = item
                     .relationships
                     .get("project")
@@ -353,23 +336,39 @@ impl Session<'_> {
                     execution: fields.execution_mode.filter(|mode| plain_id(mode)),
                     auto_apply: fields.auto_apply,
                     auto_apply_run_trigger: fields.auto_apply_run_trigger,
+                    // A date or a period of inactivity alone is enough.
+                    auto_destroy: match (
+                        fields.auto_destroy_at,
+                        fields.auto_destroy_activity_duration,
+                    ) {
+                        (Some(true), _) | (_, Some(true)) => Some(true),
+                        (Some(false), Some(false)) => Some(false),
+                        _ => None,
+                    },
+                    inherits_auto_destroy: fields.inherits_project_auto_destroy == Some(true),
                 })
             })
             .collect()
     }
 
-    /// Reads the name of every project the token's team sees, by ID.
-    pub(super) async fn projects(&self) -> Result<BTreeMap<String, String>, SourceError> {
-        self.list::<ProjectFields>("projects", None)
+    /// Reads every project the token's team sees, by ID.
+    pub(super) async fn projects(&self) -> Result<BTreeMap<String, Project>, SourceError> {
+        self.list::<ProjectFields>("projects", None, |fields| read_only(&fields.permissions))
             .await?
             .into_iter()
             .map(|(item, _)| {
-                read_only(&item.attributes.permissions)?;
-                let name = item.attributes.name;
-                if !plain_text(&name, NAME_MAX) {
+                let fields = item.attributes;
+                if !plain_text(&fields.name, NAME_MAX) {
                     return Err(SourceError::InvalidResponse);
                 }
-                Ok((item.id, name))
+                Ok((
+                    item.id,
+                    Project {
+                        name: fields.name,
+                        workspaces: fields.workspace_count,
+                        auto_destroy: fields.auto_destroy_activity_duration,
+                    },
+                ))
             })
             .collect()
     }
@@ -379,7 +378,16 @@ impl Session<'_> {
     pub(super) async fn admin_teams(&self) -> Result<Vec<AdminTeam>, SourceError> {
         let mut users = BTreeMap::new();
         let mut listed = Vec::new();
-        for (item, included) in self.list::<TeamFields>("teams", Some("users")).await? {
+        let teams = self
+            .list::<TeamFields>("teams", Some("users"), |fields| {
+                if holds(&fields.permissions, &TEAM_CHANGING_PERMISSIONS) {
+                    Err(SourceError::TokenCanChange)
+                } else {
+                    Ok(())
+                }
+            })
+            .await?;
+        for (item, included) in teams {
             for user in included {
                 let user: Resource<UserFields> =
                     serde_json::from_value(user).map_err(|_| SourceError::InvalidResponse)?;
@@ -444,17 +452,27 @@ impl Session<'_> {
     }
 }
 
+type Permissions = BTreeMap<String, serde_json::Value>;
+
+/// Whether one of the rights in `names` is on.
+fn holds(permissions: &Permissions, names: &[&str]) -> bool {
+    names
+        .iter()
+        .any(|name| permissions.get(*name).and_then(serde_json::Value::as_bool) == Some(true))
+}
+
+/// Whether a field has a value: `Some(false)` when Terraform says it is empty. With a default,
+/// a field Terraform leaves out stays `None`.
+fn has_value<'de, D: serde::Deserializer<'de>>(field: D) -> Result<Option<bool>, D::Error> {
+    serde_json::Value::deserialize(field).map(|value| Some(!value.is_null()))
+}
+
 /// Refuses rights that change something or show what may hold secrets. Rights the connector does
 /// not know are left alone, so a new right of the provider does not stop a read-only token.
-fn read_only(permissions: &BTreeMap<String, serde_json::Value>) -> Result<(), SourceError> {
-    let holds = |names: &[&str]| {
-        names
-            .iter()
-            .any(|name| permissions.get(*name).and_then(serde_json::Value::as_bool) == Some(true))
-    };
-    if holds(&CHANGING_PERMISSIONS) {
+fn read_only(permissions: &Permissions) -> Result<(), SourceError> {
+    if holds(permissions, &CHANGING_PERMISSIONS) {
         Err(SourceError::TokenCanChange)
-    } else if holds(&SECRET_PERMISSIONS) {
+    } else if holds(permissions, &SECRET_PERMISSIONS) {
         Err(SourceError::TokenReadsSecrets)
     } else {
         Ok(())
@@ -508,7 +526,7 @@ struct OrganizationFields {
     collaborator_auth_policy: Option<String>,
     #[serde(default)]
     saml_enabled: Option<bool>,
-    permissions: BTreeMap<String, serde_json::Value>,
+    permissions: Permissions,
 }
 
 #[derive(Deserialize)]
@@ -521,14 +539,24 @@ struct WorkspaceFields {
     auto_apply: Option<bool>,
     #[serde(default)]
     auto_apply_run_trigger: Option<bool>,
-    permissions: BTreeMap<String, serde_json::Value>,
+    #[serde(default, deserialize_with = "has_value")]
+    auto_destroy_at: Option<bool>,
+    #[serde(default, deserialize_with = "has_value")]
+    auto_destroy_activity_duration: Option<bool>,
+    #[serde(default)]
+    inherits_project_auto_destroy: Option<bool>,
+    permissions: Permissions,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
 struct ProjectFields {
     name: String,
     #[serde(default)]
-    permissions: BTreeMap<String, serde_json::Value>,
+    workspace_count: Option<usize>,
+    #[serde(default, deserialize_with = "has_value")]
+    auto_destroy_activity_duration: Option<bool>,
+    permissions: Permissions,
 }
 
 #[derive(Deserialize)]
@@ -538,6 +566,7 @@ struct TeamFields {
     users_count: usize,
     #[serde(default)]
     organization_access: Option<BTreeMap<String, serde_json::Value>>,
+    permissions: Permissions,
 }
 
 #[derive(Deserialize)]
@@ -569,6 +598,22 @@ pub struct Workspace {
     pub execution: Option<String>,
     pub auto_apply: Option<bool>,
     pub auto_apply_run_trigger: Option<bool>,
+    /// Whether a date or a period of inactivity is set after which Terraform destroys the
+    /// resources without asking; `None` when Terraform did not say.
+    pub auto_destroy: Option<bool>,
+    /// Whether the project's period of inactivity counts for it.
+    pub inherits_auto_destroy: bool,
+}
+
+/// One project and what it sets for its workspaces.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Project {
+    pub name: String,
+    /// How many workspaces Terraform says it has, which may be more than the token sees.
+    pub workspaces: Option<usize>,
+    /// Whether it destroys its workspaces' resources after a period of inactivity; `None` when
+    /// Terraform did not say.
+    pub auto_destroy: Option<bool>,
 }
 
 /// A team that administers the whole organization.
@@ -592,7 +637,7 @@ pub struct Person {
 pub struct Data {
     pub organization: Result<Organization, SourceError>,
     pub workspaces: Result<Vec<Workspace>, SourceError>,
-    pub projects: Result<BTreeMap<String, String>, SourceError>,
+    pub projects: Result<BTreeMap<String, Project>, SourceError>,
     pub teams: Result<Vec<AdminTeam>, SourceError>,
 }
 
@@ -628,10 +673,19 @@ pub(super) async fn collect(terraform: &Terraform, token: &AuthToken, deadline: 
     if let Err(error @ (SourceError::TokenCanChange | SourceError::TokenReadsSecrets)) = projects {
         return Data::unread(error);
     }
+    // An organization in HCP Europe has groups in HashiCorp Cloud Platform instead of teams.
+    let teams = if terraform.in_europe() {
+        Ok(Vec::new())
+    } else {
+        session.admin_teams().await
+    };
+    if let Err(error @ SourceError::TokenCanChange) = teams {
+        return Data::unread(error);
+    }
     Data {
         organization,
         workspaces,
         projects,
-        teams: session.admin_teams().await,
+        teams,
     }
 }
